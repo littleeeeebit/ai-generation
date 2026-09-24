@@ -83,10 +83,19 @@ Size from ratio `a = w/h` and budget `P = megapixels · 1024²`: `width = round1
 256–2048. Validation computes the size of every ratio in the pool, so a bad ratio fails with 422
 at submit, naming the ratio, not halfway through a batch.
 
-Old requests keep working. A `model_validator(mode="before")` turns `width` + `height` (with no
-`ratios`) into `ratios=["{w}:{h}"]`, `megapixels = w·h / 1024²`. The size comes back exact,
-because `sqrt(w·h · w/h)` is `sqrt(w²)`. Phase 1 PNGs therefore still reproduce, and "copy
-parameters" on an old image still submits.
+Old requests keep working. A `model_validator(mode="before")` removes `width` and `height`
+from the input. If `ratios` is absent, it first turns them into `ratios=["{w}:{h}"]`,
+`megapixels = w·h / 1024²`. If `ratios` is present, `ratios` wins and the old pair is dropped.
+The size comes back exact, because `sqrt(w·h · w/h)` is `sqrt(w²)`. Phase 1 PNGs therefore still
+reproduce.
+
+"Copy parameters" on an old image also has to reach this validator. Today `toRequest` in
+`GenerateBar.tsx` sends only keys that the schema lists, so a copied `width` / `height` would be
+dropped and the request would fall back to 1:1 at 1 MP. `toRequest` therefore also sends every
+value whose key the schema does not list, unchanged. The backend accepts such keys or refuses
+them; the frontend needs no field-specific rule. Because `ratios` wins, a ratio the user picks
+after copying replaces the copied size. Until then the picker shows the copied pair as a custom
+`W:H`.
 
 Draw: shuffle bag per image. The pipeline instance keeps one bag per pool (key: the sorted
 ratio tuple). A bag is refilled with a shuffled copy of the pool when empty. It uses an unseeded
@@ -199,15 +208,23 @@ Merge (`lora.apply(pipe, loras)`, called by `t2i.anima` before sampling):
    does not are restored from the backup.
 4. Skip everything when the requested set (names, both strengths, file mtimes) equals the one
    applied.
-5. If anything fails midway, restore every weight touched so far, then raise. A failed job must
-   not leave a half-patched model for the next one.
+5. If anything fails midway, restore every weight that has a backup (not only the ones this
+   set touched, since weights patched only by the previous set would stay patched), record the
+   applied set as empty, then raise. A failed job leaves the base model, and the next job merges
+   its own set from scratch.
 
 `copy_` keeps the same `Parameter` object, so the compiled graph should see the new values
 without recompiling. This is checked in the smoke run (work item 7), not assumed.
 
 Request field `loras: list[LoraRef]`, at most 8. `LoraRef = {name, strength_model = 1.0,
-strength_te = 1.0}`, strengths −4 to 4. Validation happens in the request and only there. It reads
-`loras_dir` from `studio.settings.load()` and checks each name. The name must be relative, with no
+strength_te = 1.0}`, strengths −4 to 4. Validation happens in the request and only there. The directory
+comes from the `Settings` given to `create_app`, never from `studio.settings.load()`, which
+would ignore a data directory injected by tests or by a caller. `JobQueue` receives `loras_dir`
+and passes `context={"loras_dir": …}` to both of its validations: `model_validate` at submit and
+`model_validate_json` in the worker. The validator reads `info.context` and refuses when the
+context is missing, so a caller without one fails closed. The resolved path is kept on the
+`LoraRef` as a private attribute (`PrivateAttr`, not dumped), and `run` reads it from there, so
+`RunContext` does not change. The validator checks each name. The name must be relative, with no
 `..`, and must resolve to a file inside `loras_dir`: this is a trust boundary. The file must be a
 supported `anima` file. A file deleted between submit and run fails the job with that message.
 
@@ -232,7 +249,8 @@ Follow `design-pass` for the new controls and the new screen; record values in `
 
 - Values: the generate bar's values are flat strings today, and `Gallery`'s `onCopy`
   stringifies params. `ratios` and `loras` are arrays, so values become JSON values and copy
-  passes params through unchanged.
+  passes params through unchanged. `toRequest` sends keys the schema does not list as they are
+  (work item 1).
 - Ratio picker (replaces the size select): preset chips plus a custom `W:H` input. Click selects
   one ratio; a "random" toggle turns the selection into a multi-select pool. It shows the budget
   as "~1.0 MP", not a computed size, because the size math stays in the backend. The actual size
@@ -273,7 +291,12 @@ Automated (no GPU, `python -m pytest`):
 
 - Sizes: every preset at 1.0 MP gives multiples of 16 with the area within 3% of the budget;
   `832:1216` at `832·1216/1024²` gives exactly 832×1216; legacy `{width: 896, height: 1152}`
-  gives 896×1152; a ratio with a side over 2048 → 422 naming it.
+  gives 896×1152; `{width, height, ratios: ["16:9"]}` → 16:9 with no error; a ratio with a
+  side over 2048 → 422 naming it.
+- Copy of a phase 1 image, end to end through the API: POST the stored params of a phase 1
+  request (`width: 896, height: 1152`, no `ratios`) → the artifact is 896×1152.
+- `toRequest` (frontend, `npm test`; move it into its own module next to `jobState.ts` so node
+  can import it): a key missing from the schema is sent unchanged.
 - Shuffle bag: a pool of 3 drawn 6 times gives each ratio exactly twice, and each run of 3 draws
   from a bag boundary is a permutation.
 - Classification on synthetic headers: kohya 28 → anima/base; kohya 40 → anima/native; dotted Wan
@@ -282,7 +305,12 @@ Automated (no GPU, `python -m pytest`):
   refuses the LoRA and lists it; a 28-block file lands on `block_map` positions.
 - Block map: hashing on synthetic blocks finds the inserted positions and fails on a mismatch.
 - Merge on a toy `Linear`: apply A → `W0 + ΔA`; switch to B → bitwise equal to applying B fresh;
-  empty set → `W0` bitwise; a failure midway → `W0` bitwise.
+  empty set → `W0` bitwise. Rollback: apply A (touching weights x and y), then B (touching y and
+  z) fails at z → x, y and z are all `W0` bitwise, and applying A again merges A in full, not
+  "unchanged, skipped".
+- Settings injection: an app built with a temp `Settings` whose `loras_dir` holds a file that
+  the repo default dir does not → the request validates at submit and again in the worker, and a
+  name that exists only in the default dir → 422. Validation without a context → refused.
 - Name guard: `../x.safetensors` and an absolute path → 422, on both the request and `PATCH`.
 - API: `GET /loras` over a temp dir of synthetic files; `PATCH` round trip; the preview fallback
   picks the newest artifact whose params list the LoRA (fake pipeline).
