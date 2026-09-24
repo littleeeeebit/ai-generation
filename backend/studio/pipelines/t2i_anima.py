@@ -71,6 +71,13 @@ class LoraRef(BaseModel):
         return self
 
 
+class _LegacySize(BaseModel):
+    """Phase 1's width/height fields, kept only to read old requests."""
+
+    width: int = Field(1024, ge=512, le=1536, multiple_of=16)
+    height: int = Field(1024, ge=512, le=1536, multiple_of=16)
+
+
 class T2IAnimaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -100,7 +107,12 @@ class T2IAnimaRequest(BaseModel):
         if not isinstance(data, dict) or not ({"width", "height"} & data.keys()):
             return data
         data = dict(data)
-        w, h = int(data.pop("width", 1024)), int(data.pop("height", 1024))
+        # Phase 1's own field rules, so a malformed pair is a 422 as it was then. Its
+        # ValidationError is a ValueError, which pydantic reports as this model's error.
+        legacy = _LegacySize.model_validate(
+            {k: data.pop(k) for k in ("width", "height") if k in data}
+        )
+        w, h = legacy.width, legacy.height
         data.setdefault("ratios", [f"{w}:{h}"])
         data.setdefault("megapixels", w * h / 1024**2)
         return data

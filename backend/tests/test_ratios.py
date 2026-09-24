@@ -40,6 +40,13 @@ def test_exact_sizes_and_legacy_requests():
     assert (r.ratios, r.megapixels) == (["896:1152"], 2.0)
 
 
+@pytest.mark.parametrize("width", [None, [], 896.5, "wide", 1000, 2048])
+def test_malformed_legacy_size_is_a_validation_error(width):
+    # Phase 1 refused these as a 422; a TypeError here would be a 500, and 896.5 must not truncate.
+    with pytest.raises(ValidationError):
+        req(width=width, height=1152)
+
+
 def test_out_of_bounds_ratio_is_named():
     with pytest.raises(ValidationError, match="21:4"):
         req(ratios=["1:1", "21:4"], megapixels=2.0)
@@ -87,4 +94,6 @@ def test_copied_phase1_params_reproduce_the_size(settings):
         job = c.post("/jobs", json={"pipeline": "t2i.anima", "request": phase1}).json()
         assert wait_for(c, job["id"], "done", "failed")["status"] == "done"
         [art] = c.get("/artifacts").json()["items"]
+        bad = {**phase1, "width": None}
+        assert c.post("/jobs", json={"pipeline": "t2i.anima", "request": bad}).status_code == 422
     assert (art["width"], art["height"]) == (896, 1152)
