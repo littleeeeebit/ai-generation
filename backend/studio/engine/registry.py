@@ -1,0 +1,84 @@
+"""Models: name -> loader, at most one resident on the GPU (phase 1)."""
+
+import gc
+import json
+import logging
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from studio.settings import Settings
+
+log = logging.getLogger(__name__)
+
+ANIMA = "anima-2.9b"
+ANIMA_FOLDER = "anima-2.9b-diffusers"
+
+
+class ModelRegistry:
+    # ponytail: one resident model, evict on switch. The VRAM budget + LRU of B1 arrive in phase 6
+    # behind this same get() signature.
+    def __init__(self, loaders: dict[str, Callable[[], Any]]):
+        self._loaders = loaders
+        self._model: Any = None
+        self.loaded: str | None = None
+
+    def get(self, name: str) -> Any:
+        if name != self.loaded:
+            self._model, self.loaded = None, None
+            gc.collect()
+            _empty_cuda_cache()
+            log.info("loading model %s", name)
+            self._model = self._loaders[name]()
+            self.loaded = name
+        return self._model
+
+
+def gpu_name() -> str | None:
+    import torch
+
+    return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+
+
+def _empty_cuda_cache() -> None:
+    import sys
+
+    if "torch" in sys.modules:
+        sys.modules["torch"].cuda.empty_cache()
+
+
+def check_modular_index(folder: Path) -> None:
+    """Every component entry must point at `folder` itself, or loading would reach elsewhere."""
+    fix = "run `python tools/convert_anima29b.py --force`"
+    index = folder / "modular_model_index.json"
+    if not index.is_file():
+        raise RuntimeError(f"{index} not found; {fix}")
+    for name, entry in json.loads(index.read_text(encoding="utf-8")).items():
+        if not isinstance(entry, list):
+            continue
+        source = entry[2].get("pretrained_model_name_or_path")
+        if source is not None and Path(source) != folder:
+            raise RuntimeError(
+                f"{name} in {index} points at {source!r}, not this folder (was it moved?); {fix}"
+            )
+
+
+def load_anima(settings: Settings) -> Any:
+    import torch
+    from diffusers import ModularPipeline
+
+    from studio.engine import attention
+
+    folder = settings.models_dir / ANIMA_FOLDER
+    check_modular_index(folder)
+    pipe = ModularPipeline.from_pretrained(str(folder))
+    pipe.load_components(dtype=torch.bfloat16)
+    pipe.to("cuda")
+    if settings.vae_tiling:
+        pipe.vae.enable_tiling()
+    attention.select(pipe.transformer, pipe.text_conditioner)
+    return pipe
+
+
+def default_registry(settings: Settings) -> ModelRegistry:
+    return ModelRegistry({ANIMA: lambda: load_anima(settings)})

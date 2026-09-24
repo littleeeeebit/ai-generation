@@ -1,0 +1,71 @@
+import threading
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from pydantic import BaseModel
+from studio.api.app import create_app
+from studio.engine.registry import ModelRegistry
+from studio.pipelines.base import Output, registry
+from studio.settings import Settings
+
+DEV_ORIGIN = "http://localhost:5173"
+WS = "ws://127.0.0.1/events"  # TestClient ignores base_url for WebSockets; the Host guard needs this
+
+
+class FakeRequest(BaseModel):
+    prompt: str
+    steps: int = 2
+    seed: int = 7
+
+
+class FakePipeline:
+    """Paints a tiny image. Clear `gate` to hold it at every step (for cancel-while-running)."""
+
+    Request = FakeRequest
+
+    def __init__(self, name: str = "fake"):
+        self.name = name
+        self.gate = threading.Event()
+        self.gate.set()
+
+    def run(self, req, ctx):
+        for i in range(req.steps):
+            self.gate.wait(10)
+            ctx.progress((i + 1) / req.steps)
+            ctx.check_cancel()
+        return [
+            Output(
+                image=Image.new("RGB", (16, 16), (200, 10, 10)),
+                seed=req.seed,
+                params=req.model_dump(),
+            )
+        ]
+
+
+@pytest.fixture
+def fake():
+    return FakePipeline()
+
+
+@pytest.fixture
+def settings(tmp_path):
+    return Settings(data_dir=tmp_path / "data")
+
+
+@pytest.fixture
+def client(settings, fake):
+    app = create_app(settings, registry(fake), ModelRegistry({}))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        yield c
+
+
+def wait_for(client, job_id, *statuses, timeout=10):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        job = client.get(f"/jobs/{job_id}").json()
+        if job["status"] in statuses:
+            return job
+        time.sleep(0.02)
+    raise AssertionError(f"job {job_id} never reached {statuses}; last {job}")

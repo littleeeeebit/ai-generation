@@ -1,0 +1,60 @@
+"""Entry point: `python -m studio.server [--port N] [--exit-on-stdin-eof]`.
+
+Binds one socket, hands that same socket to uvicorn, and prints `STUDIO_READY port=<n>` to stdout
+only once uvicorn is listening (after lifespan startup). stdout carries nothing else; logs go to stderr.
+"""
+
+import argparse
+import asyncio
+import logging
+import socket
+import sys
+import threading
+
+import uvicorn
+
+from studio import settings as settings_mod
+from studio.api.app import create_app
+from studio.engine.registry import default_registry
+from studio.pipelines.base import registry
+from studio.pipelines.t2i_anima import T2IAnima
+
+
+async def serve(app, port: int, exit_on_stdin_eof: bool) -> None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", port))
+    server = uvicorn.Server(uvicorn.Config(app, log_config=None))
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    while not server.started:
+        if task.done():
+            return await task  # startup failed; surface its exception
+        await asyncio.sleep(0.05)
+    print(f"STUDIO_READY port={sock.getsockname()[1]}", flush=True)
+    if exit_on_stdin_eof:
+        # The launcher holds our stdin; if it dies without killing us, EOF arrives and we exit.
+        def watch():
+            sys.stdin.read()
+            server.should_exit = True
+
+        threading.Thread(target=watch, daemon=True).start()
+    await task
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=0)
+    ap.add_argument("--exit-on-stdin-eof", action="store_true")
+    args = ap.parse_args()
+
+    logging.basicConfig(
+        level=logging.INFO,
+        stream=sys.stderr,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    settings = settings_mod.load()
+    app = create_app(settings, registry(T2IAnima()), default_registry(settings))
+    asyncio.run(serve(app, args.port, args.exit_on_stdin_eof))
+
+
+if __name__ == "__main__":
+    main()
