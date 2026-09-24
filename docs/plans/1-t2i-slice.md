@@ -170,8 +170,9 @@ equivalent; matching them is a later quality task, recorded as a known gap.
 | `WS` | `/events` | `job.updated {id, status, progress}`, `artifact.created {id, job_id}` |
 
 Bind to `127.0.0.1` only. That stops other machines, not other web pages: any page open in a
-browser on this machine can reach a localhost port. The API has no auth, so three guards, one
-allowlist of origins (the Tauri origin and the Vite dev origin):
+browser on this machine can reach a localhost port. The API has no auth, so three guards. The
+first two share one origin allowlist (the Tauri origin and the Vite dev origin); the third uses
+a host allowlist:
 
 - HTTP: `CORSMiddleware` with that allowlist. It covers HTTP only — Starlette passes WebSocket
   scopes through untouched.
