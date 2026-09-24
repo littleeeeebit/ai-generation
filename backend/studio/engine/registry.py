@@ -77,6 +77,8 @@ def load_anima(settings: Settings) -> Any:
     if settings.vae_tiling:
         pipe.vae.enable_tiling()
     attention.select(pipe.transformer, pipe.text_conditioner)
+    if settings.compile:
+        pipe.transformer.compile()  # lazy: the first forward pays for it
     return pipe
 
 

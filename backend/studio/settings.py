@@ -14,6 +14,10 @@ class Settings:
     # On by default: a full 1024x1024 decode peaks at 11 GiB and spills past a 10 GB card (17 s);
     # tiled it peaks at 7.1 GiB and takes 1.4 s. STUDIO_VAE_TILING=0 turns it off.
     vae_tiling: bool = True
+    # torch.compile on the transformer: 0.46 s per forward vs 0.60 eager (1024x1024, sage).
+    # Costs ~2 min on the very first call per shape, ~15 s once Inductor's disk cache is warm.
+    # STUDIO_COMPILE=0 turns it off.
+    compile: bool = True
 
     @property
     def models_dir(self) -> Path:
@@ -36,5 +40,7 @@ def load() -> Settings:
     if not data_dir.is_absolute():
         raise SystemExit(f"STUDIO_DATA_DIR must be an absolute path, got {raw!r}")
     return Settings(
-        data_dir=data_dir, vae_tiling=os.environ.get("STUDIO_VAE_TILING") != "0"
+        data_dir=data_dir,
+        vae_tiling=os.environ.get("STUDIO_VAE_TILING") != "0",
+        compile=os.environ.get("STUDIO_COMPILE") != "0",
     )

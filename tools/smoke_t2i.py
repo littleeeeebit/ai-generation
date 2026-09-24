@@ -24,6 +24,8 @@ PROMPT = (
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--steps", type=int, default=30)
+    ap.add_argument("--sampler", default="euler")
+    ap.add_argument("--scheduler", default="sgm_uniform")
     ap.add_argument("--out", type=Path, default=Path("smoke_t2i.png"))
     args = ap.parse_args()
 
@@ -33,7 +35,19 @@ def main() -> None:
     load_s = time.perf_counter() - t0
 
     pipeline = T2IAnima()
-    req = pipeline.Request(prompt=PROMPT, seed=1234, steps=args.steps)
+    req = pipeline.Request(
+        prompt=PROMPT,
+        seed=1234,
+        steps=args.steps,
+        sampler=args.sampler,
+        scheduler=args.scheduler,
+    )
+    # Warm-up run: torch.compile and kernel autotuning happen here, not in the numbers.
+    t0 = time.perf_counter()
+    warm = req.model_copy(update={"steps": 2})
+    pipeline.run(warm, RunContext(engine=engine, progress=lambda p: None))
+    print(f"warm-up (compile) {time.perf_counter() - t0:.1f}s")
+
     ticks: list[float] = []
     ctx = RunContext(
         engine=engine, progress=lambda p: ticks.append(time.perf_counter())
@@ -48,7 +62,8 @@ def main() -> None:
     assert std > 20, f"image looks blank (pixel std {std:.1f})"
     assert len(ticks) == args.steps, len(ticks)
     out.image.save(args.out)
-    steady = np.diff(ticks[1:])  # skip the first step (warm-up / kernel compile)
+    steady = np.diff(ticks)
+    print(f"sampler={args.sampler} scheduler={args.scheduler} steps={args.steps}")
     print(f"attention={attention.active} load={load_s:.1f}s total={total_s:.1f}s")
     print(
         f"s/step={steady.mean():.3f} (median {np.median(steady):.3f}) pixel_std={std:.1f}"
