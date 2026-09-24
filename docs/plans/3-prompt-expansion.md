@@ -198,9 +198,11 @@ with exactly `n` items. `n` is the job's `batch` (1–4), so one call serves the
 the model sees every variant it writes, which keeps them apart.
 
 A second function, `translate(idea) → str`, serves the local path. When the provider is `local`
-and the idea contains Hangul (`[가-힣]`), the idea goes to Gemini first, with the job's Gemini
-default model and an instruction to translate to English and keep names, series titles and
-Danbooru-style terms as they are. The English result is what the local model reads, and it is
+and the idea contains Hangul (`[가-힣]`), the idea goes to the Gemini API first — an ordinary
+chat call through the same OpenAI-compatible client and endpoint, with the Gemini default model
+and an instruction to translate to English and keep names, series titles and Danbooru-style
+terms as they are. It is not Google Translate or the Cloud Translation API; an LLM translates,
+so it can be told what to leave alone. The English result is what the local model reads, and it is
 recorded in `origin.idea_en`. An idea with no Hangul makes no Gemini call. With the provider
 `gemini`, no separate translation runs; the expansion call reads Korean directly and writes
 English. So the local path needs `GEMINI_API_KEY` only for Korean ideas, and the error for a
@@ -251,7 +253,7 @@ The call runs on the GPU worker thread, so a slow provider holds the queue for i
 The job's progress stays at 0 while expanding; the chip already shows "running".
 
 Privacy: the idea and the locked tags go to Google when the provider is `gemini`, and a Korean
-idea goes to Google for translation even when the provider is `local`. On the free tier Google
+idea goes to the Gemini API for translation even when the provider is `local`. On the free tier Google
 uses that data to improve its products; on a paid key it does not. The provider select says
 what leaves the machine; nothing else in the app changes.
 

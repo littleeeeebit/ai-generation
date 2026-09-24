@@ -46,8 +46,13 @@ can carry prompts.
 
 Personal privacy. What the user generates, prompts, trains and logs is
 theirs; an agent that reads it to "understand the setup" has already leaked it
-into a transcript. Phase 2 read LoRA headers and named LoRA files in its
-outcome; from phase 3 on, that does not happen.
+into a transcript.
+
+The rule limits what the agent looks at, not what the repository holds. The
+program itself reads LoRA headers and stores prompts, which is its job, and
+records already written — the phase 2 outcome included — stay exactly as they
+are. Do not remove, rewrite or redact them to "clean up"; that would need
+reading them, and the user wants them kept.
 
 ## What goes wrong
 
