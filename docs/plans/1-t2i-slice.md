@@ -169,7 +169,16 @@ equivalent; matching them is a later quality task, recorded as a known gap.
 | `GET` | `/artifacts/{id}/file` | The image |
 | `WS` | `/events` | `job.updated {id, status, progress}`, `artifact.created {id, job_id}` |
 
-Bind to `127.0.0.1` only. CORS allows the Tauri origin and the Vite dev origin.
+Bind to `127.0.0.1` only. That stops other machines, not other web pages: any page open in a
+browser on this machine can reach a localhost port. The API has no auth, so three guards, one
+allowlist of origins (the Tauri origin and the Vite dev origin):
+
+- HTTP: `CORSMiddleware` with that allowlist. It covers HTTP only — Starlette passes WebSocket
+  scopes through untouched.
+- WebSocket: `/events` checks the handshake's `Origin` header against the same allowlist and
+  closes the socket before `accept()` otherwise.
+- Host: `TrustedHostMiddleware` allowing only `127.0.0.1` and `localhost`. A DNS-rebinding page is
+  same-origin with its own hostname, so CORS never fires; its `Host` header is what gives it away.
 
 ### 6. Storage
 
@@ -231,6 +240,8 @@ Automated (no GPU, run by `python -m pytest`, the adapter's `gate_cmd`):
   succeeds on the first try.
 - Paths: with `STUDIO_DATA_DIR` pointing at a temp dir and the process cwd elsewhere, jobs write
   artifacts and the SQLite file under the data dir only.
+- Browser guards: a `/events` handshake with a foreign `Origin` is refused; one with the Vite dev
+  origin is accepted; an HTTP request with `Host: evil.example` gets 400.
 
 GPU smoke (`tools/smoke_t2i.py`, run by hand): converted model loads; one 1024×1024 image at a fixed
 seed; output is 1024×1024, not blank (pixel std above a threshold); prints seconds per step and
