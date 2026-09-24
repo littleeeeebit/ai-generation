@@ -29,6 +29,11 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-24 | Phase ordering | Vertical slice | No |
 | 2026-09-24 | Sampler parity | Pulled into phase 1 at the user's request: ComfyUI-equivalent samplers and schedules in the engine | Yes — phase 1 had recorded it as a later quality task |
 | 2026-09-24 | Palette (design pass step 4) | Monochrome graphite, dark | No — recorded in `DESIGN.md` |
+| 2026-09-25 | F1 draw method, unit | Shuffle bag, per image | No |
+| 2026-09-25 | F1 pixel budget | User-set (`megapixels`), default 1 MP | No recommendation existed |
+| 2026-09-25 | F3 application | Merge into the weights (ComfyUI style), not `set_adapters` | Yes — reasons in `2-ratios-lora.md` work item 4 |
+| 2026-09-25 | F3 strength | Separate model and text-encoder strength per LoRA | — |
+| 2026-09-25 | F3 management screen | Previews, tags, favourites, in phase 2 | — |
 
 ## Purpose
 
@@ -130,7 +135,7 @@ What ComfyUI gave for free that the engine now owns:
 | VAE tiling | VAE tiling methods | — |
 | Caching | First Block Cache and other diffusers cache hooks | Per-pipeline toggles |
 | `torch.compile` | Regional (per-block) compile | Recompile policy vs F1 random ratios |
-| LoRA hot-swap | `load_lora_weights` / `set_adapters` | Format conversion (ComfyUI/kohya → diffusers) and the 2.9B remap |
+| LoRA hot-swap | Own merge with CPU backups (phase 2); diffusers' loader reads neither kohya keys nor the text encoder | Format conversion (kohya/ComfyUI) and the 2.9B remap |
 | Progress and previews | Step callbacks | Latent → low-res preview (TAESD-style or linear approximation) |
 | Embedded workflow metadata | None | B5 parameter embedding |
 
@@ -244,7 +249,7 @@ The 2.9B prompting rules from the facts table go into the system instructions.
 | Scope | Namespaced by base model; Anima and Wan LoRAs never mix |
 | Application | Stack with per-LoRA strength |
 | Metadata | Trigger words from the safetensors header (recommended) / Civitai lookup / manual |
-| Switching | Swap adapters without reloading the base, via `set_adapters`; the engine does format conversion and the 2.9B remap |
+| Switching | Decided: merge into the weights from CPU backups (ComfyUI style); the engine does format conversion and the 2.9B remap. `set_adapters` dropped — see `2-ratios-lora.md` |
 | Management screen | File list only / previews, tags, favourites |
 
 ### F4. Upscaling (SeedVR2)
