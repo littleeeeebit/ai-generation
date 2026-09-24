@@ -25,6 +25,7 @@ class JobQueue:
         engine,
         hub: Hub,
         data_dir: Path,
+        loras_dir: Path,
     ):
         self.store, self.pipelines, self.engine, self.hub, self.data_dir = (
             store,
@@ -33,6 +34,9 @@ class JobQueue:
             hub,
             data_dir,
         )
+        # Validation context for both validations (submit and worker): requests resolve LoRA
+        # names against this directory only.
+        self.context = {"loras_dir": loras_dir}
         self._pending: asyncio.Queue[int] = asyncio.Queue()
         self._running: dict[int, threading.Event] = {}
         self._task: asyncio.Task | None = None
@@ -54,7 +58,9 @@ class JobQueue:
 
     def submit(self, pipeline: str, request: dict) -> Job:
         """Raises KeyError for an unknown pipeline, pydantic.ValidationError for a bad request."""
-        req = self.pipelines[pipeline].Request.model_validate(request)
+        req = self.pipelines[pipeline].Request.model_validate(
+            request, context=self.context
+        )
         job = self.store.add(Job(pipeline=pipeline, request_json=req.model_dump_json()))
         self._pending.put_nowait(job.id)
         self._publish(job)
@@ -85,7 +91,9 @@ class JobQueue:
         self._running[id] = ctx.cancel
         try:
             pipeline = self.pipelines[job.pipeline]
-            req = pipeline.Request.model_validate_json(job.request_json)
+            req = pipeline.Request.model_validate_json(
+                job.request_json, context=self.context
+            )
             for out in await asyncio.to_thread(pipeline.run, req, ctx):
                 await self._save(job, out)
             self._set(id, status="done", progress=1.0)

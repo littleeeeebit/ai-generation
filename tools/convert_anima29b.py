@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from studio import settings as settings_mod
-from studio.engine.registry import ANIMA_FOLDER
+from studio.engine.registry import ANIMA_FOLDER, BLOCK_MAP
 
 BASE_REPO = "circlestone-labs/Anima-Base-v1.0-Diffusers"
 URL = "https://civitai.com/api/download/models/3224434?fileId=3106672"
@@ -32,6 +32,8 @@ CKPT_NAME = "anima29B_v10_bf16.safetensors"
 SIZE = 5_843_204_206
 SHA256 = "0b3020d1b906155f7eb30667622723e87160632c8c7a5f1c93bdce685f2a346d"
 VENDOR = Path(__file__).resolve().parent / "vendor"  # diffusers v0.40.0 scripts/
+# Blocks 2.9B added (verified in docs/plans/0-overview.md); the other 28 are base Anima's, in order.
+INSERTED = {2, 5, 8, 11, 14, 17, 21, 24, 27, 30, 33, 36}
 
 
 def check_header(path: Path) -> None:
@@ -118,6 +120,49 @@ def convert(ckpt: Path, base: Path, out: Path) -> None:
     pipe.save_pretrained(str(out), overwrite_modular_index=True)
 
 
+def block_hashes(keys, get) -> dict[int, str]:
+    """Block index -> sha256 over every `transformer_blocks.{i}.*` tensor (bf16 bytes), in key
+    order. `get(key)` returns one tensor, so a file is read one tensor at a time."""
+    import torch
+
+    hashes: dict = {}
+    for key in sorted(keys):
+        m = re.match(r"transformer_blocks\.(\d+)\.", key)
+        if m is None:
+            continue
+        t = get(key).to(torch.bfloat16).contiguous().view(torch.uint8)
+        h = hashes.setdefault(int(m.group(1)), hashlib.sha256())
+        h.update(key.split(".", 2)[2].encode())
+        h.update(t.numpy().tobytes())
+    return {i: h.hexdigest() for i, h in hashes.items()}
+
+
+def match_blocks(base: dict[int, str], new: dict[int, str]) -> list[int]:
+    """Position of each base block in 2.9B. Fails unless every one matches exactly once, in
+    order, on exactly the positions the overview verified (all but INSERTED)."""
+    where = {h: i for i, h in new.items()}
+    found = [where.get(base[b]) for b in sorted(base)]
+    expected = [i for i in range(len(new)) if i not in INSERTED]
+    if found != expected:
+        raise SystemExit(
+            f"base blocks landed on {found}, expected {expected}: not the verified 2.9B checkpoint"
+        )
+    return found
+
+
+def write_block_map(base: Path, out: Path) -> None:
+    from safetensors import safe_open
+
+    def hashes(folder: Path) -> dict[int, str]:
+        [file] = (folder / "transformer").glob("*.safetensors")
+        with safe_open(file, framework="pt") as f:
+            return block_hashes(f.keys(), f.get_tensor)
+
+    block_map = match_blocks(hashes(base), hashes(out))
+    (out / BLOCK_MAP).write_text(json.dumps(block_map), encoding="utf-8")
+    print(f"wrote {out / BLOCK_MAP}")
+
+
 VERIFY = """
 import json, sys, torch
 from pathlib import Path
@@ -158,15 +203,19 @@ def main() -> None:
 
     models = settings_mod.load().models_dir
     out = models / ANIMA_FOLDER
-    if out.exists():
-        if not args.force:
+    base = models / "anima-base-diffusers"
+    if out.exists() and not args.force:
+        if (out / BLOCK_MAP).exists():
             raise SystemExit(f"{out} exists; pass --force to replace it")
+        # A phase 1 conversion: only the block map is missing, no re-conversion needed.
+        write_block_map(base, out)
+        return
+    if out.exists():
         shutil.rmtree(out)
     models.mkdir(parents=True, exist_ok=True)
 
     from huggingface_hub import snapshot_download
 
-    base = models / "anima-base-diffusers"
     snapshot_download(BASE_REPO, local_dir=str(base))
 
     ckpt = args.checkpoint.resolve() if args.checkpoint else models / CKPT_NAME
@@ -176,6 +225,7 @@ def main() -> None:
 
     convert(ckpt, base, out)
     verify_output(out)
+    write_block_map(base, out)
     print(f"done: {out}")
 
 

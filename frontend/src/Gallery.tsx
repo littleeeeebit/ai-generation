@@ -1,10 +1,11 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, fileUrl, onEvent, type Artifact } from './api'
+import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, type Artifact, type LoraRef } from './api'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 
 const PAGE = 60
+const ROW_H = 240 // px, target row height of the justified grid
 
 export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) => void }) {
   const qc = useQueryClient()
@@ -23,7 +24,9 @@ export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) 
   useEffect(
     () =>
       onEvent((e) => {
-        if (e.type === 'artifact.created' || e.type === 'resync') qc.invalidateQueries({ queryKey: ['artifacts'] })
+        if (e.type !== 'artifact.created' && e.type !== 'resync') return
+        qc.invalidateQueries({ queryKey: ['artifacts'] })
+        qc.invalidateQueries({ queryKey: lorasQuery.queryKey }) // a new image can become a LoRA's preview
       }),
     [qc],
   )
@@ -45,19 +48,23 @@ export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) 
       {q.isSuccess && items.length === 0 ? (
         <p className="pt-24 text-center text-sm text-muted-foreground">No images yet. Write a prompt below.</p>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
+        // Justified rows: each tile grows by its aspect, so a row fills the width at about ROW_H
+        // and every image keeps its shape. The trailing filler stops a short last row stretching.
+        <ul className="flex flex-wrap gap-2">
           {items.map((a) => (
-            <li key={a.id}>
+            <li key={a.id} style={{ flexGrow: a.width / a.height, flexBasis: (a.width / a.height) * ROW_H }}>
               <button
                 type="button"
                 aria-label={`Open image ${a.id}`}
-                className="block aspect-square w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                style={{ aspectRatio: `${a.width} / ${a.height}` }}
+                className="block w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 onClick={() => setSelected(a)}
               >
                 <img src={fileUrl(a.id!)} alt="" loading="lazy" className="size-full object-cover" />
               </button>
             </li>
           ))}
+          <li aria-hidden className="grow-[10]" />
         </ul>
       )}
       <div ref={sentinel} />
@@ -71,7 +78,15 @@ export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) 
 }
 
 function Detail({ artifact, onCopy }: { artifact: Artifact; onCopy: () => void }) {
-  const params = Object.entries(JSON.parse(artifact.request_json) as Record<string, unknown>)
+  const request = JSON.parse(artifact.request_json) as Record<string, unknown>
+  const loras = (request.loras as LoraRef[] | undefined) ?? []
+  const params = Object.entries(request).filter(([k]) => k !== 'loras')
+  const qc = useQueryClient()
+  const { data: known = [] } = useQuery(lorasQuery)
+  const setPreview = async (name: string) => {
+    await patchLora(name, { preview_artifact_id: artifact.id! })
+    qc.invalidateQueries({ queryKey: lorasQuery.queryKey })
+  }
   return (
     <>
       <SheetHeader>
@@ -85,11 +100,32 @@ function Detail({ artifact, onCopy }: { artifact: Artifact; onCopy: () => void }
           <img src={fileUrl(artifact.id!)} alt={`Image ${artifact.id}`} className="w-full rounded-[6px] bg-muted" />
         </a>
         <Button className="w-full" onClick={onCopy}>Copy parameters to generate bar</Button>
+        {loras.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-xs font-medium text-muted-foreground">LoRAs</h3>
+            <ul className="space-y-1">
+              {loras.map((l) => {
+                const pinned = known.find((k) => k.name === l.name)?.preview_artifact_id === artifact.id
+                return (
+                  <li key={l.name} className="flex items-center gap-2 text-sm">
+                    <span className="min-w-0 truncate" title={l.name}>{loraLabel(l.name)}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      M {l.strength_model ?? 1} · TE {l.strength_te ?? 1}
+                    </span>
+                    <Button variant="ghost" size="sm" className="ml-auto shrink-0 text-sm" disabled={pinned} onClick={() => setPreview(l.name)}>
+                      {pinned ? 'Preview' : 'Set as preview'}
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
         <dl className="space-y-3">
           {params.map(([k, v]) => (
             <div key={k} className="space-y-0.5">
               <dt className="text-xs font-medium text-muted-foreground">{k}</dt>
-              <dd className="text-sm break-words tabular-nums">{String(v)}</dd>
+              <dd className="text-sm break-words tabular-nums">{typeof v === 'object' && v !== null ? (Array.isArray(v) ? v.join(', ') : JSON.stringify(v)) : String(v)}</dd>
             </div>
           ))}
         </dl>

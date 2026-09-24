@@ -24,6 +24,11 @@ class Settings:
         return self.data_dir / "models"
 
     @property
+    def loras_dir(self) -> Path:
+        # To share ComfyUI's folder, make this a junction to it (mklink /J); no setting needed.
+        return self.models_dir / "loras"
+
+    @property
     def outputs_dir(self) -> Path:
         return self.data_dir / "outputs"
 

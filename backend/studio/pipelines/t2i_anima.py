@@ -5,11 +5,23 @@ place of the shipped FlowMatchEulerDiscreteScheduler. Defaults follow the 2.9B m
 author's own pick: euler + sgm_uniform at the model's native shift 3.0.
 """
 
+import math
+import random
 import secrets
-from typing import Literal
+from pathlib import Path
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    StringConstraints,
+    ValidationInfo,
+    model_validator,
+)
 
+from studio.engine import lora
 from studio.engine.registry import ANIMA
 from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
 from studio.pipelines.base import Output, RunContext
@@ -21,13 +33,63 @@ NEGATIVE = (
 )
 
 
+RATIO = r"^[1-9]\d{0,3}:[1-9]\d{0,3}$"
+MIN_SIDE, MAX_SIDE = 256, 2048
+
+
+def size(ratio: str, megapixels: float) -> tuple[int, int]:
+    """(width, height) with the given aspect and about `megapixels` * 1024² pixels, sides a multiple of 16."""
+    w, h = map(int, ratio.split(":"))
+    pixels = megapixels * 1024**2
+    return _round16(math.sqrt(pixels * w / h)), _round16(math.sqrt(pixels * h / w))
+
+
+def _round16(x: float) -> int:
+    return round(x / 16) * 16
+
+
+class LoraRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    strength_model: float = Field(1.0, ge=-4.0, le=4.0)
+    strength_te: float = Field(1.0, ge=-4.0, le=4.0, title="TE strength")
+    _path: Path = PrivateAttr()
+
+    @model_validator(mode="after")
+    def _resolve(self, info: ValidationInfo):
+        # The directory comes from the app's Settings through the validation context, never from
+        # settings.load(): that would ignore an injected data dir. No context -> fail closed.
+        loras_dir = (info.context or {}).get("loras_dir")
+        if loras_dir is None:
+            raise ValueError("LoRAs cannot be validated without loras_dir in the context")
+        path = lora.resolve(loras_dir, self.name)
+        found = lora.inspect(path, self.name)
+        if not found.selectable:
+            raise ValueError(f"LoRA {self.name!r}: {found.reason}")
+        self._path = path
+        return self
+
+
+class _LegacySize(BaseModel):
+    """Phase 1's width/height fields, kept only to read old requests."""
+
+    width: int = Field(1024, ge=512, le=1536, multiple_of=16)
+    height: int = Field(1024, ge=512, le=1536, multiple_of=16)
+
+
 class T2IAnimaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     prompt: str = Field(min_length=1)
     negative_prompt: str = NEGATIVE
-    width: int = Field(1024, ge=512, le=1536, multiple_of=16)
-    height: int = Field(1024, ge=512, le=1536, multiple_of=16)
+    # One ratio is fixed; several are a pool, drawn per image from a shuffle bag.
+    # Plain defaults (pydantic copies them per instance), so the schema shows them to the frontend.
+    ratios: list[Annotated[str, StringConstraints(pattern=RATIO)]] = Field(
+        ["1:1"], min_length=1, max_length=16
+    )
+    megapixels: float = Field(1.0, ge=0.25, le=2.25, title="Megapixels")
+    loras: list[LoraRef] = Field([], max_length=8, title="LoRAs")
     steps: int = Field(30, ge=1, le=100)
     cfg: float = Field(4.5, ge=1.0, le=15.0, title="CFG")
     sampler: Literal[SAMPLERS] = "euler"
@@ -37,20 +99,73 @@ class T2IAnimaRequest(BaseModel):
     seed: int = Field(default_factory=lambda: secrets.randbelow(2**32), ge=0, lt=2**32)
     batch: int = Field(1, ge=1, le=4)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_size(cls, data: Any) -> Any:
+        """Phase 1 requests carry width/height. They fill only what the input lacks, so a ratio or
+        budget chosen after copying wins; the size comes back exact (sqrt(w·h · w/h) = w)."""
+        if not isinstance(data, dict) or not ({"width", "height"} & data.keys()):
+            return data
+        data = dict(data)
+        # Phase 1's own field rules, so a malformed pair is a 422 as it was then. Its
+        # ValidationError is a ValueError, which pydantic reports as this model's error.
+        legacy = _LegacySize.model_validate(
+            {k: data.pop(k) for k in ("width", "height") if k in data}
+        )
+        w, h = legacy.width, legacy.height
+        data.setdefault("ratios", [f"{w}:{h}"])
+        data.setdefault("megapixels", w * h / 1024**2)
+        return data
+
+    @model_validator(mode="after")
+    def _sizes_in_bounds(self):
+        # Every ratio of the pool, at submit: a bad one fails here, not halfway through a batch.
+        for r in self.ratios:
+            w, h = size(r, self.megapixels)
+            if not (MIN_SIDE <= w <= MAX_SIDE and MIN_SIDE <= h <= MAX_SIDE):
+                raise ValueError(
+                    f"ratio {r} at {self.megapixels} MP gives {w}×{h}; each side must be {MIN_SIDE}–{MAX_SIDE}"
+                )
+        return self
+
 
 class T2IAnima:
     name = "t2i.anima"
     Request = T2IAnimaRequest
+
+    def __init__(self):
+        # ponytail: bags live in process memory and reset on restart; persist them if that is ever noticed.
+        # One GPU worker, so no lock. Unseeded: the drawn ratio is recorded, not re-derived.
+        self._bags: dict[tuple[str, ...], list[str]] = {}
+        self._rng = random.Random()
+
+    def draw(self, ratios: list[str]) -> str:
+        if len(ratios) == 1:
+            return ratios[0]
+        bag = self._bags.setdefault(tuple(sorted(ratios)), [])
+        if not bag:
+            bag.extend(sorted(ratios))
+            self._rng.shuffle(bag)
+        return bag.pop()
 
     def run(self, req: T2IAnimaRequest, ctx: RunContext) -> list[Output]:
         import torch
 
         pipe = ctx.engine.get(ANIMA)
         pipe.guider.guidance_scale = req.cfg
+        for ref in req.loras:
+            if not ref._path.is_file():
+                raise lora.LoraError(f"LoRA {ref.name!r} was removed after the job was queued")
+        lora.apply(
+            pipe,
+            [lora.Patch(r._path, r.name, r.strength_model, r.strength_te) for r in req.loras],
+        )
 
         outputs = []
         for b in range(req.batch):
             seed = (req.seed + b) % 2**32
+            ratio = self.draw(req.ratios)
+            width, height = size(ratio, req.megapixels)
 
             # Modular pipelines have no step callback; the sampler's step is the progress and
             # cancel hook, once per denoising step.
@@ -68,12 +183,14 @@ class T2IAnima:
             image = pipe(
                 prompt=req.prompt,
                 negative_prompt=req.negative_prompt,
-                width=req.width,
-                height=req.height,
+                width=width,
+                height=height,
                 num_inference_steps=req.steps,
                 generator=torch.Generator("cpu").manual_seed(seed),
                 output="images",
             )[0]
-            params = req.model_copy(update={"seed": seed, "batch": 1}).model_dump()
+            params = req.model_copy(
+                update={"seed": seed, "batch": 1, "ratios": [ratio]}
+            ).model_dump()
             outputs.append(Output(image=image, seed=seed, params=params))
         return outputs

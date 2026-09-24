@@ -343,3 +343,81 @@ the original.
 | Dynamic shapes much slower | Work item 2 numbers | Static per shape, as in the table there |
 | Backup RAM too high next to later models | Process RAM in the smoke | Restore from the model's own safetensors on disk (mmap) instead of keeping CPU copies |
 | Merge differs from ComfyUI | Parity pair visibly different | Diff the merged weights of one layer against ComfyUI's `calculate_weight` on the same inputs |
+
+## Outcome (2026-09-25)
+
+Checks:
+
+- Automated: `python -m pytest`, 54 passed; `npm test`, 6 passed; `tsc -b` clean.
+- Real files: all 20 Anima LoRAs in the ComfyUI folder map with zero unmatched keys (18 base,
+  2 native); 4 Wan and 1 SDXL file classify as not usable. The kohya text-encoder root is the
+  bare `Qwen3Model` (`lora_te_layers_0_…` = `layers.0.…`), so no prefix is stripped.
+- `block_map.json` from hashing the real weights: `[0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18,
+  19, 20, 22, 23, 25, 26, 28, 29, 31, 32, 34, 35, 37, 38, 39]` — the complement of the verified
+  list. 20 s, written without re-conversion.
+- Merge vs ComfyUI, weight level: ComfyUI's own `load_lora` + `calculate_weight` (fp32
+  intermediate) against `lora._write` on the same real weights and LoRA tensors, on CPU. Five
+  layers (transformer and TE keys, 28- and 40-block files, strengths 0.8, 1.0, 0.6, −1.5):
+  bitwise equal, 0 differing elements.
+
+Compile across shapes (work item 2). Dynamo defaults at torch 2.14: `automatic_dynamic_shapes`
+on, `recompile_limit` 8. 20 steps, sage, compiled, s/step median:
+
+| Shape | Size | First step (compile) | s/step |
+| --- | --- | --- | --- |
+| 1:1 | 1024×1024 | 15.6 s (static graph, disk cache warm) | 0.886 |
+| 2:3 | 832×1248 | 145.0 s (recompile: dynamic graph) | 0.869 |
+| 16:9 | 1360×768 | 126.1 s (recompile: guard `w <= h` in the resize) | 0.862 |
+| 1:1 again | 1024×1024 | 0.7 s | 0.887 |
+| 3:2 | 1248×832 | 0.8 s (reuses the landscape graph) | 0.890 |
+
+Decision: keep the defaults. The dynamic graphs are within 5% of static (they run at 1.04 MP,
+slightly more pixels, and are no slower). The cost is one compile per orientation, about 2–2.5 min
+each on a cold cache; every later shape of that orientation reuses it. Three graphs in total, well
+under the limit.
+
+LoRA (work item 7, `smoke_t2i.py --loras`, one 28-block then one 40-block file):
+
+| Measure | Result |
+| --- | --- |
+| Apply, first set | 3.97 s |
+| Apply, switch to another set | 4.58 s |
+| Apply, unchanged set | 0.00 s |
+| Backups | 596 weights, process RSS +5.68 GiB |
+| s/step without / with a LoRA | 0.903 / 0.918 (noise) |
+| `TORCH_LOGS=recompiles` across switches | silent |
+| Strength 1.0 vs 0.5, same seed | mean abs pixel diff 23.7: the compiled graph reads the new weights |
+
+Live (backend + Vite in Chrome rather than the Tauri shell): pool {2:3, 3:2, 1:1}, batch 3, yuni
+(28-block, M 0.9 / TE 0.5) + seven 2.9B (40-block, M 0.4 / TE 0.2) gave 832×1248, 1024×1024 and
+1248×832, each storing its drawn ratio. The drawer lists both LoRAs with their strengths; "Set as
+preview" pinned image 5 to yuni, while seven fell back to its newest image (7). The favourite put
+yuni first in the picker and the screen. After a backend restart both remained. A phase 1 request
+(`width: 896, height: 1152`, no `ratios`) posted unchanged gave 896×1152. Screenshot:
+`assets/phase2-live-check.jpg`.
+
+Found while checking parity: ComfyUI maps LoRA keys by name, so a 28-block LoRA on 2.9B lands
+on 2.9B blocks 0–27, including the inserted blocks 2, 5, 8, …, not on the remapped positions.
+A 28-block ComfyUI parity image therefore differs from ours by design; only the 40-block pair
+can match. Decided with the user (2026-09-25): the image pair is made for the 40-block file
+only; the 28-block path is covered by the weight-level parity above plus the block map.
+
+ComfyUI parity, image level (the user's ComfyUI 0.x, headless over its API: `anima29B_v10`,
+`qwen_3_06b_base`, `qwen_image_vae`, LoraLoader, ModelSamplingAuraFlow 3.0, KSampler euler +
+sgm_uniform, 30 steps, CFG 4.5, seed 1234, 1024², the default prompt of `smoke_t2i.py`):
+
+| Pair | Mean abs pixel diff | Visual |
+| --- | --- | --- |
+| seven 2.9B (40-block), M 1.0 / TE 1.0 | 6.7 | Equivalent: same composition, face, pose, hands and petals |
+| No LoRA (baseline) | 15.5 | Same scene, palette and character, different pose |
+
+`assets/phase2-comfy-parity.jpg`: ComfyUI left, studio right; no LoRA on top, the LoRA below.
+The LoRA pair meets the bar. The baseline's pose drift is phase 1's pipeline (text encoding,
+attention kernel, tiled VAE), not the merge; worth its own look when sampler parity comes up.
+
+Tauri shell (release build, `tauri build --no-bundle`, so the frontend is served from
+`http://tauri.localhost`, the origin CORS has to pass): the backend reached ready, the gallery
+showed the pooled images in justified rows (`assets/phase2-tauri.png`), yuni was still first on
+the LoRA screen after the restarts, and toggling a favourite from the app wrote 1 then 0 to
+`lora_meta` (PATCH, with its preflight, from the Tauri origin). Closing the app took the backend
+down with it.
