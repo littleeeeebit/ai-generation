@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, type LoraRef, type RequestSchema } from './api'
+import { api, MAX_LORAS, type LoraRef, type RequestSchema } from './api'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
@@ -25,10 +25,10 @@ export default function App() {
   const current = values ?? (schema ? initialValues(schema) : null)
   const [view, setView] = useState<(typeof VIEWS)[number]>('Gallery')
 
+  const chosen = (current?.loras as LoraRef[] | undefined) ?? []
   function addLora(name: string) {
-    if (!current) return
-    const loras = (current.loras as LoraRef[] | undefined) ?? []
-    if (!loras.some((l) => l.name === name)) setValues({ ...current, loras: [...loras, { name }] })
+    if (!current || chosen.length >= MAX_LORAS) return
+    if (!chosen.some((l) => l.name === name)) setValues({ ...current, loras: [...chosen, { name }] })
     setView('Gallery')
   }
 
@@ -61,7 +61,7 @@ export default function App() {
             {schema && current && <GenerateBar pipeline={PIPELINE} schema={schema} values={current} onChange={setValues} />}
           </>
         ) : (
-          <Loras onUse={addLora} />
+          <Loras onUse={addLora} full={chosen.length >= MAX_LORAS} />
         )}
       </main>
     </div>

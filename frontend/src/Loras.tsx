@@ -6,7 +6,7 @@ import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 
 /** Every file under loras_dir: usable Anima LoRAs as cards, the rest dimmed with the reason. */
-export function Loras({ onUse }: { onUse: (name: string) => void }) {
+export function Loras({ onUse, full }: { onUse: (name: string) => void; full: boolean }) {
   const { data: loras = [], isSuccess } = useQuery(lorasQuery)
   const qc = useQueryClient()
   const patch = async (name: string, body: LoraPatch) => {
@@ -27,7 +27,7 @@ export function Loras({ onUse }: { onUse: (name: string) => void }) {
     <div className="h-full space-y-6 overflow-y-auto px-4 pb-8">
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
         {usable.map((l) => (
-          <Card key={l.name} lora={l} onPatch={(b) => patch(l.name, b)} onUse={() => onUse(l.name)} />
+          <Card key={l.name} lora={l} full={full} onPatch={(b) => patch(l.name, b)} onUse={() => onUse(l.name)} />
         ))}
       </ul>
       {other.length > 0 && (
@@ -50,7 +50,7 @@ export function Loras({ onUse }: { onUse: (name: string) => void }) {
   )
 }
 
-function Card({ lora: l, onPatch, onUse }: { lora: Lora; onPatch: (b: LoraPatch) => void; onUse: () => void }) {
+function Card({ lora: l, full, onPatch, onUse }: { lora: Lora; full: boolean; onPatch: (b: LoraPatch) => void; onUse: () => void }) {
   const label = loraLabel(l.name)
   return (
     <li className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
@@ -83,7 +83,9 @@ function Card({ lora: l, onPatch, onUse }: { lora: Lora; onPatch: (b: LoraPatch)
         {l.top_tags.length > 0 && (
           <p className="line-clamp-2 text-xs font-medium text-muted-foreground" title={l.top_tags.join(', ')}>{l.top_tags.join(', ')}</p>
         )}
-        <Button size="sm" className="mt-auto text-sm" onClick={onUse}>Use</Button>
+        <Button size="sm" className="mt-auto text-sm" disabled={full} title={full ? '8 LoRAs are already selected' : undefined} onClick={onUse}>
+          Use
+        </Button>
       </div>
     </li>
   )

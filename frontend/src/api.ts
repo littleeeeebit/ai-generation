@@ -69,6 +69,9 @@ export const lorasQuery = {
 export const patchLora = (name: string, body: LoraPatch) =>
   api.PATCH('/loras/{name}', { params: { path: { name } }, body })
 
+/** The request's `loras` limit (T2IAnimaRequest.loras max_length). */
+export const MAX_LORAS = 8
+
 /** Selectable files, favourites first, then by name. */
 export const pickable = (loras: Lora[]) =>
   loras.filter((l) => l.selectable).sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.name.localeCompare(b.name))

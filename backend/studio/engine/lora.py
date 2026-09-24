@@ -98,7 +98,8 @@ def classify(name: str, header: dict, meta: dict) -> LoraFile:
     if not any(KOHYA.match(k) or ANIMA_DOTTED.match(k) for k in keys):
         return LoraFile(name, "other", reason="not an Anima LoRA")
     f = LoraFile(name, "anima")
-    f.blocks = len({m.group(2) for k in keys if (m := BLOCK.match(k))})
+    indices = {int(m.group(2)) for k in keys if (m := BLOCK.match(k))}
+    f.blocks = len(indices)
     f.has_te = any(k.startswith("lora_te_") for k in keys)
     downs = [header[k]["shape"][0] for k in keys if PARTS.get(_suffix(k)) == "down"]
     f.rank = max(downs) if downs else None
@@ -112,9 +113,14 @@ def classify(name: str, header: dict, meta: dict) -> LoraFile:
         if any(marker in k for k in keys):
             f.reason = f"{kind} is not supported"
             return f
-    if f.blocks not in (28, 40):
-        f.reason = f"{f.blocks} transformer blocks (expected 28 for base Anima or 40 for 2.9B)"
+    # The count alone is not enough: blocks 1..28 would pass and then index past the block map.
+    if f.blocks not in (28, 40) or indices != set(range(f.blocks)):
+        f.reason = f"transformer blocks {_span(indices)} (expected 0–27 for base Anima or 0–39 for 2.9B)"
     return f
+
+
+def _span(indices: set[int]) -> str:
+    return f"{min(indices)}–{max(indices)} ({len(indices)})" if indices else "none"
 
 
 def _suffix(key: str) -> str:
@@ -122,22 +128,27 @@ def _suffix(key: str) -> str:
 
 
 def _top_tags(raw: str | None, n: int = 20) -> list[str]:
+    """Tags summed over datasets. Metadata is untrusted: any other shape means no tags."""
     try:
         datasets = json.loads(raw) if raw else {}
     except ValueError:
         return []
+    if not isinstance(datasets, dict):
+        return []
     total: Counter = Counter()
     for tags in datasets.values():
-        total.update({t.strip(): c for t, c in tags.items() if t.strip()})
+        if isinstance(tags, dict):
+            total.update({t.strip(): c for t, c in tags.items() if t.strip() and isinstance(c, int)})
     return [t for t, _ in total.most_common(n)]
 
 
 def inspect(path: Path, name: str) -> LoraFile:
+    # One malformed file must not fail the whole listing (GET /loras) or a request with a 500.
     try:
         header, meta = read_header(path)
-    except (OSError, ValueError, struct.error) as e:
-        return LoraFile(name, "other", reason=f"unreadable header: {e}")
-    f = classify(name, header, meta)
+        f = classify(name, header, meta)
+    except Exception as e:  # noqa: BLE001 - any malformed header means "cannot use this file"
+        return LoraFile(name, "other", reason=f"unreadable header: {e!r}")
     st = path.stat()
     f.size, f.mtime = st.st_size, st.st_mtime
     return f

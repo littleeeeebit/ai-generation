@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import struct
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -84,6 +85,17 @@ def test_classification_on_synthetic_headers():
 
     sdxl = {"lora_unet_input_blocks_4_1_proj_in.lora_down.weight": torch.zeros(1)}
     assert lora.classify("s", *header(sdxl)).family == "other"
+
+    # 28 blocks numbered 1..28: the right count, but block 28 would index past the block map.
+    shifted = {k.replace("blocks_0_", "blocks_28_"): v for k, v in kohya(28, te_layers=0).items()}
+    f = lora.classify("n", *header(shifted))
+    assert f.blocks == 28 and not f.selectable and "1–28" in f.reason
+
+
+@pytest.mark.parametrize("raw", ["[]", '{"1": ["a"]}', '{"1": {"a": "3"}}', "not json"])
+def test_malformed_tag_metadata_means_no_tags(raw):
+    f = lora.classify("a", *header(kohya(28), {"ss_tag_frequency": raw}))
+    assert f.selectable and f.top_tags == []
 
 
 # --- key map, remap, block map ---------------------------------------------------------------
@@ -313,9 +325,14 @@ def test_loras_endpoint_meta_and_preview_fallback(settings):
     d = settings.loras_dir
     write(d / "a.safetensors", kohya(28), {"ss_tag_frequency": json.dumps({"1": {"yuni": 3}})})
     write(d / "wan.safetensors", {"diffusion_model.blocks.0.self_attn.q.lora_A.weight": torch.zeros(1)})
+    bad = json.dumps({"lora_unet_blocks_0_mlp_layer1.lora_down.weight": 1}).encode()  # entry is not a tensor
+    (d / "broken.safetensors").write_bytes(struct.pack("<Q", len(bad)) + bad)
     app = create_app(settings, registry(LoraFake()), ModelRegistry({}))
     with TestClient(app, base_url="http://127.0.0.1") as c:
-        listed = {f["name"]: f for f in c.get("/loras").json()}
+        r = c.get("/loras")
+        assert r.status_code == 200  # one bad file does not hide the others
+        listed = {f["name"]: f for f in r.json()}
+        assert "unreadable" in listed["broken.safetensors"]["reason"]
         assert listed["a.safetensors"]["selectable"] and listed["a.safetensors"]["top_tags"] == ["yuni"]
         assert not listed["wan.safetensors"]["selectable"] and listed["wan.safetensors"]["family"] == "wan"
         assert listed["a.safetensors"]["preview_id"] is None

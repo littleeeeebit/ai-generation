@@ -2,10 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus, Star, X } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
-import { loraLabel, lorasQuery, pickable, type Lora, type LoraRef } from './api'
+import { loraLabel, lorasQuery, MAX_LORAS, pickable, type Lora, type LoraRef } from './api'
 import { Input } from './components/ui/input'
 
-const MAX = 8 // the request's limit
 const SUGGESTIONS = 12
 
 export function LoraChips(props: {
@@ -44,7 +43,7 @@ export function LoraChips(props: {
             </button>
           </li>
         ))}
-        {value.length < MAX && (
+        {value.length < MAX_LORAS && (
           <li>
             <AddLora loras={pickable(loras).filter((l) => !value.some((r) => r.name === l.name))} onPick={(name) => onChange([...value, { name }])} />
           </li>
