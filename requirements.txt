@@ -1,0 +1,66 @@
+# Python 3.12.x
+#   Floor: numpy 2.5 and the SeedVR2 CLI need >=3.12. Ceiling: triton-windows needs <3.15.
+#   3.12 is the version every wheel below (torch cu130, SageAttention, triton-windows) ships for.
+# GPU: CUDA 13.0 wheels, NVIDIA driver >= 580. Target card: RTX 3080 10GB (sm_86).
+#
+#   uv venv --python 3.12 .venv
+#   uv pip install -r requirements.txt --index-strategy unsafe-best-match
+#
+# Exact pins where a version is load-bearing; see docs/plans/0-overview.md for why each one is here.
+
+--extra-index-url https://download.pytorch.org/whl/cu130
+
+# --- inference core
+torch==2.14.0+cu130
+torchvision==0.29.0+cu130
+# diffusers 0.40.0 is the first release with Anima t2i + img2img; its Anima LoRA loader still
+# rejects ComfyUI-format `.alpha` keys (diffusers PR #14165), which the engine patches around.
+diffusers==0.40.0
+transformers==5.17.0
+accelerate==1.15.0
+peft==0.21.0
+safetensors==0.8.0
+gguf==0.19.0
+huggingface-hub==1.33.0
+sentencepiece==0.2.2
+ftfy==6.3.1
+
+# --- speed (Windows builds; PyPI only carries SageAttention 1)
+triton-windows==3.8.0.post28; sys_platform == "win32"
+sageattention @ https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows.post6/sageattention-2.2.0%2Bcu130torch2.10.0andhigher.post6-cp310-abi3-win_amd64.whl ; sys_platform == "win32"
+
+# --- SeedVR2 standalone CLI (run as a subprocess; these are its own requirements)
+einops==0.8.2
+omegaconf==2.3.1
+rotary-embedding-torch==0.9.1
+psutil==7.2.2
+tqdm==4.70.1
+matplotlib==3.11.2
+
+# --- image / video io
+pillow==12.3.0
+numpy==2.5.3
+# Full opencv, not -headless: SeedVR2 requires `opencv-python` and the two cannot coexist.
+opencv-python==5.0.0.93
+imageio==2.37.4
+imageio-ffmpeg==0.6.0
+
+# --- comic: panel / bubble / face detection (ultralytics is AGPL-3.0; fine for personal use)
+ultralytics==8.4.161
+
+# --- LLM adapters: OpenAI-compatible covers llama.cpp and Ollama locally; Jev for typed choices
+openai==3.19.2
+anthropic==1.8.0
+typesafe-sdk==0.7.1
+
+# --- backend
+fastapi==0.141.1
+uvicorn[standard]==0.53.0
+pydantic==2.13.5
+pydantic-settings==2.15.0
+sqlmodel==0.0.47
+python-multipart==0.0.32
+
+# --- dev
+pytest==9.1.1
+ruff==0.16.8
