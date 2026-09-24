@@ -1,11 +1,21 @@
 ---
 name: studio
-colors: {}  # decided in design-pass step 4
+colors:  # dark only; shadcn neutral tokens in frontend/src/index.css (.dark)
+  background: '#0a0a0a'
+  card: '#171717'
+  foreground: '#fafafa'
+  muted-foreground: '#a1a1a1'
+  primary: '#e5e5e5'
+  primary-foreground: '#171717'
+  border: 'rgb(255 255 255 / 10%)'
+  destructive: 'oklch(0.704 0.191 22.216)'
+  progress-fill: 'primary at 25%'
 typography:
-  family: 'system-ui, "Segoe UI", sans-serif'
+  family: '"Geist Variable", sans-serif  # bundled via @fontsource, works offline'
   levels:
     title: { size: 16px, line: 24px, weight: 600 }
     body: { size: 14px, line: 20px, weight: 400 }
+    control: { size: 14px, line: 20px, weight: 500 }
     label: { size: 12px, line: 16px, weight: 500 }
   numbers: tabular-nums
 spacing:
@@ -18,7 +28,7 @@ rounded:
   surface: 10px
   thumb: 6px
 components:
-  gallery-grid: { min-column: 220px, aspect: natural }
+  gallery-grid: { min-column: 220px, aspect: square, fit: cover }
   generate-bar: { position: bottom, max-width: 960px }
   detail-drawer: { side: right, width: 420px }
   job-chip: { height: 28px }
@@ -56,8 +66,12 @@ decides most of what follows.
 
 - Reading order: the prompt is where the hand goes, so it gets the widest field and first focus;
   numeric knobs sit on one line under it because they change rarely.
-- Progressive disclosure: the negative prompt is collapsed (it has a good default). Steps, CFG,
-  seed and batch stay visible because they are small and read at a glance.
+- Progressive disclosure: the negative prompt is collapsed (it has a good default). The knobs
+  (steps, CFG, sampler, scheduler, shift, seed, batch) stay visible because they are small and
+  read at a glance; they are drawn from the pipeline's request schema, so their order is the
+  schema's and new fields appear without frontend work.
+- Leftover whitespace (design pass step 5): above the bar with few images there is nothing worth
+  putting; it stays empty. An empty gallery says one line and points at the prompt.
 - The generate bar floats over the grid's bottom edge with a max width; the grid scrolls under it
   and gets bottom padding equal to the bar height so the last row is reachable.
 - Job chips sit directly above the bar: they are the consequence of pressing generate, so they
@@ -67,16 +81,32 @@ decides most of what follows.
 
 ## Typography
 
-Three levels, one meaning each. System font: the app runs offline inside Tauri, so no web fonts.
+Four levels, one meaning each, measured in the browser (design pass step 3). Geist is bundled
+with the app, so nothing is fetched at runtime inside Tauri.
 
 | Level | Use | Never used for |
 | --- | --- | --- |
 | title 16/24 600 | Drawer heading, app name | Values |
-| body 14/20 400 | Prompt text, input values, parameter values | Labels |
+| body 14/20 400 | Prompt text, input and select values, parameter values | Labels |
+| control 14/20 500 | Button labels | Content |
 | label 12/16 500, muted colour | Field labels, parameter keys, chip text, status line | Content the user typed |
 
 Numbers (steps, cfg, seed, progress) use `tabular-nums` so they do not jitter while updating.
 
+## Grid
+
+Square thumbnails with `object-cover` keep rows even while sizes vary; the drawer shows the
+whole image. A masonry grid with natural aspect (U2: TanStack Virtual) replaces this when the
+ratio picker of phase 2 makes non-square images the norm.
+
 ## Colour
 
-Not decided yet: step 4 of the design pass.
+Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;
+the primary action is off-white rather than a hue, so nothing in the chrome competes with a
+generated image. Measured contrast: foreground on background 19:1, muted labels on card 6.9:1,
+button text on primary 14:1. The job chip's progress fill is primary at 25% so it reads against
+the card without becoming a second accent.
+
+Rejected: graphite with an indigo accent (makes Generate and progress pop, but adds a hue next
+to every image) and warm dark with amber (cosier, but a tinted background skews judging cool
+images).

@@ -80,8 +80,16 @@ export function GenerateBar(props: {
     setJobs((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { status: data.status ?? 'queued', progress: 0 })))
     // Events that arrived before this response were ignored as "not ours"; catch up once.
     const { data: now } = await api.GET('/jobs/{id}', { params: { path: { id } } })
-    if (now && (now.status === 'done' || now.status === 'cancelled'))
-      setJobs((prev) => { const next = new Map(prev); next.delete(id); return next })
+    if (!now?.status) return
+    const { status, progress = 0, error } = now
+    setJobs((prev) => {
+      if (!prev.has(id)) return prev
+      const next = new Map(prev)
+      if (status === 'done' || status === 'cancelled') next.delete(id)
+      // A progress event may already be ahead of this read; never move the chip backwards.
+      else next.set(id, { status, progress: Math.max(progress, prev.get(id)!.progress), error })
+      return next
+    })
   }
 
   const cancel = (id: number, status: string) =>
@@ -201,7 +209,7 @@ function JobChip({ id, job, onCancel }: { id: number; job: JobState; onCancel: (
     >
       <span
         aria-hidden
-        className="absolute inset-y-0 left-0 bg-primary/15 transition-[width] duration-300"
+        className="absolute inset-y-0 left-0 bg-primary/25 transition-[width] duration-300"
         style={{ width: `${job.progress * 100}%` }}
       />
       <span className="relative text-muted-foreground">#{id}</span>
