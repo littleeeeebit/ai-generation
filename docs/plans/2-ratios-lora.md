@@ -84,7 +84,8 @@ Size from ratio `a = w/h` and budget `P = megapixels · 1024²`: `width = round1
 at submit, naming the ratio, not halfway through a batch.
 
 Old requests keep working. A `model_validator(mode="before")` removes `width` and `height`
-from the input. The pair fills in only the fields the input lacks: `ratios=["{w}:{h}"]` when
+from the input. When only one of them is present, the other takes its phase 1 default (1024),
+so `{width: 896}` still means 896×1024. The pair fills in only the fields the input lacks: `ratios=["{w}:{h}"]` when
 `ratios` is absent, and `megapixels = w·h / 1024²` when `megapixels` is absent. A field the
 input carries always wins, so a ratio or budget typed after copying is kept.
 The size comes back exact, because `sqrt(w·h · w/h)` is `sqrt(w²)`. Phase 1 PNGs therefore still
@@ -293,7 +294,8 @@ Automated (no GPU, `python -m pytest`):
 - Sizes: every preset at 1.0 MP gives multiples of 16 with the area within 3% of the budget;
   `832:1216` at `832·1216/1024²` gives exactly 832×1216; legacy `{width: 896, height: 1152}`
   gives 896×1152; `{width, height, ratios: ["16:9"]}` → 16:9 at `w·h / 1024²` with no error;
-  `{width: 896, height: 1152, megapixels: 2.0}` → 896:1152 at 2.0 MP; a ratio with a
+  `{width: 896, height: 1152, megapixels: 2.0}` → 896:1152 at 2.0 MP; `{width: 896}` → 896×1024
+  and `{height: 896}` → 1024×896, as in phase 1; a ratio with a
   side over 2048 → 422 naming it.
 - Copy of a phase 1 image, end to end through the API: POST the stored params of a phase 1
   request (`width: 896, height: 1152`, no `ratios`) → the artifact is 896×1152.
