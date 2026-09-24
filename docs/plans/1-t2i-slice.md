@@ -68,8 +68,9 @@ The same reasoning applies to data. Because the working directory is now arbitra
 launch inherits whatever the desktop gives it), no path is relative. `studio.settings` holds one
 absolute `data_dir` (env `STUDIO_DATA_DIR`, default: the repo root resolved from the package's own
 location), and everything derives from it: `models/`, `outputs/`, the SQLite file, and the
-converter's output. Tools take the same setting. A relative `STUDIO_DATA_DIR` is resolved once at
-startup and never used relative again.
+converter's output. Tools take the same setting. A relative `STUDIO_DATA_DIR` is rejected at
+startup with an error, in every entry point: resolving it would use each process's own cwd, so
+the converter and the Tauri-launched backend could land in different directories.
 
 ## Work items
 
