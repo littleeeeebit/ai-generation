@@ -7,6 +7,8 @@
 !.wiki/adapter.toml
 !.wiki/wiki-revision
 !.wiki/decisions/
+# Rule pages are shared knowledge, not records
+!.wiki/*.md
 
 artifacts/
 

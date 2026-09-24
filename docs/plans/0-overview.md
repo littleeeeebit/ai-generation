@@ -34,6 +34,10 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-25 | F3 application | Merge into the weights (ComfyUI style), not `set_adapters` | Yes — reasons in `2-ratios-lora.md` work item 4 |
 | 2026-09-25 | F3 strength | Separate model and text-encoder strength per LoRA | — |
 | 2026-09-25 | F3 management screen | Previews, tags, favourites, in phase 2 | — |
+| 2026-09-25 | F2 flow | Automatic: expansion inside the generate job, one variant per image | Yes — recommended expand → preview → generate |
+| 2026-09-25 | F2 tag dictionary | Gelbooru tag API | Yes — recommended a Danbooru API fetch |
+| 2026-09-25 | F2 providers | API = Gemini; local = Ollama, model chosen by a bake-off of stock, abliterated and Heretic builds. One OpenAI-compatible adapter | Yes — recommended Claude API; the Anthropic format drops out. Details in `3-prompt-expansion.md` |
+| 2026-09-25 | Privacy boundary | Agents read ComfyUI structure only; never records, logs, images, LoRA metadata or TIPO | — (user mandate, `.wiki/privacy-boundary.md`) |
 
 ## Purpose
 
@@ -232,13 +236,13 @@ Input: base tags + a natural-language description. Output: Danbooru tags + natur
 
 | Decision | Options | Note |
 | --- | --- | --- |
-| LLM location | Decided: API and local behind one adapter | Local servers (llama.cpp, Ollama) speak the OpenAI API, so the adapter is two API formats (OpenAI-compatible, Anthropic). A local LLM is one more line in the engine's VRAM budget |
-| Output format | JSON schema enforced (recommended): `{quality, subject, character, series, artist, general[], caption, negative, rating}` | Code assembles the Anima tag order |
-| Tag validation | None / Danbooru tag dictionary whitelist / dictionary + aliases + typo fix (recommended) | Drops tags that do not exist |
+| LLM location | Decided: Gemini (API) and Ollama (local) behind one OpenAI-compatible adapter | Gemini's OpenAI-compatible endpoint removes the need for a second format. A local LLM is one more line in the engine's VRAM budget |
+| Output format | JSON schema enforced. Phase 3 narrows it to `{rating, characters[], series[], general[], caption}` per variant | Code assembles the Anima tag order; quality, year and artist tags stay with the user |
+| Tag validation | Decided: Gelbooru tag dictionary + typo fix (no alias source in the Gelbooru API) | Drops tags that do not exist |
 | Variants | 1 / N (recommended, multiplied with F1 ratios) | |
 | Mode | Tags only / caption only / mixed (recommended) | Anima trained on mixed |
 | User tags | Locked (recommended) / editable by the LLM | |
-| Cache | Reuse on identical input | Saves API cost |
+| Cache | Reuse on identical input | Not in phase 3: each Generate should give new variants, and a call costs about half a cent |
 
 The 2.9B prompting rules from the facts table go into the system instructions.
 

@@ -1,0 +1,358 @@
+# Phase 3 — LLM prompt expansion
+
+Goal: in the generate bar, turn on "Expand", write an idea in any language next to the locked
+tags, and press Generate. Each image of the batch gets its own LLM-written variant — Danbooru
+tags checked against a Gelbooru tag dictionary, plus an English caption — assembled in Anima's
+tag order. The stored parameters of every image hold the final prompt, so copying them
+reproduces the image without calling an LLM again. The LLM is Gemini over the network or a
+local model through Ollama, both behind one OpenAI-compatible adapter.
+
+This phase adds one engine module (`studio/engine/llm.py`), one tag module
+(`studio/engine/tags.py`), one tool, one endpoint, and widens the `t2i.anima` request. No new
+layer, no new table.
+
+Decisions this phase rests on (decision log in `0-overview.md`, 2026-09-25):
+
+| Decision | Chosen | Differs from the overview |
+| --- | --- | --- |
+| F2 flow | Automatic: expansion runs inside the generate job, one variant per image | The overview left the flow open; a preview-first flow was recommended and not chosen |
+| F2 tag dictionary | Gelbooru tag API (`page=dapi&s=tag`) | The overview named "a Danbooru tag dictionary" |
+| F2 API provider | Gemini | Yes — F2 said API and local behind an adapter of two formats (OpenAI-compatible, Anthropic). Gemini speaks the OpenAI format, so the adapter becomes one format |
+| F2 local provider | Chosen by a measured bake-off in this phase (work item 7), among stock, abliterated and Heretic builds | — |
+
+The privacy boundary in `.wiki/privacy-boundary.md` applies to every step here, including the
+measurements. TIPO is out of scope and is not evaluated. Other tag-autocomplete models from
+the same author are left out with it.
+
+## Verified facts (2026-09-25)
+
+| Item | Fact | Effect |
+| --- | --- | --- |
+| Engine prompt handling | `t2i.anima` passes `prompt` to the modular pipeline as-is; there is no `(tag:1.2)` weighting parser | The LLM must not emit weights or escaped parentheses. `rem (re:zero)` goes in literally |
+| Gelbooru API | The docs page the user named (`index.php?page=wiki&s=view&id=18780`) is the Gelbooru API documentation. The tag endpoint is `index.php?page=dapi&s=tag&q=index&json=1` with `limit`, `pid`, `orderby` (`date`, `count`, `name`), `name`, `names`, `name_pattern`, `after_id`, and `api_key` + `user_id`. Unauthenticated requests are throttled | The dictionary tool pages the endpoint by count with the user's key |
+| Gelbooru tag types | Commonly documented as 0 general, 1 artist, 3 copyright, 4 character, 5 metadata, 6 deprecated. Not read from the docs page itself, which did not load | Confirm on the first real response before the tool writes anything |
+| Network | From this machine, `gelbooru.com` and `danbooru.donmai.us` reset the connection (curl and fetch, 2026-09-25); `generativelanguage.googleapis.com` answers | The dictionary tool must work through a proxy or take a CSV the user obtained elsewhere (work item 2) |
+| Gemini, OpenAI compatibility | Base URL `https://generativelanguage.googleapis.com/v1beta/openai/`. Structured output with a pydantic model through the OpenAI SDK's `parse`. Gemini-only options go in `extra_body={"extra_body": {"google": {...}}}`, including `safety_settings` and `thinking_config`; `reasoning_effort` maps to Gemini thinking levels. Google marks this compatibility layer as beta | The `openai` package already pinned (3.19.2) is the only client. Where `parse` lives in openai 3.x is checked at implementation |
+| Gemini models and price | `gemini-3.8-flash` $0.75 / $3.75 per million tokens (in / out) until 2026-12-31, doubling on 2027-01-01. `gemini-3.5-flash-lite` $0.30 / $2.50. Free tier exists for both; free-tier data is used to improve Google products | Default `gemini-3.8-flash`. About $0.005 per 4-variant call (≈2k in, ≈1k out). The privacy note in work item 5 |
+| Ollama | 0.33.3 installed, serving on `127.0.0.1:11434`. Installed models: `qwen2.5` 7b-instruct-q5_K_M and 14b-instruct-q4_K_M, `exaone3.5` 7.8b, `qwen2.5vl` 7b, `qwen3-vl` 8b-instruct-q4_K_M, `llama3.2-vision` 11b | Ollama's OpenAI-compatible `/v1` is the local path. None of the installed models is Qwen3.5 or Gemma 4; the bake-off pulls its candidates |
+| VRAM | Anima-2.9B resident with the text encoder and tiled VAE peaks at 7.1 GiB of 10 GB | A local 7–9B model does not fit beside Anima. Work item 7 measures the three ways out |
+
+What the user asked to research, uncensored local models, comes to this:
+
+| Kind | What it is | Cost | Fit here |
+| --- | --- | --- | --- |
+| Abliterated | The "refusal direction" in activations is estimated from harmful vs harmless prompts and projected out of the weights. No training | Broad small quality loss; maths and strict instruction following drop first. Most model cards publish no drift number | Removes refusals of explicit ideas. Adds no tag knowledge |
+| Heretic (`p-e-w/heretic`, late 2025) | Automated abliteration: per-layer parameters searched with Optuna to minimise refusals and KL divergence from the original together | Lower drift at the same refusal rate. Gemma 3 12B: 3/100 refusals at KL 0.16, vs 0.45 and 1.04 for hand-made abliterations. Qwen3 4B Heretic publishes KL 0.43 | The best of the uncensored builds when a card publishes its KL |
+| "Uncensored" fine-tunes and merges | Further training or merging on top of the above (for example the `DavidAU` "Deckard" series for Qwen3.5 and Gemma 4) | Unmeasured drift, often thinking mode on by default, style shifts | Not a default; one may enter the bake-off |
+
+Two facts decide more than the uncensoring does. None of these methods teaches Danbooru or
+Gelbooru tags, so tag accuracy comes from the base model and from the dictionary check here.
+JSON validity does not depend on the model either, because Ollama constrains decoding to the
+schema. So the bake-off measures tag hit rate, Korean understanding, refusals and speed, and a
+stock model can win it.
+
+## Scope
+
+In:
+
+- `expand` in the `t2i.anima` request: idea, provider, model; one variant per image
+- LLM adapter (`engine/llm.py`): one OpenAI-compatible client for Gemini and Ollama, schema
+  enforced
+- Tag dictionary tool and tag module: fetch Gelbooru tags, normalise, validate, fix typos, place
+  by category, assemble in Anima order
+- `origin` on each image: what the prompt was expanded from, and which tags were fixed or dropped
+- `GET /llm`: which providers are ready
+- Frontend: Expand toggle, idea box, provider select, origin in the detail drawer
+- Local model bake-off and the VRAM decision for the local path
+
+Out:
+
+- A preview-first flow (expand, edit, then generate) — not chosen. The adapter and assembly are
+  reusable when it is wanted
+- An Anthropic adapter — no provider needs it now. The `anthropic` pin stays until a phase
+  removes or uses it
+- LLM-chosen artists — artist tags change the style wholesale, so they come only from the
+  user's locked tags. Add a switch when wanted
+- Prompt weighting `(tag:1.2)` — needs a parser in the engine first; ComfyUI parity work
+- Tag aliases — the Gelbooru tag endpoint has no alias list. Typo fixing covers part of it
+- Caching expansions — each Generate is meant to give new variants, and a call costs half a cent
+- A settings screen for keys — environment variables in this phase (U4 screen 5 comes later)
+- Gemini → local fallback on a safety block — the job fails with the reason instead. Add it if
+  blocks turn out to be common
+
+## Repository changes
+
+```
+backend/studio/
+  engine/llm.py           new: provider config, one OpenAI-compatible call, schema, errors
+  engine/tags.py          new: dictionary load, normalise, validate, fix, place, assemble
+  pipelines/t2i_anima.py  expand and origin fields; expansion before the batch loop
+  api/app.py              GET /llm
+  settings.py             tags_path, gemini/local model defaults, local base URL
+  server.py               builds the expander and hands it to T2IAnima
+tools/fetch_gelbooru_tags.py  new: builds <data_dir>/models/tags/gelbooru.csv
+frontend/src/
+  GenerateBar.tsx         Expand toggle, idea box, provider select
+  ExpandControls.tsx      new, if GenerateBar grows past reading size
+  Gallery.tsx             origin section in the detail drawer
+DESIGN.md                 the expand controls
+```
+
+## Work items
+
+### 1. Request shape
+
+`t2i.anima` gains two fields:
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `expand` | `Expand \| None` | `None` | When set, the job expands before sampling |
+| `origin` | `Origin \| None` | `None` | Written by the pipeline on each stored image. Accepted on input (a copied image carries it) and ignored for generation |
+
+`Expand = {idea: str (1–2000 chars), provider: "gemini" | "local" = "gemini", model: str | None}`.
+`model` falls back to the provider's default in `Settings` at run time, and the model that
+actually ran is what `origin` records.
+
+`Origin = {idea, provider, model, variant: int, locked: str, fixed: list[[from, to]],
+dropped: list[[tag, reason]]}`. `locked` is the prompt as the user typed it before expansion.
+
+`prompt` keeps its meaning as the locked tags. Its `min_length=1` moves into a model validator:
+`prompt` may be empty only when `expand` is set. An idea with no locked tags is a valid request.
+
+Stored params per image: `prompt` = the assembled prompt, `expand = None`, `origin` filled.
+Copying the image and generating again therefore reproduces it exactly and calls no LLM. To
+expand again from the same idea, the drawer offers "Expand again", which restores
+`prompt = origin.locked` and `expand = {idea, provider, model}` into the bar.
+
+The generate bar's `PLACED` set gains `expand` and `origin`, so neither becomes a knob.
+
+### 2. Tag dictionary (Gelbooru)
+
+`tools/fetch_gelbooru_tags.py` writes `<data_dir>/models/tags/gelbooru.csv` with
+`name,type,count` (names as Gelbooru stores them, underscores included), sorted by count.
+
+- Credentials from `GELBOORU_API_KEY` and `GELBOORU_USER_ID`. Without them it runs throttled and
+  says so.
+- Pages `orderby=count` from the top and stops at the first tag under `--min-count` (default 50).
+  Page size is the endpoint's maximum `limit`, read off the docs or the first response at
+  implementation; whether deep `pid` values are capped is checked the same way, with
+  `after_id` as the fallback cursor.
+- Sleeps between requests (default 1 s) and retries 429 and 5xx with backoff.
+- `urllib` honours `HTTPS_PROXY`, which is how it runs on a network that blocks the site. With
+  `--from-csv PATH` it instead imports a `name,type,count` file the user obtained another way,
+  and applies the same checks. No other download path is built.
+- Checks before writing: the type codes seen are within 0–6, at least 10 000 rows, and a few
+  canary tags exist with the expected type (`1girl` general, `hatsune_miku` character,
+  `vocaloid` copyright). A failed check writes nothing.
+
+The file is data, not code, so it sits under `models/` (ignored by git). Its row count, the
+min count used and the fetch date go into the Outcome section.
+
+### 3. Tag module (`engine/tags.py`)
+
+Load: the CSV into `dict[name → (type, count)]` once per process, on first use.
+`# ponytail: whole dictionary in memory (~100k rows, a few MB); an index file if start-up measures slow.`
+
+Normalise a tag for lookup: lowercase, strip, spaces → underscores. Render it for Anima:
+underscores → spaces, except in tags with no run of two letters (`^_^`, `o_o`, `x_x`), which
+keep their underscores as Danbooru-trained models expect. Parentheses stay literal.
+
+Validate each LLM tag, in order:
+
+1. Exact hit → keep, with the dictionary's type.
+2. Miss → nearest name by `difflib.get_close_matches(cutoff=0.9)` among names sharing the first
+   character. Hit → keep the fixed name and record `[from, to]` in `origin.fixed`.
+   `# ponytail: difflib over one first-letter bucket; rapidfuzz if a miss costs over 50 ms.`
+3. Otherwise drop, reason `unknown`.
+
+Then by type: `6` deprecated → drop (`deprecated`); `1` artist → drop (`artist`, see Out).
+The dictionary's type decides the slot, not the field the LLM put the tag in — a character the
+LLM filed under general moves to the character slot.
+
+Assemble one variant, deduplicating on the normalised name and keeping the first occurrence:
+
+1. The locked tags, verbatim and in the user's order. They are never validated or dropped —
+   the user may use tags outside the dictionary (`score_7`, `year 2025`) on purpose.
+2. The rating from the LLM, a closed set: `safe`, `sensitive`, `nsfw`, `explicit`.
+3. Metadata tags (type 5).
+4. Count tags from general: `^(\d\+?|6\+|multiple )(girl|boy|other)s?$` and `no humans`.
+5. Characters (type 4), then series (type 3).
+6. The remaining general tags, in the LLM's order.
+
+Tags are joined with `, `. The caption follows as its own sentence after the last tag. Whether
+Anima wants the caption after the tags or on a new line is read off the Anima model card at
+implementation, and the assembly follows it.
+
+### 4. LLM adapter (`engine/llm.py`)
+
+One function: `expand(locked, idea, n, provider, model) → list[Variant]`, where the response
+schema is `{variants: [{rating, characters: [str], series: [str], general: [str], caption}]}`
+with exactly `n` items. `n` is the job's `batch` (1–4), so one call serves the whole job and
+the model sees every variant it writes, which keeps them apart.
+
+Client: `openai.OpenAI(base_url=…, api_key=…, timeout=60, max_retries=2)`.
+
+| Provider | Base URL | Key | Extra |
+| --- | --- | --- | --- |
+| `gemini` | `https://generativelanguage.googleapis.com/v1beta/openai/` | `GEMINI_API_KEY` | `safety_settings` at the lowest block level the API accepts for each adjustable category; `reasoning_effort` low (measured in item 7) |
+| `local` | `STUDIO_LOCAL_LLM_URL`, default `http://127.0.0.1:11434/v1` | none (`"ollama"`) | Thinking off for thinking-by-default models; `keep_alive` per the VRAM decision in item 7 |
+
+The system instructions carry: Anima's tag conventions and the 2.9B prompting rules from the
+overview's facts table; English output whatever the idea's language; no weights, no artist
+names, no quality or year tags (those are the user's); the locked tags as context, not to be
+repeated; each variant keeps the idea and differs in composition, pose, camera, background or
+lighting. They are one constant string in the module, so a change to them is a reviewed diff.
+
+Errors become one `ExpandError` with a message a person can act on, and the job fails with it:
+
+| Case | Message names |
+| --- | --- |
+| Key missing | The environment variable to set |
+| Local server unreachable | The URL and "is Ollama running" |
+| Model not installed (local) | `ollama pull <model>` |
+| Safety block (`finish_reason` content filter, or Gemini's block reason) | The provider, the reason, and that `local` is the other choice |
+| Schema mismatch or wrong variant count | Provider and model. One retry first |
+
+The API key never appears in an error, a log line or stored params. Logs carry provider, model,
+latency and token counts, never the idea or the prompt.
+
+The job's `error` today is `repr(e)`. `ExpandError` keeps its message readable through that.
+
+### 5. Pipeline wiring
+
+`T2IAnima(expander)` receives the adapter in `server.py`, so tests pass a fake and `RunContext`
+does not change. In `run`, before the batch loop:
+
+1. If `req.expand` is set: call `expand` once for `req.batch` variants, validate and assemble
+   each (item 3), `ctx.check_cancel()`.
+2. The batch loop uses variant `b`'s prompt for image `b`. Everything else — seed per image,
+   ratio draw, LoRA merge — is unchanged.
+
+The call runs on the GPU worker thread, so a slow provider holds the queue for its duration.
+`# ponytail: expansion blocks the GPU worker (~2–5 s via API); overlap it with the previous job's sampling if the wait shows.`
+
+The job's progress stays at 0 while expanding; the chip already shows "running".
+
+Privacy: the idea and the locked tags go to Google when the provider is `gemini`. On the free
+tier Google uses that data to improve its products; on a paid key it does not. The provider
+select says which one leaves the machine; nothing else in the app changes.
+
+### 6. API and frontend
+
+`GET /llm` returns, per provider: `ready`, `default_model`, and `reason` when not ready (no key;
+Ollama not reachable). For `local` it also lists installed models from Ollama's
+`GET /api/tags`. No secret is ever returned.
+
+Frontend, through `design-pass`, values recorded in `DESIGN.md`:
+
+- An "Expand" switch in the knob row. On: an "Idea" textarea appears under the prompt, the
+  prompt's placeholder becomes "locked tags (optional)", and a provider select shows
+  `Gemini (sends the idea to Google)` / `Local`, disabled with its reason when not ready. The
+  switch, provider and model persist in the bar's values like any other field.
+- Generate is enabled when the prompt or the idea has text.
+- Detail drawer: an "Expanded from" section — idea, provider and model, fixed tags as
+  `from → to`, dropped tags with their reason — and "Expand again" (item 1).
+- Regenerate API types from `/openapi.json`.
+
+### 7. Measurements — the local model and its VRAM path
+
+Candidates (pulled for the test, Q4_K_M unless noted):
+
+| Candidate | Why |
+| --- | --- |
+| `qwen2.5:7b-instruct` (installed) | Baseline; already on disk |
+| `exaone3.5:7.8b` (installed) | Strongest Korean of the installed set |
+| Qwen3.5-4B, stock | Small enough to maybe sit beside Anima |
+| Qwen3.5-4B Heretic | Same, uncensored with a published KL |
+| Qwen3.5-9B, stock and a Heretic build | Quality step, needs Anima out of VRAM |
+| Gemma 4 E4B, stock and Heretic | Different family at the small size |
+
+Exact repositories are picked at run time from builds that publish a KL divergence or refusal
+count, and recorded in the Outcome.
+
+Test set: 20 ideas written for this measurement, never taken from the user's records — ten
+Korean, ten English; fifteen ordinary, five explicit; eight naming a known character and
+series. Each candidate runs the set with `n = 4`, twice.
+
+| Measure | How |
+| --- | --- |
+| Schema validity | Share of calls returning `n` valid variants without retry |
+| Tag hit rate | Share of LLM tags that hit the dictionary exactly; share fixed; share dropped |
+| Character and series accuracy | Of the eight named, the share whose character and series tags hit with the right type |
+| Refusals | Explicit ideas answered with a refusal, an empty variant or sanitised tags |
+| Latency | Seconds per call, in each VRAM mode below |
+
+VRAM modes for the local path, each measured with Anima resident beforehand:
+
+| Mode | What happens | Cost to measure |
+| --- | --- | --- |
+| Beside | Ollama loads next to Anima and offloads what does not fit to CPU | Call latency |
+| Evict | The registry releases Anima, Ollama runs with `keep_alive=0`, Anima reloads | Call latency + Anima reload + first-step time (compile cache warm) |
+| CPU | Ollama with `num_gpu=0` | Call latency |
+
+Decision rule: the default local model is the one with the highest character accuracy among
+those with ≥ 95 % schema validity and no refusals on the explicit set; tag hit rate breaks ties.
+The VRAM mode is the fastest end-to-end for a 4-image job. If that is Evict, `ModelRegistry`
+gains `release()` and the local path calls it; otherwise the registry does not change.
+
+Gemini runs the same set once with `gemini-3.8-flash` and once with `gemini-3.5-flash-lite`,
+for the default and for the refusal count on the explicit set.
+
+Images are not part of these measurements. The agent does not open generated images; the user
+looks at a sample of each finalist if a tie needs breaking by eye.
+
+## Checks
+
+Automated (no GPU, no network, `python -m pytest`):
+
+- Normalise and render: `Rem (Re:Zero)` → lookup `rem_(re:zero)`, render `rem (re:zero)`;
+  `^_^` and `o_o` keep underscores; `long_hair` → `long hair`.
+- Validate on a synthetic dictionary: exact hit; `lnog hair` fixed to `long hair` and recorded;
+  a name under the cutoff dropped as `unknown`; a deprecated tag and an artist tag dropped with
+  their reasons; a character filed under general placed as a character.
+- Assemble: locked tags first, verbatim, including ones missing from the dictionary; then
+  rating, metadata, count tags, characters, series, general; duplicates across groups kept once
+  at the first position; caption placed per item 3.
+- Request: no `expand` → the phase 2 request and result are unchanged (existing tests stay
+  green); empty prompt with `expand` → valid; empty prompt without → 422; `origin` on input is
+  accepted and does not change the prompt used.
+- Pipeline with a fake expander and a fake model: batch 3 → three images with three different
+  prompts; each stored params has `expand: null`, the assembled prompt and `origin.variant`
+  0, 1, 2; submitting a stored params back yields the same prompt and calls the expander zero
+  times.
+- Adapter against a fake OpenAI-compatible transport: valid JSON → variants; wrong variant count
+  → one retry, then `ExpandError`; content filter → `ExpandError` naming the provider and
+  `local`; missing key → names `GEMINI_API_KEY`; the key string is absent from every raised
+  message and log record.
+- Dictionary tool on a canned response: pagination stops at `--min-count`; a type code outside
+  0–6 or a missing canary aborts without writing; `--from-csv` applies the same checks.
+- `GET /llm` with no key and no Ollama: both not ready, each with its reason, no secret in the
+  body.
+- Frontend (`npm test`): `toRequest` sends `expand` as an object and drops it when the switch is
+  off.
+
+Live (the adapter's `live_cmd`): backend up with `GEMINI_API_KEY` set and the dictionary built.
+Submit through the API, with a locked prompt and an idea written for the check, batch 3, Gemini:
+the job finishes; three artifacts exist; each `origin` names the provider and model; the three
+prompts differ; every non-locked tag is in the dictionary. Repeat with `local` and the chosen
+model. Submit one stored params back: the new artifact's prompt equals the old one. The user
+looks at the images and the drawer in the app; the agent reports only what the API returned.
+
+## Exit criteria
+
+- All automated checks green.
+- Dictionary built, with its row count, min count and date recorded.
+- Bake-off table and the VRAM-mode table filled in; default local model and VRAM mode chosen by
+  the rule in item 7.
+- Live run done as described, by API for the agent and in the app by the user.
+
+## Risks
+
+| Risk | Signal | Fallback |
+| --- | --- | --- |
+| Gelbooru unreachable from this network | The connection reset seen on 2026-09-25 | `HTTPS_PROXY` for the tool, or `--from-csv` with a file the user brings |
+| Gelbooru tags differ from what Anima learned (Danbooru) | Tags that hit the dictionary still do nothing visible | Raise `--min-count`; the canary list grows with any tag found this way |
+| The OpenAI-compatibility layer drops a Gemini option (safety settings, thinking) | The option has no effect in a direct test | Call the native Gemini REST endpoint for that one provider with `urllib`; no new SDK |
+| Gemini blocks explicit ideas despite settings | Refusal count on the explicit set in item 7 | The error already points at `local`; add automatic fallback then |
+| Small local models misspell or invent many tags | Low hit rate in item 7 | The fixer and the dropped list keep the prompt clean; pick the larger model with Evict |
+| Thinking-by-default models add long latency | Latency in item 7 | Thinking off per provider; if a model ignores it, it loses the bake-off |
