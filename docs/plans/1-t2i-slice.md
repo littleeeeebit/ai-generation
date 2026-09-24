@@ -29,7 +29,8 @@ Out (phase that owns it):
 - SeedVR2 → phase 5
 - Wan, group offload, GGUF, block swap → phase 6
 - Comic recipe, Jev, and the comic editor → phase 7
-- Latent previews during sampling, `torch.compile`, caching → after measurement, any phase
+- Latent previews during sampling, caching → after measurement, any phase (`torch.compile` was
+  measured and landed in this phase; see "Outcome")
 
 A single resident model needs no offload: Anima-2.9B bf16 (5.6GB) + Qwen3-0.6B text encoder
 (~1.2GB) + VAE fits in 10GB. Offload arrives with the first model that does not fit (Wan).
@@ -125,7 +126,7 @@ old location or the hub.
   B1 are phase 6 work; the `get` signature must not change when they arrive.
 - Attention: try `set_attention_backend("sage")` (SageAttention 2), fall back to the native
   backend and log which one is active. Exposed in `GET /health`.
-- VAE tiling off by default; one setting to turn it on.
+- VAE tiling: one setting. Planned off by default; measurement put it on (see "Outcome").
 
 ### 3. Pipeline contract and `t2i.anima`
 
@@ -143,9 +144,12 @@ negative), `width`, `height` (multiples of 16, 512–1536), `steps` (default 30)
 `seed` (optional; drawn and recorded when absent), `batch` (1–4). Validation lives here and only
 here; the frontend renders the schema.
 
-Sampler: diffusers' `FlowMatchEulerDiscreteScheduler` (shift 3.0) as shipped. The model card's
-favourite samplers (`er_sde`, `euler_a`, `dpmpp_2m_sde`) are ComfyUI samplers with no diffusers
-equivalent; matching them is a later quality task, recorded as a known gap.
+Sampler (changed during the phase at the user's request): `studio.engine.sampling.KSampler`
+replaces the shipped `FlowMatchEulerDiscreteScheduler`. It ports ComfyUI's flow-model math for
+`euler`, `euler_ancestral`, `dpmpp_2m`, `res_multistep`, `er_sde` and the `simple`, `normal`,
+`sgm_uniform`, `karras`, `beta`, `beta57`, `linear_quadratic` schedules, with `shift` as a
+request field. Request fields `sampler`, `scheduler`, `shift` (defaults euler, sgm_uniform, 3.0).
+`dpmpp_2m_sde` is not ported: ComfyUI drives it with a Brownian-tree noise sampler (torchsde).
 
 ### 4. Jobs
 
@@ -184,7 +188,8 @@ a host allowlist:
 
 ### 6. Storage
 
-`outputs/YYYY-MM-DD/<artifact_id>.png`, with the pipeline name and request JSON in a PNG `tEXt`
+`outputs/YYYY-MM-DD/<artifact_id>-<8 hex>.png` (the suffix because SQLite reuses a rolled-back
+row's id; review round 2), with the pipeline name and request JSON in a PNG `tEXt`
 chunk, so an image alone is enough to reproduce it. The DB is an index over the files.
 
 ### 7. Frontend
@@ -272,3 +277,27 @@ two finished images, and `GET /jobs/<second id>` returns `cancelled` with no art
 | SageAttention wheel fails on this driver | Import or kernel error | Native attention; recorded in `/health` |
 | Output quality below ComfyUI due to sampler gap | Visual comparison | Accept for phase 1; sampler work is a named later task |
 | Sidecar leaves Python running after a crash | Process remains after the window closes | Backend exits when its stdin closes (Tauri holds the pipe) |
+
+## Outcome (2026-09-24)
+
+Checks:
+
+- Automated: `python -m pytest`, 26 passed. Adds sampler/schedule parity against values produced
+  by ComfyUI's own code (`tools/comfy_reference.py` → `backend/tests/comfy_reference.json`).
+- Smoke (`tools/smoke_t2i.py`, 1024², 30 steps, bf16, sage, compiled): 0.89 s/step, 27.9 s end
+  to end, peak VRAM 7.15 GiB allocated / 7.28 GiB reserved. Same for euler + sgm_uniform and
+  er_sde + normal. Reference on this card: the user's ComfyUI runs the same weights at 1.04 s/it.
+- Live, in the Tauri app: three jobs submitted through the UI, the second cancelled from its
+  chip at 27%. After a restart the gallery showed exactly the two new images plus the two older
+  ones, and `GET /jobs/5` returned `cancelled` with no artifact. Closing the window stopped the
+  backend; force-killing `studio.exe` also stopped it (stdin EOF).
+
+Deviations and why:
+
+| Planned | Done | Why |
+| --- | --- | --- |
+| VAE tiling off by default | On (`STUDIO_VAE_TILING=0` turns it off) | A full 1024² decode peaks at 11 GiB and spills past the 10 GB card: 17 s. Tiled: 7.1 GiB, 1.4 s, no visible seams |
+| `torch.compile` after measurement, any phase | On in phase 1 (`STUDIO_COMPILE=0` turns it off) | Measured: transformer forward 0.60 s → 0.46 s. First compile per shape ~2 min, ~15 s once Inductor's disk cache is warm |
+| Sampler gap accepted | ComfyUI-equivalent samplers in the engine | User request |
+| — | Sage is set on the transformer *last* | `set_attention_backend` also sets diffusers' global default. The Cosmos processors follow only the global; the Anima text conditioner (attn_mask, which sage rejects) honours its own. Pinning the conditioner after the transformer had silently put the transformer back on native attention |
+| — | TypeScript pinned to 5.9 | `openapi-typescript` 7.13 (latest) peers on TypeScript 5 |

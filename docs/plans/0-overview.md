@@ -27,6 +27,8 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-24 | F4 SeedVR2 model | 3B FP8 | No |
 | 2026-09-24 | F5 first Wan pipelines | I2V-A14B + distillation LoRA, Animate-2-14B | Adds Animate-2 |
 | 2026-09-24 | Phase ordering | Vertical slice | No |
+| 2026-09-24 | Sampler parity | Pulled into phase 1 at the user's request: ComfyUI-equivalent samplers and schedules in the engine | Yes — phase 1 had recorded it as a later quality task |
+| 2026-09-24 | Palette (design pass step 4) | Monochrome graphite, dark | No — recorded in `DESIGN.md` |
 
 ## Purpose
 

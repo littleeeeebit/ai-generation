@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "studio"
+version = "0.1.0"
+requires-python = ">=3.12,<3.15"
+# Dependencies are pinned in the repo-root requirements.txt; install this package with --no-deps.
+
+[tool.setuptools.packages.find]
+include = ["studio*"]

@@ -9,3 +9,16 @@
 !.wiki/decisions/
 
 artifacts/
+
+# Data (everything under STUDIO_DATA_DIR)
+models/
+outputs/
+studio.db
+
+# Build outputs
+*.egg-info/
+__pycache__/
+node_modules/
+frontend/dist/
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
