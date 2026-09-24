@@ -2,6 +2,7 @@
 
 import io
 import json
+import secrets
 from datetime import date
 from pathlib import Path
 
@@ -24,10 +25,12 @@ def encode_png(image: Image.Image, meta: dict) -> bytes:
 def write_png(data_dir: Path, artifact_id: int, data: bytes) -> str:
     """Write encoded PNG bytes under outputs/; return the path relative to data_dir (posix)."""
     day = date.today().isoformat()  # noqa: DTZ011 - folders follow the user's local day
-    rel = Path("outputs") / day / f"{artifact_id}.png"
+    # The suffix keeps names unique although ids are not: SQLite hands a rolled-back row's id to
+    # the next insert, and that row's file may already exist (write done, commit never happened).
+    rel = Path("outputs") / day / f"{artifact_id}-{secrets.token_hex(4)}.png"
     path = data_dir / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    # "x": never overwrite an image an older database still knew about.
+    # "x": never overwrite an existing image, whoever wrote it.
     with open(path, "xb") as f:
         f.write(data)
     return rel.as_posix()

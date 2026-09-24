@@ -188,7 +188,8 @@ a host allowlist:
 
 ### 6. Storage
 
-`outputs/YYYY-MM-DD/<artifact_id>.png`, with the pipeline name and request JSON in a PNG `tEXt`
+`outputs/YYYY-MM-DD/<artifact_id>-<8 hex>.png` (the suffix because SQLite reuses a rolled-back
+row's id; review round 2), with the pipeline name and request JSON in a PNG `tEXt`
 chunk, so an image alone is enough to reproduce it. The DB is an index over the files.
 
 ### 7. Frontend

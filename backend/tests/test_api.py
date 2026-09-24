@@ -4,6 +4,7 @@ import sys
 import urllib.request
 
 import pytest
+import studio.storage
 from conftest import DEV_ORIGIN, WS, FakePipeline, wait_for
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -205,3 +206,28 @@ def test_failed_image_write_leaves_no_artifact(client, monkeypatch):
     ).json()
     assert wait_for(client, job["id"], "failed", "done")["status"] == "failed"
     assert client.get("/artifacts").json()["items"] == []
+
+
+def test_orphan_file_from_a_rolled_back_row_does_not_block_later_jobs(
+    client, monkeypatch
+):
+    # The file lands but the commit never happens (crash or error in between); SQLite then
+    # hands the same artifact id to the next insert.
+    real = studio.storage.write_png
+
+    def write_then_fail(*a, **k):
+        real(*a, **k)
+        raise OSError("crashed before commit")
+
+    monkeypatch.setattr("studio.storage.write_png", write_then_fail)
+    job = client.post(
+        "/jobs", json={"pipeline": "fake", "request": {"prompt": "x"}}
+    ).json()
+    assert wait_for(client, job["id"], "failed", "done")["status"] == "failed"
+    monkeypatch.setattr("studio.storage.write_png", real)
+    for _ in range(2):
+        job = client.post(
+            "/jobs", json={"pipeline": "fake", "request": {"prompt": "y"}}
+        ).json()
+        assert wait_for(client, job["id"], "failed", "done")["status"] == "done"
+    assert len(client.get("/artifacts").json()["items"]) == 2

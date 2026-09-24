@@ -6,6 +6,7 @@ import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 import { Textarea } from './components/ui/textarea'
+import { advance, type JobState } from './jobState'
 
 /** Form values as the inputs hold them; '' means "leave it to the backend" (default, or a drawn seed). */
 export type Values = Record<string, string>
@@ -15,7 +16,6 @@ const SIZES = ['1024x1024', '896x1152', '832x1216', '1152x896', '1216x832', '115
 // Laid out by hand; every other schema field becomes a knob in the row under the prompt.
 const PLACED = new Set(['prompt', 'negative_prompt', 'width', 'height'])
 
-type JobState = { status: string; progress: number; error?: string | null }
 
 export function initialValues(schema: RequestSchema): Values {
   return Object.fromEntries(
@@ -55,18 +55,12 @@ export function GenerateBar(props: {
   // Read one tracked job's real state: after submit (events that beat the POST response were
   // ignored as "not ours"), after a failure (for its error), and after every socket (re)open
   // (events sent while it was down are gone).
+  // Responses can land in any order relative to events; `advance` drops the stale ones.
   const refresh = useCallback(async (id: number) => {
     const { data: now } = await api.GET('/jobs/{id}', { params: { path: { id } } })
     if (!now?.status) return
-    const { status, progress = 0, error } = now
-    setJobs((prev) => {
-      if (!prev.has(id)) return prev
-      const next = new Map(prev)
-      if (status === 'done' || status === 'cancelled') next.delete(id)
-      // A progress event may already be ahead of this read; never move the chip backwards.
-      else next.set(id, { status, progress: Math.max(progress, prev.get(id)!.progress), error })
-      return next
-    })
+    const seen = { status: now.status, progress: now.progress ?? 0, error: now.error }
+    setJobs((prev) => advance(prev, id, seen))
   }, [])
 
   useEffect(
@@ -74,13 +68,7 @@ export function GenerateBar(props: {
       onEvent((e) => {
         if (e.type === 'resync') return jobsRef.current.forEach((_, id) => void refresh(id))
         if (e.type !== 'job.updated') return
-        setJobs((prev) => {
-          if (!prev.has(e.id)) return prev
-          const next = new Map(prev)
-          if (e.status === 'done' || e.status === 'cancelled') next.delete(e.id)
-          else next.set(e.id, { ...prev.get(e.id), status: e.status, progress: e.progress })
-          return next
-        })
+        setJobs((prev) => advance(prev, e.id, { status: e.status, progress: e.progress }))
         if (e.status === 'failed') void refresh(e.id)
       }),
     [refresh],
