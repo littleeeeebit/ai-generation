@@ -514,9 +514,11 @@ in its header comment.
 | ultralytics | AGPL-3.0 | Fine for personal use |
 
 ```
-uv venv --python 3.12 .venv
-uv pip install -r requirements.txt --index-strategy unsafe-best-match
-uv pip install -e backend --no-deps        # from phase 1 on: makes `studio` importable anywhere
+conda create -n ai-generation python=3.12
+conda activate ai-generation
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -r requirements.txt
+python -m pip install -e backend --no-deps   # from phase 1 on: makes `studio` importable anywhere
 ```
 
 Verification (2026-09-24): `uv pip compile` for Python 3.12 on Windows resolves with no conflicts
@@ -536,7 +538,8 @@ pinned to a commit; its requirements are merged into `requirements.txt`.
 ## Sidecar consequences (U1 = B)
 
 - The sidecar owns a Python 3.12 + CUDA environment. Bundling it (PyInstaller or an embedded venv)
-  is heavy; the first sidecar can launch an existing `.venv` by path and defer real bundling.
+  is heavy; the first sidecar launches the existing conda env's interpreter by path and defers
+  real bundling.
 - Until bundling, "sidecar" means a process spawned from Rust (`std::process::Command`), not
   Tauri's `Command.sidecar`, which only runs binaries declared in `bundle.externalBin`.
 - Tauri must stop the backend on exit and must not orphan GPU memory; SeedVR2 subprocesses are

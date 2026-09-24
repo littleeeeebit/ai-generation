@@ -60,7 +60,8 @@ DESIGN.md
 ```
 
 `studio` is importable from any working directory because `backend/` is installed editable into
-the venv once, after `requirements.txt`: `uv pip install -e backend --no-deps`. Every entry point
+the `ai-generation` conda env once, after `requirements.txt`:
+`python -m pip install -e backend --no-deps`. Every entry point
 relies on this one step instead of its own `cwd` or `PYTHONPATH`: the Tauri launch, the browser
 development command, `python -m pytest` from the repo root, and `tools/smoke_t2i.py`.
 
@@ -206,13 +207,17 @@ its order — layout, measured alignment, type hierarchy, colour chosen by the u
 
 "Sidecar" here means the U1 decision — the app starts and stops the backend — not Tauri's
 `Command.sidecar` API. That API only runs binaries declared in `bundle.externalBin` with a
-target-triple suffix, which an existing venv's `python.exe` is not. Registering a real
+target-triple suffix, which an existing conda env's `python.exe` is not. Registering a real
 `externalBin` sidecar belongs to the deferred bundling work.
 
 - Spawn from Rust in the Tauri `setup` hook with `std::process::Command`: program
-  `<venv>/Scripts/python.exe`, args `-m studio.server`, stdout and stdin piped, no console window
-  (`CREATE_NO_WINDOW`). Rust-side spawning needs no shell plugin and no webview capability; the
-  webview never gets permission to spawn processes. The venv path comes from a settings file.
+  the `ai-generation` conda env's `python.exe`, args `-m studio.server`, stdout and stdin piped,
+  no console window (`CREATE_NO_WINDOW`). Rust-side spawning needs no shell plugin and no webview
+  capability; the webview never gets permission to spawn processes. The interpreter path comes
+  from a settings file (default `C:\Users\dasdk\anaconda3\envs\ai-generation\python.exe`). In a
+  conda env `python.exe` sits at the env root, not under `Scripts/` as in a venv. Spawning the
+  interpreter directly skips `conda activate`, so the backend must not depend on variables that
+  activation sets; CUDA comes from the torch wheel, not from the env's activation scripts.
   `studio` imports because of the editable install, whatever the working directory.
 - `studio.server` creates one socket bound to `127.0.0.1:0` and hands that same socket to
   uvicorn (`Server.serve(sockets=[sock])`), so the announced port is the listening port. It
