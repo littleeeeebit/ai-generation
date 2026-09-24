@@ -36,7 +36,8 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-25 | F3 management screen | Previews, tags, favourites, in phase 2 | — |
 | 2026-09-25 | F2 flow | Automatic: expansion inside the generate job, one variant per image | Yes — recommended expand → preview → generate |
 | 2026-09-25 | F2 tag dictionary | Gelbooru tag API | Yes — recommended a Danbooru API fetch |
-| 2026-09-25 | F2 providers | API = Gemini; local = Ollama, model chosen by a bake-off of stock, abliterated and Heretic builds. One OpenAI-compatible adapter | Yes — recommended Claude API; the Anthropic format drops out. Details in `3-prompt-expansion.md` |
+| 2026-09-25 | F2 providers | API = Gemini, `gemini-3.5-flash-lite` or `gemini-3.1-flash-lite` (measured); local = Ollama, model chosen by a bake-off of stock, abliterated and Heretic builds. One OpenAI-compatible adapter | Yes — recommended Claude API; the Anthropic format drops out. Details in `3-prompt-expansion.md` |
+| 2026-09-25 | F2 Korean input | Gemini translates a Korean idea before the local model; refusals and Korean understanding are not bake-off criteria | — |
 | 2026-09-25 | Privacy boundary | Agents read ComfyUI structure only; never records, logs, images, LoRA metadata or TIPO | — (user mandate, `.wiki/privacy-boundary.md`) |
 
 ## Purpose

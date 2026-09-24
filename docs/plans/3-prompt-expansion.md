@@ -4,8 +4,10 @@ Goal: in the generate bar, turn on "Expand", write an idea in any language next 
 tags, and press Generate. Each image of the batch gets its own LLM-written variant — Danbooru
 tags checked against a Gelbooru tag dictionary, plus an English caption — assembled in Anima's
 tag order. The stored parameters of every image hold the final prompt, so copying them
-reproduces the image without calling an LLM again. The LLM is Gemini over the network or a
-local model through Ollama, both behind one OpenAI-compatible adapter.
+reproduces the image without calling an LLM again. The LLM is Gemini Flash-Lite over the
+network or a local model through Ollama, both behind one OpenAI-compatible adapter. A Korean
+idea bound for the local model is first translated to English by Gemini, so the local model
+only ever reads English.
 
 This phase adds one engine module (`studio/engine/llm.py`), one tag module
 (`studio/engine/tags.py`), one tool, one endpoint, and widens the `t2i.anima` request. No new
@@ -17,8 +19,9 @@ Decisions this phase rests on (decision log in `0-overview.md`, 2026-09-25):
 | --- | --- | --- |
 | F2 flow | Automatic: expansion runs inside the generate job, one variant per image | The overview left the flow open; a preview-first flow was recommended and not chosen |
 | F2 tag dictionary | Gelbooru tag API (`page=dapi&s=tag`) | The overview named "a Danbooru tag dictionary" |
-| F2 API provider | Gemini | Yes — F2 said API and local behind an adapter of two formats (OpenAI-compatible, Anthropic). Gemini speaks the OpenAI format, so the adapter becomes one format |
+| F2 API provider | Gemini, `gemini-3.5-flash-lite` or `gemini-3.1-flash-lite`; the default is picked between these two by work item 7 | Yes — F2 said API and local behind an adapter of two formats (OpenAI-compatible, Anthropic). Gemini speaks the OpenAI format, so the adapter becomes one format |
 | F2 local provider | Chosen by a measured bake-off in this phase (work item 7), among stock, abliterated and Heretic builds | — |
+| F2 Korean input | Gemini translates a Korean idea to English before a local model sees it; Gemini as the provider reads Korean directly | Neither refusals of explicit ideas nor Korean understanding is a bake-off criterion (user, 2026-09-25) |
 
 The privacy boundary in `.wiki/privacy-boundary.md` applies to every step here, including the
 measurements. TIPO is out of scope and is not evaluated. Other tag-autocomplete models from
@@ -33,7 +36,7 @@ the same author are left out with it.
 | Gelbooru tag types | Commonly documented as 0 general, 1 artist, 3 copyright, 4 character, 5 metadata, 6 deprecated. Not read from the docs page itself, which did not load | Confirm on the first real response before the tool writes anything |
 | Network | From this machine, `gelbooru.com` and `danbooru.donmai.us` reset the connection (curl and fetch, 2026-09-25); `generativelanguage.googleapis.com` answers | The dictionary tool must work through a proxy or take a CSV the user obtained elsewhere (work item 2) |
 | Gemini, OpenAI compatibility | Base URL `https://generativelanguage.googleapis.com/v1beta/openai/`. Structured output with a pydantic model through the OpenAI SDK's `parse`. Gemini-only options go in `extra_body={"extra_body": {"google": {...}}}`, including `safety_settings` and `thinking_config`; `reasoning_effort` maps to Gemini thinking levels. Google marks this compatibility layer as beta | The `openai` package already pinned (3.19.2) is the only client. Where `parse` lives in openai 3.x is checked at implementation |
-| Gemini models and price | `gemini-3.8-flash` $0.75 / $3.75 per million tokens (in / out) until 2026-12-31, doubling on 2027-01-01. `gemini-3.5-flash-lite` $0.30 / $2.50. Free tier exists for both; free-tier data is used to improve Google products | Default `gemini-3.8-flash`. About $0.005 per 4-variant call (≈2k in, ≈1k out). The privacy note in work item 5 |
+| Gemini models and price | `gemini-3.5-flash-lite` $0.30 / $2.50 per million tokens (in / out); `gemini-3.1-flash-lite` $0.25 / $1.50. Free tier exists for both; free-tier data is used to improve Google products | Only these two are used. About $0.003 (3.5) or $0.002 (3.1) per 4-variant call (≈2k in, ≈1k out); a translation call costs a small fraction of that. The privacy note in work item 5 |
 | Ollama | 0.33.3 installed, serving on `127.0.0.1:11434`. Installed models: `qwen2.5` 7b-instruct-q5_K_M and 14b-instruct-q4_K_M, `exaone3.5` 7.8b, `qwen2.5vl` 7b, `qwen3-vl` 8b-instruct-q4_K_M, `llama3.2-vision` 11b | Ollama's OpenAI-compatible `/v1` is the local path. None of the installed models is Qwen3.5 or Gemma 4; the bake-off pulls its candidates |
 | VRAM | Anima-2.9B resident with the text encoder and tiled VAE peaks at 7.1 GiB of 10 GB | A local 7–9B model does not fit beside Anima. Work item 7 measures the three ways out |
 
@@ -48,8 +51,9 @@ What the user asked to research, uncensored local models, comes to this:
 Two facts decide more than the uncensoring does. None of these methods teaches Danbooru or
 Gelbooru tags, so tag accuracy comes from the base model and from the dictionary check here.
 JSON validity does not depend on the model either, because Ollama constrains decoding to the
-schema. So the bake-off measures tag hit rate, Korean understanding, refusals and speed, and a
-stock model can win it.
+schema. So the bake-off measures tag hit rate, character accuracy and speed, and a stock model
+can win it. Refusals are not measured, and neither is Korean: a Korean idea reaches the local
+model already translated.
 
 ## Scope
 
@@ -57,7 +61,7 @@ In:
 
 - `expand` in the `t2i.anima` request: idea, provider, model; one variant per image
 - LLM adapter (`engine/llm.py`): one OpenAI-compatible client for Gemini and Ollama, schema
-  enforced
+  enforced; Gemini translation of a Korean idea on the local path
 - Tag dictionary tool and tag module: fetch Gelbooru tags, normalise, validate, fix typos, place
   by category, assemble in Anima order
 - `origin` on each image: what the prompt was expanded from, and which tags were fixed or dropped
@@ -111,10 +115,13 @@ DESIGN.md                 the expand controls
 
 `Expand = {idea: str (1–2000 chars), provider: "gemini" | "local" = "gemini", model: str | None}`.
 `model` falls back to the provider's default in `Settings` at run time, and the model that
-actually ran is what `origin` records.
+actually ran is what `origin` records. For `gemini`, `model` must be `gemini-3.5-flash-lite` or
+`gemini-3.1-flash-lite`; anything else is a 422. For `local` it is any installed Ollama tag.
 
-`Origin = {idea, provider, model, variant: int, locked: str, fixed: list[[from, to]],
-dropped: list[[tag, reason]]}`. `locked` is the prompt as the user typed it before expansion.
+`Origin = {idea, idea_en: str | None, provider, model, variant: int, locked: str,
+fixed: list[[from, to]], dropped: list[[tag, reason]]}`. `locked` is the prompt as the user
+typed it before expansion. `idea_en` is the English the local model actually read, set only
+when a translation ran (work item 4).
 
 `prompt` keeps its meaning as the locked tags. Its `min_length=1` moves into a model validator:
 `prompt` may be empty only when `expand` is set. An idea with no locked tags is a valid request.
@@ -190,6 +197,15 @@ schema is `{variants: [{rating, characters: [str], series: [str], general: [str]
 with exactly `n` items. `n` is the job's `batch` (1–4), so one call serves the whole job and
 the model sees every variant it writes, which keeps them apart.
 
+A second function, `translate(idea) → str`, serves the local path. When the provider is `local`
+and the idea contains Hangul (`[가-힣]`), the idea goes to Gemini first, with the job's Gemini
+default model and an instruction to translate to English and keep names, series titles and
+Danbooru-style terms as they are. The English result is what the local model reads, and it is
+recorded in `origin.idea_en`. An idea with no Hangul makes no Gemini call. With the provider
+`gemini`, no separate translation runs; the expansion call reads Korean directly and writes
+English. So the local path needs `GEMINI_API_KEY` only for Korean ideas, and the error for a
+missing key says exactly that.
+
 Client: `openai.OpenAI(base_url=…, api_key=…, timeout=60, max_retries=2)`.
 
 | Provider | Base URL | Key | Extra |
@@ -210,7 +226,7 @@ Errors become one `ExpandError` with a message a person can act on, and the job 
 | Key missing | The environment variable to set |
 | Local server unreachable | The URL and "is Ollama running" |
 | Model not installed (local) | `ollama pull <model>` |
-| Safety block (`finish_reason` content filter, or Gemini's block reason) | The provider, the reason, and that `local` is the other choice |
+| Safety block (`finish_reason` content filter, or Gemini's block reason) | The provider, the reason, and that `local` is the other choice. A block during translation says to write that idea in English for the local model |
 | Schema mismatch or wrong variant count | Provider and model. One retry first |
 
 The API key never appears in an error, a log line or stored params. Logs carry provider, model,
@@ -223,8 +239,9 @@ The job's `error` today is `repr(e)`. `ExpandError` keeps its message readable t
 `T2IAnima(expander)` receives the adapter in `server.py`, so tests pass a fake and `RunContext`
 does not change. In `run`, before the batch loop:
 
-1. If `req.expand` is set: call `expand` once for `req.batch` variants, validate and assemble
-   each (item 3), `ctx.check_cancel()`.
+1. If `req.expand` is set: for `local` with a Korean idea, `translate` it first; then call
+   `expand` once for `req.batch` variants, validate and assemble each (item 3),
+   `ctx.check_cancel()`.
 2. The batch loop uses variant `b`'s prompt for image `b`. Everything else — seed per image,
    ratio draw, LoRA merge — is unchanged.
 
@@ -233,9 +250,10 @@ The call runs on the GPU worker thread, so a slow provider holds the queue for i
 
 The job's progress stays at 0 while expanding; the chip already shows "running".
 
-Privacy: the idea and the locked tags go to Google when the provider is `gemini`. On the free
-tier Google uses that data to improve its products; on a paid key it does not. The provider
-select says which one leaves the machine; nothing else in the app changes.
+Privacy: the idea and the locked tags go to Google when the provider is `gemini`, and a Korean
+idea goes to Google for translation even when the provider is `local`. On the free tier Google
+uses that data to improve its products; on a paid key it does not. The provider select says
+what leaves the machine; nothing else in the app changes.
 
 ### 6. API and frontend
 
@@ -247,10 +265,12 @@ Frontend, through `design-pass`, values recorded in `DESIGN.md`:
 
 - An "Expand" switch in the knob row. On: an "Idea" textarea appears under the prompt, the
   prompt's placeholder becomes "locked tags (optional)", and a provider select shows
-  `Gemini (sends the idea to Google)` / `Local`, disabled with its reason when not ready. The
+  `Gemini (sends the idea to Google)` / `Local (Korean ideas are translated by Gemini)`,
+  disabled with its reason when not ready. The
   switch, provider and model persist in the bar's values like any other field.
 - Generate is enabled when the prompt or the idea has text.
-- Detail drawer: an "Expanded from" section — idea, provider and model, fixed tags as
+- Detail drawer: an "Expanded from" section — idea (and its English when translated), provider
+  and model, fixed tags as
   `from → to`, dropped tags with their reason — and "Expand again" (item 1).
 - Regenerate API types from `/openapi.json`.
 
@@ -261,25 +281,23 @@ Candidates (pulled for the test, Q4_K_M unless noted):
 | Candidate | Why |
 | --- | --- |
 | `qwen2.5:7b-instruct` (installed) | Baseline; already on disk |
-| `exaone3.5:7.8b` (installed) | Strongest Korean of the installed set |
 | Qwen3.5-4B, stock | Small enough to maybe sit beside Anima |
-| Qwen3.5-4B Heretic | Same, uncensored with a published KL |
+| Qwen3.5-4B Heretic | Same size; shows what uncensoring costs in tag accuracy |
 | Qwen3.5-9B, stock and a Heretic build | Quality step, needs Anima out of VRAM |
 | Gemma 4 E4B, stock and Heretic | Different family at the small size |
 
-Exact repositories are picked at run time from builds that publish a KL divergence or refusal
-count, and recorded in the Outcome.
+Exact repositories are picked at run time, preferring builds that publish a KL divergence, and
+recorded in the Outcome.
 
-Test set: 20 ideas written for this measurement, never taken from the user's records — ten
-Korean, ten English; fifteen ordinary, five explicit; eight naming a known character and
-series. Each candidate runs the set with `n = 4`, twice.
+Test set: 20 English ideas written for this measurement, never taken from the user's records;
+eight name a known character and series. English only, because a Korean idea reaches the local
+model already translated by Gemini. Each candidate runs the set with `n = 4`, twice.
 
 | Measure | How |
 | --- | --- |
 | Schema validity | Share of calls returning `n` valid variants without retry |
 | Tag hit rate | Share of LLM tags that hit the dictionary exactly; share fixed; share dropped |
 | Character and series accuracy | Of the eight named, the share whose character and series tags hit with the right type |
-| Refusals | Explicit ideas answered with a refusal, an empty variant or sanitised tags |
 | Latency | Seconds per call, in each VRAM mode below |
 
 VRAM modes for the local path, each measured with Anima resident beforehand:
@@ -291,12 +309,14 @@ VRAM modes for the local path, each measured with Anima resident beforehand:
 | CPU | Ollama with `num_gpu=0` | Call latency |
 
 Decision rule: the default local model is the one with the highest character accuracy among
-those with ≥ 95 % schema validity and no refusals on the explicit set; tag hit rate breaks ties.
+those with ≥ 95 % schema validity; tag hit rate breaks ties.
 The VRAM mode is the fastest end-to-end for a 4-image job. If that is Evict, `ModelRegistry`
 gains `release()` and the local path calls it; otherwise the registry does not change.
 
-Gemini runs the same set once with `gemini-3.8-flash` and once with `gemini-3.5-flash-lite`,
-for the default and for the refusal count on the explicit set.
+Gemini runs the same set once with `gemini-3.5-flash-lite` and once with
+`gemini-3.1-flash-lite`, on the same measures. The default is the one with the higher character
+accuracy, then tag hit rate; within two points on both, the cheaper `gemini-3.1-flash-lite`.
+The same default serves translation.
 
 Images are not part of these measurements. The agent does not open generated images; the user
 looks at a sample of each finalist if a tie needs breaking by eye.
@@ -315,7 +335,8 @@ Automated (no GPU, no network, `python -m pytest`):
   at the first position; caption placed per item 3.
 - Request: no `expand` → the phase 2 request and result are unchanged (existing tests stay
   green); empty prompt with `expand` → valid; empty prompt without → 422; `origin` on input is
-  accepted and does not change the prompt used.
+  accepted and does not change the prompt used; `provider: gemini` with a model other than the
+  two Flash-Lite ids → 422.
 - Pipeline with a fake expander and a fake model: batch 3 → three images with three different
   prompts; each stored params has `expand: null`, the assembled prompt and `origin.variant`
   0, 1, 2; submitting a stored params back yields the same prompt and calls the expander zero
@@ -324,6 +345,10 @@ Automated (no GPU, no network, `python -m pytest`):
   → one retry, then `ExpandError`; content filter → `ExpandError` naming the provider and
   `local`; missing key → names `GEMINI_API_KEY`; the key string is absent from every raised
   message and log record.
+- Translation with fakes: `local` + a Korean idea → one translate call, the local fake receives
+  the English, `origin.idea_en` holds it; `local` + an English idea → zero Gemini calls and
+  `idea_en` null; `gemini` + a Korean idea → no separate translate call; `local` + a Korean idea
+  with no key → `ExpandError` saying the key is needed for Korean ideas.
 - Dictionary tool on a canned response: pagination stops at `--min-count`; a type code outside
   0–6 or a missing canary aborts without writing; `--from-csv` applies the same checks.
 - `GET /llm` with no key and no Ollama: both not ready, each with its reason, no secret in the
@@ -335,7 +360,8 @@ Live (the adapter's `live_cmd`): backend up with `GEMINI_API_KEY` set and the di
 Submit through the API, with a locked prompt and an idea written for the check, batch 3, Gemini:
 the job finishes; three artifacts exist; each `origin` names the provider and model; the three
 prompts differ; every non-locked tag is in the dictionary. Repeat with `local` and the chosen
-model. Submit one stored params back: the new artifact's prompt equals the old one. The user
+model, once with an English idea and once with a Korean one (its `origin.idea_en` is set).
+Submit one stored params back: the new artifact's prompt equals the old one. The user
 looks at the images and the drawer in the app; the agent reports only what the API returned.
 
 ## Exit criteria
@@ -353,6 +379,7 @@ looks at the images and the drawer in the app; the agent reports only what the A
 | Gelbooru unreachable from this network | The connection reset seen on 2026-09-25 | `HTTPS_PROXY` for the tool, or `--from-csv` with a file the user brings |
 | Gelbooru tags differ from what Anima learned (Danbooru) | Tags that hit the dictionary still do nothing visible | Raise `--min-count`; the canary list grows with any tag found this way |
 | The OpenAI-compatibility layer drops a Gemini option (safety settings, thinking) | The option has no effect in a direct test | Call the native Gemini REST endpoint for that one provider with `urllib`; no new SDK |
-| Gemini blocks explicit ideas despite settings | Refusal count on the explicit set in item 7 | The error already points at `local`; add automatic fallback then |
+| Gemini blocks an idea despite the safety settings | The job fails with the block reason (not measured in item 7, by decision) | For expansion, `local`; for a blocked translation, write that idea in English |
+| Translation flattens names or Danbooru terms | `origin.idea_en` shows a character or series name changed | Tighten the translate instruction; the locked tags are the way to pin a name exactly |
 | Small local models misspell or invent many tags | Low hit rate in item 7 | The fixer and the dropped list keep the prompt clean; pick the larger model with Evict |
 | Thinking-by-default models add long latency | Latency in item 7 | Thinking off per provider; if a model ignores it, it loses the bake-off |
