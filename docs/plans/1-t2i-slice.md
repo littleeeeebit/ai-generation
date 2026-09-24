@@ -44,8 +44,9 @@ backend/
     pipelines/     base.py (contract + registry), t2i_anima.py
     jobs/          queue.py (worker), store.py (SQLite: jobs, artifacts)
     api/           app.py (FastAPI), events.py (WebSocket hub)
+    settings.py    the one absolute data directory; every path derives from it
     storage.py     artifact paths + PNG metadata
-    server.py      entry point: pick port, print READY line, run uvicorn
+    server.py      entry point: bind socket, start uvicorn, print READY once it listens
   tests/
 frontend/
   src/             React app (Vite + TS + Tailwind + shadcn/ui)
@@ -63,6 +64,13 @@ the venv once, after `requirements.txt`: `uv pip install -e backend --no-deps`. 
 relies on this one step instead of its own `cwd` or `PYTHONPATH`: the Tauri launch, the browser
 development command, `python -m pytest` from the repo root, and `tools/smoke_t2i.py`.
 
+The same reasoning applies to data. Because the working directory is now arbitrary (the Tauri
+launch inherits whatever the desktop gives it), no path is relative. `studio.settings` holds one
+absolute `data_dir` (env `STUDIO_DATA_DIR`, default: the repo root resolved from the package's own
+location), and everything derives from it: `models/`, `outputs/`, the SQLite file, and the
+converter's output. Tools take the same setting. A relative `STUDIO_DATA_DIR` is resolved once at
+startup and never used relative again.
+
 ## Work items
 
 ### 1. Model preparation
@@ -73,8 +81,10 @@ the 2.9B checkpoint, because those are what it changed.
 
 `tools/convert_anima29b.py`:
 
+All paths below are under `<data_dir>` and passed to diffusers as absolute paths.
+
 1. Download the official diffusers repo with `huggingface_hub.snapshot_download` into
-   `models/anima-base-diffusers/`.
+   `<data_dir>/models/anima-base-diffusers/`.
 2. Download the 2.9B bf16 file from Civitai (`/api/download/models/3224434?fileId=3106672`);
    send `CIVITAI_TOKEN` as a bearer header when set. Verify size and the safetensors header
    (40 `net.blocks`, 6 `net.llm_adapter.blocks`).
@@ -87,19 +97,24 @@ the 2.9B checkpoint, because those are what it changed.
    `convert_transformer("Cosmos-2.0-Anima-2.9B", ...)` and `convert_text_conditioner`. The
    Cosmos 2.0 key remap already drops the extra `pos_embedder.*` buffers.
 4. Build the pipeline and save it as one self-contained folder:
-   `ModularPipeline.from_pretrained("models/anima-base-diffusers")`, `load_components(dtype=torch.bfloat16)`,
+   `ModularPipeline.from_pretrained(<data_dir>/models/anima-base-diffusers)`,
+   `load_components(dtype=torch.bfloat16)`,
    `update_components(transformer=<converted>, text_conditioner=<converted>)`, then
-   `save_pretrained("models/anima-2.9b-diffusers", overwrite_modular_index=True)`.
+   `save_pretrained(<data_dir>/models/anima-2.9b-diffusers, overwrite_modular_index=True)`.
    Copying component folders is not enough: `modular_model_index.json` carries each component's
    `pretrained_model_name_or_path`, and without `overwrite_modular_index=True` components loaded
-   from the hub keep pointing at the hub.
-5. Verify: with `HF_HUB_OFFLINE=1`, reload `models/anima-2.9b-diffusers` and assert every
-   component entry in its `modular_model_index.json` points at that folder and the transformer
-   config has `num_layers` = 40.
+   from the hub keep pointing at the hub. `save_pretrained` writes `save_directory` verbatim into
+   every entry, which is why it must be absolute.
+5. Verify from a different working directory than the repo root: with `HF_HUB_OFFLINE=1`, reload
+   the saved folder and assert every component entry in its `modular_model_index.json` equals that
+   absolute folder and the transformer config has `num_layers` = 40.
 6. Refuse to overwrite an existing output unless `--force`.
 
-Loading at runtime: `ModularPipeline.from_pretrained("models/anima-2.9b-diffusers")`,
-`load_components(dtype=torch.bfloat16)`, `.to("cuda")`.
+Loading at runtime: `ModularPipeline.from_pretrained(<data_dir>/models/anima-2.9b-diffusers)`,
+`load_components(dtype=torch.bfloat16)`, `.to("cuda")`. Before loading, the engine checks that the
+index entries equal the folder being loaded; if the data directory was moved, it fails with an
+error naming the fix (`tools/convert_anima29b.py --force`) instead of silently reaching for the
+old location or the hub.
 
 ### 2. Engine core
 
@@ -188,8 +203,13 @@ target-triple suffix, which an existing venv's `python.exe` is not. Registering 
   (`CREATE_NO_WINDOW`). Rust-side spawning needs no shell plugin and no webview capability; the
   webview never gets permission to spawn processes. The venv path comes from a settings file.
   `studio` imports because of the editable install, whatever the working directory.
-- `studio.server` binds port 0, then prints one line `STUDIO_READY port=<n>` to stdout. Tauri reads
-  it and hands the base URL to the webview. Timeout 60s → error screen with the backend's stderr.
+- `studio.server` creates one socket bound to `127.0.0.1:0` and hands that same socket to
+  uvicorn (`Server.serve(sockets=[sock])`), so the announced port is the listening port. It
+  starts the server as a task, waits until `server.started` is true (uvicorn sets it after the
+  lifespan startup and after the listener exists), and only then prints one line
+  `STUDIO_READY port=<n>` to stdout. Tauri reads it and hands the base URL to the webview.
+  Timeout 60s → error screen with the backend's stderr. The model is not loaded at startup; the
+  first job loads it, so READY is fast.
 - On window close, kill the backend process. Phase 1 has no grandchild processes; phase 5
   (SeedVR2 subprocess) must switch to killing the process tree.
 - Development without Tauri: `python -m studio.server --port 8765` (any directory, after the
@@ -205,13 +225,19 @@ Automated (no GPU, run by `python -m pytest`, the adapter's `gate_cmd`):
 - API contract with the fake pipeline: submit → events arrive in order → artifact file exists and
   its PNG chunk round-trips the request.
 - Conversion guard: a synthetic safetensors header with 39 blocks is refused.
+- Startup: launch `python -m studio.server` from a temporary directory (not the repo root) with a
+  fake pipeline; when `STUDIO_READY port=<n>` appears, an immediate `GET /health` on that port
+  succeeds on the first try.
+- Paths: with `STUDIO_DATA_DIR` pointing at a temp dir and the process cwd elsewhere, jobs write
+  artifacts and the SQLite file under the data dir only.
 
 GPU smoke (`tools/smoke_t2i.py`, run by hand): converted model loads; one 1024×1024 image at a fixed
 seed; output is 1024×1024, not blank (pixel std above a threshold); prints seconds per step and
 peak VRAM. Record the numbers in the PR.
 
-Live (the adapter's `live_cmd`): launch the Tauri app, generate twice, cancel one running job,
-restart the app, confirm the gallery still shows both finished images.
+Live (the adapter's `live_cmd`): launch the Tauri app, submit three jobs, cancel the second while
+it is running, let the other two finish. Restart the app and confirm the gallery shows exactly the
+two finished images, and `GET /jobs/<second id>` returns `cancelled` with no artifact.
 
 ## Exit criteria
 
