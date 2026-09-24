@@ -38,6 +38,7 @@ A single resident model needs no offload: Anima-2.9B bf16 (5.6GB) + Qwen3-0.6B t
 
 ```
 backend/
+  pyproject.toml   declares the `studio` package; installed editable (see below)
   studio/
     engine/        registry.py (models), attention.py (backend select)
     pipelines/     base.py (contract + registry), t2i_anima.py
@@ -57,6 +58,11 @@ outputs/           (gitignored) artifacts
 DESIGN.md
 ```
 
+`studio` is importable from any working directory because `backend/` is installed editable into
+the venv once, after `requirements.txt`: `uv pip install -e backend --no-deps`. Every entry point
+relies on this one step instead of its own `cwd` or `PYTHONPATH`: the Tauri launch, the browser
+development command, `python -m pytest` from the repo root, and `tools/smoke_t2i.py`.
+
 ## Work items
 
 ### 1. Model preparation
@@ -74,13 +80,23 @@ the 2.9B checkpoint, because those are what it changed.
    (40 `net.blocks`, 6 `net.llm_adapter.blocks`).
 3. Import diffusers' `scripts/convert_cosmos_to_diffusers.py` and `convert_anima_to_diffusers.py`
    from the pinned 0.40.0 tag (vendored under `tools/vendor/`, not fetched at runtime).
-   Register `TRANSFORMER_CONFIGS["Anima-2.9B"]` = the `Cosmos-2.0-Diffusion-2B-Text2Image` config
-   with `num_layers` = 40, split the checkpoint with `split_anima_transformer_checkpoint`, run
-   `convert_transformer("Anima-2.9B", ...)` and `convert_text_conditioner`. The Cosmos key remap
-   already drops the extra `pos_embedder.*` buffers.
-4. Save to `models/anima-2.9b-diffusers/{transformer,text_conditioner}`; symlink-free copy of the
-   other components from step 1 so the folder loads on its own.
-5. Refuse to overwrite an existing output unless `--force`.
+   Register `TRANSFORMER_CONFIGS["Cosmos-2.0-Anima-2.9B"]` = the `Cosmos-2.0-Diffusion-2B-Text2Image`
+   config with `num_layers` = 40. The name must contain `Cosmos-2.0`: `convert_transformer`
+   picks its key-rename tables by that substring and hits `assert False` otherwise. Split the
+   checkpoint with `split_anima_transformer_checkpoint`, run
+   `convert_transformer("Cosmos-2.0-Anima-2.9B", ...)` and `convert_text_conditioner`. The
+   Cosmos 2.0 key remap already drops the extra `pos_embedder.*` buffers.
+4. Build the pipeline and save it as one self-contained folder:
+   `ModularPipeline.from_pretrained("models/anima-base-diffusers")`, `load_components(dtype=torch.bfloat16)`,
+   `update_components(transformer=<converted>, text_conditioner=<converted>)`, then
+   `save_pretrained("models/anima-2.9b-diffusers", overwrite_modular_index=True)`.
+   Copying component folders is not enough: `modular_model_index.json` carries each component's
+   `pretrained_model_name_or_path`, and without `overwrite_modular_index=True` components loaded
+   from the hub keep pointing at the hub.
+5. Verify: with `HF_HUB_OFFLINE=1`, reload `models/anima-2.9b-diffusers` and assert every
+   component entry in its `modular_model_index.json` points at that folder and the transformer
+   config has `num_layers` = 40.
+6. Refuse to overwrite an existing output unless `--force`.
 
 Loading at runtime: `ModularPipeline.from_pretrained("models/anima-2.9b-diffusers")`,
 `load_components(dtype=torch.bfloat16)`, `.to("cuda")`.
@@ -160,17 +176,24 @@ its order — layout, measured alignment, type hierarchy, colour chosen by the u
 - Async ownership (U5): the generate bar applies only results for job ids it created; other
   `artifact.created` events only prepend to the gallery.
 
-### 8. Tauri sidecar
+### 8. Tauri launches the backend
 
-- Tauri v2 with the shell plugin. On start, spawn `<repo>/.venv/Scripts/python.exe -m studio.server`.
-  The venv path comes from a settings file; bundling Python is deferred (overview, "Sidecar
-  consequences").
+"Sidecar" here means the U1 decision — the app starts and stops the backend — not Tauri's
+`Command.sidecar` API. That API only runs binaries declared in `bundle.externalBin` with a
+target-triple suffix, which an existing venv's `python.exe` is not. Registering a real
+`externalBin` sidecar belongs to the deferred bundling work.
+
+- Spawn from Rust in the Tauri `setup` hook with `std::process::Command`: program
+  `<venv>/Scripts/python.exe`, args `-m studio.server`, stdout and stdin piped, no console window
+  (`CREATE_NO_WINDOW`). Rust-side spawning needs no shell plugin and no webview capability; the
+  webview never gets permission to spawn processes. The venv path comes from a settings file.
+  `studio` imports because of the editable install, whatever the working directory.
 - `studio.server` binds port 0, then prints one line `STUDIO_READY port=<n>` to stdout. Tauri reads
   it and hands the base URL to the webview. Timeout 60s → error screen with the backend's stderr.
 - On window close, kill the backend process. Phase 1 has no grandchild processes; phase 5
   (SeedVR2 subprocess) must switch to killing the process tree.
-- Development without Tauri: `python -m studio.server --port 8765` and `npm run dev`; the UI reads
-  the URL from `VITE_API_URL`.
+- Development without Tauri: `python -m studio.server --port 8765` (any directory, after the
+  editable install) and `npm run dev`; the UI reads the URL from `VITE_API_URL`.
 
 ## Checks
 
