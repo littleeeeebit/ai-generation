@@ -193,3 +193,15 @@ def test_server_announces_ready_only_when_listening(tmp_path):
         assert proc.wait(timeout=15) is not None
     finally:
         proc.kill()
+
+
+def test_failed_image_write_leaves_no_artifact(client, monkeypatch):
+    def boom(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("studio.storage.write_png", boom)
+    job = client.post(
+        "/jobs", json={"pipeline": "fake", "request": {"prompt": "x"}}
+    ).json()
+    assert wait_for(client, job["id"], "failed", "done")["status"] == "failed"
+    assert client.get("/artifacts").json()["items"] == []

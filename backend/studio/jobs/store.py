@@ -4,6 +4,7 @@ Lifecycle: one Store per running app, created and closed by the app lifespan. On
 thread touches it (the GPU thread reports progress through call_soon_threadsafe).
 """
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -58,6 +59,17 @@ class Store:
             s.add(row)
             s.commit()
             s.refresh(row)
+            return row
+
+    def add_artifact(self, row: "Artifact", write: Callable[[int], str]) -> "Artifact":
+        """Insert, write the file under the new id, commit — one transaction. A failed write
+        rolls the row back; a crash before commit leaves at most an orphan file, never a row
+        pointing at nothing."""
+        with Session(self._engine, expire_on_commit=False) as s:
+            s.add(row)
+            s.flush()  # assigns row.id
+            row.path = write(row.id)
+            s.commit()
             return row
 
     def get(self, model: type[SQLModel], id: int):

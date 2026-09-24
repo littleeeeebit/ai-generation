@@ -18,8 +18,15 @@ export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) 
   const [selected, setSelected] = useState<Artifact | null>(null)
   const sentinel = useRef<HTMLDivElement>(null)
 
-  // Any job's artifact refreshes the gallery, whoever submitted it.
-  useEffect(() => onEvent((e) => { if (e.type === 'artifact.created') qc.invalidateQueries({ queryKey: ['artifacts'] }) }), [qc])
+  // Any job's artifact refreshes the gallery, whoever submitted it; so does a socket (re)open,
+  // since artifacts created while it was down sent their event into nothing.
+  useEffect(
+    () =>
+      onEvent((e) => {
+        if (e.type === 'artifact.created' || e.type === 'resync') qc.invalidateQueries({ queryKey: ['artifacts'] })
+      }),
+    [qc],
+  )
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = q
   useEffect(() => {

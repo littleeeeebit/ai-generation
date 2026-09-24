@@ -1,5 +1,5 @@
 import { ChevronRight, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, onEvent, type RequestSchema, type SchemaProp } from './api'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
@@ -49,36 +49,13 @@ export function GenerateBar(props: {
   const [error, setError] = useState<string | null>(null)
   // Async ownership (U5): only jobs this bar created are tracked; other ids are ignored.
   const [jobs, setJobs] = useState<Map<number, JobState>>(new Map())
+  const jobsRef = useRef(jobs)
+  jobsRef.current = jobs
 
-  useEffect(
-    () =>
-      onEvent((e) => {
-        if (e.type !== 'job.updated') return
-        setJobs((prev) => {
-          if (!prev.has(e.id)) return prev
-          const next = new Map(prev)
-          if (e.status === 'done' || e.status === 'cancelled') next.delete(e.id)
-          else next.set(e.id, { ...prev.get(e.id), status: e.status, progress: e.progress })
-          return next
-        })
-        if (e.status === 'failed')
-          api.GET('/jobs/{id}', { params: { path: { id: e.id } } }).then(({ data }) =>
-            setJobs((prev) => (prev.has(e.id) ? new Map(prev).set(e.id, { ...prev.get(e.id)!, error: data?.error }) : prev)),
-          )
-      }),
-    [],
-  )
-
-  const set = (k: string, v: string) => onChange({ ...values, [k]: v })
-  const size = `${values.width}x${values.height}`
-
-  async function submit() {
-    setError(null)
-    const { data, error: err } = await api.POST('/jobs', { body: { pipeline, request: toRequest(schema, values) } })
-    if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
-    const id = data.id
-    setJobs((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { status: data.status ?? 'queued', progress: 0 })))
-    // Events that arrived before this response were ignored as "not ours"; catch up once.
+  // Read one tracked job's real state: after submit (events that beat the POST response were
+  // ignored as "not ours"), after a failure (for its error), and after every socket (re)open
+  // (events sent while it was down are gone).
+  const refresh = useCallback(async (id: number) => {
     const { data: now } = await api.GET('/jobs/{id}', { params: { path: { id } } })
     if (!now?.status) return
     const { status, progress = 0, error } = now
@@ -90,6 +67,35 @@ export function GenerateBar(props: {
       else next.set(id, { status, progress: Math.max(progress, prev.get(id)!.progress), error })
       return next
     })
+  }, [])
+
+  useEffect(
+    () =>
+      onEvent((e) => {
+        if (e.type === 'resync') return jobsRef.current.forEach((_, id) => void refresh(id))
+        if (e.type !== 'job.updated') return
+        setJobs((prev) => {
+          if (!prev.has(e.id)) return prev
+          const next = new Map(prev)
+          if (e.status === 'done' || e.status === 'cancelled') next.delete(e.id)
+          else next.set(e.id, { ...prev.get(e.id), status: e.status, progress: e.progress })
+          return next
+        })
+        if (e.status === 'failed') void refresh(e.id)
+      }),
+    [refresh],
+  )
+
+  const set = (k: string, v: string) => onChange({ ...values, [k]: v })
+  const size = `${values.width}x${values.height}`
+
+  async function submit() {
+    setError(null)
+    const { data, error: err } = await api.POST('/jobs', { body: { pipeline, request: toRequest(schema, values) } })
+    if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
+    const id = data.id
+    setJobs((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { status: data.status ?? 'queued', progress: 0 })))
+    await refresh(id)
   }
 
   const cancel = (id: number, status: string) =>

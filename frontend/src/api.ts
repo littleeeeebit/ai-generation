@@ -18,6 +18,9 @@ export type RequestSchema = { properties: Record<string, SchemaProp>; required?:
 export type ServerEvent =
   | { type: 'job.updated'; id: number; status: string; progress: number }
   | { type: 'artifact.created'; id: number; job_id: number }
+  // Local, not from the server: the socket (re)opened, so anything sent while it was down is lost
+  // and subscribers must re-read the state they care about.
+  | { type: 'resync' }
 
 export let baseUrl = ''
 export let api: Client<paths>
@@ -38,6 +41,7 @@ export function connect(url: string) {
   api = createClient<paths>({ baseUrl: url })
   const open = () => {
     const ws = new WebSocket(`${url.replace(/^http/, 'ws')}/events`)
+    ws.onopen = () => listeners.forEach((fn) => fn({ type: 'resync' }))
     ws.onmessage = (m) => listeners.forEach((fn) => fn(JSON.parse(m.data)))
     ws.onclose = () => setTimeout(open, 1000)
   }

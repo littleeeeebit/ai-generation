@@ -98,21 +98,19 @@ class JobQueue:
             del self._running[id]
 
     async def _save(self, job: Job, out) -> None:
-        art = self.store.add(
-            Artifact(
-                job_id=job.id,
-                pipeline=job.pipeline,
-                request_json=json.dumps(out.params),
-                seed=out.seed,
-                width=out.image.width,
-                height=out.image.height,
-            )
-        )
         meta = {"pipeline": job.pipeline, "request": out.params}
-        path = await asyncio.to_thread(
-            storage.save_png, self.data_dir, art.id, out.image, meta
+        data = await asyncio.to_thread(storage.encode_png, out.image, meta)
+        row = Artifact(
+            job_id=job.id,
+            pipeline=job.pipeline,
+            request_json=json.dumps(out.params),
+            seed=out.seed,
+            width=out.image.width,
+            height=out.image.height,
         )
-        self.store.update(Artifact, art.id, path=path)
+        art = self.store.add_artifact(
+            row, lambda id: storage.write_png(self.data_dir, id, data)
+        )
         self.hub.publish("artifact.created", id=art.id, job_id=job.id)
 
     def _progress(self, id: int, progress: float) -> None:
