@@ -1,0 +1,11 @@
+# Interpreter paths differ per machine; the installer rewrites these
+.claude/
+.codex/
+
+# Wiki: share only the adapter and the pinned revision; the rest is personal records
+.wiki/*
+!.wiki/adapter.toml
+!.wiki/wiki-revision
+!.wiki/decisions/
+
+artifacts/
