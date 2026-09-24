@@ -1,0 +1,207 @@
+# Phase 1 — the t2i vertical slice
+
+Goal: in the Tauri app, type a prompt, press generate, watch progress, and see the Anima-2.9B
+image land in the gallery. Every layer of `0-overview.md` exists at the end of this phase, each in
+its thinnest working form. Later phases widen layers; they do not add new ones.
+
+Decisions this phase rests on (see the decision log in `0-overview.md`): B1 own engine on
+diffusers, U1 Tauri sidecar, U3 gallery-centred, phase ordering = vertical slice.
+
+## Scope
+
+In:
+
+- Model preparation for Anima-2.9B (conversion to diffusers layout)
+- Engine core: model registry with one resident model, attention backend selection
+- Pipeline contract, registry, and one pipeline: `t2i.anima`
+- Job queue (one GPU worker) with SQLite persistence
+- REST + WebSocket API
+- Artifact storage with embedded generation parameters
+- Frontend: generate bar, gallery grid, job progress, detail drawer
+- Tauri shell that launches and stops the backend as a sidecar
+- `DESIGN.md` (design-pass step 1) before any screen is built
+
+Out (phase that owns it):
+
+- Random aspect ratios, LoRA, 2.9B block remap for adapters → phase 2
+- LLM prompt expansion → phase 3
+- i2i, inpainting, LLLite port → phase 4
+- SeedVR2 → phase 5
+- Wan, group offload, GGUF, block swap → phase 6
+- Comic recipe, Jev, and the comic editor → phase 7
+- Latent previews during sampling, `torch.compile`, caching → after measurement, any phase
+
+A single resident model needs no offload: Anima-2.9B bf16 (5.6GB) + Qwen3-0.6B text encoder
+(~1.2GB) + VAE fits in 10GB. Offload arrives with the first model that does not fit (Wan).
+
+## Repository layout after this phase
+
+```
+backend/
+  studio/
+    engine/        registry.py (models), attention.py (backend select)
+    pipelines/     base.py (contract + registry), t2i_anima.py
+    jobs/          queue.py (worker), store.py (SQLite: jobs, artifacts)
+    api/           app.py (FastAPI), events.py (WebSocket hub)
+    storage.py     artifact paths + PNG metadata
+    server.py      entry point: pick port, print READY line, run uvicorn
+  tests/
+frontend/
+  src/             React app (Vite + TS + Tailwind + shadcn/ui)
+  src-tauri/       Tauri v2 shell, sidecar launch
+tools/
+  convert_anima29b.py
+  smoke_t2i.py
+models/            (gitignored) converted weights
+outputs/           (gitignored) artifacts
+DESIGN.md
+```
+
+## Work items
+
+### 1. Model preparation
+
+The official `circlestone-labs/Anima-Base-v1.0-Diffusers` supplies `text_encoder`, `vae`,
+`tokenizer`, `t5_tokenizer` and `scheduler`. Only `transformer` and `text_conditioner` come from
+the 2.9B checkpoint, because those are what it changed.
+
+`tools/convert_anima29b.py`:
+
+1. Download the official diffusers repo with `huggingface_hub.snapshot_download` into
+   `models/anima-base-diffusers/`.
+2. Download the 2.9B bf16 file from Civitai (`/api/download/models/3224434?fileId=3106672`);
+   send `CIVITAI_TOKEN` as a bearer header when set. Verify size and the safetensors header
+   (40 `net.blocks`, 6 `net.llm_adapter.blocks`).
+3. Import diffusers' `scripts/convert_cosmos_to_diffusers.py` and `convert_anima_to_diffusers.py`
+   from the pinned 0.40.0 tag (vendored under `tools/vendor/`, not fetched at runtime).
+   Register `TRANSFORMER_CONFIGS["Anima-2.9B"]` = the `Cosmos-2.0-Diffusion-2B-Text2Image` config
+   with `num_layers` = 40, split the checkpoint with `split_anima_transformer_checkpoint`, run
+   `convert_transformer("Anima-2.9B", ...)` and `convert_text_conditioner`. The Cosmos key remap
+   already drops the extra `pos_embedder.*` buffers.
+4. Save to `models/anima-2.9b-diffusers/{transformer,text_conditioner}`; symlink-free copy of the
+   other components from step 1 so the folder loads on its own.
+5. Refuse to overwrite an existing output unless `--force`.
+
+Loading at runtime: `ModularPipeline.from_pretrained("models/anima-2.9b-diffusers")`,
+`load_components(dtype=torch.bfloat16)`, `.to("cuda")`.
+
+### 2. Engine core
+
+- `ModelRegistry`: name → loader function; holds at most one loaded pipeline in phase 1;
+  `get(name)` loads on first use and evicts the previous model. The VRAM budget table and LRU of
+  B1 are phase 6 work; the `get` signature must not change when they arrive.
+- Attention: try `set_attention_backend("sage")` (SageAttention 2), fall back to the native
+  backend and log which one is active. Exposed in `GET /health`.
+- VAE tiling off by default; one setting to turn it on.
+
+### 3. Pipeline contract and `t2i.anima`
+
+```python
+class Pipeline(Protocol):
+    name: str
+    Request: type[BaseModel]
+    def run(self, req, ctx: RunContext) -> list[Artifact]: ...
+```
+
+`RunContext` carries the engine, a progress callback, and a cancel flag checked between steps.
+
+`T2IAnimaRequest` fields: `prompt`, `negative_prompt` (default = the model card's recommended
+negative), `width`, `height` (multiples of 16, 512–1536), `steps` (default 30), `cfg` (default 4.5),
+`seed` (optional; drawn and recorded when absent), `batch` (1–4). Validation lives here and only
+here; the frontend renders the schema.
+
+Sampler: diffusers' `FlowMatchEulerDiscreteScheduler` (shift 3.0) as shipped. The model card's
+favourite samplers (`er_sde`, `euler_a`, `dpmpp_2m_sde`) are ComfyUI samplers with no diffusers
+equivalent; matching them is a later quality task, recorded as a known gap.
+
+### 4. Jobs
+
+- SQLite via SQLModel: `jobs(id, pipeline, request_json, status, progress, error, created_at, finished_at)`,
+  `artifacts(id, job_id, kind, path, parent_ids, pipeline, request_json, seed, width, height, created_at)`.
+- One asyncio worker runs jobs in order; GPU work runs in a thread so the event loop stays free.
+- Status: `queued → running → done | failed | cancelled`. On startup, any `running` row becomes
+  `failed` with error "interrupted".
+- Cancel: queued → removed; running → flag set, checked at the next step callback.
+
+### 5. API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Ready flag, GPU name, attention backend, loaded model |
+| `GET` | `/pipelines` | Names and JSON schemas of every `Request` |
+| `POST` | `/jobs` | `{pipeline, request}` → job id; 422 on schema failure |
+| `GET` | `/jobs/{id}` | Job state |
+| `DELETE` | `/jobs/{id}` | Cancel |
+| `GET` | `/artifacts?cursor=&limit=` | Newest first, cursor paging |
+| `GET` | `/artifacts/{id}` | Metadata |
+| `GET` | `/artifacts/{id}/file` | The image |
+| `WS` | `/events` | `job.updated {id, status, progress}`, `artifact.created {id, job_id}` |
+
+Bind to `127.0.0.1` only. CORS allows the Tauri origin and the Vite dev origin.
+
+### 6. Storage
+
+`outputs/YYYY-MM-DD/<artifact_id>.png`, with the pipeline name and request JSON in a PNG `tEXt`
+chunk, so an image alone is enough to reproduce it. The DB is an index over the files.
+
+### 7. Frontend
+
+Before building: write `DESIGN.md` (tokens and reasons) per the `design-pass` skill, then follow
+its order — layout, measured alignment, type hierarchy, colour chosen by the user, whitespace.
+
+- Generate bar (bottom): prompt, negative prompt (collapsed), size presets (a handful of fixed
+  sizes until phase 2), steps, CFG, seed, batch, generate button. Fields come from
+  `GET /pipelines` schema, not hard-coded.
+- Gallery: CSS grid of artifacts, newest first, infinite scroll by cursor. Virtualisation waits
+  until it is measured to be needed.
+- Job chip: queued/running jobs with progress; cancel.
+- Detail drawer: the image, its parameters, "copy parameters to generate bar".
+- API types generated with `openapi-typescript` from `/openapi.json`; calls through `openapi-fetch`.
+- Async ownership (U5): the generate bar applies only results for job ids it created; other
+  `artifact.created` events only prepend to the gallery.
+
+### 8. Tauri sidecar
+
+- Tauri v2 with the shell plugin. On start, spawn `<repo>/.venv/Scripts/python.exe -m studio.server`.
+  The venv path comes from a settings file; bundling Python is deferred (overview, "Sidecar
+  consequences").
+- `studio.server` binds port 0, then prints one line `STUDIO_READY port=<n>` to stdout. Tauri reads
+  it and hands the base URL to the webview. Timeout 60s → error screen with the backend's stderr.
+- On window close, kill the backend process. Phase 1 has no grandchild processes; phase 5
+  (SeedVR2 subprocess) must switch to killing the process tree.
+- Development without Tauri: `python -m studio.server --port 8765` and `npm run dev`; the UI reads
+  the URL from `VITE_API_URL`.
+
+## Checks
+
+Automated (no GPU, run by `python -m pytest`, the adapter's `gate_cmd`):
+
+- Pipeline registry: registering two pipelines exposes both schemas; unknown name → 404.
+- Job queue with a fake pipeline: status transitions, cancel while queued, cancel while running,
+  restart marks `running` as `failed`.
+- API contract with the fake pipeline: submit → events arrive in order → artifact file exists and
+  its PNG chunk round-trips the request.
+- Conversion guard: a synthetic safetensors header with 39 blocks is refused.
+
+GPU smoke (`tools/smoke_t2i.py`, run by hand): converted model loads; one 1024×1024 image at a fixed
+seed; output is 1024×1024, not blank (pixel std above a threshold); prints seconds per step and
+peak VRAM. Record the numbers in the PR.
+
+Live (the adapter's `live_cmd`): launch the Tauri app, generate twice, cancel one running job,
+restart the app, confirm the gallery still shows both finished images.
+
+## Exit criteria
+
+- All automated checks green.
+- Smoke script numbers recorded: seconds per step and peak VRAM at 1024², bf16, SageAttention on.
+- Live run done as described, with a screenshot in the PR.
+
+## Risks
+
+| Risk | Signal | Fallback |
+| --- | --- | --- |
+| diffusers Anima pipeline assumes 28 layers somewhere | Load error or garbage output at `num_layers` = 40 | Compare against the base 28-layer model with the same seed; patch the assumption locally |
+| Civitai download needs auth | 401/403 | `CIVITAI_TOKEN` env var; manual download path flag |
+| SageAttention wheel fails on this driver | Import or kernel error | Native attention; recorded in `/health` |
+| Output quality below ComfyUI due to sampler gap | Visual comparison | Accept for phase 1; sampler work is a named later task |
+| Sidecar leaves Python running after a crash | Process remains after the window closes | Backend exits when its stdin closes (Tauri holds the pipe) |
