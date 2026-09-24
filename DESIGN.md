@@ -28,10 +28,13 @@ rounded:
   surface: 10px
   thumb: 6px
 components:
-  gallery-grid: { min-column: 220px, aspect: square, fit: cover }
+  gallery-grid: { layout: justified rows, row-height: 240px, aspect: natural }
   generate-bar: { position: bottom, max-width: 960px }
   detail-drawer: { side: right, width: 420px }
   job-chip: { height: 28px }
+  ratio-chip: { height: 28px, selected: primary fill }
+  lora-chip: { height: 28px, strengths: inline number inputs }
+  lora-card: { min-column: 240px, preview-aspect: '4:5' }
 ---
 
 # Studio design
@@ -93,11 +96,47 @@ with the app, so nothing is fetched at runtime inside Tauri.
 
 Numbers (steps, cfg, seed, progress) use `tabular-nums` so they do not jitter while updating.
 
+Phase 2 adds no level (measured: the gallery and LoRA views together use exactly these four).
+A LoRA's name on its card and in the drawer is content, so body; ratio chips, LoRA chips, tag
+suggestions, the family badge, rank/alpha and training tags are labels; "Use" and "Set as
+preview" are controls (shadcn's `sm` button is 12.8px, so it gets `text-sm`).
+
 ## Grid
 
-Square thumbnails with `object-cover` keep rows even while sizes vary; the drawer shows the
-whole image. A masonry grid with natural aspect (U2: TanStack Virtual) replaces this when the
-ratio picker of phase 2 makes non-square images the norm.
+Justified rows (phase 2): each tile's `flex-grow` is its `w/h` and its `flex-basis` is
+`w/h · 240px`, so every row fills the width at about 240px high and each image keeps its own
+shape. A trailing filler with `flex-grow: 10` keeps a short last row from stretching. Reading
+order stays newest first, left to right, and infinite scroll still appends. This replaces the
+TanStack Virtual masonry phase 1 anticipated: CSS keeps reading order and needs no library.
+Virtualisation waits until it is measured to be needed.
+
+## Generate bar, phase 2
+
+```
+│ prompt ...                                                     │
+│ [yuni  M 1  TE 1 ✕] [seven  M 0.8 TE 1 ✕] [+ LoRA]             │
+│ + ayatsuno yuni  + looking at viewer  + unicorn girl …         │
+│ 1:1 4:5 5:4 3:4 4:3 2:3 3:2 9:16 16:9 21:9 [W:H] ⤮ Random ~1.0 MP │
+│ megapixels steps cfg sampler scheduler shift seed batch  [Gen] │
+```
+
+- LoRA chips sit above the ratio row: a LoRA is chosen together with the prompt, and its tag
+  suggestions (trigger words first, then training tags) append to the prompt on click. Tags
+  already in the prompt are not suggested again.
+- Ratios are chips, not a select: one click picks; "Random" turns the chips into a multi-select
+  pool the backend draws from per image. The budget reads "~1.0 MP", never a computed size — the
+  size math is the backend's, and the actual size is on every artifact.
+- `megapixels` is an ordinary schema knob (step 0.05).
+
+## LoRA screen
+
+"Gallery / LoRAs" in the header switch the main area (view state, no router). Cards in a grid
+(min 240px): preview (pinned image, else the newest image that used the LoRA, else a
+placeholder), name, a badge (`2.9B` or `base → remapped`), rank/alpha, TE, a favourite star,
+a trigger-word field (saved on blur or Enter) and the top training tags. "Use" adds a chip and
+returns to the gallery. Files that cannot be used (Wan, SDXL, unsupported variants) sit in a
+collapsed section, dimmed, each with its reason. The detail drawer lists an image's LoRAs with
+"Set as preview".
 
 ## Colour
 

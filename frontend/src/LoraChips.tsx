@@ -1,0 +1,141 @@
+import { useQuery } from '@tanstack/react-query'
+import { Plus, Star, X } from 'lucide-react'
+import { Popover } from 'radix-ui'
+import { useState } from 'react'
+import { loraLabel, lorasQuery, pickable, type Lora, type LoraRef } from './api'
+import { Input } from './components/ui/input'
+
+const MAX = 8 // the request's limit
+const SUGGESTIONS = 12
+
+export function LoraChips(props: {
+  value: LoraRef[]
+  prompt: string
+  onChange: (loras: LoraRef[]) => void
+  onPrompt: (prompt: string) => void
+}) {
+  const { value, prompt, onChange, onPrompt } = props
+  const { data: loras = [] } = useQuery(lorasQuery)
+  const byName = new Map(loras.map((l) => [l.name, l]))
+  const set = (i: number, patch: Partial<LoraRef>) => onChange(value.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+
+  // Trigger words first, then training tags; anything already in the prompt is left out.
+  const inPrompt = new Set(prompt.split(',').map((t) => t.trim().toLowerCase()))
+  const suggestions = [...new Set(value.flatMap((r) => {
+    const l = byName.get(r.name)
+    return l ? [...l.trigger_words, ...l.top_tags] : []
+  }))].filter((t) => !inPrompt.has(t.toLowerCase())).slice(0, SUGGESTIONS)
+
+  return (
+    <div className="space-y-2">
+      <ul className="flex flex-wrap items-center gap-2">
+        {value.map((r, i) => (
+          <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
+            <span className="max-w-48 truncate" title={r.name}>{loraLabel(r.name)}</span>
+            <Strength label={`Model strength for ${loraLabel(r.name)}`} short="M" value={r.strength_model ?? 1} onChange={(v) => set(i, { strength_model: v })} />
+            <Strength label={`Text encoder strength for ${loraLabel(r.name)}`} short="TE" value={r.strength_te ?? 1} onChange={(v) => set(i, { strength_te: v })} />
+            <button
+              type="button"
+              aria-label={`Remove ${loraLabel(r.name)}`}
+              className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground"
+              onClick={() => onChange(value.filter((_, j) => j !== i))}
+            >
+              <X className="size-3.5" />
+            </button>
+          </li>
+        ))}
+        {value.length < MAX && (
+          <li>
+            <AddLora loras={pickable(loras).filter((l) => !value.some((r) => r.name === l.name))} onPick={(name) => onChange([...value, { name }])} />
+          </li>
+        )}
+      </ul>
+      {suggestions.length > 0 && (
+        <ul className="flex flex-wrap gap-1" aria-label="Tag suggestions">
+          {suggestions.map((t) => (
+            <li key={t}>
+              <button
+                type="button"
+                className="h-6 rounded-[6px] bg-muted px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                onClick={() => onPrompt(prompt.trim() ? `${prompt.trim().replace(/,$/, '')}, ${t}` : t)}
+              >
+                + {t}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function Strength({ label, short, value, onChange }: { label: string; short: string; value: number; onChange: (v: number) => void }) {
+  const [typed, setText] = useState(String(value))
+  // Keep what is being typed ("0.", "-") unless the value changed from outside (copied params).
+  const n = parseFloat(typed)
+  const text = Number.isNaN(n) || n === value ? typed : String(value)
+  return (
+    <label className="flex items-center gap-0.5 text-muted-foreground">
+      {short}
+      <input
+        aria-label={label}
+        type="number"
+        min={-4}
+        max={4}
+        step={0.05}
+        value={text}
+        className="h-6 w-12 rounded-[4px] bg-transparent px-1 text-xs text-foreground tabular-nums outline-none hover:bg-muted focus:bg-muted"
+        onChange={(e) => {
+          setText(e.target.value)
+          const v = parseFloat(e.target.value)
+          if (Number.isFinite(v)) onChange(v)
+        }}
+      />
+    </label>
+  )
+}
+
+function AddLora({ loras, onPick }: { loras: Lora[]; onPick: (name: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const shown = loras.filter((l) => l.name.toLowerCase().includes(q.toLowerCase()))
+  return (
+    <Popover.Root open={open} onOpenChange={(o) => { setOpen(o); setQ('') }}>
+      <Popover.Trigger asChild>
+        <button type="button" className="flex h-7 items-center gap-1 rounded-[6px] border border-dashed px-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+          <Plus className="size-3.5" />
+          LoRA
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content side="top" align="start" sideOffset={6} className="z-50 w-80 rounded-[10px] border bg-popover p-2 text-popover-foreground shadow-lg">
+          <Input
+            autoFocus
+            aria-label="Search LoRAs"
+            placeholder="Search"
+            value={q}
+            className="mb-2 h-8 text-sm"
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); onPick(shown[0].name); setOpen(false) } }}
+          />
+          <ul className="max-h-72 overflow-y-auto">
+            {shown.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">No selectable LoRA matches.</li>}
+            {shown.map((l) => (
+              <li key={l.name}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-sm hover:bg-muted"
+                  onClick={() => { onPick(l.name); setOpen(false) }}
+                >
+                  {l.favourite ? <Star className="size-3.5 shrink-0 fill-current" /> : <span className="size-3.5 shrink-0" />}
+                  <span className="truncate">{loraLabel(l.name)}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">{l.blocks === 40 ? '2.9B' : 'base'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}

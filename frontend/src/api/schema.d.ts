@@ -124,6 +124,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/loras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Loras */
+        get: operations["list_loras_loras_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/loras/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Lora */
+        patch: operations["patch_lora_loras__name__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -224,6 +258,65 @@ export interface components {
             request: {
                 [key: string]: unknown;
             };
+        };
+        /** LoraInfo */
+        LoraInfo: {
+            /** Name */
+            name: string;
+            /** Family */
+            family: string;
+            /** Blocks */
+            blocks: number | null;
+            /** Rank */
+            rank: number | null;
+            /** Alpha */
+            alpha: number | null;
+            /** Has Te */
+            has_te: boolean;
+            /** Top Tags */
+            top_tags: string[];
+            /** Size */
+            size: number;
+            /** Mtime */
+            mtime: number;
+            /** Selectable */
+            selectable: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Favourite */
+            favourite: boolean;
+            /** Trigger Words */
+            trigger_words: string[];
+            /** Preview Artifact Id */
+            preview_artifact_id: number | null;
+            /** Preview Id */
+            preview_id: number | null;
+        };
+        /**
+         * LoraMeta
+         * @description What the user adds to a LoRA file. Keyed by its name under loras_dir; a rename orphans it.
+         */
+        LoraMeta: {
+            /** Name */
+            name: string;
+            /**
+             * Favourite
+             * @default false
+             */
+            favourite: boolean;
+            /** Trigger Words */
+            trigger_words?: string[];
+            /** Preview Artifact Id */
+            preview_artifact_id?: number | null;
+        };
+        /** LoraPatch */
+        LoraPatch: {
+            /** Favourite */
+            favourite?: boolean | null;
+            /** Trigger Words */
+            trigger_words?: string[] | null;
+            /** Preview Artifact Id */
+            preview_artifact_id?: number | null;
         };
         /** PipelineInfo */
         PipelineInfo: {
@@ -472,6 +565,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_loras_loras_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoraInfo"][];
+                };
+            };
+        };
+    };
+    patch_lora_loras__name__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoraPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoraMeta"];
                 };
             };
             /** @description Validation Error */

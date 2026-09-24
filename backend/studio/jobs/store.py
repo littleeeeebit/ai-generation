@@ -8,7 +8,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import update
+from sqlalchemy import JSON, Column, text, update
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 
@@ -41,6 +41,16 @@ class Artifact(SQLModel, table=True):
     width: int
     height: int
     created_at: datetime = Field(default_factory=now)
+
+
+class LoraMeta(SQLModel, table=True):
+    """What the user adds to a LoRA file. Keyed by its name under loras_dir; a rename orphans it."""
+
+    __tablename__ = "lora_meta"
+    name: str = Field(primary_key=True)
+    favourite: bool = False
+    trigger_words: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    preview_artifact_id: int | None = None
 
 
 class Store:
@@ -105,3 +115,26 @@ class Store:
             q = q.where(Artifact.id < cursor)
         with Session(self._engine) as s:
             return list(s.exec(q))
+
+    def lora_metas(self) -> dict[str, LoraMeta]:
+        with Session(self._engine) as s:
+            return {m.name: m for m in s.exec(select(LoraMeta))}
+
+    def patch_lora_meta(self, name: str, **values) -> LoraMeta:
+        """The row appears on the first patch."""
+        with Session(self._engine, expire_on_commit=False) as s:
+            row = s.get(LoraMeta, name) or LoraMeta(name=name)
+            row.sqlmodel_update(values)
+            s.add(row)
+            s.commit()
+            return row
+
+    def newest_artifact_per_lora(self) -> dict[str, int]:
+        """LoRA name -> the newest artifact whose request used it: the preview when none is pinned."""
+        q = text(
+            "SELECT json_extract(l.value, '$.name'), max(a.id) "
+            "FROM artifacts a, json_each(a.request_json, '$.loras') l "
+            "GROUP BY 1"
+        )
+        with Session(self._engine) as s:
+            return {name: id for name, id in s.execute(q) if name is not None}

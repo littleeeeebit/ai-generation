@@ -13,6 +13,8 @@ log = logging.getLogger(__name__)
 
 ANIMA = "anima-2.9b"
 ANIMA_FOLDER = "anima-2.9b-diffusers"
+# Written by tools/convert_anima29b.py: base block b sits at block_map[b] in 2.9B.
+BLOCK_MAP = "block_map.json"
 
 
 class ModelRegistry:
@@ -67,7 +69,7 @@ def load_anima(settings: Settings) -> Any:
     import torch
     from diffusers import ModularPipeline
 
-    from studio.engine import attention
+    from studio.engine import attention, lora
 
     folder = settings.models_dir / ANIMA_FOLDER
     check_modular_index(folder)
@@ -79,6 +81,7 @@ def load_anima(settings: Settings) -> Any:
     attention.select(pipe.transformer, pipe.text_conditioner)
     if settings.compile:
         pipe.transformer.compile()  # lazy: the first forward pays for it
+    lora.attach(pipe, folder / BLOCK_MAP)
     return pipe
 
 

@@ -1,37 +1,20 @@
 import { ChevronRight, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, onEvent, type RequestSchema, type SchemaProp } from './api'
+import { api, onEvent, type LoraRef, type RequestSchema, type SchemaProp } from './api'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 import { Textarea } from './components/ui/textarea'
 import { advance, type JobState } from './jobState'
+import { LoraChips } from './LoraChips'
+import { RatioPicker } from './RatioPicker'
+import { toRequest, type Values } from './request'
 
-/** Form values as the inputs hold them; '' means "leave it to the backend" (default, or a drawn seed). */
-export type Values = Record<string, string>
-
-// ponytail: fixed sizes until phase 2 brings ratio + pixel budget.
-const SIZES = ['1024x1024', '896x1152', '832x1216', '1152x896', '1216x832', '1152x1536', '1536x1536']
 // Laid out by hand; every other schema field becomes a knob in the row under the prompt.
-const PLACED = new Set(['prompt', 'negative_prompt', 'width', 'height'])
-
-
-export function initialValues(schema: RequestSchema): Values {
-  return Object.fromEntries(
-    Object.entries(schema.properties).map(([k, p]) => [k, p.default === undefined ? '' : String(p.default)]),
-  )
-}
-
-function toRequest(schema: RequestSchema, values: Values) {
-  const req: Record<string, unknown> = {}
-  for (const [k, p] of Object.entries(schema.properties)) {
-    const v = values[k]?.trim() ?? ''
-    if (v === '') continue
-    req[k] = p.type === 'integer' ? parseInt(v, 10) : p.type === 'number' ? parseFloat(v) : values[k]
-  }
-  return req
-}
+const PLACED = new Set(['prompt', 'negative_prompt', 'ratios', 'loras'])
+// Input step per numeric field; the rest step by 1 (integers) or 0.5 (numbers).
+const STEP: Record<string, number> = { megapixels: 0.05 }
 
 function errorText(detail: unknown): string {
   if (!Array.isArray(detail)) return String(detail ?? 'request failed')
@@ -74,8 +57,12 @@ export function GenerateBar(props: {
     [refresh],
   )
 
-  const set = (k: string, v: string) => onChange({ ...values, [k]: v })
-  const size = `${values.width}x${values.height}`
+  const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
+  const prompt = String(values.prompt ?? '')
+  // Copied phase 1 parameters carry width/height instead of ratios; the backend converts them.
+  const legacy = values.width !== undefined || values.height !== undefined
+    ? { ratio: `${values.width ?? 1024}:${values.height ?? 1024}`, mp: (Number(values.width ?? 1024) * Number(values.height ?? 1024)) / 1024 ** 2 }
+    : undefined
 
   async function submit() {
     setError(null)
@@ -102,13 +89,14 @@ export function GenerateBar(props: {
       )}
       <form
         className="pointer-events-auto w-full max-w-[960px] space-y-3 rounded-[10px] border bg-card p-3 shadow-lg"
+        noValidate // the backend validates and its message is shown below
         onSubmit={(e) => { e.preventDefault(); submit() }}
       >
         <Textarea
           aria-label="Prompt"
           autoFocus
           rows={2}
-          value={values.prompt}
+          value={prompt}
           placeholder="1girl, silver hair, cherry blossoms, …"
           className="max-h-48 min-h-14 resize-none text-sm"
           onChange={(e) => set('prompt', e.target.value)}
@@ -118,38 +106,41 @@ export function GenerateBar(props: {
           <Textarea
             aria-label="Negative prompt"
             rows={2}
-            value={values.negative_prompt}
+            value={String(values.negative_prompt ?? '')}
             className="max-h-32 min-h-12 resize-none text-sm"
             onChange={(e) => set('negative_prompt', e.target.value)}
           />
         )}
+        {'loras' in schema.properties && (
+          <LoraChips
+            value={(values.loras as LoraRef[] | undefined) ?? []}
+            prompt={prompt}
+            onChange={(v) => set('loras', v)}
+            onPrompt={(v) => set('prompt', v)}
+          />
+        )}
+        {'ratios' in schema.properties && (
+          <RatioPicker
+            ratios={values.ratios as string[] | undefined}
+            legacy={legacy?.ratio}
+            megapixels={values.megapixels ?? legacy?.mp}
+            onChange={(v) => set('ratios', v)}
+          />
+        )}
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Size">
-            <Select
-              value={size}
-              onValueChange={(v) => { const [w, h] = v.split('x'); onChange({ ...values, width: w, height: h }) }}
-            >
-              <SelectTrigger className="w-32 tabular-nums"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {(SIZES.includes(size) ? SIZES : [size, ...SIZES]).map((s) => (
-                  <SelectItem key={s} value={s} className="tabular-nums">{s.replace('x', ' × ')}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
           {Object.entries(schema.properties)
             .filter(([k]) => !PLACED.has(k))
             .map(([k, p]) => (
               <Field key={k} label={p.title ?? k}>
                 {p.enum ? (
-                  <Select value={values[k]} onValueChange={(v) => set(k, v)}>
+                  <Select value={String(values[k] ?? p.default ?? '')} onValueChange={(v) => set(k, v)}>
                     <SelectTrigger aria-label={p.title ?? k} className="w-40"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {p.enum.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 ) : (
-                  <NumberInput name={k} prop={p} value={values[k] ?? ''} onChange={(v) => set(k, v)} />
+                  <NumberInput name={k} prop={p} value={String(values[k] ?? '')} onChange={(v) => set(k, v)} />
                 )}
               </Field>
             ))}
@@ -157,7 +148,7 @@ export function GenerateBar(props: {
             <ChevronRight className={showNegative ? 'rotate-90' : ''} />
             Negative
           </Button>
-          <Button type="submit" className="ml-auto" disabled={!values.prompt?.trim()}>Generate</Button>
+          <Button type="submit" className="ml-auto" disabled={!prompt.trim()}>Generate</Button>
         </div>
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
       </form>
@@ -184,7 +175,7 @@ function NumberInput({ name, prop, value, onChange }: { name: string; prop: Sche
       inputMode="numeric"
       min={prop.minimum}
       max={max}
-      step={prop.multipleOf ?? (prop.type === 'number' ? 0.5 : 1)}
+      step={prop.multipleOf ?? STEP[name] ?? (prop.type === 'number' ? 0.5 : 1)}
       placeholder={prop.default === undefined ? 'random' : undefined}
       value={value}
       className={`tabular-nums ${wide ? 'w-32' : 'w-20'}`}

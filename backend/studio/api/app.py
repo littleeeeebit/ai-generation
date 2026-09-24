@@ -8,13 +8,13 @@ from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from studio.api.events import Hub
-from studio.engine import attention
+from studio.engine import attention, lora
 from studio.engine.registry import gpu_name
 from studio.jobs.queue import JobQueue
-from studio.jobs.store import Artifact, Job, Store
+from studio.jobs.store import Artifact, Job, LoraMeta, Store
 from studio.pipelines.base import Pipeline
 from studio.settings import Settings
 
@@ -47,11 +47,39 @@ class ArtifactPage(BaseModel):
     next_cursor: int | None
 
 
+class LoraInfo(BaseModel):
+    name: str
+    family: str
+    blocks: int | None
+    rank: int | None
+    alpha: float | None
+    has_te: bool
+    top_tags: list[str]
+    size: int
+    mtime: float
+    selectable: bool
+    reason: str | None
+    favourite: bool
+    trigger_words: list[str]
+    preview_artifact_id: int | None  # pinned by the user
+    preview_id: int | None  # pinned, else the newest artifact that used this LoRA
+
+
+class LoraPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    favourite: bool | None = None
+    trigger_words: list[str] | None = None
+    preview_artifact_id: int | None = None  # null unpins
+
+
 def create_app(settings: Settings, pipelines: dict[str, Pipeline], engine) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         store = Store(settings.db_path)
-        queue = JobQueue(store, pipelines, engine, hub, settings.data_dir)
+        queue = JobQueue(
+            store, pipelines, engine, hub, settings.data_dir, settings.loras_dir
+        )
         app.state.gpu = await asyncio.to_thread(gpu_name)
         await queue.start()
         app.state.store, app.state.queue = store, queue
@@ -134,6 +162,40 @@ def create_app(settings: Settings, pipelines: dict[str, Pipeline], engine) -> Fa
     async def artifact_file(id: int, request: Request):
         art = found(store(request).get(Artifact, id), "artifact")
         return FileResponse(settings.data_dir / art.path, media_type="image/png")
+
+    @app.get("/loras", response_model=list[LoraInfo])
+    async def list_loras(request: Request):
+        files = await asyncio.to_thread(lora.scan, settings.loras_dir)
+        metas, newest = store(request).lora_metas(), store(request).newest_artifact_per_lora()
+        out = []
+        for f in files:
+            meta = metas.get(f.name) or LoraMeta(name=f.name)
+            out.append(
+                {
+                    **vars(f),
+                    "selectable": f.selectable,
+                    "favourite": meta.favourite,
+                    "trigger_words": meta.trigger_words,
+                    "preview_artifact_id": meta.preview_artifact_id,
+                    "preview_id": meta.preview_artifact_id or newest.get(f.name),
+                }
+            )
+        return out
+
+    @app.patch("/loras/{name:path}", response_model=LoraMeta)
+    async def patch_lora(name: str, body: LoraPatch, request: Request):
+        try:
+            lora.resolve(settings.loras_dir, name)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        values = {
+            k: v
+            for k, v in body.model_dump(exclude_unset=True).items()
+            if v is not None or k == "preview_artifact_id"
+        }
+        if values.get("preview_artifact_id") is not None:
+            found(store(request).get(Artifact, values["preview_artifact_id"]), "artifact")
+        return store(request).patch_lora_meta(name, **values)
 
     @app.websocket("/events")
     async def events(ws: WebSocket):

@@ -3,6 +3,10 @@ import type { components, paths } from './api/schema'
 
 export type Artifact = components['schemas']['Artifact']
 export type Job = components['schemas']['Job']
+export type Lora = components['schemas']['LoraInfo']
+export type LoraPatch = components['schemas']['LoraPatch']
+/** One entry of a request's `loras`; strengths left out take the backend's default (1.0). */
+export type LoraRef = { name: string; strength_model?: number; strength_te?: number }
 export type SchemaProp = {
   type?: string
   title?: string
@@ -55,3 +59,19 @@ export function onEvent(fn: (e: ServerEvent) => void) {
 }
 
 export const fileUrl = (id: number) => `${baseUrl}/artifacts/${id}/file`
+
+/** Shared by the bar, the LoRA screen and the drawer; PATCH invalidates it. */
+export const lorasQuery = {
+  queryKey: ['loras'],
+  queryFn: async () => (await api.GET('/loras')).data!,
+}
+
+export const patchLora = (name: string, body: LoraPatch) =>
+  api.PATCH('/loras/{name}', { params: { path: { name } }, body })
+
+/** Selectable files, favourites first, then by name. */
+export const pickable = (loras: Lora[]) =>
+  loras.filter((l) => l.selectable).sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.name.localeCompare(b.name))
+
+/** "yuni_dropout_0519-000016.safetensors" -> "yuni_dropout_0519-000016" */
+export const loraLabel = (name: string) => name.replace(/\.safetensors$/, '').split('/').at(-1)!
