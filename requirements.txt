@@ -3,8 +3,10 @@
 #   3.12 is the version every wheel below (torch cu130, SageAttention, triton-windows) ships for.
 # GPU: CUDA 13.0 wheels, NVIDIA driver >= 580. Target card: RTX 3080 10GB (sm_86).
 #
-#   uv venv --python 3.12 .venv
-#   uv pip install -r requirements.txt --index-strategy unsafe-best-match
+#   conda create -n ai-generation python=3.12
+#   conda activate ai-generation
+#   python -m pip install --upgrade pip setuptools wheel
+#   python -m pip install -r requirements.txt
 #
 # Exact pins where a version is load-bearing; see docs/plans/0-overview.md for why each one is here.
 
