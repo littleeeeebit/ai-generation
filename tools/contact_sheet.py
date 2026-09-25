@@ -118,7 +118,7 @@ def main() -> None:
     sheet.save(args.out)
     print(f"{len(rows)} rows -> {args.out}")
     if args.open:
-        os.startfile(args.out)  # noqa: S606 - the user's default image viewer
+        os.startfile(args.out)  # the user's default image viewer
 
 
 if __name__ == "__main__":
