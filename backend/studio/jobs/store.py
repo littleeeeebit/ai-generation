@@ -133,6 +133,12 @@ class Store:
         with Session(self._engine) as s:
             return list(s.exec(q))
 
+    def job_artifacts(self, job_id: int) -> list[Artifact]:
+        """What one job made, masks included (the gallery listing leaves those out)."""
+        q = select(Artifact).where(Artifact.job_id == job_id).order_by(Artifact.id)
+        with Session(self._engine) as s:
+            return list(s.exec(q))
+
     def lora_metas(self) -> dict[str, LoraMeta]:
         with Session(self._engine) as s:
             return {m.name: m for m in s.exec(select(LoraMeta))}

@@ -183,6 +183,12 @@ def create_app(
     async def get_job(id: int, request: Request):
         return found(store(request).get(Job, id), "job")
 
+    @app.get("/jobs/{id}/artifacts", response_model=list[Artifact])
+    async def job_artifacts(id: int, request: Request):
+        """A finished job's results, for a client that missed their artifact.created events."""
+        found(store(request).get(Job, id), "job")
+        return store(request).job_artifacts(id)
+
     @app.delete("/jobs/{id}", response_model=Job)
     async def cancel_job(id: int, request: Request):
         job = found(request.app.state.queue.cancel(id), "job")

@@ -3,6 +3,7 @@ import { Brush, Eraser, FlipHorizontal2, Loader2, MousePointerClick, Trash2, Und
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, fileUrl, onEvent, uploadFile } from './api'
 import { Button } from './components/ui/button'
+import { artifactOf } from './jobResult'
 
 type Tool = 'brush' | 'eraser' | 'sam'
 type Point = { x: number; y: number; positive: boolean }
@@ -164,7 +165,14 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
     try {
       const { data, error: err } = await api.POST('/jobs', { body: { pipeline: 'sam.mask', request: { source, points: next } } })
       if (err || !data?.id) throw new Error(JSON.stringify((err as { detail?: unknown })?.detail ?? 'SAM request failed'))
-      const id = await artifactOf(data.id)
+      const job = data.id
+      const id = await artifactOf({
+        fromEvent: () => created.current.get(job),
+        status: async () => (await api.GET('/jobs/{id}', { params: { path: { id: job } } })).data,
+        artifacts: async () =>
+          ((await api.GET('/jobs/{id}/artifacts', { params: { path: { id: job } } })).data ?? []).map((a) => a.id!),
+        sleep: () => new Promise((r) => setTimeout(r, 150)),
+      })
       const img = new Image()
       img.crossOrigin = 'anonymous'
       await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = fileUrl(id) })
@@ -174,17 +182,6 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
       setError((e as Error).message)
     } finally {
       setBusy(null)
-    }
-  }
-
-  /** The artifact a job made: from the event buffer, else once the job is done. */
-  async function artifactOf(job: number): Promise<number> {
-    for (;;) {
-      const id = created.current.get(job)
-      if (id !== undefined) return id
-      const { data } = await api.GET('/jobs/{id}', { params: { path: { id: job } } })
-      if (data?.status === 'failed' || data?.status === 'cancelled') throw new Error(data.error ?? `SAM job ${data.status}`)
-      await new Promise((r) => setTimeout(r, 150))
     }
   }
 

@@ -104,6 +104,16 @@ def test_masks_are_binarised_hidden_and_served(client, settings):
     assert upload(client, encoded(ramp), kind="image", parent=str(src["id"])).status_code == 422
 
 
+def test_a_jobs_artifacts_masks_included_can_be_read_back(client):
+    """For a client whose artifact.created event was lost (SAM results are masks, which the
+    gallery listing leaves out)."""
+    src = upload(client, encoded(Image.new("RGB", (64, 64)))).json()["artifact"]
+    mask = upload(client, encoded(Image.new("L", (64, 64))), kind="mask", parent=str(src["id"])).json()["artifact"]
+    got = client.get(f"/jobs/{mask['job_id']}/artifacts").json()
+    assert [(a["id"], a["kind"]) for a in got] == [(mask["id"], "mask")]
+    assert client.get("/jobs/999/artifacts").status_code == 404
+
+
 class FakeTagger:
     available = True
 
