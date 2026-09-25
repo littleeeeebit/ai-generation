@@ -45,10 +45,13 @@ export default function App() {
     toMode(`${mode}.anima`, { source, mask: '' })
     if (mode === 'inpaint') setMasking(true)
   }
-  // The tagger's prompt for an upload fills the bar only when the bar has none.
-  const suggest = (prompt: string) => {
-    if (current && String(current.prompt ?? '').trim() === '') setValues({ ...current, prompt })
-  }
+  // The tagger's prompt for an upload fills the bar only when the bar has none. It arrives seconds
+  // after the drop, so it reads the bar as it is then, not as it was when the file was dropped.
+  const suggest = (prompt: string) =>
+    setValues((v) => {
+      const now = v ?? (schema ? initialValues(schema) : null)
+      return now && String(now.prompt ?? '').trim() === '' ? { ...now, prompt } : v
+    })
 
   const chosen = (current?.loras as LoraRef[] | undefined) ?? []
   function addLora(name: string) {

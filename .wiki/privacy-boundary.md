@@ -45,8 +45,12 @@ can carry prompts.
   synthetic prompts, fake pipelines. That is already how the suite is built.
 - A live check reports what the API says about the run: status, size, counts,
   timings. The prompts and ideas in it are ones the agent wrote for the check.
-  Judging the images is the user's job, and the agent does not take or open
-  screenshots of generated work.
+- Images the agent generated from its own prompts are open to it (user,
+  2026-09-25: they are not the user's privacy). Look at them and judge the
+  result before handing it over, in a grid with the prompt and the masked area
+  drawn in (`tools/contact_sheet.py`). Closed stays closed: an image the user
+  made, or a gallery that holds them, is never opened or screenshotted — when
+  a check needs a browser, point the app at a scratch data dir.
 - When a check would need something closed, stop and ask the user to run it
   and report the number, rather than reading it.
 

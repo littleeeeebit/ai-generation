@@ -346,6 +346,36 @@ In the browser (a scratch data dir): the mode switch, source and mask chips, the
 the mask came back as a 1024² mask artifact with parent `[1]`. The design pass is recorded in
 `DESIGN.md`; the user picked magenta for the mask overlay.
 
+### Every UI path, run for real
+
+Against a scratch data dir that shares `models/` through a junction, so no user image is on
+screen; the agent looked at its own results in `tools/contact_sheet.py` grids.
+
+| Path | Where | Result |
+| --- | --- | --- |
+| Drop a file on the gallery | Browser | Outline while dragging, cleared on leave; tile with "upload" badge; the empty prompt filled with 27 tags, rating first |
+| Paste an image | Browser | Second tile; a prompt already there is kept |
+| Type while the tagger runs | Browser | Found a bug: the suggestion overwrote what was typed (stale closure). Fixed: it reads the bar when it arrives |
+| Generate in Image mode | Browser | i2i job from the button, 68 s with the model load |
+| A job that fails | Browser | The chip shows the error; dismiss clears it |
+| "Made from" chips | Browser | Open the parent in the drawer; no copy button on uploads |
+| Mask editor keys and tools | Browser | B / E / S, `[` `]`, brush, eraser, Ctrl+Z after erase and after Clear, Clear, invert |
+| SAM in the editor | Browser | Include click 6.9 %; an Alt-click exclude re-runs SAM with both points |
+| Reopen a saved mask | Browser | The mask comes back into the paint layer; painting more saves a new mask |
+| Generate in Inpaint mode | Browser | Done in 53 s, parents `[source, mask]` |
+| Desktop app (debug build) | Tauri window, driven through its accessibility tree | Spawned its backend; "Redraw (i2i)" → prompt → Generate → #19 "from #18"; closing the window stopped the backend |
+
+Found on the way: `check_modular_index` compared paths literally and refused the model folder
+reached through a junction, which the settings recommend for sharing folders. It now compares
+resolved paths (`test_a_junction_to_the_model_folder_is_the_same_folder`).
+
+What the agent saw in the results: i2i keeps the source at 0.3, changes details at 0.5 and pose
+at 0.7, but none of 0.3–0.7 turned cherry blossoms into autumn or day into night; a scene change
+needs more strength. Inpainting follows the prompt inside the mask with no visible seam: SAM's
+hair mask became black hair with the face kept, a rectangle over the jacket became a sailor
+uniform. SAM's mask steps into blocks where hair meets the ear, and #16 has a thin light rim
+along the top of the head.
+
 ### Repository changes that differ from the plan
 
 - `sampling.py` gains `Inpaint` and `KSampler.start` / `model_input`; `parity.LoopBeforeDenoiser`
@@ -357,7 +387,8 @@ the mask came back as a 1024² mask artifact with parent `[1]`. The design pass 
 - `storage.read_upload` holds the upload trust boundary; `JobQueue.upload` stores it as a job.
 - The tagger runs in fp32, not fp16: CPU fp16 has no fast path here.
 - `tools/fetch_models.py` does not read `CIVITAI_TOKEN` yet; phase 8 adds entries that need it.
-- New tools: `smoke_edit.py`, `parity_lllite.py`. `comfy_reference.py` gains the denoise and
+- New tools: `smoke_edit.py`, `parity_lllite.py`, `contact_sheet.py` (results as one grid:
+  source, mask over the source, result, prompt and settings). `comfy_reference.py` gains the denoise and
   inpaint sections.
 - Mask artifacts must match their source's size; the inpaint request refuses otherwise.
 

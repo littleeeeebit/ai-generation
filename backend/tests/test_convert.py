@@ -1,6 +1,8 @@
 import importlib.util
 import json
 import struct
+import subprocess
+import sys
 
 import pytest
 from studio.engine.registry import check_modular_index
@@ -48,3 +50,13 @@ def test_moved_model_folder_names_the_fix(tmp_path):
     )
     with pytest.raises(RuntimeError, match="--force"):
         check_modular_index(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="directory junctions are Windows")
+def test_a_junction_to_the_model_folder_is_the_same_folder(tmp_path):
+    real, link = tmp_path / "real", tmp_path / "link"
+    real.mkdir()
+    entry = ["diffusers", "X", {"pretrained_model_name_or_path": str(real), "subfolder": "vae"}]
+    (real / "modular_model_index.json").write_text(json.dumps({"vae": entry}))
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(real)], check=True, capture_output=True)
+    check_modular_index(link)  # a data dir sharing models/ through a junction

@@ -87,7 +87,8 @@ def check_modular_index(folder: Path) -> None:
         if not isinstance(entry, list):
             continue
         source = entry[2].get("pretrained_model_name_or_path")
-        if source is not None and Path(source) != folder:
+        # Resolved: a data dir that reaches models/ through a junction is the same folder.
+        if source is not None and Path(source).resolve() != folder.resolve():
             raise RuntimeError(
                 f"{name} in {index} points at {source!r}, not this folder (was it moved?); {fix}"
             )
