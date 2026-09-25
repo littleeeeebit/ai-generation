@@ -7,8 +7,13 @@
 !.wiki/adapter.toml
 !.wiki/wiki-revision
 !.wiki/decisions/
+# Rule pages are shared knowledge, not records
+!.wiki/*.md
 
 artifacts/
+
+# Secrets (API keys)
+.env
 
 # Data (everything under STUDIO_DATA_DIR)
 models/
