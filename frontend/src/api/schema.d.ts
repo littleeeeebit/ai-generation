@@ -304,7 +304,7 @@ export interface components {
              * @default image
              * @enum {string}
              */
-            kind: "image" | "mask";
+            kind: "image" | "mask" | "control";
             /** Parent */
             parent?: number | null;
         };

@@ -18,8 +18,15 @@ export function initialValues(schema: RequestSchema): Values {
 // megapixels, for one, is a budget in t2i and "keep the source's size" (null) in i2i.
 const SHARED = [
   'prompt', 'negative_prompt', 'loras', 'steps', 'cfg', 'sampler', 'scheduler', 'shift', 'seed',
-  'batch', 'expand', 'source', 'mask',
+  'batch', 'expand', 'source', 'mask', 'controls',
 ]
+
+/** t2i's image size for a W:H ratio at a pixel budget (t2i_anima.size): sides a multiple of 16. */
+export function ratioSize(ratio: string, megapixels: number): { w: number; h: number } {
+  const [rw, rh] = ratio.split(':').map(Number)
+  const px = megapixels * 1024 ** 2
+  return { w: Math.round(Math.sqrt((px * rw) / rh) / 16) * 16, h: Math.round(Math.sqrt((px * rh) / rw) / 16) * 16 }
+}
 
 /** The bar's values for another pipeline's schema: shared fields carried, the rest defaults. */
 export function retarget(schema: RequestSchema, values: Values): Values {

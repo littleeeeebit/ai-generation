@@ -121,10 +121,11 @@ class Store:
             s.commit()
 
     def artifacts(self, cursor: int | None, limit: int) -> list[Artifact]:
-        """The gallery: masks are inputs a request names, not pictures, and stay out of it."""
+        """The gallery: masks and control maps are inputs a request names, not pictures, and stay
+        out of it. The drawer of an image that used one shows it among its parents."""
         q = (
             select(Artifact)
-            .where(Artifact.kind != "mask")
+            .where(Artifact.kind.not_in(("mask", "control")))
             .order_by(Artifact.id.desc())
             .limit(limit)
         )
@@ -134,7 +135,7 @@ class Store:
             return list(s.exec(q))
 
     def job_artifacts(self, job_id: int) -> list[Artifact]:
-        """What one job made, masks included (the gallery listing leaves those out)."""
+        """What one job made, masks and control maps included (the gallery leaves those out)."""
         q = select(Artifact).where(Artifact.job_id == job_id).order_by(Artifact.id)
         with Session(self._engine) as s:
             return list(s.exec(q))

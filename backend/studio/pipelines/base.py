@@ -31,7 +31,10 @@ class Output:
     seed: int | None
     params: dict  # the request that reproduces exactly this one image
     parents: list[int] = field(default_factory=list)  # artifacts it was made from
-    kind: str = "image"  # or "mask"
+    kind: str = "image"  # or "mask", "control"
+    # An earlier output of the same run it was made from (a face detail of the image before it):
+    # that output's artifact id, known only once saved, goes first in `parents`.
+    derived_from: int | None = None
 
 
 @dataclass(frozen=True)

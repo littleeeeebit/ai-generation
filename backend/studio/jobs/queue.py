@@ -95,8 +95,11 @@ class JobQueue:
             req = pipeline.Request.model_validate_json(
                 job.request_json, context=self.context
             )
+            saved: list[Artifact] = []
             for out in await asyncio.to_thread(pipeline.run, req, ctx):
-                await self._save(job, out)
+                if out.derived_from is not None:
+                    out.parents = [saved[out.derived_from].id, *out.parents]
+                saved.append(await self._save(job, out))
             self._set(id, status="done", progress=1.0)
         except Cancelled:
             self._set(id, status="cancelled")

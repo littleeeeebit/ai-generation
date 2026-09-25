@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, uploadFile, type Artifact, type LoraRef, type Origin } from './api'
+import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, uploadFile, type Artifact, type Control, type LoraRef, type Origin } from './api'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 
@@ -9,8 +9,19 @@ const ROW_H = 240 // px, target row height of the justified grid
 
 type Copy = (pipeline: string, params: Record<string, unknown>) => void
 type Redraw = (mode: 'i2i' | 'inpaint', source: number) => void
+/** What the drawer can start from an image or a control map; each closes the drawer. */
+export type Actions = {
+  onExtract: (source: number, type: 'pose' | 'depth' | 'grey') => void
+  onDetail: (artifact: Artifact) => void
+  onControl: (artifact: Artifact) => void // a control map into the bar
+}
 
-export function Gallery({ onCopy, onRedraw, onSuggest }: { onCopy: Copy; onRedraw: Redraw; onSuggest: (prompt: string) => void }) {
+export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
+  onCopy: Copy
+  onRedraw: Redraw
+  onSuggest: (prompt: string) => void
+  actions: Actions
+}) {
   const qc = useQueryClient()
   const [upload, setUpload] = useState<{ busy: number; error: string | null }>({ busy: 0, error: null })
   const [dragging, setDragging] = useState(false)
@@ -125,6 +136,11 @@ export function Gallery({ onCopy, onRedraw, onSuggest }: { onCopy: Copy; onRedra
               onCopy={(params) => { onCopy(selected.pipeline, params); setSelected(null) }}
               onRedraw={(mode) => { onRedraw(mode, selected.id!); setSelected(null) }}
               onOpen={open}
+              actions={{
+                onExtract: (source, type) => { actions.onExtract(source, type); setSelected(null) },
+                onDetail: (a) => { actions.onDetail(a); setSelected(null) },
+                onControl: (a) => { actions.onControl(a); setSelected(null) },
+              }}
             />
           )}
         </SheetContent>
@@ -133,16 +149,20 @@ export function Gallery({ onCopy, onRedraw, onSuggest }: { onCopy: Copy; onRedra
   )
 }
 
-function Detail({ artifact, onCopy, onRedraw, onOpen }: {
+function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
   artifact: Artifact
   onCopy: (params: Record<string, unknown>) => void
   onRedraw: (mode: 'i2i' | 'inpaint') => void
   onOpen: (id: number) => void
+  actions: Actions
 }) {
   const request = JSON.parse(artifact.request_json) as Record<string, unknown>
   const parents = JSON.parse(artifact.parent_ids ?? '[]') as number[]
   const upload = artifact.pipeline === 'upload'
-  const image = artifact.kind !== 'mask'
+  const image = artifact.kind === 'image'
+  const controls = (request.controls as Control[] | undefined) ?? []
+  const parentLabel = (id: number) =>
+    id === request.mask ? `mask #${id}` : `${controls.find((c) => c.map === id)?.type ?? 'from'} #${id}`
   const loras = (request.loras as LoraRef[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
   // Shown in their own sections, or (expand) always null on a stored image.
@@ -161,7 +181,9 @@ function Detail({ artifact, onCopy, onRedraw, onOpen }: {
   return (
     <>
       <SheetHeader>
-        <SheetTitle className="text-base font-semibold">Image #{artifact.id}</SheetTitle>
+        <SheetTitle className="text-base font-semibold">
+          {{ mask: 'Mask', control: 'Control map' }[artifact.kind ?? ''] ?? 'Image'} #{artifact.id}
+        </SheetTitle>
         <SheetDescription className="text-xs font-medium tabular-nums">
           {upload ? `upload · ${request.filename || 'pasted'}` : artifact.pipeline} · {artifact.width} × {artifact.height}
         </SheetDescription>
@@ -182,7 +204,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen }: {
                     onClick={() => onOpen(id)}
                   >
                     <img src={fileUrl(id)} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
-                    {id === request.mask ? `mask #${id}` : `from #${id}`}
+                    {parentLabel(id)}
                   </button>
                 </li>
               ))}
@@ -194,8 +216,15 @@ function Detail({ artifact, onCopy, onRedraw, onOpen }: {
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => onRedraw('i2i')}>Redraw (i2i)</Button>
             <Button variant="secondary" onClick={() => onRedraw('inpaint')}>Inpaint</Button>
+            <Button variant="secondary" onClick={() => actions.onDetail(artifact)}>Detail faces</Button>
+            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'pose')}>Extract pose</Button>
+            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'depth')}>Extract depth</Button>
+            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'grey')} title="Greyscale, for the Lines control">
+              Extract lines
+            </Button>
           </div>
         )}
+        {artifact.kind === 'control' && <Button className="w-full" onClick={() => actions.onControl(artifact)}>Use as control</Button>}
         {origin && (
           <section className="space-y-2">
             <h3 className="text-xs font-medium text-muted-foreground">Expanded from</h3>

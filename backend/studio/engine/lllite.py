@@ -336,8 +336,9 @@ def apply(pipe, controls: list[Control], shift: float) -> None:
     with torch.no_grad():
         for c in controls:
             key = (str(c.path), c.path.stat().st_mtime_ns)
+            # Kept for the life of the model (three controls and inpainting, tens of MiB): a reload makes new module
+            # objects, and the compiled transformer would trace again for them (~2 min each).
             if key not in state.cache:
-                state.cache.clear()  # ponytail: one file cached; keep more when phase 6 stacks controls
                 state.cache[key] = load(c.path, state.block_map_path, device)
             w = state.cache[key]
             missing = w.modules.keys() - state.linears.keys()

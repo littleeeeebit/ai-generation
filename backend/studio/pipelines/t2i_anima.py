@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from studio.pipelines import detail_face
 from studio.pipelines.anima_base import (  # noqa: F401 - LoraRef, NEGATIVE: re-exported
     MAX_SIDE,
     MIN_SIDE,
@@ -44,6 +45,7 @@ class T2IAnimaRequest(AnimaRequest):
     # 1: the phase 1–3 path, prompt text taken literally. 2: ComfyUI's conditioning, timestep
     # and weight syntax (studio.engine.parity). A request without the key is 1 (_legacy_engine).
     engine: Literal[1, 2] = 2
+    detail_faces: detail_face.FaceDetail | None = Field(None, title="Detail faces")
 
     @model_validator(mode="before")
     @classmethod
@@ -88,8 +90,9 @@ class T2IAnima(AnimaPipeline):
     name = "t2i.anima"
     Request = T2IAnimaRequest
 
-    def __init__(self, *a, **kw):
+    def __init__(self, *a, detailer: detail_face.FaceDetailer | None = None, **kw):
         super().__init__(*a, **kw)
+        self.detailer = detailer
         # ponytail: bags live in process memory and reset on restart; persist them if that is ever noticed.
         # One GPU worker, so no lock. Unseeded: the drawn ratio is recorded, not re-derived.
         self._bags: dict[tuple[str, ...], list[str]] = {}
@@ -105,8 +108,6 @@ class T2IAnima(AnimaPipeline):
         return bag.pop()
 
     def run(self, req: T2IAnimaRequest, ctx: RunContext) -> list[Output]:
-        import torch
-
         prompts, origins = self.expand(req, ctx)
         pipe = self.model(req, ctx)
 
@@ -114,18 +115,10 @@ class T2IAnima(AnimaPipeline):
         for b in range(req.batch):
             seed = (req.seed + b) % 2**32
             ratio = self.draw(req.ratios)
-            width, height = size(ratio, req.megapixels)
-            pipe.scheduler = self.sampler(req, seed, b, ctx)
-            image = pipe(
-                prompt=prompts[b],
-                negative_prompt=req.negative_prompt,
-                width=width,
-                height=height,
-                num_inference_steps=req.steps,
-                generator=torch.Generator("cpu").manual_seed(seed),
-                engine=req.engine,
-                output="images",
-            )[0]
+            gen, detail = detail_face.spans(req, b)
+            image = self.sample(
+                pipe, req, ctx, prompt=prompts[b], seed=seed, size=size(ratio, req.megapixels), span=gen
+            )
             # The assembled prompt and no expand: copying these back reproduces the image
             # without calling an LLM.
             params = req.model_copy(
@@ -138,5 +131,6 @@ class T2IAnima(AnimaPipeline):
                     "origin": origins[b],
                 }
             ).model_dump()
-            outputs.append(Output(image=image, seed=seed, params=params))
+            out = Output(image=image, seed=seed, params=params, parents=[c.map for c in req.controls])
+            outputs += detail_face.after(self, self.detailer, pipe, req, ctx, out, prompts[b], detail, len(outputs))
         return outputs

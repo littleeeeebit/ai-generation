@@ -1,5 +1,6 @@
 import createClient, { type Client } from 'openapi-fetch'
 import type { components, paths } from './api/schema'
+import { artifactOf } from './jobResult'
 
 export type Artifact = components['schemas']['Artifact']
 export type Job = components['schemas']['Job']
@@ -41,11 +42,49 @@ export const MODES = [
   { pipeline: 't2i.anima', label: 'Text' },
   { pipeline: 'i2i.anima', label: 'Image' },
   { pipeline: 'inpaint.anima', label: 'Inpaint' },
+  { pipeline: 'detail.face', label: 'Faces' },
 ] as const
+
+/** One entry of a request's `controls`; a strength left out takes the type's default. */
+export type Control = { type: 'pose' | 'depth' | 'any'; map: number; strength?: number; start?: number; end?: number }
+/** The backend's defaults (anima_base.CONTROL_STRENGTH): pose is weak, so it starts higher. */
+export const CONTROL_STRENGTH: Record<Control['type'], number> = { pose: 1.5, depth: 1, any: 1 }
+/** The request's `controls` limit (AnimaRequest.controls max_length). */
+export const MAX_CONTROLS = 3
+/** The control a map feeds, from its artifact's request: a pose, a depth map, or `any` for a
+ *  greyscale extraction or a sketch. */
+export const controlType = (request: Record<string, unknown>): Control['type'] =>
+  request.type === 'pose' ? 'pose' : request.type === 'depth' ? 'depth' : 'any'
+
+/** A 422's detail list (or any other detail) as one line. */
+export function errorText(detail: unknown): string {
+  if (!Array.isArray(detail)) return String(detail ?? 'request failed')
+  return detail.map((d: { loc?: unknown[]; msg?: string }) => `${d.loc?.at(-1) ?? ''}: ${d.msg}`).join(' · ')
+}
+
+/** Submit a job and wait for the artifact it makes (a mask, a control map). */
+export async function runJob(pipeline: string, request: Record<string, unknown>): Promise<number> {
+  const created = new Map<number, number>() // job id -> artifact id; an event can beat the POST's response
+  const off = onEvent((e) => { if (e.type === 'artifact.created' && !created.has(e.job_id)) created.set(e.job_id, e.id) })
+  try {
+    const { data, error } = await api.POST('/jobs', { body: { pipeline, request } })
+    if (error || !data?.id) throw new Error(errorText((error as { detail?: unknown })?.detail))
+    const job = data.id
+    return await artifactOf({
+      fromEvent: () => created.get(job),
+      status: async () => (await api.GET('/jobs/{id}', { params: { path: { id: job } } })).data,
+      artifacts: async () =>
+        ((await api.GET('/jobs/{id}/artifacts', { params: { path: { id: job } } })).data ?? []).map((a) => a.id!),
+      sleep: () => new Promise((r) => setTimeout(r, 150)),
+    })
+  } finally {
+    off()
+  }
+}
 export type Uploaded = components['schemas']['Uploaded']
 
 /** POST /uploads. Multipart, so plain fetch; the backend's message comes back as the error. */
-export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask', parent?: number): Promise<Uploaded> {
+export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask' | 'control', parent?: number): Promise<Uploaded> {
   const form = new FormData()
   form.append('file', file, name)
   form.append('kind', kind)

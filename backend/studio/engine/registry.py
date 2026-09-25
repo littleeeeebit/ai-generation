@@ -111,6 +111,9 @@ def load_anima(settings: Settings) -> Any:
     attention.select(pipe.transformer, pipe.text_conditioner, sage=settings.sage)
     lllite.install(pipe, folder / BLOCK_MAP)  # before compile: the graph is traced over it
     if settings.compile:
+        # Every set of active LLLites (none, inpainting, each control, stacks) is its own graph;
+        # past dynamo's default of 8 the transformer would silently run eager.
+        torch._dynamo.config.recompile_limit = 64
         pipe.transformer.compile()  # lazy: the first forward pays for it
     lora.attach(pipe, folder / BLOCK_MAP)
     return pipe

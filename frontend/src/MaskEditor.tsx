@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Brush, Eraser, FlipHorizontal2, Loader2, MousePointerClick, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, fileUrl, onEvent, uploadFile } from './api'
+import { api, fileUrl, runJob, uploadFile } from './api'
 import { Button } from './components/ui/button'
-import { artifactOf } from './jobResult'
 
 type Tool = 'brush' | 'eraser' | 'sam'
 type Point = { x: number; y: number; positive: boolean }
@@ -18,32 +17,38 @@ const token = (name: string) => getComputedStyle(document.documentElement).getPr
  * Full-screen mask painter over one source image. Two layers at the source's own resolution:
  * what the brush painted, and the object SAM picked from the clicked points (replaced by every
  * new SAM result). The mask is their union; "Use mask" uploads it as a `mask` artifact.
+ *
+ * In sketch mode it draws black lines on white for the Lines control, over a faint source that is
+ * not saved (or over nothing, at `size`); "Use sketch" uploads a `control` artifact.
  */
-export function MaskEditor({ source, mask, onDone, onClose }: {
-  source: number
-  mask?: number
-  onDone: (mask: number) => void
+export function MaskEditor({ source, mask, sketch = false, size: blank, onDone, onClose }: {
+  source?: number
+  mask?: number // a mask (or sketch) to keep painting on
+  sketch?: boolean
+  size?: { w: number; h: number } // a sketch without a source
+  onDone: (artifact: number) => void
   onClose: () => void
 }) {
   const art = useQuery({
     queryKey: ['artifact', source],
-    queryFn: async () => (await api.GET('/artifacts/{id}', { params: { path: { id: source } } })).data!,
+    queryFn: async () => (await api.GET('/artifacts/{id}', { params: { path: { id: source! } } })).data!,
+    enabled: source !== undefined,
   })
-  const w = art.data?.width ?? 0
-  const h = art.data?.height ?? 0
+  const w = art.data?.width ?? blank?.w ?? 0
+  const h = art.data?.height ?? blank?.h ?? 0
+  const ink = () => (sketch ? '#000' : token('--mask-overlay'))
   const paint = useRef<HTMLCanvasElement>(null)
   const sam = useRef<HTMLCanvasElement>(null)
   const [tool, setTool] = useState<Tool>('brush')
-  // Until the user picks one, the brush is 1/24 of the image's long side.
+  // Until the user picks one, the brush is 1/24 of the image's long side (a sketch's, 1/200).
   const [picked, setSize] = useState<number | null>(null)
-  const size = picked ?? Math.max(8, Math.round(Math.max(w, h) / 24))
+  const size = picked ?? Math.max(sketch ? 2 : 8, Math.round(Math.max(w, h) / (sketch ? 200 : 24)))
   const [points, setPoints] = useState<Point[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cursor, setCursor] = useState<{ x: number; y: number; scale: number } | null>(null)
   const undo = useRef<Snapshot[]>([])
   const last = useRef<{ x: number; y: number } | null>(null)
-  const created = useRef(new Map<number, number>()) // job id -> artifact id, from events
 
   const ctx = (c: React.RefObject<HTMLCanvasElement | null>) => c.current!.getContext('2d', { willReadFrequently: true })!
 
@@ -56,10 +61,7 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
     img.src = fileUrl(mask)
   }, [w, h, mask])
 
-  // SAM results arrive as events; remember them, since one can beat the POST's response.
-  useEffect(() => onEvent((e) => { if (e.type === 'artifact.created') created.current.set(e.job_id, e.id) }), [])
-
-  /** A white-on-black mask image -> this layer, in the overlay colour. */
+  /** A white-on-black mask image (a sketch: black on white) -> this layer, in the ink colour. */
   function fromMask(layer: React.RefObject<HTMLCanvasElement | null>, img: HTMLImageElement) {
     const off = document.createElement('canvas')
     off.width = w
@@ -69,9 +71,9 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
     const src = o.getImageData(0, 0, w, h).data
     const c = ctx(layer)
     const out = c.createImageData(w, h)
-    const [r, g, b] = rgb(token('--mask-overlay'))
+    const [r, g, b] = rgb(ink())
     for (let i = 0; i < src.length; i += 4) {
-      if (src[i] < 128) continue
+      if (sketch ? src[i] >= 128 : src[i] < 128) continue
       out.data[i] = r
       out.data[i + 1] = g
       out.data[i + 2] = b
@@ -134,7 +136,7 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
   function stroke(to: { x: number; y: number }) {
     const c = ctx(paint)
     c.globalCompositeOperation = tool === 'eraser' ? 'destination-out' : 'source-over'
-    c.strokeStyle = c.fillStyle = token('--mask-overlay')
+    c.strokeStyle = c.fillStyle = ink()
     c.lineWidth = size
     c.lineCap = c.lineJoin = 'round'
     const from = last.current ?? to
@@ -163,16 +165,7 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
     setBusy('Selecting…')
     setError(null)
     try {
-      const { data, error: err } = await api.POST('/jobs', { body: { pipeline: 'sam.mask', request: { source, points: next } } })
-      if (err || !data?.id) throw new Error(JSON.stringify((err as { detail?: unknown })?.detail ?? 'SAM request failed'))
-      const job = data.id
-      const id = await artifactOf({
-        fromEvent: () => created.current.get(job),
-        status: async () => (await api.GET('/jobs/{id}', { params: { path: { id: job } } })).data,
-        artifacts: async () =>
-          ((await api.GET('/jobs/{id}/artifacts', { params: { path: { id: job } } })).data ?? []).map((a) => a.id!),
-        sleep: () => new Promise((r) => setTimeout(r, 150)),
-      })
+      const id = await runJob('sam.mask', { source, points: next })
       const img = new Image()
       img.crossOrigin = 'anonymous'
       await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = fileUrl(id) })
@@ -195,10 +188,14 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
       off.height = h
       const o = off.getContext('2d')!
       const out = o.createImageData(w, h)
-      for (let i = 0; i < m.length; i++) out.data.set([m[i], m[i], m[i], 255], i * 4)
+      // A sketch is its lines in black on white; a mask, the union in white on black.
+      for (let i = 0; i < m.length; i++) {
+        const v = sketch ? 255 - m[i] : m[i]
+        out.data.set([v, v, v, 255], i * 4)
+      }
       o.putImageData(out, 0, 0)
       const blob = await new Promise<Blob>((ok) => off.toBlob((b) => ok(b!), 'image/png'))
-      const r = await uploadFile(blob, 'mask.png', 'mask', source)
+      const r = await uploadFile(blob, sketch ? 'sketch.png' : 'mask.png', sketch ? 'control' : 'mask', source)
       onDone(r.artifact.id!)
     } catch (e) {
       setError((e as Error).message)
@@ -214,7 +211,7 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
       else if (e.key === ']') setSize(Math.min(1024, Math.round(size * 1.25)))
       else if (e.key === 'b') setTool('brush')
       else if (e.key === 'e') setTool('eraser')
-      else if (e.key === 's') setTool('sam')
+      else if (e.key === 's' && !sketch) setTool('sam')
       else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) back()
       else return
       e.preventDefault()
@@ -223,11 +220,13 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const tools: [Tool, string, typeof Brush][] = [['brush', 'Brush', Brush], ['eraser', 'Eraser', Eraser], ['sam', 'Select object', MousePointerClick]]
+  const tools: [Tool, string, typeof Brush][] = [['brush', 'Brush', Brush], ['eraser', 'Eraser', Eraser]]
+  if (!sketch) tools.push(['sam', 'Select object', MousePointerClick])
+  const what = sketch ? 'Sketch' : 'Mask'
   return (
-    <div role="dialog" aria-modal aria-label="Mask editor" className="fixed inset-0 z-50 flex flex-col bg-background">
+    <div role="dialog" aria-modal aria-label={`${what} editor`} className="fixed inset-0 z-50 flex flex-col bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
-        <h2 className="mr-2 text-base font-semibold">Mask · #{source}</h2>
+        <h2 className="mr-2 text-base font-semibold">{what}{source !== undefined && ` · #${source}`}</h2>
         <div role="radiogroup" aria-label="Tool" className="flex rounded-[6px] bg-muted p-0.5">
           {tools.map(([t, label, Icon]) => (
             <button
@@ -254,13 +253,13 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
           </label>
         )}
         <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={back} title="Undo (Ctrl+Z)"><Undo2 />Undo</Button>
-        <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={invert}><FlipHorizontal2 />Invert</Button>
+        {!sketch && <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={invert}><FlipHorizontal2 />Invert</Button>}
         <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={clear}><Trash2 />Clear</Button>
         <div className="ml-auto flex items-center gap-2">
           {busy && <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{busy}</span>}
           {error && <span role="alert" className="max-w-80 truncate text-xs font-medium text-destructive" title={error}>{error}</span>}
           <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={onClose}><X />Cancel</Button>
-          <Button type="button" size="sm" className="text-sm" disabled={busy !== null || !w} onClick={use}>Use mask</Button>
+          <Button type="button" size="sm" className="text-sm" disabled={busy !== null || !w} onClick={use}>Use {what.toLowerCase()}</Button>
         </div>
       </div>
       <div className="grid min-h-0 flex-1 place-items-center p-4">
@@ -284,9 +283,13 @@ export function MaskEditor({ source, mask, onDone, onClose }: {
             onPointerUp={() => { last.current = null }}
             onPointerLeave={() => setCursor(null)}
           >
-            <img src={fileUrl(source)} alt={`Image ${source}`} draggable={false} className="absolute inset-0 size-full rounded-[6px]" />
+            {sketch && <div className="absolute inset-0 rounded-[6px] bg-white" />}
+            {source !== undefined && (
+              // A sketch shows its source faintly to trace over; only the lines are saved.
+              <img src={fileUrl(source)} alt={`Image ${source}`} draggable={false} className={`absolute inset-0 size-full rounded-[6px] ${sketch ? 'opacity-25' : ''}`} />
+            )}
             <canvas ref={sam} width={w} height={h} className="absolute inset-0 size-full opacity-50" />
-            <canvas ref={paint} width={w} height={h} className="absolute inset-0 size-full opacity-50" />
+            <canvas ref={paint} width={w} height={h} className={`absolute inset-0 size-full ${sketch ? '' : 'opacity-50'}`} />
             {points.map((p, i) => (
               <span
                 key={i}

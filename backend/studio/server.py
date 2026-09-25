@@ -15,10 +15,15 @@ import uvicorn
 
 from studio import settings as settings_mod
 from studio.api.app import create_app
+from studio.engine.detect import FaceDetector
 from studio.engine.llm import Expander
+from studio.engine.preprocess import Depth, DWPose
 from studio.engine.registry import default_registry
 from studio.engine.sam import Sam
+from studio.engine.tagger import Tagger
 from studio.pipelines.base import registry
+from studio.pipelines.control_extract import ControlExtract
+from studio.pipelines.detail_face import DetailFace, FaceDetailer
 from studio.pipelines.i2i_anima import I2IAnima
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
@@ -58,16 +63,23 @@ def main() -> None:
     )
     settings = settings_mod.load()
     expander = Expander(settings)
+    tagger = Tagger(settings.tagger_dir)
+    # One detector for every pipeline that details faces; it lives as long as the process.
+    detailer = FaceDetailer(FaceDetector(settings.face_detector_path), settings.lllite_inpaint_path)
+    anima = {"expander": expander, "tags_path": settings.tags_path, "control_weights": settings.control_weights}
     app = create_app(
         settings,
         registry(
-            T2IAnima(expander, settings.tags_path),
-            I2IAnima(expander, settings.tags_path),
-            InpaintAnima(expander, settings.tags_path, lllite_path=settings.lllite_inpaint_path),
+            T2IAnima(**anima, detailer=detailer),
+            I2IAnima(**anima, detailer=detailer),
+            InpaintAnima(**anima, lllite_path=settings.lllite_inpaint_path),
+            DetailFace(**anima, detailer=detailer, tagger=tagger),
             SamMask(Sam(settings.sam_dir)),
+            ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir)),
         ),
         default_registry(settings, before_gpu=expander.free_gpu),
         expander,
+        tagger,
     )
     asyncio.run(serve(app, args.port, args.exit_on_stdin_eof))
 

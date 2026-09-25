@@ -49,8 +49,11 @@ imageio-ffmpeg==0.6.0
 
 # --- WD tagger (engine/tagger.py): loads the model from its local folder
 timm==1.0.30
+# --- DWPose on the CPU (engine/preprocess.py)
+onnxruntime==1.30.0
 
-# --- comic: panel / bubble / face detection (ultralytics is AGPL-3.0; fine for personal use)
+# --- face detailer (engine/detect.py), and later the comic: panel / bubble detection
+# (ultralytics is AGPL-3.0; fine for personal use)
 ultralytics==8.4.161
 
 # --- LLM adapters: OpenAI-compatible covers llama.cpp and Ollama locally; Jev for typed choices

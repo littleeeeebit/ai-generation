@@ -237,8 +237,9 @@ def create_app(
     async def upload(
         request: Request,
         file: UploadFile,
-        kind: Literal["image", "mask"] = Form("image"),
-        parent: int | None = Form(None),  # a mask: the image it was drawn on
+        # control: a sketch drawn in the app, for the `any` control
+        kind: Literal["image", "mask", "control"] = Form("image"),
+        parent: int | None = Form(None),  # a mask or sketch: the image it was drawn on
     ):
         data = await file.read(storage.UPLOAD_BYTES + 1)
         if len(data) > storage.UPLOAD_BYTES:
@@ -246,17 +247,20 @@ def create_app(
         parents = []
         if parent is not None:
             p = store(request).get(Artifact, parent)
-            if kind != "mask" or p is None or p.kind != "image":
-                raise HTTPException(422, "parent must name an image, and only for a mask")
+            if kind == "image" or p is None or p.kind != "image":
+                raise HTTPException(422, "parent must name an image, and only for a mask or sketch")
             parents = [parent]
         try:
             image = await asyncio.to_thread(storage.read_upload, data, kind)
         except ValueError as e:
             raise HTTPException(422, str(e))
+        params = {"filename": (file.filename or "")[:255], "kind": kind}
+        if kind == "control":
+            params["type"] = "sketch"
         out = Output(
             image=image,
             seed=None,
-            params={"filename": (file.filename or "")[:255], "kind": kind},
+            params=params,
             parents=parents,
             kind=kind,
         )

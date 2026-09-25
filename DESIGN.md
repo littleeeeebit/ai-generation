@@ -228,6 +228,45 @@ Measured in the browser (design pass step 2): no same-role padding or gap disagr
 beside a portrait or square image the editor has empty side margins on a wide screen. Nothing
 belongs there; the toolbar already holds every control, so they stay empty.
 
+## Phase 6: controls and faces
+
+```
+Who:      the solo creator, with a picture whose pose, depth or lines they want to reuse
+To do:    steer a generation with it; sharpen small faces in a result
+Success:  the new image follows the map, and its drawer lists the maps among "Made from"
+```
+
+Generate bar, under the LoRA chips:
+
+```
+│ [▣ Pose  S 1.5 from 0 to 1 ✕] [▣ Depth …] [⟳ Extracting depth…] [✎ Sketch] │
+│ … knobs …   Negative  Expand  Faces                       [Generate]        │
+```
+
+- A control is a chip like a LoRA: a 20px thumbnail of the map, the type (Pose, Depth, Lines),
+  then strength and the schedule window as small number fields. At most three; the dashed
+  "Sketch" chip is the only way to add one from the bar, since pose and depth need an image and
+  come from its drawer. The thumbnail of a pose or a sketch is a button that opens its editor.
+- An extraction runs while the drawer is already closed; its progress and its error sit in the
+  chip row, where the result will appear.
+- "Faces" is a switch beside Expand, on t2i and i2i: each image gets a second one with its faces
+  redrawn. The fourth mode, "Faces", is the same step on an existing image: the drawer's
+  "Detail faces" fills it with the image's own prompt, LoRAs and seed, and a face prompt field
+  appears under the prompt. A blank prompt is allowed there (the backend tags the image).
+
+Detail drawer: the action grid grows to six secondary buttons (Redraw, Inpaint, Detail faces,
+Extract pose, Extract depth, Extract lines). A control map opened from "Made from" is titled
+"Control map" and offers only "Use as control". Parents name their role: `pose #id`, `mask #id`.
+
+Pose editor: full screen like the mask editor; the source at 60% under an SVG of the pose in
+DWPose's own limb colours. Body joints are the only handles; face and hand points follow the
+nose and wrists. Reset and "Save pose"; saving has the backend redraw the map, so the editor
+never has to match DWPose's drawing.
+
+Sketch: the mask editor in a second mode: white paper, black ink, brush and eraser only, the
+source (when there is one) at 25% to trace over, not saved. Without a source the paper is the
+size t2i will make.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

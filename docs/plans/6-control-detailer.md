@@ -183,4 +183,94 @@ parent and its control maps. The user judges the images.
 
 ## Outcome
 
-To be written when the phase is done.
+Measured 2026-09-25/26 on the RTX 3080 10 GB, engine 2, 30 steps, 3:4 at 1 MP unless noted,
+sage, compiled. Every prompt is the agent's own; the agent looked only at images it made.
+
+### Automated checks
+
+203 backend tests and 14 frontend tests pass; the frontend builds; ruff is clean on every file
+this phase touched. New: `test_control_detailer.py` (20 tests) covers the list in Checks, plus
+extraction and redraw end to end with fakes, sketch uploads, controls reaching the LLLite at the
+working size (and stacked on inpainting), `detail_faces` making two images with the original as
+parent, and the `detail.face` action (tagger prompt for uploads, failure on no face). The
+`t2i.anima` schema fixture was regenerated: the diff is only the new `controls` and
+`detail_faces` fields.
+
+### GPU numbers (`tools/smoke_control.py`)
+
+| Check | Result |
+| --- | --- |
+| s/step, no control / pose / depth / any / three stacked | 0.902 / 0.979 / 0.947 / 0.934 / 0.999: one control +4–9 %, three +11 % |
+| DWPose (CPU) | 5.6 s first (sessions load), 2.5–3.4 s after; 1 person, 18/18 body points |
+| Depth Anything V2 Large (loaded per call) | 3.7–3.8 s including the load |
+| Grey | 0.0 s |
+| First run of a new LLLite combination | 148–178 s cold (torch.compile), 43–48 s once inductor's disk cache has it |
+| Back to a combination seen before (pose after depth, any, three) | 30.1 s: no recompile |
+| Wide 16:9 + `detail_faces`, 3 faces | 301 s including the compile of the face-crop inpaint graph; the 2nd and 3rd face at 1.0 s/step |
+| `detail.face` action, 3 faces, 30 steps | 32.3 s per face |
+| Detailed pixels in that 1360×768 image | 13,695 changed of 1,044,480; everything outside the ellipses bit for bit |
+| Peak VRAM, wide + detail | 8.59 GiB allocated |
+
+The ComfyUI pair for depth control is dropped under the privacy boundary (ComfyUI never runs,
+`.wiki/privacy-boundary`); the LLLite port's weight-level parity from phase 5 stands, and the
+three control weights parse and place on the same port.
+
+### Found and fixed on the GPU
+
+- DWPose's SimCC scores go past 1 (1.14 seen) and below 0. The `Point` bound of 0–1 would have
+  refused the editor's save of a real pose; scores are now any finite number, pinned by a test.
+- Every new set of active LLLites is its own compiled graph, and dynamo's default
+  `recompile_limit` of 8 would silently drop the transformer to eager after 8 (none,
+  inpainting, three controls, stacks, face crops). `load_anima` raises it to 64.
+- The LLLite cache kept only the last call's weights, so switching control types reloaded them
+  into new module objects. It now keeps every loaded file for the life of the model: the three
+  controls (7.5–22.2 MiB each) and the inpainting weight.
+- The face detector ran at ultralytics' default 640 px: a 40 px face in a 1 MP wide shot scored
+  below 0.4 and was missed, and small faces are the ones worth redrawing. It now runs at the
+  image's own long side (the same face scores 0.71).
+- A wide shot whose people face away has no face to find: the smoke tool now reports it instead
+  of failing, and its wide prompt asks for faces toward the viewer.
+
+### Live run in the app
+
+A scratch data dir whose `models/` links each model folder but not `loras`, so no user image or
+LoRA was on screen or listed. Driven in the browser; results read from the API; the images
+judged in `tools/contact_sheet.py` grids (which now draw control maps and the detailed copy's
+original).
+
+| Step | Result |
+| --- | --- |
+| t2i, full body, 3:4 | #1, 880×1184, with the model load and compile |
+| Drawer "Extract pose" | #2 control, parents `[1]`; a Pose chip at S 1.5 appears in the bar |
+| Pose editor: raise the hand-on-hip arm, "Save pose" | #3 control, parents `[1]`; the hand points followed the wrist |
+| Generate with the edited pose, new prompt | #4, parents `[3]`, 40 s: the new character holds both arms up |
+| Drawer "Extract depth" | #5 control, parents `[1]`, 2 s |
+| Generate with depth only | #6, parents `[5]`, 42 s: the source's silhouette in armour |
+| Sketch (a house in lines), "Use sketch" | #7 control upload, `type: sketch`; a Lines chip |
+| Generate with the sketch | #8, parents `[7]`, 40 s: the house as drawn, door and window in place |
+| Wide 16:9 with Faces on | #9 original and #10 detailed, parents `[9]`, 2 faces, 202 s with a compile |
+| Drawer "Detail faces" on #4 | Faces mode filled from #4 (prompt, seed, pose control); #11 `detail.face`, parents `[4, 3]`, 227 s with a compile |
+
+The gallery grid lists images only; the maps show in the drawer as "pose #3" chips.
+
+Judged from the grids: all three controls carry the source's pose into a different prompt;
+depth and any-test-like also carry the silhouette (a boy under the source's dress map comes out
+in a skirt), as expected of those maps. Detailed faces are sharper in eyes and line work with no
+visible seam. At strength 0.4 the redraw can change what the prompt leaves open: one girl's
+violet eyes came out brown in #10.
+
+### Where the code differs from the plan's list
+
+- `anima_base.sample` applies and clears the controls around every sampling call, and
+  `inpaint_anima.repaint` is the one inpaint step that both inpainting and the detailer call.
+  `source_image` and `params` moved into `anima_base` (a circular import otherwise).
+- `Output.derived_from` lets a pipeline name an earlier output of the same run as a parent; the
+  queue fills in its saved id. That is how the detailed copy gets `parents = [original]`.
+- `detail_faces.faces` is written into the stored request: the faces found, 0 when there was no
+  second image.
+- Controls also apply in the face pass, cropped to each face's region, so a detailed face keeps
+  the pose.
+- The frontend's action is a "Faces" mode in the generate bar (prompt optional, face prompt,
+  strength, crop factor, max faces), filled from the image by the drawer's "Detail faces".
+- `engine/lllite.py` (cache kept) and `engine/registry.py` (recompile limit) changed;
+  `tools/smoke_control.py` is the GPU smoke.

@@ -13,8 +13,8 @@ from pydantic import Field, PrivateAttr, ValidationInfo, model_validator
 from studio.engine import lllite
 from studio.engine.sampling import Inpaint
 from studio.pipelines import anima_base as base
+from studio.pipelines.anima_base import params, source_image
 from studio.pipelines.base import ArtifactRef, Output, RunContext
-from studio.pipelines.i2i_anima import params, source_image
 
 
 class InpaintAnimaRequest(base.SourceRequest):
@@ -59,6 +59,61 @@ def load_mask(req: InpaintAnimaRequest, size: tuple[int, int]):
     return F.max_pool2d(m, 2 * g + 1, stride=1, padding=g) if g else m
 
 
+def repaint(
+    owner: base.AnimaPipeline,
+    pipe,
+    req: base.AnimaRequest,
+    ctx: RunContext,
+    *,
+    source: Image.Image,
+    mask,
+    prompt: str,
+    seed: int,
+    steps: int,
+    strength: float,
+    lllite_path: Path | None,
+    lllite_strength: float,
+    feather: int,
+    span: tuple[float, float],
+    controls: list[lllite.Control] = (),
+) -> Image.Image:
+    """Sample the masked area of `source` (its own size, sides a multiple of 16) and composite
+    the result over it. mask (1, 1, H, W), 1 = repaint. `req` gives the sampler, negative
+    prompt, shift and engine; the model already carries its CFG and LoRAs. `controls` stack on
+    the inpainting LLLite."""
+    import torch
+    import torch.nn.functional as F
+
+    if lllite_path is None or not lllite_path.is_file():
+        raise FileNotFoundError(f"LLLite inpainting weight not found at {lllite_path}")
+    width, height = source.size
+    latents = base.encode(pipe, source)
+    # ComfyUI's prepare_mask: bilinear down to the latent grid, so the edge is soft there.
+    latent_mask = F.interpolate(mask, size=latents.shape[-2:], mode="bilinear")[:, :, None]
+    latent_mask = latent_mask.to(latents.device)
+    inpainting = lllite.Control(lllite_path, base.to_tensor(source), mask, lllite_strength)
+    lllite.apply(pipe, [inpainting, *controls], req.shift)
+    try:
+        n = base.noise(seed, latents)
+        ks = owner.sampler(req, seed, span, ctx, denoise=strength, inpaint=Inpaint(latents, n, latent_mask))
+        pipe.scheduler = ks
+        image = pipe(
+            prompt=prompt,
+            negative_prompt=req.negative_prompt,
+            width=width,
+            height=height,
+            num_inference_steps=steps,
+            latents=ks.start(latents, n, steps),
+            generator=torch.Generator("cpu").manual_seed(seed),
+            engine=req.engine,
+            output="images",
+        )[0]
+    finally:
+        lllite.clear(pipe)
+    mask_image = Image.fromarray((mask[0, 0].numpy() * 255).astype("uint8"))
+    return composite(image, source, mask_image, feather)
+
+
 class InpaintAnima(base.AnimaPipeline):
     name = "inpaint.anima"
     Request = InpaintAnimaRequest
@@ -68,52 +123,38 @@ class InpaintAnima(base.AnimaPipeline):
         self.lllite_path = lllite_path
 
     def run(self, req: InpaintAnimaRequest, ctx: RunContext) -> list[Output]:
-        import torch
-        import torch.nn.functional as F
-
-        if self.lllite_path is None or not self.lllite_path.is_file():
-            raise FileNotFoundError(f"LLLite inpainting weight not found at {self.lllite_path}")
         prompts, origins = self.expand(req, ctx)
-        width, height = req.size()
-        source = source_image(req, (width, height))
-        mask = load_mask(req, (width, height))
-        mask_image = Image.fromarray((mask[0, 0].numpy() * 255).astype("uint8"))
+        size = req.size()
+        source = source_image(req, size)
+        mask = load_mask(req, size)
         pipe = self.model(req, ctx)
-        latents = base.encode(pipe, source)
-        # ComfyUI's prepare_mask: bilinear down to the latent grid, so the edge is soft there.
-        latent_mask = F.interpolate(mask, size=latents.shape[-2:], mode="bilinear")[:, :, None]
-        latent_mask = latent_mask.to(latents.device)
-
-        control = lllite.Control(self.lllite_path, base.to_tensor(source), mask, req.lllite_strength)
-        lllite.apply(pipe, [control], req.shift)
+        controls = self.controls(req, size)
         outputs = []
-        try:
-            for b in range(req.batch):
-                seed = (req.seed + b) % 2**32
-                n = base.noise(seed, latents)
-                ks = self.sampler(
-                    req, seed, b, ctx, denoise=req.strength, inpaint=Inpaint(latents, n, latent_mask)
+        for b in range(req.batch):
+            seed = (req.seed + b) % 2**32
+            image = repaint(
+                self,
+                pipe,
+                req,
+                ctx,
+                source=source,
+                mask=mask,
+                prompt=prompts[b],
+                seed=seed,
+                steps=req.steps,
+                strength=req.strength,
+                lllite_path=self.lllite_path,
+                lllite_strength=req.lllite_strength,
+                feather=req.feather,
+                span=(b / req.batch, (b + 1) / req.batch),
+                controls=controls,
+            )
+            outputs.append(
+                Output(
+                    image=image,
+                    seed=seed,
+                    params=params(req, seed, prompts[b], origins[b]),
+                    parents=[req.source, req.mask, *(c.map for c in req.controls)],
                 )
-                pipe.scheduler = ks
-                image = pipe(
-                    prompt=prompts[b],
-                    negative_prompt=req.negative_prompt,
-                    width=width,
-                    height=height,
-                    num_inference_steps=req.steps,
-                    latents=ks.start(latents, n, req.steps),
-                    generator=torch.Generator("cpu").manual_seed(seed),
-                    engine=req.engine,
-                    output="images",
-                )[0]
-                outputs.append(
-                    Output(
-                        image=composite(image, source, mask_image, req.feather),
-                        seed=seed,
-                        params=params(req, seed, prompts[b], origins[b]),
-                        parents=[req.source, req.mask],
-                    )
-                )
-        finally:
-            lllite.clear(pipe)
+            )
         return outputs

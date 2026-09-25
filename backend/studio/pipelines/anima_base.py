@@ -10,6 +10,7 @@ import secrets
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+from PIL import Image
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -20,7 +21,7 @@ from pydantic import (
     model_validator,
 )
 
-from studio.engine import lora, tags
+from studio.engine import lllite, lora, tags
 from studio.engine.llm import (
     GEMINI_MODELS,
     LOCAL_MODELS,
@@ -81,6 +82,38 @@ def artifact(info: ValidationInfo, id: int, kind: str, field: str) -> ArtifactRe
     return ref
 
 
+# Pose defaults higher: its card calls it "noticeably weaker" than the others.
+CONTROL_STRENGTH = {"pose": 1.5, "depth": 1.0, "any": 1.0}
+
+
+class Control(BaseModel):
+    """One composition control: the type's LLLite weight, steered by a control map."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["pose", "depth", "any"]
+    map: int = Field(title="Map")
+    # Absent: the type's default, filled in so the stored request says what ran.
+    strength: float = Field(ge=0.0, le=2.0)
+    start: float = Field(0.0, ge=0.0, le=1.0)  # percent of the schedule, as ComfyUI's node
+    end: float = Field(1.0, ge=0.0, le=1.0)
+    _map: ArtifactRef = PrivateAttr()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_strength(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("strength") is None and data.get("type") in CONTROL_STRENGTH:
+            data = {**data, "strength": CONTROL_STRENGTH[data["type"]]}
+        return data
+
+    @model_validator(mode="after")
+    def _map_and_window(self, info: ValidationInfo):
+        if self.start > self.end:
+            raise ValueError(f"start {self.start} is after end {self.end}")
+        self._map = artifact(info, self.map, "control", "map")
+        return self
+
+
 class Expand(BaseModel):
     """Expand the idea with an LLM before sampling, one variant per image."""
 
@@ -128,6 +161,7 @@ class AnimaRequest(BaseModel):
     prompt: str = ""
     negative_prompt: str = NEGATIVE
     loras: list[LoraRef] = Field([], max_length=8, title="LoRAs")
+    controls: list[Control] = Field([], max_length=3, title="Controls")
     steps: int = Field(30, ge=1, le=100)
     cfg: float = Field(4.5, ge=1.0, le=15.0, title="CFG")
     sampler: Literal[SAMPLERS] = "euler"
@@ -173,8 +207,14 @@ class SourceRequest(AnimaRequest):
 class AnimaPipeline:
     """The run steps every Anima pipeline takes around its own sampling."""
 
-    def __init__(self, expander: Expander | None = None, tags_path: Path | None = None):
+    def __init__(
+        self,
+        expander: Expander | None = None,
+        tags_path: Path | None = None,
+        control_weights: dict[str, Path] | None = None,  # control type -> LLLite file
+    ):
         self.expander, self.tags_path = expander, tags_path
+        self.control_weights = control_weights or {}
 
     def expand(self, req: AnimaRequest, ctx: RunContext) -> tuple[list[str], list[Origin | None]]:
         """One prompt (and origin) per image. Runs before Anima is fetched: a local model gets the
@@ -232,13 +272,47 @@ class AnimaPipeline:
         )
         return pipe
 
-    def sampler(self, req: AnimaRequest, seed: int, b: int, ctx: RunContext, **kw) -> KSampler:
-        """Image b's sampler. Modular pipelines have no step callback; the sampler's step is the
-        progress and cancel hook, once per denoising step."""
+    def controls(
+        self,
+        req: AnimaRequest,
+        size: tuple[int, int],
+        region: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0),
+    ) -> list[lllite.Control]:
+        """The request's controls for sampling at `size`. Each map is cut to `region` (fractions
+        of the image: a face detail's crop) and resized as kohya's node does: bicubic, clamped."""
+        import torch.nn.functional as F
+
+        out = []
+        for c in req.controls:
+            weight = self.control_weights.get(c.type)
+            if weight is None or not weight.is_file():
+                raise FileNotFoundError(
+                    f"{c.type} control weight not found at {weight}; "
+                    f"run `python tools/fetch_models.py lllite-{c.type}`"
+                )
+            if not c._map.path.is_file():
+                raise FileNotFoundError(f"control map #{c.map} was removed after the job was queued")
+            with Image.open(c._map.path) as im:
+                im = im.convert("RGB")
+            x0, y0, x1, y1 = region
+            im = im.crop((round(x0 * im.width), round(y0 * im.height), round(x1 * im.width), round(y1 * im.height)))
+            t = to_tensor(im)
+            if im.size != size:
+                t = F.interpolate(t, size=(size[1], size[0]), mode="bicubic", align_corners=False).clamp(0, 1)
+            out.append(lllite.Control(weight, t, None, c.strength, c.start, c.end))
+        return out
+
+    def sampler(
+        self, req: AnimaRequest, seed: int, span: tuple[float, float], ctx: RunContext, **kw
+    ) -> KSampler:
+        """A sampler whose steps report progress across `span` of the job. Modular pipelines have
+        no step callback; the sampler's step is the progress and cancel hook, once per step."""
         import torch
 
+        lo, hi = span
+
         def on_step(i: int, n: int) -> None:
-            ctx.progress((b + i / n) / req.batch)
+            ctx.progress(lo + (hi - lo) * i / n)
             ctx.check_cancel()
 
         return KSampler(
@@ -249,6 +323,61 @@ class AnimaPipeline:
             on_step,
             **kw,
         )
+
+    def sample(
+        self,
+        pipe,
+        req: AnimaRequest,
+        ctx: RunContext,
+        *,
+        prompt: str,
+        seed: int,
+        size: tuple[int, int],
+        span: tuple[float, float],
+        latents=None,  # a source's, for i2i: sampling starts from it noised to `denoise`
+        denoise: float = 1.0,
+    ):
+        """One image on the text-to-image path, with the request's controls on while it runs."""
+        import torch
+
+        ks = self.sampler(req, seed, span, ctx, denoise=denoise)
+        pipe.scheduler = ks
+        start = {} if latents is None else {"latents": ks.start(latents, noise(seed, latents), req.steps)}
+        controls = self.controls(req, size)
+        if controls:
+            lllite.apply(pipe, controls, req.shift)
+        try:
+            return pipe(
+                prompt=prompt,
+                negative_prompt=req.negative_prompt,
+                width=size[0],
+                height=size[1],
+                num_inference_steps=req.steps,
+                generator=torch.Generator("cpu").manual_seed(seed),
+                engine=req.engine,
+                output="images",
+                **start,
+            )[0]
+        finally:
+            if controls:
+                lllite.clear(pipe)
+
+
+def source_image(req: SourceRequest, size: tuple[int, int] | None = None) -> Image.Image:
+    """The source, at `size` (Lanczos) when given; a source gone since validation fails the job."""
+    path = req._source.path
+    if not path.is_file():
+        raise FileNotFoundError(f"source #{req.source} was removed after the job was queued")
+    with Image.open(path) as im:
+        im = im.convert("RGB")
+        return im if size is None or im.size == size else im.resize(size, Image.Resampling.LANCZOS)
+
+
+def params(req: AnimaRequest, seed: int, prompt: str, origin) -> dict:
+    """The assembled prompt and no expand: copying these back reproduces the image without
+    calling an LLM."""
+    update = {"seed": seed, "batch": 1, "prompt": prompt, "expand": None, "origin": origin}
+    return req.model_copy(update=update).model_dump()
 
 
 # --- images in and out of latent space --------------------------------------------------------
