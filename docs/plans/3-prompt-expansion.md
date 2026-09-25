@@ -5,7 +5,9 @@ tags, and press Generate. Each image of the batch gets its own LLM-written varia
 tags checked against a Gelbooru tag dictionary, plus an English caption — assembled in Anima's
 tag order. The stored parameters of every image hold the final prompt, so copying them
 reproduces the image without calling an LLM again. The LLM is Gemini Flash-Lite over the
-network or a local model through Ollama, both behind one OpenAI-compatible adapter. A Korean
+network or a local model through Ollama, both behind one adapter module — Gemini through its
+OpenAI-compatible endpoint, Ollama through its native `/api/chat`, because only the native API
+takes the memory controls the local path needs. A Korean
 idea bound for the local model is first translated to English by Gemini, so the local model
 only ever reads English.
 
@@ -19,7 +21,7 @@ Decisions this phase rests on (decision log in `0-overview.md`, 2026-09-25):
 | --- | --- | --- |
 | F2 flow | Automatic: expansion runs inside the generate job, one variant per image | The overview left the flow open; a preview-first flow was recommended and not chosen |
 | F2 tag dictionary | Gelbooru tag API (`page=dapi&s=tag`) | The overview named "a Danbooru tag dictionary" |
-| F2 API provider | Gemini, `gemini-3.5-flash-lite` or `gemini-3.1-flash-lite`; the default is picked between these two by work item 7 | Yes — F2 said API and local behind an adapter of two formats (OpenAI-compatible, Anthropic). Gemini speaks the OpenAI format, so the adapter becomes one format |
+| F2 API provider | Gemini, `gemini-3.5-flash-lite` or `gemini-3.1-flash-lite`; the default is picked between these two by work item 7 | Yes — F2 said API and local behind an adapter of two formats (OpenAI-compatible, Anthropic). The Anthropic format drops out; the two formats are now OpenAI-compatible (Gemini) and Ollama's native chat (local) |
 | F2 local provider | Chosen by a measured bake-off in this phase (work item 7), among stock, abliterated and Heretic builds | — |
 | F2 Korean input | Gemini translates a Korean idea to English before a local model sees it; Gemini as the provider reads Korean directly | Neither refusals of explicit ideas nor Korean understanding is a bake-off criterion (user, 2026-09-25) |
 
@@ -32,12 +34,13 @@ the same author are left out with it.
 | Item | Fact | Effect |
 | --- | --- | --- |
 | Engine prompt handling | `t2i.anima` passes `prompt` to the modular pipeline as-is; there is no `(tag:1.2)` weighting parser | The LLM must not emit weights or escaped parentheses. `rem (re:zero)` goes in literally |
-| Gelbooru API | The docs page the user named (`index.php?page=wiki&s=view&id=18780`) is the Gelbooru API documentation. The tag endpoint is `index.php?page=dapi&s=tag&q=index&json=1` with `limit`, `pid`, `orderby` (`date`, `count`, `name`), `name`, `names`, `name_pattern`, `after_id`, and `api_key` + `user_id`. Unauthenticated requests are throttled | The dictionary tool pages the endpoint by count with the user's key |
+| Gelbooru API | The docs page the user named (`index.php?page=wiki&s=view&id=18780`) is the Gelbooru API documentation. The tag endpoint is `index.php?page=dapi&s=tag&q=index&json=1`. Per the round 1 review's reading of that page (this network cannot load it): `limit`, `after_id`, `name`, `names`, `name_pattern`, `order` (`ASC`/`DESC`), `orderby` (`date`, `count`, `name`), and `api_key` + `user_id`; `pid` is not listed for tags. Unauthenticated requests are throttled | Count-ordered paging with an early stop is not documented. The tool probes it and otherwise scans every tag by `after_id` (work item 2) |
 | Gelbooru tag types | Commonly documented as 0 general, 1 artist, 3 copyright, 4 character, 5 metadata, 6 deprecated. Not read from the docs page itself, which did not load | Confirm on the first real response before the tool writes anything |
 | Network | From this machine, `gelbooru.com` and `danbooru.donmai.us` reset the connection (curl and fetch, 2026-09-25); `generativelanguage.googleapis.com` answers | The dictionary tool must work through a proxy or take a CSV the user obtained elsewhere (work item 2) |
 | Gemini, OpenAI compatibility | Base URL `https://generativelanguage.googleapis.com/v1beta/openai/`. Structured output with a pydantic model through the OpenAI SDK's `parse`. Gemini-only options go in `extra_body={"extra_body": {"google": {...}}}`, including `safety_settings` and `thinking_config`; `reasoning_effort` maps to Gemini thinking levels. Google marks this compatibility layer as beta | The `openai` package already pinned (3.19.2) is the only client. Where `parse` lives in openai 3.x is checked at implementation |
 | Gemini models and price | `gemini-3.5-flash-lite` $0.30 / $2.50 per million tokens (in / out); `gemini-3.1-flash-lite` $0.25 / $1.50. Free tier exists for both; free-tier data is used to improve Google products | Only these two are used. About $0.003 (3.5) or $0.002 (3.1) per 4-variant call (≈2k in, ≈1k out); a translation call costs a small fraction of that. The privacy note in work item 5 |
-| Ollama | 0.33.3 installed, serving on `127.0.0.1:11434`. Installed models: `qwen2.5` 7b-instruct-q5_K_M and 14b-instruct-q4_K_M, `exaone3.5` 7.8b, `qwen2.5vl` 7b, `qwen3-vl` 8b-instruct-q4_K_M, `llama3.2-vision` 11b | Ollama's OpenAI-compatible `/v1` is the local path. None of the installed models is Qwen3.5 or Gemma 4; the bake-off pulls its candidates |
+| Ollama | 0.33.3 installed, serving on `127.0.0.1:11434`. Installed models: `qwen2.5` 7b-instruct-q5_K_M and 14b-instruct-q4_K_M, `exaone3.5` 7.8b, `qwen2.5vl` 7b, `qwen3-vl` 8b-instruct-q4_K_M, `llama3.2-vision` 11b | None of the installed models is Qwen3.5 or Gemma 4; the bake-off pulls its candidates |
+| Ollama APIs | The OpenAI-compatible `/v1/chat/completions` request (`openai/openai.go`, `ChatCompletionRequest`) has no `keep_alive` and forwards only sampling options, `response_format` and reasoning effort — no `num_gpu`. The native `POST /api/chat` takes `format` (a JSON schema), `think`, `keep_alive` and `options` (including `num_gpu`) | The local path uses the native `/api/chat`. Evict and CPU modes (work item 7) cannot be expressed through `/v1` |
 | VRAM | Anima-2.9B resident with the text encoder and tiled VAE peaks at 7.1 GiB of 10 GB | A local 7–9B model does not fit beside Anima. Work item 7 measures the three ways out |
 
 What the user asked to research, uncensored local models, comes to this:
@@ -60,8 +63,8 @@ model already translated.
 In:
 
 - `expand` in the `t2i.anima` request: idea, provider, model; one variant per image
-- LLM adapter (`engine/llm.py`): one OpenAI-compatible client for Gemini and Ollama, schema
-  enforced; Gemini translation of a Korean idea on the local path
+- LLM adapter (`engine/llm.py`): Gemini through the `openai` client, Ollama through its native
+  `/api/chat`, one response schema enforced on both; Gemini translation of a Korean idea on the local path
 - Tag dictionary tool and tag module: fetch Gelbooru tags, normalise, validate, fix typos, place
   by category, assemble in Anima order
 - `origin` on each image: what the prompt was expanded from, and which tags were fixed or dropped
@@ -89,9 +92,10 @@ Out:
 
 ```
 backend/studio/
-  engine/llm.py           new: provider config, one OpenAI-compatible call, schema, errors
+  engine/llm.py           new: provider config, Gemini and Ollama calls, schema, errors
+  engine/registry.py      release(), only if work item 7 picks Evict
   engine/tags.py          new: dictionary load, normalise, validate, fix, place, assemble
-  pipelines/t2i_anima.py  expand and origin fields; expansion before the batch loop
+  pipelines/t2i_anima.py  expand and origin fields; expansion before Anima is acquired
   api/app.py              GET /llm
   settings.py             loads <repo>/.env; tags_path, gemini/local model defaults, local base URL
   server.py               builds the expander and hands it to T2IAnima
@@ -143,10 +147,19 @@ The generate bar's `PLACED` set gains `expand` and `origin`, so neither becomes 
 
 - Credentials from `GELBOORU_API_KEY` and `GELBOORU_USER_ID`. Without them it runs throttled and
   says so.
-- Pages `orderby=count` from the top and stops at the first tag under `--min-count` (default 50).
-  Page size is the endpoint's maximum `limit`, read off the docs or the first response at
-  implementation; whether deep `pid` values are capped is checked the same way, with
-  `after_id` as the fallback cursor.
+- Default path, relying only on what the docs list: a full scan by ID. Request
+  `after_id=<last id seen>` with the largest `limit` the endpoint accepts, keep every row whose
+  count is at least `--min-count` (default 50), and stop when a page comes back empty. Nothing
+  here depends on count order, so no early stop. The scan's page count, duration and the
+  endpoint's real `limit` go into the Outcome.
+- Faster path, only if a probe proves it: `orderby=count&order=DESC` with a page parameter. The
+  probe fetches two consecutive pages and accepts the path only if the second page differs from
+  the first and no count on it exceeds the last count of the first. Then the tool pages by count
+  and stops at the first row under `--min-count`. If the probe fails in any way — the parameter
+  ignored, a repeated page, counts not descending — it falls back to the full scan and says so.
+- The ID of the last completed page is written to a small state file next to the output, so an
+  interrupted scan resumes with `--resume` instead of starting over.
+  `# ponytail: resume by last after_id only; no per-page checksums.`
 - Sleeps between requests (default 1 s) and retries 429 and 5xx with backoff.
 - `urllib` honours `HTTPS_PROXY`, which is how it runs on a network that blocks the site. With
   `--from-csv PATH` it instead imports a `name,type,count` file the user obtained another way,
@@ -202,7 +215,7 @@ the model sees every variant it writes, which keeps them apart.
 
 A second function, `translate(idea) → str`, serves the local path. When the provider is `local`
 and the idea contains Hangul (`[가-힣]`), the idea goes to the Gemini API first — an ordinary
-chat call through the same OpenAI-compatible client and endpoint, with the Gemini default model
+chat call through the same Gemini client and endpoint, with the Gemini default model
 and an instruction to translate to English and keep names, series titles and Danbooru-style
 terms as they are. It is not Google Translate or the Cloud Translation API; an LLM translates,
 so it can be told what to leave alone. The English result is what the local model reads, and it is
@@ -216,19 +229,31 @@ Keys come from environment variables, and a `.env` file at the repository root f
 anything, so the backend, the Tauri-launched sidecar and every tool see the same values no
 matter their working directory, and a variable already set in the real environment wins over
 the file. `.env` is in `.gitignore`; `.env.example` lists `GEMINI_API_KEY`, `GELBOORU_API_KEY`,
-`GELBOORU_USER_ID`, `STUDIO_LOCAL_LLM_URL`, `STUDIO_GEMINI_MODEL` and `STUDIO_LOCAL_MODEL` with
+`GELBOORU_USER_ID`, `STUDIO_LOCAL_LLM_URL`, `STUDIO_GEMINI_MODEL`, `STUDIO_LOCAL_MODEL` and
+`STUDIO_LOCAL_VRAM` with
 empty values and a one-line comment each. A missing `.env` is not an error. Agents never open
 `.env` — it holds secrets (`.wiki/privacy-boundary.md`).
 
 `python-dotenv==1.2.3` is already installed as a dependency of `pydantic-settings`; it gets its
 own line in `requirements.txt` because the code now imports it directly.
 
-Client: `openai.OpenAI(base_url=…, api_key=…, timeout=60, max_retries=2)`.
-
-| Provider | Base URL | Key | Extra |
+| Provider | Transport | Key | Extra |
 | --- | --- | --- | --- |
-| `gemini` | `https://generativelanguage.googleapis.com/v1beta/openai/` | `GEMINI_API_KEY` | `safety_settings` at the lowest block level the API accepts for each adjustable category; `reasoning_effort` low (measured in item 7) |
-| `local` | `STUDIO_LOCAL_LLM_URL`, default `http://127.0.0.1:11434/v1` | none (`"ollama"`) | Thinking off for thinking-by-default models; `keep_alive` per the VRAM decision in item 7 |
+| `gemini` | `openai.OpenAI(base_url="https://generativelanguage.googleapis.com/v1beta/openai/", timeout=60, max_retries=2)`, structured output through `parse` | `GEMINI_API_KEY` | `safety_settings` at the lowest block level the API accepts for each adjustable category; `reasoning_effort` low (measured in item 7) |
+| `local` | Native `POST {STUDIO_LOCAL_LLM_URL}/api/chat`, default base `http://127.0.0.1:11434`, sent with `urllib` (timeout 300 s), `stream: false` | none | `format` = the response JSON schema; `think: false`; `keep_alive: 0` always; `options.num_gpu: 0` in the CPU mode of item 7 |
+
+The native Ollama API is used because the OpenAI-compatible `/v1` drops `keep_alive` and
+`num_gpu` (facts table), and those two are how the Evict and CPU modes are expressed. The same
+pydantic model validates both providers' JSON, so everything after the call is shared.
+
+Client lifecycle, decided here rather than later:
+
+| Question | Answer |
+| --- | --- |
+| Creation | The `openai` client is created lazily by the expander on its first Gemini call, on the GPU worker thread, from the key in the environment at that moment. The Ollama path holds no client — `urllib` opens a connection per call |
+| Sharing | One expander instance, built in `server.py` and handed to `T2IAnima`. Only the single GPU worker thread calls it, so the sync client is never used from two threads |
+| Closing | `expander.close()` closes the `openai` client if one was created; the app's lifespan calls it after `queue.stop()`. A close failure is logged, not raised |
+| Ownership | The expander owns the client for the life of the server process. Tests build their own expander with a fake transport and close it in the test |
 
 The system instructions carry: Anima's tag conventions and the 2.9B prompting rules from the
 overview's facts table; English output whatever the idea's language; no weights, no artist
@@ -254,13 +279,22 @@ The job's `error` today is `repr(e)`. `ExpandError` keeps its message readable t
 ### 5. Pipeline wiring
 
 `T2IAnima(expander)` receives the adapter in `server.py`, so tests pass a fake and `RunContext`
-does not change. In `run`, before the batch loop:
+does not change. Today `run` starts with `pipe = ctx.engine.get(ANIMA)` and holds `pipe` for the
+rest of the job, so expansion has to come before that line, not merely before the batch loop —
+otherwise Anima stays referenced on the GPU while a local model runs. The new order in `run`:
 
-1. If `req.expand` is set: for `local` with a Korean idea, `translate` it first; then call
-   `expand` once for `req.batch` variants, validate and assemble each (item 3),
-   `ctx.check_cancel()`.
-2. The batch loop uses variant `b`'s prompt for image `b`. Everything else — seed per image,
-   ratio draw, LoRA merge — is unchanged.
+1. If `req.expand` is set: for `local` with a Korean idea, `translate` it first (network only,
+   no VRAM). If the provider is `local` and the VRAM mode from item 7 is Evict, call
+   `ctx.engine.release()` so no Anima tensors remain. Then call `expand` once for `req.batch`
+   variants, validate and assemble each (item 3), `ctx.check_cancel()`.
+2. `pipe = ctx.engine.get(ANIMA)` — a reload after Evict, a no-op otherwise — then the LoRA
+   check and `lora.apply` as today. Eviction dropped the LoRA backups with the pipeline, so the
+   reloaded pipeline starts with an empty applied set and merges from clean weights.
+3. The batch loop uses variant `b`'s prompt for image `b`. Everything else — seed per image,
+   ratio draw — is unchanged.
+
+`release()` is the registry's existing eviction path (drop the model, `gc.collect()`,
+`empty_cache()`) exposed without loading another model. It is added only if item 7 picks Evict.
 
 The call runs on the GPU worker thread, so a slow provider holds the queue for its duration.
 `# ponytail: expansion blocks the GPU worker (~2–5 s via API); overlap it with the previous job's sampling if the wait shows.`
@@ -317,18 +351,24 @@ model already translated by Gemini. Each candidate runs the set with `n = 4`, tw
 | Character and series accuracy | Of the eight named, the share whose character and series tags hit with the right type |
 | Latency | Seconds per call, in each VRAM mode below |
 
-VRAM modes for the local path, each measured with Anima resident beforehand:
+VRAM modes for the local path, each measured with Anima resident beforehand. All three go
+through the native `/api/chat` with `keep_alive: 0`, so the local model leaves memory as soon as
+it answers and never competes with sampling:
 
 | Mode | What happens | Cost to measure |
 | --- | --- | --- |
-| Beside | Ollama loads next to Anima and offloads what does not fit to CPU | Call latency |
-| Evict | The registry releases Anima, Ollama runs with `keep_alive=0`, Anima reloads | Call latency + Anima reload + first-step time (compile cache warm) |
-| CPU | Ollama with `num_gpu=0` | Call latency |
+| Beside | Anima stays loaded; Ollama places what fits on the GPU and the rest on CPU | Call latency, and s/step of the following sampling (should be unchanged) |
+| Evict | `release()` drops Anima before the call (item 5 order); Anima reloads after | Call latency + Anima reload + first-step time (compile cache warm) |
+| CPU | `options.num_gpu: 0` | Call latency |
+
+Each measurement records the GPU memory Ollama reported for the loaded model (`GET /api/ps`
+during the call), so "it fit" is a number rather than an inference.
 
 Decision rule: the default local model is the one with the highest character accuracy among
 those with ≥ 95 % schema validity; tag hit rate breaks ties.
 The VRAM mode is the fastest end-to-end for a 4-image job. If that is Evict, `ModelRegistry`
-gains `release()` and the local path calls it; otherwise the registry does not change.
+gains `release()` and the local path calls it at the point item 5 fixes; otherwise the registry
+does not change. The mode is a `Settings` value (`STUDIO_LOCAL_VRAM`), defaulting to the winner.
 
 Gemini runs the same set once with `gemini-3.5-flash-lite` and once with
 `gemini-3.1-flash-lite`, on the same measures. The default is the one with the higher character
@@ -358,7 +398,13 @@ Automated (no GPU, no network, `python -m pytest`):
   prompts; each stored params has `expand: null`, the assembled prompt and `origin.variant`
   0, 1, 2; submitting a stored params back yields the same prompt and calls the expander zero
   times.
-- Adapter against a fake OpenAI-compatible transport: valid JSON → variants; wrong variant count
+- Order in `run`, with a fake engine that logs calls: `expand` happens before `get(ANIMA)`; with
+  `local` + Evict the log is `release`, `expand`, `get`; with Beside or CPU there is no
+  `release`; with no `expand` the log is `get` alone, as today.
+- Local request body, against a fake HTTP server standing in for Ollama: the path is
+  `/api/chat`, the body carries `format` (the schema), `think: false`, `keep_alive: 0`, and
+  `options.num_gpu: 0` only in CPU mode.
+- Gemini path against a fake OpenAI-compatible transport: valid JSON → variants; wrong variant count
   → one retry, then `ExpandError`; content filter → `ExpandError` naming the provider and
   `local`; missing key → names `GEMINI_API_KEY`; the key string is absent from every raised
   message and log record.
@@ -370,7 +416,11 @@ Automated (no GPU, no network, `python -m pytest`):
   the English, `origin.idea_en` holds it; `local` + an English idea → zero Gemini calls and
   `idea_en` null; `gemini` + a Korean idea → no separate translate call; `local` + a Korean idea
   with no key → `ExpandError` saying the key is needed for Korean ideas.
-- Dictionary tool on a canned response: pagination stops at `--min-count`; a type code outside
+- Dictionary tool on canned pages: the full scan advances `after_id`, keeps only rows at or above
+  `--min-count` wherever they appear, and stops on an empty page; the count-order probe is
+  accepted on two descending distinct pages and rejected (falling back to the scan, with a
+  message) on a repeated page or a rising count; `--resume` continues from the saved
+  `after_id`; a type code outside
   0–6 or a missing canary aborts without writing; `--from-csv` applies the same checks.
 - `GET /llm` with no key and no Ollama: both not ready, each with its reason, no secret in the
   body.
