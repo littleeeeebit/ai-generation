@@ -130,8 +130,12 @@ fixed: list[[from, to]], dropped: list[[tag, reason]]}`. `locked` is the prompt 
 typed it before expansion. `idea_en` is the English the local model actually read, set only
 when a translation ran (work item 4).
 
-`prompt` keeps its meaning as the locked tags. Its `min_length=1` moves into a model validator:
-`prompt` may be empty only when `expand` is set. An idea with no locked tags is a valid request.
+`prompt` keeps its meaning as the locked tags. It becomes `prompt: str = ""` — a default, not
+just a looser length rule, because `toRequest` in `frontend/src/request.ts` leaves out every
+blank string, so an idea-only request arrives with no `prompt` key at all. Its `min_length=1`
+moves into a model validator: a blank `prompt` (after strip) is valid only when `expand` is set.
+An idea with no locked tags is therefore a valid request, and a blank prompt without `expand`
+is still a 422 naming `prompt`. `toRequest` does not change.
 
 Stored params per image: `prompt` = the assembled prompt, `expand = None`, `origin` filled.
 Copying the image and generating again therefore reproduces it exactly and calls no LLM. To
@@ -396,7 +400,8 @@ Automated (no GPU, no network, `python -m pytest`):
   rating, metadata, count tags, characters, series, general; duplicates across groups kept once
   at the first position; caption placed per item 3.
 - Request: no `expand` → the phase 2 request and result are unchanged (existing tests stay
-  green); empty prompt with `expand` → valid; empty prompt without → 422; `origin` on input is
+  green); no `prompt` key with `expand` → valid; empty or blank prompt with `expand` → valid;
+  no or blank prompt without `expand` → 422 naming `prompt`; `origin` on input is
   accepted and does not change the prompt used; `provider: gemini` with a model other than the
   two Flash-Lite ids → 422.
 - Pipeline with a fake expander and a fake model: batch 3 → three images with three different
@@ -434,6 +439,10 @@ Automated (no GPU, no network, `python -m pytest`):
   body.
 - Frontend (`npm test`): `toRequest` sends `expand` as an object and drops it when the switch is
   off.
+- The idea-only path end to end, as the bar sends it: the body `toRequest` builds from values
+  with `prompt: ''` and an `expand` object (it has no `prompt` key) is POSTed to `/jobs` in the
+  API test with a fake expander → the job is accepted and runs. The same body without `expand`
+  → 422.
 
 Live (the adapter's `live_cmd`): backend up with `GEMINI_API_KEY` set and the dictionary built.
 Submit through the API, with a locked prompt and an idea written for the check, batch 3, Gemini:
