@@ -1,0 +1,292 @@
+"""What every Anima pipeline shares: the request fields, and the run steps around sampling.
+
+Sampling runs through studio.engine.sampling (ComfyUI-equivalent samplers and schedules) in
+place of the shipped FlowMatchEulerDiscreteScheduler. Defaults follow the 2.9B model card
+author's own pick: euler + sgm_uniform at the model's native shift 3.0.
+"""
+
+import math
+import secrets
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    StringConstraints,
+    ValidationInfo,
+    model_validator,
+)
+
+from studio.engine import lora, tags
+from studio.engine.llm import (
+    GEMINI_MODELS,
+    LOCAL_MODELS,
+    Expander,
+    ExpandError,
+    has_hangul,
+)
+from studio.engine.registry import ANIMA
+from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
+from studio.pipelines.base import ArtifactRef, RunContext
+
+# Recommended negative from the base Anima model card; the 2.9B card defers to base Anima prompting.
+NEGATIVE = (
+    "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, "
+    "chromatic aberration"
+)
+MIN_SIDE, MAX_SIDE = 256, 2048
+
+
+def round16(x: float) -> int:
+    return round(x / 16) * 16
+
+
+class LoraRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    strength_model: float = Field(1.0, ge=-4.0, le=4.0)
+    strength_te: float = Field(1.0, ge=-4.0, le=4.0, title="TE strength")
+    _path: Path = PrivateAttr()
+
+    @model_validator(mode="after")
+    def _resolve(self, info: ValidationInfo):
+        # The directory comes from the app's Settings through the validation context, never from
+        # settings.load(): that would ignore an injected data dir. No context -> fail closed.
+        loras_dir = (info.context or {}).get("loras_dir")
+        if loras_dir is None:
+            raise ValueError("LoRAs cannot be validated without loras_dir in the context")
+        path = lora.resolve(loras_dir, self.name)
+        found = lora.inspect(path, self.name)
+        if not found.selectable:
+            raise ValueError(f"LoRA {self.name!r}: {found.reason}")
+        self._path = path
+        return self
+
+
+def artifact(info: ValidationInfo, id: int, kind: str, field: str) -> ArtifactRef:
+    """The trust boundary for an artifact id in a request: it exists and is of this kind. The
+    lookup comes from the app's Store through the validation context; no context -> fail closed."""
+    lookup = (info.context or {}).get("artifacts")
+    if lookup is None:
+        raise ValueError("artifacts cannot be validated without artifacts in the context")
+    ref = lookup(id)
+    if ref is None:
+        raise ValueError(f"{field}: artifact #{id} not found")
+    if ref.kind != kind:
+        raise ValueError(f"{field}: artifact #{id} is a {ref.kind}, not a {kind}")
+    return ref
+
+
+class Expand(BaseModel):
+    """Expand the idea with an LLM before sampling, one variant per image."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    idea: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    provider: Literal["gemini", "local"] = "gemini"
+    model: str | None = None  # None: the provider's default in Settings, resolved at run time
+
+    @model_validator(mode="after")
+    def _known_model(self):
+        allowed = GEMINI_MODELS if self.provider == "gemini" else LOCAL_MODELS
+        if self.model not in (None, *allowed):
+            raise ValueError(f"{self.provider} model must be one of {', '.join(allowed)}")
+        return self
+
+
+class Origin(BaseModel):
+    """What an expanded image's prompt came from. Written by the pipeline; ignored on input."""
+
+    idea: str
+    idea_en: str | None = None  # the English the local model read, when a translation ran
+    provider: str
+    model: str
+    variant: int
+    locked: str  # the prompt as typed, before expansion
+    fixed: list[tuple[str, str]] = []
+    dropped: list[tuple[str, str]] = []
+
+
+def _own_fields_first(schema: dict, cls: type[BaseModel]) -> None:
+    """A pipeline's own fields go right after the prompts, where the form draws its knobs first
+    (t2i: ratios and megapixels, as before the base existed)."""
+    props = schema.get("properties", {})
+    own = [k for k in cls.model_fields if k not in AnimaRequest.model_fields and k in props]
+    head = [k for k in ("prompt", "negative_prompt") if k in props]
+    order = [*head, *own, *(k for k in props if k not in head and k not in own)]
+    schema["properties"] = {k: props[k] for k in order}
+
+
+class AnimaRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_own_fields_first)
+
+    # The locked tags. May be blank (or absent: the bar sends no blank strings) only with expand.
+    prompt: str = ""
+    negative_prompt: str = NEGATIVE
+    loras: list[LoraRef] = Field([], max_length=8, title="LoRAs")
+    steps: int = Field(30, ge=1, le=100)
+    cfg: float = Field(4.5, ge=1.0, le=15.0, title="CFG")
+    sampler: Literal[SAMPLERS] = "euler"
+    scheduler: Literal[SCHEDULERS] = "sgm_uniform"
+    shift: float = Field(3.0, ge=1.0, le=10.0)
+    # Drawn at validation when absent, so the stored request always carries the seed that ran.
+    seed: int = Field(default_factory=lambda: secrets.randbelow(2**32), ge=0, lt=2**32)
+    batch: int = Field(1, ge=1, le=4)
+    expand: Expand | None = None
+    origin: Origin | None = None
+    # ComfyUI's conditioning, timestep and weight syntax (studio.engine.parity). Only t2i also
+    # runs engine 1, for requests stored before phase 4.
+    engine: Literal[2] = 2
+
+    @model_validator(mode="after")
+    def _prompt_or_expand(self):
+        if not self.prompt.strip() and self.expand is None:
+            raise ValueError("prompt must not be blank unless expand is set")
+        return self
+
+
+class SourceRequest(AnimaRequest):
+    """A request that redraws an image: the source and the working size derived from it."""
+
+    source: int = Field(title="Source")
+    megapixels: float | None = Field(None, ge=0.25, le=2.25, title="Megapixels")
+    _source: ArtifactRef = PrivateAttr()
+
+    @model_validator(mode="after")
+    def _source_exists(self, info: ValidationInfo):
+        self._source = artifact(info, self.source, "image", "source")
+        return self
+
+    def size(self) -> tuple[int, int]:
+        """The source's size, scaled to `megapixels` when given, rounded to 16 within 256–2048."""
+        w, h = self._source.width, self._source.height
+        if self.megapixels is not None:
+            k = math.sqrt(self.megapixels * 1024**2 / (w * h))
+            w, h = w * k, h * k
+        return tuple(min(max(round16(s), MIN_SIDE), MAX_SIDE) for s in (w, h))
+
+
+class AnimaPipeline:
+    """The run steps every Anima pipeline takes around its own sampling."""
+
+    def __init__(self, expander: Expander | None = None, tags_path: Path | None = None):
+        self.expander, self.tags_path = expander, tags_path
+
+    def expand(self, req: AnimaRequest, ctx: RunContext) -> tuple[list[str], list[Origin | None]]:
+        """One prompt (and origin) per image. Runs before Anima is fetched: a local model gets the
+        GPU while Anima waits in system RAM, and the get() in model() moves Anima back."""
+        e = req.expand
+        if e is None:
+            return [req.prompt] * req.batch, [req.origin] * req.batch
+        if self.expander is None or self.tags_path is None:
+            raise ExpandError("prompt expansion is not configured in this server")
+        d = tags.load(self.tags_path)  # before any LLM call: a missing dictionary costs nothing
+        model = e.model or self.expander.default_model(e.provider)
+        local = e.provider == "local"
+        idea_en = self.expander.translate(e.idea) if local and has_hangul(e.idea) else None
+        if local:
+            ctx.engine.offload()
+        # ponytail: expansion blocks the GPU worker (~2–5 s via API); overlap it with the previous job's sampling if the wait shows.
+        variants = self.expander.expand(req.prompt, idea_en or e.idea, req.batch, e.provider, model)
+        ctx.check_cancel()
+        prompts, origins = [], []
+        for i, v in enumerate(variants):
+            prompt, checked = tags.assemble(
+                d,
+                req.prompt,
+                v.rating,
+                v.characters + v.series + v.general,
+                v.caption,
+                escape=req.engine == 2,
+            )
+            prompts.append(prompt)
+            origins.append(
+                Origin(
+                    idea=e.idea,
+                    idea_en=idea_en,
+                    provider=e.provider,
+                    model=model,
+                    variant=i,
+                    locked=req.prompt,
+                    fixed=checked.fixed,
+                    dropped=checked.dropped,
+                )
+            )
+        return prompts, origins
+
+    def model(self, req: AnimaRequest, ctx: RunContext):
+        """Anima on the GPU with this request's CFG and LoRAs."""
+        # Moves Anima back to the GPU after a local expansion, merged LoRAs and all.
+        pipe = ctx.engine.get(ANIMA)
+        pipe.guider.guidance_scale = req.cfg
+        for ref in req.loras:
+            if not ref._path.is_file():
+                raise lora.LoraError(f"LoRA {ref.name!r} was removed after the job was queued")
+        lora.apply(
+            pipe,
+            [lora.Patch(r._path, r.name, r.strength_model, r.strength_te) for r in req.loras],
+        )
+        return pipe
+
+    def sampler(self, req: AnimaRequest, seed: int, b: int, ctx: RunContext, **kw) -> KSampler:
+        """Image b's sampler. Modular pipelines have no step callback; the sampler's step is the
+        progress and cancel hook, once per denoising step."""
+        import torch
+
+        def on_step(i: int, n: int) -> None:
+            ctx.progress((b + i / n) / req.batch)
+            ctx.check_cancel()
+
+        return KSampler(
+            req.sampler,
+            req.scheduler,
+            req.shift,
+            torch.Generator("cpu").manual_seed(seed),
+            on_step,
+            **kw,
+        )
+
+
+# --- images in and out of latent space --------------------------------------------------------
+
+
+def to_tensor(image) -> Any:
+    """PIL RGB or L -> (1, C, H, W) float32 in [0, 1]."""
+    import numpy as np
+    import torch
+
+    a = torch.from_numpy(np.asarray(image, dtype=np.float32) / 255.0)
+    return (a[None] if a.ndim == 2 else a.permute(2, 0, 1))[None]
+
+
+def encode(pipe, image) -> Any:
+    """PIL RGB -> normalised latents (1, 16, 1, H/8, W/8), float32: the VAE's mean, as ComfyUI's
+    VAEEncode, then diffusers' latents mean/std, which phase 4 matched to ComfyUI's.
+
+    Under no_grad: the VAE's parameters require grad, so without it the latents carry the
+    encoder's autograd graph (18 GiB at 1024², measured), kept alive by the sampler afterwards."""
+    import torch
+    from diffusers.modular_pipelines.anima.encoders import encode_vae_image
+
+    with torch.no_grad():
+        return encode_vae_image(
+            to_tensor(image) * 2 - 1,
+            pipe.vae,
+            None,
+            pipe.vae.device,
+            pipe.vae.dtype,
+            pipe.vae.config.z_dim,
+        ).float()
+
+
+def noise(seed: int, like) -> Any:
+    """The initial noise as t2i draws it and ComfyUI's prepare_noise: CPU float32, seeded."""
+    import torch
+
+    return torch.randn(
+        like.shape, generator=torch.Generator("cpu").manual_seed(seed), dtype=torch.float32
+    ).to(like.device)

@@ -10,7 +10,7 @@ from pathlib import Path
 from studio import storage
 from studio.api.events import Hub
 from studio.jobs.store import Artifact, Job, Store, now
-from studio.pipelines.base import Cancelled, Pipeline, RunContext
+from studio.pipelines.base import ArtifactRef, Cancelled, Output, Pipeline, RunContext
 
 log = logging.getLogger(__name__)
 
@@ -35,8 +35,9 @@ class JobQueue:
             data_dir,
         )
         # Validation context for both validations (submit and worker): requests resolve LoRA
-        # names against this directory only.
-        self.context = {"loras_dir": loras_dir}
+        # names against this directory only, and artifact ids against this store. The worker's
+        # validation is what fails a job whose source went away while it was queued.
+        self.context = {"loras_dir": loras_dir, "artifacts": self._artifact}
         self._pending: asyncio.Queue[int] = asyncio.Queue()
         self._running: dict[int, threading.Event] = {}
         self._task: asyncio.Task | None = None
@@ -105,11 +106,34 @@ class JobQueue:
         finally:
             del self._running[id]
 
-    async def _save(self, job: Job, out) -> None:
+    async def upload(self, out: Output) -> Artifact:
+        """A file from outside, stored as a finished job's artifact (Artifact.job_id is not
+        nullable) so it reaches the gallery through the same events as a generated image."""
+        job = self.store.add(
+            Job(pipeline="upload", request_json=json.dumps(out.params), status="running")
+        )
+        try:
+            art = await self._save(job, out)
+        except Exception as e:
+            self._set(job.id, status="failed", error=repr(e))
+            raise
+        self._set(job.id, status="done", progress=1.0)
+        return art
+
+    def _artifact(self, id: int) -> ArtifactRef | None:
+        art = self.store.get(Artifact, id)
+        path = None if art is None else self.data_dir / art.path
+        if path is None or not path.is_file():
+            return None
+        return ArtifactRef(art.kind, path, art.width, art.height)
+
+    async def _save(self, job: Job, out: Output) -> Artifact:
         meta = {"pipeline": job.pipeline, "request": out.params}
         data = await asyncio.to_thread(storage.encode_png, out.image, meta)
         row = Artifact(
             job_id=job.id,
+            kind=out.kind,
+            parent_ids=json.dumps(out.parents),
             pipeline=job.pipeline,
             request_json=json.dumps(out.params),
             seed=out.seed,
@@ -120,6 +144,7 @@ class JobQueue:
             row, lambda id: storage.write_png(self.data_dir, id, data)
         )
         self.hub.publish("artifact.created", id=art.id, job_id=job.id)
+        return art
 
     def _progress(self, id: int, progress: float) -> None:
         if id in self._running:  # drop callbacks that land after the job finished

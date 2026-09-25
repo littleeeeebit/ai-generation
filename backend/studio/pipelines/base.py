@@ -3,6 +3,7 @@
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Protocol
 
 from PIL import Image
@@ -29,6 +30,18 @@ class Output:
     image: Image.Image
     seed: int | None
     params: dict  # the request that reproduces exactly this one image
+    parents: list[int] = field(default_factory=list)  # artifacts it was made from
+    kind: str = "image"  # or "mask"
+
+
+@dataclass(frozen=True)
+class ArtifactRef:
+    """An artifact a request names, as the validation context's `artifacts` lookup returns it."""
+
+    kind: str
+    path: Path  # absolute
+    width: int
+    height: int
 
 
 class Pipeline(Protocol):

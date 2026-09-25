@@ -2,22 +2,30 @@
 
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
+from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
+from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from studio import storage
 from studio.api.events import Hub
 from studio.engine import attention, lora
+from studio.engine import tagger as tagger_mod
 from studio.engine.llm import Expander
 from studio.engine.registry import gpu_name
+from studio.engine.tagger import Tagger
 from studio.jobs.queue import JobQueue
-from studio.jobs.store import Artifact, Job, LoraMeta, Store
-from studio.pipelines.base import Pipeline
+from studio.jobs.store import Artifact, ArtifactTag, Job, LoraMeta, Store
+from studio.pipelines.base import Output, Pipeline
 from studio.settings import Settings
+
+log = logging.getLogger(__name__)
 
 # The Tauri webview (Windows) and the Vite dev server. Shared by CORS (HTTP) and the /events
 # handshake check, because Starlette's CORS middleware passes WebSocket scopes through untouched.
@@ -86,13 +94,21 @@ class LlmInfo(BaseModel):
     local: LlmProvider
 
 
+class Uploaded(BaseModel):
+    artifact: Artifact
+    # The WD tagger's prompt for an image; None for a mask or when the tagger is not installed.
+    suggested_prompt: str | None
+
+
 def create_app(
     settings: Settings,
     pipelines: dict[str, Pipeline],
     engine,
     expander: Expander | None = None,
+    tagger: Tagger | None = None,
 ) -> FastAPI:
     expander = expander or Expander(settings)
+    tagger = tagger or Tagger(settings.tagger_dir)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -123,6 +139,18 @@ def create_app(
         if row is None:
             raise HTTPException(404, f"{what} not found")
         return row
+
+    async def tag(store: Store, art_id: int, image) -> list[tagger_mod.Tag]:
+        """Run the tagger off the event loop and store what it found."""
+        found_tags = await asyncio.to_thread(tagger.tag, image)
+        store.set_tags(
+            art_id,
+            [
+                ArtifactTag(artifact_id=art_id, tag=t.name, category=t.category, score=t.score)
+                for t in found_tags
+            ],
+        )
+        return found_tags
 
     @app.get("/health", response_model=Health)
     async def health(request: Request):
@@ -182,6 +210,58 @@ def create_app(
     async def artifact_file(id: int, request: Request):
         art = found(store(request).get(Artifact, id), "artifact")
         return FileResponse(settings.data_dir / art.path, media_type="image/png")
+
+    @app.get("/artifacts/{id}/tags", response_model=list[ArtifactTag])
+    async def artifact_tags(id: int, request: Request):
+        """Stored tags; an image never tagged is tagged now."""
+        art = found(store(request).get(Artifact, id), "artifact")
+        rows = store(request).tags(id)
+        if rows:
+            return rows
+        if art.kind != "image":
+            raise HTTPException(422, f"artifact #{id} is a {art.kind}")
+        if not tagger.available:
+            raise HTTPException(503, "the WD tagger is not installed (tools/fetch_models.py)")
+        with Image.open(settings.data_dir / art.path) as im:
+            image = im.convert("RGB")
+        await tag(store(request), id, image)
+        return store(request).tags(id)
+
+    @app.post("/uploads", response_model=Uploaded)
+    async def upload(
+        request: Request,
+        file: UploadFile,
+        kind: Literal["image", "mask"] = Form("image"),
+        parent: int | None = Form(None),  # a mask: the image it was drawn on
+    ):
+        data = await file.read(storage.UPLOAD_BYTES + 1)
+        if len(data) > storage.UPLOAD_BYTES:
+            raise HTTPException(422, f"file over {storage.UPLOAD_BYTES // 1024**2} MB")
+        parents = []
+        if parent is not None:
+            p = store(request).get(Artifact, parent)
+            if kind != "mask" or p is None or p.kind != "image":
+                raise HTTPException(422, "parent must name an image, and only for a mask")
+            parents = [parent]
+        try:
+            image = await asyncio.to_thread(storage.read_upload, data, kind)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        out = Output(
+            image=image,
+            seed=None,
+            params={"filename": (file.filename or "")[:255], "kind": kind},
+            parents=parents,
+            kind=kind,
+        )
+        art = await request.app.state.queue.upload(out)
+        prompt = None
+        if kind == "image" and tagger.available:
+            try:
+                prompt = tagger_mod.to_prompt(await tag(store(request), art.id, image))
+            except Exception:
+                log.exception("tagging artifact %s failed", art.id)
+        return {"artifact": art, "suggested_prompt": prompt}
 
     @app.get("/loras", response_model=list[LoraInfo])
     async def list_loras(request: Request):

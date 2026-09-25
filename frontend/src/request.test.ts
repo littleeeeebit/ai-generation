@@ -1,7 +1,7 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { toRequest } from './request.ts'
+import { retarget, toRequest } from './request.ts'
 
 const schema = {
   properties: {
@@ -27,4 +27,22 @@ test('expand goes as an object while its switch is on, and not at all while off'
 test('typed numbers are parsed, blanks are left to the backend, arrays pass through', () => {
   const req = toRequest(schema, { prompt: 'x', steps: '20', megapixels: '1.5', seed: '', ratios: ['2:3', '3:2'] })
   assert.deepEqual(req, { prompt: 'x', steps: 20, megapixels: 1.5, ratios: ['2:3', '3:2'] })
+})
+
+const i2i = {
+  properties: {
+    prompt: { type: 'string', default: '' },
+    source: { type: 'integer' },
+    megapixels: { anyOf: [{ type: 'number', minimum: 0.25 }, { type: 'null' }], default: null },
+    strength: { type: 'number', default: 0.6 },
+  },
+}
+
+test('a nullable number is parsed through its non-null branch', () => {
+  assert.deepEqual(toRequest(i2i, { prompt: 'x', source: 3, megapixels: '1.5' }), { prompt: 'x', source: 3, megapixels: 1.5 })
+})
+
+test('switching modes keeps shared fields and resets the rest to the new defaults', () => {
+  const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4 }
+  assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6 })
 })

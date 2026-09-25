@@ -17,7 +17,11 @@ from studio import settings as settings_mod
 from studio.api.app import create_app
 from studio.engine.llm import Expander
 from studio.engine.registry import default_registry
+from studio.engine.sam import Sam
 from studio.pipelines.base import registry
+from studio.pipelines.i2i_anima import I2IAnima
+from studio.pipelines.inpaint_anima import InpaintAnima
+from studio.pipelines.sam_mask import SamMask
 from studio.pipelines.t2i_anima import T2IAnima
 
 
@@ -56,7 +60,12 @@ def main() -> None:
     expander = Expander(settings)
     app = create_app(
         settings,
-        registry(T2IAnima(expander, settings.tags_path)),
+        registry(
+            T2IAnima(expander, settings.tags_path),
+            I2IAnima(expander, settings.tags_path),
+            InpaintAnima(expander, settings.tags_path, lllite_path=settings.lllite_inpaint_path),
+            SamMask(Sam(settings.sam_dir)),
+        ),
         default_registry(settings, before_gpu=expander.free_gpu),
         expander,
     )

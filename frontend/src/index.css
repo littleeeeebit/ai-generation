@@ -115,6 +115,10 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
+    /* Mask editor (phase 5): the painted area, drawn at 50% over the image, and SAM's points. */
+    --mask-overlay: oklch(0.65 0.26 330);
+    --mask-point-add: oklch(0.8 0.18 150);
+    --mask-point-remove: oklch(0.7 0.2 25);
 }
 
 @layer base {

@@ -32,8 +32,29 @@ export type SchemaProp = {
   exclusiveMaximum?: number
   multipleOf?: number
   enum?: string[]
+  anyOf?: SchemaProp[] // a nullable field: `X | None` in the request model
 }
 export type RequestSchema = { properties: Record<string, SchemaProp>; required?: string[] }
+
+/** The bar's modes: one Anima pipeline each. */
+export const MODES = [
+  { pipeline: 't2i.anima', label: 'Text' },
+  { pipeline: 'i2i.anima', label: 'Image' },
+  { pipeline: 'inpaint.anima', label: 'Inpaint' },
+] as const
+export type Uploaded = components['schemas']['Uploaded']
+
+/** POST /uploads. Multipart, so plain fetch; the backend's message comes back as the error. */
+export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask', parent?: number): Promise<Uploaded> {
+  const form = new FormData()
+  form.append('file', file, name)
+  form.append('kind', kind)
+  if (parent !== undefined) form.append('parent', String(parent))
+  const r = await fetch(`${baseUrl}/uploads`, { method: 'POST', body: form })
+  const body = await r.json()
+  if (!r.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'upload failed')
+  return body as Uploaded
+}
 
 export type ServerEvent =
   | { type: 'job.updated'; id: number; status: string; progress: number }

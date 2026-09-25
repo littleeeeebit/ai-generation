@@ -31,6 +31,8 @@ class Settings:
     gemini_model: str = "gemini-3.5-flash-lite"
     local_model: str = "hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M"
     local_llm_url: str = "http://127.0.0.1:11434"
+    # temporary: in-place ComfyUI path until models move into <data_dir>/models (decision log)
+    comfy_models_dir: Path = Path(r"C:\ComfyUI_windows_portable\ComfyUI\models")
 
     @property
     def models_dir(self) -> Path:
@@ -54,6 +56,19 @@ class Settings:
         # Built by tools/fetch_gelbooru_tags.py.
         return self.models_dir / "tags" / "gelbooru.csv"
 
+    @property
+    def lllite_inpaint_path(self) -> Path:
+        return self.comfy_models_dir / "controlnet" / "anima-lllite-inpainting-v2.safetensors"
+
+    # Both fetched by tools/fetch_models.py.
+    @property
+    def tagger_dir(self) -> Path:
+        return self.models_dir / "wd-tagger"
+
+    @property
+    def sam_dir(self) -> Path:
+        return self.models_dir / "sam2.1-hiera-large"
+
 
 def load() -> Settings:
     # Keys live in <repo>/.env whatever the cwd; a variable already in the environment wins.
@@ -72,4 +87,5 @@ def load() -> Settings:
         gemini_model=os.environ.get("STUDIO_GEMINI_MODEL") or Settings.gemini_model,
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
+        comfy_models_dir=Path(os.environ.get("STUDIO_COMFY_MODELS") or Settings.comfy_models_dir),
     )

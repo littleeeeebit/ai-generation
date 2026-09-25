@@ -97,7 +97,7 @@ def load_anima(settings: Settings) -> Any:
     import torch
     from diffusers import ModularPipeline
 
-    from studio.engine import attention, lora, parity
+    from studio.engine import attention, lllite, lora, parity
 
     folder = settings.models_dir / ANIMA_FOLDER
     check_modular_index(folder)
@@ -108,6 +108,7 @@ def load_anima(settings: Settings) -> Any:
     if settings.vae_tiling:
         pipe.vae.enable_tiling()
     attention.select(pipe.transformer, pipe.text_conditioner, sage=settings.sage)
+    lllite.install(pipe, folder / BLOCK_MAP)  # before compile: the graph is traced over it
     if settings.compile:
         pipe.transformer.compile()  # lazy: the first forward pays for it
     lora.attach(pipe, folder / BLOCK_MAP)

@@ -1,14 +1,50 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, type Artifact, type LoraRef, type Origin } from './api'
+import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, uploadFile, type Artifact, type LoraRef, type Origin } from './api'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 
 const PAGE = 60
 const ROW_H = 240 // px, target row height of the justified grid
 
-export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) => void }) {
+type Copy = (pipeline: string, params: Record<string, unknown>) => void
+type Redraw = (mode: 'i2i' | 'inpaint', source: number) => void
+
+export function Gallery({ onCopy, onRedraw, onSuggest }: { onCopy: Copy; onRedraw: Redraw; onSuggest: (prompt: string) => void }) {
   const qc = useQueryClient()
+  const [upload, setUpload] = useState<{ busy: number; error: string | null }>({ busy: 0, error: null })
+  const [dragging, setDragging] = useState(false)
+
+  // Files become gallery images; the new tile arrives through artifact.created like any other.
+  async function send(files: File[]) {
+    const images = files.filter((f) => f.type.startsWith('image/'))
+    if (images.length === 0) return
+    setUpload({ busy: images.length, error: null })
+    for (const f of images) {
+      try {
+        const r = await uploadFile(f, f.name, 'image')
+        if (r.suggested_prompt) onSuggest(r.suggested_prompt)
+        setUpload((u) => ({ ...u, busy: u.busy - 1 }))
+      } catch (e) {
+        setUpload((u) => ({ busy: u.busy - 1, error: `${f.name}: ${(e as Error).message}` }))
+      }
+    }
+  }
+  const sendRef = useRef(send)
+  sendRef.current = send
+  // Paste an image anywhere; text pastes (into the prompt) carry no files and pass through.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files ?? [])
+      if (files.length) { e.preventDefault(); void sendRef.current(files) }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
+  const open = async (id: number) => {
+    const { data } = await api.GET('/artifacts/{id}', { params: { path: { id } } })
+    if (data) setSelected(data)
+  }
   const q = useInfiniteQuery({
     queryKey: ['artifacts'],
     queryFn: async ({ pageParam }) =>
@@ -44,9 +80,19 @@ export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) 
 
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   return (
-    <div className="h-full overflow-y-auto px-4 pb-64">
+    <div
+      className={`h-full overflow-y-auto px-4 pb-64 ${dragging ? 'outline-2 -outline-offset-8 outline-dashed outline-primary/60' : ''}`}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false) }}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); void send(Array.from(e.dataTransfer.files)) }}
+    >
+      {(upload.busy > 0 || upload.error) && (
+        <p role="status" className={`pb-2 text-xs font-medium ${upload.error ? 'text-destructive' : 'text-muted-foreground'}`}>
+          {upload.busy > 0 ? `Uploading ${upload.busy}…` : upload.error}
+        </p>
+      )}
       {q.isSuccess && items.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">No images yet. Write a prompt below.</p>
+        <p className="pt-24 text-center text-sm text-muted-foreground">No images yet. Write a prompt below, or drop an image here.</p>
       ) : (
         // Justified rows: each tile grows by its aspect, so a row fills the width at about ROW_H
         // and every image keeps its shape. The trailing filler stops a short last row stretching.
@@ -57,10 +103,13 @@ export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) 
                 type="button"
                 aria-label={`Open image ${a.id}`}
                 style={{ aspectRatio: `${a.width} / ${a.height}` }}
-                className="block w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="relative block w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 onClick={() => setSelected(a)}
               >
                 <img src={fileUrl(a.id!)} alt="" loading="lazy" className="size-full object-cover" />
+                {a.pipeline === 'upload' && (
+                  <span className="absolute top-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium">upload</span>
+                )}
               </button>
             </li>
           ))}
@@ -70,15 +119,30 @@ export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) 
       <div ref={sentinel} />
       <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <SheetContent className="w-[420px] gap-0 overflow-y-auto sm:max-w-[420px]">
-          {selected && <Detail artifact={selected} onCopy={(params) => { onCopy(params); setSelected(null) }} />}
+          {selected && (
+            <Detail
+              artifact={selected}
+              onCopy={(params) => { onCopy(selected.pipeline, params); setSelected(null) }}
+              onRedraw={(mode) => { onRedraw(mode, selected.id!); setSelected(null) }}
+              onOpen={open}
+            />
+          )}
         </SheetContent>
       </Sheet>
     </div>
   )
 }
 
-function Detail({ artifact, onCopy }: { artifact: Artifact; onCopy: (params: Record<string, unknown>) => void }) {
+function Detail({ artifact, onCopy, onRedraw, onOpen }: {
+  artifact: Artifact
+  onCopy: (params: Record<string, unknown>) => void
+  onRedraw: (mode: 'i2i' | 'inpaint') => void
+  onOpen: (id: number) => void
+}) {
   const request = JSON.parse(artifact.request_json) as Record<string, unknown>
+  const parents = JSON.parse(artifact.parent_ids ?? '[]') as number[]
+  const upload = artifact.pipeline === 'upload'
+  const image = artifact.kind !== 'mask'
   const loras = (request.loras as LoraRef[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
   // Shown in their own sections, or (expand) always null on a stored image.
@@ -99,14 +163,39 @@ function Detail({ artifact, onCopy }: { artifact: Artifact; onCopy: (params: Rec
       <SheetHeader>
         <SheetTitle className="text-base font-semibold">Image #{artifact.id}</SheetTitle>
         <SheetDescription className="text-xs font-medium tabular-nums">
-          {artifact.pipeline} · {artifact.width} × {artifact.height}
+          {upload ? `upload · ${request.filename || 'pasted'}` : artifact.pipeline} · {artifact.width} × {artifact.height}
         </SheetDescription>
       </SheetHeader>
       <div className="space-y-4 px-4 pb-4">
         <a className="block" href={fileUrl(artifact.id!)} target="_blank" rel="noreferrer">
           <img src={fileUrl(artifact.id!)} alt={`Image ${artifact.id}`} className="w-full rounded-[6px] bg-muted" />
         </a>
-        <Button className="w-full" onClick={() => onCopy(request)}>Copy parameters to generate bar</Button>
+        {parents.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-xs font-medium text-muted-foreground">Made from</h3>
+            <ul className="flex flex-wrap gap-2">
+              {parents.map((id) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card pr-2 pl-1 text-xs font-medium tabular-nums hover:bg-muted"
+                    onClick={() => onOpen(id)}
+                  >
+                    <img src={fileUrl(id)} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
+                    {id === request.mask ? `mask #${id}` : `from #${id}`}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {!upload && image && <Button className="w-full" onClick={() => onCopy(request)}>Copy parameters to generate bar</Button>}
+        {image && (
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => onRedraw('i2i')}>Redraw (i2i)</Button>
+            <Button variant="secondary" onClick={() => onRedraw('inpaint')}>Inpaint</Button>
+          </div>
+        )}
         {origin && (
           <section className="space-y-2">
             <h3 className="text-xs font-medium text-muted-foreground">Expanded from</h3>
