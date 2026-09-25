@@ -69,6 +69,29 @@ class Settings:
     def sam_dir(self) -> Path:
         return self.models_dir / "sam2.1-hiera-large"
 
+    # Phase 6, all fetched by tools/fetch_models.py.
+    @property
+    def control_weights(self) -> dict[str, Path]:
+        """Control type -> its LLLite weight."""
+        d = self.models_dir / "anima-lllite"
+        return {
+            "pose": d / "anima-lllite-pose-1.safetensors",
+            "depth": d / "anima-lllite-depth-1.safetensors",
+            "any": d / "anima-lllite-any-test-like-v2.safetensors",
+        }
+
+    @property
+    def dwpose_dir(self) -> Path:
+        return self.models_dir / "dwpose"
+
+    @property
+    def depth_dir(self) -> Path:
+        return self.models_dir / "depth-anything-v2-large"
+
+    @property
+    def face_detector_path(self) -> Path:
+        return self.models_dir / "adetailer" / "face_yolov9c.pt"
+
 
 def load() -> Settings:
     # Keys live in <repo>/.env whatever the cwd; a variable already in the environment wins.

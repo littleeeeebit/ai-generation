@@ -68,7 +68,15 @@ export function LoraChips(props: {
   )
 }
 
-function Strength({ label, short, value, onChange }: { label: string; short: string; value: number; onChange: (v: number) => void }) {
+/** A small number field inside a chip. */
+export function Strength({ label, short, value, onChange, min = -4, max = 4 }: {
+  label: string
+  short: string
+  value: number
+  onChange: (v: number) => void
+  min?: number
+  max?: number
+}) {
   const [typed, setText] = useState(String(value))
   // Keep what is being typed ("0.", "-") unless the value changed from outside (copied params).
   const n = parseFloat(typed)
@@ -79,8 +87,8 @@ function Strength({ label, short, value, onChange }: { label: string; short: str
       <input
         aria-label={label}
         type="number"
-        min={-4}
-        max={4}
+        min={min}
+        max={max}
         step={0.05}
         value={text}
         className="h-6 w-12 rounded-[4px] bg-transparent px-1 text-xs text-foreground tabular-nums outline-none hover:bg-muted focus:bg-muted"

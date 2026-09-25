@@ -1,7 +1,7 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { retarget, toRequest } from './request.ts'
+import { ratioSize, retarget, toRequest } from './request.ts'
 
 const schema = {
   properties: {
@@ -45,4 +45,9 @@ test('a nullable number is parsed through its non-null branch', () => {
 test('switching modes keeps shared fields and resets the rest to the new defaults', () => {
   const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4 }
   assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6 })
+})
+
+test("a ratio's size matches the backend's t2i size", () => {
+  assert.deepEqual(ratioSize('3:4', 1), { w: 880, h: 1184 }) // phase 5's live run: 880×1184
+  assert.deepEqual(ratioSize('1:1', 0.25), { w: 512, h: 512 })
 })

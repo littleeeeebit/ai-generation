@@ -1,6 +1,7 @@
 """One grid image of results, for the user to look at: a row per artifact with its source, the
-mask drawn over the source (magenta, as the editor shows it; SAM's click points as dots), the
-result, and the prompt and settings written underneath.
+mask drawn over the source (magenta, as the editor shows it; SAM's click points as dots), each
+control map, the original a face-detailed copy came from, the result, and the prompt and
+settings written underneath.
 
 python tools/contact_sheet.py 28,30,32 --out sheet.png [--api http://127.0.0.1:8765] [--open]
 
@@ -71,15 +72,28 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
             "tags: " + ", ".join(tags),
         ]
     cells = []
+    shown = {req.get("source"), req.get("mask")}
     if "source" in req:
         source = image(api, req["source"])
         cells.append((f"source #{req['source']}", source))
         if "mask" in req:
             cells.append((f"mask #{req['mask']} (magenta)", masked(api, source, req["mask"])))
+    for c in req.get("controls") or []:
+        cells.append((f"{c['type']} #{c['map']} · S {c['strength']} · {c['start']}–{c['end']}", image(api, c["map"])))
+        shown.add(c["map"])
+    for p in json.loads(art["parent_ids"] or "[]"):
+        if p not in shown:  # the original a `detail_faces` copy was made from
+            cells.append((f"original #{p}", image(api, p)))
     cells.append((f"result #{id}", image(api, id)))
-    keys = ["strength", "lllite_strength", "grow", "feather", "megapixels", "steps", "cfg", "sampler", "scheduler", "seed"]
+    keys = ["strength", "lllite_strength", "grow", "feather", "crop_factor", "megapixels", "steps", "cfg",
+            "sampler", "scheduler", "seed"]
     settings = " · ".join(f"{k} {req[k]}" for k in keys if req.get(k) is not None)
-    return cells, [f"#{id} {pipeline} · {settings}", f"prompt: {req.get('prompt', '')}"]
+    lines = [f"#{id} {pipeline} · {settings}", f"prompt: {req.get('prompt', '')}"]
+    if req.get("detail_faces"):
+        lines.append("detail_faces: " + ", ".join(f"{k} {v}" for k, v in req["detail_faces"].items()))
+    if req.get("face_prompt"):
+        lines.append(f"face prompt: {req['face_prompt']}")
+    return cells, lines
 
 
 def main() -> None:

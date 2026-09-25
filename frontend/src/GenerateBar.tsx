@@ -1,6 +1,7 @@
-import { Brush, ChevronRight, Sparkles, X } from 'lucide-react'
+import { Brush, ChevronRight, ScanFace, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, EXPAND_OFF, fileUrl, MODES, onEvent, type ExpandValue, type LoraRef, type RequestSchema, type SchemaProp } from './api'
+import { api, errorText, EXPAND_OFF, fileUrl, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema, type SchemaProp } from './api'
+import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
@@ -14,15 +15,14 @@ import { flat, toRequest, type Values } from './request'
 
 // Laid out by hand (origin is shown in the drawer, never edited; engine is never shown: a new
 // form sends the schema default, copied parameters send what ran; source and mask are chips,
-// never numbers); every other schema field becomes a knob in the row under the prompt.
-const PLACED = new Set(['prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine', 'source', 'mask'])
+// never numbers; controls are chips and detail_faces a switch); every other schema field becomes
+// a knob in the row under the prompt.
+const PLACED = new Set([
+  'prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine', 'source', 'mask',
+  'controls', 'detail_faces', 'face_prompt',
+])
 // Input step per numeric field; the rest step by 1 (integers) or 0.5 (numbers).
-const STEP: Record<string, number> = { megapixels: 0.05 }
-
-function errorText(detail: unknown): string {
-  if (!Array.isArray(detail)) return String(detail ?? 'request failed')
-  return detail.map((d: { loc?: unknown[]; msg?: string }) => `${d.loc?.at(-1) ?? ''}: ${d.msg}`).join(' · ')
-}
+const STEP: Record<string, number> = { megapixels: 0.05, strength: 0.05, crop_factor: 0.25 }
 
 export function GenerateBar(props: {
   pipeline: string
@@ -31,8 +31,9 @@ export function GenerateBar(props: {
   onChange: (v: Values) => void
   onMode: (pipeline: string) => void
   onMask: () => void
+  controls: { busy: string | null; error: string | null; onEdit: (i: number, kind: 'pose' | 'sketch') => void; onSketch: () => void }
 }) {
-  const { pipeline, schema, values, onChange, onMode, onMask } = props
+  const { pipeline, schema, values, onChange, onMode, onMask, controls } = props
   const [showNegative, setShowNegative] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Async ownership (U5): only jobs this bar created are tracked; other ids are ignored.
@@ -69,7 +70,10 @@ export function GenerateBar(props: {
   const source = typeof values.source === 'number' ? values.source : undefined
   const mask = typeof values.mask === 'number' ? values.mask : undefined
   const needs = ('source' in schema.properties && source === undefined) || ('mask' in schema.properties && mask === undefined)
-  const ready = !needs && (expand.on ? expand.idea.trim() !== '' : prompt.trim() !== '')
+  // Detailing faces may leave the prompt blank: the backend tags the image for one.
+  const faces = 'face_prompt' in schema.properties
+  const ready = !needs && (expand.on ? expand.idea.trim() !== '' : faces || prompt.trim() !== '')
+  const detail = typeof values.detail_faces === 'object' && values.detail_faces !== null
   // Copied phase 1 parameters carry width/height instead of ratios; the backend converts them.
   const legacy = values.width !== undefined || values.height !== undefined
     ? { ratio: `${values.width ?? 1024}:${values.height ?? 1024}`, mp: (Number(values.width ?? 1024) * Number(values.height ?? 1024)) / 1024 ** 2 }
@@ -121,7 +125,7 @@ export function GenerateBar(props: {
           </div>
           {'source' in schema.properties && (
             source === undefined ? (
-              <span className="text-xs font-medium text-muted-foreground">Pick an image in the gallery: Image or Inpaint in its drawer</span>
+              <span className="text-xs font-medium text-muted-foreground">Pick an image in the gallery: use the buttons in its drawer</span>
             ) : (
               <Chip label={`from #${source}`} src={fileUrl(source)} onClear={() => onChange({ ...values, source: '', mask: '' })} />
             )
@@ -142,7 +146,11 @@ export function GenerateBar(props: {
           autoFocus
           rows={2}
           value={prompt}
-          placeholder={expand.on ? 'Locked tags (optional): masterpiece, score_7, @artist, …' : '1girl, silver hair, cherry blossoms, …'}
+          placeholder={
+            expand.on ? 'Locked tags (optional): masterpiece, score_7, @artist, …'
+              : faces ? "The image's prompt (blank: tagged from the image)"
+                : '1girl, silver hair, cherry blossoms, …'
+          }
           className="max-h-48 min-h-14 resize-none text-sm"
           onChange={(e) => set('prompt', e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }}
@@ -163,6 +171,25 @@ export function GenerateBar(props: {
             prompt={prompt}
             onChange={(v) => set('loras', v)}
             onPrompt={(v) => set('prompt', v)}
+          />
+        )}
+        {'controls' in schema.properties && (
+          <ControlChips
+            value={(values.controls as Control[] | undefined) ?? []}
+            busy={controls.busy}
+            error={controls.error}
+            onChange={(v) => set('controls', v)}
+            onEdit={controls.onEdit}
+            onSketch={controls.onSketch}
+          />
+        )}
+        {faces && (
+          <Input
+            aria-label="Face prompt"
+            value={String(values.face_prompt ?? '')}
+            placeholder="Added for the faces: blue eyes, smile, …"
+            className="h-8 text-sm"
+            onChange={(e) => set('face_prompt', e.target.value)}
           />
         )}
         {'ratios' in schema.properties && (
@@ -206,6 +233,20 @@ export function GenerateBar(props: {
             <Sparkles />
             Expand
           </Button>
+          {'detail_faces' in schema.properties && (
+            <Button
+              type="button"
+              variant={detail ? 'secondary' : 'ghost'}
+              size="sm"
+              className="text-sm"
+              aria-pressed={detail}
+              title="Redraw each face enlarged into a second image; the original is kept"
+              onClick={() => set('detail_faces', detail ? null : {})}
+            >
+              <ScanFace />
+              Faces
+            </Button>
+          )}
           <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
         </div>
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}

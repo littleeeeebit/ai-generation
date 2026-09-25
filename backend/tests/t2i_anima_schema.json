@@ -1,5 +1,51 @@
 {
  "$defs": {
+  "Control": {
+   "additionalProperties": false,
+   "description": "One composition control: the type's LLLite weight, steered by a control map.",
+   "properties": {
+    "type": {
+     "enum": [
+      "pose",
+      "depth",
+      "any"
+     ],
+     "title": "Type",
+     "type": "string"
+    },
+    "map": {
+     "title": "Map",
+     "type": "integer"
+    },
+    "strength": {
+     "maximum": 2.0,
+     "minimum": 0.0,
+     "title": "Strength",
+     "type": "number"
+    },
+    "start": {
+     "default": 0.0,
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Start",
+     "type": "number"
+    },
+    "end": {
+     "default": 1.0,
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "End",
+     "type": "number"
+    }
+   },
+   "required": [
+    "type",
+    "map",
+    "strength"
+   ],
+   "title": "Control",
+   "type": "object"
+  },
   "Expand": {
    "additionalProperties": false,
    "description": "Expand the idea with an LLM before sampling, one variant per image.",
@@ -36,6 +82,60 @@
     "idea"
    ],
    "title": "Expand",
+   "type": "object"
+  },
+  "FaceDetail": {
+   "additionalProperties": false,
+   "description": "t2i / i2i `detail_faces`: each image's faces redrawn into a second image.",
+   "properties": {
+    "strength": {
+     "default": 0.4,
+     "maximum": 1.0,
+     "minimum": 0.05,
+     "title": "Strength",
+     "type": "number"
+    },
+    "crop_factor": {
+     "default": 2.5,
+     "maximum": 8.0,
+     "minimum": 1.0,
+     "title": "Crop factor",
+     "type": "number"
+    },
+    "max_faces": {
+     "default": 4,
+     "maximum": 16,
+     "minimum": 1,
+     "title": "Max faces",
+     "type": "integer"
+    },
+    "face_prompt": {
+     "default": "",
+     "maxLength": 1000,
+     "title": "Face prompt",
+     "type": "string"
+    },
+    "steps": {
+     "default": 20,
+     "maximum": 100,
+     "minimum": 1,
+     "title": "Steps",
+     "type": "integer"
+    },
+    "faces": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Faces"
+    }
+   },
+   "title": "FaceDetail",
    "type": "object"
   },
   "LoraRef": {
@@ -181,6 +281,18 @@
    "title": "Megapixels",
    "type": "number"
   },
+  "detail_faces": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/FaceDetail"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "Detail faces"
+  },
   "loras": {
    "default": [],
    "items": {
@@ -188,6 +300,15 @@
    },
    "maxItems": 8,
    "title": "LoRAs",
+   "type": "array"
+  },
+  "controls": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/Control"
+   },
+   "maxItems": 3,
+   "title": "Controls",
    "type": "array"
   },
   "steps": {
