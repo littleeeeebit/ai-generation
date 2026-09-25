@@ -16,7 +16,7 @@ from diffusers.modular_pipelines.anima.denoise import AnimaLoopBeforeDenoiser
 from diffusers.modular_pipelines.anima.encoders import AnimaTextEncoderStep
 from diffusers.modular_pipelines.modular_pipeline_utils import InputParam
 
-from studio.engine import prompt
+from studio.engine import lllite, prompt
 
 ENGINE = InputParam("engine", default=1, type_hint=int, description="1: as shipped, 2: ComfyUI")
 
@@ -58,6 +58,14 @@ class LoopBeforeDenoiser(AnimaLoopBeforeDenoiser):
         if block_state.engine == 2:
             steps = components.scheduler.config.num_train_timesteps
             block_state.timestep = t.expand(block_state.latents.shape[0]).float() / steps
+        # Phase 5: the inpainting model input and the LLLite sigma window, both per step. The
+        # scheduler is our KSampler; a stand-in without these (tests) skips them.
+        model_input = getattr(components.scheduler, "model_input", None)
+        if model_input is not None:
+            block_state.latent_model_input = model_input(block_state.latents).to(block_state.dtype)
+            state = getattr(components, "studio_lllite", None)
+            if state is not None:
+                lllite.at_sigma(state, float(components.scheduler.sigmas[i]))
         return components, block_state
 
 

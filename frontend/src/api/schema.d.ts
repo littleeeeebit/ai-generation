@@ -73,6 +73,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{id}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Job Artifacts
+         * @description A finished job's results, for a client that missed their artifact.created events.
+         */
+        get: operations["job_artifacts_jobs__id__artifacts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artifacts": {
         parameters: {
             query?: never;
@@ -118,6 +138,43 @@ export interface paths {
         get: operations["artifact_file_artifacts__id__file_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artifact Tags
+         * @description Stored tags; an image never tagged is tagged now.
+         */
+        get: operations["artifact_tags_artifacts__id__tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_uploads_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -222,6 +279,34 @@ export interface components {
             items: components["schemas"]["Artifact"][];
             /** Next Cursor */
             next_cursor: number | null;
+        };
+        /**
+         * ArtifactTag
+         * @description WD tagger output per image (phase 5: uploads; phase 10 searches it). The tag is the raw
+         *     Danbooru name; the rating is stored too, so a tagged image always has a row.
+         */
+        ArtifactTag: {
+            /** Artifact Id */
+            artifact_id: number;
+            /** Tag */
+            tag: string;
+            /** Category */
+            category: number;
+            /** Score */
+            score: number;
+        };
+        /** Body_upload_uploads_post */
+        Body_upload_uploads_post: {
+            /** File */
+            file: string;
+            /**
+             * Kind
+             * @default image
+             * @enum {string}
+             */
+            kind: "image" | "mask";
+            /** Parent */
+            parent?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -359,6 +444,12 @@ export interface components {
             schema: {
                 [key: string]: unknown;
             };
+        };
+        /** Uploaded */
+        Uploaded: {
+            artifact: components["schemas"]["Artifact"];
+            /** Suggested Prompt */
+            suggested_prompt: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -517,6 +608,37 @@ export interface operations {
             };
         };
     };
+    job_artifacts_jobs__id__artifacts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_artifacts_artifacts_get: {
         parameters: {
             query?: {
@@ -598,6 +720,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    artifact_tags_artifacts__id__tags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactTag"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_uploads_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uploaded"];
                 };
             };
             /** @description Validation Error */

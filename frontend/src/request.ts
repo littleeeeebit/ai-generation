@@ -1,4 +1,4 @@
-import type { ExpandValue, RequestSchema } from './api'
+import type { ExpandValue, RequestSchema, SchemaProp } from './api'
 
 /**
  * Form values as JSON values. Number inputs hold strings while typing; '' (or no value) means
@@ -6,8 +6,25 @@ import type { ExpandValue, RequestSchema } from './api'
  */
 export type Values = Record<string, unknown>
 
+/** A nullable field's non-null branch merged up, so the form reads its type and bounds. */
+export const flat = (p: SchemaProp | undefined): SchemaProp =>
+  p?.anyOf ? { ...p.anyOf.find((b) => b.type !== 'null'), ...p, anyOf: undefined } : (p ?? {})
+
 export function initialValues(schema: RequestSchema): Values {
   return Object.fromEntries(Object.entries(schema.properties).map(([k, p]) => [k, p.default ?? '']))
+}
+
+// What every Anima pipeline means the same way. Switching modes keeps these and resets the rest:
+// megapixels, for one, is a budget in t2i and "keep the source's size" (null) in i2i.
+const SHARED = [
+  'prompt', 'negative_prompt', 'loras', 'steps', 'cfg', 'sampler', 'scheduler', 'shift', 'seed',
+  'batch', 'expand', 'source', 'mask',
+]
+
+/** The bar's values for another pipeline's schema: shared fields carried, the rest defaults. */
+export function retarget(schema: RequestSchema, values: Values): Values {
+  const kept = SHARED.filter((k) => k in schema.properties && k in values).map((k) => [k, values[k]])
+  return { ...initialValues(schema), ...Object.fromEntries(kept) }
 }
 
 /**
@@ -25,7 +42,7 @@ export function toRequest(schema: RequestSchema, values: Values): Record<string,
       if (on) req[k] = model ? { ...rest, model } : rest
       continue
     }
-    const type = schema.properties[k]?.type
+    const type = flat(schema.properties[k]).type
     if (typeof v === 'string' && type === 'integer') req[k] = parseInt(v, 10)
     else if (typeof v === 'string' && type === 'number') req[k] = parseFloat(v)
     else req[k] = v

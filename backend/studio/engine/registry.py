@@ -87,7 +87,8 @@ def check_modular_index(folder: Path) -> None:
         if not isinstance(entry, list):
             continue
         source = entry[2].get("pretrained_model_name_or_path")
-        if source is not None and Path(source) != folder:
+        # Resolved: a data dir that reaches models/ through a junction is the same folder.
+        if source is not None and Path(source).resolve() != folder.resolve():
             raise RuntimeError(
                 f"{name} in {index} points at {source!r}, not this folder (was it moved?); {fix}"
             )
@@ -97,7 +98,7 @@ def load_anima(settings: Settings) -> Any:
     import torch
     from diffusers import ModularPipeline
 
-    from studio.engine import attention, lora, parity
+    from studio.engine import attention, lllite, lora, parity
 
     folder = settings.models_dir / ANIMA_FOLDER
     check_modular_index(folder)
@@ -108,6 +109,7 @@ def load_anima(settings: Settings) -> Any:
     if settings.vae_tiling:
         pipe.vae.enable_tiling()
     attention.select(pipe.transformer, pipe.text_conditioner, sage=settings.sage)
+    lllite.install(pipe, folder / BLOCK_MAP)  # before compile: the graph is traced over it
     if settings.compile:
         pipe.transformer.compile()  # lazy: the first forward pays for it
     lora.attach(pipe, folder / BLOCK_MAP)

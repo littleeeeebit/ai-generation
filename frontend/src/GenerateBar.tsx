@@ -1,6 +1,6 @@
-import { ChevronRight, Sparkles, X } from 'lucide-react'
+import { Brush, ChevronRight, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, EXPAND_OFF, onEvent, type ExpandValue, type LoraRef, type RequestSchema, type SchemaProp } from './api'
+import { api, EXPAND_OFF, fileUrl, MODES, onEvent, type ExpandValue, type LoraRef, type RequestSchema, type SchemaProp } from './api'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
@@ -10,12 +10,12 @@ import { ExpandControls } from './ExpandControls'
 import { advance, type JobState } from './jobState'
 import { LoraChips } from './LoraChips'
 import { RatioPicker } from './RatioPicker'
-import { toRequest, type Values } from './request'
+import { flat, toRequest, type Values } from './request'
 
 // Laid out by hand (origin is shown in the drawer, never edited; engine is never shown: a new
-// form sends the schema default, copied parameters send what ran); every other schema field
-// becomes a knob in the row under the prompt.
-const PLACED = new Set(['prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine'])
+// form sends the schema default, copied parameters send what ran; source and mask are chips,
+// never numbers); every other schema field becomes a knob in the row under the prompt.
+const PLACED = new Set(['prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine', 'source', 'mask'])
 // Input step per numeric field; the rest step by 1 (integers) or 0.5 (numbers).
 const STEP: Record<string, number> = { megapixels: 0.05 }
 
@@ -29,8 +29,10 @@ export function GenerateBar(props: {
   schema: RequestSchema
   values: Values
   onChange: (v: Values) => void
+  onMode: (pipeline: string) => void
+  onMask: () => void
 }) {
-  const { pipeline, schema, values, onChange } = props
+  const { pipeline, schema, values, onChange, onMode, onMask } = props
   const [showNegative, setShowNegative] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Async ownership (U5): only jobs this bar created are tracked; other ids are ignored.
@@ -64,7 +66,10 @@ export function GenerateBar(props: {
   const prompt = String(values.prompt ?? '')
   // Absent, null (a copied image) or '' (the schema default) all mean the switch is off.
   const expand = typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : EXPAND_OFF
-  const ready = expand.on ? expand.idea.trim() !== '' : prompt.trim() !== ''
+  const source = typeof values.source === 'number' ? values.source : undefined
+  const mask = typeof values.mask === 'number' ? values.mask : undefined
+  const needs = ('source' in schema.properties && source === undefined) || ('mask' in schema.properties && mask === undefined)
+  const ready = !needs && (expand.on ? expand.idea.trim() !== '' : prompt.trim() !== '')
   // Copied phase 1 parameters carry width/height instead of ratios; the backend converts them.
   const legacy = values.width !== undefined || values.height !== undefined
     ? { ratio: `${values.width ?? 1024}:${values.height ?? 1024}`, mp: (Number(values.width ?? 1024) * Number(values.height ?? 1024)) / 1024 ** 2 }
@@ -99,6 +104,39 @@ export function GenerateBar(props: {
         noValidate // the backend validates and its message is shown below
         onSubmit={(e) => { e.preventDefault(); submit() }}
       >
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="radiogroup" aria-label="Mode" className="flex rounded-[6px] bg-muted p-0.5">
+            {MODES.map((m) => (
+              <button
+                key={m.pipeline}
+                type="button"
+                role="radio"
+                aria-checked={pipeline === m.pipeline}
+                className="h-6 rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
+                onClick={() => onMode(m.pipeline)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          {'source' in schema.properties && (
+            source === undefined ? (
+              <span className="text-xs font-medium text-muted-foreground">Pick an image in the gallery: Image or Inpaint in its drawer</span>
+            ) : (
+              <Chip label={`from #${source}`} src={fileUrl(source)} onClear={() => onChange({ ...values, source: '', mask: '' })} />
+            )
+          )}
+          {'mask' in schema.properties && source !== undefined && (
+            mask === undefined ? (
+              <Button type="button" variant="secondary" size="sm" className="h-7 text-sm" onClick={onMask}>
+                <Brush />
+                Draw mask
+              </Button>
+            ) : (
+              <Chip label={`mask #${mask}`} src={fileUrl(mask)} onOpen={onMask} onClear={() => onChange({ ...values, mask: '' })} />
+            )
+          )}
+        </div>
         <Textarea
           aria-label="Prompt"
           autoFocus
@@ -138,6 +176,7 @@ export function GenerateBar(props: {
         <div className="flex flex-wrap items-end gap-3">
           {Object.entries(schema.properties)
             .filter(([k]) => !PLACED.has(k))
+            .map(([k, raw]) => [k, flat(raw)] as const)
             .map(([k, p]) => (
               <Field key={k} label={p.title ?? k}>
                 {p.enum ? (
@@ -195,11 +234,34 @@ function NumberInput({ name, prop, value, onChange }: { name: string; prop: Sche
       min={prop.minimum}
       max={max}
       step={prop.multipleOf ?? STEP[name] ?? (prop.type === 'number' ? 0.5 : 1)}
-      placeholder={prop.default === undefined ? 'random' : undefined}
+      // No default: the backend draws one (seed). A null default: the source decides (megapixels).
+      placeholder={prop.default === undefined ? 'random' : prop.default === null ? 'source' : undefined}
       value={value}
       className={`tabular-nums ${wide ? 'w-32' : 'w-20'}`}
       onChange={(e) => onChange(e.target.value)}
     />
+  )
+}
+
+/** An image the request names: thumbnail, label, and a clear button. */
+function Chip({ label, src, onOpen, onClear }: { label: string; src: string; onOpen?: () => void; onClear: () => void }) {
+  const body = (
+    <>
+      <img src={src} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
+      <span>{label}</span>
+    </>
+  )
+  return (
+    <span className="flex h-7 items-center rounded-[6px] border bg-card pl-1 text-xs font-medium tabular-nums">
+      {onOpen ? (
+        <button type="button" className="flex h-full items-center gap-1.5 pr-1 hover:text-foreground" title="Edit mask" onClick={onOpen}>{body}</button>
+      ) : (
+        <span className="flex items-center gap-1.5 pr-1">{body}</span>
+      )}
+      <button type="button" aria-label={`Remove ${label}`} className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground" onClick={onClear}>
+        <X className="size-3.5" />
+      </button>
+    </span>
   )
 }
 

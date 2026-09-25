@@ -1,0 +1,287 @@
+{
+ "$defs": {
+  "Expand": {
+   "additionalProperties": false,
+   "description": "Expand the idea with an LLM before sampling, one variant per image.",
+   "properties": {
+    "idea": {
+     "maxLength": 2000,
+     "minLength": 1,
+     "title": "Idea",
+     "type": "string"
+    },
+    "provider": {
+     "default": "gemini",
+     "enum": [
+      "gemini",
+      "local"
+     ],
+     "title": "Provider",
+     "type": "string"
+    },
+    "model": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Model"
+    }
+   },
+   "required": [
+    "idea"
+   ],
+   "title": "Expand",
+   "type": "object"
+  },
+  "LoraRef": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "strength_model": {
+     "default": 1.0,
+     "maximum": 4.0,
+     "minimum": -4.0,
+     "title": "Strength Model",
+     "type": "number"
+    },
+    "strength_te": {
+     "default": 1.0,
+     "maximum": 4.0,
+     "minimum": -4.0,
+     "title": "TE strength",
+     "type": "number"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "title": "LoraRef",
+   "type": "object"
+  },
+  "Origin": {
+   "description": "What an expanded image's prompt came from. Written by the pipeline; ignored on input.",
+   "properties": {
+    "idea": {
+     "title": "Idea",
+     "type": "string"
+    },
+    "idea_en": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Idea En"
+    },
+    "provider": {
+     "title": "Provider",
+     "type": "string"
+    },
+    "model": {
+     "title": "Model",
+     "type": "string"
+    },
+    "variant": {
+     "title": "Variant",
+     "type": "integer"
+    },
+    "locked": {
+     "title": "Locked",
+     "type": "string"
+    },
+    "fixed": {
+     "default": [],
+     "items": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "type": "array"
+     },
+     "title": "Fixed",
+     "type": "array"
+    },
+    "dropped": {
+     "default": [],
+     "items": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "type": "array"
+     },
+     "title": "Dropped",
+     "type": "array"
+    }
+   },
+   "required": [
+    "idea",
+    "provider",
+    "model",
+    "variant",
+    "locked"
+   ],
+   "title": "Origin",
+   "type": "object"
+  }
+ },
+ "additionalProperties": false,
+ "properties": {
+  "prompt": {
+   "default": "",
+   "title": "Prompt",
+   "type": "string"
+  },
+  "negative_prompt": {
+   "default": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+   "title": "Negative Prompt",
+   "type": "string"
+  },
+  "ratios": {
+   "default": [
+    "1:1"
+   ],
+   "items": {
+    "pattern": "^[1-9]\\d{0,3}:[1-9]\\d{0,3}$",
+    "type": "string"
+   },
+   "maxItems": 16,
+   "minItems": 1,
+   "title": "Ratios",
+   "type": "array"
+  },
+  "megapixels": {
+   "default": 1.0,
+   "maximum": 2.25,
+   "minimum": 0.25,
+   "title": "Megapixels",
+   "type": "number"
+  },
+  "loras": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/LoraRef"
+   },
+   "maxItems": 8,
+   "title": "LoRAs",
+   "type": "array"
+  },
+  "steps": {
+   "default": 30,
+   "maximum": 100,
+   "minimum": 1,
+   "title": "Steps",
+   "type": "integer"
+  },
+  "cfg": {
+   "default": 4.5,
+   "maximum": 15.0,
+   "minimum": 1.0,
+   "title": "CFG",
+   "type": "number"
+  },
+  "sampler": {
+   "default": "euler",
+   "enum": [
+    "euler",
+    "euler_ancestral",
+    "dpmpp_2m",
+    "res_multistep",
+    "er_sde"
+   ],
+   "title": "Sampler",
+   "type": "string"
+  },
+  "scheduler": {
+   "default": "sgm_uniform",
+   "enum": [
+    "simple",
+    "normal",
+    "sgm_uniform",
+    "karras",
+    "beta",
+    "beta57",
+    "linear_quadratic"
+   ],
+   "title": "Scheduler",
+   "type": "string"
+  },
+  "shift": {
+   "default": 3.0,
+   "maximum": 10.0,
+   "minimum": 1.0,
+   "title": "Shift",
+   "type": "number"
+  },
+  "seed": {
+   "exclusiveMaximum": 4294967296,
+   "minimum": 0,
+   "title": "Seed",
+   "type": "integer"
+  },
+  "batch": {
+   "default": 1,
+   "maximum": 4,
+   "minimum": 1,
+   "title": "Batch",
+   "type": "integer"
+  },
+  "expand": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Expand"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null
+  },
+  "origin": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/Origin"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null
+  },
+  "engine": {
+   "default": 2,
+   "enum": [
+    1,
+    2
+   ],
+   "title": "Engine",
+   "type": "integer"
+  }
+ },
+ "title": "T2IAnimaRequest",
+ "type": "object"
+}

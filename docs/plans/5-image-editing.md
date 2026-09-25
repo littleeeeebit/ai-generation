@@ -286,4 +286,114 @@ check the prompt fills in. Each result shows its parent in the drawer. The user 
 
 ## Outcome
 
-To be written when the phase is done.
+Measured 2026-09-25 on the RTX 3080 10 GB, engine 2, 1024², 30 steps, sage, compiled. Every
+prompt is the agent's own; the agent read printed numbers only.
+
+### Automated checks
+
+181 backend tests and 9 frontend tests pass. New: `test_image_editing.py` (41 tests) covers the
+list in Checks, plus two pinned against ComfyUI's own code through `tools/comfy_reference.py`:
+the denoise schedules (normal, sgm_uniform, simple at 0.6 and 0.3) and the latent noise mask,
+where `KSamplerX0Inpaint` wraps the toy denoiser for all five samplers. The `t2i.anima` schema
+is compared as a JSON string, so field order is pinned too.
+
+### GPU numbers (`tools/smoke_edit.py`, `tools/parity_lllite.py`)
+
+| Check | Result | Bar |
+| --- | --- | --- |
+| LLLite weight-level parity, kohya's module vs ours, real weight | Conditioning and four target Linears (blocks 0, 13, 20, 27): max diff 0, bit for bit | bf16 tolerance |
+| Recompiles over t2i → inpaint → t2i → inpaint → inpaint (LLLite 0) → i2i | 2 graphs after the first inpaint (inert, LLLite on), +0 after | 0 after the first |
+| s/step, t2i / inpaint / i2i 0.5 | 0.889–0.909 / 0.979–1.016 / 0.938 | — |
+| LLLite on vs off | +10 % per step (0.98–1.00 vs 0.89–0.91) | recorded |
+| Idle cost of inert wrappers on t2i | 0.889–0.909 with, 0.905–0.920 without: none measurable | ≤ 2 % |
+| Peak VRAM, inpaint and SAM | 8.40 GiB allocated | fits 10 GB |
+| Outside the grown mask | max abs pixel diff 0 | 0 |
+| LLLite 1 vs 0 inside the mask, same seed | mean abs 56.7 (two seeds at LLLite 1 differ by 41.4) | the weight acts |
+| SAM 2.1, one click, 1024² | 1.6–3.2 s first (embedding), 0.03 s on the cached embedding | — |
+| WD tagger on CPU, fp32 | 5.8–10.7 s first (load), 2.8–3.6 s after; 27 tags | > 5 s → GPU lane |
+
+The ComfyUI image pair for inpainting was dropped (user, 2026-09-25): our own measurements
+stand instead. `AnimaLLLiteApply` in ComfyUI core shadows kohya's node of the same name and
+reads weights only from `models/model_patches`, which the pair would have needed.
+
+### Found and fixed on the GPU
+
+- The first inpaint peaked at 26 GiB and ran at 12 s/step: Windows spilled VRAM into system
+  memory. `anima_base.encode` ran the VAE outside `no_grad`; its parameters require grad, so the
+  source latents carried the encoder's autograd graph (18 GiB), and `pipe.scheduler` kept it
+  alive into the next job. Fixed with `no_grad` and `test_encode_builds_no_autograd_graph`.
+- Slow steps that moved from run to run (6–18 s/step) were VRAM pressure from outside: two idle
+  backends each held a CUDA context (from `gpu_name()` at startup) beside a browser, leaving
+  9.3 of 10.2 GB in use. Alone on the GPU, every step ran at speed. At 8.4 GiB peak, inpainting
+  leaves little room for other GPU processes.
+- Tools that build a `t2i.anima` request must say `engine: 2`; without the key the legacy rule
+  gives engine 1, whose bf16 timestep is a different compiled graph.
+
+### Live run in the app
+
+| Step | Result |
+| --- | --- |
+| t2i, 3:4 | #27, 880×1184, 147 s with the first compile |
+| i2i 0.5 | #28, parents `[27]`, 32 s |
+| Mask upload (rectangle, parent 27) | #29, kind mask, not in the gallery |
+| Inpaint with it | #30, parents `[27, 29]`, 199 s with the compile at this shape |
+| `sam.mask`, one click | #31, kind mask, parents `[27]`, 2 s |
+| Inpaint with SAM's mask | #32, parents `[27, 31]`, 36 s |
+| Upload of an agent-made PNG | #33, 1024×1024, 7.1 s, suggested prompt of 27 tags |
+
+In the browser (a scratch data dir): the mode switch, source and mask chips, the drawer's
+"Redraw (i2i)" and "Inpaint", and the mask editor's brush, invert, undo and "Use mask" all fire;
+the mask came back as a 1024² mask artifact with parent `[1]`. The design pass is recorded in
+`DESIGN.md`; the user picked magenta for the mask overlay.
+
+### Every UI path, run for real
+
+Against a scratch data dir that shares `models/` through a junction, so no user image is on
+screen; the agent looked at its own results in `tools/contact_sheet.py` grids.
+
+| Path | Where | Result |
+| --- | --- | --- |
+| Drop a file on the gallery | Browser | Outline while dragging, cleared on leave; tile with "upload" badge; the empty prompt filled with 27 tags, rating first |
+| Paste an image | Browser | Second tile; a prompt already there is kept |
+| Type while the tagger runs | Browser | Found a bug: the suggestion overwrote what was typed (stale closure). Fixed: it reads the bar when it arrives |
+| Generate in Image mode | Browser | i2i job from the button, 68 s with the model load |
+| A job that fails | Browser | The chip shows the error; dismiss clears it |
+| "Made from" chips | Browser | Open the parent in the drawer; no copy button on uploads |
+| Mask editor keys and tools | Browser | B / E / S, `[` `]`, brush, eraser, Ctrl+Z after erase and after Clear, Clear, invert |
+| SAM in the editor | Browser | Include click 6.9 %; an Alt-click exclude re-runs SAM with both points |
+| Reopen a saved mask | Browser | The mask comes back into the paint layer; painting more saves a new mask |
+| Generate in Inpaint mode | Browser | Done in 53 s, parents `[source, mask]` |
+| Desktop app (debug build) | Tauri window, driven through its accessibility tree | Spawned its backend; "Redraw (i2i)" → prompt → Generate → #19 "from #18"; closing the window stopped the backend |
+
+Found on the way: `check_modular_index` compared paths literally and refused the model folder
+reached through a junction, which the settings recommend for sharing folders. It now compares
+resolved paths (`test_a_junction_to_the_model_folder_is_the_same_folder`).
+
+What the agent saw in the results: i2i keeps the source at 0.3, changes details at 0.5 and pose
+at 0.7, but none of 0.3–0.7 turned cherry blossoms into autumn or day into night; a scene change
+needs more strength. Inpainting follows the prompt inside the mask with no visible seam: SAM's
+hair mask became black hair with the face kept, a rectangle over the jacket became a sailor
+uniform. SAM's mask steps into blocks where hair meets the ear, and #16 has a thin light rim
+along the top of the head.
+
+### Repository changes that differ from the plan
+
+- `sampling.py` gains `Inpaint` and `KSampler.start` / `model_input`; `parity.LoopBeforeDenoiser`
+  gives the model the masked input and switches the LLLite window each step. i2i and inpaint
+  run on the text-to-image path with starting latents; diffusers' img2img steps are not used.
+- LLLite targets become an `nn.Linear` subclass in place (`__class__` swap) rather than a
+  wrapper module, so parameter names and the LoRA key map are unchanged. The network runs in
+  fp32, as ComfyUI's node does (it follows the sampler's fp32 input).
+- `storage.read_upload` holds the upload trust boundary; `JobQueue.upload` stores it as a job.
+- The tagger runs in fp32, not fp16: CPU fp16 has no fast path here.
+- `tools/fetch_models.py` does not read `CIVITAI_TOKEN` yet; phase 8 adds entries that need it.
+- New tools: `smoke_edit.py`, `parity_lllite.py`, `contact_sheet.py` (results as one grid:
+  source, mask over the source, result, prompt and settings). `comfy_reference.py` gains the denoise and
+  inpaint sections.
+- Mask artifacts must match their source's size; the inpaint request refuses otherwise.
+
+### Still open for the user
+
+- Look at the live results #28, #30 and #32 in the app (each shows its parent in the drawer),
+  and the smoke images in the scratch directory (`smoke5/`).
+- The tagger takes 3 s per upload on the CPU, over the 5 s risk line only on its first load.

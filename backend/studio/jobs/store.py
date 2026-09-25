@@ -53,6 +53,17 @@ class LoraMeta(SQLModel, table=True):
     preview_artifact_id: int | None = None
 
 
+class ArtifactTag(SQLModel, table=True):
+    """WD tagger output per image (phase 5: uploads; phase 10 searches it). The tag is the raw
+    Danbooru name; the rating is stored too, so a tagged image always has a row."""
+
+    __tablename__ = "artifact_tag"
+    artifact_id: int = Field(primary_key=True)
+    tag: str = Field(primary_key=True, index=True)
+    category: int  # 9 rating, 0 general, 4 character (selected_tags.csv)
+    score: float
+
+
 class Store:
     def __init__(self, db_path: Path):
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -110,9 +121,21 @@ class Store:
             s.commit()
 
     def artifacts(self, cursor: int | None, limit: int) -> list[Artifact]:
-        q = select(Artifact).order_by(Artifact.id.desc()).limit(limit)
+        """The gallery: masks are inputs a request names, not pictures, and stay out of it."""
+        q = (
+            select(Artifact)
+            .where(Artifact.kind != "mask")
+            .order_by(Artifact.id.desc())
+            .limit(limit)
+        )
         if cursor is not None:
             q = q.where(Artifact.id < cursor)
+        with Session(self._engine) as s:
+            return list(s.exec(q))
+
+    def job_artifacts(self, job_id: int) -> list[Artifact]:
+        """What one job made, masks included (the gallery listing leaves those out)."""
+        q = select(Artifact).where(Artifact.job_id == job_id).order_by(Artifact.id)
         with Session(self._engine) as s:
             return list(s.exec(q))
 
@@ -138,3 +161,15 @@ class Store:
         )
         with Session(self._engine) as s:
             return {name: id for name, id in s.execute(q) if name is not None}
+
+    def tags(self, artifact_id: int) -> list[ArtifactTag]:
+        q = select(ArtifactTag).where(ArtifactTag.artifact_id == artifact_id)
+        with Session(self._engine) as s:
+            return list(s.exec(q.order_by(ArtifactTag.category.desc(), ArtifactTag.score.desc())))
+
+    def set_tags(self, artifact_id: int, tags: list[ArtifactTag]) -> None:
+        with Session(self._engine) as s:
+            for old in s.exec(select(ArtifactTag).where(ArtifactTag.artifact_id == artifact_id)):
+                s.delete(old)
+            s.add_all(tags)
+            s.commit()

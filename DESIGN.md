@@ -10,6 +10,9 @@ colors:  # dark only; shadcn neutral tokens in frontend/src/index.css (.dark)
   border: 'rgb(255 255 255 / 10%)'
   destructive: 'oklch(0.704 0.191 22.216)'
   progress-fill: 'primary at 25%'
+  mask-overlay: 'oklch(0.65 0.26 330)'  # magenta, drawn at 50% over the image (user, 2026-09-25)
+  mask-point-add: 'oklch(0.8 0.18 150)'  # SAM include, green
+  mask-point-remove: 'oklch(0.7 0.2 25)'  # SAM exclude, red
 typography:
   family: '"Geist Variable", sans-serif  # bundled via @fontsource, works offline'
   levels:
@@ -37,6 +40,10 @@ components:
   lora-card: { min-column: 240px, preview-aspect: '4:5' }
   expand-toggle: { variant: 'ghost, secondary when on', aria-pressed: true }
   expand-selects: { provider-width: 320px, model-width: 256px }
+  mode-switch: { height: 28px, segment-height: 24px, selected: card fill on muted track }
+  source-chip: { height: 28px, thumb: 20px }
+  upload-badge: { position: 'top-left 6px', fill: 'background at 80%' }
+  mask-editor: { layout: full screen, toolbar: top, canvas: 'source resolution, fit to window' }
 ---
 
 # Studio design
@@ -169,6 +176,58 @@ returns to the gallery. Files that cannot be used (Wan, SDXL, unsupported varian
 collapsed section, dimmed, each with its reason. The detail drawer lists an image's LoRAs with
 "Set as preview".
 
+## Phase 5: redrawing an image
+
+```
+Who:      the solo creator at this PC, holding an image (generated or their own)
+To do:    redraw it whole (i2i) or repaint one area (inpaint)
+Success:  the redrawn image lands at the top of the gallery, its drawer saying "from #id"
+```
+
+Generate bar, first row:
+
+```
+│ [Text|Image|Inpaint]  [▣ from #41 ✕]  [▣ mask #42 ✕ | ✎ Draw mask]  │
+│ prompt ...                                                          │
+│ …knobs: megapixels strength (lllite strength grow feather) steps …  │
+```
+
+- The mode switch comes first because it decides what the prompt box does. It is a segmented
+  control (radiogroup), not tabs: the bar stays one form and only its fields change. Switching
+  keeps what every Anima pipeline means the same way (prompt, LoRAs, sampling, seed, source)
+  and resets the rest to the new pipeline's defaults.
+- Source and mask are chips with a 20px thumbnail, never number fields. With no source the row
+  says where one comes from (the drawer), and Generate stays disabled until source (and mask)
+  are set. The mask chip reopens the editor.
+- The knobs are still the schema's: i2i and inpaint put their own fields (megapixels, strength,
+  LLLite strength, grow, feather) first, right after the prompts. Megapixels left blank reads
+  "source": the source's own size.
+
+Gallery: drop a file anywhere on it or paste one; a dashed outline shows the drop target and a
+label line above the grid says "Uploading n…" or the refusal. Uploads carry an "upload" badge
+(label level) on their tile. The tagger's prompt fills the bar only when the bar's prompt is
+empty.
+
+Detail drawer: "Made from" lists the parents as chips (`from #id`, `mask #id`) that open that
+artifact in the drawer, so a chain is walked by clicking. Below the copy button (hidden for
+uploads, which have no parameters) sit two secondary buttons, "Redraw (i2i)" and "Inpaint";
+Inpaint opens the mask editor straight away, since a mask is what it needs next.
+
+Mask editor: full screen over everything, one toolbar on top. Brush / Eraser / Select object
+(SAM) is a segmented control like the mode switch; then brush size (a slider, `[` `]`), Undo,
+Invert, Clear; Cancel and "Use mask" at the right end. The image fits the window; the mask is
+painted on a canvas at the source's resolution and shown at 50% in `mask-overlay`. In SAM mode
+a click adds a point that includes, Alt-click one that excludes, drawn as dots in
+`mask-point-add` / `mask-point-remove`; each click re-runs SAM with all points and replaces the
+SAM layer. The mask sent is the union of the painted and SAM layers. No new type level: the
+editor's heading is title, tool labels are control, hints and status are label (measured: the
+bar, drawer and editor each use exactly the four levels).
+
+Measured in the browser (design pass step 2): no same-role padding or gap disagrees, and at
+400px wide the bar in inpaint mode wraps without a horizontal scrollbar. Leftover whitespace:
+beside a portrait or square image the editor has empty side margins on a wide screen. Nothing
+belongs there; the toolbar already holds every control, so they stay empty.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;
@@ -176,6 +235,13 @@ the primary action is off-white rather than a hue, so nothing in the chrome comp
 generated image. Measured contrast: foreground on background 19:1, muted labels on card 6.9:1,
 button text on primary 14:1. The job chip's progress fill is primary at 25% so it reads against
 the card without becoming a second accent.
+
+Phase 5 adds the one hue the chrome has, and only inside the mask editor (user, 2026-09-25):
+magenta for the painted area, at 50% over the image. Anime images almost never contain it, so
+the mask reads as "not the picture" over white clothes, sky and skin alike. Rejected: cyan
+(calmer, but melts into blue skies and hair) and white (keeps the monochrome, but vanishes on
+light backgrounds). SAM's dots are green (include) and red (exclude), each ringed in the
+background colour so they hold on any image.
 
 Rejected: graphite with an indigo accent (makes Generate and progress pop, but adds a hue next
 to every image) and warm dark with amber (cosier, but a tinted background skews judging cool

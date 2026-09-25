@@ -11,6 +11,7 @@ so denoised = x - sigma * v and the model is evaluated at timestep = sigma.
 
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 import torch
@@ -46,8 +47,11 @@ def _beta_ppf(q: torch.Tensor, a: float, b: float) -> torch.Tensor:
     return x[torch.searchsorted(cdf, q).clamp(max=n - 1)]
 
 
-def schedule(scheduler: str, steps: int, shift: float) -> torch.Tensor:
-    """Descending sigmas ending in 0, float64."""
+def schedule(scheduler: str, steps: int, shift: float, denoise: float = 1.0) -> torch.Tensor:
+    """Descending sigmas ending in 0, float64. `denoise` < 1 as ComfyUI's KSampler.set_steps:
+    the schedule for int(steps / denoise) steps, of which the last steps + 1 sigmas are kept."""
+    if denoise <= 0.9999:
+        return schedule(scheduler, int(steps / denoise), shift)[-(steps + 1) :]
     table = _table(shift)
     smin, smax = float(table[0]), float(table[-1])
     if scheduler == "simple":
@@ -97,6 +101,17 @@ def _noise_scaler(x):
     return x * ((x**0.3).exp() + 10.0)
 
 
+@dataclass
+class Inpaint:
+    """ComfyUI's latent noise mask (SetLatentNoiseMask + KSamplerX0Inpaint). Outside the mask
+    the model sees the source noised to the current sigma, and the denoised estimate is the
+    source itself. Tensors are latent-shaped; mask is 1 where the image is repainted."""
+
+    latents: torch.Tensor
+    noise: torch.Tensor
+    mask: torch.Tensor
+
+
 class KSampler:
     """One image's sampling run. Build a fresh one per image (it keeps multistep history)."""
 
@@ -109,18 +124,35 @@ class KSampler:
         shift: float,
         generator: torch.Generator,
         on_step: Callable[[int, int], None] = lambda i, n: None,
+        denoise: float = 1.0,
+        inpaint: Inpaint | None = None,
     ):
         if sampler not in SAMPLERS:
             raise ValueError(f"unknown sampler {sampler!r}")
         self.sampler, self.scheduler, self.shift = sampler, scheduler, shift
         self.generator, self.on_step = generator, on_step
+        self.denoise, self.inpaint = denoise, inpaint
         self.config = SimpleNamespace(num_train_timesteps=1000)
+
+    def start(self, latents: torch.Tensor, noise: torch.Tensor, steps: int) -> torch.Tensor:
+        """The first latent from a source: noise_scaling at the first sigma, as ComfyUI does
+        before sampling (the er_sde offset below happens inside its sampler, after this)."""
+        sigma = float(schedule(self.scheduler, steps, self.shift, self.denoise)[0])
+        return sigma * noise + (1 - sigma) * latents
+
+    def model_input(self, x: torch.Tensor) -> torch.Tensor:
+        """What the model is given at the current step; the sampler keeps its own x."""
+        if self.inpaint is None:
+            return x
+        p, sigma = self.inpaint, float(self.sigmas[self._i])
+        noised = sigma * p.noise + (1 - sigma) * p.latents
+        return x * p.mask + noised.to(x.dtype) * (1 - p.mask)
 
     # --- the two calls the diffusers loop makes -------------------------------------------
 
     def set_timesteps(self, num_inference_steps=None, device=None, sigmas=None, **_):
         steps = len(sigmas) if sigmas is not None else num_inference_steps
-        s = schedule(self.scheduler, steps, self.shift)
+        s = schedule(self.scheduler, steps, self.shift, self.denoise)
         if self.sampler == "er_sde" and s[0] >= 1:
             s[0] = shifted(
                 self.shift, 1 - 1e-4
@@ -137,7 +169,12 @@ class KSampler:
         i, s = self._i, self.sigmas
         sigma, sigma_next = float(s[i]), float(s[i + 1])
         x = sample.float()
-        denoised = x - model_output.float() * sigma
+        if self.inpaint is None:
+            denoised = x - model_output.float() * sigma
+        else:  # the estimate is of the input the model saw, then pinned to the source outside
+            p = self.inpaint
+            denoised = self.model_input(x) - model_output.float() * sigma
+            denoised = denoised * p.mask + p.latents.float() * (1 - p.mask)
         x = getattr(self, f"_{self.sampler}")(i, x, denoised, sigma, sigma_next)
         self._old = denoised
         self._i += 1
