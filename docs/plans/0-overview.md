@@ -45,6 +45,32 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-25 | F2 VRAM path | The local LLM runs on the GPU while Anima waits in system RAM (`ModelRegistry.offload`), then moves back: no reload, no recompile. Every load and move back passes one gate (`Expander.free_gpu`): our models confirmed unloaded; another Ollama model holding VRAM refuses the move | Yes — replaces the plan's beside / evict / CPU modes |
 | 2026-09-25 | F2 tag dictionary fetch | Count-ordered `pid` paging, stopped at count 50: 147 640 tags. `tools/split_proxy.py` (`--split-hello`) passes this network's SNI filter | Yes — the plan specified a full scan by id (measured at ~11 h) |
 | 2026-09-25 | F2 Gemini safety settings | None sent: the OpenAI-compatible endpoint rejects them, and the documented default is Off | Yes — the plan set the lowest block level explicitly |
+| 2026-09-25 | Planning horizon | Every phase up to the comic is planned now, in full: phases 4–11 (see "Roadmap to the comic"). The comic recipe itself (C2–C8, Jev, layout library, lettering) is phase 12 and is not planned yet | — (user requirement) |
+| 2026-09-25 | Phase order | Engine parity first, then image editing, upscaling, video, screens, character sheets | No |
+| 2026-09-25 | Left out before the comic | Latent previews during sampling (optimization cost), a fast ESRGAN-class upscaler, frame interpolation, character LoRA training (C1-B) | — |
+| 2026-09-25 | Model file location | Read in place from the ComfyUI model folders for now. Once this program replaces ComfyUI, models move into `<data_dir>/models/`, converted where that helps; every plan marks the in-place paths as temporary | — (user: ComfyUI will be retired) |
+| 2026-09-25 | Missing model files | Fetched by a tool script per phase (pinned versions, `CIVITAI_TOKEN` from `.env`), skipped when already present. Exception: the H3 checkpoint and its turbo LoRA, moved by hand into `<data_dir>/models/minimax-h3/` | No |
+| 2026-09-25 | Prompt weighting | ComfyUI syntax: `(tag)`, `(tag:1.2)`, `\(` escapes. The LLM expansion still emits no weights | No |
+| 2026-09-25 | Baseline parity | Fix until the no-LoRA ComfyUI pair is as close as the LoRA pair (mean abs pixel diff about 7, same pose), comparing text encoding, attention and VAE tensor by tensor | No |
+| 2026-09-25 | F6 inputs | Gallery items and uploaded files; an upload becomes a gallery Artifact | No |
+| 2026-09-25 | F6 inpainting | LLLite only (`anima-lllite-inpainting-v2`), no differential-diffusion fallback | Partly — recommended LLLite plus a differential fallback |
+| 2026-09-25 | F6 composition control | Pose and depth, each with a preprocessor that extracts it from an image. Lineart and scribble dropped | Narrows the overview's four |
+| 2026-09-25 | F6 mask | Brush, eraser, invert, plus SAM click-to-select | Adds SAM |
+| 2026-09-25 | Face detailer | New: detect anime faces, re-draw each face enlarged through inpainting. A generate-bar toggle (original kept) and a follow-up action | — (new feature) |
+| 2026-09-25 | WD tagger | New: fills prompts of uploads, feeds the video prompt expansion, and tags every image for gallery tag search | — (new feature) |
+| 2026-09-25 | F4 invocation | Follow-up action on any Artifact, plus an "upscale when done" option on recipes | Adds the recipe option |
+| 2026-09-25 | F5 Wan model | Civitai DaSiWa Wan2.2 I2V 14B Lightspeed, High + Low experts (`DasiwaWAN22I2V14BLightspeed_boundbite{High,Low}V10`), both required | Yes — replaces official GGUF + distillation LoRA |
+| 2026-09-25 | F5 Wan LoRA | Strength per expert (High, Low) on one chip; pairs found by `high`/`low` in file names; a one-sided LoRA goes to its expert only | No |
+| 2026-09-25 | F5 Wan defaults | First frame plus an optional last frame; 480p class at the source ratio, 81 frames, 16 fps; all user-changeable | No |
+| 2026-09-25 | F5 over-smooth motion | Both fixes: at generation (the slow, floating motion of distilled models) and as a post-process frame hold (on twos / threes, variable) for a cel-animation feel | — (user requirement) |
+| 2026-09-25 | F5 t2v | A recipe, Anima first frame → i2v (the first recipe in the job layer), plus H3 T2VA | No |
+| 2026-09-25 | F5 video prompt | The F2 adapter writes it per model from the source image's prompt, its WD tags and a short idea; off = typed by hand | No |
+| 2026-09-25 | F5b MiniMax H3 | New video model: DaSiWa MiniMax H3 Hybrid v2 int8 with a turbo multistep LoRA. Modes I2VA, FL2VA, T2VA, Ref2VA. Audio on, mute option. LoRAs must apply to i2v | — (user requirement) |
+| 2026-09-25 | C1 character sheet | Before the comic: fixed tags + LoRAs with strengths + reference images, one chip in the generate bar; the references also feed H3 Ref2VA | Widens C1-A |
+| 2026-09-25 | Settings screen keys | Typed in the app, written to `.env`; the screen shows only "set" | No |
+| 2026-09-25 | Reproducing pre-phase-4 images | Kept: a request without the new `engine` field runs the phase 1–3 conditioning path, so copied parameters still reproduce | No |
+| 2026-09-25 | H3 default canvas | 480p class (≈0.4 MP), 5 s, turbo 4 steps; all user-changeable | No |
+| 2026-09-25 | F6 composition control, final | Pose, depth, and `anima-lllite-any-test-like-v2` (the Base v1.0 mixed control: lineart, scribble, greyscale input) | Adds any-test-like v2 to pose and depth |
 
 ## Purpose
 
@@ -71,6 +97,16 @@ Readers are agents. The person reads chat replies, not this file.
 | diffusers Anima LoRA | `AnimaLoraLoaderMixin` rejects ComfyUI-format `.alpha` keys; fix PR #14165 still open | Pin diffusers and patch the conversion in the engine |
 | ComfyUI memory (reference) | Dynamic VRAM default since v0.18 (2026-03); async offload and pinned memory default on NVIDIA | The techniques to reproduce in B1 |
 | Jev | TypeSafe AI's hosted "System One" model: state + typed questions (`Choice`, `Score`, `Noul`) → constrained answers with probabilities; questions in one request run in parallel. Text only, 64k context (32k state), $0.042 per million input tokens, SDK `typesafe-sdk` 0.7.1, no documented cap on options. Open Jev-compatible reimplementations exist (AnyJev, ruling, poorjev) | C3 layout selection and other closed-set choices |
+
+## Verified facts (2026-09-25)
+
+| Item | Fact | Effect on design |
+| --- | --- | --- |
+| DaSiWa Wan2.2 I2V | Two files, 13.5 GiB each, in `ComfyUI/models/diffusion_models`. ComfyUI quantized format (`quantization.bits` FP8): per linear an `F8_E4M3` weight, an `F32` scalar `weight_scale` and a `U8` `comfy_quant` descriptor; keys `model.diffusion_model.blocks.*`. Existing pieces: `umt5_xxl_fp8_e4m3fn_scaled`, `Wan2.1_VAE` | The engine reads ComfyUI's scaled FP8 and computes in bf16. Both experts fit in 64 GB RAM together; VRAM takes blocks by swap |
+| MiniMax H3 | MiniMaxAI, open weights (2026-07-28), MiniMax H3 Community License. 33B dense transformer (about 13B of it AdaLN, precomputable), encoder = Qwen3-VL-32B, video VAE f16t4, stereo audio VAE (32 kHz). 24 fps, 4–15 s, native canvas 1344×768 at 16:9. Tasks T2VA, I2VA, FL2VA, Ref2VA (up to 9 images). diffusers 0.40.0 (already pinned) ships `MiniMaxH3ModularPipeline`, modular blocks only | B1 holds: no second engine. The encoder is the hardest part on 10 GB |
+| H3 files | Moved to `<data_dir>/models/minimax-h3/`: `DasiwaMinimaxH3_dasiwaHybridV2_int8` (19.5 GiB, transformer only, keys `blocks.*`, `I8` weights with row-wise `F32` scales and `comfy_quant`, "INT8 Row-wise ConvRot (runtime)") and `minimax_h3_fl2va_bf16_turbo_multistep_fro099_r48_pruned` (0.8 GiB, `lora_A`/`lora_B`/`alpha` at ranks 1–512 plus full `diff`/`diff_b` patches on the AdaLN projections, keys `diffusion_model.*`). Still missing: the Qwen3-VL-32B encoder (int8 25 GiB on Comfy-Org; its NVFP4 build is Blackwell-only), video VAE, audio VAE | The LoRA merge must learn `diff` patches and per-key ranks. ConvRot int8 needs a runtime rotation before the int8 matmul; Ampere has int8 tensor cores |
+| H3 cost estimate | The checkpoint is guidance-distilled: one forward per step, no unconditional pass (diffusers `denoise.py`). 50 blocks, attention width 7168, ≈19.3B parameters in the block linears. 768p (1344×768), 5 s ≈ 130k tokens: ≈5e15 FLOP in linears + ≈2.4e16 in attention per forward, about 11 min on the 3080. 480p class (≈0.4 MP), 5 s ≈ 50k tokens: about 2.5 min per forward. Turbo 4 steps ≈ 45 min (768p) / 10 min (480p); non-distilled 25 steps ≈ 4.5 h / 1 h. Minimum clip length is 5 s (`17n + 5` frames at 24 fps) | Turbo and a 480p-class canvas are the defaults. Activations at 768p (the MLP intermediate alone ≈7 GiB) need chunked feed-forward. Estimates, measured in phase 9 |
+| Other files already present | `anima-lllite-inpainting-v2` (controlnet), SAM 3.1 and SAM ViT-B, SeedVR2 `seedvr2_ema_3b_fp8_e4m3fn` + `ema_vae_fp16`, `animayume_v10BaseFinal` (another Anima fine-tune) | Pose and depth LLLite, a face detector and a WD tagger are the files still to fetch for phases 5–6 |
 
 ## Architecture
 
@@ -565,8 +601,25 @@ pinned to a commit; its requirements are merged into `requirements.txt`.
 - The contract is unchanged: the UI still speaks only HTTP/WebSocket to an address, so a
   browser attaches to the same backend during development.
 
+## Roadmap to the comic
+
+Phases 1–3 are merged. Every phase below gets its own plan at the level of phases 1–3 (verified
+facts, work items, checks, exit criteria); what only a measurement can settle is written as a
+table to fill in after measuring. Model paths that point into the ComfyUI folders are marked as
+temporary in each plan (decision log, model file location).
+
+| Phase | File | Contents |
+| --- | --- | --- |
+| 4 | `4-engine-parity.md` | Baseline ComfyUI parity (text encoding, attention, VAE, compared tensor by tensor); ComfyUI prompt weighting |
+| 5 | `5-image-editing.md` | Uploads as Artifacts; shared request base for image pipelines; `i2i.anima`; LLLite port with the 2.9B remap; `inpaint.anima`; mask canvas (brush, eraser, invert, SAM click); WD tagger (upload prompt fill) |
+| 6 | `6-control-detailer.md` | LLLite pose, depth and any-test-like v2 with their preprocessors; face detailer as a generate-bar toggle and a follow-up action |
+| 7 | `7-upscale.md` | `upscale.seedvr2` as a subprocess, image and video; follow-up action; audio track preserved |
+| 8 | `8-video-wan.md` | Offload engine (block swap, FP8 scaled); `i2v.wan22` on DaSiWa High + Low; per-expert LoRAs; over-smooth fixes (generation side and frame hold); video prompt via F2 + WD tags; recipe layer and the Anima → i2v recipe with the upscale option; video in the gallery |
+| 9 | `9-video-h3.md` | `*.h3` pipelines for I2VA, FL2VA, T2VA, Ref2VA; Qwen3-VL-32B encoder on 10 GB; ConvRot int8; turbo LoRA and H3 LoRAs (`diff` patches); audio with mute |
+| 10 | `10-screens.md` | Settings screen (keys to `.env`, toggles, paths, defaults); models screen; WD tags for every image and gallery tag search |
+| 11 | `11-characters.md` | Character sheets: tags, LoRAs, reference images; a generate-bar chip; references into H3 Ref2VA |
+| 12 | — | The comic recipe (C2–C8). Not planned yet |
+
 ## Open questions
 
-None blocking. Phases 1–3 are merged (`1-t2i-slice.md`, `2-ratios-lora.md`,
-`3-prompt-expansion.md`). Next along the vertical slice: i2i and inpainting (F6), then upscaling
-(F4), video (F5), comics.
+None blocking. Plans for phases 4–11 are written; next is implementing phase 4.
