@@ -36,9 +36,15 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-25 | F3 management screen | Previews, tags, favourites, in phase 2 | — |
 | 2026-09-25 | F2 flow | Automatic: expansion inside the generate job, one variant per image | Yes — recommended expand → preview → generate |
 | 2026-09-25 | F2 tag dictionary | Gelbooru tag API | Yes — recommended a Danbooru API fetch |
-| 2026-09-25 | F2 providers | API = Gemini, `gemini-3.5-flash-lite` or `gemini-3.1-flash-lite` (measured); local = Ollama, model chosen by a bake-off of stock, abliterated and Heretic builds. One adapter module: Gemini over its OpenAI-compatible endpoint, Ollama over its native `/api/chat` | Yes — recommended Claude API; the Anthropic format drops out. Details in `3-prompt-expansion.md` |
+| 2026-09-25 | F2 providers | API = Gemini, `gemini-3.5-flash-lite` or `gemini-3.1-flash-lite` (measured); local = Ollama, model chosen by a bake-off of stock, abliterated and Heretic builds. One adapter module: Gemini over its OpenAI-compatible endpoint, Ollama over its native `/api/chat` | Yes — recommended Claude API; the Anthropic format drops out. Details in `3-prompt-expansion.md`. The local candidates and the VRAM path are superseded by the rows below |
 | 2026-09-25 | F2 Korean input | Gemini translates a Korean idea before the local model; refusals and Korean understanding are not bake-off criteria | — |
 | 2026-09-25 | Privacy boundary | Agents read ComfyUI structure only; never records, logs, images, LoRA metadata or TIPO | — (user mandate, `.wiki/privacy-boundary.md`) |
+| 2026-09-25 | F2 local models | Uncensored builds only (abliterated, Heretic, uncensored), never stock. Candidates picked by release date and Hugging Face downloads. Selectable: `HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive` (default, highest character accuracy at 100 % schema validity), `HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive`, `llmfan46/Qwen3.5-9B-ultra-uncensored-heretic` — all Q4_K_M; any other is a 422 | Yes — the plan's bake-off included stock builds |
+| 2026-09-25 | F2 Gemini models | Both selectable; default `gemini-3.5-flash-lite` (character + series 62.5 % vs 50 %), also used for translation | — (the plan's rule picked it) |
+| 2026-09-25 | F2 time budget | At most 1 minute of expansion per image, first model load excluded. Rules out Qwen3.8-27B (dense, split across GPU and CPU) and Qwen3.6-35B-A3B (18 GB, reloaded per job) | — (user requirement) |
+| 2026-09-25 | F2 VRAM path | The local LLM runs on the GPU while Anima waits in system RAM (`ModelRegistry.offload`), then moves back: no reload, no recompile. Every load and move back passes one gate (`Expander.free_gpu`): our models confirmed unloaded; another Ollama model holding VRAM refuses the move | Yes — replaces the plan's beside / evict / CPU modes |
+| 2026-09-25 | F2 tag dictionary fetch | Count-ordered `pid` paging, stopped at count 50: 147 640 tags. `tools/split_proxy.py` (`--split-hello`) passes this network's SNI filter | Yes — the plan specified a full scan by id (measured at ~11 h) |
+| 2026-09-25 | F2 Gemini safety settings | None sent: the OpenAI-compatible endpoint rejects them, and the documented default is Off | Yes — the plan set the lowest block level explicitly |
 
 ## Purpose
 
@@ -237,7 +243,7 @@ Input: base tags + a natural-language description. Output: Danbooru tags + natur
 
 | Decision | Options | Note |
 | --- | --- | --- |
-| LLM location | Decided: Gemini (API) and Ollama (local) behind one adapter module | Gemini over its OpenAI-compatible endpoint; Ollama over its native `/api/chat`, the only Ollama API that takes `keep_alive` and `num_gpu`. A local LLM is one more line in the engine's VRAM budget |
+| LLM location | Decided: Gemini (API) and Ollama (local) behind one adapter module | Gemini over its OpenAI-compatible endpoint; Ollama over its native `/api/chat`, the only Ollama API that takes `keep_alive`. The local LLM runs on the GPU while Anima waits in system RAM (decision log, F2 VRAM path) |
 | Output format | JSON schema enforced. Phase 3 narrows it to `{rating, characters[], series[], general[], caption}` per variant | Code assembles the Anima tag order; quality, year and artist tags stay with the user |
 | Tag validation | Decided: Gelbooru tag dictionary + typo fix (no alias source in the Gelbooru API) | Drops tags that do not exist |
 | Variants | 1 / N (recommended, multiplied with F1 ratios) | |
@@ -561,5 +567,6 @@ pinned to a commit; its requirements are merged into `requirements.txt`.
 
 ## Open questions
 
-None blocking. Next step: split into phase plans along the vertical slice, starting with
-`1-t2i-slice.md` (engine core + Anima-2.9B t2i + gallery + sidecar launch).
+None blocking. Phases 1–3 are merged (`1-t2i-slice.md`, `2-ratios-lora.md`,
+`3-prompt-expansion.md`). Next along the vertical slice: i2i and inpainting (F6), then upscaling
+(F4), video (F5), comics.
