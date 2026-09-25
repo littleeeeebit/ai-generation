@@ -105,10 +105,11 @@ class Store:
             s.commit()
             return row
 
-    def jobs(self, status: str) -> list[Job]:
+    def jobs(self, *statuses: str) -> list[Job]:
+        """In submission order, which is the order the worker runs them."""
         with Session(self._engine) as s:
             return list(
-                s.exec(select(Job).where(Job.status == status).order_by(Job.id))
+                s.exec(select(Job).where(Job.status.in_(statuses)).order_by(Job.id))
             )
 
     def fail_interrupted(self) -> None:

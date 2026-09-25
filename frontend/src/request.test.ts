@@ -1,7 +1,18 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ratioSize, retarget, toRequest } from './request.ts'
+import { ratioSize, retarget, split, toRequest } from './request.ts'
+
+test('a batch becomes one request per image, seeds stepping by one', () => {
+  assert.deepEqual(split({ prompt: 'a', batch: 3, seed: 2 ** 32 - 1 }), [
+    { prompt: 'a', batch: 1, seed: 2 ** 32 - 1 },
+    { prompt: 'a', batch: 1, seed: 0 },
+    { prompt: 'a', batch: 1, seed: 1 },
+  ])
+  assert.deepEqual(split({ prompt: 'a', batch: 2 }), [{ prompt: 'a', batch: 1 }, { prompt: 'a', batch: 1 }])
+  const one = { source: 4 }
+  assert.deepEqual(split(one), [one])
+})
 
 const schema = {
   properties: {

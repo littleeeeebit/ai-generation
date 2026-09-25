@@ -71,6 +71,7 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-25 | Reproducing pre-phase-4 images | Kept: a request without the new `engine` field runs the phase 1–3 conditioning path, so copied parameters still reproduce | No |
 | 2026-09-25 | H3 default canvas | 480p class (≈0.4 MP), 5 s, turbo 4 steps; all user-changeable | No |
 | 2026-09-25 | F6 composition control, final | Pose, depth, and `anima-lllite-any-test-like-v2` (the Base v1.0 mixed control: lineart, scribble, greyscale input) | Adds any-test-like v2 to pose and depth |
+| 2026-09-26 | Queue, not batch | VRAM is the limit (RAM is not), so work runs one piece at a time: a bar batch of N becomes N queued jobs (seed + 1 each), SeedVR2 streams video in chunks, and the bar shows every running and waiting job with its place and a cancel | Unit "per image" confirmed; adds the visible queue |
 
 ## Purpose
 

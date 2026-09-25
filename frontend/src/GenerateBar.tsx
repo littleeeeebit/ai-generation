@@ -11,7 +11,7 @@ import { ExpandControls } from './ExpandControls'
 import { advance, type JobState } from './jobState'
 import { LoraChips } from './LoraChips'
 import { RatioPicker } from './RatioPicker'
-import { flat, toRequest, type Values } from './request'
+import { flat, split, toRequest, type Values } from './request'
 
 // Laid out by hand (origin is shown in the drawer, never edited; engine is never shown: a new
 // form sends the schema default, copied parameters send what ran; source and mask are chips,
@@ -36,7 +36,8 @@ export function GenerateBar(props: {
   const { pipeline, schema, values, onChange, onMode, onMask, controls } = props
   const [showNegative, setShowNegative] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // Async ownership (U5): only jobs this bar created are tracked; other ids are ignored.
+  // The queue: every running and waiting job on the server, whoever submitted it (the bar, the
+  // drawer's upscale, another window), plus failures seen here until dismissed.
   const [jobs, setJobs] = useState<Map<number, JobState>>(new Map())
   const jobsRef = useRef(jobs)
   jobsRef.current = jobs
@@ -52,15 +53,33 @@ export function GenerateBar(props: {
     setJobs((prev) => advance(prev, id, seen))
   }, [])
 
+  // The server's queue as it is now: on open, and after every socket (re)open.
+  const load = useCallback(async () => {
+    const { data } = await api.GET('/jobs')
+    setJobs((prev) => {
+      const next = new Map(prev)
+      for (const j of data ?? []) if (!next.has(j.id!)) next.set(j.id!, { status: j.status!, progress: j.progress ?? 0, pipeline: j.pipeline })
+      return next
+    })
+  }, [])
+  useEffect(() => void load(), [load])
+
   useEffect(
     () =>
       onEvent((e) => {
-        if (e.type === 'resync') return jobsRef.current.forEach((_, id) => void refresh(id))
+        if (e.type === 'resync') {
+          void load()
+          return jobsRef.current.forEach((_, id) => void refresh(id))
+        }
         if (e.type !== 'job.updated') return
-        setJobs((prev) => advance(prev, e.id, { status: e.status, progress: e.progress }))
+        const seen = { status: e.status, progress: e.progress }
+        setJobs((prev) => {
+          const joined = !prev.has(e.id) && (e.status === 'queued' || e.status === 'running')
+          return advance(joined ? new Map(prev).set(e.id, { ...seen, pipeline: e.pipeline }) : prev, e.id, seen)
+        })
         if (e.status === 'failed') void refresh(e.id)
       }),
-    [refresh],
+    [load, refresh],
   )
 
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
@@ -82,11 +101,13 @@ export function GenerateBar(props: {
   async function submit() {
     if (!ready) return
     setError(null)
-    const { data, error: err } = await api.POST('/jobs', { body: { pipeline, request: toRequest(schema, values) } })
-    if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
-    const id = data.id
-    setJobs((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { status: data.status ?? 'queued', progress: 0 })))
-    await refresh(id)
+    for (const request of split(toRequest(schema, values))) {
+      const { data, error: err } = await api.POST('/jobs', { body: { pipeline, request } })
+      if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
+      const id = data.id
+      setJobs((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { status: data.status ?? 'queued', progress: 0, pipeline })))
+      void refresh(id)
+    }
   }
 
   const cancel = (id: number, status: string) =>
@@ -98,8 +119,15 @@ export function GenerateBar(props: {
     <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-4 pb-4">
       {jobs.size > 0 && (
         <ul className="pointer-events-auto flex w-full max-w-[960px] flex-wrap gap-2">
-          {[...jobs].map(([id, j]) => (
-            <JobChip key={id} id={id} job={j} onCancel={() => cancel(id, j.status)} />
+          {[...jobs].sort(([a], [b]) => a - b).map(([id, j], _, all) => (
+            <JobChip
+              key={id}
+              id={id}
+              job={j}
+              // 1 = runs next
+              place={j.status === 'queued' ? all.filter(([k, o]) => o.status === 'queued' && k <= id).length : undefined}
+              onCancel={() => cancel(id, j.status)}
+            />
           ))}
         </ul>
       )}
@@ -306,9 +334,9 @@ function Chip({ label, src, onOpen, onClear }: { label: string; src: string; onO
   )
 }
 
-function JobChip({ id, job, onCancel }: { id: number; job: JobState; onCancel: () => void }) {
+function JobChip({ id, job, place, onCancel }: { id: number; job: JobState; place?: number; onCancel: () => void }) {
   const failed = job.status === 'failed'
-  const label = failed ? `failed${job.error ? `: ${job.error}` : ''}` : job.status === 'running' ? `${Math.round(job.progress * 100)}%` : 'queued'
+  const label = failed ? `failed${job.error ? `: ${job.error}` : ''}` : job.status === 'running' ? `${Math.round(job.progress * 100)}%` : `queued · ${place}`
   return (
     <li
       title={job.error ?? undefined}
@@ -319,7 +347,7 @@ function JobChip({ id, job, onCancel }: { id: number; job: JobState; onCancel: (
         className="absolute inset-y-0 left-0 bg-primary/25 transition-[width] duration-300"
         style={{ width: `${job.progress * 100}%` }}
       />
-      <span className="relative text-muted-foreground">#{id}</span>
+      <span className="relative text-muted-foreground">#{id} {job.pipeline?.split('.')[0]}</span>
       <span className={`relative truncate ${failed ? 'text-destructive' : ''}`}>{label}</span>
       <button
         type="button"

@@ -160,4 +160,81 @@ the drawer; the upscaled video has sound. The user judges quality.
 
 ## Outcome
 
-To be written when the phase is done.
+Measured 2026-09-26 on the RTX 3080 10 GB. Every prompt is the agent's own. The test clip is
+ffmpeg's `testsrc2` (832×480, 16 fps, 5 s) with a 440 Hz sine track, and the agent looked only
+at images it made.
+
+### Automated checks
+
+215 backend tests and 15 frontend tests pass. The frontend type-checks and builds, and
+`ruff check` is clean on every file this phase touched. New: `test_upscale.py` (12 tests) and
+`fake_seedvr2.py`, a stand-in CLI that prints SeedVR2's chunk and batch lines, fails with 30
+lines of stderr, or hangs with a child process. They cover the list in Checks, plus a VP9/Opus
+WebM re-encoded to H.264/AAC, a GIF sent as video refused, progress running once across two
+streamed chunks and never going back, the queue listing running and waiting jobs in order,
+`scale` 5 and a missing source refused, and `/health`'s counters. `request.test.ts` pins how a
+batch splits into jobs.
+
+### GPU numbers (through the app, `nvidia-smi` sampled every 2 s)
+
+| Check | Result |
+| --- | --- |
+| Image ×2, 1024² → 2048², sage | 34 s with the cold start, 26–27 s after |
+| Image ×2, SDPA | 27.1 s; differs from sage by 1.76/255 mean absolute, colour means unchanged |
+| Video ×2, 832×480 → 1664×960, batch 5, before chunking | 290 s, 26 batches, 9.88 GiB peak on the card |
+| Video ×2, the same, streamed in 25-frame chunks (as shipped) | 302 s, 4 chunks, 7.35 GiB peak on the card (≈1 GiB of it the desktop) |
+| Video, batch 9 | Before chunking it had not reached the DiT after 17 min, spilling into shared memory; chunking does not change the per-batch size, so it was not measured again. The default stays 5 |
+| Anima round trip, t2i → upscale → t2i | `loads` for Anima stays 1, `moves` rises by one per upscale; the t2i after an upscale takes 19 s |
+
+Blocks to swap: none. 3B FP8 fits with `--dit_offload_device cpu` and 512 px VAE tiles
+(overlap 64), which moved the decode from 15–38 s per batch (spilling) to 5.8 s. Video adds
+`--chunk_size 25 --cache_dit --cache_vae`, which keeps the peak flat for any clip length
+without reloading the models per chunk.
+
+### Live run in the app
+
+A scratch data dir whose `models/` links each model folder except `loras`. Driven in the
+browser; results read from the API; the images judged in a `tools/contact_sheet.py` grid, which
+now shows a video by its poster and adds a centre crop of the source (Lanczos) and the result.
+
+| Step | Result |
+| --- | --- |
+| t2i, batch 2 | Two jobs, #1 and #2, 1024², each with its own chip and place in the queue |
+| Drawer "Upscale" ×2 on #1, then on #2 | #3 and #4, 2048², parents `[1]` and `[2]`; the second waited as "queued · 1" |
+| Drop the test clip on the gallery | #5 video upload, 832×480, 0:05, 16 fps, sound; the tile shows its poster and duration |
+| Drawer "Upscale" ×2 on #5 | #6, 1664×960, H.264 + AAC, 16 fps, 5.0 s, poster written; parents `[5]` |
+| t2i after the upscale | #7, 19 s, no reload |
+| Upscale #8 with a t2i #9 queued behind it, then × on #8's chip | The CLI process is gone, #8 `cancelled`, #9 ran next |
+
+Judged from the grid: SeedVR2's line art is crisper than Lanczos at the same crop, with no
+colour shift. The test clip is a colour-bar pattern, so it shows only that frames and colours
+survive; the user judges quality on real video.
+
+Playback, read from the `<video>` elements in Chrome: hovering #6's tile plays it muted in the
+tile (1664×960); the drawer's player plays #6 and, through its "from #5" link, #5, both
+unmuted with audio decoded (22 KB and 28 KB of audio by the 2–3 s mark), no media error. Chrome
+does not load media in a hidden tab, so this needed the window in front; the user brought it
+forward.
+
+### Where the code differs from the plan's list
+
+- `storage.write_video` became three steps, so the queue can probe before it places the file:
+  `encode_video` (copy H.264 yuv420p and AAC, re-encode anything else, take the audio from a
+  second file), `finish_video` (metadata + faststart + poster) and `place_video` (a rename into
+  `outputs/`). The CLI writes MPEG-4 part 2 frames with no sound, so the result is always
+  re-encoded once (x264 CRF 16), with the source's audio copied in.
+- The queue gives each job a scratch folder under `<data_dir>/scratch`, removed when the job
+  ends and emptied at start-up. Uploads use it too.
+- Upstream has no tag for 2.5.24; the fetch pins commit `baec4b63` (the installed version's
+  code, identical file for file) and writes a `.commit` stamp.
+- The CLI runs through `studio/pipelines/seedvr2_cli.py`, which disables the CLI's
+  `download_weight`. That step would write `.validation_cache.json` into ComfyUI's weights
+  folder and can delete a weight it judges broken, and nothing is written under ComfyUI
+  (`.wiki/privacy-boundary`).
+- Progress is `(chunk + fraction of the chunk's four phases) / chunks`.
+- Queue, not batch (user, 2026-09-26; decision log): the bar splits a batch of N into N jobs,
+  `GET /jobs` lists running and waiting jobs, `job.updated` events carry the pipeline, and the
+  bar's chips show every job on the server (`#id pipeline`, progress or "queued · place",
+  cancel), so the drawer's upscale needs no hand-off to the bar.
+- Upscale is offered at ×1.5, ×2, ×3 and ×4 in the drawer. `batch_size` and the other knobs
+  are request fields only.

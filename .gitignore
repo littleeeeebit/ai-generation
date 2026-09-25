@@ -19,6 +19,8 @@ artifacts/
 models/
 outputs/
 studio.db
+/vendor/
+/scratch/
 
 # Build outputs
 *.egg-info/

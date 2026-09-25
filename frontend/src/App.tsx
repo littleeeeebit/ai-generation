@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, controlType, MAX_CONTROLS, MAX_LORAS, MODES, runJob, type Artifact, type Control, type LoraRef, type RequestSchema } from './api'
+import { api, controlType, errorText, MAX_CONTROLS, MAX_LORAS, MODES, runJob, type Artifact, type Control, type LoraRef, type RequestSchema } from './api'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
@@ -62,6 +62,12 @@ export default function App() {
     } catch (e) {
       setExtracting({ busy: null, error: `extract ${type}: ${(e as Error).message}` })
     }
+  }
+
+  // Queued like any job; its chip joins the bar's queue through the job's events.
+  async function upscale(source: number, scale: number) {
+    const { error } = await api.POST('/jobs', { body: { pipeline: 'upscale.seedvr2', request: { source, scale } } })
+    if (error) setExtracting({ busy: null, error: `upscale: ${errorText((error as { detail?: unknown }).detail)}` })
   }
 
   // The image's own settings, so its faces are redrawn as it was drawn (an upload has none: the
@@ -143,6 +149,7 @@ export default function App() {
                 onExtract: (id, type) => void extract(id, type),
                 onDetail: detailFaces,
                 onControl: (a) => addControl({ type: controlType(JSON.parse(a.request_json)), map: a.id! }),
+                onUpscale: (source, scale) => void upscale(source, scale),
               }}
             />
             {schema && current && (

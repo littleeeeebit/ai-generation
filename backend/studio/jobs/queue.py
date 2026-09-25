@@ -4,6 +4,8 @@ import asyncio
 import contextlib
 import json
 import logging
+import shutil
+import tempfile
 import threading
 from pathlib import Path
 
@@ -38,12 +40,16 @@ class JobQueue:
         # names against this directory only, and artifact ids against this store. The worker's
         # validation is what fails a job whose source went away while it was queued.
         self.context = {"loras_dir": loras_dir, "artifacts": self._artifact}
+        # Per-job (and per-upload) folders for intermediate files, inside data_dir so a finished
+        # video moves to outputs/ by a rename.
+        self.scratch = data_dir / "scratch"
         self._pending: asyncio.Queue[int] = asyncio.Queue()
         self._running: dict[int, threading.Event] = {}
         self._task: asyncio.Task | None = None
 
     async def start(self) -> None:
         self.store.fail_interrupted()
+        shutil.rmtree(self.scratch, ignore_errors=True)  # what a crashed run left behind
         for job in self.store.jobs("queued"):
             self._pending.put_nowait(job.id)
         self._task = asyncio.create_task(self._work())
@@ -85,9 +91,11 @@ class JobQueue:
             return
         job = self._set(id, status="running")
         loop = asyncio.get_running_loop()
+        self.scratch.mkdir(parents=True, exist_ok=True)
         ctx = RunContext(
             engine=self.engine,
             progress=lambda p: loop.call_soon_threadsafe(self._progress, id, p),
+            scratch=Path(tempfile.mkdtemp(prefix=f"job{id}-", dir=self.scratch)),
         )
         self._running[id] = ctx.cancel
         try:
@@ -108,6 +116,7 @@ class JobQueue:
             self._set(id, status="failed", error=repr(e))
         finally:
             del self._running[id]
+            shutil.rmtree(ctx.scratch, ignore_errors=True)
 
     async def upload(self, out: Output) -> Artifact:
         """A file from outside, stored as a finished job's artifact (Artifact.job_id is not
@@ -132,20 +141,29 @@ class JobQueue:
 
     async def _save(self, job: Job, out: Output) -> Artifact:
         meta = {"pipeline": job.pipeline, "request": out.params}
-        data = await asyncio.to_thread(storage.encode_png, out.image, meta)
+        params = out.params
+        if out.file is None:
+            data = await asyncio.to_thread(storage.encode_png, out.image, meta)
+            size = out.image.size
+            write = lambda id: storage.write_png(self.data_dir, id, data)
+        else:
+            mp4, poster = await asyncio.to_thread(storage.finish_video, out.file, meta)
+            v = await asyncio.to_thread(storage.probe, mp4)
+            size = v["size"]
+            # Not request fields: what the file turned out to be, for the gallery.
+            params = {**params, "video": {"fps": v["fps"], "duration": v["duration"], "audio": "audio_codec" in v}}
+            write = lambda id: storage.place_video(self.data_dir, id, mp4, poster)
         row = Artifact(
             job_id=job.id,
             kind=out.kind,
             parent_ids=json.dumps(out.parents),
             pipeline=job.pipeline,
-            request_json=json.dumps(out.params),
+            request_json=json.dumps(params),
             seed=out.seed,
-            width=out.image.width,
-            height=out.image.height,
+            width=size[0],
+            height=size[1],
         )
-        art = self.store.add_artifact(
-            row, lambda id: storage.write_png(self.data_dir, id, data)
-        )
+        art = self.store.add_artifact(row, write)
         self.hub.publish("artifact.created", id=art.id, job_id=job.id)
         return art
 
@@ -162,5 +180,5 @@ class JobQueue:
 
     def _publish(self, job: Job) -> None:
         self.hub.publish(
-            "job.updated", id=job.id, status=job.status, progress=job.progress
+            "job.updated", id=job.id, pipeline=job.pipeline, status=job.status, progress=job.progress
         )

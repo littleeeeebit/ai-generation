@@ -92,6 +92,16 @@ class Settings:
     def face_detector_path(self) -> Path:
         return self.models_dir / "adetailer" / "face_yolov9c.pt"
 
+    # Phase 7. The code is fetched by tools/fetch_models.py (seedvr2-code); the weights are read
+    # in place from ComfyUI's folder for now (decision log), never written there.
+    @property
+    def seedvr2_code_dir(self) -> Path:
+        return self.data_dir / "vendor" / "seedvr2"
+
+    @property
+    def seedvr2_weights_dir(self) -> Path:
+        return self.comfy_models_dir / "SEEDVR2"
+
 
 def load() -> Settings:
     # Keys live in <repo>/.env whatever the cwd; a variable already in the environment wins.
