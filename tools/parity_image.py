@@ -14,6 +14,7 @@ them; ComfyUI repeats itself bit for bit).
 """
 
 import argparse
+import hashlib
 import json
 import urllib.request
 import uuid
@@ -124,6 +125,12 @@ def ours_images(engine: int, attention: str, lora: str | None, dests: dict[int, 
         out.image.save(dest)
 
 
+def lora_tag(name: str) -> str:
+    """File-name tag for a LoRA: its stem to read, plus a hash of the whole relative name, so a
+    cached ComfyUI image is never reused for another LoRA (`sub/x` and `x` included)."""
+    return f"-lora-{Path(name).stem}-{hashlib.sha1(name.encode()).hexdigest()[:8]}"
+
+
 def main() -> None:
     from studio.pipelines.t2i_anima import NEGATIVE
 
@@ -137,8 +144,7 @@ def main() -> None:
     args = ap.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
-    # The LoRA's own name, so a cached ComfyUI image is never reused for a different LoRA.
-    tag = f"-lora-{Path(args.lora).stem}" if args.lora else ""
+    tag = lora_tag(args.lora) if args.lora else ""
     seeds = [int(s) for s in args.seeds.split(",")]
     theirs = {s: args.out / f"comfy{tag}-{s}.png" for s in seeds}
     missing = [s for s in seeds if args.refresh or not theirs[s].is_file()]
