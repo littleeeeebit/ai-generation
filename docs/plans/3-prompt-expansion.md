@@ -148,19 +148,22 @@ The generate bar's `PLACED` set gains `expand` and `origin`, so neither becomes 
 - Credentials from `GELBOORU_API_KEY` and `GELBOORU_USER_ID`. Without them it runs throttled and
   says so.
 - One path, relying only on what the docs list: a full scan by ID. Request
-  `after_id=<highest id seen>` with the largest `limit` the endpoint accepts, keep every row
-  whose count is at least `--min-count` (default 50), and stop when a page comes back empty.
+  `after_id=<highest id in the partial file>` with the largest `limit` the endpoint accepts,
+  and stop when a page comes back empty. `--min-count` (default 50) filters only when the final
+  CSV is written, never during the scan.
   Nothing depends on count order, so there is no early stop and nothing to probe. It is a
   one-time job; its page count, duration and the endpoint's real `limit` go into the Outcome.
   Each page must advance: if its highest id is not above the cursor, the tool stops with an
   error instead of looping.
-- Progress lives in `gelbooru.csv.partial` next to the output, one `id,name,type,count` row per
-  kept tag, appended page by page. The cursor is not stored separately; it is the highest id in
-  that file, so rows and cursor cannot disagree. `--resume` reads the partial file, drops a torn
+- Progress lives in `gelbooru.csv.partial` next to the output, one `id,name,type,count` row for
+  every tag fetched — below the min count included — appended page by page. The cursor is not
+  stored separately; it is the highest id in that file, so rows and cursor cannot disagree, and
+  a page whose tags all fall under the min count still advances it.
+  `# ponytail: the partial file holds every tag (~tens of MB); drop low counts early only if disk says so.` `--resume` reads the partial file, drops a torn
   last line if the previous run died mid-write, and continues from its highest id. Without
   `--resume`, an existing partial file is refused rather than overwritten.
-- On the empty page, the checks below run over the partial file; on success the tool writes
-  `gelbooru.csv` (`name,type,count`, sorted by count) to a temp name and renames it into place,
+- On the empty page, the tool keeps the rows at or above `--min-count`, runs the checks below
+  over them, and on success writes `gelbooru.csv` (`name,type,count`, sorted by count) to a temp name and renames it into place,
   then deletes the partial file. On failure the partial file stays for inspection.
 - Sleeps between requests (default 1 s) and retries 429 and 5xx with backoff.
 - `urllib` honours `HTTPS_PROXY`, which is how it runs on a network that blocks the site. With
@@ -418,8 +421,10 @@ Automated (no GPU, no network, `python -m pytest`):
   the English, `origin.idea_en` holds it; `local` + an English idea → zero Gemini calls and
   `idea_en` null; `gemini` + a Korean idea → no separate translate call; `local` + a Korean idea
   with no key → `ExpandError` saying the key is needed for Korean ideas.
-- Dictionary tool on canned pages: the full scan advances `after_id`, keeps only rows at or above
-  `--min-count` wherever they appear, and stops on an empty page; a page that does not advance
+- Dictionary tool on canned pages: the full scan advances `after_id` — including across a page
+  whose tags are all under `--min-count` — writes every fetched row to the partial file, keeps
+  only rows at or above `--min-count` in the final CSV, and stops on an empty page; a page that
+  does not advance
   the cursor stops with an error. Resume: kill after page 2 of 4 (the partial file holds pages 1
   and 2, the last line torn) → `--resume` drops the torn line, requests from the highest kept id,
   and the final CSV equals an uninterrupted run's. An existing partial file without `--resume`
