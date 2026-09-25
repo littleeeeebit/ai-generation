@@ -8,9 +8,16 @@ sources_withheld: true
 links: []
 ---
 
-# Look at the structure of the user's tools, never at what they made
+# Never run ComfyUI; look at the structure of the user's tools, never at what they made
 
-Rule. In ComfyUI and everything around it, read structure only: folder
+Rule. Never run ComfyUI, in any form, for any reason: no `main.py`, no
+`run_nvidia_gpu.bat`, nothing run with its embedded Python (library-only
+scripts such as `tools/comfy_reference.py` included, until the user says
+otherwise), and no file
+created, linked, moved or deleted anywhere under `C:\ComfyUI_windows_portable`.
+An answer to an option question, a plan's check list or "the parity needs it"
+is not permission; a check that needs a running ComfyUI is dropped, or handed
+to the user as a command. In ComfyUI and everything around it, read structure only: folder
 names, file names of models, and the code of ComfyUI and its custom nodes.
 Never open records, logs, images or LoRA metadata, and never read TIPO at all.
 This holds for every task in this repository, including planning and research.
@@ -56,6 +63,12 @@ are. Do not remove, rewrite or redact them to "clean up"; that would need
 reading them, and the user wants them kept.
 
 ## What goes wrong
+
+On 2026-09-25 (phase 5) the agent hardlinked a weight into ComfyUI's
+`models/model_patches` and started ComfyUI for an inpainting image pair,
+taking an option the user had picked as leave to. The user stopped it and
+made the ban above the first line of this page. Our own measurements replaced
+the pair; nothing in the phase needed ComfyUI to run.
 
 A single `cat`, a listing of an output folder, or a header dump puts
 private content into a session log, a PR body or a plan, where it cannot be
