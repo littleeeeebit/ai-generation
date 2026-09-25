@@ -575,7 +575,10 @@ system RAM (`pipe.to("cpu")`, then `empty_cache`), the local model runs on the G
 passes the registry's `before_gpu` gate, `Expander.free_gpu`: it asks any loaded one of the three
 local models to unload and returns only once `/api/ps` confirms none is loaded; after 15 s it
 fails the job and Anima stays in RAM for the next one (review round 2: the gate sits where Anima
-moves, so a failed LLM call or the next queued job cannot bypass it). Nothing is reloaded from disk. LoRA state survives the move because
+moves, so a failed LLM call or the next queued job cannot bypass it). An Ollama model outside
+the three is never unloaded, but while one holds VRAM the gate refuses and the job fails naming
+it (`ollama stop <name>`); one loaded on the CPU only does not count (review round 3, the user's
+choice over dismissing it or measuring free VRAM). Nothing is reloaded from disk. LoRA state survives the move because
 `Module.to()` keeps each Parameter object and the backups are keyed by them. The live run below
 shows the `torch.compile` cache survives the move: sampling stays at about 30 s per image right
 after an offload.

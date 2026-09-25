@@ -479,6 +479,20 @@ def test_free_gpu_unloads_our_models_and_confirms(tmp_path, server):
     assert unload == {"model": LOCAL_MODELS[0], "keep_alive": 0}  # ours only; others left alone
 
 
+def test_free_gpu_refuses_while_another_ollama_model_holds_vram(tmp_path, server):
+    # Review round 3 (user's choice): someone else's model is never unloaded, but the move is
+    # refused while it holds VRAM. One loaded on the CPU only does not count.
+    ps = {"models": [{"name": "someone:else", "size_vram": 5_000_000_000},
+                     {"name": "cpu:only", "size_vram": 0}]}
+    other = server(lambda path, body: (200, ps))
+    with pytest.raises(ExpandError, match="someone:else.*ollama stop someone:else"):
+        Expander(Settings(tmp_path, local_llm_url=other.url)).free_gpu()
+    assert [p for p, _ in other.calls] == ["/api/ps"]  # refused at once, nothing unloaded
+
+    ps["models"] = ps["models"][1:]
+    Expander(Settings(tmp_path, local_llm_url=other.url)).free_gpu()
+
+
 def test_free_gpu_fails_when_unload_is_not_confirmed(tmp_path, server):
     stuck = server(lambda path, body: (200, {"models": [{"name": LOCAL_MODELS[1]}]}))
     ex = Expander(Settings(tmp_path, local_llm_url=stuck.url))

@@ -290,6 +290,15 @@ class Expander:
                     return
                 loaded = None  # not confirmed; ask again
             if loaded == []:
+                # Someone else's model is never unloaded, but it may hold the VRAM Anima needs
+                # (review round 3; the user chose to refuse rather than risk an OOM).
+                others = [m["name"] for m in ps
+                          if m.get("name") not in LOCAL_MODELS and m.get("size_vram", 0) > 0]
+                if others:
+                    raise ExpandError(
+                        f"Ollama model {', '.join(others)} holds GPU memory; Anima is not put on "
+                        f"the GPU until it is unloaded (`ollama stop {others[0]}`)"
+                    )
                 return
             for m in set(loaded or []) - asked:
                 asked.add(m)
