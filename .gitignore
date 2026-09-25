@@ -12,6 +12,9 @@
 
 artifacts/
 
+# Secrets (API keys)
+.env
+
 # Data (everything under STUDIO_DATA_DIR)
 models/
 outputs/
