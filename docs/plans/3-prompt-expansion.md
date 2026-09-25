@@ -571,8 +571,11 @@ The other bake-off pulls were removed.
 Item 7's beside / evict / CPU modes are replaced by one path, so `STUDIO_LOCAL_VRAM` and
 `options.num_gpu` are gone. For a `local` expansion, `ModelRegistry.offload()` moves Anima to
 system RAM (`pipe.to("cpu")`, then `empty_cache`), the local model runs on the GPU alone with
-`keep_alive: 0`, the adapter waits until `/api/ps` no longer lists it, and the next `get()` moves
-Anima back to the GPU. Nothing is reloaded from disk. LoRA state survives the move because
+`keep_alive: 0`, and the next `get()` moves Anima back to the GPU. Every load and every move back
+passes the registry's `before_gpu` gate, `Expander.free_gpu`: it asks any loaded one of the three
+local models to unload and returns only once `/api/ps` confirms none is loaded; after 15 s it
+fails the job and Anima stays in RAM for the next one (review round 2: the gate sits where Anima
+moves, so a failed LLM call or the next queued job cannot bypass it). Nothing is reloaded from disk. LoRA state survives the move because
 `Module.to()` keeps each Parameter object and the backups are keyed by them. The live run below
 shows the `torch.compile` cache survives the move: sampling stays at about 30 s per image right
 after an offload.
