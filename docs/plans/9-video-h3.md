@@ -28,7 +28,8 @@ Privacy boundary: as phase 8. The H3 files are public releases; only tensor layo
 | --- | --- | --- |
 | Checkpoint | `<data_dir>/models/minimax-h3/DasiwaMinimaxH3_dasiwaHybridV2_int8.safetensors`, 19.5 GiB, transformer only. Metadata: `modelspec.architecture` `minimax_h3`, `quantization.bits` "INT8 Row-wise ConvRot (runtime)", native resolution 2560×1440. 50 blocks. Per block: `attn.qkv_proj` I8 [21504, 5376], `attn.out_proj` I8 [5376, 7168], `mlp.fc1` I8 [28672, 5376], `mlp.fc2` I8 [5376, 14336], each with a row-wise F32 `weight_scale` [rows, 1] and `comfy_quant` = `{"format": "int8_tensorwise", "orig_dtype": "torch.bfloat16", "convrot": true, "convrot_groupsize": 256, "per_row": true}`; `adaln_proj.linear` BF16 [96768, 8]; norms BF16 | Dequantize: `W = H_256(q · scale)` along the input dimension, where `H_256` is the normalised Hadamard applied per group of 256 (comfy-kitchen's eager `dequantize_int8_convrot_weight`). Or rotate the input and use INT8 matmul |
 | Hybrid | The DaSiWa card: "Hybrid (REF2VA + FL2VA compatible)". The official release has two partitions, `transformer` (t2va, fl2va) and `transformer_ref` (ref2va) | One module object serves as both `transformer` and `transformer_ref` |
-| Turbo LoRA | `<data_dir>/models/minimax-h3/minimax_h3_fl2va_bf16_turbo_multistep_fro099_r48_pruned.safetensors`, 0.8 GiB, F32. `format` `dasiwa_minimax_h3_extracted_lora`, `source_base` `minimax_h3_fl2va_bf16`, ranks 1–512 per key. Keys `diffusion_model.blocks.{i}.{attn.qkv_proj, attn.out_proj, …}.{lora_A.weight, lora_B.weight, alpha}` plus `adaln_proj.linear.{diff, diff_b}` (full weight and bias deltas), `token_refiner.*`, `final_layer.*` | Extracted against the official FL2VA base, not the Hybrid: how well it fits Ref2VA on the Hybrid is measured, not assumed |
+| Turbo LoRA | `<data_dir>/models/minimax-h3/minimax_h3_fl2va_bf16_turbo_multistep_fro099_r48_pruned.safetensors`, 0.8 GiB, F32. `format` `dasiwa_minimax_h3_extracted_lora`, `source_base` `minimax_h3_fl2va_bf16`, ranks 1–512 per key. Keys: `diffusion_model.blocks.{0..49}.{attn.qkv_proj, attn.out_proj, mlp.fc1, mlp.fc2}.{lora_A.weight, lora_B.weight, alpha}` and `blocks.{i}.adaln_proj.linear.{diff, diff_b}` (full weight and bias deltas); outside the blocks, `diffusion_model.token_refiner.blocks.{0,1}.{attn.qkv_proj, attn.out_proj, mlp.fc1, mlp.fc2}` (low-rank) and `diffusion_model.final_layer.adaln_proj.linear.{diff, diff_b}` | Extracted against the official FL2VA base, not the Hybrid: how well it fits Ref2VA on the Hybrid is measured, not assumed. The loader must accept the refiner and final-layer keys, or the default `turbo: true` fails |
+| Non-block layers in the checkpoint | `token_refiner.blocks.{0,1}.*` and `final_layer.{adaln_proj.linear, norm, video_out, audio_out}` are BF16, not INT8 (≈ 0.77 B parameters in the refiner) | Their LoRA terms are merged into the BF16 weights with backups (≈ 1.5 GiB for the refiner), not run through `QuantLinear` |
 | diffusers | 0.40.0 ships `MiniMaxH3Blocks` / `MiniMaxH3ModularPipeline` (modular only) with `workflow=` `t2va` / `fl2va` / `ref2va`, `MiniMaxH3Transformer3DModel` (`to_q`/`to_k`/`to_v` or fused `to_qkv`, gated MLP), `AutoencoderKLMiniMaxH3`, `AutoencoderKLMiniMaxH3Audio`, `MiniMaxH3Scheduler` for video and audio, and `MiniMaxH3LoraLoaderMixin`. The denoise block states the checkpoint is guidance-distilled: no unconditional pass, no guider | One forward per step. The fused `to_qkv` takes the checkpoint's `qkv_proj` as is |
 | Frames and canvas | 24 fps; `num_frames` snaps up to `17n + 5` and must give 5–15 s (5 s = 124 frames). Height and width multiples of 32. Config `canvas_short_edge` 768, `canvas_max_pixels` 1 032 192 | Default 124 frames at a ≈ 0.4 MP canvas from the source ratio |
 | References | Up to 9 image, 3 video, 3 audio references, at most 12, "in the order the model should read them"; the prompt refers to them by that order | Ref2VA here takes gallery images only |
@@ -153,12 +154,20 @@ the returned rate → ffmpeg with AAC 192 kb/s stereo. `video.retime` (phase 8) 
 
 ### 5. H3 LoRAs
 
-- Classification: family `h3` when keys match `diffusion_model.blocks.{i}.(attn.(qkv|out)_proj|mlp.fc[12]|adaln_proj.linear)`
-  with 50 blocks. Unknown key kinds refuse the file with a reason, as phase 2.
-- Low-rank terms at run time in `QuantLinear` (phase 8's method), per-key rank honoured.
-- `diff` and `diff_b`: full deltas for BF16 layers (the AdaLN projections, 1.5 MiB each), merged
-  into the weight with a CPU backup per touched weight, restored when the set changes, as phase 2
-  merges Anima.
+- Classification: family `h3` when its keys fall in these groups, each mapped by the checked name
+  table of work item 2:
+
+  | Key group | diffusers target | Layer dtype | Applied |
+  | --- | --- | --- | --- |
+  | `blocks.{0..49}.attn.{qkv,out}_proj`, `blocks.{i}.mlp.fc{1,2}` (low-rank) | `transformer_blocks.{i}.attn.{to_qkv, to_out.0}`, `.ff.*` | INT8 | Run-time terms in `QuantLinear` (phase 8's method), per-key rank honoured |
+  | `token_refiner.blocks.{0,1}.attn.{qkv,out}_proj`, `.mlp.fc{1,2}` (low-rank) | `token_refiner.refiner_blocks.{0,1}.*` | BF16 | Merged into the weight with a CPU backup |
+  | `blocks.{i}.adaln_proj.linear`, `final_layer.adaln_proj.linear` (`diff`, `diff_b`) | `transformer_blocks.{i}.adaln_proj.linear`, `norm_out.linear` | BF16 | Merged with a CPU backup |
+
+  Anything else (a text-encoder key, an unknown module) refuses the file with the unmatched keys, as
+  phase 2. Block count must be 50.
+- Merged weights are restored from their backups when the set changes, as phase 2 does for Anima.
+  Backups: ≈ 1.5 GiB for the refiner and 1.5 MiB per AdaLN projection, counted in the group's RAM
+  size.
 - The turbo LoRA is loaded from `models/minimax-h3/` by the `turbo` switch, not listed as a chip.
 
 ### 6. Prompts
@@ -188,7 +197,9 @@ Automated (no GPU):
   naming it.
 - `seconds` → frames: 5 → 124, 14 → 345 (the next `17n + 5`); 4 and 15 → 422.
 - `ratio` sizing: multiples of 32, within `canvas_max_pixels`.
-- H3 LoRA: `diff` merge then restore is bitwise `W0`; runtime rank-1 and rank-512 terms equal a
+- H3 LoRA: the real turbo file's key names (tensor names only; it is a public release outside
+  `models/loras`) classify as `h3` with zero unmatched keys, including the refiner and final-layer
+  groups; a synthetic file with an unknown module is refused naming it; `diff` merge then restore is bitwise `W0`; runtime rank-1 and rank-512 terms equal a
   merged reference within tolerance; a `lora_te_*` key refuses the file.
 - `write_video` with a waveform: the audio stream exists with 2 channels at the given rate; `mute`
   → no audio stream.

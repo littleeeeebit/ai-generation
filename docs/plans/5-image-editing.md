@@ -256,7 +256,9 @@ GPU, by hand:
 
 - LLLite weight-level parity: the kohya node's module and ours on the same input and conditioning
   → equal within bf16 tolerance.
-- `TORCH_LOGS=recompiles` stays quiet across inpaint → t2i → inpaint.
+- No recompile across inpaint → t2i → inpaint: the smoke tool prints the change in
+  `torch._dynamo.utils.counters["stats"]["unique_graphs"]` over the sequence, which must be 0
+  after the first shape is compiled. A number, not a log.
 - ComfyUI image pair for inpainting, as phase 4's harness: the Comfy-Org template settings with the
   core `AnimaLLLiteApply`, an agent-generated source and a synthetic rectangular mask. Mean abs pixel
   diff inside the mask recorded; outside must be 0 on our side by construction.

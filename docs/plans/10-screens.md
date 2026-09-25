@@ -18,9 +18,10 @@ Decisions this phase rests on (decision log in `0-overview.md`, 2026-09-25):
 | WD tagger | Tags every image for gallery search (phase 5 made the table) |
 | Model file location | In place from ComfyUI for now; the models screen makes the eventual move visible |
 
-Privacy boundary: `.env` is closed to the agent. The program writes it; tests write a `.env` in a
-temp dir only. The live check sets a dummy key the agent typed for the check, and reads back only
-"set: true".
+Privacy boundary: `.env` is closed to the agent, and no check may write it either: overwriting a
+real key would destroy a value the agent may not read back. The file the backend reads and writes
+is `Settings.env_path`, and every test and the live check point it at a temp file. The live check
+sets a dummy key the agent typed for the check, and reads back only "set: true".
 
 ## Verified facts (2026-09-25)
 
@@ -82,7 +83,11 @@ choice), whether a change needs a restart (all do today), and a validator. Secre
   type; any value with a newline, `=`, a quote or a NUL → 422. `null` removes the line. Paths must
   be absolute and exist. `STUDIO_DATA_DIR` is shown but not editable here: changing it moves
   every file the program owns, which is a manual step.
-- `write_env`: read `<repo>/.env` if present, replace or append only the named lines, keep every
+- The file: `Settings.env_path`, from the environment variable `STUDIO_ENV_FILE` (absolute path;
+  only the real environment can set it, never `.env` itself), default `<repo>/.env`. `load()` reads
+  it and `write_env` writes it; nothing else names `<repo>/.env`. The Tauri respawn passes the same
+  environment, so a respawned backend keeps the same file.
+- `write_env`: read `Settings.env_path` if present, replace or append only the named lines, keep every
   other line and comment in place, write to a temp file in the same folder, `os.replace`. The API
   never returns a secret's value, and no log line contains one.
 - A variable set in the real environment wins over `.env` (as today); the screen says so next to
@@ -141,6 +146,8 @@ Automated (no GPU):
 - `PATCH /settings`: unknown name, newline, `=`, relative path → 422; a secret round trip returns
   `{"set": true}` and never the value; `STUDIO_DATA_DIR` → 422.
 - `KNOWN` equals the names in `.env.example`.
+- With `STUDIO_ENV_FILE` pointing at a temp file, a `PATCH` changes that file and leaves a sentinel
+  `<repo>/.env` stand-in (a temp repo root) untouched: same bytes, same mtime.
 - `/restart` answers, then the process exits with 75 (a subprocess test).
 - Catalogue: synthetic data dir with some files present → presence and the fetch command right;
   in-place paths flagged.
@@ -150,8 +157,9 @@ Automated (no GPU):
   the job (logged, the Artifact kept).
 - Backfill with a fake tagger: only untagged Artifacts, cancel keeps rows written so far.
 
-Live: set a dummy Civitai token (the agent's own string) in the settings screen, restart from the
-screen, see "set" come back; switch compile off and on; open the models screen and unload Anima;
+Live: start the app with `STUDIO_ENV_FILE` set to a new file in the scratch directory (the real
+`.env` is neither read nor written). Set a dummy Civitai token (the agent's own string) in the
+settings screen, restart from the screen, see "set" come back; switch compile off and on; open the models screen and unload Anima;
 generate two images from agent-written prompts and find one by a tag the prompt contains.
 
 ## Exit criteria

@@ -58,7 +58,8 @@ backend/studio/
   pipelines/base.py           Output: image | file (+ kind, fps, has_audio)
   pipelines/upscale_seedvr2.py new
   jobs/queue.py               saves file outputs; kind/size from the file
-  api/app.py                  uploads accept video; GET /artifacts/{id}/poster
+  api/app.py                  uploads accept video; GET /artifacts/{id}/poster; /health reports registry counters
+  engine/registry.py          loads / moves counters per group
   settings.py                 seedvr2 code dir, weights dir (temporary in-place path)
 tools/fetch_models.py         entry: seedvr2-code (git archive at the 2.5.24 tag, pinned commit)
 frontend/src/
@@ -121,8 +122,10 @@ are this program's own tool output about the job, not a ComfyUI log.
   sage.
 - Video: a 5 s, 16 fps, 832×480 clip (made by ffmpeg's `testsrc2`, or phase 8's first output) at
   ×2, batch 5 and 9: time, peak VRAM, whether blocks must swap.
-- Anima round trip: t2i → upscale → t2i: the second t2i does not reload Anima (log shows a move,
-  not a load).
+- Anima round trip: t2i → upscale → t2i: the second t2i does not reload Anima. Checked by
+  counters, not logs: `ModelRegistry` counts `loads` and `moves` per group and `/health` reports
+  them (added in this phase); across the round trip `loads` for Anima stays the same and `moves`
+  rises by one.
 
 ## Checks
 
