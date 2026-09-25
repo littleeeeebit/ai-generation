@@ -80,7 +80,8 @@ Out:
 - Prompt weighting `(tag:1.2)` — needs a parser in the engine first; ComfyUI parity work
 - Tag aliases — the Gelbooru tag endpoint has no alias list. Typo fixing covers part of it
 - Caching expansions — each Generate is meant to give new variants, and a call costs half a cent
-- A settings screen for keys — environment variables in this phase (U4 screen 5 comes later)
+- A settings screen for keys — environment variables or `.env` in this phase (U4 screen 5 comes
+  later)
 - Gemini → local fallback on a safety block — the job fails with the reason instead. Add it if
   blocks turn out to be common
 
@@ -92,9 +93,11 @@ backend/studio/
   engine/tags.py          new: dictionary load, normalise, validate, fix, place, assemble
   pipelines/t2i_anima.py  expand and origin fields; expansion before the batch loop
   api/app.py              GET /llm
-  settings.py             tags_path, gemini/local model defaults, local base URL
+  settings.py             loads <repo>/.env; tags_path, gemini/local model defaults, local base URL
   server.py               builds the expander and hands it to T2IAnima
 tools/fetch_gelbooru_tags.py  new: builds <data_dir>/models/tags/gelbooru.csv
+.env.example              new: every variable this phase reads, names only, no values
+requirements.txt          python-dotenv pinned (already installed through pydantic-settings)
 frontend/src/
   GenerateBar.tsx         Expand toggle, idea box, provider select
   ExpandControls.tsx      new, if GenerateBar grows past reading size
@@ -207,6 +210,18 @@ recorded in `origin.idea_en`. An idea with no Hangul makes no Gemini call. With 
 `gemini`, no separate translation runs; the expansion call reads Korean directly and writes
 English. So the local path needs `GEMINI_API_KEY` only for Korean ideas, and the error for a
 missing key says exactly that.
+
+Keys come from environment variables, and a `.env` file at the repository root fills them in.
+`settings.load()` calls `dotenv.load_dotenv(REPO_ROOT / ".env", override=False)` before it reads
+anything, so the backend, the Tauri-launched sidecar and every tool see the same values no
+matter their working directory, and a variable already set in the real environment wins over
+the file. `.env` is in `.gitignore`; `.env.example` lists `GEMINI_API_KEY`, `GELBOORU_API_KEY`,
+`GELBOORU_USER_ID`, `STUDIO_LOCAL_LLM_URL`, `STUDIO_GEMINI_MODEL` and `STUDIO_LOCAL_MODEL` with
+empty values and a one-line comment each. A missing `.env` is not an error. Agents never open
+`.env` — it holds secrets (`.wiki/privacy-boundary.md`).
+
+`python-dotenv==1.2.3` is already installed as a dependency of `pydantic-settings`; it gets its
+own line in `requirements.txt` because the code now imports it directly.
 
 Client: `openai.OpenAI(base_url=…, api_key=…, timeout=60, max_retries=2)`.
 
@@ -347,6 +362,10 @@ Automated (no GPU, no network, `python -m pytest`):
   → one retry, then `ExpandError`; content filter → `ExpandError` naming the provider and
   `local`; missing key → names `GEMINI_API_KEY`; the key string is absent from every raised
   message and log record.
+- `.env` loading on a temp file (monkeypatched `REPO_ROOT`): a value only in the file is read;
+  a value set in the real environment wins over the file; comments and quoted values parse; no
+  file → `load()` still works. `.env.example` lists every variable the code reads (a test greps
+  `os.environ` reads in `studio/` and `tools/` against it).
 - Translation with fakes: `local` + a Korean idea → one translate call, the local fake receives
   the English, `origin.idea_en` holds it; `local` + an English idea → zero Gemini calls and
   `idea_en` null; `gemini` + a Korean idea → no separate translate call; `local` + a Korean idea
