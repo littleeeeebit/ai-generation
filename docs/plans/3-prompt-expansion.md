@@ -34,7 +34,7 @@ the same author are left out with it.
 | Item | Fact | Effect |
 | --- | --- | --- |
 | Engine prompt handling | `t2i.anima` passes `prompt` to the modular pipeline as-is; there is no `(tag:1.2)` weighting parser | The LLM must not emit weights or escaped parentheses. `rem (re:zero)` goes in literally |
-| Gelbooru API | The docs page the user named (`index.php?page=wiki&s=view&id=18780`) is the Gelbooru API documentation. The tag endpoint is `index.php?page=dapi&s=tag&q=index&json=1`. Per the round 1 review's reading of that page (this network cannot load it): `limit`, `after_id`, `name`, `names`, `name_pattern`, `order` (`ASC`/`DESC`), `orderby` (`date`, `count`, `name`), and `api_key` + `user_id`; `pid` is not listed for tags. Unauthenticated requests are throttled | Count-ordered paging with an early stop is not documented. The tool probes it and otherwise scans every tag by `after_id` (work item 2) |
+| Gelbooru API | The docs page the user named (`index.php?page=wiki&s=view&id=18780`) is the Gelbooru API documentation. The tag endpoint is `index.php?page=dapi&s=tag&q=index&json=1`. Per the round 1 review's reading of that page (this network cannot load it): `limit`, `after_id`, `name`, `names`, `name_pattern`, `order` (`ASC`/`DESC`), `orderby` (`date`, `count`, `name`), and `api_key` + `user_id`; `pid` is not listed for tags. Unauthenticated requests are throttled | Count-ordered paging with an early stop is not documented, so the tool scans every tag by `after_id` and filters by count locally (work item 2) |
 | Gelbooru tag types | Commonly documented as 0 general, 1 artist, 3 copyright, 4 character, 5 metadata, 6 deprecated. Not read from the docs page itself, which did not load | Confirm on the first real response before the tool writes anything |
 | Network | From this machine, `gelbooru.com` and `danbooru.donmai.us` reset the connection (curl and fetch, 2026-09-25); `generativelanguage.googleapis.com` answers | The dictionary tool must work through a proxy or take a CSV the user obtained elsewhere (work item 2) |
 | Gemini, OpenAI compatibility | Base URL `https://generativelanguage.googleapis.com/v1beta/openai/`. Structured output with a pydantic model through the OpenAI SDK's `parse`. Gemini-only options go in `extra_body={"extra_body": {"google": {...}}}`, including `safety_settings` and `thinking_config`; `reasoning_effort` maps to Gemini thinking levels. Google marks this compatibility layer as beta | The `openai` package already pinned (3.19.2) is the only client. Where `parse` lives in openai 3.x is checked at implementation |
@@ -147,26 +147,28 @@ The generate bar's `PLACED` set gains `expand` and `origin`, so neither becomes 
 
 - Credentials from `GELBOORU_API_KEY` and `GELBOORU_USER_ID`. Without them it runs throttled and
   says so.
-- Default path, relying only on what the docs list: a full scan by ID. Request
-  `after_id=<last id seen>` with the largest `limit` the endpoint accepts, keep every row whose
-  count is at least `--min-count` (default 50), and stop when a page comes back empty. Nothing
-  here depends on count order, so no early stop. The scan's page count, duration and the
-  endpoint's real `limit` go into the Outcome.
-- Faster path, only if a probe proves it: `orderby=count&order=DESC` with a page parameter. The
-  probe fetches two consecutive pages and accepts the path only if the second page differs from
-  the first and no count on it exceeds the last count of the first. Then the tool pages by count
-  and stops at the first row under `--min-count`. If the probe fails in any way — the parameter
-  ignored, a repeated page, counts not descending — it falls back to the full scan and says so.
-- The ID of the last completed page is written to a small state file next to the output, so an
-  interrupted scan resumes with `--resume` instead of starting over.
-  `# ponytail: resume by last after_id only; no per-page checksums.`
+- One path, relying only on what the docs list: a full scan by ID. Request
+  `after_id=<highest id seen>` with the largest `limit` the endpoint accepts, keep every row
+  whose count is at least `--min-count` (default 50), and stop when a page comes back empty.
+  Nothing depends on count order, so there is no early stop and nothing to probe. It is a
+  one-time job; its page count, duration and the endpoint's real `limit` go into the Outcome.
+  Each page must advance: if its highest id is not above the cursor, the tool stops with an
+  error instead of looping.
+- Progress lives in `gelbooru.csv.partial` next to the output, one `id,name,type,count` row per
+  kept tag, appended page by page. The cursor is not stored separately; it is the highest id in
+  that file, so rows and cursor cannot disagree. `--resume` reads the partial file, drops a torn
+  last line if the previous run died mid-write, and continues from its highest id. Without
+  `--resume`, an existing partial file is refused rather than overwritten.
+- On the empty page, the checks below run over the partial file; on success the tool writes
+  `gelbooru.csv` (`name,type,count`, sorted by count) to a temp name and renames it into place,
+  then deletes the partial file. On failure the partial file stays for inspection.
 - Sleeps between requests (default 1 s) and retries 429 and 5xx with backoff.
 - `urllib` honours `HTTPS_PROXY`, which is how it runs on a network that blocks the site. With
   `--from-csv PATH` it instead imports a `name,type,count` file the user obtained another way,
   and applies the same checks. No other download path is built.
 - Checks before writing: the type codes seen are within 0–6, at least 10 000 rows, and a few
   canary tags exist with the expected type (`1girl` general, `hatsune_miku` character,
-  `vocaloid` copyright). A failed check writes nothing.
+  `vocaloid` copyright). A failed check leaves any existing `gelbooru.csv` untouched.
 
 The file is data, not code, so it sits under `models/` (ignored by git). Its row count, the
 min count used and the fetch date go into the Outcome section.
@@ -252,8 +254,8 @@ Client lifecycle, decided here rather than later:
 | --- | --- |
 | Creation | The `openai` client is created lazily by the expander on its first Gemini call, on the GPU worker thread, from the key in the environment at that moment. The Ollama path holds no client — `urllib` opens a connection per call |
 | Sharing | One expander instance, built in `server.py` and handed to `T2IAnima`. Only the single GPU worker thread calls it, so the sync client is never used from two threads |
-| Closing | `expander.close()` closes the `openai` client if one was created; the app's lifespan calls it after `queue.stop()`. A close failure is logged, not raised |
-| Ownership | The expander owns the client for the life of the server process. Tests build their own expander with a fake transport and close it in the test |
+| Closing | The app never closes it. `JobQueue.stop()` cancels the task awaiting `asyncio.to_thread(pipeline.run, …)` but cannot stop or join that thread, so a close in the lifespan could land while a Gemini call is still in flight on it. The client lives until the process exits, which releases its sockets; the server process ends right after the lifespan (`server.py`) |
+| Ownership | The expander owns the client for the life of the server process. Tests build their own expander with a fake transport and close it themselves, after the call returns, because nothing else runs on it |
 
 The system instructions carry: Anima's tag conventions and the 2.9B prompting rules from the
 overview's facts table; English output whatever the idea's language; no weights, no artist
@@ -417,11 +419,12 @@ Automated (no GPU, no network, `python -m pytest`):
   `idea_en` null; `gemini` + a Korean idea → no separate translate call; `local` + a Korean idea
   with no key → `ExpandError` saying the key is needed for Korean ideas.
 - Dictionary tool on canned pages: the full scan advances `after_id`, keeps only rows at or above
-  `--min-count` wherever they appear, and stops on an empty page; the count-order probe is
-  accepted on two descending distinct pages and rejected (falling back to the scan, with a
-  message) on a repeated page or a rising count; `--resume` continues from the saved
-  `after_id`; a type code outside
-  0–6 or a missing canary aborts without writing; `--from-csv` applies the same checks.
+  `--min-count` wherever they appear, and stops on an empty page; a page that does not advance
+  the cursor stops with an error. Resume: kill after page 2 of 4 (the partial file holds pages 1
+  and 2, the last line torn) → `--resume` drops the torn line, requests from the highest kept id,
+  and the final CSV equals an uninterrupted run's. An existing partial file without `--resume`
+  is refused. A type code outside 0–6 or a missing canary leaves an existing `gelbooru.csv`
+  byte-identical; `--from-csv` applies the same checks.
 - `GET /llm` with no key and no Ollama: both not ready, each with its reason, no secret in the
   body.
 - Frontend (`npm test`): `toRequest` sends `expand` as an object and drops it when the switch is
