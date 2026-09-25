@@ -35,9 +35,12 @@ def test_assemble_escapes_all_but_the_locked_tags():
         escape=True,
     )
     assert text == "(masterpiece:1.2), smile, safe, rem \\(re:zero\\). She waves \\(twice\\)."
-    # A locked tag typed escaped still counts as the dictionary tag it spells.
+    # A locked tag typed escaped still counts as the dictionary tag it spells...
     text, _ = tags.assemble(dictionary(), "rem \\(re:zero\\)", "safe", ["rem (re:zero)"], "", escape=True)
     assert text == "rem \\(re:zero\\), safe"
+    # ...on engine 2 only: engine 1 assembles exactly as phase 3 did.
+    text, _ = tags.assemble(dictionary(), "rem \\(re:zero\\)", "safe", ["rem (re:zero)"], "")
+    assert text == "rem \\(re:zero\\), safe, rem (re:zero)"
 
 
 class Tok:
@@ -82,6 +85,23 @@ def test_fp32_moves_parameters_only_and_restores_them():
         assert m.weight.dtype == torch.float32
     assert m.weight is weight and m.weight.dtype == torch.bfloat16 and torch.equal(m.weight, before)
     assert m.inv_freq.dtype == torch.float32 and m.inv_freq.item() == torch.tensor(1 / 3).item()
+
+
+def test_fp32_restores_what_it_cast_when_a_cast_fails(monkeypatch):
+    m = torch.nn.Sequential(torch.nn.Linear(2, 2), torch.nn.Linear(2, 2)).to(torch.bfloat16)
+    real, calls = torch.Tensor.float, []
+
+    def flaky(t):  # the third cast runs out of memory
+        calls.append(1)
+        if len(calls) == 3:
+            raise torch.OutOfMemoryError("CUDA out of memory")
+        return real(t)
+
+    monkeypatch.setattr(torch.Tensor, "float", flaky)
+    with pytest.raises(torch.OutOfMemoryError):
+        with prompt.fp32(m):
+            pass
+    assert {p.dtype for p in m.parameters()} == {torch.bfloat16}
 
 
 # --- blocks

@@ -98,7 +98,9 @@ def assemble(
     esc = prompt.escape if escape else str
     locked = locked.strip().rstrip(",").strip()
     pieces = [p.strip() for p in locked.split(",")]
-    seen = {normalise(p.replace("\\", "")) for p in pieces if p}
+    # Under the weight syntax a locked `rem \(re:zero\)` spells the dictionary tag; engine 1
+    # reads backslashes as text, as phase 3 did.
+    seen = {normalise(p.replace("\\", "") if escape else p) for p in pieces if p}
     c = check(d, tags)
     general = c.by_type.get(GENERAL, [])
     counts = [t for t in general if COUNT.match(t) or t == "no humans"]

@@ -121,9 +121,9 @@ def fp32(module):
     import torch
 
     params = [(p, p.dtype) for p in module.parameters() if p.dtype != torch.float32]
-    for p, _ in params:
-        p.data = p.data.float()
     try:
+        for p, _ in params:  # inside the try: a cast that fails (OOM) still restores the rest
+            p.data = p.data.float()
         yield
     finally:
         for p, dtype in params:
