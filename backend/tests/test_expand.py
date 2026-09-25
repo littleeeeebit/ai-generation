@@ -455,6 +455,41 @@ def test_llm_status_without_key_or_ollama(tmp_path, monkeypatch, fake):
         assert r.json()["gemini"]["ready"] and "sk-test-secret-123" not in r.text
 
 
+def test_default_local_model_resolves_to_an_installed_one(tmp_path, server):
+    # Review round 1: the configured default is not installed but another allowed model is.
+    ollama = server(lambda path, body: (200, {"models": [{"name": LOCAL_MODELS[1]}]}))
+    ex = Expander(Settings(tmp_path, local_model=LOCAL_MODELS[0], local_llm_url=ollama.url))
+    assert ex.default_model("local") == LOCAL_MODELS[1]
+    status = ex.status()["local"]
+    assert status["ready"] and status["default_model"] == LOCAL_MODELS[1]
+
+    installed = server(lambda path, body: (200, {"models": [{"name": m} for m in LOCAL_MODELS]}))
+    ex = Expander(Settings(tmp_path, local_model=LOCAL_MODELS[2], local_llm_url=installed.url))
+    assert ex.default_model("local") == LOCAL_MODELS[2]  # installed: the configured one wins
+
+
+def test_unload_wait_rides_out_ps_errors_and_fails_the_job_on_timeout(tmp_path, server, caplog):
+    # Review round 1: an /api/ps error or the timeout must not let Anima back onto a busy GPU.
+    ps = [500, 200]
+
+    def reply(path, body):
+        if path == "/api/ps":
+            return (ps.pop(0), {"models": []}) if ps else (200, {"models": []})
+        return 200, {"message": {"content": variants_json(1)}}
+
+    ollama = server(reply)
+    ex = Expander(Settings(tmp_path, local_llm_url=ollama.url))
+    assert len(ex.expand("", "rain", 1, "local", "qwen:tag")) == 1
+    assert [p for p, _ in ollama.calls].count("/api/ps") == 2  # retried past the 500
+
+    stuck = server(lambda path, body: (200, {"models": [{"name": "qwen:tag"}]})
+                   if path == "/api/ps" else (200, {"message": {"content": variants_json(1)}}))
+    ex = Expander(Settings(tmp_path, local_llm_url=stuck.url))
+    ex.unload_timeout = 0.5
+    with pytest.raises(ExpandError, match="still holds the GPU"):
+        ex.expand("", "rain", 1, "local", "qwen:tag")
+
+
 def test_llm_status_lists_only_the_allowed_models(tmp_path, server):
     installed = [LOCAL_MODELS[2], "qwen2.5:7b-instruct-q5_K_M", LOCAL_MODELS[0]]
     ollama = server(lambda path, body: (200, {"models": [{"name": n} for n in installed]}))

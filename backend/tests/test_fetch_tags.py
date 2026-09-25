@@ -97,6 +97,20 @@ def test_a_tag_repeated_across_pages_is_kept_once(out):
     assert out.read_text(encoding="utf-8").splitlines()[1] == "1girl,0,900"
 
 
+def test_resume_after_a_write_torn_inside_a_multibyte_name(out):
+    # Review round 1: a kill inside a UTF-8 sequence must not make every resume fail to decode.
+    run(Api())
+    whole = out.read_bytes()
+    out.unlink()
+    with pytest.raises(KeyboardInterrupt):
+        run(Api(die_at=3))
+    partial = out.with_name("gelbooru.csv.partial")
+    with partial.open("ab") as f:
+        f.write(b"6,some_artist,1,60\n4,ra" + "é".encode()[:1])
+    run(Api(), "--resume")
+    assert out.read_bytes() == whole
+
+
 def test_a_page_that_does_not_advance_stops(out):
     stuck = lambda pid: [{"id": 1, "name": "1girl", "type": 0, "count": 900}] * PAGE
     with pytest.raises(SystemExit, match="did not advance"):

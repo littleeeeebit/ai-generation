@@ -70,11 +70,12 @@ def fetch_page(pid: int, limit: int, creds: dict, sleep: float) -> list[dict]:
 
 def read_partial(partial: Path) -> list[list[str]]:
     """The rows so far, first dropping a torn last line left by a run that died mid-write."""
-    text = partial.read_text(encoding="utf-8")
-    if text and not text.endswith("\n"):
-        text = text[: text.rfind("\n") + 1]
-        partial.write_text(text, encoding="utf-8")
-    return list(csv.reader(text.splitlines()))
+    # Bytes first: a kill inside a multibyte name leaves a line that does not decode.
+    data = partial.read_bytes()
+    if data and not data.endswith(b"\n"):
+        data = data[: data.rfind(b"\n") + 1]
+        partial.write_bytes(data)
+    return list(csv.reader(data.decode("utf-8").splitlines()))
 
 
 def scan(

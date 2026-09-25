@@ -105,9 +105,26 @@ class Expander:
     def __init__(self, settings: Settings, gemini_url: str = GEMINI_URL):
         self.settings, self.gemini_url = settings, gemini_url
         self._client: openai.OpenAI | None = None
+        self.unload_timeout = 15.0  # seconds for Ollama to free the GPU after answering
 
     def default_model(self, provider: str) -> str:
-        return self.settings.gemini_model if provider == "gemini" else self.settings.local_model
+        """The model a request without one runs. Locally, the configured default when it is
+        installed, else the first installed of LOCAL_MODELS, so a default request never names a
+        model Ollama lacks."""
+        if provider == "gemini":
+            return self.settings.gemini_model
+        try:
+            installed = self._installed()
+        except ExpandError:
+            return self.settings.local_model  # unreachable: the call itself reports it
+        if self.settings.local_model in installed or not installed:
+            return self.settings.local_model
+        return installed[0]
+
+    def _installed(self) -> list[str]:
+        """LOCAL_MODELS that Ollama has, in LOCAL_MODELS order."""
+        names = {m["name"] for m in self._local("/api/tags", None, timeout=3).get("models", [])}
+        return [m for m in LOCAL_MODELS if m in names]
 
     def expand(
         self, locked: str, idea: str, n: int, provider: str, model: str
@@ -121,20 +138,24 @@ class Expander:
             },
         ]
         call = self._gemini_variants if provider == "gemini" else self._local_variants
-        try:
-            for _ in range(2):  # one retry on a schema mismatch or a wrong count
-                try:
-                    out = call(messages, model)
-                except ValidationError:
-                    continue
-                if len(out.variants) == n:
-                    return out.variants
+        # A transport error (not installed, unreachable) propagates at once: nothing was loaded.
+        # Once the model has answered, even badly, the GPU is handed back only after the wait.
+        variants = None
+        for _ in range(2):  # one retry on a schema mismatch or a wrong count
+            try:
+                out = call(messages, model)
+            except ValidationError:
+                continue
+            if len(out.variants) == n:
+                variants = out.variants
+                break
+        if provider == "local":
+            self._wait_unloaded(model)
+        if variants is None:
             raise ExpandError(
                 f"{provider} model {model} did not return {n} valid variants, after one retry"
             )
-        finally:
-            if provider == "local":
-                self._wait_unloaded(model)
+        return variants
 
     def translate(self, idea: str) -> str:
         """A Korean idea to English for the local model, by the default Gemini model."""
@@ -170,15 +191,17 @@ class Expander:
             }
         }
         try:
-            tags = self._local("/api/tags", None, timeout=3)
-            installed = {m["name"] for m in tags.get("models", [])}
-            models = [m for m in LOCAL_MODELS if m in installed]
+            models = self._installed()
             local = {"ready": bool(models), "models": models,
                      "reason": None if models else f"none installed; run `ollama pull {LOCAL_MODELS[0]}`"}
         except ExpandError:
             local = {"ready": False, "models": [],
                      "reason": f"Ollama is not reachable at {self.settings.local_llm_url}"}
-        out["local"] = {**local, "default_model": self.settings.local_model}
+        # What a request without a model runs, so the UI's "Default" names a model that exists.
+        default = self.settings.local_model
+        if local["models"] and default not in local["models"]:
+            default = local["models"][0]
+        out["local"] = {**local, "default_model": default}
         return out
 
     # --- Gemini
@@ -255,19 +278,23 @@ class Expander:
         self._log("local", model, start, r.get("prompt_eval_count"), r.get("eval_count"))
         return Variants.model_validate_json(r["message"]["content"])
 
-    def _wait_unloaded(self, model: str, timeout: float = 15) -> None:
-        """Ollama unloads a keep_alive 0 model after it answers, not before; wait until its VRAM
-        is free, so Anima moving back does not collide with it."""
-        deadline = time.monotonic() + timeout
+    def _wait_unloaded(self, model: str) -> None:
+        """Ollama unloads a keep_alive 0 model after it answers, not before. Block until /api/ps
+        confirms it is gone; an /api/ps error is retried, and no confirmation within
+        unload_timeout fails the job, so Anima never moves back onto a GPU the LLM still holds."""
+        deadline = time.monotonic() + self.unload_timeout
         while time.monotonic() < deadline:
             try:
                 loaded = self._local("/api/ps", None, timeout=3).get("models", [])
             except ExpandError:
-                return
-            if all(m.get("name") != model for m in loaded):
+                loaded = None  # not confirmed; ask again
+            if loaded is not None and all(m.get("name") != model for m in loaded):
                 return
             time.sleep(0.2)
-        log.warning("local model %s still loaded after %.0f s", model, timeout)
+        raise ExpandError(
+            f"local model {model} still holds the GPU {self.unload_timeout:.0f} s after answering; "
+            "Anima stays in system RAM until the next job"
+        )
 
     def _local(self, path: str, body: dict | None, timeout: float = 300) -> dict:
         base = self.settings.local_llm_url.rstrip("/")
