@@ -316,19 +316,13 @@ def completion(content, finish="stop"):
     }
 
 
-def test_local_request_body_and_wait_for_unload(tmp_path, server):
-    still_loaded = [True, True, False]  # Ollama unloads a keep_alive 0 model a moment after answering
-
-    def reply(path, body):
-        if path == "/api/ps":
-            return 200, {"models": [{"name": "qwen:tag"}] if still_loaded.pop(0) else []}
-        return 200, {"message": {"content": variants_json(2)}, "prompt_eval_count": 1, "eval_count": 2}
-
-    ollama = server(reply)
+def test_local_request_body(tmp_path, server):
+    ollama = server(lambda path, body: (200, {"message": {"content": variants_json(2)},
+                                              "prompt_eval_count": 1, "eval_count": 2}))
     ex = Expander(Settings(tmp_path, local_llm_url=ollama.url))
     assert len(ex.expand("score_7", "rain", 2, "local", "qwen:tag")) == 2
-    assert [p for p, _ in ollama.calls] == ["/api/chat", "/api/ps", "/api/ps", "/api/ps"]
-    body = ollama.calls[0][1]
+    [(path, body)] = ollama.calls  # the GPU handoff is ModelRegistry's, via free_gpu
+    assert path == "/api/chat"
     assert body["model"] == "qwen:tag" and body["stream"] is False
     assert body["format"]["properties"].keys() == {"variants"}
     assert (body["think"], body["keep_alive"]) == (False, 0)
@@ -468,26 +462,54 @@ def test_default_local_model_resolves_to_an_installed_one(tmp_path, server):
     assert ex.default_model("local") == LOCAL_MODELS[2]  # installed: the configured one wins
 
 
-def test_unload_wait_rides_out_ps_errors_and_fails_the_job_on_timeout(tmp_path, server, caplog):
-    # Review round 1: an /api/ps error or the timeout must not let Anima back onto a busy GPU.
-    ps = [500, 200]
+def test_free_gpu_unloads_our_models_and_confirms(tmp_path, server):
+    # Review rounds 1–2: Anima goes back only once Ollama confirms our models are gone.
+    ps = [(500, {}), (200, {"models": [{"name": LOCAL_MODELS[0]}, {"name": "someone:else"}]}),
+          (200, {"models": [{"name": "someone:else"}]})]
 
     def reply(path, body):
         if path == "/api/ps":
-            return (ps.pop(0), {"models": []}) if ps else (200, {"models": []})
-        return 200, {"message": {"content": variants_json(1)}}
+            return ps.pop(0) if ps else (200, {"models": []})
+        return 200, {}  # /api/generate: the unload request
 
     ollama = server(reply)
-    ex = Expander(Settings(tmp_path, local_llm_url=ollama.url))
-    assert len(ex.expand("", "rain", 1, "local", "qwen:tag")) == 1
-    assert [p for p, _ in ollama.calls].count("/api/ps") == 2  # retried past the 500
+    Expander(Settings(tmp_path, local_llm_url=ollama.url)).free_gpu()
+    assert [p for p, _ in ollama.calls] == ["/api/ps", "/api/ps", "/api/generate", "/api/ps"]
+    unload = ollama.calls[2][1]
+    assert unload == {"model": LOCAL_MODELS[0], "keep_alive": 0}  # ours only; others left alone
 
-    stuck = server(lambda path, body: (200, {"models": [{"name": "qwen:tag"}]})
-                   if path == "/api/ps" else (200, {"message": {"content": variants_json(1)}}))
+
+def test_free_gpu_fails_when_unload_is_not_confirmed(tmp_path, server):
+    stuck = server(lambda path, body: (200, {"models": [{"name": LOCAL_MODELS[1]}]}))
     ex = Expander(Settings(tmp_path, local_llm_url=stuck.url))
     ex.unload_timeout = 0.5
     with pytest.raises(ExpandError, match="still holds the GPU"):
-        ex.expand("", "rain", 1, "local", "qwen:tag")
+        ex.free_gpu()
+
+    # Nothing listening: no Ollama process, so nothing of ours holds VRAM.
+    Expander(Settings(tmp_path, local_llm_url=closed_port_url())).free_gpu()
+
+
+def test_registry_checks_the_gpu_before_every_move_back_or_load():
+    moves, checks = [], []
+    free = [False, True]
+
+    def before_gpu():
+        checks.append(1)
+        if not free.pop(0):
+            raise ExpandError("still holds the GPU")
+
+    reg = ModelRegistry({"m": lambda: SimpleNamespace(to=moves.append)}, before_gpu=lambda: None)
+    reg.get("m")
+    reg.before_gpu = before_gpu
+    reg.offload()
+    with pytest.raises(ExpandError):
+        reg.get("m")  # a job right after a failed handoff
+    assert moves == ["cpu"]  # Anima stayed in RAM
+    reg.get("m")
+    assert moves == ["cpu", "cuda"] and len(checks) == 2
+    reg.get("m")  # resident: no check, no move
+    assert len(checks) == 2
 
 
 def test_llm_status_lists_only_the_allowed_models(tmp_path, server):

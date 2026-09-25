@@ -138,24 +138,18 @@ class Expander:
             },
         ]
         call = self._gemini_variants if provider == "gemini" else self._local_variants
-        # A transport error (not installed, unreachable) propagates at once: nothing was loaded.
-        # Once the model has answered, even badly, the GPU is handed back only after the wait.
-        variants = None
+        # Whatever happens here, the GPU goes back to Anima only through ModelRegistry.get,
+        # which calls free_gpu first.
         for _ in range(2):  # one retry on a schema mismatch or a wrong count
             try:
                 out = call(messages, model)
             except ValidationError:
                 continue
             if len(out.variants) == n:
-                variants = out.variants
-                break
-        if provider == "local":
-            self._wait_unloaded(model)
-        if variants is None:
-            raise ExpandError(
-                f"{provider} model {model} did not return {n} valid variants, after one retry"
-            )
-        return variants
+                return out.variants
+        raise ExpandError(
+            f"{provider} model {model} did not return {n} valid variants, after one retry"
+        )
 
     def translate(self, idea: str) -> str:
         """A Korean idea to English for the local model, by the default Gemini model."""
@@ -278,23 +272,38 @@ class Expander:
         self._log("local", model, start, r.get("prompt_eval_count"), r.get("eval_count"))
         return Variants.model_validate_json(r["message"]["content"])
 
-    def _wait_unloaded(self, model: str) -> None:
-        """Ollama unloads a keep_alive 0 model after it answers, not before. Block until /api/ps
-        confirms it is gone; an /api/ps error is retried, and no confirmation within
-        unload_timeout fails the job, so Anima never moves back onto a GPU the LLM still holds."""
+    def free_gpu(self) -> None:
+        """ModelRegistry's before_gpu gate: return only once none of LOCAL_MODELS is loaded in
+        Ollama. Ollama unloads a keep_alive 0 model after it answers, not before, and a failed
+        call may have loaded one anyway, so every loaded one is asked to unload and /api/ps must
+        confirm it. /api/ps errors are retried; nothing listening means no Ollama process and
+        so no VRAM held. No confirmation within unload_timeout raises: the model stays in system
+        RAM and the next job tries again."""
         deadline = time.monotonic() + self.unload_timeout
-        while time.monotonic() < deadline:
+        asked: set[str] = set()
+        while True:
             try:
-                loaded = self._local("/api/ps", None, timeout=3).get("models", [])
-            except ExpandError:
+                ps = self._local("/api/ps", None, timeout=3).get("models", [])
+                loaded = [m["name"] for m in ps if m.get("name") in LOCAL_MODELS]
+            except ExpandError as e:
+                if isinstance(getattr(e.__cause__, "reason", e.__cause__), ConnectionRefusedError):
+                    return
                 loaded = None  # not confirmed; ask again
-            if loaded is not None and all(m.get("name") != model for m in loaded):
+            if loaded == []:
                 return
+            for m in set(loaded or []) - asked:
+                asked.add(m)
+                try:
+                    self._local("/api/generate", {"model": m, "keep_alive": 0}, timeout=10)
+                except ExpandError:
+                    pass  # confirmation is what counts
+            if time.monotonic() >= deadline:
+                raise ExpandError(
+                    f"local model {', '.join(loaded or ['(unconfirmed)'])} still holds the GPU "
+                    f"{self.unload_timeout:.0f} s after expansion; Anima stays in system RAM "
+                    "until the next job"
+                )
             time.sleep(0.2)
-        raise ExpandError(
-            f"local model {model} still holds the GPU {self.unload_timeout:.0f} s after answering; "
-            "Anima stays in system RAM until the next job"
-        )
 
     def _local(self, path: str, body: dict | None, timeout: float = 300) -> dict:
         base = self.settings.local_llm_url.rstrip("/")
@@ -314,7 +323,8 @@ class Expander:
             detail = e.read().decode(errors="replace")[:200]
             raise ExpandError(f"Ollama at {base} returned HTTP {e.code}: {detail}") from None
         except (urllib.error.URLError, OSError) as e:
-            raise ExpandError(f"cannot reach Ollama at {base}; is Ollama running? ({e})") from None
+            # Chained: free_gpu tells a refused connection (no Ollama) from other failures.
+            raise ExpandError(f"cannot reach Ollama at {base}; is Ollama running? ({e})") from e
 
     @staticmethod
     def _log(provider, model, start, tokens_in, tokens_out) -> None:

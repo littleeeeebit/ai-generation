@@ -57,7 +57,7 @@ def main() -> None:
     app = create_app(
         settings,
         registry(T2IAnima(expander, settings.tags_path)),
-        default_registry(settings),
+        default_registry(settings, before_gpu=expander.free_gpu),
         expander,
     )
     asyncio.run(serve(app, args.port, args.exit_on_stdin_eof))
