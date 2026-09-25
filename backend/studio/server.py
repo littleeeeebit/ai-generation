@@ -15,6 +15,7 @@ import uvicorn
 
 from studio import settings as settings_mod
 from studio.api.app import create_app
+from studio.engine.llm import Expander
 from studio.engine.registry import default_registry
 from studio.pipelines.base import registry
 from studio.pipelines.t2i_anima import T2IAnima
@@ -52,7 +53,13 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     settings = settings_mod.load()
-    app = create_app(settings, registry(T2IAnima()), default_registry(settings))
+    expander = Expander(settings)
+    app = create_app(
+        settings,
+        registry(T2IAnima(expander, settings.tags_path)),
+        default_registry(settings, before_gpu=expander.free_gpu),
+        expander,
+    )
     asyncio.run(serve(app, args.port, args.exit_on_stdin_eof))
 
 

@@ -1,0 +1,555 @@
+"""Phase 3: tag module, expand request, pipeline order, LLM adapter (fake servers), .env, GET /llm."""
+
+import json
+import logging
+import re
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+
+import pytest
+from conftest import wait_for
+from fastapi.testclient import TestClient
+from PIL import Image
+from pydantic import ValidationError
+from studio import settings as settings_mod
+from studio.api.app import create_app
+from studio.engine import tags
+from studio.engine.llm import (
+    GEMINI_MODELS,
+    LOCAL_MODELS,
+    Expander,
+    ExpandError,
+    Variant,
+)
+from studio.engine.registry import ModelRegistry
+from studio.pipelines.base import RunContext, registry
+from studio.pipelines.t2i_anima import T2IAnima, T2IAnimaRequest
+from studio.settings import Settings
+
+REPO = settings_mod.REPO_ROOT  # the real root, captured before conftest patches it per test
+CTX = {"loras_dir": None}
+DICT = {
+    "long_hair": 0, "1girl": 0, "2girls": 0, "no_humans": 0, "smile": 0, "^_^": 0,
+    "outdoors": 0, "hatsune_miku": 4, "rem_(re:zero)": 4, "vocaloid": 3, "highres": 5,
+    "old_tag": 6, "some_artist": 1,
+}
+
+
+def dictionary() -> tags.Dictionary:
+    return tags.Dictionary(dict(DICT))
+
+
+def write_csv(path):
+    path.write_text(
+        "name,type,count\n" + "".join(f"{n},{t},100\n" for n, t in DICT.items()),
+        encoding="utf-8",
+    )
+    return path
+
+
+# --- tags
+
+
+def test_normalise_and_render():
+    assert tags.normalise(" Rem (Re:Zero) ") == "rem_(re:zero)"
+    assert tags.render("rem_(re:zero)") == "rem (re:zero)"
+    assert tags.render("^_^") == "^_^" and tags.render("o_o") == "o_o"
+    assert tags.render("long_hair") == "long hair"
+
+
+def test_check_fixes_drops_and_places_by_dictionary_type():
+    c = tags.check(
+        dictionary(),
+        ["long hair", "lnog hair", "zzqx", "old tag", "some artist", "Hatsune Miku"],
+    )
+    assert c.by_type == {0: ["long hair", "long hair"], 4: ["hatsune miku"]}
+    assert c.fixed == [("lnog hair", "long hair")]
+    assert c.dropped == [("zzqx", "unknown"), ("old tag", "deprecated"), ("some artist", "artist")]
+
+
+def test_assemble_order():
+    prompt, c = tags.assemble(
+        dictionary(),
+        "masterpiece, score_7, year 2025, smile,",
+        "safe",
+        # a character filed under general, a duplicate of a locked tag, a count tag late
+        ["hatsune miku", "vocaloid", "outdoors", "smile", "highres", "1girl", "rem (re:zero)"],
+        " She waves. ",
+    )
+    assert prompt == (
+        "masterpiece, score_7, year 2025, smile, safe, highres, 1girl, hatsune miku, "
+        "rem (re:zero), vocaloid, outdoors. She waves."
+    )
+    assert c.dropped == []
+
+
+def test_assemble_edges():
+    d = dictionary()
+    # A rating the user locked wins over the LLM's; no locked tags and no caption.
+    assert tags.assemble(d, "explicit", "safe", ["no humans"], "")[0] == "explicit, no humans"
+    assert tags.assemble(d, "", "sensitive", ["2girls"], "")[0] == "sensitive, 2girls"
+
+
+# --- request
+
+
+def req(**kw) -> T2IAnimaRequest:
+    return T2IAnimaRequest.model_validate(kw, context=CTX)
+
+
+def test_request_prompt_rules():
+    idea = {"idea": "a girl in the rain"}
+    assert req(expand=idea).prompt == ""
+    assert req(prompt="  ", expand=idea).expand.provider == "gemini"
+    for bad in ({}, {"prompt": ""}, {"prompt": "  "}):
+        with pytest.raises(ValidationError, match="prompt"):
+            req(**bad)
+    with pytest.raises(ValidationError, match="gemini model"):
+        req(expand={**idea, "model": "gemini-2.5-pro"})
+    for m in GEMINI_MODELS:
+        assert req(expand={**idea, "model": m}).expand.model == m
+    for m in LOCAL_MODELS:
+        assert req(expand={**idea, "provider": "local", "model": m}).expand.model == m
+    with pytest.raises(ValidationError, match="local model"):
+        req(expand={**idea, "provider": "local", "model": "qwen2.5:7b-instruct-q5_K_M"})
+    with pytest.raises(ValidationError):
+        req(expand={"idea": "   "})
+
+
+# --- pipeline, with a fake expander and a fake model
+
+
+class FakePipe:
+    def __init__(self):
+        self.guider = SimpleNamespace(guidance_scale=None)
+        self.studio_lora = SimpleNamespace(applied=())
+        self.prompts = []
+
+    def __call__(self, prompt, **kw):
+        self.prompts.append(prompt)
+        return [Image.new("RGB", (16, 16))]
+
+
+class FakeEngine:
+    loaded = None
+
+    def __init__(self, log):
+        self.log, self.pipe = log, FakePipe()
+
+    def get(self, name):
+        self.log.append("get")
+        return self.pipe
+
+    def offload(self):
+        self.log.append("offload")
+
+
+class FakeExpander:
+    def __init__(self, log):
+        self.log, self.seen = log, []
+
+    def default_model(self, provider):
+        return f"{provider}-default"
+
+    def translate(self, idea):
+        self.log.append("translate")
+        return "a girl in the rain"
+
+    def expand(self, locked, idea, n, provider, model):
+        self.log.append("expand")
+        self.seen.append(idea)
+        return [
+            Variant(rating="safe", characters=[], series=[],
+                    general=["1girl", ["smile", "outdoors", "^_^"][i % 3], "lnog hair"],
+                    caption=f"Variant {i}.")
+            for i in range(n)
+        ]
+
+
+def run(tmp_path, request):
+    log = []
+    expander = FakeExpander(log)
+    p = T2IAnima(expander, write_csv(tmp_path / "tags.csv"))
+    engine = FakeEngine(log)
+    outs = p.run(req(**request), RunContext(engine=engine, progress=lambda _: None))
+    return outs, log, expander
+
+
+def test_batch_gets_one_variant_per_image_and_params_reproduce(tmp_path):
+    outs, _, _ = run(tmp_path, {"prompt": "score_7", "batch": 3, "expand": {"idea": "rain"}})
+    prompts = [o.params["prompt"] for o in outs]
+    assert len(set(prompts)) == 3 and all(p.startswith("score_7, safe, 1girl, ") for p in prompts)
+    assert [o.params["origin"]["variant"] for o in outs] == [0, 1, 2]
+    assert all(o.params["expand"] is None for o in outs)
+    o = outs[0].params["origin"]
+    assert (o["locked"], o["provider"], o["model"], o["idea_en"]) == (
+        "score_7", "gemini", "gemini-default", None,
+    )
+    assert o["fixed"] == [("lnog hair", "long hair")]
+
+    again, log2, expander = run(tmp_path, outs[1].params)
+    assert again[0].params["prompt"] == prompts[1]
+    assert again[0].params["origin"] == outs[1].params["origin"]
+    assert "expand" not in log2 and expander.seen == []
+
+
+@pytest.mark.parametrize(
+    "request_, want",
+    [
+        ({"prompt": "x"}, ["get"]),
+        ({"expand": {"idea": "rain"}}, ["expand", "get"]),  # gemini leaves Anima on the GPU
+        ({"expand": {"idea": "rain", "provider": "local"}}, ["offload", "expand", "get"]),
+    ],
+)
+def test_expansion_runs_before_anima_is_fetched(tmp_path, request_, want):
+    assert run(tmp_path, request_)[1] == want
+
+
+def test_offload_moves_the_model_out_and_get_brings_it_back():
+    moves = []
+    model = SimpleNamespace(to=moves.append)
+    loads = []
+    reg = ModelRegistry({"m": lambda: loads.append(1) or model})
+    reg.offload()  # nothing resident: a no-op
+    assert reg.get("m") is model and moves == []
+    reg.offload()
+    reg.offload()  # already off the GPU
+    assert moves == ["cpu"] and reg.loaded == "m"
+    assert reg.get("m") is model and moves == ["cpu", "cuda"]
+    assert reg.get("m") is model and moves == ["cpu", "cuda"]  # resident: nothing moves
+    assert loads == [1]  # never loaded twice
+
+
+def test_korean_idea_is_translated_only_for_local(tmp_path):
+    outs, log, ex = run(tmp_path, {"expand": {"idea": "비 오는 날의 소녀", "provider": "local"}})
+    assert log == ["translate", "offload", "expand", "get"]
+    assert ex.seen == ["a girl in the rain"]
+    assert outs[0].params["origin"]["idea_en"] == "a girl in the rain"
+    assert outs[0].params["origin"]["idea"] == "비 오는 날의 소녀"
+
+    outs, log, ex = run(tmp_path, {"expand": {"idea": "a girl", "provider": "local"}})
+    assert "translate" not in log and outs[0].params["origin"]["idea_en"] is None
+
+    outs, log, ex = run(tmp_path, {"expand": {"idea": "비 오는 날의 소녀"}})
+    assert "translate" not in log and ex.seen == ["비 오는 날의 소녀"]
+
+
+def test_missing_dictionary_fails_before_any_llm_call(tmp_path):
+    log = []
+    p = T2IAnima(FakeExpander(log), tmp_path / "missing.csv")
+    with pytest.raises(RuntimeError, match="fetch_gelbooru_tags"):
+        p.run(req(expand={"idea": "rain"}), RunContext(engine=FakeEngine(log), progress=print))
+    assert log == []
+
+
+# --- LLM adapter against fake servers
+
+
+class FakeServer:
+    """Answers every request with `reply(path, body) -> (status, json)` and records (path, body)."""
+
+    def __init__(self, reply):
+        self.calls = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def _answer(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n)) if n else None
+                outer.calls.append((self.path, body))
+                status, data = reply(self.path, body)
+                raw = json.dumps(data).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            do_GET = do_POST = _answer
+
+            def log_message(self, *a):
+                pass
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.httpd.server_port}"
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@pytest.fixture
+def server():
+    made = []
+
+    def make(reply):
+        made.append(FakeServer(reply))
+        return made[-1]
+
+    yield make
+    for s in made:
+        s.close()
+
+
+def closed_port_url() -> str:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return f"http://127.0.0.1:{port}"
+
+
+def variants_json(n: int) -> str:
+    v = {"rating": "safe", "characters": [], "series": [], "general": ["1girl"], "caption": "Hi."}
+    return json.dumps({"variants": [v] * n})
+
+
+def completion(content, finish="stop"):
+    return {
+        "id": "x", "object": "chat.completion", "created": 0, "model": "m",
+        "choices": [{"index": 0, "finish_reason": finish,
+                     "message": {"role": "assistant", "content": content}}],
+        "usage": {"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 8},
+    }
+
+
+def test_local_request_body(tmp_path, server):
+    ollama = server(lambda path, body: (200, {"message": {"content": variants_json(2)},
+                                              "prompt_eval_count": 1, "eval_count": 2}))
+    ex = Expander(Settings(tmp_path, local_llm_url=ollama.url))
+    assert len(ex.expand("score_7", "rain", 2, "local", "qwen:tag")) == 2
+    [(path, body)] = ollama.calls  # the GPU handoff is ModelRegistry's, via free_gpu
+    assert path == "/api/chat"
+    assert body["model"] == "qwen:tag" and body["stream"] is False
+    assert body["format"]["properties"].keys() == {"variants"}
+    assert (body["think"], body["keep_alive"]) == (False, 0)
+    assert "options" not in body  # the local model runs on the GPU, never pinned to the CPU
+
+
+def test_local_errors_name_the_fix(tmp_path, server):
+    missing = server(lambda path, body: (404, {"error": "model not found"}))
+    ex = Expander(Settings(tmp_path, local_llm_url=missing.url))
+    with pytest.raises(ExpandError, match="ollama pull qwen:tag"):
+        ex.expand("", "rain", 1, "local", "qwen:tag")
+    down = closed_port_url()
+    with pytest.raises(ExpandError, match=re.escape(down) + ".*is Ollama running"):
+        Expander(Settings(tmp_path, local_llm_url=down)).expand("", "rain", 1, "local", "m")
+
+
+@pytest.fixture
+def key(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "sk-test-secret-123")
+    return "sk-test-secret-123"
+
+
+def test_gemini_variants_and_retry(tmp_path, server, key):
+    answers = iter([variants_json(3), variants_json(2)])
+    gemini = server(lambda path, body: (200, completion(next(answers))))
+    ex = Expander(Settings(tmp_path), gemini_url=gemini.url + "/")
+    assert len(ex.expand("", "rain", 2, "gemini", "gemini-3.1-flash-lite")) == 2
+    assert len(gemini.calls) == 2  # the wrong count was retried once
+    path, body = gemini.calls[0]
+    assert path == "/chat/completions" and body["model"] == "gemini-3.1-flash-lite"
+    assert body["reasoning_effort"] == "low"
+    assert "safety_settings" not in json.dumps(body)  # the real endpoint answers 400 to it
+
+    bad = server(lambda path, body: (200, completion("{not json")))
+    ex = Expander(Settings(tmp_path), gemini_url=bad.url + "/")
+    with pytest.raises(ExpandError, match="gemini model m did not return 1 valid"):
+        ex.expand("", "rain", 1, "gemini", "m")
+    assert len(bad.calls) == 2
+
+
+def test_gemini_block_and_errors_never_carry_the_key(tmp_path, server, key, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    blocked = server(lambda path, body: (200, completion(None, "content_filter")))
+    ex = Expander(Settings(tmp_path), gemini_url=blocked.url + "/")
+    with pytest.raises(ExpandError, match="gemini blocked.*local") as e1:
+        ex.expand("", "rain", 1, "gemini", "m")
+    with pytest.raises(ExpandError, match="English") as e2:
+        ex.translate("비")
+
+    echo = server(lambda path, body: (400, {"error": {"message": f"bad key {key}", "code": 400}}))
+    ex = Expander(Settings(tmp_path), gemini_url=echo.url + "/")
+    with pytest.raises(ExpandError, match="HTTP 400") as e3:
+        ex.expand("", "rain", 1, "gemini", "m")
+
+    for e in (e1, e2, e3):
+        assert key not in str(e.value) and key not in repr(e.value)
+    assert all(key not in r.getMessage() for r in caplog.records)
+
+    monkeypatch.delenv("GEMINI_API_KEY")
+    with pytest.raises(ExpandError, match="GEMINI_API_KEY"):
+        Expander(Settings(tmp_path)).expand("", "rain", 1, "gemini", "m")
+    with pytest.raises(ExpandError, match="GEMINI_API_KEY.*Korean"):
+        Expander(Settings(tmp_path)).translate("비 오는 날")
+
+
+def test_translate(tmp_path, server, key):
+    gemini = server(lambda path, body: (200, completion(" a girl in the rain \n")))
+    ex = Expander(Settings(tmp_path, gemini_model="gemini-3.5-flash-lite"), gemini.url + "/")
+    assert ex.translate("비 오는 날의 소녀") == "a girl in the rain"
+    [(_, body)] = gemini.calls
+    assert body["model"] == "gemini-3.5-flash-lite"
+    assert body["messages"][1]["content"] == "비 오는 날의 소녀"
+
+
+# --- .env
+
+
+def test_dotenv(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    root.mkdir()
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path / "data"))
+    for var in ("STUDIO_LOCAL_MODEL", "STUDIO_GEMINI_MODEL", "STUDIO_TEST_QUOTED"):
+        monkeypatch.setenv(var, "")  # recorded, so what load() sets is undone after the test
+        monkeypatch.delenv(var)
+    assert settings_mod.load().local_model == Settings.local_model  # no file: still works
+
+    (root / ".env").write_text(
+        "# a comment\nSTUDIO_LOCAL_MODEL=from-file\nSTUDIO_GEMINI_MODEL=file-loses\n"
+        'STUDIO_TEST_QUOTED="two words"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("STUDIO_GEMINI_MODEL", "real-env-wins")
+    s = settings_mod.load()
+    assert (s.local_model, s.gemini_model) == ("from-file", "real-env-wins")
+    import os
+
+    assert os.environ["STUDIO_TEST_QUOTED"] == "two words"
+
+
+def test_env_example_lists_every_variable_the_code_reads():
+    listed = set(re.findall(r"^(\w+)=", (REPO / ".env.example").read_text(), re.MULTILINE))
+    read = set()
+    for folder in ("backend/studio", "tools"):
+        for f in (REPO / folder).rglob("*.py"):
+            read |= set(re.findall(
+                r"os\.(?:environ(?:\.get)?\s*[\[(]|getenv\()\s*[\"'](\w+)", f.read_text("utf-8")
+            ))
+    assert read and read <= listed, read - listed
+
+
+# --- API
+
+
+def test_llm_status_without_key_or_ollama(tmp_path, monkeypatch, fake):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    settings = Settings(tmp_path / "data", local_llm_url=closed_port_url())
+    app = create_app(settings, registry(fake), FakeEngine([]), Expander(settings))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        body = c.get("/llm").json()
+        assert not body["gemini"]["ready"] and "GEMINI_API_KEY" in body["gemini"]["reason"]
+        assert not body["local"]["ready"] and "not reachable" in body["local"]["reason"]
+        monkeypatch.setenv("GEMINI_API_KEY", "sk-test-secret-123")
+        r = c.get("/llm")
+        assert r.json()["gemini"]["ready"] and "sk-test-secret-123" not in r.text
+
+
+def test_default_local_model_resolves_to_an_installed_one(tmp_path, server):
+    # Review round 1: the configured default is not installed but another allowed model is.
+    ollama = server(lambda path, body: (200, {"models": [{"name": LOCAL_MODELS[1]}]}))
+    ex = Expander(Settings(tmp_path, local_model=LOCAL_MODELS[0], local_llm_url=ollama.url))
+    assert ex.default_model("local") == LOCAL_MODELS[1]
+    status = ex.status()["local"]
+    assert status["ready"] and status["default_model"] == LOCAL_MODELS[1]
+
+    installed = server(lambda path, body: (200, {"models": [{"name": m} for m in LOCAL_MODELS]}))
+    ex = Expander(Settings(tmp_path, local_model=LOCAL_MODELS[2], local_llm_url=installed.url))
+    assert ex.default_model("local") == LOCAL_MODELS[2]  # installed: the configured one wins
+
+
+def test_free_gpu_unloads_our_models_and_confirms(tmp_path, server):
+    # Review rounds 1–2: Anima goes back only once Ollama confirms our models are gone.
+    ps = [(500, {}), (200, {"models": [{"name": LOCAL_MODELS[0]}, {"name": "someone:else"}]}),
+          (200, {"models": [{"name": "someone:else"}]})]
+
+    def reply(path, body):
+        if path == "/api/ps":
+            return ps.pop(0) if ps else (200, {"models": []})
+        return 200, {}  # /api/generate: the unload request
+
+    ollama = server(reply)
+    Expander(Settings(tmp_path, local_llm_url=ollama.url)).free_gpu()
+    assert [p for p, _ in ollama.calls] == ["/api/ps", "/api/ps", "/api/generate", "/api/ps"]
+    unload = ollama.calls[2][1]
+    assert unload == {"model": LOCAL_MODELS[0], "keep_alive": 0}  # ours only; others left alone
+
+
+def test_free_gpu_refuses_while_another_ollama_model_holds_vram(tmp_path, server):
+    # Review round 3 (user's choice): someone else's model is never unloaded, but the move is
+    # refused while it holds VRAM. One loaded on the CPU only does not count.
+    ps = {"models": [{"name": "someone:else", "size_vram": 5_000_000_000},
+                     {"name": "cpu:only", "size_vram": 0}]}
+    other = server(lambda path, body: (200, ps))
+    with pytest.raises(ExpandError, match="someone:else.*ollama stop someone:else"):
+        Expander(Settings(tmp_path, local_llm_url=other.url)).free_gpu()
+    assert [p for p, _ in other.calls] == ["/api/ps"]  # refused at once, nothing unloaded
+
+    ps["models"] = ps["models"][1:]
+    Expander(Settings(tmp_path, local_llm_url=other.url)).free_gpu()
+
+
+def test_free_gpu_fails_when_unload_is_not_confirmed(tmp_path, server):
+    stuck = server(lambda path, body: (200, {"models": [{"name": LOCAL_MODELS[1]}]}))
+    ex = Expander(Settings(tmp_path, local_llm_url=stuck.url))
+    ex.unload_timeout = 0.5
+    with pytest.raises(ExpandError, match="still holds the GPU"):
+        ex.free_gpu()
+
+    # Nothing listening: no Ollama process, so nothing of ours holds VRAM.
+    Expander(Settings(tmp_path, local_llm_url=closed_port_url())).free_gpu()
+
+
+def test_registry_checks_the_gpu_before_every_move_back_or_load():
+    moves, checks = [], []
+    free = [False, True]
+
+    def before_gpu():
+        checks.append(1)
+        if not free.pop(0):
+            raise ExpandError("still holds the GPU")
+
+    reg = ModelRegistry({"m": lambda: SimpleNamespace(to=moves.append)}, before_gpu=lambda: None)
+    reg.get("m")
+    reg.before_gpu = before_gpu
+    reg.offload()
+    with pytest.raises(ExpandError):
+        reg.get("m")  # a job right after a failed handoff
+    assert moves == ["cpu"]  # Anima stayed in RAM
+    reg.get("m")
+    assert moves == ["cpu", "cuda"] and len(checks) == 2
+    reg.get("m")  # resident: no check, no move
+    assert len(checks) == 2
+
+
+def test_llm_status_lists_only_the_allowed_models(tmp_path, server):
+    installed = [LOCAL_MODELS[2], "qwen2.5:7b-instruct-q5_K_M", LOCAL_MODELS[0]]
+    ollama = server(lambda path, body: (200, {"models": [{"name": n} for n in installed]}))
+    status = Expander(Settings(tmp_path, local_llm_url=ollama.url)).status()
+    assert status["local"]["models"] == [LOCAL_MODELS[0], LOCAL_MODELS[2]]  # allowlist order
+    assert status["local"]["ready"] and status["gemini"]["models"] == list(GEMINI_MODELS)
+
+    none = server(lambda path, body: (200, {"models": [{"name": "qwen2.5:7b-instruct-q5_K_M"}]}))
+    status = Expander(Settings(tmp_path, local_llm_url=none.url)).status()
+    assert not status["local"]["ready"] and "ollama pull" in status["local"]["reason"]
+
+
+def test_idea_only_body_from_the_bar_runs(tmp_path):
+    # What toRequest builds from prompt '' and an expand object: no prompt key at all.
+    body = {"expand": {"idea": "rain", "provider": "gemini"}, "batch": 2, "steps": 1}
+    log = []
+    p = T2IAnima(FakeExpander(log), write_csv(tmp_path / "tags.csv"))
+    app = create_app(Settings(tmp_path / "data"), registry(p), FakeEngine(log))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        job = c.post("/jobs", json={"pipeline": "t2i.anima", "request": body}).json()
+        assert wait_for(c, job["id"], "done", "failed")["status"] == "done"
+        items = c.get("/artifacts").json()["items"]
+        assert len(items) == 2
+        assert all(json.loads(a["request_json"])["origin"]["idea"] == "rain" for a in items)
+        no_expand = {k: v for k, v in body.items() if k != "expand"}
+        r = c.post("/jobs", json={"pipeline": "t2i.anima", "request": no_expand})
+        assert r.status_code == 422 and "prompt" in r.text

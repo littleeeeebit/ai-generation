@@ -35,6 +35,8 @@ components:
   ratio-chip: { height: 28px, selected: primary fill }
   lora-chip: { height: 28px, strengths: inline number inputs }
   lora-card: { min-column: 240px, preview-aspect: '4:5' }
+  expand-toggle: { variant: 'ghost, secondary when on', aria-pressed: true }
+  expand-selects: { provider-width: 320px, model-width: 256px }
 ---
 
 # Studio design
@@ -127,6 +129,35 @@ Virtualisation waits until it is measured to be needed.
   pool the backend draws from per image. The budget reads "~1.0 MP", never a computed size — the
   size math is the backend's, and the actual size is on every artifact.
 - `megapixels` is an ordinary schema knob (step 0.05).
+
+## Generate bar, phase 3 (Expand)
+
+```
+│ locked tags (optional): masterpiece, score_7, @artist, …        │
+│ idea, in any language …                                         │
+│ [Gemini (sends the idea to Google) ▾] [Default (…) ▾]           │
+│ …LoRA chips, ratio row, knobs…        Negative ▸  ✦ Expand [Gen] │
+```
+
+- "Expand" is a toggle button next to "Negative": both are ways of changing what the prompt
+  box means, and neither is a number, so they sit apart from the knobs. On, it takes the
+  secondary fill and `aria-pressed`.
+- While on, the prompt's placeholder says it holds the locked tags, and the idea box and the
+  two selects appear directly under it. That is where the hand already is, and the order matches
+  how the prompt is assembled: locked tags first, then what the LLM writes from the idea.
+- The provider labels say what leaves the machine. A provider that is not ready is disabled in
+  the list with its reason, and the reason also shows in destructive text next to the selects
+  while it is chosen. The provider list is re-read each time it opens, so starting Ollama needs
+  no reload.
+- Off keeps the idea, provider and model in the bar; only an enabled Expand is sent.
+- Generate needs the idea while Expand is on, and the prompt while it is off.
+
+Detail drawer: "Expanded from" follows the copy button: the idea (body), its English
+translation (body, muted) when one ran, `provider · model · variant n` (label), fixed tags as
+`from → to` and dropped tags with their reason, each introduced by a label. "Expand again"
+(secondary, below "Copy parameters") puts the locked tags and the idea back into the bar. The
+parameter list leaves out `origin` and `expand`, because a stored image always has
+`expand: null` and its prompt is already the assembled one. No new type level.
 
 ## LoRA screen
 

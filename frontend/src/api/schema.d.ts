@@ -158,6 +158,23 @@ export interface paths {
         patch: operations["patch_lora_loras__name__patch"];
         trace?: never;
     };
+    "/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Llm Status */
+        get: operations["llm_status_llm_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -258,6 +275,22 @@ export interface components {
             request: {
                 [key: string]: unknown;
             };
+        };
+        /** LlmInfo */
+        LlmInfo: {
+            gemini: components["schemas"]["LlmProvider"];
+            local: components["schemas"]["LlmProvider"];
+        };
+        /** LlmProvider */
+        LlmProvider: {
+            /** Ready */
+            ready: boolean;
+            /** Default Model */
+            default_model: string;
+            /** Models */
+            models: string[];
+            /** Reason */
+            reason: string | null;
         };
         /** LoraInfo */
         LoraInfo: {
@@ -629,6 +662,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    llm_status_llm_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmInfo"];
                 };
             };
         };

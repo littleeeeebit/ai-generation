@@ -1,18 +1,20 @@
-import { ChevronRight, X } from 'lucide-react'
+import { ChevronRight, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, onEvent, type LoraRef, type RequestSchema, type SchemaProp } from './api'
+import { api, EXPAND_OFF, onEvent, type ExpandValue, type LoraRef, type RequestSchema, type SchemaProp } from './api'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 import { Textarea } from './components/ui/textarea'
+import { ExpandControls } from './ExpandControls'
 import { advance, type JobState } from './jobState'
 import { LoraChips } from './LoraChips'
 import { RatioPicker } from './RatioPicker'
 import { toRequest, type Values } from './request'
 
-// Laid out by hand; every other schema field becomes a knob in the row under the prompt.
-const PLACED = new Set(['prompt', 'negative_prompt', 'ratios', 'loras'])
+// Laid out by hand (origin is shown in the drawer, never edited); every other schema field
+// becomes a knob in the row under the prompt.
+const PLACED = new Set(['prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin'])
 // Input step per numeric field; the rest step by 1 (integers) or 0.5 (numbers).
 const STEP: Record<string, number> = { megapixels: 0.05 }
 
@@ -59,12 +61,16 @@ export function GenerateBar(props: {
 
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
   const prompt = String(values.prompt ?? '')
+  // Absent, null (a copied image) or '' (the schema default) all mean the switch is off.
+  const expand = typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : EXPAND_OFF
+  const ready = expand.on ? expand.idea.trim() !== '' : prompt.trim() !== ''
   // Copied phase 1 parameters carry width/height instead of ratios; the backend converts them.
   const legacy = values.width !== undefined || values.height !== undefined
     ? { ratio: `${values.width ?? 1024}:${values.height ?? 1024}`, mp: (Number(values.width ?? 1024) * Number(values.height ?? 1024)) / 1024 ** 2 }
     : undefined
 
   async function submit() {
+    if (!ready) return
     setError(null)
     const { data, error: err } = await api.POST('/jobs', { body: { pipeline, request: toRequest(schema, values) } })
     if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
@@ -97,11 +103,12 @@ export function GenerateBar(props: {
           autoFocus
           rows={2}
           value={prompt}
-          placeholder="1girl, silver hair, cherry blossoms, …"
+          placeholder={expand.on ? 'Locked tags (optional): masterpiece, score_7, @artist, …' : '1girl, silver hair, cherry blossoms, …'}
           className="max-h-48 min-h-14 resize-none text-sm"
           onChange={(e) => set('prompt', e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }}
         />
+        {expand.on && <ExpandControls value={expand} onChange={(v) => set('expand', v)} onSubmit={submit} />}
         {showNegative && (
           <Textarea
             aria-label="Negative prompt"
@@ -148,7 +155,18 @@ export function GenerateBar(props: {
             <ChevronRight className={showNegative ? 'rotate-90' : ''} />
             Negative
           </Button>
-          <Button type="submit" className="ml-auto" disabled={!prompt.trim()}>Generate</Button>
+          <Button
+            type="button"
+            variant={expand.on ? 'secondary' : 'ghost'}
+            size="sm"
+            className="text-sm"
+            aria-pressed={expand.on}
+            onClick={() => set('expand', { ...expand, on: !expand.on })}
+          >
+            <Sparkles />
+            Expand
+          </Button>
+          <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
         </div>
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
       </form>

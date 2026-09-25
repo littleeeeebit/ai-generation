@@ -20,20 +20,48 @@ BLOCK_MAP = "block_map.json"
 class ModelRegistry:
     # ponytail: one resident model, evict on switch. The VRAM budget + LRU of B1 arrive in phase 6
     # behind this same get() signature.
-    def __init__(self, loaders: dict[str, Callable[[], Any]]):
+    def __init__(
+        self,
+        loaders: dict[str, Callable[[], Any]],
+        before_gpu: Callable[[], None] | None = None,
+    ):
         self._loaders = loaders
+        # Called before a model is loaded onto or moved back to the GPU; raises when another
+        # process (a local LLM) still holds it. The one gate for every job and every path.
+        self.before_gpu = before_gpu
         self._model: Any = None
         self.loaded: str | None = None
+        self._offloaded = False
 
     def get(self, name: str) -> Any:
         if name != self.loaded:
             self._model, self.loaded = None, None
             gc.collect()
             _empty_cuda_cache()
+            if self.before_gpu:
+                self.before_gpu()
             log.info("loading model %s", name)
             self._model = self._loaders[name]()
             self.loaded = name
+        elif self._offloaded:
+            if self.before_gpu:
+                self.before_gpu()  # raising leaves the model in system RAM for the next job
+            log.info("moving model %s back to the GPU", name)
+            self._model.to("cuda")
+        self._offloaded = False
         return self._model
+
+    def offload(self) -> None:
+        """Move the resident model to system RAM and free its VRAM, so another process (a local
+        LLM) can use the GPU; the next get() moves it back. Parameters keep their identity
+        through .to(), so LoRA state keyed by them stays valid."""
+        if self._model is None or self._offloaded:
+            return
+        log.info("offloading model %s to system RAM", self.loaded)
+        self._model.to("cpu")
+        self._offloaded = True
+        gc.collect()
+        _empty_cuda_cache()
 
 
 def gpu_name() -> str | None:
@@ -85,5 +113,7 @@ def load_anima(settings: Settings) -> Any:
     return pipe
 
 
-def default_registry(settings: Settings) -> ModelRegistry:
-    return ModelRegistry({ANIMA: lambda: load_anima(settings)})
+def default_registry(
+    settings: Settings, before_gpu: Callable[[], None] | None = None
+) -> ModelRegistry:
+    return ModelRegistry({ANIMA: lambda: load_anima(settings)}, before_gpu)

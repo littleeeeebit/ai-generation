@@ -471,3 +471,140 @@ looks at the images and the drawer in the app; the agent reports only what the A
 | Translation flattens names or Danbooru terms | `origin.idea_en` shows a character or series name changed | Tighten the translate instruction; the locked tags are the way to pin a name exactly |
 | Small local models misspell or invent many tags | Low hit rate in item 7 | The fixer and the dropped list keep the prompt clean; pick the larger model with Evict |
 | Thinking-by-default models add long latency | Latency in item 7 | Thinking off per provider; if a model ignores it, it loses the bake-off |
+
+## Outcome
+
+### Tag dictionary (2026-09-25)
+
+| Item | Value |
+| --- | --- |
+| File | `<data_dir>/models/tags/gelbooru.csv` |
+| Rows | 147 640 tags with count ≥ 50 (`--min-count 50`), from 147 700 fetched; 59 repeats and one empty name dropped |
+| By type | artist 53 468 · character 40 662 · general 33 309 · copyright 11 385 · deprecated 8 397 · metadata 420 |
+| Fetch | 1 477 pages of 100 in 4 849 s, count-ordered `pid` paging (below) |
+| Canaries | `1girl` general, `hatsune_miku` character, `vocaloid` copyright; every character and series of the bake-off set present with the right type |
+
+What the real API did, against the facts table and item 2:
+
+- The network block was an SNI filter: the TLS handshake to `gelbooru.com` is reset. A local
+  HTTP CONNECT proxy that splits the ClientHello inside the server name got through; the tool
+  ran behind it through `HTTPS_PROXY`, as item 2 allowed. The proxy is kept as
+  `tools/split_proxy.py` (127.0.0.1 only, gelbooru.com only unless `--allow` says otherwise),
+  and `fetch_gelbooru_tags.py --split-hello` starts it in-process (user, 2026-09-25).
+- Unauthenticated requests get 401, not throttling. With `GELBOORU_API_KEY` and
+  `GELBOORU_USER_ID` the API answers.
+- Pages cap at 100 tags. The default order is neither id nor count, so the planned `after_id`
+  cursor on the highest id would have skipped tags. `orderby=id` pages in id order, but a full
+  scan of 1 457 204 tags measured at about 11 hours.
+- `pid` works for tags (not in the docs) and `orderby=count&order=DESC` pages by count, checked to
+  offset 200 000. The tool therefore pages by count and stops at the first page under the min
+  count (decided by the user on 2026-09-25). The partial file keeps whole pages only, so the
+  resume cursor is `rows / limit`; repeats from counts moving mid-scan are dropped by name.
+- A transient reset through the proxy killed the first run; the tool now retries network errors
+  as well as 429 and 5xx.
+- Gelbooru lists one tag with an empty name (type 4, the highest count); the tool drops it.
+
+### Local model candidates (user, 2026-09-25)
+
+The local model must be an uncensored build: abliterated, Heretic or uncensored. Stock models
+are not candidates for the default, which overrides item 7's candidate list and its "a stock
+model can win it". The stock Qwen3.5-4B, Qwen3.5-9B and Gemma 4 E4B pulled for the bake-off were
+removed; the already installed stock `qwen2.5:7b-instruct-q5_K_M` ran once as a reference row
+only.
+
+### Bake-off (2026-09-25)
+
+The 20 ideas of item 7 (8 named characters), `n = 4`, twice per local model and once per Gemini
+model; locked tags empty. Schema validity is without the adapter's retry. Tag shares are of every
+tag the LLM wrote, checked against the dictionary above. Character + series counts a variant of a
+named idea as right when both its character and series tags land with the right type. Latency is
+per 4-variant call: "reload" rows unloaded the model after every call, "warm" rows kept it
+loaded; neither had Anima resident.
+
+| Model | Kind | Downloads | Schema | Hit / fixed / unknown | Char + series | s / call |
+| --- | --- | --- | --- | --- | --- | --- |
+| `HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive` Q4_K_M | abliterated | 1.6 M | 100 % | 58 / 6 / 36 % | **37.5 %** | 6.8 warm |
+| `llmfan46/gemma-4-E4B-it-uncensored-heretic-GGUF` Q4_K_M | Heretic, KL 0.0043 | 215 k | 95 % | 62 / 5 / 33 % | 35.7 % | 12.2 reload |
+| `HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive` Q4_K_M | abliterated | 719 k | 100 % | 61 / 6 / 34 % | 25 % | 9.9 warm |
+| `llmfan46/Qwen3.5-9B-ultra-uncensored-heretic-GGUF` Q4_K_M | Heretic, KL 0.024 | 7 k | 97.5 % | 65 / 6 / 29 % | 25 % | 15.3 reload |
+| `HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced` Q4_K_M | abliterated | 662 k | 100 % | 68 / 5 / 27 % | 18.8 % | 9.8 warm |
+| `mradermacher/tvall43-Qwen3.5-4B-heretic-v2-i1-GGUF` Q4_K_M | Heretic, KL 0.048 | 1.4 k | 87.5 % (fails ≥ 95 %) | 61 / 6 / 33 % | 38.5 % | 10.0 reload |
+| `qwen2.5:7b-instruct-q5_K_M` (reference, already installed) | stock | — | 100 % | 61 / 6 / 33 % | 31.2 % | 7.9 reload |
+| `qwen3.5:4b` (reference, removed) | stock | — | 97.5 % | 41 / 6 / 54 % | 18.8 % | 9.0 reload |
+| `gemini-3.5-flash-lite` | API | — | 100 % | 77 / 4 / 19 % | **62.5 %** | 3.0 |
+| `gemini-3.1-flash-lite` | API | — | 100 % | 76 / 5 / 20 % | 50 % | 3.2 |
+
+Decisions, by item 7's rule (highest character + series accuracy at ≥ 95 % schema validity):
+
+- Gemini default: `gemini-3.5-flash-lite`, 12.5 points above 3.1 on character + series, so the
+  cheaper model's tie rule does not apply. It also serves translation.
+- Local default: `hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M`.
+
+Candidates were chosen for release date and download count (user, 2026-09-25): the newest base
+families that can run here, and among their uncensored builds the most downloaded. Dropped
+without a run, by estimate against the budget of at most 1 minute of expansion per image with
+the first load excluded (user, 2026-09-25):
+
+- Qwen3.8-27B (Aug 2026, the newest family; uncensored builds over 2 M downloads): 14.6 GB dense
+  at IQ4_XS. On the CPU about 3–4 tokens/s, so 80–100 s for one image's ~300 tokens; with Anima
+  evicted it reloads every job.
+- Qwen3.6-35B-A3B (HauhauCS, 799 k downloads): measured split across GPU (7.1 GB) and CPU at
+  31–37 tokens/s warm, but 210 s to load cold, and it cannot sit beside Anima. Only a CPU-resident
+  mode (18 GB of RAM, estimated 25–40 s per image) could meet the budget; the user chose to drop
+  it rather than measure its character accuracy.
+
+The Gemma 4 12B and Qwen3.5 9B builds scored lower on characters than the 4B-class Gemma, so a
+larger model within the budget is not a better one on this set.
+
+Selectable models (user, 2026-09-25). A request names one of these or none (the default):
+
+- `gemini`: `gemini-3.5-flash-lite` (default), `gemini-3.1-flash-lite`
+- `local`: `hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M` (default),
+  `hf.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive:Q4_K_M`,
+  `hf.co/llmfan46/Qwen3.5-9B-ultra-uncensored-heretic-GGUF:Q4_K_M`
+
+Any other local model is a 422, and `GET /llm` lists only the installed ones among the three.
+The other bake-off pulls were removed.
+
+### VRAM: offload instead of three modes (user, 2026-09-25)
+
+Item 7's beside / evict / CPU modes are replaced by one path, so `STUDIO_LOCAL_VRAM` and
+`options.num_gpu` are gone. For a `local` expansion, `ModelRegistry.offload()` moves Anima to
+system RAM (`pipe.to("cpu")`, then `empty_cache`), the local model runs on the GPU alone with
+`keep_alive: 0`, and the next `get()` moves Anima back to the GPU. Every load and every move back
+passes the registry's `before_gpu` gate, `Expander.free_gpu`: it asks any loaded one of the three
+local models to unload and returns only once `/api/ps` confirms none is loaded; after 15 s it
+fails the job and Anima stays in RAM for the next one (review round 2: the gate sits where Anima
+moves, so a failed LLM call or the next queued job cannot bypass it). An Ollama model outside
+the three is never unloaded, but while one holds VRAM the gate refuses and the job fails naming
+it (`ollama stop <name>`); one loaded on the CPU only does not count (review round 3, the user's
+choice over dismissing it or measuring free VRAM). Nothing is reloaded from disk. LoRA state survives the move because
+`Module.to()` keeps each Parameter object and the backups are keyed by them. The live run below
+shows the `torch.compile` cache survives the move: sampling stays at about 30 s per image right
+after an offload.
+
+### Live run (2026-09-25)
+
+Backend on the real data dir, API only, ideas written for the check, locked tags
+`masterpiece, best quality, score_7`, seed 1234. The agent read back only its own jobs' fields.
+
+| Job | Images | Took | Expansion |
+| --- | --- | --- | --- |
+| Gemini, English idea | 3 | 137 s (includes the first Anima load and compile) | 2.7 s |
+| Local default, English idea | 3 | 118 s | offload ~2 s, LLM 23.5 s (first load of the model from disk), unload wait 0.4 s |
+| Local default, Korean idea | 2 | 73 s | translation 0.9 s, LLM 9.0 s, unload wait 0.3 s |
+| A Gemini image's stored params submitted back | 1 | 30 s | none: same prompt, no LLM call |
+
+Every image is 1024×1024 with `expand: null` and an `origin` naming provider and model; each
+job's prompts differ; every tag the LLM added is in the dictionary; the Korean job has
+`origin.idea_en`. Expansion costs about 9 s per image with the local model's first load and about
+6 s after, inside the 1-minute budget. Sampling is about 30 s per image in every job (30 steps ×
+2 forwards × 0.46 s plus the VAE), so moving Anima to RAM and back costs no recompile. Judging
+the images and the drawer in the app is the user's part.
+
+Deviation in `engine/tags.py`: the typo cutoff is 0.85, not 0.9. The plan's own check,
+`lnog hair` → `long hair`, scores 0.889, and at 0.9 no tag of nine letters or fewer survives a
+transposition.
+
+Ollama: 0.34.4 (latest, 2026-09-23) after the app's model location was pointed back at
+`~/.ollama/models`; no update needed.

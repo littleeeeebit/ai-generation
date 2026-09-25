@@ -21,7 +21,14 @@ from pydantic import (
     model_validator,
 )
 
-from studio.engine import lora
+from studio.engine import lora, tags
+from studio.engine.llm import (
+    GEMINI_MODELS,
+    LOCAL_MODELS,
+    Expander,
+    ExpandError,
+    has_hangul,
+)
 from studio.engine.registry import ANIMA
 from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
 from studio.pipelines.base import Output, RunContext
@@ -78,10 +85,41 @@ class _LegacySize(BaseModel):
     height: int = Field(1024, ge=512, le=1536, multiple_of=16)
 
 
+class Expand(BaseModel):
+    """Expand the idea with an LLM before sampling, one variant per image."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    idea: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    provider: Literal["gemini", "local"] = "gemini"
+    model: str | None = None  # None: the provider's default in Settings, resolved at run time
+
+    @model_validator(mode="after")
+    def _known_model(self):
+        allowed = GEMINI_MODELS if self.provider == "gemini" else LOCAL_MODELS
+        if self.model not in (None, *allowed):
+            raise ValueError(f"{self.provider} model must be one of {', '.join(allowed)}")
+        return self
+
+
+class Origin(BaseModel):
+    """What an expanded image's prompt came from. Written by the pipeline; ignored on input."""
+
+    idea: str
+    idea_en: str | None = None  # the English the local model read, when a translation ran
+    provider: str
+    model: str
+    variant: int
+    locked: str  # the prompt as typed, before expansion
+    fixed: list[tuple[str, str]] = []
+    dropped: list[tuple[str, str]] = []
+
+
 class T2IAnimaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    prompt: str = Field(min_length=1)
+    # The locked tags. May be blank (or absent: the bar sends no blank strings) only with expand.
+    prompt: str = ""
     negative_prompt: str = NEGATIVE
     # One ratio is fixed; several are a pool, drawn per image from a shuffle bag.
     # Plain defaults (pydantic copies them per instance), so the schema shows them to the frontend.
@@ -98,6 +136,8 @@ class T2IAnimaRequest(BaseModel):
     # Drawn at validation when absent, so the stored request always carries the seed that ran.
     seed: int = Field(default_factory=lambda: secrets.randbelow(2**32), ge=0, lt=2**32)
     batch: int = Field(1, ge=1, le=4)
+    expand: Expand | None = None
+    origin: Origin | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -118,6 +158,12 @@ class T2IAnimaRequest(BaseModel):
         return data
 
     @model_validator(mode="after")
+    def _prompt_or_expand(self):
+        if not self.prompt.strip() and self.expand is None:
+            raise ValueError("prompt must not be blank unless expand is set")
+        return self
+
+    @model_validator(mode="after")
     def _sizes_in_bounds(self):
         # Every ratio of the pool, at submit: a bad one fails here, not halfway through a batch.
         for r in self.ratios:
@@ -133,7 +179,8 @@ class T2IAnima:
     name = "t2i.anima"
     Request = T2IAnimaRequest
 
-    def __init__(self):
+    def __init__(self, expander: Expander | None = None, tags_path: Path | None = None):
+        self.expander, self.tags_path = expander, tags_path
         # ponytail: bags live in process memory and reset on restart; persist them if that is ever noticed.
         # One GPU worker, so no lock. Unseeded: the drawn ratio is recorded, not re-derived.
         self._bags: dict[tuple[str, ...], list[str]] = {}
@@ -148,9 +195,50 @@ class T2IAnima:
             self._rng.shuffle(bag)
         return bag.pop()
 
+    def expand(
+        self, req: T2IAnimaRequest, ctx: RunContext
+    ) -> tuple[list[str], list[Origin | None]]:
+        """One prompt (and origin) per image. Runs before Anima is fetched: a local model gets the
+        GPU while Anima waits in system RAM, and the get() in run() moves Anima back."""
+        e = req.expand
+        if e is None:
+            return [req.prompt] * req.batch, [req.origin] * req.batch
+        if self.expander is None or self.tags_path is None:
+            raise ExpandError("prompt expansion is not configured in this server")
+        d = tags.load(self.tags_path)  # before any LLM call: a missing dictionary costs nothing
+        model = e.model or self.expander.default_model(e.provider)
+        local = e.provider == "local"
+        idea_en = self.expander.translate(e.idea) if local and has_hangul(e.idea) else None
+        if local:
+            ctx.engine.offload()
+        # ponytail: expansion blocks the GPU worker (~2–5 s via API); overlap it with the previous job's sampling if the wait shows.
+        variants = self.expander.expand(req.prompt, idea_en or e.idea, req.batch, e.provider, model)
+        ctx.check_cancel()
+        prompts, origins = [], []
+        for i, v in enumerate(variants):
+            prompt, checked = tags.assemble(
+                d, req.prompt, v.rating, v.characters + v.series + v.general, v.caption
+            )
+            prompts.append(prompt)
+            origins.append(
+                Origin(
+                    idea=e.idea,
+                    idea_en=idea_en,
+                    provider=e.provider,
+                    model=model,
+                    variant=i,
+                    locked=req.prompt,
+                    fixed=checked.fixed,
+                    dropped=checked.dropped,
+                )
+            )
+        return prompts, origins
+
     def run(self, req: T2IAnimaRequest, ctx: RunContext) -> list[Output]:
         import torch
 
+        prompts, origins = self.expand(req, ctx)
+        # Moves Anima back to the GPU after a local expansion, merged LoRAs and all.
         pipe = ctx.engine.get(ANIMA)
         pipe.guider.guidance_scale = req.cfg
         for ref in req.loras:
@@ -181,7 +269,7 @@ class T2IAnima:
                 on_step,
             )
             image = pipe(
-                prompt=req.prompt,
+                prompt=prompts[b],
                 negative_prompt=req.negative_prompt,
                 width=width,
                 height=height,
@@ -189,8 +277,17 @@ class T2IAnima:
                 generator=torch.Generator("cpu").manual_seed(seed),
                 output="images",
             )[0]
+            # The assembled prompt and no expand: copying these back reproduces the image
+            # without calling an LLM.
             params = req.model_copy(
-                update={"seed": seed, "batch": 1, "ratios": [ratio]}
+                update={
+                    "seed": seed,
+                    "batch": 1,
+                    "ratios": [ratio],
+                    "prompt": prompts[b],
+                    "expand": None,
+                    "origin": origins[b],
+                }
             ).model_dump()
             outputs.append(Output(image=image, seed=seed, params=params))
         return outputs
