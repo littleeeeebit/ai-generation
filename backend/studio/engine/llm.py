@@ -1,0 +1,297 @@
+"""Prompt expansion by an LLM: Gemini through its OpenAI-compatible endpoint, or a local model
+through Ollama's native /api/chat (only it takes keep_alive). The local model runs on the GPU while
+Anima waits in system RAM (ModelRegistry.offload), and is unloaded as soon as it answers.
+Both answer the same schema, so everything after the call is shared.
+
+Logs carry provider, model, latency and token counts, never the idea, the prompt or the key.
+"""
+
+import json
+import logging
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+from typing import Literal
+
+import openai
+from pydantic import BaseModel, ValidationError
+
+from studio.engine.tags import RATINGS
+from studio.settings import Settings
+
+log = logging.getLogger(__name__)
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+# The only local models a request may name: uncensored builds picked by the phase 3 bake-off
+# (user, 2026-09-25). Ollama tags; `ollama pull` each one.
+LOCAL_MODELS = (
+    "hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M",
+    "hf.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive:Q4_K_M",
+    "hf.co/llmfan46/Qwen3.5-9B-ultra-uncensored-heretic-GGUF:Q4_K_M",
+)
+KEY = "GEMINI_API_KEY"
+# No safety settings are sent: the OpenAI-compatible endpoint rejects them in every form
+# (measured 2026-09-25), and Google documents the default block threshold as Off for Gemini 2.5
+# and 3 models, the lowest level there is.
+HANGUL = re.compile("[가-힣]")
+# Local calls never go through a proxy set for the dictionary tool.
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+INSTRUCTIONS = """\
+You expand an image idea into prompts for Anima, an anime image model trained on Danbooru tags \
+mixed with natural-language captions.
+
+For each variant return:
+- rating: exactly one of safe, sensitive, nsfw, explicit, matching the idea.
+- characters: named characters as Danbooru tags, e.g. "hatsune miku", "rem (re:zero)". Empty when \
+the idea names none.
+- series: the copyright tag of each character or work, e.g. "vocaloid", "re:zero kara hajimeru \
+isekai seikatsu". A character is always followed by its series.
+- general: Danbooru general tags. Start with the count tags (1girl, 2girls, 1boy, no humans), then \
+many appearance tags (hair, eyes, clothing, accessories), then expression and pose, then camera \
+and composition (cinematic composition, dynamic angle, from above, cowboy shot, …), then the \
+background and setting, then lighting. Always prompt the background.
+- caption: one to three English sentences describing the scene in natural language.
+
+Rules:
+- English only, whatever language the idea is written in.
+- Tags are lowercase Danbooru tags with spaces. No weights like (tag:1.2), no escaped \
+parentheses, no artist names, no @, no quality, score, year or meta tags (masterpiece, best \
+quality, highres, absurdres, score_7, year 2025): those belong to the user.
+- The locked tags are the user's own and are placed before yours. Fit every variant to them and \
+do not repeat them.
+- Every variant keeps the idea. Variants differ from each other in composition, pose, camera, \
+background or lighting.
+"""
+
+TRANSLATE = """\
+Translate the user's image idea into English. Keep character names, series titles and \
+Danbooru-style tags as they are, writing names the way Danbooru romanises them. Reply with the \
+translation only.
+"""
+
+
+class Variant(BaseModel):
+    rating: Literal[RATINGS]
+    characters: list[str]
+    series: list[str]
+    general: list[str]
+    caption: str
+
+
+class Variants(BaseModel):
+    variants: list[Variant]
+
+
+class ExpandError(RuntimeError):
+    """A failure a person can act on; the job fails with this message."""
+
+
+def _key() -> str | None:
+    return os.environ.get("GEMINI_API_KEY")  # read per call: .env is loaded by settings.load()
+
+
+def has_hangul(text: str) -> bool:
+    return HANGUL.search(text) is not None
+
+
+class Expander:
+    """One per server process, called only from the GPU worker thread. The openai client is made
+    on the first Gemini call and lives until the process exits (see phase 3 plan, item 4)."""
+
+    def __init__(self, settings: Settings, gemini_url: str = GEMINI_URL):
+        self.settings, self.gemini_url = settings, gemini_url
+        self._client: openai.OpenAI | None = None
+
+    def default_model(self, provider: str) -> str:
+        return self.settings.gemini_model if provider == "gemini" else self.settings.local_model
+
+    def expand(
+        self, locked: str, idea: str, n: int, provider: str, model: str
+    ) -> list[Variant]:
+        messages = [
+            {"role": "system", "content": INSTRUCTIONS},
+            {
+                "role": "user",
+                "content": f"Locked tags: {locked.strip() or '(none)'}\n"
+                f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
+            },
+        ]
+        call = self._gemini_variants if provider == "gemini" else self._local_variants
+        try:
+            for _ in range(2):  # one retry on a schema mismatch or a wrong count
+                try:
+                    out = call(messages, model)
+                except ValidationError:
+                    continue
+                if len(out.variants) == n:
+                    return out.variants
+            raise ExpandError(
+                f"{provider} model {model} did not return {n} valid variants, after one retry"
+            )
+        finally:
+            if provider == "local":
+                self._wait_unloaded(model)
+
+    def translate(self, idea: str) -> str:
+        """A Korean idea to English for the local model, by the default Gemini model."""
+        model = self.settings.gemini_model
+        client = self._gemini(translating=True)
+        start = time.monotonic()
+        try:
+            r = client.chat.completions.create(
+                model=model,
+                messages=[
+                    {"role": "system", "content": TRANSLATE},
+                    {"role": "user", "content": idea},
+                ],
+            )
+        except openai.OpenAIError as e:
+            raise self._gemini_error(e, translating=True) from None
+        choice = r.choices[0]
+        if choice.finish_reason == "content_filter" or not choice.message.content:
+            raise self._blocked(choice.finish_reason, translating=True)
+        self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
+                  r.usage and r.usage.completion_tokens)
+        return choice.message.content.strip()
+
+    def status(self) -> dict:
+        """Per provider: ready, default model, installed models, and why not ready."""
+        key = bool(_key())
+        out = {
+            "gemini": {
+                "ready": key,
+                "default_model": self.settings.gemini_model,
+                "models": list(GEMINI_MODELS),
+                "reason": None if key else f"{KEY} is not set",
+            }
+        }
+        try:
+            tags = self._local("/api/tags", None, timeout=3)
+            installed = {m["name"] for m in tags.get("models", [])}
+            models = [m for m in LOCAL_MODELS if m in installed]
+            local = {"ready": bool(models), "models": models,
+                     "reason": None if models else f"none installed; run `ollama pull {LOCAL_MODELS[0]}`"}
+        except ExpandError:
+            local = {"ready": False, "models": [],
+                     "reason": f"Ollama is not reachable at {self.settings.local_llm_url}"}
+        out["local"] = {**local, "default_model": self.settings.local_model}
+        return out
+
+    # --- Gemini
+
+    def _gemini(self, translating: bool = False) -> openai.OpenAI:
+        key = _key()
+        if not key:
+            raise ExpandError(
+                f"{KEY} is not set; the local model needs Gemini to translate a Korean idea. "
+                "Set it in .env at the repository root, or write the idea in English"
+                if translating
+                else f"{KEY} is not set; set it in the environment or in .env at the repository root"
+            )
+        if self._client is None:
+            self._client = openai.OpenAI(
+                api_key=key, base_url=self.gemini_url, timeout=60, max_retries=2
+            )
+        return self._client
+
+    def _gemini_variants(self, messages: list[dict], model: str) -> Variants:
+        client = self._gemini()
+        start = time.monotonic()
+        try:
+            r = client.chat.completions.parse(
+                model=model,
+                messages=messages,
+                response_format=Variants,
+                reasoning_effort="low",
+            )
+        except openai.ContentFilterFinishReasonError:
+            raise self._blocked("content_filter") from None
+        except openai.OpenAIError as e:
+            raise self._gemini_error(e) from None
+        choice = r.choices[0]
+        if choice.finish_reason == "content_filter":
+            raise self._blocked(choice.finish_reason)
+        self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
+                  r.usage and r.usage.completion_tokens)
+        return choice.message.parsed or Variants(variants=[])
+
+    def _blocked(self, reason, translating: bool = False) -> ExpandError:
+        if translating:
+            return ExpandError(
+                f"gemini blocked the translation ({reason}); write that idea in English for the "
+                "local model"
+            )
+        return ExpandError(f"gemini blocked the idea ({reason}); the other provider is local")
+
+    def _gemini_error(self, e: openai.OpenAIError, translating: bool = False) -> ExpandError:
+        what = "translation" if translating else "expansion"
+        if isinstance(e, openai.APIStatusError):
+            msg = f"gemini {what} failed with HTTP {e.status_code}: {e.message}"
+        elif isinstance(e, openai.APIConnectionError):
+            msg = f"cannot reach Gemini at {self.gemini_url} ({type(e).__name__})"
+        else:
+            msg = f"gemini {what} failed: {e}"
+        key = _key()
+        return ExpandError(msg.replace(key, "[key]") if key else msg)
+
+    # --- local (Ollama)
+
+    def _local_variants(self, messages: list[dict], model: str) -> Variants:
+        body = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "format": Variants.model_json_schema(),
+            "think": False,
+            # Unload as soon as it answers: Anima comes back to the GPU right after.
+            "keep_alive": 0,
+        }
+        start = time.monotonic()
+        r = self._local("/api/chat", body)
+        self._log("local", model, start, r.get("prompt_eval_count"), r.get("eval_count"))
+        return Variants.model_validate_json(r["message"]["content"])
+
+    def _wait_unloaded(self, model: str, timeout: float = 15) -> None:
+        """Ollama unloads a keep_alive 0 model after it answers, not before; wait until its VRAM
+        is free, so Anima moving back does not collide with it."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                loaded = self._local("/api/ps", None, timeout=3).get("models", [])
+            except ExpandError:
+                return
+            if all(m.get("name") != model for m in loaded):
+                return
+            time.sleep(0.2)
+        log.warning("local model %s still loaded after %.0f s", model, timeout)
+
+    def _local(self, path: str, body: dict | None, timeout: float = 300) -> dict:
+        base = self.settings.local_llm_url.rstrip("/")
+        req = urllib.request.Request(
+            base + path,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with _direct.open(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 404 and body is not None:
+                raise ExpandError(
+                    f"local model {body['model']} is not installed; run `ollama pull {body['model']}`"
+                ) from None
+            detail = e.read().decode(errors="replace")[:200]
+            raise ExpandError(f"Ollama at {base} returned HTTP {e.code}: {detail}") from None
+        except (urllib.error.URLError, OSError) as e:
+            raise ExpandError(f"cannot reach Ollama at {base}; is Ollama running? ({e})") from None
+
+    @staticmethod
+    def _log(provider, model, start, tokens_in, tokens_out) -> None:
+        log.info(
+            "llm provider=%s model=%s %.1fs tokens in=%s out=%s",
+            provider, model, time.monotonic() - start, tokens_in, tokens_out,
+        )

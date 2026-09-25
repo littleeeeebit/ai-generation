@@ -60,6 +60,8 @@ fastapi==0.141.1
 uvicorn[standard]==0.53.0
 pydantic==2.13.5
 pydantic-settings==2.15.0
+# settings.load() reads <repo>/.env with it (also a pydantic-settings dependency)
+python-dotenv==1.2.3
 sqlmodel==0.0.47
 python-multipart==0.0.32
 

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from studio.api.events import Hub
 from studio.engine import attention, lora
+from studio.engine.llm import Expander
 from studio.engine.registry import gpu_name
 from studio.jobs.queue import JobQueue
 from studio.jobs.store import Artifact, Job, LoraMeta, Store
@@ -73,7 +74,26 @@ class LoraPatch(BaseModel):
     preview_artifact_id: int | None = None  # null unpins
 
 
-def create_app(settings: Settings, pipelines: dict[str, Pipeline], engine) -> FastAPI:
+class LlmProvider(BaseModel):
+    ready: bool
+    default_model: str
+    models: list[str]  # gemini: the ids it accepts; local: installed in Ollama
+    reason: str | None  # why it is not ready
+
+
+class LlmInfo(BaseModel):
+    gemini: LlmProvider
+    local: LlmProvider
+
+
+def create_app(
+    settings: Settings,
+    pipelines: dict[str, Pipeline],
+    engine,
+    expander: Expander | None = None,
+) -> FastAPI:
+    expander = expander or Expander(settings)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         store = Store(settings.db_path)
@@ -196,6 +216,10 @@ def create_app(settings: Settings, pipelines: dict[str, Pipeline], engine) -> Fa
         if values.get("preview_artifact_id") is not None:
             found(store(request).get(Artifact, values["preview_artifact_id"]), "artifact")
         return store(request).patch_lora_meta(name, **values)
+
+    @app.get("/llm", response_model=LlmInfo)
+    async def llm_status():
+        return await asyncio.to_thread(expander.status)
 
     @app.websocket("/events")
     async def events(ws: WebSocket):

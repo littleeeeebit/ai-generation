@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, type Artifact, type LoraRef } from './api'
+import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, type Artifact, type LoraRef, type Origin } from './api'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 
@@ -70,17 +70,24 @@ export function Gallery({ onCopy }: { onCopy: (params: Record<string, unknown>) 
       <div ref={sentinel} />
       <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <SheetContent className="w-[420px] gap-0 overflow-y-auto sm:max-w-[420px]">
-          {selected && <Detail artifact={selected} onCopy={() => { onCopy(JSON.parse(selected.request_json)); setSelected(null) }} />}
+          {selected && <Detail artifact={selected} onCopy={(params) => { onCopy(params); setSelected(null) }} />}
         </SheetContent>
       </Sheet>
     </div>
   )
 }
 
-function Detail({ artifact, onCopy }: { artifact: Artifact; onCopy: () => void }) {
+function Detail({ artifact, onCopy }: { artifact: Artifact; onCopy: (params: Record<string, unknown>) => void }) {
   const request = JSON.parse(artifact.request_json) as Record<string, unknown>
   const loras = (request.loras as LoraRef[] | undefined) ?? []
-  const params = Object.entries(request).filter(([k]) => k !== 'loras')
+  const origin = request.origin as Origin | null | undefined
+  // Shown in their own sections, or (expand) always null on a stored image.
+  const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand'].includes(k))
+  // The locked tags and the idea back in the bar, so Generate writes new variants.
+  const expandAgain = (o: Origin) => {
+    const { origin: _, ...rest } = request
+    onCopy({ ...rest, prompt: o.locked, expand: { on: true, idea: o.idea, provider: o.provider, model: o.model } })
+  }
   const qc = useQueryClient()
   const { data: known = [] } = useQuery(lorasQuery)
   const setPreview = async (name: string) => {
@@ -99,7 +106,30 @@ function Detail({ artifact, onCopy }: { artifact: Artifact; onCopy: () => void }
         <a className="block" href={fileUrl(artifact.id!)} target="_blank" rel="noreferrer">
           <img src={fileUrl(artifact.id!)} alt={`Image ${artifact.id}`} className="w-full rounded-[6px] bg-muted" />
         </a>
-        <Button className="w-full" onClick={onCopy}>Copy parameters to generate bar</Button>
+        <Button className="w-full" onClick={() => onCopy(request)}>Copy parameters to generate bar</Button>
+        {origin && (
+          <section className="space-y-2">
+            <h3 className="text-xs font-medium text-muted-foreground">Expanded from</h3>
+            <p className="text-sm break-words">{origin.idea}</p>
+            {origin.idea_en && <p className="text-sm break-words text-muted-foreground">{origin.idea_en}</p>}
+            <p className="text-xs font-medium text-muted-foreground tabular-nums">
+              {origin.provider} · {origin.model} · variant {origin.variant + 1}
+            </p>
+            {origin.fixed.length > 0 && (
+              <p className="text-sm break-words">
+                <span className="text-xs font-medium text-muted-foreground">Fixed </span>
+                {origin.fixed.map(([from, to]) => `${from} → ${to}`).join(', ')}
+              </p>
+            )}
+            {origin.dropped.length > 0 && (
+              <p className="text-sm break-words">
+                <span className="text-xs font-medium text-muted-foreground">Dropped </span>
+                {origin.dropped.map(([tag, reason]) => `${tag} (${reason})`).join(', ')}
+              </p>
+            )}
+            <Button variant="secondary" className="w-full" onClick={() => expandAgain(origin)}>Expand again</Button>
+          </section>
+        )}
         {loras.length > 0 && (
           <section className="space-y-2">
             <h3 className="text-xs font-medium text-muted-foreground">LoRAs</h3>

@@ -1,0 +1,67 @@
+import { useQuery } from '@tanstack/react-query'
+import { llmQuery, type ExpandValue, type Provider } from './api'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
+import { Textarea } from './components/ui/textarea'
+
+// What leaves the machine, said where the choice is made.
+const PROVIDERS: Record<Provider, string> = {
+  gemini: 'Gemini (sends the idea to Google)',
+  local: 'Local (Korean ideas are translated by Gemini)',
+}
+const DEFAULT = 'default' // Radix Select has no empty value; this one means "the provider's default"
+/** "hf.co/HauhauCS/Gemma-4-E4B-…:Q4_K_M" -> "Gemma-4-E4B-…:Q4_K_M" */
+const modelLabel = (m: string) => m.split('/').at(-1)!
+
+/** Shown under the prompt while Expand is on: the idea, then which LLM writes the variants. */
+export function ExpandControls({ value, onChange, onSubmit }: {
+  value: ExpandValue
+  onChange: (v: ExpandValue) => void
+  onSubmit: () => void
+}) {
+  const { data: llm, refetch } = useQuery(llmQuery)
+  const set = (patch: Partial<ExpandValue>) => onChange({ ...value, ...patch })
+  const current = llm?.[value.provider]
+  return (
+    <div className="space-y-3">
+      <Textarea
+        aria-label="Idea"
+        rows={2}
+        value={value.idea}
+        placeholder="Idea, in any language: a girl reading under a streetlight in the rain"
+        className="max-h-48 min-h-14 resize-none text-sm"
+        onChange={(e) => set({ idea: e.target.value })}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSubmit() } }}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Select
+          value={value.provider}
+          onOpenChange={(open) => open && refetch()} // Ollama may have started since
+          onValueChange={(v) => set({ provider: v as Provider, model: null })}
+        >
+          <SelectTrigger aria-label="Expand with" className="w-80"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {(Object.keys(PROVIDERS) as Provider[]).map((p) => (
+              <SelectItem key={p} value={p} disabled={llm !== undefined && !llm[p].ready}>
+                {PROVIDERS[p]}
+                {llm && !llm[p].ready && <span className="text-xs text-muted-foreground">{llm[p].reason}</span>}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={value.model ?? DEFAULT} onValueChange={(v) => set({ model: v === DEFAULT ? null : v })}>
+          <SelectTrigger aria-label="Model" className="w-64"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={DEFAULT}>Default{current ? ` (${modelLabel(current.default_model)})` : ''}</SelectItem>
+            {/* A restored model that is no longer listed still shows as the value. */}
+            {[...new Set([...(current?.models ?? []), ...(value.model ? [value.model] : [])])].map((m) => (
+              <SelectItem key={m} value={m} title={m}>{modelLabel(m)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {current && !current.ready && (
+          <p role="status" className="text-xs font-medium text-destructive">{current.reason}</p>
+        )}
+      </div>
+    </div>
+  )
+}

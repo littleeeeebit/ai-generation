@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+import dotenv
+
 # backend/studio/settings.py -> repo root. Stable because `studio` is installed editable.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -18,6 +20,13 @@ class Settings:
     # Costs ~2 min on the very first call per shape, ~15 s once Inductor's disk cache is warm.
     # STUDIO_COMPILE=0 turns it off.
     compile: bool = True
+    # Prompt expansion defaults, the phase 3 bake-off winners (2026-09-25). Gemini: character +
+    # series 62.5 % vs 50 % for 3.1. Local: the highest character + series accuracy among the
+    # uncensored builds at 100 % schema validity (1.6 M downloads). The local model is one of
+    # llm.LOCAL_MODELS, all uncensored builds (user, 2026-09-25).
+    gemini_model: str = "gemini-3.5-flash-lite"
+    local_model: str = "hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M"
+    local_llm_url: str = "http://127.0.0.1:11434"
 
     @property
     def models_dir(self) -> Path:
@@ -36,9 +45,16 @@ class Settings:
     def db_path(self) -> Path:
         return self.data_dir / "studio.db"
 
+    @property
+    def tags_path(self) -> Path:
+        # Built by tools/fetch_gelbooru_tags.py.
+        return self.models_dir / "tags" / "gelbooru.csv"
+
 
 def load() -> Settings:
-    raw = os.environ.get("STUDIO_DATA_DIR")
+    # Keys live in <repo>/.env whatever the cwd; a variable already in the environment wins.
+    dotenv.load_dotenv(REPO_ROOT / ".env", override=False)
+    raw = os.environ.get("STUDIO_DATA_DIR") or None  # blank, as copied from .env.example
     data_dir = REPO_ROOT if raw is None else Path(raw)
     # A relative path would resolve against each process's own cwd, so the converter and the
     # Tauri-launched backend could land in different directories.
@@ -48,4 +64,7 @@ def load() -> Settings:
         data_dir=data_dir,
         vae_tiling=os.environ.get("STUDIO_VAE_TILING") != "0",
         compile=os.environ.get("STUDIO_COMPILE") != "0",
+        gemini_model=os.environ.get("STUDIO_GEMINI_MODEL") or Settings.gemini_model,
+        local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
+        local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
     )

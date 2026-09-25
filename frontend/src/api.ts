@@ -5,6 +5,22 @@ export type Artifact = components['schemas']['Artifact']
 export type Job = components['schemas']['Job']
 export type Lora = components['schemas']['LoraInfo']
 export type LoraPatch = components['schemas']['LoraPatch']
+export type LlmInfo = components['schemas']['LlmInfo']
+export type Provider = keyof LlmInfo
+/** The bar's Expand state. `on` is the switch; it stays in the bar and is never sent. */
+export type ExpandValue = { on: boolean; idea: string; provider: Provider; model?: string | null }
+export const EXPAND_OFF: ExpandValue = { on: false, idea: '', provider: 'gemini' }
+/** What an expanded image's prompt came from (t2i.anima `origin`). */
+export type Origin = {
+  idea: string
+  idea_en?: string | null
+  provider: Provider
+  model: string
+  variant: number
+  locked: string
+  fixed: [string, string][]
+  dropped: [string, string][]
+}
 /** One entry of a request's `loras`; strengths left out take the backend's default (1.0). */
 export type LoraRef = { name: string; strength_model?: number; strength_te?: number }
 export type SchemaProp = {
@@ -66,7 +82,13 @@ export const lorasQuery = {
   queryFn: async () => (await api.GET('/loras')).data!,
 }
 
-export const patchLora = (name: string, body: LoraPatch) =>
+/** Which expansion providers are ready; re-read when the bar's provider select opens. */
+export const llmQuery = {
+  queryKey: ['llm'],
+  queryFn: async () => (await api.GET('/llm')).data!,
+}
+
+export const patchLora =(name: string, body: LoraPatch) =>
   api.PATCH('/loras/{name}', { params: { path: { name } }, body })
 
 /** The request's `loras` limit (T2IAnimaRequest.loras max_length). */

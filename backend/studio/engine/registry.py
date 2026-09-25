@@ -24,6 +24,7 @@ class ModelRegistry:
         self._loaders = loaders
         self._model: Any = None
         self.loaded: str | None = None
+        self._offloaded = False
 
     def get(self, name: str) -> Any:
         if name != self.loaded:
@@ -33,7 +34,23 @@ class ModelRegistry:
             log.info("loading model %s", name)
             self._model = self._loaders[name]()
             self.loaded = name
+        elif self._offloaded:
+            log.info("moving model %s back to the GPU", name)
+            self._model.to("cuda")
+        self._offloaded = False
         return self._model
+
+    def offload(self) -> None:
+        """Move the resident model to system RAM and free its VRAM, so another process (a local
+        LLM) can use the GPU; the next get() moves it back. Parameters keep their identity
+        through .to(), so LoRA state keyed by them stays valid."""
+        if self._model is None or self._offloaded:
+            return
+        log.info("offloading model %s to system RAM", self.loaded)
+        self._model.to("cpu")
+        self._offloaded = True
+        gc.collect()
+        _empty_cuda_cache()
 
 
 def gpu_name() -> str | None:
