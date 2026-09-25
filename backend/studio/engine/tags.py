@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
+from studio.engine import prompt
+
 # Gelbooru tag types.
 GENERAL, ARTIST, COPYRIGHT, CHARACTER, METADATA, DEPRECATED = 0, 1, 3, 4, 5, 6
 RATINGS = ("safe", "sensitive", "nsfw", "explicit")
@@ -88,11 +90,15 @@ def assemble(
     rating: str,
     tags: list[str],
     caption: str,
+    escape: bool = False,
 ) -> tuple[str, Checked]:
-    """One variant's prompt. The locked tags lead verbatim and are never checked or dropped."""
+    """One variant's prompt. The locked tags lead verbatim and are never checked or dropped.
+    `escape` (engine 2, ComfyUI weight syntax): parentheses in dictionary tags and the caption
+    become literal; the locked tags are the user's own syntax and stay as typed."""
+    esc = prompt.escape if escape else str
     locked = locked.strip().rstrip(",").strip()
     pieces = [p.strip() for p in locked.split(",")]
-    seen = {normalise(p) for p in pieces if p}
+    seen = {normalise(p.replace("\\", "")) for p in pieces if p}
     c = check(d, tags)
     general = c.by_type.get(GENERAL, [])
     counts = [t for t in general if COUNT.match(t) or t == "no humans"]
@@ -108,7 +114,7 @@ def assemble(
     for tag in ordered:
         if normalise(tag) not in seen:
             seen.add(normalise(tag))
-            out.append(tag)
-    prompt = ", ".join(out)
-    caption = caption.strip()
-    return (f"{prompt}. {caption}" if prompt and caption else prompt or caption), c
+            out.append(esc(tag))
+    text = ", ".join(out)
+    caption = esc(caption.strip())
+    return (f"{text}. {caption}" if text and caption else text or caption), c

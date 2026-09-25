@@ -78,6 +78,7 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=30)
     ap.add_argument("--sampler", default="euler")
     ap.add_argument("--scheduler", default="sgm_uniform")
+    ap.add_argument("--engine", type=int, default=2, choices=(1, 2))
     ap.add_argument("--out", type=Path, default=Path("smoke_t2i.png"))
     ap.add_argument("--ratios", help="comma-separated W:H, run in this order")
     ap.add_argument("--loras", help="two comma-separated names under loras_dir")
@@ -96,6 +97,7 @@ def main() -> None:
         steps=args.steps,
         sampler=args.sampler,
         scheduler=args.scheduler,
+        engine=args.engine,
     )
 
     def req(**kw):
@@ -119,7 +121,7 @@ def main() -> None:
     assert image.size == (1024, 1024), image.size
     assert std > 20, f"image looks blank (pixel std {std:.1f})"
     image.save(args.out)
-    print(f"sampler={args.sampler} scheduler={args.scheduler} steps={args.steps}")
+    print(f"engine={args.engine} sampler={args.sampler} scheduler={args.scheduler} steps={args.steps}")
     print(f"attention={attention.active} load={load_s:.1f}s total={total_s:.1f}s")
     print(f"s/step (median)={step:.3f} pixel_std={std:.1f}")
     print(

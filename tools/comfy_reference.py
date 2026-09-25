@@ -1,4 +1,5 @@
-"""Dump ComfyUI's schedules and sampler outputs for backend/tests/test_sampling.py.
+"""Dump ComfyUI's schedules, sampler outputs and prompt weights for backend/tests/test_sampling.py
+and backend/tests/test_prompt.py.
 
 Run with ComfyUI's own interpreter, from anywhere:
 
@@ -16,10 +17,29 @@ import torch
 
 sys.path.insert(0, sys.argv[1])
 from comfy import model_sampling as ms
-from comfy import samplers
+from comfy import samplers, sd1_clip
 from comfy.k_diffusion import sampling
 
 SHIFT, STEPS = 3.0, 10
+# Weight syntax cases; each is parsed as SDTokenizer.tokenize_with_weights does.
+WEIGHTS = [
+    "a, (b), ((c)), (d:1.3), (e:0.5), ((f:1.2)), (g:x)",
+    "a",
+    "(b)",
+    "((c))",
+    "(d:1.3)",
+    "((f:1.2))",
+    "(g:x)",
+    "((h)",
+    "h))",
+    "\\(i\\)",
+    "rem (re:zero)",
+    "rem \\(re:zero\\)",
+    "(outer (inner:1.5) tail:0.8)",
+    "(:1.2)",
+    "()",
+    "",
+]
 SCHEDULERS = ["simple", "normal", "sgm_uniform", "karras", "beta", "linear_quadratic"]
 SAMPLERS = ["euler", "euler_ancestral", "dpmpp_2m", "res_multistep", "er_sde"]
 
@@ -35,7 +55,10 @@ def toy_denoiser(x, sigma):
 def main():
     flow = Flow()
     flow.set_parameters(shift=SHIFT, multiplier=1.0)
-    out = {"schedules": {}, "samplers": {}}
+    out = {"schedules": {}, "samplers": {}, "weights": {}}
+    for text in WEIGHTS:
+        parsed = sd1_clip.token_weights(sd1_clip.escape_important(text), 1.0)
+        out["weights"][text] = [[sd1_clip.unescape_important(s), w] for s, w in parsed]
     for name in SCHEDULERS:
         out["schedules"][name] = samplers.calculate_sigmas(flow, name, STEPS).tolist()
     out["schedules"]["beta57"] = samplers.beta_scheduler(

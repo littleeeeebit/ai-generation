@@ -12,9 +12,10 @@ import { LoraChips } from './LoraChips'
 import { RatioPicker } from './RatioPicker'
 import { toRequest, type Values } from './request'
 
-// Laid out by hand (origin is shown in the drawer, never edited); every other schema field
+// Laid out by hand (origin is shown in the drawer, never edited; engine is never shown: a new
+// form sends the schema default, copied parameters send what ran); every other schema field
 // becomes a knob in the row under the prompt.
-const PLACED = new Set(['prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin'])
+const PLACED = new Set(['prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine'])
 // Input step per numeric field; the rest step by 1 (integers) or 0.5 (numbers).
 const STEP: Record<string, number> = { megapixels: 0.05 }
 

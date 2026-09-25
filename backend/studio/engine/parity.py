@@ -1,0 +1,69 @@
+"""Engine 2: the Anima blocks that make diffusers sample as ComfyUI does (phase 4).
+
+`install` puts these in place of three shipped blocks of a loaded pipeline. Each runs the shipped
+code unless the call passes `engine=2`, so phase 1–3 requests reproduce bit for bit. The
+differences each one fixes were measured by tools/parity_compare.py:
+
+- Text: ComfyUI's tokenisation and weight syntax, the adapter without masks, weights applied
+  row by row (`prompt.encode`). The shipped steps read parentheses as text and zero an empty
+  prompt's Qwen3 state, where ComfyUI encodes a pad token.
+- Timestep: the shipped loop casts t to bf16 before dividing by 1000, which rounds it by up to
+  4/1000 near sigma 1; ComfyUI hands the DiT an fp32 timestep.
+"""
+
+from diffusers.modular_pipelines.anima.before_denoise import AnimaTextConditioningStep
+from diffusers.modular_pipelines.anima.denoise import AnimaLoopBeforeDenoiser
+from diffusers.modular_pipelines.anima.encoders import AnimaTextEncoderStep
+from diffusers.modular_pipelines.modular_pipeline_utils import InputParam
+
+from studio.engine import prompt
+
+ENGINE = InputParam("engine", default=1, type_hint=int, description="1: as shipped, 2: ComfyUI")
+
+
+class TextEncoderStep(AnimaTextEncoderStep):
+    """On engine 2, writes the final conditioning straight into the state."""
+
+    @property
+    def inputs(self):
+        return [*super().inputs, ENGINE]
+
+    def __call__(self, components, state):
+        if state.get("engine") != 2:
+            return super().__call__(components, state)
+        state.set("prompt_embeds", prompt.encode(components, state.get("prompt")))
+        negative = None
+        if components.guider.num_conditions > 1:
+            negative = prompt.encode(components, state.get("negative_prompt") or "")
+        state.set("negative_prompt_embeds", negative)
+        return components, state
+
+
+class TextConditioningStep(AnimaTextConditioningStep):
+    """Skipped on engine 2: the encoder step already ran the adapter."""
+
+    def __call__(self, components, state):
+        if state.get("engine") == 2:
+            return components, state
+        return super().__call__(components, state)
+
+
+class LoopBeforeDenoiser(AnimaLoopBeforeDenoiser):
+    @property
+    def inputs(self):
+        return [*super().inputs, ENGINE]
+
+    def __call__(self, components, block_state, i, t):
+        components, block_state = super().__call__(components, block_state, i, t)
+        if block_state.engine == 2:
+            steps = components.scheduler.config.num_train_timesteps
+            block_state.timestep = t.expand(block_state.latents.shape[0]).float() / steps
+        return components, block_state
+
+
+def install(pipe) -> None:
+    blocks = pipe._blocks  # the live tree; pipe.blocks returns a copy
+    blocks.sub_blocks["text_encoder"] = TextEncoderStep()
+    for core in blocks.sub_blocks["denoise"].sub_blocks.values():  # text2image, img2img
+        core.sub_blocks["text_conditioning"] = TextConditioningStep()
+        core.sub_blocks["denoise"].sub_blocks["before_denoiser"] = LoopBeforeDenoiser()
