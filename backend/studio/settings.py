@@ -20,6 +20,10 @@ class Settings:
     # Costs ~2 min on the very first call per shape, ~15 s once Inductor's disk cache is warm.
     # STUDIO_COMPILE=0 turns it off.
     compile: bool = True
+    # SageAttention 2 on the transformer. Off (STUDIO_SAGE=0), attention is PyTorch SDPA, as in
+    # ComfyUI on this machine: over six seeds the ComfyUI pair differs by 6.8 mean abs pixel on
+    # SDPA and 10.3 on sage (phase 4, engine 2), at 1.10 vs 0.90 s/step (1024², compiled).
+    sage: bool = True
     # Prompt expansion defaults, the phase 3 bake-off winners (2026-09-25). Gemini: character +
     # series 62.5 % vs 50 % for 3.1. Local: the highest character + series accuracy among the
     # uncensored builds at 100 % schema validity (1.6 M downloads). The local model is one of
@@ -64,6 +68,7 @@ def load() -> Settings:
         data_dir=data_dir,
         vae_tiling=os.environ.get("STUDIO_VAE_TILING") != "0",
         compile=os.environ.get("STUDIO_COMPILE") != "0",
+        sage=os.environ.get("STUDIO_SAGE") != "0",
         gemini_model=os.environ.get("STUDIO_GEMINI_MODEL") or Settings.gemini_model,
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,

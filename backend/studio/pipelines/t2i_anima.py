@@ -138,6 +138,18 @@ class T2IAnimaRequest(BaseModel):
     batch: int = Field(1, ge=1, le=4)
     expand: Expand | None = None
     origin: Origin | None = None
+    # 1: the phase 1–3 path, prompt text taken literally. 2: ComfyUI's conditioning, timestep
+    # and weight syntax (studio.engine.parity). A request without the key is 1 (_legacy_engine).
+    engine: Literal[1, 2] = 2
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_engine(cls, data: Any) -> Any:
+        """No stored phase 1–3 request carries `engine`, and each must reproduce its image; the
+        frontend sends every schema field, so a new request gets the default."""
+        if isinstance(data, dict) and "engine" not in data:
+            data = {**data, "engine": 1}
+        return data
 
     @model_validator(mode="before")
     @classmethod
@@ -217,7 +229,12 @@ class T2IAnima:
         prompts, origins = [], []
         for i, v in enumerate(variants):
             prompt, checked = tags.assemble(
-                d, req.prompt, v.rating, v.characters + v.series + v.general, v.caption
+                d,
+                req.prompt,
+                v.rating,
+                v.characters + v.series + v.general,
+                v.caption,
+                escape=req.engine == 2,
             )
             prompts.append(prompt)
             origins.append(
@@ -275,6 +292,7 @@ class T2IAnima:
                 height=height,
                 num_inference_steps=req.steps,
                 generator=torch.Generator("cpu").manual_seed(seed),
+                engine=req.engine,
                 output="images",
             )[0]
             # The assembled prompt and no expand: copying these back reproduces the image

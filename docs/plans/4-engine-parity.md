@@ -202,4 +202,125 @@ image's params show `engine: 1`, and the user confirms it matches the original.
 
 ## Outcome
 
-To be written when the phase is done.
+Measured 2026-09-25 against ComfyUI 0.34.5, RTX 3080 10 GB. Every prompt in the harness and the
+image pairs is agent-written; the agent read only printed numbers.
+
+### Corrections to the verified facts
+
+| Plan said | Measured |
+| --- | --- |
+| diffusers passes the conditioning at its natural length; padding is the prime suspect | `AnimaTextConditioner` already zero-pads to `min_sequence_length` (512, in its config). Engine 1 and ComfyUI give the same conditioning for a plain prompt (stage 3, max 0). Weights must go on before that padding |
+| `(x:1.3)` sets 1.3 times the outer level | It sets 1.3 outright: `((f:1.2))` is 1.2, `(a (b:1.5) c:0.8)` gives `b` 1.5. Pinned by `comfy_reference.json` |
+| Qwen3 runs in bf16 on both sides | ComfyUI loads the bf16 file and runs Qwen3 in fp32 |
+
+### What engine 2 changes
+
+Three blocks replaced in the loaded pipeline (`engine/parity.py`, installed by `load_anima`), each
+running the shipped code unless the call carries `engine=2`:
+
+- Text: ComfyUI's tokenisation and weight syntax, Qwen3 in fp32 (`prompt.fp32`: the bf16
+  parameters cast up for the encode and back, buffers untouched, then `empty_cache`), the adapter
+  without masks, T5 weights row by row before the padding. An empty prompt encodes ComfyUI's pad
+  token instead of a zeroed state.
+- Timestep: fp32. The shipped loop casts `t` to bf16 before dividing by 1000, which turns 943.1
+  into 0.9453 instead of 0.9431.
+- Tag assembly: dictionary tags and the caption escaped; locked tags as typed.
+
+### Per-stage numbers (`tools/parity_compare.py`)
+
+| Stage | Before (engine 1) | After (engine 2) | Bar |
+| --- | --- | --- | --- |
+| 1. Tokens, 5 prompts | Plain ones equal; weighted prompt read as text; `""` gives Qwen id 0, not 151643 | All equal (Qwen ids, T5 ids, T5 weights) | Pass |
+| 2. Qwen3 hidden states | bf16: max 3.9–8.7, rel 7e-2–1.4e-1 | fp32: max 3.8e-5–1.1e-4, rel ≤ 2.5e-6 | Pass |
+| 3. Conditioning, same inputs | Plain 0; weighted 0.20; `""` 0.17 | 0 on all five | Pass |
+| 3. Conditioning, text in | — | max 0–0.0195, mean ≤ 1.5e-4 (the bf16 cast before the adapter rounds a few values differently) | Recorded |
+| 4. Negative, empty | See stages 1–3 | See stages 1–3 | Pass |
+| 5. Noise, seed 1234, 1024² | Bitwise equal | Bitwise equal | Pass |
+| 6. One forward, SDPA, σ 0.9431 | mean 0.0066–0.0071 | mean 0.0041–0.0043 | ≤ 2e-2, pass |
+| 6. One forward, SDPA, σ 0.5 | mean 0.0050 | mean 0.0050 (0.5 is exact in bf16) | Pass |
+| 6. One forward, sage, σ 0.9431 | mean 0.0070–0.0074 | mean 0.0041–0.0043 | Pass |
+| 7. Latent normalisation | max 9.5e-7 | Same | Pass |
+| 8. VAE decode, 512² | Untiled mean 0.19 (max 5.2); tiled mean 0.42 (max 17) | Same | Untiled pass |
+
+### Image pairs (`tools/parity_image.py`)
+
+A single seed turned out not to measure parity. Both engines repeat bit for bit run to run
+(ComfyUI too), but `torch.compile` alone moves our seed 1234 image by 13.3 mean abs pixel. Thirty
+steps amplify bf16-level differences into pose changes. So every pair was run over seeds 1234,
+1–5, and the mean is the number.
+
+Mean abs pixel difference, no LoRA, `smoke_t2i.py`'s prompt, 1024², 30 steps:
+
+| Path | SDPA, compiled | Sage, compiled | Seed 1234 alone (SDPA / sage) |
+| --- | --- | --- | --- |
+| Engine 1 (phase 1–3) | 8.49 | 9.62 | 16.46 / 16.69 |
+| Engine 2 (shipped: Qwen3 in fp32) | 6.83 | 10.27 | 5.98 / 16.29 |
+| Engine 2, Qwen3 left in bf16 | 6.02 | 8.03 | 5.36 / 6.55 |
+| Engine 2, eager | 5.99 | — | 14.76 / — |
+
+The 40-block LoRA of phase 2's pair (`seven 08-29 2.9B-000018`), M 1.0 / TE 1.0:
+
+| Path | Seed 1234 | Mean of 6 seeds |
+| --- | --- | --- |
+| Engine 1, sage (phase 2 measured 6.7) | 5.89 | — |
+| Engine 2, SDPA | 4.11 | 5.25 |
+| Engine 2, sage | 5.45 | 8.01 |
+
+Reading:
+
+- On SDPA the no-LoRA pair meets the bar of about 7, down from 8.5 (16.5 at seed 1234), and the
+  LoRA pair is at 5.3. The timestep accounts for the no-LoRA gain: for a weight-free prompt the
+  text path already matched.
+- On sage both stay above the bar (10.3, 8.0). This is the plan's first risk: every stage passes
+  and the kernel remains. Fallback taken: `STUDIO_SAGE=0` switches the transformer to SDPA, sage
+  stays the default. 1.10 vs 0.90 s/step.
+- Qwen3 in fp32 is kept because it reproduces ComfyUI's computation (stage 2: 3.9 down to 1e-4).
+  Left in bf16 it scored lower on these six seeds; the per-seed spread (3 to 16) is larger than
+  that difference, so the images do not decide it.
+- The LoRA pair meets 6.7 at seed 1234 on both kernels.
+
+### The live check, and the bug it found
+
+Run in the app over its API (agent-written prompts, the agent's own artifacts only). The phase 3
+image was made by the pre-phase-4 code (`main`, in a temporary worktree) and its stored params,
+which carry no `engine`, were posted back as the gallery's copy button does.
+
+| Check | Result |
+| --- | --- |
+| Schema default for a new form | `engine: 2` |
+| `(1girl:1.3), solo` and `1girl, solo`, seed 777 | Both done, stored `engine: 2`, prompts as typed; the weight changes the image (17.5 mean abs pixel) |
+| Copied phase 3 params | Stored `engine: 1`; identical to the original, pixel for pixel |
+
+The first run failed that last row by 12.75. Eager and fresh processes matched bit for bit; an
+engine 2 job before the engine 1 one in the same process did not. The cause was the fp32 encode
+itself: `text_encoder.to(bf16)` after it also rounded Qwen3's fp32 rotary `inv_freq` buffer, for
+good, so every later encode changed — engine 1's and engine 2's own. All engine 2 image numbers
+above were re-measured after the fix (`prompt.fp32` casts parameters only;
+`test_fp32_moves_parameters_only_and_restores_them`). The earlier "seed 3 differs by 21 on the
+LoRA pair" and the fp32 stage 2 residue of 1e-2 were the same bug.
+
+### Speed and memory (`tools/smoke_t2i.py`, 1024², sage, compiled)
+
+| Path | s/step | Peak allocated |
+| --- | --- | --- |
+| Engine 1 | 0.918 | 7.15 GiB |
+| Engine 2 | 0.917 | 8.28 GiB, during the text encode only |
+| Engine 2 before `empty_cache` | 1.041 | 8.28 GiB, 8.68 reserved |
+
+The fp32 copy left 2.4 GB reserved beside the sampler and cost 15 % per step until the cache was
+released after the encode.
+
+### Repository changes that differ from the plan
+
+- `engine/parity.py` holds the three blocks; `engine/prompt.py` holds parsing, tokenising and
+  conditioning.
+- The frontend change is in `GenerateBar.tsx`, not `request.ts`: `engine` joins the fields that
+  are never drawn as a knob. `initialValues` already sends the schema default, and copied
+  parameters send what they carry.
+- `STUDIO_SAGE` in `settings.py`, `attention.py` and `.env.example`; `smoke_t2i.py --engine`.
+
+### Still open for the user
+
+- Look at the pairs in the scratch directory (`pair/`: `comfy-<seed>.png` against
+  `ours-e2-native-<seed>.png` and `ours-e2-sage-<seed>.png`, and the `-lora` set).
+- The live check added six agent-made images to the gallery (artifacts 21–26).

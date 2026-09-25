@@ -97,16 +97,17 @@ def load_anima(settings: Settings) -> Any:
     import torch
     from diffusers import ModularPipeline
 
-    from studio.engine import attention, lora
+    from studio.engine import attention, lora, parity
 
     folder = settings.models_dir / ANIMA_FOLDER
     check_modular_index(folder)
     pipe = ModularPipeline.from_pretrained(str(folder))
+    parity.install(pipe)
     pipe.load_components(dtype=torch.bfloat16)
     pipe.to("cuda")
     if settings.vae_tiling:
         pipe.vae.enable_tiling()
-    attention.select(pipe.transformer, pipe.text_conditioner)
+    attention.select(pipe.transformer, pipe.text_conditioner, sage=settings.sage)
     if settings.compile:
         pipe.transformer.compile()  # lazy: the first forward pays for it
     lora.attach(pipe, folder / BLOCK_MAP)
