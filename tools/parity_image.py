@@ -137,7 +137,8 @@ def main() -> None:
     args = ap.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
-    tag = "-lora" if args.lora else ""
+    # The LoRA's own name, so a cached ComfyUI image is never reused for a different LoRA.
+    tag = f"-lora-{Path(args.lora).stem}" if args.lora else ""
     seeds = [int(s) for s in args.seeds.split(",")]
     theirs = {s: args.out / f"comfy{tag}-{s}.png" for s in seeds}
     missing = [s for s in seeds if args.refresh or not theirs[s].is_file()]
