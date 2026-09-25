@@ -28,6 +28,7 @@ from studio.pipelines.i2i_anima import I2IAnima
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
 from studio.pipelines.t2i_anima import T2IAnima
+from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 
 
 async def serve(app, port: int, exit_on_stdin_eof: bool) -> None:
@@ -76,6 +77,7 @@ def main() -> None:
             DetailFace(**anima, detailer=detailer, tagger=tagger),
             SamMask(Sam(settings.sam_dir)),
             ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir)),
+            UpscaleSeedVR2(cli_command(settings.seedvr2_code_dir), settings.seedvr2_weights_dir, settings.sage),
         ),
         default_registry(settings, before_gpu=expander.free_gpu),
         expander,

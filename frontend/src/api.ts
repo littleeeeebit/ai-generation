@@ -84,7 +84,7 @@ export async function runJob(pipeline: string, request: Record<string, unknown>)
 export type Uploaded = components['schemas']['Uploaded']
 
 /** POST /uploads. Multipart, so plain fetch; the backend's message comes back as the error. */
-export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask' | 'control', parent?: number): Promise<Uploaded> {
+export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask' | 'control' | 'video', parent?: number): Promise<Uploaded> {
   const form = new FormData()
   form.append('file', file, name)
   form.append('kind', kind)
@@ -96,7 +96,7 @@ export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask
 }
 
 export type ServerEvent =
-  | { type: 'job.updated'; id: number; status: string; progress: number }
+  | { type: 'job.updated'; id: number; pipeline: string; status: string; progress: number }
   | { type: 'artifact.created'; id: number; job_id: number }
   // Local, not from the server: the socket (re)opened, so anything sent while it was down is lost
   // and subscribers must re-read the state they care about.
@@ -135,6 +135,10 @@ export function onEvent(fn: (e: ServerEvent) => void) {
 }
 
 export const fileUrl = (id: number) => `${baseUrl}/artifacts/${id}/file`
+/** A still for tiles and thumbnails: a video's first frame, an image itself. */
+export const posterUrl = (id: number) => `${baseUrl}/artifacts/${id}/poster`
+/** What the queue measured on a video artifact (request_json `video`). */
+export type VideoInfo = { fps: number; duration: number; audio: boolean }
 
 /** Shared by the bar, the LoRA screen and the drawer; PATCH invalidates it. */
 export const lorasQuery = {

@@ -2,13 +2,21 @@
 
 python tools/fetch_models.py sam2.1-hiera-large wd-eva02-large-tagger-v3
 python tools/fetch_models.py lllite-pose lllite-depth lllite-any dwpose depth-anything-v2 face-yolo
+python tools/fetch_models.py seedvr2-code
 python tools/fetch_models.py --list
 
 Files already present are skipped (a partial download resumes). Later phases add their entries.
+Code entries unpack a GitHub commit's archive into <data_dir>/vendor instead.
 """
 
 import argparse
+import io
+import shutil
+import tempfile
+import urllib.request
+import zipfile
 from dataclasses import dataclass
+from pathlib import Path
 
 from huggingface_hub import hf_hub_download
 from studio import settings as settings_mod
@@ -81,20 +89,65 @@ ENTRIES = {
 }
 
 
+@dataclass(frozen=True)
+class Code:
+    repo: str  # on GitHub
+    commit: str
+    dir: str  # under <data_dir>/vendor; settings.py reads it from there
+
+
+CODE = {
+    # Apache-2.0. SeedVR2's standalone CLI, run as a subprocess (phase 7). v2.5.24 has no tag
+    # upstream; this is the commit that set version = "2.5.24" (2025-12-24).
+    "seedvr2-code": Code(
+        "numz/ComfyUI-SeedVR2_VideoUpscaler",
+        "baec4b634f9b81d74e881f8172e7b25399741e12",
+        "seedvr2",
+    ),
+}
+STAMP = ".commit"  # written last: a folder without it is an unfinished unpack
+
+
+def fetch_code(name: str, c: Code, vendor: Path) -> None:
+    dest = vendor / c.dir
+    if (dest / STAMP).is_file() and (dest / STAMP).read_text().strip() == c.commit:
+        print(f"{name}: {c.commit[:8]} present")
+        return
+    print(f"{name}: fetching {c.repo}@{c.commit[:8]}")
+    url = f"https://codeload.github.com/{c.repo}/zip/{c.commit}"
+    with urllib.request.urlopen(url, timeout=60) as r:
+        data = r.read()
+    vendor.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=vendor) as tmp:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            zf.extractall(tmp)  # zipfile drops absolute and ".." parts of member names
+            [top] = {n.split("/")[0] for n in zf.namelist()}
+        shutil.rmtree(dest, ignore_errors=True)
+        shutil.move(Path(tmp) / top, dest)
+    (dest / STAMP).write_text(c.commit)
+    print(f"{name}: ready in {dest}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="*")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
-    unknown = [n for n in args.names if n not in ENTRIES]
+    unknown = [n for n in args.names if n not in ENTRIES and n not in CODE]
     if unknown:
-        ap.error(f"unknown {', '.join(unknown)}; one of {', '.join(ENTRIES)}")
+        ap.error(f"unknown {', '.join(unknown)}; one of {', '.join([*ENTRIES, *CODE])}")
     if args.list or not args.names:
         for name, e in ENTRIES.items():
             print(f"{name:28} {e.repo}@{e.revision[:8]} -> models/{e.dir}")
+        for name, c in CODE.items():
+            print(f"{name:28} github.com/{c.repo}@{c.commit[:8]} -> vendor/{c.dir}")
         return
-    models = settings_mod.load().models_dir
+    settings = settings_mod.load()
+    models = settings.models_dir
     for name in args.names:
+        if name in CODE:
+            fetch_code(name, CODE[name], settings.data_dir / "vendor")
+            continue
         e = ENTRIES[name]
         dest = models / e.dir
         for f in e.files:

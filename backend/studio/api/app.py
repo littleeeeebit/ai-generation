@@ -3,7 +3,10 @@
 import asyncio
 import json
 import logging
+import shutil
+import tempfile
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile, WebSocket
@@ -44,6 +47,9 @@ class Health(BaseModel):
     gpu: str | None
     attention: str | None
     model: str | None
+    # Per model: loads from disk and moves back from system RAM since the backend started.
+    loads: dict[str, int]
+    moves: dict[str, int]
 
 
 class PipelineInfo(BaseModel):
@@ -159,6 +165,8 @@ def create_app(
             "gpu": request.app.state.gpu,
             "attention": attention.active,
             "model": engine.loaded,
+            "loads": dict(engine.loads),
+            "moves": dict(engine.moves),
         }
 
     @app.get(
@@ -178,6 +186,11 @@ def create_app(
             return request.app.state.queue.submit(body.pipeline, body.request)
         except ValidationError as e:
             raise HTTPException(422, json.loads(e.json(include_url=False)))
+
+    @app.get("/jobs", response_model=list[Job])
+    async def queue(request: Request):
+        """The queue: the running job and those waiting, in the order they run."""
+        return store(request).jobs("running", "queued")
 
     @app.get("/jobs/{id}", response_model=Job)
     async def get_job(id: int, request: Request):
@@ -215,7 +228,13 @@ def create_app(
     @app.get("/artifacts/{id}/file")
     async def artifact_file(id: int, request: Request):
         art = found(store(request).get(Artifact, id), "artifact")
-        return FileResponse(settings.data_dir / art.path, media_type="image/png")
+        return FileResponse(settings.data_dir / art.path)  # type from the suffix; ranges served
+
+    @app.get("/artifacts/{id}/poster")
+    async def artifact_poster(id: int, request: Request):
+        """A still for tiles: a video's first frame (JPEG, 512 px long side), an image itself."""
+        art = found(store(request).get(Artifact, id), "artifact")
+        return FileResponse(storage.poster_path(settings.data_dir / art.path))
 
     @app.get("/artifacts/{id}/tags", response_model=list[ArtifactTag])
     async def artifact_tags(id: int, request: Request):
@@ -238,9 +257,13 @@ def create_app(
         request: Request,
         file: UploadFile,
         # control: a sketch drawn in the app, for the `any` control
-        kind: Literal["image", "mask", "control"] = Form("image"),
+        kind: Literal["image", "mask", "control", "video"] = Form("image"),
         parent: int | None = Form(None),  # a mask or sketch: the image it was drawn on
     ):
+        if kind == "video":
+            if parent is not None:
+                raise HTTPException(422, "a video takes no parent")
+            return await upload_video(request, file)
         data = await file.read(storage.UPLOAD_BYTES + 1)
         if len(data) > storage.UPLOAD_BYTES:
             raise HTTPException(422, f"file over {storage.UPLOAD_BYTES // 1024**2} MB")
@@ -272,6 +295,31 @@ def create_app(
             except Exception:
                 log.exception("tagging artifact %s failed", art.id)
         return {"artifact": art, "suggested_prompt": prompt}
+
+    async def upload_video(request: Request, file: UploadFile) -> dict:
+        """MP4, WebM or MOV up to VIDEO_BYTES, stored as the house MP4. Starlette has already
+        spooled the body to a temporary file; it is copied into scratch for ffmpeg."""
+        if file.content_type not in storage.VIDEO_TYPES:
+            raise HTTPException(422, f"{file.content_type or 'unknown'} is not accepted; send MP4, WebM or MOV")
+        if file.size is None or file.size > storage.VIDEO_BYTES:
+            raise HTTPException(422, f"file over {storage.VIDEO_BYTES // 1024**3} GB")
+        queue: JobQueue = request.app.state.queue
+        queue.scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=queue.scratch, ignore_cleanup_errors=True) as tmp:
+            src, house = Path(tmp) / "upload", Path(tmp) / "house.mp4"
+
+            def copy():
+                with open(src, "wb") as f:
+                    shutil.copyfileobj(file.file, f, 1 << 20)
+
+            await asyncio.to_thread(copy)
+            try:
+                await asyncio.to_thread(storage.read_video_upload, src, house)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+            params = {"filename": (file.filename or "")[:255], "kind": "video"}
+            art = await queue.upload(Output(file=house, kind="video", seed=None, params=params))
+        return {"artifact": art, "suggested_prompt": None}
 
     @app.get("/loras", response_model=list[LoraInfo])
     async def list_loras(request: Request):

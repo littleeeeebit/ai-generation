@@ -3,6 +3,7 @@
 import gc
 import json
 import logging
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,10 @@ class ModelRegistry:
         self._model: Any = None
         self.loaded: str | None = None
         self._offloaded = False
+        # Per model: loads from disk, and moves back to the GPU from system RAM. /health reports
+        # them, so a round trip through a subprocess (upscale) is checked by numbers, not logs.
+        self.loads: Counter[str] = Counter()
+        self.moves: Counter[str] = Counter()
 
     def get(self, name: str) -> Any:
         if name != self.loaded:
@@ -43,17 +48,19 @@ class ModelRegistry:
             log.info("loading model %s", name)
             self._model = self._loaders[name]()
             self.loaded = name
+            self.loads[name] += 1
         elif self._offloaded:
             if self.before_gpu:
                 self.before_gpu()  # raising leaves the model in system RAM for the next job
             log.info("moving model %s back to the GPU", name)
             self._model.to("cuda")
+            self.moves[name] += 1
         self._offloaded = False
         return self._model
 
     def offload(self) -> None:
         """Move the resident model to system RAM and free its VRAM, so another process (a local
-        LLM) can use the GPU; the next get() moves it back. Parameters keep their identity
+        LLM, SeedVR2) can use the GPU; the next get() moves it back. Parameters keep their identity
         through .to(), so LoRA state keyed by them stays valid."""
         if self._model is None or self._offloaded:
             return

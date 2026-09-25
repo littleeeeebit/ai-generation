@@ -68,17 +68,19 @@ class LoraRef(BaseModel):
         return self
 
 
-def artifact(info: ValidationInfo, id: int, kind: str, field: str) -> ArtifactRef:
-    """The trust boundary for an artifact id in a request: it exists and is of this kind. The
-    lookup comes from the app's Store through the validation context; no context -> fail closed."""
+def artifact(info: ValidationInfo, id: int, kind: str | tuple[str, ...], field: str) -> ArtifactRef:
+    """The trust boundary for an artifact id in a request: it exists and is of this kind (one of
+    these kinds). The lookup comes from the app's Store through the validation context; no
+    context -> fail closed."""
     lookup = (info.context or {}).get("artifacts")
     if lookup is None:
         raise ValueError("artifacts cannot be validated without artifacts in the context")
     ref = lookup(id)
     if ref is None:
         raise ValueError(f"{field}: artifact #{id} not found")
-    if ref.kind != kind:
-        raise ValueError(f"{field}: artifact #{id} is a {ref.kind}, not a {kind}")
+    kinds = (kind,) if isinstance(kind, str) else kind
+    if ref.kind not in kinds:
+        raise ValueError(f"{field}: artifact #{id} is a {ref.kind}, not a {' or '.join(kinds)}")
     return ref
 
 

@@ -45,7 +45,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Queue
+         * @description The queue: the running job and those waiting, in the order they run.
+         */
+        get: operations["queue_jobs_get"];
         put?: never;
         /** Submit */
         post: operations["submit_jobs_post"];
@@ -136,6 +140,26 @@ export interface paths {
         };
         /** Artifact File */
         get: operations["artifact_file_artifacts__id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{id}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artifact Poster
+         * @description A still for tiles: a video's first frame (JPEG, 512 px long side), an image itself.
+         */
+        get: operations["artifact_poster_artifacts__id__poster_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -304,7 +328,7 @@ export interface components {
              * @default image
              * @enum {string}
              */
-            kind: "image" | "mask" | "control";
+            kind: "image" | "mask" | "control" | "video";
             /** Parent */
             parent?: number | null;
         };
@@ -323,6 +347,14 @@ export interface components {
             attention: string | null;
             /** Model */
             model: string | null;
+            /** Loads */
+            loads: {
+                [key: string]: number;
+            };
+            /** Moves */
+            moves: {
+                [key: string]: number;
+            };
         };
         /** Job */
         Job: {
@@ -509,6 +541,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineInfo"][];
+                };
+            };
+        };
+    };
+    queue_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"][];
                 };
             };
         };
@@ -703,6 +755,37 @@ export interface operations {
         };
     };
     artifact_file_artifacts__id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    artifact_poster_artifacts__id__poster_get: {
         parameters: {
             query?: never;
             header?: never;

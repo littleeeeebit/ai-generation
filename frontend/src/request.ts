@@ -40,6 +40,21 @@ export function retarget(schema: RequestSchema, values: Values): Values {
  * the backend accepts or refuses those, so the frontend needs no rule per field. The one
  * exception is `expand`: its switch keeps the idea while off, so it is sent only while on.
  */
+/**
+ * One request for `batch` N as N requests of one each, queued as N jobs (user, 2026-09-26: a
+ * queue, not a batch), so each has its own place in the queue, progress and cancel. The seed
+ * steps by one per image as the backend's batch did; without a seed each job draws its own.
+ */
+export function split(req: Record<string, unknown>): Record<string, unknown>[] {
+  const n = typeof req.batch === 'number' && req.batch > 1 ? req.batch : 1
+  if (n === 1) return [req]
+  return Array.from({ length: n }, (_, b) => ({
+    ...req,
+    batch: 1,
+    ...(typeof req.seed === 'number' ? { seed: (req.seed + b) % 2 ** 32 } : {}),
+  }))
+}
+
 export function toRequest(schema: RequestSchema, values: Values): Record<string, unknown> {
   const req: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(values)) {

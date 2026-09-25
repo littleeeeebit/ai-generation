@@ -1,7 +1,8 @@
 """One grid image of results, for the user to look at: a row per artifact with its source, the
 mask drawn over the source (magenta, as the editor shows it; SAM's click points as dots), each
 control map, the original a face-detailed copy came from, the result, and the prompt and
-settings written underneath.
+settings written underneath. An upscale row adds the same centre crop of source and result, the
+source enlarged by Lanczos, so the detail shows at grid size; a video shows its poster.
 
 python tools/contact_sheet.py 28,30,32 --out sheet.png [--api http://127.0.0.1:8765] [--open]
 
@@ -27,7 +28,7 @@ BG, FG, MUTED = (23, 23, 23), (250, 250, 250), (161, 161, 161)
 def get(api: str, path: str):
     with urllib.request.urlopen(api + path, timeout=30) as r:
         data = r.read()
-    return data if path.endswith("/file") else json.loads(data)
+    return data if path.endswith(("/file", "/poster")) else json.loads(data)
 
 
 def font(size: int):
@@ -40,7 +41,15 @@ def font(size: int):
 
 
 def image(api: str, id: int) -> Image.Image:
-    return Image.open(io.BytesIO(get(api, f"/artifacts/{id}/file"))).convert("RGB")
+    video = get(api, f"/artifacts/{id}")["kind"] == "video"
+    return Image.open(io.BytesIO(get(api, f"/artifacts/{id}/{'poster' if video else 'file'}"))).convert("RGB")
+
+
+def centre(im: Image.Image, frac: float, size: int) -> Image.Image:
+    """The centre square, `frac` of the short side, resized to `size`."""
+    s = min(im.size) * frac
+    box = ((im.width - s) / 2, (im.height - s) / 2, (im.width + s) / 2, (im.height + s) / 2)
+    return im.resize((size, size), Image.Resampling.LANCZOS, box=box)
 
 
 def fit(im: Image.Image) -> Image.Image:
@@ -84,8 +93,12 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
     for p in json.loads(art["parent_ids"] or "[]"):
         if p not in shown:  # the original a `detail_faces` copy was made from
             cells.append((f"original #{p}", image(api, p)))
-    cells.append((f"result #{id}", image(api, id)))
-    keys = ["strength", "lllite_strength", "grow", "feather", "crop_factor", "megapixels", "steps", "cfg",
+    result = image(api, id)
+    cells.append((f"result #{id}", result))
+    if pipeline == "upscale.seedvr2":
+        cells.append(("source, centre crop (Lanczos)", centre(source, 0.25, CELL)))
+        cells.append(("result, centre crop", centre(result, 0.25, CELL)))
+    keys = ["scale", "color_correction", "batch_size", "strength", "lllite_strength", "grow", "feather", "crop_factor", "megapixels", "steps", "cfg",
             "sampler", "scheduler", "seed"]
     settings = " · ".join(f"{k} {req[k]}" for k in keys if req.get(k) is not None)
     lines = [f"#{id} {pipeline} · {settings}", f"prompt: {req.get('prompt', '')}"]

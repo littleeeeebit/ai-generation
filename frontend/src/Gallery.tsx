@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, uploadFile, type Artifact, type Control, type LoraRef, type Origin } from './api'
+import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type Control, type LoraRef, type Origin, type VideoInfo } from './api'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 
 const PAGE = 60
 const ROW_H = 240 // px, target row height of the justified grid
+const SCALES = [1.5, 2, 3, 4] // upscale.seedvr2 `scale`, 1.5–4
 
 type Copy = (pipeline: string, params: Record<string, unknown>) => void
 type Redraw = (mode: 'i2i' | 'inpaint', source: number) => void
@@ -14,6 +15,7 @@ export type Actions = {
   onExtract: (source: number, type: 'pose' | 'depth' | 'grey') => void
   onDetail: (artifact: Artifact) => void
   onControl: (artifact: Artifact) => void // a control map into the bar
+  onUpscale: (source: number, scale: number) => void
 }
 
 export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
@@ -26,14 +28,15 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
   const [upload, setUpload] = useState<{ busy: number; error: string | null }>({ busy: 0, error: null })
   const [dragging, setDragging] = useState(false)
 
-  // Files become gallery images; the new tile arrives through artifact.created like any other.
+  // Files become gallery images and videos; the new tile arrives through artifact.created like
+  // any other.
   async function send(files: File[]) {
-    const images = files.filter((f) => f.type.startsWith('image/'))
-    if (images.length === 0) return
-    setUpload({ busy: images.length, error: null })
-    for (const f of images) {
+    const media = files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'))
+    if (media.length === 0) return
+    setUpload({ busy: media.length, error: null })
+    for (const f of media) {
       try {
-        const r = await uploadFile(f, f.name, 'image')
+        const r = await uploadFile(f, f.name, f.type.startsWith('video/') ? 'video' : 'image')
         if (r.suggested_prompt) onSuggest(r.suggested_prompt)
         setUpload((u) => ({ ...u, busy: u.busy - 1 }))
       } catch (e) {
@@ -103,25 +106,14 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
         </p>
       )}
       {q.isSuccess && items.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">No images yet. Write a prompt below, or drop an image here.</p>
+        <p className="pt-24 text-center text-sm text-muted-foreground">No images yet. Write a prompt below, or drop an image or a video here.</p>
       ) : (
         // Justified rows: each tile grows by its aspect, so a row fills the width at about ROW_H
         // and every image keeps its shape. The trailing filler stops a short last row stretching.
         <ul className="flex flex-wrap gap-2">
           {items.map((a) => (
             <li key={a.id} style={{ flexGrow: a.width / a.height, flexBasis: (a.width / a.height) * ROW_H }}>
-              <button
-                type="button"
-                aria-label={`Open image ${a.id}`}
-                style={{ aspectRatio: `${a.width} / ${a.height}` }}
-                className="relative block w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                onClick={() => setSelected(a)}
-              >
-                <img src={fileUrl(a.id!)} alt="" loading="lazy" className="size-full object-cover" />
-                {a.pipeline === 'upload' && (
-                  <span className="absolute top-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium">upload</span>
-                )}
-              </button>
+              <Tile artifact={a} onOpen={() => setSelected(a)} />
             </li>
           ))}
           <li aria-hidden className="grow-[10]" />
@@ -140,12 +132,47 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
                 onExtract: (source, type) => { actions.onExtract(source, type); setSelected(null) },
                 onDetail: (a) => { actions.onDetail(a); setSelected(null) },
                 onControl: (a) => { actions.onControl(a); setSelected(null) },
+                onUpscale: (source, scale) => { actions.onUpscale(source, scale); setSelected(null) },
               }}
             />
           )}
         </SheetContent>
       </Sheet>
     </div>
+  )
+}
+
+const videoInfo = (a: Artifact) => (JSON.parse(a.request_json) as { video?: VideoInfo }).video
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
+
+/** A gallery tile: the poster; a video plays muted while hovered. */
+function Tile({ artifact: a, onOpen }: { artifact: Artifact; onOpen: () => void }) {
+  const [hover, setHover] = useState(false)
+  const video = videoInfo(a)
+  return (
+    <button
+      type="button"
+      aria-label={`Open ${video ? 'video' : 'image'} ${a.id}`}
+      style={{ aspectRatio: `${a.width} / ${a.height}` }}
+      className="relative block w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      onClick={onOpen}
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => setHover(false)}
+    >
+      {video && hover ? (
+        <video src={fileUrl(a.id!)} poster={posterUrl(a.id!)} autoPlay muted loop playsInline className="size-full object-cover" />
+      ) : (
+        <img src={posterUrl(a.id!)} alt="" loading="lazy" className="size-full object-cover" />
+      )}
+      {a.pipeline === 'upload' && (
+        <span className="absolute top-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium">upload</span>
+      )}
+      {video && (
+        <span className="absolute right-1.5 bottom-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium tabular-nums">
+          {clock(video.duration)}
+        </span>
+      )}
+    </button>
   )
 }
 
@@ -160,13 +187,15 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
   const parents = JSON.parse(artifact.parent_ids ?? '[]') as number[]
   const upload = artifact.pipeline === 'upload'
   const image = artifact.kind === 'image'
+  const video = videoInfo(artifact)
+  const [scale, setScale] = useState(2)
   const controls = (request.controls as Control[] | undefined) ?? []
   const parentLabel = (id: number) =>
     id === request.mask ? `mask #${id}` : `${controls.find((c) => c.map === id)?.type ?? 'from'} #${id}`
   const loras = (request.loras as LoraRef[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
-  // Shown in their own sections, or (expand) always null on a stored image.
-  const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand'].includes(k))
+  // Shown in their own sections or the header, or (expand) always null on a stored image.
+  const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand', 'video'].includes(k))
   // The locked tags and the idea back in the bar, so Generate writes new variants.
   const expandAgain = (o: Origin) => {
     const { origin: _, ...rest } = request
@@ -182,16 +211,21 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
     <>
       <SheetHeader>
         <SheetTitle className="text-base font-semibold">
-          {{ mask: 'Mask', control: 'Control map' }[artifact.kind ?? ''] ?? 'Image'} #{artifact.id}
+          {{ mask: 'Mask', control: 'Control map', video: 'Video' }[artifact.kind ?? ''] ?? 'Image'} #{artifact.id}
         </SheetTitle>
         <SheetDescription className="text-xs font-medium tabular-nums">
           {upload ? `upload · ${request.filename || 'pasted'}` : artifact.pipeline} · {artifact.width} × {artifact.height}
+          {video && ` · ${clock(video.duration)} · ${video.fps} fps${video.audio ? '' : ' · no sound'}`}
         </SheetDescription>
       </SheetHeader>
       <div className="space-y-4 px-4 pb-4">
-        <a className="block" href={fileUrl(artifact.id!)} target="_blank" rel="noreferrer">
-          <img src={fileUrl(artifact.id!)} alt={`Image ${artifact.id}`} className="w-full rounded-[6px] bg-muted" />
-        </a>
+        {video ? (
+          <video key={artifact.id} src={fileUrl(artifact.id!)} poster={posterUrl(artifact.id!)} controls playsInline className="w-full rounded-[6px] bg-muted" />
+        ) : (
+          <a className="block" href={fileUrl(artifact.id!)} target="_blank" rel="noreferrer">
+            <img src={fileUrl(artifact.id!)} alt={`Image ${artifact.id}`} className="w-full rounded-[6px] bg-muted" />
+          </a>
+        )}
         {parents.length > 0 && (
           <section className="space-y-2">
             <h3 className="text-xs font-medium text-muted-foreground">Made from</h3>
@@ -203,7 +237,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
                     className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card pr-2 pl-1 text-xs font-medium tabular-nums hover:bg-muted"
                     onClick={() => onOpen(id)}
                   >
-                    <img src={fileUrl(id)} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
+                    <img src={posterUrl(id)} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
                     {parentLabel(id)}
                   </button>
                 </li>
@@ -222,6 +256,19 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
             <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'grey')} title="Greyscale, for the Lines control">
               Extract lines
             </Button>
+          </div>
+        )}
+        {(image || video) && (
+          <div className="flex gap-2">
+            <select
+              aria-label="Upscale factor"
+              className="h-9 rounded-[6px] border bg-background px-2 text-sm font-medium tabular-nums"
+              value={scale}
+              onChange={(e) => setScale(Number(e.target.value))}
+            >
+              {SCALES.map((s) => <option key={s} value={s}>×{s}</option>)}
+            </select>
+            <Button variant="secondary" className="flex-1" onClick={() => actions.onUpscale(artifact.id!, scale)}>Upscale</Button>
           </div>
         )}
         {artifact.kind === 'control' && <Button className="w-full" onClick={() => actions.onControl(artifact)}>Use as control</Button>}
