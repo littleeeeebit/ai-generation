@@ -172,19 +172,22 @@ class JobQueue:
             if out.derived_from is not None:
                 out.parents = [saved[out.derived_from].id, *out.parents]
             saved.append(asyncio.run_coroutine_threadsafe(self._save(job, out, name), loop).result())
-            self._tag(loop, saved[-1], out.image)
+            art = saved[-1]
+            if (found := self._find_tags(art, out.image)) is not None:
+                self._on_loop(loop, lambda: self.store.set_tags(art.id, found))  # noqa: B023
         return [a.id for a in saved]
 
-    def _tag(self, loop, art: Artifact, image) -> None:
-        """On the GPU thread, after the save: the tagger's rows for an image or a video's poster.
-        A failure is logged and the artifact kept."""
+    def _find_tags(self, art: Artifact, image) -> list | None:
+        """Off the event loop, after the save and before the job is reported done (a tag search
+        refetches then): the tagger's tags for an image or a video's poster. None when there is
+        nothing to tag; a failure is logged, the artifact kept."""
         if self.tagger is None or not self.tagger.available or art.kind not in ("image", "video"):
-            return
+            return None
         try:
-            found = self.tagger.tag(image if image is not None else load_still(self.data_dir / art.path))
-            self._on_loop(loop, lambda: self.store.set_tags(art.id, found))
+            return self.tagger.tag(image if image is not None else load_still(self.data_dir / art.path))
         except Exception:
             log.exception("tagging artifact %s failed", art.id)
+            return None
 
     @staticmethod
     def _on_loop(loop, fn):
@@ -193,9 +196,10 @@ class JobQueue:
 
         return asyncio.run_coroutine_threadsafe(call(), loop).result()
 
-    async def upload(self, out: Output) -> Artifact:
+    async def upload(self, out: Output) -> tuple[Artifact, list | None]:
         """A file from outside, stored as a finished job's artifact (Artifact.job_id is not
-        nullable) so it reaches the gallery through the same events as a generated image."""
+        nullable) so it reaches the gallery through the same events as a generated image, and
+        tagged like one. Also returns the tags (None: not tagged)."""
         job = self.store.add(
             Job(pipeline="upload", request_json=json.dumps(out.params), status="running")
         )
@@ -204,8 +208,11 @@ class JobQueue:
         except Exception as e:
             self._set(job.id, status="failed", error=repr(e))
             raise
+        found = await asyncio.to_thread(self._find_tags, art, out.image)
+        if found is not None:
+            self.store.set_tags(art.id, found)
         self._set(job.id, status="done", progress=1.0)
-        return art
+        return art, found
 
     def _artifact(self, id: int) -> ArtifactRef | None:
         art = self.store.get(Artifact, id)

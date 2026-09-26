@@ -162,7 +162,12 @@ def load() -> Settings:
     env_path = REPO_ROOT / ".env" if raw_env is None else Path(raw_env)
     if not env_path.is_absolute():
         raise SystemExit(f"STUDIO_ENV_FILE must be an absolute path, got {raw_env!r}")
-    from_environment = frozenset(n for n in KNOWN if os.environ.get(n))
+    # Blank reads as unset everywhere below; left in, it would still stop load_dotenv from
+    # setting the file's value.
+    for n in KNOWN:
+        if os.environ.get(n) == "":
+            del os.environ[n]
+    from_environment = frozenset(n for n in KNOWN if n in os.environ)
     dotenv.load_dotenv(env_path, override=False)
     raw = os.environ.get("STUDIO_DATA_DIR") or None  # blank, as copied from .env.example
     data_dir = REPO_ROOT if raw is None else Path(raw)

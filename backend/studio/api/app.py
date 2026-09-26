@@ -356,13 +356,8 @@ def create_app(
             parents=parents,
             kind=kind,
         )
-        art = await request.app.state.queue.upload(out)
-        prompt = None
-        if kind == "image" and tagger.available:
-            try:
-                prompt = tagger_mod.to_prompt(await tag(store(request), art.id, image))
-            except Exception:
-                log.exception("tagging artifact %s failed", art.id)
+        art, found_tags = await request.app.state.queue.upload(out)
+        prompt = tagger_mod.to_prompt(found_tags) if kind == "image" and found_tags is not None else None
         return {"artifact": art, "suggested_prompt": prompt}
 
     async def upload_video(request: Request, file: UploadFile) -> dict:
@@ -387,12 +382,7 @@ def create_app(
             except ValueError as e:
                 raise HTTPException(422, str(e))
             params = {"filename": (file.filename or "")[:255], "kind": "video"}
-            art = await queue.upload(Output(file=house, kind="video", seed=None, params=params))
-        if tagger.available:  # its poster, for gallery search
-            try:
-                await tag(store(request), art.id, await asyncio.to_thread(load_still, settings.data_dir / art.path))
-            except Exception:
-                log.exception("tagging artifact %s failed", art.id)
+            art, _ = await queue.upload(Output(file=house, kind="video", seed=None, params=params))  # poster tagged
         return {"artifact": art, "suggested_prompt": None}
 
     @app.get("/loras", response_model=list[LoraInfo])

@@ -195,8 +195,9 @@ Done 2026-09-26. 294 backend tests (19 new in `test_screens.py`), 19 frontend te
   `set`. `GEMINI_MODELS` and `LOCAL_MODELS` moved into `settings.py` so the screen offers the
   same lists the requests accept.
 - `POST /restart` is refused while a job runs (409). `studio.server` exits with
-  `app.state.exit_code`. The shell respawns on 75 unless the backend asked within 10 s of its
-  own start. `backend_url` takes `after`, a start generation, so the page reloads onto the new
+  `app.state.exit_code`. The shell respawns on 75; only `POST /restart` exits with it, so there
+  is no loop to guard against (a 10 s guard refused a quick second restart; review round 2).
+  `backend_url` takes `after`, a start generation, so the page reloads onto the new
   backend and never onto the dying one.
 - The fetch table (`ENTRIES`, `CODE`) moved from `tools/fetch_models.py` to
   `engine/catalogue.py`, so the screen's command and the tool cannot drift apart. The catalogue

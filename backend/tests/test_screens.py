@@ -1,6 +1,7 @@
 """Phase 10: the settings file writer and API, restart, the model catalogue, tagging in the queue,
 the backfill, and gallery search. Synthetic data only; the real .env is never read or written."""
 
+import io
 import json
 import os
 import subprocess
@@ -11,6 +12,7 @@ import urllib.request
 import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
+from PIL import Image
 from studio import settings as settings_mod
 from studio.api.app import create_app
 from studio.engine import catalogue, tags
@@ -153,6 +155,20 @@ def test_the_real_environment_wins_and_is_shown(tmp_path, clean_env, fake, monke
     with TestClient(create_app(s, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         row = next(x for x in c.get("/settings").json() if x["name"] == "STUDIO_RAM_BUDGET_GB")
     assert row | {"source": "environment", "value": "40", "running": "40", "pending": False} == row
+
+
+def test_a_blank_environment_variable_does_not_hide_the_file(tmp_path, clean_env, fake, monkeypatch):
+    """Blank reads as unset everywhere else; python-dotenv would still let it block the file's
+    value, and the screen would show that value as the one in force."""
+    monkeypatch.setenv("STUDIO_ENV_FILE", str(tmp_path / "studio.env"))
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("STUDIO_COMPILE", "")
+    (tmp_path / "studio.env").write_text("STUDIO_COMPILE=0\n")
+    s = settings_mod.load()
+    assert s.compile is False
+    with TestClient(create_app(s, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        row = next(x for x in c.get("/settings").json() if x["name"] == "STUDIO_COMPILE")
+    assert row | {"source": "file", "value": "0", "running": "0", "pending": False} == row
 
 
 def test_env_file_setting_leaves_the_repository_env_untouched(tmp_path, clean_env, fake, monkeypatch):
@@ -351,7 +367,11 @@ def test_tags_are_stored_before_the_job_is_reported_done(settings, fake):
 
         hub.publish = spy
         run_jobs(c, 1)
-    assert seen == [[3]]
+        png = io.BytesIO()
+        Image.new("RGB", (64, 64), "white").save(png, "PNG")
+        r = c.post("/uploads", files={"file": ("x.png", png.getvalue(), "image/png")}, data={"kind": "image"})
+        assert r.status_code == 200 and r.json()["suggested_prompt"]
+    assert seen == [[3], [3, 3]]  # every open window refetches on done, not only the uploader
 
 
 def test_a_tagger_failure_keeps_the_job_and_the_artifact(settings, fake):

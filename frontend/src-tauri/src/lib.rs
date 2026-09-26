@@ -11,7 +11,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tauri::{Manager, RunEvent};
 
@@ -20,9 +20,8 @@ const DEFAULT_PYTHON: &str = r"C:\Users\dasdk\anaconda3\envs\ai-generation\pytho
 const READY_TIMEOUT: Duration = Duration::from_secs(60);
 const STDERR_KEEP: usize = 32 * 1024;
 /// studio.api.app.RESTART_EXIT.
+/// Only POST /restart exits with it, so a respawn follows a user's press and cannot loop.
 const RESTART_EXIT: i32 = 75;
-/// A backend asking to restart sooner than this after its start is not started again (a loop).
-const RESPAWN_MIN: Duration = Duration::from_secs(10);
 
 /// One backend start: its number, and Ok(base url) on STUDIO_READY or Err(reason) if it never
 /// gets there (None while starting).
@@ -39,7 +38,6 @@ struct Backend {
     ready_cv: Condvar,
     /// Tail of the backend's stderr, shown on the error screen.
     stderr: Mutex<String>,
-    started: Mutex<Option<Instant>>,
 }
 
 impl Backend {
@@ -53,10 +51,10 @@ impl Backend {
     }
 
     /// A new start: those waiting for one past the last see it.
-    fn next(&self, result: Option<Result<String, String>>) -> u32 {
+    fn next(&self) -> u32 {
         let mut ready = self.ready.lock().unwrap();
         ready.generation += 1;
-        ready.result = result;
+        ready.result = None;
         self.ready_cv.notify_all();
         ready.generation
     }
@@ -116,8 +114,7 @@ fn for_each_line(reader: impl Read, mut f: impl FnMut(String)) {
 }
 
 fn spawn_backend(app: &tauri::AppHandle, backend: Arc<Backend>) {
-    let generation = backend.next(None);
-    *backend.started.lock().unwrap() = Some(Instant::now());
+    let generation = backend.next();
     let python = python_path(app);
     let mut cmd = Command::new(&python);
     // --exit-on-stdin-eof: we hold stdin, so if this process dies the backend follows.
@@ -167,15 +164,9 @@ fn spawn_backend(app: &tauri::AppHandle, backend: Arc<Backend>) {
         // handler never blocks on it.
         let child = b.child.lock().unwrap().take();
         let code = child.and_then(|mut c| c.wait().ok()).and_then(|s| s.code());
-        if code != Some(RESTART_EXIT) {
-            return;
+        if code == Some(RESTART_EXIT) {
+            spawn_backend(&app, b);
         }
-        let ran = b.started.lock().unwrap().map_or(Duration::MAX, |t| t.elapsed());
-        if ran < RESPAWN_MIN {
-            b.next(Some(Err(format!("the backend asked to restart {} s after it started; not started again", ran.as_secs()))));
-            return;
-        }
-        spawn_backend(&app, b);
     });
 
     *backend.child.lock().unwrap() = Some(child);

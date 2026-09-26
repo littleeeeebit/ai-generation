@@ -34,8 +34,7 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
   const [dragging, setDragging] = useState(false)
 
   // Files become gallery images and videos; the new tile arrives through artifact.created like
-  // any other, and once more when the answer is in: the upload tags it after that event, and a
-  // tag search could not match it before.
+  // any other.
   async function send(files: File[]) {
     const media = files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'))
     if (media.length === 0) return
@@ -43,7 +42,6 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
     for (const f of media) {
       try {
         const r = await uploadFile(f, f.name, f.type.startsWith('video/') ? 'video' : 'image')
-        qc.invalidateQueries({ queryKey: ['artifacts'] })
         if (r.suggested_prompt) onSuggest(r.suggested_prompt)
         setUpload((u) => ({ ...u, busy: u.busy - 1 }))
       } catch (e) {
@@ -82,8 +80,8 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
 
   // Any job's artifact refreshes the gallery, whoever submitted it; so does a socket (re)open,
   // since artifacts created while it was down sent their event into nothing. A job's end does
-  // too: its tags (the queue's, the backfill's) are stored after artifact.created and before
-  // that, and a tag search only matches them then.
+  // too: its tags (generated, uploaded, the backfill's) are stored after artifact.created and
+  // before that, and a tag search only matches them then.
   useEffect(
     () =>
       onEvent((e) => {
