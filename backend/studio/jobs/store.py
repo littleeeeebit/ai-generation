@@ -79,6 +79,28 @@ class Character(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=now)
 
 
+class Episode(SQLModel, table=True):
+    """A comic episode (studio.comic). The id is a UUID, never reused, so the jobs that name it
+    in their request (`comic.*`, `episode_id`) stay its own and no later episode inherits them."""
+
+    __tablename__ = "episode"
+    id: str = Field(primary_key=True)
+    title: str
+    revision: int = 1  # every stored change adds one; a write names the one it read (409)
+    schema_version: int = 1
+    script_json: str = "{}"
+    settings_json: str = "{}"
+    stage_state_json: str = "{}"
+    pages_json: str = "[]"
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
+# What the gallery shows: no artifact of a comic job. Recipe steps keep their own pipeline name
+# on the artifact (t2i.anima), so the outer job decides, never the artifact's pipeline.
+NOT_COMIC = "artifacts.job_id NOT IN (SELECT id FROM jobs WHERE pipeline LIKE 'comic.%')"
+
+
 class Store:
     def __init__(self, db_path: Path):
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -163,7 +185,7 @@ class Store:
         tag in `tags` at `min_score` or above, none in `exclude` (normalised names)."""
         q = (
             select(Artifact)
-            .where(Artifact.kind.not_in(("mask", "control")))
+            .where(Artifact.kind.not_in(("mask", "control")), text(NOT_COMIC))
             .order_by(Artifact.id.desc())
             .limit(limit)
         )
@@ -185,7 +207,7 @@ class Store:
         tagged = select(ArtifactTag.artifact_id).where(ArtifactTag.artifact_id == Artifact.id)
         q = (
             select(Artifact)
-            .where(Artifact.kind.in_(("image", "video")), Artifact.id > after, ~tagged.exists())
+            .where(Artifact.kind.in_(("image", "video")), Artifact.id > after, ~tagged.exists(), text(NOT_COMIC))
             .order_by(Artifact.id)
             .limit(limit)
         )
@@ -194,7 +216,7 @@ class Store:
 
     def count_untagged(self) -> int:
         tagged = select(ArtifactTag.artifact_id).where(ArtifactTag.artifact_id == Artifact.id)
-        q = select(func.count()).where(Artifact.kind.in_(("image", "video")), ~tagged.exists())
+        q = select(func.count()).where(Artifact.kind.in_(("image", "video")), ~tagged.exists(), text(NOT_COMIC))
         with Session(self._engine) as s:
             return s.exec(q).one()
 
@@ -203,6 +225,33 @@ class Store:
         q = select(Artifact).where(Artifact.job_id == job_id).order_by(Artifact.id)
         with Session(self._engine) as s:
             return list(s.exec(q))
+
+    def episode_artifacts(self, episode_id: str) -> list[Artifact]:
+        """What an episode's jobs made (renders and imports), oldest first."""
+        q = (
+            select(Artifact)
+            .join(Job, Job.id == Artifact.job_id)
+            .where(Job.pipeline.like("comic.%"), func.json_extract(Job.request_json, "$.episode_id") == episode_id)
+            .order_by(Artifact.id)
+        )
+        with Session(self._engine) as s:
+            return list(s.exec(q))
+
+    def episodes(self) -> list[Episode]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(Episode).order_by(Episode.updated_at.desc())))
+
+    def update_episode(self, id: str, revision: int, **values) -> Episode | None:
+        """Write `values` and add one to the revision, only while it is still `revision`; None when
+        it is not (another write came first) or the episode is gone."""
+        with Session(self._engine, expire_on_commit=False) as s:
+            done = s.exec(
+                update(Episode)
+                .where(Episode.id == id, Episode.revision == revision)
+                .values(**values, revision=revision + 1, updated_at=now())
+            )
+            s.commit()
+            return s.get(Episode, id) if done.rowcount == 1 else None
 
     def lora_metas(self) -> dict[str, LoraMeta]:
         with Session(self._engine) as s:
@@ -220,9 +269,9 @@ class Store:
     def newest_artifact_per_lora(self) -> dict[str, int]:
         """LoRA name -> the newest artifact whose request used it: the preview when none is pinned."""
         q = text(
-            "SELECT json_extract(l.value, '$.name'), max(a.id) "
-            "FROM artifacts a, json_each(a.request_json, '$.loras') l "
-            "GROUP BY 1"
+            "SELECT json_extract(l.value, '$.name'), max(artifacts.id) "
+            "FROM artifacts, json_each(artifacts.request_json, '$.loras') l "
+            f"WHERE {NOT_COMIC} GROUP BY 1"
         )
         with Session(self._engine) as s:
             return {name: id for name, id in s.execute(q) if name is not None}

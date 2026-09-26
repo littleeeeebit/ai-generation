@@ -37,6 +37,7 @@ from sqlalchemy.exc import IntegrityError
 
 from studio import settings as settings_mod
 from studio import storage
+from studio.api import comic as comic_api
 from studio.api.events import Hub
 from studio.engine import attention, catalogue, lora
 from studio.engine import tagger as tagger_mod
@@ -269,6 +270,7 @@ def create_app(
         CORSMiddleware, allow_origins=ORIGINS, allow_methods=["*"], allow_headers=["*"]
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
+    app.include_router(comic_api.router(settings))
 
     def store(request: Request) -> Store:
         return request.app.state.store

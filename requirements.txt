@@ -46,6 +46,10 @@ numpy==2.5.3
 opencv-python==5.0.0.93
 imageio==2.37.4
 imageio-ffmpeg==0.6.0
+# --- comic page export (studio/comic/render.py): SVG to PNG with the bundled fonts only
+resvg_py==0.5.0
+# subsets the font embedded in the preview SVG (also a matplotlib dependency)
+fonttools==4.66.0
 
 # --- WD tagger (engine/tagger.py): loads the model from its local folder
 timm==1.0.30

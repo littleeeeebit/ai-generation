@@ -143,7 +143,7 @@ CODE = {
 }
 STAMP = ".commit"  # written last: a folder without it is an unfinished unpack
 
-ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.anima_wan", "t2v.anima_h3")
+ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.anima_wan", "t2v.anima_h3", "comic.render")
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
 H3_PIPES = ("i2va.h3", "fl2va.h3", "t2va.h3", "ref2va.h3", "t2v.anima_h3")
 FAMILIES = ("image", "control", "video", "upscale", "llm")

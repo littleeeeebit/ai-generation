@@ -221,12 +221,13 @@ class JobQueue:
 
         return asyncio.run_coroutine_threadsafe(call(), loop).result()
 
-    async def upload(self, out: Output) -> tuple[Artifact, list | None]:
+    async def upload(self, out: Output, pipeline: str = "upload", request: dict | None = None) -> tuple[Artifact, list | None]:
         """A file from outside, stored as a finished job's artifact (Artifact.job_id is not
         nullable) so it reaches the gallery through the same events as a generated image, and
-        tagged like one. Also returns the tags (None: not tagged)."""
+        tagged like one. Also returns the tags (None: not tagged). `pipeline`, `request`: the
+        job's, when it is not a plain upload (comic.import names its episode there)."""
         job = self.store.add(
-            Job(pipeline="upload", request_json=json.dumps(out.params), status="running")
+            Job(pipeline=pipeline, request_json=json.dumps(request or out.params), status="running")
         )
         try:
             art = await self._save(job, out)
