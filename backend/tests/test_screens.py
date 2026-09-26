@@ -374,6 +374,21 @@ def test_tags_are_stored_before_the_job_is_reported_done(settings, fake):
     assert seen == [[3], [3, 3]]  # every open window refetches on done, not only the uploader
 
 
+class DuplicateTagger(FakeTagger):
+    def tag(self, image):
+        return [Tag("smile", 0, 0.9), Tag("smile", 0, 0.8)]  # the store refuses the second row
+
+
+def test_a_tag_storing_failure_keeps_the_job_and_the_upload(settings, fake):
+    with TestClient(create_app(settings, registry(fake), ModelRegistry({}), tagger=DuplicateTagger()), base_url="http://127.0.0.1") as c:
+        assert len(run_jobs(c, 1)) == 1  # run_jobs waited for "done"
+        png = io.BytesIO()
+        Image.new("RGB", (64, 64), "white").save(png, "PNG")
+        r = c.post("/uploads", files={"file": ("x.png", png.getvalue(), "image/png")}, data={"kind": "image"})
+        assert r.status_code == 200
+        assert c.get(f"/jobs/{r.json()['artifact']['job_id']}").json()["status"] == "done"
+
+
 def test_a_tagger_failure_keeps_the_job_and_the_artifact(settings, fake):
     with TestClient(create_app(settings, registry(fake), ModelRegistry({}), tagger=FakeTagger(fail=True)), base_url="http://127.0.0.1") as c:
         assert len(run_jobs(c, 1)) == 1  # run_jobs waited for "done"

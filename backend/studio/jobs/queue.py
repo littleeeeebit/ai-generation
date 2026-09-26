@@ -174,8 +174,15 @@ class JobQueue:
             saved.append(asyncio.run_coroutine_threadsafe(self._save(job, out, name), loop).result())
             art = saved[-1]
             if (found := self._find_tags(art, out.image)) is not None:
-                self._on_loop(loop, lambda: self.store.set_tags(art.id, found))  # noqa: B023
+                self._on_loop(loop, lambda: self._store_tags(art, found))  # noqa: B023
         return [a.id for a in saved]
+
+    def _store_tags(self, art: Artifact, found: list) -> None:
+        """On the event loop. A failure is logged, the job and the artifact kept."""
+        try:
+            self.store.set_tags(art.id, found)
+        except Exception:
+            log.exception("storing the tags of artifact %s failed", art.id)
 
     def _find_tags(self, art: Artifact, image) -> list | None:
         """Off the event loop, after the save and before the job is reported done (a tag search
@@ -210,7 +217,7 @@ class JobQueue:
             raise
         found = await asyncio.to_thread(self._find_tags, art, out.image)
         if found is not None:
-            self.store.set_tags(art.id, found)
+            self._store_tags(art, found)
         self._set(job.id, status="done", progress=1.0)
         return art, found
 
