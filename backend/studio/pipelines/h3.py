@@ -135,9 +135,9 @@ class H3Request(WithCharacters):
     seed: int = Field(default_factory=lambda: secrets.randbelow(2**32), ge=0, lt=2**32)
 
     @model_validator(mode="after")
-    def _prompt(self):
-        if not self.prompt.strip() and self.expand is None and not self.characters:
-            raise ValueError("prompt must not be blank unless expand or characters are set")
+    def _prompt(self, info: ValidationInfo):
+        if not self.prompt.strip() and self.expand is None and not self._brings_tags(info):
+            raise ValueError("prompt must not be blank unless expand is set or a character has tags")
         return self
 
     @model_validator(mode="after")
@@ -244,8 +244,8 @@ class Ref2VARequest(T2VARequest):
 
     @model_validator(mode="after")
     def _references(self, info: ValidationInfo):
-        if not self.references and not self.characters:
-            raise ValueError("references: give at least one, or a character")
+        if not self.references and not any(s.references for s in self._sheets(info)):
+            raise ValueError("references: give at least one, or a character with references")
         self._refs = [base.artifact(info, r, "image", f"references[{i}]") for i, r in enumerate(self.references)]
         for i, ref in enumerate(self._refs):
             if max(ref.width, ref.height) > MAX_ASPECT * min(ref.width, ref.height):

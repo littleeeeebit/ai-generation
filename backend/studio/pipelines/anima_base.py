@@ -184,9 +184,9 @@ class AnimaRequest(WithCharacters):
     engine: Literal[2] = 2
 
     @model_validator(mode="after")
-    def _prompt_or_expand(self):
-        if not self.prompt.strip() and self.expand is None and not self.characters:
-            raise ValueError("prompt must not be blank unless expand or characters are set")
+    def _prompt_or_expand(self, info: ValidationInfo):
+        if not self.prompt.strip() and self.expand is None and not self._brings_tags(info):
+            raise ValueError("prompt must not be blank unless expand is set or a character has tags")
         return self
 
 

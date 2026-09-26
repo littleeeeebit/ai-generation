@@ -139,8 +139,8 @@ class I2VRequest(WithCharacters):
 
     @model_validator(mode="after")
     def _inputs(self, info: ValidationInfo):
-        if not self.prompt.strip() and self.expand is None and not self.characters:
-            raise ValueError("prompt must not be blank unless expand or characters are set")
+        if not self.prompt.strip() and self.expand is None and not self._brings_tags(info):
+            raise ValueError("prompt must not be blank unless expand is set or a character has tags")
         self._source = base.artifact(info, self.source, "image", "source")
         w, h = self._source.width, self._source.height
         if max(w, h) > min(w, h) * MAX_SIDE / MIN_SIDE:

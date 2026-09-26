@@ -17,6 +17,7 @@ from studio.engine.registry import ModelRegistry
 from studio.engine.tagger import CHARACTER, GENERAL, RATING, Tag
 from studio.pipelines import cast
 from studio.pipelines.base import Output, registry
+from studio.pipelines.detail_face import DetailFaceRequest
 from studio.pipelines.h3 import Ref2VARequest
 from studio.pipelines.i2v_wan22 import I2VRequest
 from studio.pipelines.t2i_anima import T2IAnimaRequest
@@ -44,7 +45,8 @@ def c(settings, blocker):
     wan_lora(settings.loras_dir / "w_high.safetensors")
     wan_lora(settings.loras_dir / "w_low.safetensors")
     pipes = registry(
-        blocker, Echo("t2i", T2IAnimaRequest), Echo("wan", I2VRequest), Echo("ref2va", Ref2VARequest)
+        blocker, Echo("t2i", T2IAnimaRequest), Echo("wan", I2VRequest), Echo("ref2va", Ref2VARequest),
+        Echo("detail", DetailFaceRequest),
     )
     with TestClient(create_app(settings, pipes, ModelRegistry({})), base_url="http://127.0.0.1") as client:
         yield client
@@ -138,9 +140,6 @@ def test_tags_follow_the_locked_tags_and_loras_merge_by_family():
     # A prompt of characters alone, for an image and for a clip with nothing to expand
     assert cast.apply({"prompt": "", "characters": [2]}, T2IAnimaRequest, [b])["prompt"] == "red eyes"
     assert cast.apply({"prompt": "", "characters": [2]}, I2VRequest, [b])["prompt"] == "red eyes"
-    # A sheet emptied after submit leaves nothing to run on
-    with pytest.raises(ValueError, match="characters C have no tags"):
-        cast.apply({"prompt": " ", "characters": [3]}, I2VRequest, [sheet(3, "C", " , ")])
 
 
 def test_ref2va_takes_the_characters_references_first_and_caps_them():
@@ -228,8 +227,20 @@ def test_a_blank_prompt_needs_a_character_with_tags(c):
     assert run(c, "wan", {"source": first, "prompt": "", "characters": [tagged]})["params"]["prompt"] == "blue hair"
     # Ref2VA's references likewise: a sheet without any does not stand in for them.
     assert post("ref2va", {"prompt": "x", "characters": [tagged]}).status_code == 422
-    with pytest.raises(ValueError, match="characters Aoi have no references"):
-        cast.apply({"prompt": "x", "characters": [1]}, Ref2VARequest, [sheet(1, "Aoi", "blue hair")])
+    assert post("ref2va", {"prompt": "", "characters": [bare]}).status_code == 422  # references, no tags
+    # A pipeline that fills a blank prompt itself keeps its rule: the face detailer tags the image.
+    assert run(c, "detail", {"source": first, "prompt": "", "characters": [bare]})["params"]["prompt"] == ""
+
+
+def test_a_sheet_emptied_before_the_run_fails_the_job(c, blocker):
+    ch = c.post("/characters", json={"name": "A", "tags": "blue hair"}).json()
+    blocker.gate.clear()
+    c.post("/jobs", json={"pipeline": "block", "request": {"prompt": "x"}})
+    queued = c.post("/jobs", json={"pipeline": "t2i", "request": {"prompt": "", "characters": [ch["id"]]}}).json()
+    c.patch(f"/characters/{ch['id']}", json={"tags": " , "})
+    blocker.gate.set()
+    job = wait_for(c, queued["id"], "done", "failed")
+    assert job["status"] == "failed" and "unless expand is set or a character has tags" in job["error"]
 
 
 def test_over_the_lora_cap_after_merging_fails_naming_the_characters(c):
