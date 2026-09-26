@@ -60,6 +60,9 @@ class ModelRegistry:
         self._models: OrderedDict[str, Any] = OrderedDict()  # least recently used first
         self.loaded: str | None = None  # the group on the GPU (or last there, when offloaded)
         self._offloaded = False
+        # Whether the small models may use the GPU; written on the GPU thread only, read by
+        # small_on_gpu() from any. False until something is known about who holds the GPU.
+        self._small_gpu = False
         # Per model: loads from disk, and moves back to the GPU from system RAM. /health reports
         # them, so a round trip through a subprocess (upscale) is checked by numbers, not logs.
         self.loads: Counter[str] = Counter()
@@ -87,15 +90,17 @@ class ModelRegistry:
             self.loads[name] += 1
         self._models.move_to_end(name)
         self.loaded, self._offloaded = name, False
+        # Beside Anima's 7 GB there is room; a video group fills the card.
+        self._small_gpu = family == "anima" and _cuda()
         return self._models[name]
 
     def offload(self) -> None:
         """Move the group on the GPU to system RAM and free its VRAM, so another group or
         process (a local LLM, SeedVR2) can use the GPU; the next get() moves it back. Parameters
         keep their identity through .to(), so LoRA state keyed by them stays valid. Small
-        models leave the GPU first."""
-        for s in self.smalls.values():
-            s.release()
+        models leave the GPU first, and stay off it until a get() or lend_to_smalls(): whoever
+        asked for the GPU (a local LLM, a group about to load) has it."""
+        self._release_smalls()
         model = self._models.get(self.loaded)
         if model is None or self._offloaded:
             return
@@ -136,20 +141,29 @@ class ModelRegistry:
     def clear(self) -> None:
         """Drop every group, for a process that needs the machine's RAM and VRAM (SeedVR2 on a
         clip, after Wan)."""
-        for s in self.smalls.values():
-            s.release()
+        self._release_smalls()
         for name in list(self._models):
             self.drop(name)
 
-    def small_on_gpu(self) -> bool:
-        """Whether a small model may run on the GPU now: not beside a video group, which fills
-        the card (Wan, H3), and only when there is a GPU."""
-        on_gpu = None if self._offloaded else self.loaded
-        if on_gpu is not None and self._groups[on_gpu].family != "anima":
-            return False
-        import torch
+    def _release_smalls(self) -> None:
+        # The flag first: a tag() that starts now runs on the CPU, and release() waits for one
+        # already running on the GPU to finish.
+        self._small_gpu = False
+        for s in self.smalls.values():
+            s.release()
 
-        return torch.cuda.is_available()
+    def lend_to_smalls(self) -> None:
+        """The GPU for the small models alone (the tag backfill): every group off it, and past
+        the before_gpu gate."""
+        self.offload()
+        if self.before_gpu:
+            self.before_gpu()
+        self._small_gpu = _cuda()
+
+    def small_on_gpu(self) -> bool:
+        """Whether a small model may run on the GPU now: beside Anima, or lent it; never while
+        it is cleared for something else or a video group is on it or loading."""
+        return self._small_gpu
 
     def status(self) -> dict[str, str]:
         """Per group and small model: "gpu", "ram" or "disk" (not loaded)."""
@@ -178,6 +192,12 @@ def gpu_name() -> str | None:
     import torch
 
     return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+
+
+def _cuda() -> bool:
+    import torch
+
+    return torch.cuda.is_available()
 
 
 def _empty_cuda_cache() -> None:

@@ -31,7 +31,7 @@ class TagBackfill:
     def run(self, req: BackfillRequest, ctx: RunContext) -> list[Output]:
         if not self.tagger.available:
             raise RuntimeError("the WD tagger is not installed; run `python tools/fetch_models.py wd-eva02-large-tagger-v3`")
-        ctx.engine.offload()  # the GPU for the tagger, whatever the last job left on it
+        ctx.engine.lend_to_smalls()  # the GPU for the tagger, whatever the last job left on it
         total = ctx.with_store(lambda s: s.count_untagged())
         done, after = 0, 0
         # with_store runs each call before it returns, so the loop variables are bound as read.

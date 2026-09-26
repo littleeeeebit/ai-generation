@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from studio import settings as settings_mod
 from studio.api.app import create_app
 from studio.engine import catalogue, tags
-from studio.engine.registry import ModelRegistry
+from studio.engine.registry import Group, ModelRegistry
 from studio.engine.tagger import Tag
 from studio.jobs.store import Artifact, Store
 from studio.pipelines.base import registry
@@ -54,6 +54,29 @@ def test_write_env_crash_before_replace_keeps_the_old_file(tmp_path, monkeypatch
         write_env(env, {"GEMINI_API_KEY": "new"})
     assert env.read_bytes() == ENV.encode()
     assert [p.name for p in tmp_path.iterdir()] == [".env"]
+
+
+def test_overlapping_writes_keep_both_changes(tmp_path, monkeypatch):
+    """Two PATCHes at once (two settings changed in quick succession): each one reads the file,
+    and both reach the temporary file before either replaces it unless writes are serialised."""
+    env = tmp_path / ".env"
+    env.write_text("SOMETHING_ELSE=keep\n")
+    meet, mkstemp = threading.Barrier(2), settings_mod.tempfile.mkstemp
+
+    def slow_mkstemp(**kw):
+        try:
+            meet.wait(0.5)  # both writers here at once, when nothing keeps them apart
+        except threading.BrokenBarrierError:
+            pass
+        return mkstemp(**kw)
+
+    monkeypatch.setattr(settings_mod.tempfile, "mkstemp", slow_mkstemp)
+    writers = [threading.Thread(target=write_env, args=(env, {n: "1"})) for n in ("STUDIO_SAGE", "STUDIO_COMPILE")]
+    for w in writers:
+        w.start()
+    for w in writers:
+        w.join()
+    assert settings_mod.read_env(env) == {"SOMETHING_ELSE": "keep", "STUDIO_SAGE": "1", "STUDIO_COMPILE": "1"}
 
 
 # --- /settings
@@ -236,6 +259,37 @@ def test_registry_status_unload_and_smalls():
         reg.unload("nope")
 
 
+def test_small_models_use_the_gpu_only_beside_anima_or_when_lent_it(monkeypatch):
+    """Not while the GPU is cleared for another process (a local LLM expanding a prompt), not
+    while a video group loads, not beside one; beside Anima, or for a backfill that asked."""
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    seen = []
+
+    def load_video():
+        seen.append(reg.small_on_gpu())  # an upload tagged while the video group loads
+        return FakeModel()
+
+    reg = ModelRegistry(
+        {"a": Group(FakeModel, family="anima"), "v": Group(load_video, family="wan")},
+        smalls={"small": FakeSmall()},
+        available_gb=lambda: 64,
+    )
+    assert not reg.small_on_gpu()  # nothing known about the GPU yet
+    reg.get("a")
+    assert reg.small_on_gpu()
+    reg.offload()  # anima_base before a local LLM call
+    assert not reg.small_on_gpu()
+    reg.get("a")
+    reg.get("v")
+    assert seen == [False] and not reg.small_on_gpu()
+    gate = []
+    reg.before_gpu = lambda: gate.append(1)
+    reg.lend_to_smalls()
+    assert reg.small_on_gpu() and gate == [1] and reg.status()["v"] == "ram"
+
+
 def test_unload_is_refused_while_a_job_runs(client, fake):
     fake.gate.clear()
     job = client.post("/jobs", json={"pipeline": "fake", "request": {"prompt": "x"}}).json()
@@ -279,6 +333,25 @@ def test_the_queue_tags_each_image_after_saving(settings, fake):
         [art] = run_jobs(c, 1)
         rows = c.app.state.store.tags(art)  # not GET .../tags: that would tag on demand
         assert {r.tag for r in rows} == {"general", "1girl", "smile"}
+
+
+def test_tags_are_stored_before_the_job_is_reported_done(settings, fake):
+    """The gallery refetches a tag search on the job's terminal event: artifact.created comes
+    before the tagger runs, so that one alone would miss the new rows."""
+    app = create_app(settings, registry(fake), ModelRegistry({}), tagger=FakeTagger())
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        seen = []
+        hub = app.state.queue.hub
+        publish = hub.publish
+
+        def spy(type, **data):
+            if type == "job.updated" and data["status"] == "done":
+                seen.append([len(app.state.store.tags(a.id)) for a in app.state.store.artifacts(None, 10)])
+            publish(type, **data)
+
+        hub.publish = spy
+        run_jobs(c, 1)
+    assert seen == [[3]]
 
 
 def test_a_tagger_failure_keeps_the_job_and_the_artifact(settings, fake):

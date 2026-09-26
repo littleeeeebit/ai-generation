@@ -9,6 +9,7 @@ import io
 import os
 import re
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -282,7 +283,17 @@ def read_env(path: Path) -> dict[str, str]:
 def write_env(path: Path, changes: dict[str, str | None]) -> None:
     """Set or remove the named lines; every other line and comment stays as it was. The first
     line of a name is replaced in place and its repeats dropped; a new name goes at the end. The
-    new text goes to a temporary file beside it, then replaces the file in one step."""
+    new text goes to a temporary file beside it, then replaces the file in one step. Writes are
+    serialised: two at once would each start from the same file and the later one drop the
+    earlier one's change."""
+    with _write_lock:
+        _write_env(path, changes)
+
+
+_write_lock = threading.Lock()
+
+
+def _write_env(path: Path, changes: dict[str, str | None]) -> None:
     text = path.read_bytes().decode("utf-8") if path.is_file() else ""
     nl = "\r\n" if "\r\n" in text else "\n"
     out, seen = [], set()
