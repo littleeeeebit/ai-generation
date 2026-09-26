@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Characters } from './Characters'
+import { Comics } from './Comics'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
@@ -11,7 +12,7 @@ import { PoseEditor } from './PoseEditor'
 import { initialValues, pick, ratioSize, retarget, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
 
-const VIEWS = ['Gallery', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
+const VIEWS = ['Gallery', 'Comics', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
 
 /** useState whose value outlives a reload of the tab (Chrome reloaded it as an H3 job pinned its
  * 25 GiB of RAM, phase 9); closing the tab drops it. */
@@ -344,6 +345,8 @@ export default function App() {
               />
             )}
           </>
+        ) : view === 'Comics' ? (
+          <Comics />
         ) : view === 'Characters' ? (
           <Characters />
         ) : view === 'LoRAs' ? (

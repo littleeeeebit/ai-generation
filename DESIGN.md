@@ -53,6 +53,9 @@ components:
   model-row: { max-width: 960px, status-dot: 'primary loaded, muted present, destructive missing', badge: 'ComfyUI, temporary' }
   character-card: { min-column: 200px, thumb: 'square, first reference', preview: '2 lines of tags', counts: 'Anima n · Wan n · H3 n · n refs' }
   character-chip: { height: 28px, thumb: 20px, name-max: 160px, deleted: destructive, picker: '320px popover, search name and tags' }
+  comic-editor: { columns: 'pages 160px · canvas 1fr · inspector 320px, stacked below 1024px', canvas: 'fit to column and window height less 120px' }
+  comic-page-item: { thumb: '28 × 40px, the first panel''s art', label: 'n · left/right' }
+  comic-stage-row: { height: 28px, fill: 'progress at primary 25%, as the job chip', cancel: 'x at the right end' }
 ---
 
 # Studio design
@@ -394,6 +397,49 @@ the tag preview and counts are label like the LoRA card's training tags, the edi
 title; the editor alone uses exactly the four. Colour (step 4): no new hue; a character's thumbnail
 is content, as an image is. Leftover whitespace (step 5): with one or two characters the grid is
 mostly empty; nothing belongs there, it stays empty.
+
+## Comic phase 1: a manual episode
+
+```
+Who:      the solo creator at this PC, with a scene in mind for a short episode
+To do:    lay out a manual episode page by page: prompt and render a panel, letter one line and one SFX, export
+Success:  the exported page PNG shows the art, the Korean line and the SFX exactly as the canvas did
+```
+
+Header: `Gallery · Comics · Characters · LoRAs · Models · Settings` (Comics beside Gallery: the
+episode's images live here, never in the gallery).
+
+```
+│ Title [A new episode]  Pages (1–16) [4]  [+ New episode]                                  │
+│ [Café scratch episode / 4 pages · date]   cards, min 200px                                │
+Editor
+│ ← Comics      ┌──────────── page canvas ────────────┐   [Save] [Export PNG]  saved · rev 5  │
+│ [title]       │ the backend's SVG of the draft page │   note line (always reserved)        │
+│ Pages, read   │ as one image; a click on a panel,   │   Panel prompt  [textarea]           │
+│ right to left │ bubble or SFX selects it and        │   [Render] [Image file]              │
+│ ▣ 1 · left    │ focuses its field                   │   [Rendering 45%              ✕]     │
+│ ▣ 2 · right   │                                     │   Line (Enter breaks the line) 19/40 │
+│ …             └─────────────────────────────────────┘   Sound effect · Size · Rotation     │
+```
+
+- The canvas is the backend's canonical SVG (the export's source), so what it shows is what the
+  PNG will be; the inspector's fields are the keyboard path to everything the canvas selects.
+- Render and Image file save a dirty draft first: the backend renders what is stored. A render or
+  import that lands while the draft is dirty joins it (only server-owned fields changed); an edit
+  from another window instead shows "changed elsewhere" with Reload, never a silent overwrite.
+- The note line under the buttons keeps its 16px even when empty: a note coming or going moved
+  the Render button under the pointer in the live run.
+- Phase 1 has one panel, one line and one SFX per page; controls for layouts, candidates and
+  lettering styles arrive with their phases, not as disabled placeholders.
+
+Measured in the browser (design pass step 2): same-role field labels all have a 6px gap (the SFX
+number labels had 4px; fixed); at 400px the editor stacks, the page list wraps and nothing scrolls
+sideways (canvas 353px). Every button fired: New episode, the page list, Render, Cancel (job
+cancelled at 13 %), Image file (a synthetic PNG became the panel's art), Save, Export PNG, the
+canvas selection and ← Comics. Typography (step 3): no new level; the episode title on a card is
+body, counts and field labels are label, buttons are control; the lettering on the canvas is
+content. Colour (step 4): no new hue; the page art is content, as an image is. Leftover
+whitespace (step 5): on a wide screen the canvas column has empty sides; nothing belongs there.
 
 ## Colour
 

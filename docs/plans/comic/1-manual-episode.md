@@ -94,3 +94,37 @@ A manual multi-page episode survives restart and produces readable, correctly si
 ## Risks
 
 The font renderer and browser can disagree; fix explicit line positioning/font loading before accepting the slice. A four-page smoke check costs real generation time, so estimate first and use one panel per page. Store and queue changes touch existing Gallery behaviour and need the focused ownership regression check.
+
+## Outcome (2026-09-27)
+
+### As built
+
+| Item | What it is |
+| --- | --- |
+| Ownership | An episode's images are the artifacts of jobs named `comic.*` whose request carries its `episode_id`. Episode ids are UUIDs, so a deleted episode's jobs never pass to a new one. `store.NOT_COMIC` (outer job pipeline, never the artifact's) filters Gallery listing and search, the tag backfill's batch and count, and the per-LoRA preview |
+| Server-owned fields | `image_id` and `seed` on a panel are set only by a render's completion or an import; PATCH keeps the stored values whatever the client sends. The frontend's `rebase` joins a finished render into an unsaved draft, and reports a conflict when anything a client edits changed on the server |
+| Revision | Every document or stage write adds one (create 1, save, run start, render completion). An export's manifest entry does not |
+| `comic.import` | The job name an imported file is stored under (`queue.upload(pipeline=…)`), not a registered pipeline: a file upload cannot be submitted through `/jobs` |
+| Stage view | Stored `running` is read against its job at GET (`failed`/`cancelled` with the job's error); `review` becomes `stale` when the panel's input hash changed |
+| Fonts | Noto Sans KR Regular and Bold from `notofonts/noto-cjk@165c01b4` `Sans/SubsetOTF/KR`, OFL; hashes in `assets/comic/fonts/manifest.json`, checked by a test. The preview SVG embeds subsets (fontTools, about 0.1 s warm per weight) |
+| Text layout | Every character has its own x from the font's advances (`render._text`). With `text-anchor="middle"` Chrome drew a 12-character line 3 px wider than resvg at 38 px; `text-rendering="geometricPrecision"` did not change that |
+
+### Measured in the app
+
+Scratch data dir `artifacts/live-comic1` (model folders as junctions, empty `loras`, own env
+file); prompts written by the agent.
+
+| Item | Value |
+| --- | --- |
+| Panel render, 848 × 1232, 30 steps | 146 s cold (load and first compile at this shape), 61 s after a backend restart, then 30 s and 28 s warm |
+| Peak VRAM, whole card, during renders | 8968 MiB of 10240 |
+| Backend working set after four renders (current, not a peak) | 3.7 GiB |
+| Page PNG export | 1702 × 2400; four pages in 8.0 s |
+| Browser vs export, dialogue ink bounds at 1702 × 2400 | Within 1 px on every edge at thresholds 64, 128 and 200; ink centroid within 0.5 px |
+
+Flow in Chrome: Comics → New ("Café scratch episode", 4 pages) → page 1 prompt → Render; the
+line `어서 오세요!` / `오늘의 커피 드릴까요?` and the SFX `딸랑` typed while it ran and kept, unsaved,
+when the image landed → Save (rev 5) → reload → reopened with both → Export PNG. Pages 2–4
+rendered from the queue, reopened after a reload and a backend restart. Gallery empty throughout.
+A render cancelled at 13 % shows Cancelled; a synthetic PNG through "Image file" became page 2's
+art as `comic.import`.
