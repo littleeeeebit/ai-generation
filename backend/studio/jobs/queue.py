@@ -105,11 +105,7 @@ class JobQueue:
             req = pipeline.Request.model_validate_json(
                 job.request_json, context=self.context
             )
-            saved: list[Artifact] = []
-            for out in await asyncio.to_thread(pipeline.run, req, ctx):
-                if out.derived_from is not None:
-                    out.parents = [saved[out.derived_from].id, *out.parents]
-                saved.append(await self._save(job, out))
+            await asyncio.to_thread(self._drain, job, loop, pipeline, req, ctx)
             self._set(id, status="done", progress=1.0)
         except Cancelled:
             self._set(id, status="cancelled")
@@ -124,6 +120,7 @@ class JobQueue:
         """A recipe step, called from the GPU thread: validated and saved on the event loop (the
         only thread that touches the store), run here. Cancel reaches it through the shared
         flag; what earlier steps saved stays."""
+        ctx.check_cancel()  # a cancel during the step before never starts this one
         pipeline = self.pipelines[name]
         req = self._on_loop(loop, lambda: pipeline.Request.model_validate(request, context=self.context))
         lo, hi = span
@@ -134,8 +131,13 @@ class JobQueue:
             scratch=Path(tempfile.mkdtemp(prefix=f"{name}-", dir=ctx.scratch)),
             run_step=ctx.run_step,
         )
+        return self._drain(job, loop, pipeline, req, sub, name)
+
+    def _drain(self, job: Job, loop, pipeline, req, ctx: RunContext, name: str | None = None) -> list[int]:
+        """Run a pipeline on the GPU thread and save each output as it comes: a pipeline that
+        yields keeps what it already yielded when a later part fails or is cancelled."""
         saved: list[Artifact] = []
-        for out in pipeline.run(req, sub):
+        for out in pipeline.run(req, ctx):
             if out.derived_from is not None:
                 out.parents = [saved[out.derived_from].id, *out.parents]
             saved.append(asyncio.run_coroutine_threadsafe(self._save(job, out, name), loop).result())

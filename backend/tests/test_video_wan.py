@@ -235,8 +235,27 @@ def test_a_clip_releases_the_pinned_expert_even_when_it_fails(tmp_path, monkeypa
 
     monkeypatch.setattr(i2v.I2VWan22, "_sample", stop)
     with pytest.raises(Cancelled):
-        i2v.I2VWan22().run(req, RunContext(engine=engine, progress=lambda p: None, scratch=tmp_path))
+        list(i2v.I2VWan22().run(req, RunContext(engine=engine, progress=lambda p: None, scratch=tmp_path)))
     assert not models.low.studio_arena.pinned
+
+
+def test_the_raw_clip_comes_out_before_the_hold_runs(tmp_path, monkeypatch):
+    first = tmp_path / "first.png"
+    Image.new("RGB", (64, 36)).save(first)
+    models = fake_wan()
+    engine = type("Engine", (), {"get": lambda self, name: models})()
+    req = i2v.I2VRequest.model_validate({"source": 1, "prompt": "she turns", "hold": "twos"}, context={"artifacts": lambda id: ArtifactRef("image", first, 64, 36)})
+    monkeypatch.setattr(i2v.I2VWan22, "_sample", lambda *a: np.zeros((17, 32, 48, 3), np.uint8))
+
+    def fail(*a):
+        raise RuntimeError("retime broke")
+
+    monkeypatch.setattr(i2v.video_retime, "retime", fail)
+    run = i2v.I2VWan22().run(req, RunContext(engine=engine, progress=lambda p: None, scratch=tmp_path))
+    raw = next(run)
+    assert raw.file.is_file() and raw.params["hold"] == "none"
+    with pytest.raises(RuntimeError, match="retime"):
+        next(run)
 
 
 # --- i2v steps ------------------------------------------------------------------------------------------
@@ -306,6 +325,13 @@ def test_i2v_request_bounds_and_size():
     for bad in ({"frames": 80}, {"megapixels": 1.0}, {"prompt": " "}):
         with pytest.raises(ValueError):
             i2v_request(**bad)
+    sized = lambda w, h, mp=0.4: i2v.I2VRequest.model_validate(
+        {"source": 1, "prompt": "she turns", "megapixels": mp}, context={"artifacts": lambda id: image_ref(w, h)}
+    ).size()
+    assert sized(300, 3600, 0.83) == (176, 2048)  # the long side bounds the scale; 1:12 holds (±16 px)
+    assert sized(100, 1600) == (128, 2048)  # 16:1 exactly, both bounds met
+    with pytest.raises(ValueError, match="16:1"):
+        sized(64, 4096)
     assert i2v_request(prompt="", expand={"idea": "a spin"}).expand.idea == "a spin"
 
 
@@ -486,11 +512,15 @@ class Step:
 
     Request = StepReq
 
-    def __init__(self, name):
-        self.name, self.gate = name, threading.Event()
+    def __init__(self, name, cancel_after=False):
+        self.name, self.gate, self.cancel_after, self.runs = name, threading.Event(), cancel_after, 0
         self.gate.set()
 
     def run(self, req, ctx):
+        self.runs += 1
+        if self.cancel_after:  # the cancel lands while this step finishes
+            ctx.cancel.set()
+            return [Output(image=Image.new("RGB", (8, 8)), seed=None, params=req.model_dump())]
         self.gate.wait(10)
         ctx.check_cancel()
         return [Output(image=Image.new("RGB", (8, 8)), seed=None, params=req.model_dump(),
@@ -539,6 +569,33 @@ def test_cancel_in_step_two_keeps_step_one(settings):
         steps[1].gate.set()
         assert wait_for(c, job["id"], "cancelled", "failed", "done")["status"] == "cancelled"
         assert [a["pipeline"] for a in c.get(f"/jobs/{job['id']}/artifacts").json()] == ["step0"]
+
+
+def test_a_cancel_between_steps_never_starts_the_next(settings):
+    steps = [Step("step0", cancel_after=True), Step("step1"), Step("step2")]
+    app = create_app(settings, registry(Chain(), *steps), ModelRegistry({}))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        job = c.post("/jobs", json={"pipeline": "recipe.chain", "request": {}}).json()
+        assert wait_for(c, job["id"], "cancelled", "failed", "done")["status"] == "cancelled"
+        assert [a["pipeline"] for a in c.get(f"/jobs/{job['id']}/artifacts").json()] == ["step0"]
+    assert steps[1].runs == 0
+
+
+class YieldThenFail:
+    name = "yield.fail"
+    Request = StepReq
+
+    def run(self, req, ctx):
+        yield Output(image=Image.new("RGB", (8, 8)), seed=None, params=req.model_dump())
+        raise RuntimeError("the second half broke")
+
+
+def test_what_a_job_yielded_is_kept_when_it_fails_later(settings):
+    app = create_app(settings, registry(YieldThenFail()), ModelRegistry({}))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        job = c.post("/jobs", json={"pipeline": "yield.fail", "request": {"label": "x"}}).json()
+        assert wait_for(c, job["id"], "failed", "done")["status"] == "failed"
+        assert len(c.get(f"/jobs/{job['id']}/artifacts").json()) == 1
 
 
 def test_step_requests_are_checked_at_submit_with_planned_sources():

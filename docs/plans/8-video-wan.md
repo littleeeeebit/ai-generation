@@ -292,8 +292,10 @@ agent's own, and the agent looked only at clips it made.
 
 ### Automated checks
 
-244 backend tests and 16 frontend tests pass; the frontend type-checks. `test_video_wan.py` (30
-tests) covers the list in Checks, plus: the tiny checkpoint written in ComfyUI layout by a reverse
+247 backend tests and 16 frontend tests pass; the frontend type-checks. `test_video_wan.py` (31
+tests) covers the list in Checks, plus: the raw clip yielded (and so saved) before its hold runs,
+a cancel between recipe steps never starting the next, a first frame's ratio kept against the
+side bounds (beyond 16:1 refused), the tiny checkpoint written in ComfyUI layout by a reverse
 rename, LoRA backups counting toward residency, free RAM (not only the budget) forcing a drop,
 another family dropped before anything moves, both experts unpinned when Wan leaves the GPU and
 when a clip fails, a one-frame remainder in `auto` hold absorbed into the last drawing, and a

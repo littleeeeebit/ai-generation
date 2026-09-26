@@ -13,6 +13,7 @@ of video.retime run on the finished clip.
 
 import math
 import secrets
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal
 
@@ -140,15 +141,21 @@ class I2VRequest(BaseModel):
         if not self.prompt.strip() and self.expand is None:
             raise ValueError("prompt must not be blank unless expand is set")
         self._source = base.artifact(info, self.source, "image", "source")
+        w, h = self._source.width, self._source.height
+        if max(w, h) > min(w, h) * MAX_SIDE / MIN_SIDE:
+            raise ValueError(f"the first frame is {w}×{h}; a clip keeps its ratio, at most {MAX_SIDE // MIN_SIDE}:1")
         if self.last is not None:
             self._last = base.artifact(info, self.last, "image", "last")
         return self
 
     def size(self) -> tuple[int, int]:
-        """The source's ratio at `megapixels`, sides rounded to 16."""
+        """The source's ratio at `megapixels`, sides rounded to 16. One scale for both sides, bent
+        only as far as the side bounds need, so the ratio holds (the validator refuses what no
+        scale fits)."""
         w, h = self._source.width, self._source.height
         k = math.sqrt(self.megapixels * 1e6 / (w * h))
-        return tuple(min(max(base.round16(s * k), MIN_SIDE), MAX_SIDE) for s in (w, h))
+        k = min(max(k, MIN_SIDE / min(w, h)), MAX_SIDE / max(w, h))
+        return tuple(base.round16(s * k) for s in (w, h))
 
 
 # --- the steps, each testable without the models -------------------------------------------------
@@ -258,7 +265,9 @@ class I2VWan22:
         origin = VideoOrigin(idea=e.idea, idea_en=idea_en, provider=e.provider, model=model, locked=locked)
         return f"{locked} {written}".strip(), origin
 
-    def run(self, req: I2VRequest, ctx: RunContext) -> list[Output]:
+    def run(self, req: I2VRequest, ctx: RunContext) -> Iterator[Output]:
+        """Yields the raw clip before holding it, so the queue saves it first: a hold that fails
+        or is cancelled leaves the clip in the gallery."""
         size = req.size()
         first = _image(req._source, req.source, size)
         last = None if req._last is None else _image(req._last, req.last, size)
@@ -274,12 +283,11 @@ class I2VWan22:
         write_mp4(frames, raw, req.fps)
         params = req.model_copy(update={"prompt": prompt, "expand": None, "origin": origin, "hold": "none"}).model_dump()
         parents = [req.source] + ([req.last] if req.last is not None else [])
-        outputs = [Output(file=raw, kind="video", seed=req.seed, params=params, parents=parents)]
+        yield Output(file=raw, kind="video", seed=req.seed, params=params, parents=parents)
         if req.hold != "none":
             held = ctx.scratch / "held.mp4"
             video_retime.retime(raw, held, req.hold, 24, None, ctx, SPANS["hold"])
-            outputs.append(Output(file=held, kind="video", seed=req.seed, params={**params, "hold": req.hold}, derived_from=0))
-        return outputs
+            yield Output(file=held, kind="video", seed=req.seed, params={**params, "hold": req.hold}, derived_from=0)
 
     def _sample(self, req: I2VRequest, ctx: RunContext, models, prompt: str, first, last, size):
         """LoRAs on both experts, the conditioning, the two-expert denoise and the decode: the
