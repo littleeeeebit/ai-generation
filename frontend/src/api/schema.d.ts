@@ -433,6 +433,10 @@ export interface components {
             selectable: boolean;
             /** Reason */
             reason: string | null;
+            /** Expert */
+            expert: ("high" | "low") | null;
+            /** Pair */
+            pair: string | null;
             /** Favourite */
             favourite: boolean;
             /** Trigger Words */

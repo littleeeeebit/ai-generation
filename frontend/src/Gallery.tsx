@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, fileUrl, loraLabel, lorasQuery, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type Control, type LoraRef, type Origin, type VideoInfo } from './api'
+import { api, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, MODES, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 
@@ -16,6 +16,9 @@ export type Actions = {
   onDetail: (artifact: Artifact) => void
   onControl: (artifact: Artifact) => void // a control map into the bar
   onUpscale: (source: number, scale: number) => void
+  onAnimate: (source: number) => void // the bar in Animate, this image as the first frame
+  onLastFrame?: (id: number) => void // set only while Animate has a first frame
+  onHold: (source: number, mode: (typeof HOLDS)[number]) => void
 }
 
 export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
@@ -133,6 +136,9 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
                 onDetail: (a) => { actions.onDetail(a); setSelected(null) },
                 onControl: (a) => { actions.onControl(a); setSelected(null) },
                 onUpscale: (source, scale) => { actions.onUpscale(source, scale); setSelected(null) },
+                onAnimate: (source) => { actions.onAnimate(source); setSelected(null) },
+                onLastFrame: actions.onLastFrame && ((id) => { actions.onLastFrame!(id); setSelected(null) }),
+                onHold: (source, mode) => { actions.onHold(source, mode); setSelected(null) },
               }}
             />
           )}
@@ -176,6 +182,46 @@ function Tile({ artifact: a, onOpen }: { artifact: Artifact; onOpen: () => void 
   )
 }
 
+const STEP_LABEL: Record<string, string> = {
+  't2i.anima': 'image', 'detail.face': 'faces', 'i2v.wan22': 'clip', 'upscale.seedvr2': 'upscaled', 'video.retime': 'held',
+}
+
+/** A job's other artifacts: a recipe's steps (image, clip, upscale, hold) or a clip and its held
+ *  child, in the order they were made, each with the step it came from. */
+function SameJob({ artifact, onOpen }: { artifact: Artifact; onOpen: (id: number) => void }) {
+  const { data: all = [] } = useQuery({
+    queryKey: ['job-artifacts', artifact.job_id],
+    queryFn: async () => (await api.GET('/jobs/{id}/artifacts', { params: { path: { id: artifact.job_id } } })).data ?? [],
+    enabled: artifact.pipeline !== 'upload',
+  })
+  if (all.length < 2) return null
+  return (
+    <section className="space-y-2">
+      <h3 className="text-xs font-medium text-muted-foreground">Job #{artifact.job_id}</h3>
+      <ol className="flex flex-wrap gap-2">
+        {all.map((a) => {
+          const from = (JSON.parse(a.parent_ids ?? '[]') as number[]).filter((p) => all.some((o) => o.id === p))
+          const label = `${STEP_LABEL[a.pipeline] ?? a.pipeline} #${a.id}${from.length ? ` ← #${from.join(', #')}` : ''}`
+          return (
+            <li key={a.id}>
+              <button
+                type="button"
+                aria-current={a.id === artifact.id ? 'true' : undefined}
+                disabled={a.id === artifact.id}
+                className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card pr-2 pl-1 text-xs font-medium tabular-nums hover:bg-muted aria-[current]:bg-muted"
+                onClick={() => onOpen(a.id!)}
+              >
+                <img src={posterUrl(a.id!)} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
+                {label}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
 function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
   artifact: Artifact
   onCopy: (params: Record<string, unknown>) => void
@@ -189,10 +235,16 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
   const image = artifact.kind === 'image'
   const video = videoInfo(artifact)
   const [scale, setScale] = useState(2)
+  const [hold, setHold] = useState<(typeof HOLDS)[number]>('twos')
   const controls = (request.controls as Control[] | undefined) ?? []
+  const wan = artifact.pipeline === I2V
   const parentLabel = (id: number) =>
-    id === request.mask ? `mask #${id}` : `${controls.find((c) => c.map === id)?.type ?? 'from'} #${id}`
-  const loras = (request.loras as LoraRef[] | undefined) ?? []
+    id === request.mask ? `mask #${id}`
+      : wan ? `${id === request.last ? 'last' : 'first'} #${id}`
+        : `${controls.find((c) => c.map === id)?.type ?? 'from'} #${id}`
+  // Copied into the bar only by a pipeline that is one of its modes.
+  const copyable = !upload && MODES.some((m) => m.pipeline === artifact.pipeline)
+  const loras = (request.loras as (LoraRef & WanLoraRef)[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
   // Shown in their own sections or the header, or (expand) always null on a stored image.
   const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand', 'video'].includes(k))
@@ -245,9 +297,19 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
             </ul>
           </section>
         )}
-        {!upload && image && <Button className="w-full" onClick={() => onCopy(request)}>Copy parameters to generate bar</Button>}
+        <SameJob artifact={artifact} onOpen={onOpen} />
+        {copyable && <Button className="w-full" onClick={() => onCopy(request)}>Copy parameters to generate bar</Button>}
         {image && (
           <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => actions.onAnimate(artifact.id!)}>Animate</Button>
+            <Button
+              variant="secondary"
+              disabled={!actions.onLastFrame}
+              title={actions.onLastFrame ? 'The clip ends on this image' : 'Pick a first frame with "Animate" first'}
+              onClick={() => actions.onLastFrame?.(artifact.id!)}
+            >
+              Use as last frame
+            </Button>
             <Button variant="secondary" onClick={() => onRedraw('i2i')}>Redraw (i2i)</Button>
             <Button variant="secondary" onClick={() => onRedraw('inpaint')}>Inpaint</Button>
             <Button variant="secondary" onClick={() => actions.onDetail(artifact)}>Detail faces</Button>
@@ -271,6 +333,26 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
             <Button variant="secondary" className="flex-1" onClick={() => actions.onUpscale(artifact.id!, scale)}>Upscale</Button>
           </div>
         )}
+        {video && (
+          <div className="flex gap-2">
+            <select
+              aria-label="Hold"
+              className="h-9 rounded-[6px] border bg-background px-2 text-sm font-medium"
+              value={hold}
+              onChange={(e) => setHold(e.target.value as (typeof HOLDS)[number])}
+            >
+              {HOLDS.map((h) => <option key={h} value={h}>{h === 'auto' ? 'auto (twos when fast)' : `on ${h}`}</option>)}
+            </select>
+            <Button
+              variant="secondary"
+              className="flex-1"
+              title="Show each drawing for two or three frames of a 24 fps clip, for a hand-drawn feel"
+              onClick={() => actions.onHold(artifact.id!, hold)}
+            >
+              Hold frames
+            </Button>
+          </div>
+        )}
         {artifact.kind === 'control' && <Button className="w-full" onClick={() => actions.onControl(artifact)}>Use as control</Button>}
         {origin && (
           <section className="space-y-2">
@@ -278,15 +360,15 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
             <p className="text-sm break-words">{origin.idea}</p>
             {origin.idea_en && <p className="text-sm break-words text-muted-foreground">{origin.idea_en}</p>}
             <p className="text-xs font-medium text-muted-foreground tabular-nums">
-              {origin.provider} · {origin.model} · variant {origin.variant + 1}
+              {origin.provider} · {origin.model}{origin.variant !== undefined && ` · variant ${origin.variant + 1}`}
             </p>
-            {origin.fixed.length > 0 && (
+            {origin.fixed && origin.fixed.length > 0 && (
               <p className="text-sm break-words">
                 <span className="text-xs font-medium text-muted-foreground">Fixed </span>
                 {origin.fixed.map(([from, to]) => `${from} → ${to}`).join(', ')}
               </p>
             )}
-            {origin.dropped.length > 0 && (
+            {origin.dropped && origin.dropped.length > 0 && (
               <p className="text-sm break-words">
                 <span className="text-xs font-medium text-muted-foreground">Dropped </span>
                 {origin.dropped.map(([tag, reason]) => `${tag} (${reason})`).join(', ')}
@@ -305,7 +387,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
                   <li key={l.name} className="flex items-center gap-2 text-sm">
                     <span className="min-w-0 truncate" title={l.name}>{loraLabel(l.name)}</span>
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                      M {l.strength_model ?? 1} · TE {l.strength_te ?? 1}
+                      {wan ? `H ${l.strength_high ?? 1} · L ${l.strength_low ?? 1}` : `M ${l.strength_model ?? 1} · TE ${l.strength_te ?? 1}`}
                     </span>
                     <Button variant="ghost" size="sm" className="ml-auto shrink-0 text-sm" disabled={pinned} onClick={() => setPreview(l.name)}>
                       {pinned ? 'Preview' : 'Set as preview'}

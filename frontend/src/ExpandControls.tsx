@@ -13,10 +13,11 @@ const DEFAULT = 'default' // Radix Select has no empty value; this one means "th
 const modelLabel = (m: string) => m.split('/').at(-1)!
 
 /** Shown under the prompt while Expand is on: the idea, then which LLM writes the variants. */
-export function ExpandControls({ value, onChange, onSubmit }: {
+export function ExpandControls({ value, onChange, onSubmit, placeholder = 'Idea, in any language: a girl reading under a streetlight in the rain' }: {
   value: ExpandValue
   onChange: (v: ExpandValue) => void
   onSubmit: () => void
+  placeholder?: string
 }) {
   const { data: llm, refetch } = useQuery(llmQuery)
   const set = (patch: Partial<ExpandValue>) => onChange({ ...value, ...patch })
@@ -27,7 +28,7 @@ export function ExpandControls({ value, onChange, onSubmit }: {
         aria-label="Idea"
         rows={2}
         value={value.idea}
-        placeholder="Idea, in any language: a girl reading under a streetlight in the rain"
+        placeholder={placeholder}
         className="max-h-48 min-h-14 resize-none text-sm"
         onChange={(e) => set({ idea: e.target.value })}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSubmit() } }}

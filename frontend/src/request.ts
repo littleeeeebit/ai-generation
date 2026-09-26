@@ -71,3 +71,23 @@ export function toRequest(schema: RequestSchema, values: Values): Record<string,
   }
   return req
 }
+
+/** The Text to video bar's own fields: t2i's (but `batch`: the recipe draws one image) and the
+ *  upscale switch. The video's fields are the Animate bar's, shared with that mode. */
+export function t2vSchema(t2i: RequestSchema): RequestSchema {
+  const { batch: _, ...image } = t2i.properties
+  return { properties: { ...image, upscale: { type: 'boolean', default: false, title: 'Upscale when done' } } }
+}
+
+/** The t2v recipe's request: the image as a t2i request, the video as an i2v one without its
+ *  frames (the recipe's image is the first), and the hold run as the recipe's last step. */
+export function t2vRequest(t2i: RequestSchema, i2v: RequestSchema, image: Values, video: Values): Record<string, unknown> {
+  const { upscale, ...rest } = image
+  const { source: _s, last: _l, hold, ...motion } = video
+  return {
+    image: toRequest(t2i, rest),
+    video: toRequest(i2v, motion),
+    upscale: upscale === true,
+    hold: typeof hold === 'string' && hold !== '' ? hold : 'none',
+  }
+}

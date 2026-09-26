@@ -25,10 +25,13 @@ from studio.pipelines.base import registry
 from studio.pipelines.control_extract import ControlExtract
 from studio.pipelines.detail_face import DetailFace, FaceDetailer
 from studio.pipelines.i2i_anima import I2IAnima
+from studio.pipelines.i2v_wan22 import I2VWan22
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
 from studio.pipelines.t2i_anima import T2IAnima
 from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
+from studio.pipelines.video_retime import VideoRetime
+from studio.recipes.t2v_anima_wan import T2VAnimaWan
 
 
 async def serve(app, port: int, exit_on_stdin_eof: bool) -> None:
@@ -78,6 +81,9 @@ def main() -> None:
             SamMask(Sam(settings.sam_dir)),
             ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir)),
             UpscaleSeedVR2(cli_command(settings.seedvr2_code_dir), settings.seedvr2_weights_dir, settings.sage),
+            I2VWan22(expander, tagger),
+            VideoRetime(),
+            T2VAnimaWan(),
         ),
         default_registry(settings, before_gpu=expander.free_gpu),
         expander,

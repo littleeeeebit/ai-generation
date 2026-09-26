@@ -218,6 +218,27 @@ def test_upscale_requests_are_validated(app_client):
         assert r.status_code == 422, bad
 
 
+def test_a_clip_upscales_with_nothing_resident_an_image_with_models_in_ram(settings, upscaler, tmp_path):
+    moved = []
+
+    class Resident:
+        def to(self, device):
+            moved.append(device)
+            return self
+
+    reg = ModelRegistry({"wan": Resident, "anima": Resident})
+    reg.get("anima")
+    reg.get("wan")
+    app = create_app(settings, registry(FakePipeline(), upscaler), reg)
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        upscale_watched(c, source=upload_image(c)["id"], scale=2)  # asserts the job is done
+        assert set(reg._models) == {"anima", "wan"}  # offloaded, kept
+        src = upload_video(c, clip(tmp_path / "a.mp4")).json()["artifact"]
+        upscale_watched(c, source=src["id"], batch_size=9)
+        assert reg._models == {} and reg.loaded is None
+    assert moved[-2:] == ["cpu", "cpu"]  # each moved off (Wan: unpinned) before it was freed
+
+
 # --- registry counters -----------------------------------------------------------------------
 
 

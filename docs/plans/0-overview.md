@@ -71,6 +71,10 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-25 | Reproducing pre-phase-4 images | Kept: a request without the new `engine` field runs the phase 1–3 conditioning path, so copied parameters still reproduce | No |
 | 2026-09-25 | H3 default canvas | 480p class (≈0.4 MP), 5 s, turbo 4 steps; all user-changeable | No |
 | 2026-09-25 | F6 composition control, final | Pose, depth, and `anima-lllite-any-test-like-v2` (the Base v1.0 mixed control: lineart, scribble, greyscale input) | Adds any-test-like v2 to pose and depth |
+| 2026-09-26 | F5 Wan motion defaults | `motion_amplitude` 1.15, `cfg_high` 2.0 (a more decisive move for ~1.6× the time of a clip), from the user's A/B of 1.0 / 1.15 / 1.3 × 1.0 / 2.0 | `cfg_high` differs — the plan shipped 1.0 |
+| 2026-09-26 | F5 Wan LoRAs at run time | Applied as runtime terms on the FP8 layers (`y += s·(x·Aᵀ)·Bᵀ`), never merged: a merge would need a bf16 copy of each 14 GB expert | No |
+| 2026-09-26 | F5 Wan memory | Only the running expert's RAM is pinned, released when a clip ends; a video upscale runs with every model dropped from RAM and VRAM first; Anima and Wan are never resident together — fetching one drops the other (Anima offloaded beside Wan left 0.7 GiB free and paged for 4.5 min) | Yes — the plan pinned both experts (27 GB) and kept both families in RAM within a 52 GB budget |
+| 2026-09-26 | F5 i2v size | The first frame's own ratio at the megapixel budget; no ratio picker in Animate | — (user requirement) |
 | 2026-09-26 | Queue, not batch | VRAM is the limit (RAM is not), so work runs one piece at a time: a bar batch of N becomes N queued jobs (seed + 1 each), SeedVR2 streams video in chunks, and the bar shows every running and waiting job with its place and a cancel | Unit "per image" confirmed; adds the visible queue |
 
 ## Purpose
@@ -604,7 +608,7 @@ pinned to a commit; its requirements are merged into `requirements.txt`.
 
 ## Roadmap to the comic
 
-Phases 1–3 are merged. Every phase below gets its own plan at the level of phases 1–3 (verified
+Phases 1–3 are merged (`1-t2i-slice.md`, `2-ratios-lora.md`, `3-prompt-expansion.md`). Every phase below gets its own plan at the level of phases 1–3 (verified
 facts, work items, checks, exit criteria); what only a measurement can settle is written as a
 table to fill in after measuring. Model paths that point into the ComfyUI folders are marked as
 temporary in each plan (decision log, model file location).

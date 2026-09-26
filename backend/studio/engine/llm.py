@@ -1,4 +1,5 @@
-"""Prompt expansion by an LLM: Gemini through its OpenAI-compatible endpoint, or a local model
+"""Prompt expansion by an LLM, for images (Anima tags) and for video (a motion paragraph for Wan):
+Gemini through its OpenAI-compatible endpoint, or a local model
 through Ollama's native /api/chat (only it takes keep_alive). The local model runs on the GPU while
 Anima waits in system RAM (ModelRegistry.offload), and is unloaded as soon as it answers.
 Both answer the same schema, so everything after the call is shared.
@@ -67,6 +68,28 @@ do not repeat them.
 background or lighting.
 """
 
+# Per video model. Distilled Wan drifts toward slow, floating motion, so the prompt asks for
+# visible motion and a pace word.
+VIDEO_INSTRUCTIONS = {
+    "wan": """\
+You write the prompt for Wan 2.2, an image-to-video model. The image is the first frame of the \
+clip; your prompt says what happens in the next five seconds.
+
+Return one English paragraph of two to four sentences, in this order: the subject, the action, \
+how it moves, the camera move, the pace.
+
+Rules:
+- English only, whatever language the idea is written in. Natural sentences: no tags, no lists, \
+no weights like (word:1.2).
+- Describe visible motion: what moves, in which direction, how far. Name a clear pace with words \
+such as quickly, snaps, whips, bursts, darts; this model tends toward slow motion.
+- Keep the subject, the outfit and the setting of the source. Do not describe the whole picture \
+again, only what changes.
+- Name one camera move (static shot, slow push in, pan left, orbit, handheld), or say the camera \
+is still.
+""",
+}
+
 TRANSLATE = """\
 Translate the user's image idea into English. Keep character names, series titles and \
 Danbooru-style tags as they are, writing names the way Danbooru romanises them. Reply with the \
@@ -84,6 +107,10 @@ class Variant(BaseModel):
 
 class Variants(BaseModel):
     variants: list[Variant]
+
+
+class VideoPrompt(BaseModel):
+    prompt: str
 
 
 class ExpandError(RuntimeError):
@@ -137,19 +164,49 @@ class Expander:
                 f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
             },
         ]
-        call = self._gemini_variants if provider == "gemini" else self._local_variants
+        call = self._gemini_parse if provider == "gemini" else self._local_parse
         # Whatever happens here, the GPU goes back to Anima only through ModelRegistry.get,
         # which calls free_gpu first.
         for _ in range(2):  # one retry on a schema mismatch or a wrong count
             try:
-                out = call(messages, model)
+                out = call(messages, model, Variants)
             except ValidationError:
                 continue
-            if len(out.variants) == n:
+            if out is not None and len(out.variants) == n:
                 return out.variants
         raise ExpandError(
             f"{provider} model {model} did not return {n} valid variants, after one retry"
         )
+
+    def video_prompt(
+        self,
+        target: str,
+        source_prompt: str | None,
+        wd_tags: str | None,
+        idea: str,
+        provider: str,
+        model: str,
+    ) -> str:
+        """One English paragraph of motion for a video model (`target`: "wan"), written from the
+        source image's own prompt, its WD tags and a short idea. On the local path the caller
+        translates a Korean idea first, as for images."""
+        messages = [
+            {"role": "system", "content": VIDEO_INSTRUCTIONS[target]},
+            {
+                "role": "user",
+                "content": f"Source image prompt: {(source_prompt or '').strip() or '(none)'}\n"
+                f"Source image tags: {(wd_tags or '').strip() or '(none)'}\nIdea: {idea}",
+            },
+        ]
+        call = self._gemini_parse if provider == "gemini" else self._local_parse
+        for _ in range(2):  # one retry on a schema mismatch or an empty prompt
+            try:
+                out = call(messages, model, VideoPrompt)
+            except ValidationError:
+                continue
+            if out is not None and out.prompt.strip():
+                return out.prompt.strip()
+        raise ExpandError(f"{provider} model {model} did not return a video prompt, after one retry")
 
     def translate(self, idea: str) -> str:
         """A Korean idea to English for the local model, by the default Gemini model."""
@@ -215,14 +272,15 @@ class Expander:
             )
         return self._client
 
-    def _gemini_variants(self, messages: list[dict], model: str) -> Variants:
+    def _gemini_parse(self, messages: list[dict], model: str, schema: type[BaseModel]):
+        """The parsed answer, or None when the model answered without one."""
         client = self._gemini()
         start = time.monotonic()
         try:
             r = client.chat.completions.parse(
                 model=model,
                 messages=messages,
-                response_format=Variants,
+                response_format=schema,
                 reasoning_effort="low",
             )
         except openai.ContentFilterFinishReasonError:
@@ -234,7 +292,7 @@ class Expander:
             raise self._blocked(choice.finish_reason)
         self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
                   r.usage and r.usage.completion_tokens)
-        return choice.message.parsed or Variants(variants=[])
+        return choice.message.parsed
 
     def _blocked(self, reason, translating: bool = False) -> ExpandError:
         if translating:
@@ -257,12 +315,12 @@ class Expander:
 
     # --- local (Ollama)
 
-    def _local_variants(self, messages: list[dict], model: str) -> Variants:
+    def _local_parse(self, messages: list[dict], model: str, schema: type[BaseModel]):
         body = {
             "model": model,
             "messages": messages,
             "stream": False,
-            "format": Variants.model_json_schema(),
+            "format": schema.model_json_schema(),
             "think": False,
             # Unload as soon as it answers: Anima comes back to the GPU right after.
             "keep_alive": 0,
@@ -270,7 +328,7 @@ class Expander:
         start = time.monotonic()
         r = self._local("/api/chat", body)
         self._log("local", model, start, r.get("prompt_eval_count"), r.get("eval_count"))
-        return Variants.model_validate_json(r["message"]["content"])
+        return schema.model_validate_json(r["message"]["content"])
 
     def free_gpu(self) -> None:
         """ModelRegistry's before_gpu gate: return only once none of LOCAL_MODELS is loaded in

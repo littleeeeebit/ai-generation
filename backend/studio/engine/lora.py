@@ -1,9 +1,15 @@
-"""Anima LoRAs: scan and classify files by their header, map their keys onto the loaded model, and
-merge them into the weights the way ComfyUI does (fp32 delta on the GPU, one cast back).
+"""LoRAs: scan and classify files by their header, map their keys onto the loaded model, and
+apply them.
 
-Merged rather than peft adapters: nothing per step, compile-friendly, and the text encoder is
-handled by the same code. Originals are backed up to CPU the first time a weight is touched and
-every write starts from the backup, so switching sets never accumulates rounding.
+Anima LoRAs are merged into the weights the way ComfyUI does (fp32 delta on the GPU, one cast
+back): nothing per step, compile-friendly, and the text encoder is handled by the same code.
+Originals are backed up to CPU the first time a weight is touched and every write starts from
+the backup, so switching sets never accumulates rounding.
+
+Wan LoRAs are not merged: the experts' weights are FP8, so merging would re-quantize (lossy, and
+drifting with every switch) or need 27 GiB of backups. Each touched QuantLinear adds its terms
+at run time instead (studio.engine.quant), two small matmuls per layer, switched instantly. A
+Wan file targets the high-noise expert, the low-noise one, or both, by its name.
 """
 
 import json
@@ -47,8 +53,19 @@ KOHYA = re.compile(r"^lora_(?:unet_blocks|te_layers)_(\d+)_")
 ANIMA_DOTTED = re.compile(
     r"^diffusion_model\.blocks\.(\d+)\.(?:(?:self|cross)_attn\.(?:q|k|v|output)_proj|mlp\.layer[12]|adaln_modulation)"
 )
-WAN = re.compile(r"^diffusion_model\.blocks\.(\d+)\.(?:(?:self|cross)_attn\.[qkvo]\.|ffn\.\d)")
-BLOCK = re.compile(r"^(lora_unet_blocks_|diffusion_model\.blocks\.)(\d+)([._])")
+# Wan block modules in the original (ComfyUI) dotted spelling, kohya's underscored one, and
+# diffusers' names. The kohya form differs from Anima's by what follows q/k/v/o: Anima says q_proj.
+WAN = re.compile(
+    r"^(?:diffusion_model\.blocks\.\d+\.(?:(?:self|cross)_attn\.[qkvo]\.|ffn\.\d)"
+    r"|lora_unet_blocks_\d+_(?:(?:self|cross)_attn_[qkvo]\.|ffn_\d)"
+    r"|transformer\.blocks\.\d+\.(?:attn[12]\.|ffn\.))"
+)
+BLOCK = re.compile(r"^(lora_unet_blocks_|diffusion_model\.blocks\.|transformer\.blocks\.)(\d+)([._])")
+WAN_BLOCKS = 40
+# Which expert a Wan file is for: `high` / `low` as a word, or an `_H` / `_L` suffix, in the file
+# name (case-insensitive). The last occurrence counts.
+EXPERT_WORD = re.compile(r"(?i)(?<![a-z])(high|low)(?=noise|[^a-z]|$)")
+EXPERT_SUFFIX = re.compile(r"(?i)[_-]([hl])$")
 UNSUPPORTED = {"hada_": "LoHa", "lokr_": "LoKr", "dora_scale": "DoRA"}
 # Suffix -> role. `lora_A`/`lora_B` is the peft / ComfyUI spelling of down/up.
 PARTS = {
@@ -85,6 +102,10 @@ class LoraFile:
     size: int = 0
     mtime: float = 0.0
     reason: str | None = None  # why it cannot be selected; None means selectable
+    # Wan only: the expert it is for ("high" / "low", None: both), and the name it shares with
+    # its partner (the high/low token replaced by "*"), None for a file meant for both.
+    expert: str | None = None
+    pair: str | None = None
 
     @property
     def selectable(self) -> bool:
@@ -94,7 +115,7 @@ class LoraFile:
 def classify(name: str, header: dict, meta: dict) -> LoraFile:
     keys = list(header)
     if any(WAN.match(k) for k in keys):
-        return LoraFile(name, "wan", reason="Wan LoRA (video models arrive in phase 6)")
+        return _classify_wan(name, header)
     if not any(KOHYA.match(k) or ANIMA_DOTTED.match(k) for k in keys):
         return LoraFile(name, "other", reason="not an Anima LoRA")
     f = LoraFile(name, "anima")
@@ -117,6 +138,38 @@ def classify(name: str, header: dict, meta: dict) -> LoraFile:
     if f.blocks not in (28, 40) or indices != set(range(f.blocks)):
         f.reason = f"transformer blocks {_span(indices)} (expected 0–27 for base Anima or 0–39 for 2.9B)"
     return f
+
+
+def _classify_wan(name: str, header: dict) -> LoraFile:
+    keys = list(header)
+    f = LoraFile(name, "wan", **dict(zip(("expert", "pair"), expert_of(name))))
+    indices = {int(m.group(2)) for k in keys if (m := BLOCK.match(k))}
+    f.blocks = len(indices)
+    downs = [header[k]["shape"][0] for k in keys if PARTS.get(_suffix(k)) == "down"]
+    f.rank = max(downs) if downs else None
+    for marker, kind in UNSUPPORTED.items():
+        if any(marker in k for k in keys):
+            f.reason = f"{kind} is not supported"
+            return f
+    if not indices <= set(range(WAN_BLOCKS)):
+        f.reason = f"transformer blocks {_span(indices)} (expected within 0–39 for Wan2.2 14B)"
+    return f
+
+
+def expert_of(name: str) -> tuple[str | None, str | None]:
+    """(expert, pair name) from a Wan LoRA's file name: `x_high` and `x_low` pair as `x_*`."""
+    folder, _, file = name.rpartition("/")
+    stem = file.removesuffix(".safetensors")
+    m = None
+    for m in EXPERT_WORD.finditer(stem):
+        pass
+    if m is None:
+        m = EXPERT_SUFFIX.search(stem)
+    if m is None:
+        return None, None
+    expert = "high" if m.group(1).lower().startswith("h") else "low"
+    pair = f"{stem[: m.start(1)]}*{stem[m.end(1) :]}.safetensors"
+    return expert, f"{folder}/{pair}" if folder else pair
 
 
 def _span(indices: set[int]) -> str:
@@ -284,17 +337,10 @@ def _plan(patches: list[Patch], state: LoraState) -> dict:
     for p in patches:
         header, _ = read_header(p.path)
         info = classify(p.name, header, {})
-        if not info.selectable:
-            raise LoraError(f"{p.name}: {info.reason}")
+        if not info.selectable or info.family != "anima":
+            raise LoraError(f"{p.name}: {info.reason or f'a {info.family} LoRA, not an Anima one'}")
         block_map = load_block_map(state.block_map_path) if info.blocks == 28 else None
-        groups: dict[str, dict[str, str]] = {}
-        unmatched = []
-        for key in header:
-            part = PARTS.get(_suffix(key))
-            if part is None:
-                unmatched.append(key)
-                continue
-            groups.setdefault(key[: -len(_suffix(key))], {})[part] = key
+        groups, unmatched = _groups(header)
         targets = {}
         for module, parts in groups.items():
             target = state.keys.get(remap(module, block_map))
@@ -302,11 +348,7 @@ def _plan(patches: list[Patch], state: LoraState) -> dict:
                 unmatched.extend(parts.values())
             else:
                 targets[module] = target
-        if unmatched:
-            shown = ", ".join(sorted(unmatched)[:5])
-            raise LoraError(
-                f"{p.name}: {len(unmatched)} keys match no module ({shown}{', …' if len(unmatched) > 5 else ''})"
-            )
+        _refuse_unmatched(p.name, unmatched)
         # Read to CPU; each pair moves to the GPU only while its weight is written.
         with safe_open(p.path, framework="pt", device="cpu") as f:
             for module, target in targets.items():
@@ -317,6 +359,25 @@ def _plan(patches: list[Patch], state: LoraState) -> dict:
                 strength = p.strength_te if module.startswith("lora_te_") else p.strength_model
                 plan.setdefault(target.weight, []).append((up, down, strength * (alpha / rank)))
     return plan
+
+
+def _groups(header: dict) -> tuple[dict[str, dict[str, str]], list[str]]:
+    """Module -> {down, up, alpha: key}, and the keys that are none of those."""
+    groups: dict[str, dict[str, str]] = {}
+    unmatched = []
+    for key in header:
+        part = PARTS.get(_suffix(key))
+        if part is None:
+            unmatched.append(key)
+            continue
+        groups.setdefault(key[: -len(_suffix(key))], {})[part] = key
+    return groups, unmatched
+
+
+def _refuse_unmatched(name: str, unmatched: list[str]) -> None:
+    if unmatched:
+        shown = ", ".join(sorted(unmatched)[:5])
+        raise LoraError(f"{name}: {len(unmatched)} keys match no module ({shown}{', …' if len(unmatched) > 5 else ''})")
 
 
 def _write(plan: dict, state: LoraState) -> None:
@@ -335,3 +396,85 @@ def _write(plan: dict, state: LoraState) -> None:
         if param not in state.backups:
             state.backups[param] = param.detach().to("cpu", copy=True)
         param.data.copy_(weight.to(param.dtype))
+
+
+# --- Wan: runtime terms on the experts' QuantLinears -----------------------------------------
+
+# diffusers name -> original (ComfyUI) spelling, for the block linears; applied in this order.
+WAN_RENAME = (
+    ("attn1.to_out.0", "self_attn.o"),
+    ("attn2.to_out.0", "cross_attn.o"),
+    ("attn1.to_", "self_attn."),
+    ("attn2.to_", "cross_attn."),
+    ("ffn.net.0.proj", "ffn.0"),
+    ("ffn.net.2", "ffn.2"),
+)
+
+
+def wan_key_map(expert) -> dict[str, Any]:
+    """LoRA module name (ComfyUI dotted, kohya, diffusers spellings) -> the expert's QuantLinear."""
+    from studio.engine.quant import QuantLinear
+
+    out = {}
+    for name, mod in expert.named_modules():
+        if isinstance(mod, QuantLinear):
+            orig = name
+            for new, old in WAN_RENAME:
+                orig = orig.replace(new, old)
+            for key in (f"diffusion_model.{orig}", f"lora_unet_{orig.replace('.', '_')}", f"transformer.{name}"):
+                out[key] = mod
+    return out
+
+
+@dataclass
+class WanPatch:
+    """One LoRA file on one expert."""
+
+    path: Path
+    name: str
+    strength: float
+
+
+def wan_apply(expert, patches: list[WanPatch]) -> None:
+    """Make the expert's runtime LoRA terms exactly these. Every file is read and checked before
+    any layer changes, so a refused LoRA leaves the previous set in place."""
+    import torch
+    from safetensors import safe_open
+
+    want = tuple((str(p.path), p.strength, p.path.stat().st_mtime_ns) for p in patches)
+    if getattr(expert, "studio_loras", ()) == want:
+        return
+    if getattr(expert, "studio_lora_keys", None) is None:
+        expert.studio_lora_keys = wan_key_map(expert)
+    keys = expert.studio_lora_keys
+    terms: dict[int, list] = {}
+    for p in patches:
+        header, _ = read_header(p.path)
+        info = classify(p.name, header, {})
+        if not info.selectable or info.family != "wan":
+            raise LoraError(f"{p.name}: {info.reason or f'a {info.family} LoRA, not a Wan one'}")
+        groups, unmatched = _groups(header)
+        targets = {}
+        for module, parts in groups.items():
+            if module in keys and {"up", "down"} <= parts.keys():
+                targets[module] = keys[module]
+            else:
+                unmatched.extend(parts.values())
+        _refuse_unmatched(p.name, unmatched)
+        with safe_open(p.path, framework="pt", device="cpu") as f:
+            for module, target in targets.items():
+                parts = groups[module]
+                down, up = f.get_tensor(parts["down"]), f.get_tensor(parts["up"])
+                rank = down.shape[0]
+                if down.shape != (rank, target.in_features) or up.shape != (target.out_features, rank):
+                    raise LoraError(
+                        f"{p.name}: {module} is {tuple(up.shape)} × {tuple(down.shape)}, the layer "
+                        f"is {target.out_features} × {target.in_features} (a LoRA for another Wan model?)"
+                    )
+                alpha = f.get_tensor(parts["alpha"]).item() if "alpha" in parts else rank
+                terms.setdefault(id(target), []).append(
+                    (down.to(torch.bfloat16), up.to(torch.bfloat16), p.strength * alpha / rank)
+                )
+    for mod in {id(m): m for m in keys.values()}.values():
+        mod.loras = terms.get(id(mod), [])
+    expert.studio_loras = want

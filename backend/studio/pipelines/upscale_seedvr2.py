@@ -91,12 +91,17 @@ class UpscaleSeedVR2:
         missing = [f for f in (DIT, VAE) if not (self.weights_dir / f).is_file()]
         if missing:
             raise FileNotFoundError(f"SeedVR2 weights missing in {self.weights_dir}: {', '.join(missing)}")
-        # A subprocess cannot share Anima's VRAM; the gate refuses while a local LLM holds it.
-        ctx.engine.offload()
+        # A subprocess cannot share Anima's VRAM; the gate refuses while a local LLM holds it. A
+        # clip (Wan's, most often) runs with nothing resident at all (user, 2026-09-26): Wan's
+        # 34 GiB and Anima leave RAM and VRAM first, and load again when next asked for.
+        video = src.kind == "video"
+        if video:
+            ctx.engine.clear()
+        else:
+            ctx.engine.offload()
         if ctx.engine.before_gpu:
             ctx.engine.before_gpu()
 
-        video = src.kind == "video"
         out = ctx.scratch / ("upscaled.mp4" if video else "upscaled.png")
         args = [
             str(src.path),

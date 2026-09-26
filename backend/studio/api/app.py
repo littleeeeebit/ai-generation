@@ -74,6 +74,8 @@ class LoraInfo(BaseModel):
     mtime: float
     selectable: bool
     reason: str | None
+    expert: Literal["high", "low"] | None  # Wan: the expert this file is for; None is both
+    pair: str | None  # Wan: the name shared with its partner, the high/low token as "*"
     favourite: bool
     trigger_words: list[str]
     preview_artifact_id: int | None  # pinned by the user

@@ -5,8 +5,9 @@ import { fileUrl, loraLabel, lorasQuery, patchLora, pickable, type Lora, type Lo
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 
-/** Every file under loras_dir: usable Anima LoRAs as cards, the rest dimmed with the reason. */
-export function Loras({ onUse, full }: { onUse: (name: string) => void; full: boolean }) {
+/** Every file under loras_dir: usable Anima and Wan LoRAs as cards, the rest dimmed with the
+ *  reason. `refuse` says why "Use" cannot add a file to the bar in its current mode. */
+export function Loras({ onUse, refuse }: { onUse: (lora: Lora) => void; refuse: (lora: Lora) => string | null }) {
   const { data: loras = [], isSuccess } = useQuery(lorasQuery)
   const qc = useQueryClient()
   const patch = async (name: string, body: LoraPatch) => {
@@ -27,7 +28,7 @@ export function Loras({ onUse, full }: { onUse: (name: string) => void; full: bo
     <div className="h-full space-y-6 overflow-y-auto px-4 pb-8">
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
         {usable.map((l) => (
-          <Card key={l.name} lora={l} full={full} onPatch={(b) => patch(l.name, b)} onUse={() => onUse(l.name)} />
+          <Card key={l.name} lora={l} refused={refuse(l)} onPatch={(b) => patch(l.name, b)} onUse={() => onUse(l)} />
         ))}
       </ul>
       {other.length > 0 && (
@@ -50,7 +51,7 @@ export function Loras({ onUse, full }: { onUse: (name: string) => void; full: bo
   )
 }
 
-function Card({ lora: l, full, onPatch, onUse }: { lora: Lora; full: boolean; onPatch: (b: LoraPatch) => void; onUse: () => void }) {
+function Card({ lora: l, refused, onPatch, onUse }: { lora: Lora; refused: string | null; onPatch: (b: LoraPatch) => void; onUse: () => void }) {
   const label = loraLabel(l.name)
   return (
     <li className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
@@ -75,7 +76,9 @@ function Card({ lora: l, full, onPatch, onUse }: { lora: Lora; full: boolean; on
           </button>
         </div>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-muted-foreground tabular-nums">
-          <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-foreground">{l.blocks === 40 ? '2.9B' : 'base → remapped'}</span>
+          <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-foreground">
+            {l.family === 'wan' ? `Wan${l.expert ? ` · ${l.expert}` : ''}` : l.blocks === 40 ? '2.9B' : 'base → remapped'}
+          </span>
           <span title="rank / alpha">r{l.rank ?? '?'} · α{l.alpha ?? '?'}</span>
           {l.has_te && <span title="Also trains the text encoder">TE</span>}
         </p>
@@ -83,7 +86,7 @@ function Card({ lora: l, full, onPatch, onUse }: { lora: Lora; full: boolean; on
         {l.top_tags.length > 0 && (
           <p className="line-clamp-2 text-xs font-medium text-muted-foreground" title={l.top_tags.join(', ')}>{l.top_tags.join(', ')}</p>
         )}
-        <Button size="sm" className="mt-auto text-sm" disabled={full} title={full ? '8 LoRAs are already selected' : undefined} onClick={onUse}>
+        <Button size="sm" className="mt-auto text-sm" disabled={refused !== null} title={refused ?? undefined} onClick={onUse}>
           Use
         </Button>
       </div>

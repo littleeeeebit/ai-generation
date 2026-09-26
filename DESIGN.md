@@ -44,6 +44,9 @@ components:
   source-chip: { height: 28px, thumb: 20px }
   upload-badge: { position: 'top-left 6px', fill: 'background at 80%' }
   mask-editor: { layout: full screen, toolbar: top, canvas: 'source resolution, fit to window' }
+  animate-panel: { knob-row: one line at 960px, advanced: 'second row + negative prompt' }
+  wan-lora-chip: { height: 28px, strengths: 'H and L, only for the experts a file exists for' }
+  job-group: { chip-height: 28px, thumb: 20px, label: 'step #id ← #parent' }
 ---
 
 # Studio design
@@ -172,8 +175,8 @@ parameter list leaves out `origin` and `expand`, because a stored image always h
 (min 240px): preview (pinned image, else the newest image that used the LoRA, else a
 placeholder), name, a badge (`2.9B` or `base → remapped`), rank/alpha, TE, a favourite star,
 a trigger-word field (saved on blur or Enter) and the top training tags. "Use" adds a chip and
-returns to the gallery. Files that cannot be used (Wan, SDXL, unsupported variants) sit in a
-collapsed section, dimmed, each with its reason. The detail drawer lists an image's LoRAs with
+returns to the gallery. Files that cannot be used (SDXL, unsupported variants; Wan until phase
+8) sit in a collapsed section, dimmed, each with its reason. The detail drawer lists an image's LoRAs with
 "Set as preview".
 
 ## Phase 5: redrawing an image
@@ -266,6 +269,71 @@ never has to match DWPose's drawing.
 Sketch: the mask editor in a second mode: white paper, black ink, brush and eraser only, the
 source (when there is one) at 25% to trace over, not saved. Without a source the paper is the
 size t2i will make.
+
+## Phase 8: video
+
+```
+Who:      the solo creator, holding a still they like, or only a prompt
+To do:    make it move (i2v), or go from a prompt straight to a clip (t2v)
+Success:  the clip lands at the top of the gallery, its held version beside it, and the drawer
+          walks the chain from prompt to image to clip
+```
+
+Generate bar, two more modes: `[Text|Image|Inpaint|Faces|Animate|Text to video]`.
+
+```
+Animate
+│ [first #41 ✕]  [last #43 ✕ | Last frame (optional): "Use as last frame" in an image's drawer] │
+│ what moves …  (Expand on: kept before what the LLM writes; the idea box and selects below)   │
+│ [synthetic-motion_high/low  H 1  L 1 ✕] [+ LoRA]                                             │
+│ megapixels frames fps hold seed    ✦ Expand  ⚙ Advanced                        [Generate]   │
+│ (Advanced) steps cfg cfg-high sampler scheduler shift boundary motion-amplitude              │
+│ (Advanced) negative prompt                                                                   │
+Text to video
+│ …the Text mode's fields, batch aside…            Negative  Expand  Faces  ⤢ Upscale ×2     │
+│ ── Video ──                                                                                  │
+│ …the Animate form, without the frame chips…                                   [Generate]   │
+```
+
+- Animate is a mode like Faces: the drawer's "Animate" sets the first frame and switches the bar.
+  The last frame is picked the same way ("Use as last frame", enabled only while Animate has a
+  first frame), so every image the bar names comes from the gallery by one route.
+- The Animate form and the Anima form are two states in the app, not one: `cfg`, `loras`,
+  `prompt` and the negative mean different things to Wan, so nothing is carried across, and
+  switching back finds each form as it was left. Text to video's video part *is* the Animate
+  form, so a motion written in one is there in the other.
+- Advanced holds what is right for nearly every clip: the distilled model's 4-step sampling, the
+  motion tuning from the A/B, and Wan's own negative prompt. That keeps the everyday row
+  (megapixels, frames, fps, hold, seed) on one line at 960px (measured; with the negative's
+  toggle outside it Generate wrapped). Frames step by 4 from 17, so the field only offers 4n + 1.
+- Wan LoRA chips: a pair (`x_high` + `x_low`) is one chip named `x_high/low`, with an H and an L
+  strength; a file for one expert has only its own; a file for both has both. The picker lists a
+  pair once, badged `pair`, `high only`, `low only` or `both`. The Anima picker lists only Anima
+  files. On the LoRA screen a Wan card is badged `Wan · high` / `Wan · low`, and "Use" says why
+  it is disabled when the bar's mode cannot take that family.
+- "Upscale ×2" is a switch beside Faces, as Faces is: a second result, the first kept.
+- Animate has no ratio picker (user, 2026-09-26): the clip is the first frame's own ratio, the
+  image shrunk to the megapixel budget. Text to video's ratio chips are the image's; the clip
+  follows the image.
+- The bar is capped at the window's height less the job chips and scrolls inside: Text to video
+  is ~720px tall, and in a 467px window its top (the prompt) was above the window, unreachable.
+
+Detail drawer: an image gets "Animate" and "Use as last frame" as the first pair of the action
+grid (eight buttons, even again). A video gets "Hold frames" with its mode (on twos, on threes,
+auto), built like the upscale row, and "Copy parameters" when it came from Animate. "Made from"
+names a clip's parents `first #id` and `last #id`. A job with more than one artifact (a t2v
+recipe, or a clip and its held child) lists them all under "Job #n", in the order they were
+made, each as `step #id ← #parent`, the open one marked; a click opens that step. The
+"Expanded from" block shows a video's origin without variant and tag fixes, which it does not
+have.
+
+Measured in the browser (design pass step 2): same-role toggles all 28px with a 4px gap; the
+mode switch's segments 24px at 400px wide once each label stays on one line (it wrapped "Text to
+video" into two lines before); at 400px neither video mode scrolls sideways. Typography (step 3):
+no new level; the "Video" section heading is label, like every other section heading in the
+bar. Colour (step 4): no new hue; the user's monochrome holds, since a clip is content exactly
+as an image is. Leftover whitespace (step 5): with Text to video the bar is tall, and the gallery
+above it has nothing to put beside it; it stays empty.
 
 ## Colour
 

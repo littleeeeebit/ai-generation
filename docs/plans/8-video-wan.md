@@ -287,4 +287,80 @@ The user judges the videos.
 
 ## Outcome
 
-To be written when the phase is done.
+Measured 2026-09-26 on the RTX 3080 10 GB with 64 GB of RAM. Every prompt and motion idea is the
+agent's own, and the agent looked only at clips it made.
+
+### Automated checks
+
+244 backend tests and 16 frontend tests pass; the frontend type-checks. `test_video_wan.py` (30
+tests) covers the list in Checks, plus: the tiny checkpoint written in ComfyUI layout by a reverse
+rename, LoRA backups counting toward residency, free RAM (not only the budget) forcing a drop,
+another family dropped before anything moves, both experts unpinned when Wan leaves the GPU and
+when a clip fails, a one-frame remainder in `auto` hold absorbed into the last drawing, and a
+Wan LoRA refused by Anima. `test_upscale.py` adds: a clip upscales with nothing resident, an image
+with the models kept in RAM. `request.test.ts` pins the text-to-video request (`t2vRequest`).
+
+### Decisions taken
+
+| Item | Decision | Why |
+| --- | --- | --- |
+| Quant | Eager `QuantLinear`: FP8 in RAM, `W = weight · scale` per layer, `F.linear` in bf16 | Ampere has no FP8 matmul (comfy-kitchen's path needs sm_89+). Per-forward cost is the H2D copy, not the cast |
+| Compile | Off, not run | Estimated: a forward is 27 s of which the 13.5 GB copy per expert is the floor at PCIe 4.0; compile can fuse only the cast |
+| `resident_blocks` | 0 (every block streams), not swept | Estimated: the card's peak is 8–9 GiB with 0 resident; each resident block costs ~0.35 GB and saves < 0.1 s |
+| Pinning | Only the running expert, released when a clip ends | Windows counts pinned RAM as "shared GPU memory"; with both pinned the task manager showed 47 GB shared and the user flagged it. Unpinned between jobs: 86 MB shared. Re-pinning costs ~0.1 s |
+| Tokenizer | umT5's SentencePiece model from the file itself (`spiece_model`) | Same as ComfyUI; no download |
+| Residency | Anima and Wan never together: fetching one drops the other; a video upscale drops everything | See the RAM finding below; user choice |
+| Motion defaults | `motion_amplitude` 1.15, `cfg_high` 2.0 | The user's A/B (`artifacts/smoke-i2v/ab-grid.jpg`) |
+| i2v size | The first frame's ratio at `megapixels`, sides rounded to 16; no ratio picker | User requirement |
+
+Parity against ComfyUI was not run: the privacy boundary forbids running ComfyUI in any form. If
+wanted, it is a check for the user to run and report.
+
+### GPU numbers (`tools/smoke_i2v.py`, 848×480, 81 frames, 4 steps)
+
+| Check | Result |
+| --- | --- |
+| Wan load (both experts, umT5, VAE) | 92–124 s cold; 204 s when Anima was also in RAM |
+| System RAM held by the group | 33.7 GiB (`WAN_RAM_GB` 34) |
+| One expert forward | 26.7–28.5 s |
+| Clip, `cfg_high` 1.0 | 142–149 s, card peak 7.8–8.4 GiB |
+| Clip, `cfg_high` 2.0 (shipped) | 224–230 s, card peak 9.0 GiB |
+| Hold (twos / threes / auto) | 0.8–1.1 s per clip |
+
+### RAM finding
+
+In the first live recipe run, the registry moved Anima (7 GB) into RAM when Wan (34 GB) was
+already resident, because the 52 GB budget was checked only on loads, not on the move off the GPU.
+Free RAM fell to 0.7 GiB and the job stalled for 4.5 minutes while Windows paged. Fix, by user
+choice: groups have a family, and fetching one drops every resident group of another family
+first. The cost: an image after a clip loads Anima from disk again (the rerun's image step took
+90 s from a cold Anima, against ~30 s warm).
+
+### Live run in the app
+
+A scratch data dir whose `models/` links each model folder except `loras`, plus a synthetic Wan
+LoRA pair (`synthetic-motion_{high,low}`, rank 4). Driven in the browser; results read from the
+API; clips judged as frame strips.
+
+| Job | Result |
+| --- | --- |
+| Animate an agent image, motion prompt typed | Clip 848×480, 81 frames, 16 fps |
+| Last frame + the LoRA pair (H/L strengths) | Clip with parents first and last; the pair resolved to one chip |
+| Motion prompt from a Korean idea (Gemini) | English motion prompt, idea kept in `origin`; clip done |
+| Recipe, upscale on, hold twos | Image #5 1360×768 → clip #6 848×480 → upscaled #7 1696×960 → held #8 24 fps, 5.08 s. One coherent push-in; the held copy matches frame for frame. It ran into the RAM stall above |
+| Hold frames from the drawer on clip #6 | Artifact #9, `video.retime` twos, 24 fps, parent #6 |
+| Recipe again, with the family drop | 828 s: image #10 80 s (cold Anima), Anima dropped in 2 s, clip #11 381 s (Wan load 154 s), upscale #12 357 s, hold #13 5 s. No stall. The clip turns and cuts to a close-up mid-way, the umbrella changing colour: the motion prompt asked for a lot |
+| Wan alone from #10, a small motion | Clip #15 346 s (load 115 s): tilts the umbrella and smiles; stable |
+
+Free RAM, sampled every second (idle: 45.7 GiB of 63.8): an upscale alone never goes below 39.6
+GiB; a Wan clip holds 11.5 GiB free while sampling (the 34 GiB of the group), and dips to 5.6 GiB
+during the load. In the recipe the dip reached 0.7 GiB, with no stall. The extra ~6 GiB is the
+load's read of each file through a memory map, which Windows counts as in use until it closes;
+file-backed pages can be discarded without paging, unlike Anima's 7 GB before the fix. That split
+is an inference, not measured.
+
+The one visible miss: the prompt said red eyes and the close-up shows violet ones. That comes from
+Anima's first frame, not from Wan.
+
+Also observed: `POST /jobs` took ~20 s to answer while Wan was loading; the cause was not
+traced. Not fixed in this phase.
