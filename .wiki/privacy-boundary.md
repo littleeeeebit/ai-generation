@@ -28,7 +28,7 @@ It is a mandatory instruction from the user (2026-09-25) and it does not lapse.
 | Closed | Where it lives, as far as known |
 | --- | --- |
 | TIPO, in any form | Its custom-node folder in `custom_nodes/`, `models/kgen/`, its repositories, model cards and papers. Do not propose it either |
-| Images | ComfyUI `output/`, `input/`, `temp/`; this app's `outputs/`; `docs/plans/assets/`; any PNG, JPG or WebP the user made, and the metadata embedded in them |
+| Images | ComfyUI `output/`, `input/`, `temp/`; this app's `outputs/`; `docs/plans/studio/assets/`; any PNG, JPG or WebP the user made, and the metadata embedded in them |
 | Records | ComfyUI `user/` (workflows, settings, queue history), the `/history` and `/queue` APIs of a running ComfyUI, this app's `studio.db` rows (prompts live in `request_json`) |
 | Logs | Every `*.log`, ComfyUI's console output, Ollama's server log, and tool output that echoes any of them |
 | Secrets | `.env` at the repository root. `.env.example` (names only) is open |
