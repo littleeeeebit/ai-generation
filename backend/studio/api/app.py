@@ -7,8 +7,9 @@ import os
 import shutil
 import tempfile
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import (
     BackgroundTasks,
@@ -23,7 +24,16 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    ValidationInfo,
+    model_validator,
+)
+from sqlalchemy.exc import IntegrityError
 
 from studio import settings as settings_mod
 from studio import storage
@@ -35,8 +45,12 @@ from studio.engine.llm import Expander
 from studio.engine.registry import gpu_name
 from studio.engine.tagger import Tagger
 from studio.jobs.queue import JobQueue, load_still
-from studio.jobs.store import Artifact, ArtifactTag, Job, LoraMeta, Store
+from studio.jobs.store import Artifact, ArtifactTag, Character, Job, LoraMeta, Store, now
+from studio.pipelines import cast
+from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
 from studio.pipelines.base import Output, Pipeline
+from studio.pipelines.h3 import H3LoraRef, H3Request, Ref2VARequest
+from studio.pipelines.i2v_wan22 import I2VRequest, WanLoraRef
 from studio.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -164,6 +178,57 @@ class Uploaded(BaseModel):
     artifact: Artifact
     # The WD tagger's prompt for an image; None for a mask or when the tagger is not installed.
     suggested_prompt: str | None
+
+
+class CharacterLoras(BaseModel):
+    """A sheet's LoRAs per family, under the same rules and caps as a request's."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    anima: list[LoraRef] = Field([], max_length=cast.max_length(AnimaRequest, "loras"))
+    wan: list[WanLoraRef] = Field([], max_length=cast.max_length(I2VRequest, "loras"))
+    h3: list[H3LoraRef] = Field([], max_length=cast.max_length(H3Request, "loras"))
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class CharacterPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name | None = None
+    tags: str | None = Field(None, max_length=2000)
+    loras: CharacterLoras | None = None
+    references: list[int] | None = Field(None, max_length=cast.max_length(Ref2VARequest, "references"))
+    note: str | None = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _references(self, info: ValidationInfo):
+        for i, id in enumerate(self.references or ()):
+            artifact(info, id, "image", f"references[{i}]")
+        return self
+
+
+class CharacterIn(CharacterPatch):
+    name: Name
+
+
+class CharacterInfo(BaseModel):
+    id: int
+    name: str
+    tags: str
+    loras: dict[str, list[dict]]
+    references: list[int]
+    note: str
+    created_at: datetime
+    updated_at: datetime
+    # What no longer validates since it was saved (a LoRA file removed, a reference deleted): the
+    # sheet still loads, and a job that uses it fails naming the missing piece.
+    warnings: list[str]
+
+
+class Appearance(BaseModel):
+    tags: str  # the image's character and appearance tags, as a prompt (pipelines.cast.appearance)
 
 
 def _tag_list(text: str) -> list[str]:
@@ -321,6 +386,12 @@ def create_app(
         await tag(store(request), id, image)
         return store(request).tags(id)
 
+    @app.get("/artifacts/{id}/appearance", response_model=Appearance)
+    async def artifact_appearance(id: int, request: Request):
+        """The tags a character sheet made from this image starts with."""
+        rows = await artifact_tags(id, request)
+        return {"tags": cast.appearance([tagger_mod.Tag(r.tag, r.category, r.score) for r in rows])}
+
     @app.post("/uploads", response_model=Uploaded)
     async def upload(
         request: Request,
@@ -418,6 +489,59 @@ def create_app(
         if values.get("preview_artifact_id") is not None:
             found(store(request).get(Artifact, values["preview_artifact_id"]), "artifact")
         return store(request).patch_lora_meta(name, **values)
+
+    def character_info(row: Character, context: dict) -> dict:
+        warnings = []
+        for family, Ref in (("anima", LoraRef), ("wan", WanLoraRef), ("h3", H3LoraRef)):
+            for ref in row.loras.get(family, []):
+                try:
+                    Ref.model_validate(ref, context=context)
+                except ValidationError as e:
+                    msg = e.errors()[0]["msg"].removeprefix("Value error, ")
+                    warnings.append(f"{family} LoRA {ref.get('name')!r}: {msg}")
+        for id in row.references:
+            if context["artifacts"](id) is None:
+                warnings.append(f"reference #{id} was deleted")
+        return {**row.model_dump(), "warnings": warnings}
+
+    def character_values(body: dict, Model: type[CharacterPatch], request: Request) -> dict:
+        """The given fields of a sheet, validated as a request's LoRAs and artifacts are."""
+        try:
+            checked = Model.model_validate(body, context=request.app.state.queue.context)
+        except ValidationError as e:
+            raise HTTPException(422, json.loads(e.json(include_url=False)))
+        # Defaults filled inside a LoRA ref, so the sheet says what a job will run.
+        return {k: v for k, v in checked.model_dump().items() if k in checked.model_fields_set and v is not None}
+
+    def save_character(write) -> Character:
+        try:
+            return write()
+        except IntegrityError:
+            raise HTTPException(409, "a character with this name already exists")
+
+    @app.get("/characters", response_model=list[CharacterInfo])
+    async def list_characters(request: Request):
+        context, rows = request.app.state.queue.context, store(request).characters()
+        return await asyncio.to_thread(lambda: [character_info(r, context) for r in rows])
+
+    @app.post("/characters", response_model=CharacterInfo, status_code=201)
+    async def create_character(body: dict[str, Any], request: Request):
+        values = character_values(body, CharacterIn, request)
+        row = save_character(lambda: store(request).add(Character(**values)))
+        return character_info(row, request.app.state.queue.context)
+
+    @app.patch("/characters/{id}", response_model=CharacterInfo)
+    async def patch_character(id: int, body: dict[str, Any], request: Request):
+        found(store(request).get(Character, id), "character")
+        values = character_values(body, CharacterPatch, request)
+        row = save_character(lambda: store(request).update(Character, id, **values, updated_at=now()))
+        return character_info(row, request.app.state.queue.context)
+
+    @app.delete("/characters/{id}", status_code=204)
+    async def delete_character(id: int, request: Request):
+        """The sheet only: the artifacts it names, and every result made with it, stay."""
+        if not store(request).delete(Character, id):
+            raise HTTPException(404, "character not found")
 
     @app.get("/llm", response_model=LlmInfo)
     async def llm_status():

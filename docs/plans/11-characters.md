@@ -145,4 +145,46 @@ H3 Ref2VA with the character. The user judges the consistency.
 
 ## Outcome
 
-To be written when the phase is done.
+Done 2026-09-26. Automated: 314 backend tests pass (15 new in `tests/test_characters.py`, one
+more in `test_video_h3.py`), 19 frontend tests pass, `tsc` clean, no new lint warnings.
+
+What was built:
+
+- `character` table (`jobs/store.py`), `GET/POST/PATCH/DELETE /characters` with 409 on a
+  duplicate name and 422 for a mask reference or more than 9 references. `GET /characters`
+  revalidates each sheet and returns `warnings` (a LoRA file removed, a reference deleted)
+  instead of failing.
+- `pipelines/cast.py`: `WithCharacters` (the `characters` and `cast` fields plus the family),
+  `apply()` (the merge) and `appearance()` (the WD-tag filter). Anima requests, `i2v.wan22` and
+  every `*.h3` request inherit it.
+- Drawer "Make character", the Characters screen with its editor, and chips in the generate bar
+  and the animate panel; recorded in `DESIGN.md` ("Phase 11: characters").
+
+Deviations from the plan:
+
+| Plan | Built | Why |
+| --- | --- | --- |
+| `resolve()` called at the start of each pipeline's `run` | `JobQueue._validate` resolves before validating, for the job and for every recipe step | One place covers every pipeline and recipe; the pipeline sees an ordinary request, so none of them changed beyond the field |
+| `cast: [{id, name}]` | `cast: [{id, name, tags}]` | The Wan/H3 prompt writer reads the tags as its subject from the resolved request; also shows what the sheet was when the job ran |
+| Tags prefilled from the image's WD tags | A new `GET /artifacts/{id}/appearance` applies the word list on the backend | The list lives next to the tagger's categories and is tested there |
+| — | A prompt may be blank when a chosen character has tags (a Wan/H3 clip without Expand then takes them as its prompt); Ref2VA may have no own references when a character brings them | A chip alone is a complete request |
+| — | Text to video: the image's chips go to the clip too, shown once | A t2v recipe is one subject |
+| The LoRA cap after merging fails the job; > 9 references a 422 at run | Submit resolves the sheets as the run will and validates that: a cap, a blank prompt the sheets leave blank, a removed LoRA file or a deleted reference is a 422 naming the characters. A job fails at run only when a sheet changed after submit | Review rounds 1–4: every check made only at run let an accepted job fail before generating |
+
+Live run (scratch data dir, empty LoRA folder, so no LoRAs on the sheet; prompts written by the
+agent):
+
+- #1 t2i → "Make character" → Yuki. The appearance filter kept hair, eyes and clothing tags and
+  dropped `upper body`, `looking at viewer` and the background.
+- #2, #3 t2i with the chip; #4 with Expand (Gemini): the locked tags, then Yuki's, then the LLM's
+  text. Stored params: `characters: []`, `cast` Yuki, the resolved prompt.
+- #5 Wan I2V from #2 with a typed motion: Yuki's tags appended.
+- #6 H3 I2VA from #3 with Expand and a blank prompt: the writer's output describes "short grey
+  hair, blue eyes, and a bright red scarf", taken from the subject.
+- #7 H3 Ref2VA with only the chip: the sheet was edited to references [1, 3] while the job was
+  queued, and the job used [1, 3].
+- The seven results show the same character (silver hair, blue eyes, red scarf, black coat). The
+  user judges consistency.
+
+Word list fixes found live: `upper`, `lower`, `cowboy`, `shot` and `parted` joined `DROP`
+(`upper body` and `parted lips` had slipped through).

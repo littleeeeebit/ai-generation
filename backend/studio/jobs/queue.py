@@ -13,7 +13,8 @@ from pathlib import Path
 
 from studio import storage
 from studio.api.events import Hub
-from studio.jobs.store import Artifact, Job, Store, now
+from studio.jobs.store import Artifact, Character, Job, Store, now
+from studio.pipelines import cast
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, Pipeline, RunContext
 
 log = logging.getLogger(__name__)
@@ -62,7 +63,13 @@ class JobQueue:
         # names against this directory only, and artifact ids against this store. The worker's
         # validation is what fails a job whose source went away while it was queued.
         # `pipelines`: a recipe validates its steps' requests against the pipelines they name.
-        self.context = {"loras_dir": loras_dir, "artifacts": self._artifact, "pipelines": pipelines}
+        # `characters`: whether a sheet exists (its content is read only when the job runs).
+        self.context = {
+            "loras_dir": loras_dir,
+            "artifacts": self._artifact,
+            "pipelines": pipelines,
+            "characters": lambda id: store.get(Character, id),
+        }
         # Per-job (and per-upload) folders for intermediate files, inside data_dir so a finished
         # video moves to outputs/ by a rename.
         self.scratch = data_dir / "scratch"
@@ -130,9 +137,7 @@ class JobQueue:
         self._running[id] = ctx.cancel
         try:
             pipeline = self.pipelines[job.pipeline]
-            req = pipeline.Request.model_validate_json(
-                job.request_json, context=self.context
-            )
+            req = self._validate(pipeline, json.loads(job.request_json))
             await asyncio.to_thread(self._drain, job, loop, pipeline, req, ctx)
             self._set(id, status="done", progress=1.0)
         except Cancelled as e:
@@ -152,7 +157,7 @@ class JobQueue:
         flag; what earlier steps saved stays."""
         ctx.check_cancel()  # a cancel during the step before never starts this one
         pipeline = self.pipelines[name]
-        req = self._on_loop(loop, lambda: pipeline.Request.model_validate(request, context=self.context))
+        req = self._on_loop(loop, lambda: self._validate(pipeline, request))
         lo, hi = span
         sub = RunContext(
             engine=self.engine,
@@ -163,6 +168,19 @@ class JobQueue:
             with_store=ctx.with_store,
         )
         return self._drain(job, loop, pipeline, req, sub, name)
+
+    def _validate(self, pipeline: Pipeline, request: dict):
+        """The request the worker runs, on the event loop: its characters resolved from their
+        sheets as they are now (pipelines.cast), then validated."""
+        Request = pipeline.Request
+        ids = request.get("characters") or []
+        if ids and issubclass(Request, cast.WithCharacters):
+            sheets = [self.store.get(Character, id) for id in ids]
+            if None in sheets:
+                gone = ids[sheets.index(None)]
+                raise ValueError(f"character #{gone} was deleted after the job was queued")
+            request = cast.apply(request, Request, sheets)
+        return Request.model_validate(request, context=self.context)
 
     def _drain(self, job: Job, loop, pipeline, req, ctx: RunContext, name: str | None = None) -> list[int]:
         """Run a pipeline on the GPU thread and save each output as it comes: a pipeline that

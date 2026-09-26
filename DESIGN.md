@@ -51,6 +51,8 @@ components:
   tag-chip: { height: 28px, label: 'tag + score', action: 'search for it' }
   settings-row: { max-width: 720px, columns: '1fr 320px', name: 'mono label', secret: 'write-only, shows set / not set' }
   model-row: { max-width: 960px, status-dot: 'primary loaded, muted present, destructive missing', badge: 'ComfyUI, temporary' }
+  character-card: { min-column: 200px, thumb: 'square, first reference', preview: '2 lines of tags', counts: 'Anima n · Wan n · H3 n · n refs' }
+  character-chip: { height: 28px, thumb: 20px, name-max: 160px, deleted: destructive, picker: '320px popover, search name and tags' }
 ---
 
 # Studio design
@@ -338,6 +340,60 @@ no new level; the "Video" section heading is label, like every other section hea
 bar. Colour (step 4): no new hue; the user's monochrome holds, since a clip is content exactly
 as an image is. Leftover whitespace (step 5): with Text to video the bar is tall, and the gallery
 above it has nothing to put beside it; it stays empty.
+
+## Phase 11: characters
+
+```
+Who:      the solo creator, with an image of a character they want to see again
+To do:    save that character once and put them into any image or clip with one chip
+Success:  the new result shows the same look, and its drawer names the character under "Characters"
+```
+
+Header: `Gallery · Characters · LoRAs · Models · Settings`. The header and its nav wrap (they ran
+past 400px once a fifth view joined).
+
+Characters screen:
+
+```
+│ A character's tags, LoRAs and references join any generation …        [+ New character] │
+│ ┌────────┐ ┌────────┐                                                                   │
+│ │ first  │ │   ☺    │   cards, min 200px, first reference as a square thumbnail          │
+│ │ ref    │ │        │                                                                   │
+│ Yuki     │ Aoi      │   name (body)                                                     │
+│ red scarf, blue eyes…   tags, two lines (label)                                         │
+│ Anima 1 · Wan 0 · H3 0 · 2 refs    missing: a removed LoRA or deleted reference         │
+```
+
+- A card opens the editor in a right sheet, the drawer's size: name, tags (textarea), references
+  (thumbnails numbered in order; drag or ArrowLeft/ArrowRight to reorder, ✕ to remove, "+" picks
+  from the newest 48 gallery images), then the LoRA chips per family (Anima, Wan, H3 — the bar's
+  own chips; an Anima LoRA's tag suggestions go into the sheet's tags), a note, and Save / Delete.
+  The sheet's one sentence of help says when an edit takes effect: when a job starts, so it
+  reaches every waiting job and never a finished result.
+- Warnings (a LoRA file removed, a reference deleted) show on the card and in the editor; the
+  sheet still loads.
+
+Generate bar and animate panel: character chips sit first in the chip rows, before the LoRAs,
+because a character brings LoRAs with them. A chip is a 20px reference thumbnail and the name; a
+deleted character's chip turns destructive. "+ Character" opens a searchable list (name and
+tags). With a character on, the prompt may be blank; its placeholder says the prompt holds tags
+before the characters' own. H3 Ref2VA's Generate needs references or a character. Text to video
+carries the image's chips to the clip, so they are shown once, on the image part.
+
+Detail drawer: "Make character" (a full-width ghost button under the action grid, secondary
+while open) unfolds a small form in place: name, the tags the WD tagger's appearance filter kept
+(editable), the image's Anima LoRAs as checkboxes, "Save character". The image becomes the first
+reference. A result made with characters lists them under "Characters" (chips like the bar's),
+above LoRAs; `characters` and `cast` stay out of the parameter list.
+
+Measured in the browser (design pass step 2): no same-role padding or gap disagrees; at 400px the
+Gallery with chips, the Characters grid and the editor stay inside the width (the editor sheet is
+shadcn's `w-3/4` capped at 384px, so 300px there). Every button fired (reference picker, reorder by
+key and drag, save while a job was queued). Typography (step 3): no new level — the name is body,
+the tag preview and counts are label like the LoRA card's training tags, the editor heading is
+title; the editor alone uses exactly the four. Colour (step 4): no new hue; a character's thumbnail
+is content, as an image is. Leftover whitespace (step 5): with one or two characters the grid is
+mostly empty; nothing belongs there, it stays empty.
 
 ## Colour
 

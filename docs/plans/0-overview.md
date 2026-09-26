@@ -627,4 +627,4 @@ temporary in each plan (decision log, model file location).
 
 ## Open questions
 
-None blocking. Plans for phases 4–11 are written; next is implementing phase 4.
+None blocking. Phases 1–11 are implemented (2026-09-26); next is planning phase 12, the comic.

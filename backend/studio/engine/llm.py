@@ -205,12 +205,15 @@ class Expander:
         provider: str,
         model: str,
         references: int = 0,
+        subject: str | None = None,
     ) -> str:
         """One English paragraph for a video model (`target`: "wan" or "h3"), written from the
         source image's own prompt, its WD tags and a short idea; `references`: how many reference
-        images an H3 Ref2VA clip has. On the local path the caller translates a Korean idea
-        first, as for images."""
+        images an H3 Ref2VA clip has; `subject`: the tags of the characters in it (phase 11). On
+        the local path the caller translates a Korean idea first, as for images."""
         refs = f"References: {references} images, in order\n" if references else ""
+        if subject:
+            refs = f"Characters (tags): {subject}\n{refs}"
         messages = [
             {"role": "system", "content": VIDEO_INSTRUCTIONS[target]},
             {
