@@ -5,8 +5,10 @@ import contextlib
 import json
 import logging
 import shutil
+import sys
 import tempfile
 import threading
+import traceback
 from pathlib import Path
 
 from studio import storage
@@ -17,6 +19,16 @@ from studio.pipelines.base import ArtifactRef, Cancelled, Output, Pipeline, RunC
 log = logging.getLogger(__name__)
 
 TERMINAL = ("done", "failed", "cancelled")
+
+
+def _free(e: BaseException) -> None:
+    """A cancelled or failed job's traceback keeps its finished frames, and with them whatever
+    they held on the GPU, until the garbage collector reaches the futures around it: after a
+    cancelled H3 clip the card stayed 4 GB fuller (phase 9). The locals go (the traceback still
+    prints) and the freed blocks go back to the driver."""
+    traceback.clear_frames(e.__traceback__)
+    if "torch" in sys.modules:
+        sys.modules["torch"].cuda.empty_cache()
 
 
 class JobQueue:
@@ -107,10 +119,12 @@ class JobQueue:
             )
             await asyncio.to_thread(self._drain, job, loop, pipeline, req, ctx)
             self._set(id, status="done", progress=1.0)
-        except Cancelled:
+        except Cancelled as e:
+            _free(e)
             self._set(id, status="cancelled")
         except Exception as e:
             log.exception("job %s failed", id)
+            _free(e)
             self._set(id, status="failed", error=repr(e))
         finally:
             del self._running[id]

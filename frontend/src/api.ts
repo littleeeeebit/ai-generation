@@ -51,6 +51,32 @@ export const MODES = [
   { pipeline: T2V, label: 'Text to video' },
 ] as const
 
+/** MiniMax H3's pipelines. "Animate" with H3 sends fl2va when a last frame is set, i2va otherwise. */
+export const H3 = { i2va: 'i2va.h3', fl2va: 'fl2va.h3', t2va: 't2va.h3', ref2va: 'ref2va.h3', recipe: 't2v.anima_h3' } as const
+/** The H3 pipelines with a form of their own in the bar (the recipe's is under the image's). */
+export const H3_FORMS = new Set<string>([H3.i2va, H3.t2va, H3.ref2va])
+/** Which model a video mode runs, picked under the mode; a mode opens with the one last used. */
+export const ENGINES: Record<string, { pipeline: string; label: string; title: string }[]> = {
+  [I2V]: [
+    { pipeline: I2V, label: 'Wan', title: 'Wan2.2: fast, no sound' },
+    { pipeline: H3.i2va, label: 'H3', title: 'MiniMax H3: with sound, slower' },
+  ],
+  [T2V]: [
+    { pipeline: T2V, label: 'Anima → Wan', title: 'Anima draws the first frame, Wan animates it' },
+    { pipeline: H3.recipe, label: 'Anima → H3', title: 'Anima draws the first frame, H3 animates it with sound' },
+    { pipeline: H3.t2va, label: 'H3', title: 'H3 from text alone, with sound' },
+    { pipeline: H3.ref2va, label: 'H3 · references', title: 'H3 from text and up to 9 gallery images' },
+  ],
+}
+/** The bar mode a pipeline belongs to. */
+export const modeOf = (pipeline: string) =>
+  Object.entries(ENGINES).find(([, es]) => es.some((e) => e.pipeline === pipeline))?.[0] ?? (pipeline === H3.fl2va ? I2V : pipeline)
+/** One entry of an H3 request's `loras` (H3LoraRef). */
+export type H3LoraRef = { name: string; strength?: number }
+/** H3Request.loras and Ref2VARequest.references max_length. */
+export const MAX_H3_LORAS = 4
+export const MAX_REFERENCES = 9
+
 /** One entry of an i2v request's `loras`: a high/low pair (or a file for both) under any of its
  *  file names. */
 export type WanLoraRef = { name: string; strength_high?: number; strength_low?: number }
@@ -73,7 +99,11 @@ export const controlType = (request: Record<string, unknown>): Control['type'] =
 /** A 422's detail list (or any other detail) as one line. */
 export function errorText(detail: unknown): string {
   if (!Array.isArray(detail)) return String(detail ?? 'request failed')
-  return detail.map((d: { loc?: unknown[]; msg?: string }) => `${d.loc?.at(-1) ?? ''}: ${d.msg}`).join(' · ')
+  return detail.map((d: { loc?: unknown[]; msg?: string }) => {
+    const at = d.loc?.at(-1)
+    const msg = String(d.msg).replace(/^Value error, /, '') // pydantic's prefix on a validator's own message
+    return at ? `${at}: ${msg}` : msg // a check over the whole request names no field
+  }).join(' · ')
 }
 
 /** Submit a job and wait for the artifact it makes (a mask, a control map). */

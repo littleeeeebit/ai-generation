@@ -28,6 +28,38 @@ export function ratioSize(ratio: string, megapixels: number): { w: number; h: nu
   return { w: Math.round(Math.sqrt((px * rw) / rh) / 16) * 16, h: Math.round(Math.sqrt((px * rh) / rw) / 16) * 16 }
 }
 
+/** Only the schema's own fields: one H3 form feeds four pipelines, each refusing the others'. */
+export const pick = (schema: RequestSchema, values: Values): Values =>
+  Object.fromEntries(Object.entries(values).filter(([k]) => k in schema.properties))
+
+/** H3's frame count for a length: the next 17n + 5 at 24 fps (pipelines/h3.frames). */
+export const h3Frames = (seconds: number) => Math.ceil((seconds * 24 - 5) / 17) * 17 + 5
+
+// Measured on this machine (phase 9, RTX 3080 10 GB, kitchen INT8, 4 steps), k = the latent size
+// relative to 0.4 MP × 5 s (124 frames): encoder streamed from disk plus setup 72 s whatever k;
+// a step 11 s at k = 1 and 42 s at 0.4 MP × 14 s (k = 2.78), so linear layers plus attention's k²;
+// video decode 20 s per k; audio 2 s per k. Jobs: 139 s and 296 s.
+const H3_AT = { mp: 0.4, frames: 124, fixed: 72, step: 8.7, attention: 2.3, video: 20, audio: 2 }
+
+/** The backend's MAX_LATENT (pipelines/h3.py): the largest size the 10 GB card samples. */
+export const H3_MAX_SIZE = 3.0
+
+/** pipelines/h3.latent_size: the sequence relative to 0.4 MP × 5 s; a reference is one more latent frame. */
+export function h3Size(values: Values): number {
+  const mp = Number(values.megapixels) || 0.4
+  const refs = Array.isArray(values.references) ? values.references.length : 0
+  return (mp / H3_AT.mp) * (h3Frames(Number(values.seconds) || 5) / 4 + refs) / (H3_AT.frames / 4)
+}
+
+/** A job's minutes before submit, H3 already loaded. */
+export function h3Minutes(values: Values): number {
+  const steps = Number(values.steps) || 4
+  const k = h3Size(values)
+  const step = k * H3_AT.step + k * k * H3_AT.attention
+  const s = H3_AT.fixed + steps * step + k * (H3_AT.video + (values.mute === true ? 0 : H3_AT.audio))
+  return Math.round(s / 6) / 10
+}
+
 /** The bar's values for another pipeline's schema: shared fields carried, the rest defaults. */
 export function retarget(schema: RequestSchema, values: Values): Values {
   const kept = SHARED.filter((k) => k in schema.properties && k in values).map((k) => [k, values[k]])

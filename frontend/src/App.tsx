@@ -1,14 +1,35 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { api, controlType, errorText, I2V, lorasQuery, MAX_CONTROLS, MAX_LORAS, MAX_WAN_LORAS, MODES, runJob, T2V, wanKind, type Artifact, type Control, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { useEffect, useState } from 'react'
+import { api, controlType, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, modeOf, MODES, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
 import { PoseEditor } from './PoseEditor'
-import { initialValues, ratioSize, retarget, t2vSchema, type Values } from './request'
+import { initialValues, pick, ratioSize, retarget, t2vSchema, type Values } from './request'
 
 const VIEWS = ['Gallery', 'LoRAs'] as const
+
+/** useState whose value outlives a reload of the tab (Chrome reloaded it as an H3 job pinned its
+ * 25 GiB of RAM, phase 9); closing the tab drops it. */
+function useDraft<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = sessionStorage.getItem(`draft.${key}`)
+      return saved === null ? initial : (JSON.parse(saved) as T)
+    } catch {
+      return initial
+    }
+  })
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(`draft.${key}`, JSON.stringify(value))
+    } catch {
+      // storage blocked: the form is simply not kept
+    }
+  }, [key, value])
+  return [value, setValue] as const
+}
 
 export default function App() {
   const health = useQuery({
@@ -23,7 +44,7 @@ export default function App() {
   const byName = (name: string) => pipelines.data?.find((p) => p.name === name)?.schema as RequestSchema | undefined
   // The bar's form for a mode: Text to video is t2i's fields (plus its switch) over the Animate form.
   const schemaOf = (name: string) => {
-    if (name !== T2V) return byName(name)
+    if (name !== T2V && name !== H3.recipe) return byName(name)
     const t2i = byName('t2i.anima')
     return t2i && byName(T2V) ? t2vSchema(t2i) : undefined
   }
@@ -31,14 +52,26 @@ export default function App() {
   // image to redraw. `values` are the Anima form's (`anima` names its mode), `wan` the Animate
   // form's: the two mean different things by the same names (cfg, loras, prompt), so neither is
   // carried into the other, and switching back finds each as it was left.
-  const [pipeline, setPipeline] = useState<string>(MODES[0].pipeline)
-  const [anima, setAnima] = useState<string>(MODES[0].pipeline)
-  const [values, setValues] = useState<Values | null>(null)
-  const [wan, setWan] = useState<Values | null>(null)
+  const [pipeline, setPipeline] = useDraft<string>('pipeline', MODES[0].pipeline)
+  const [anima, setAnima] = useDraft<string>('anima', MODES[0].pipeline)
+  const [values, setValues] = useDraft<Values | null>('values', null)
+  const [wan, setWan] = useDraft<Values | null>('wan', null)
   const schema = schemaOf(anima)
   const current = values ?? (schema ? initialValues(schema) : null)
   const i2vSchema = byName(I2V)
   const wanNow = wan ?? (i2vSchema ? initialValues(i2vSchema) : null)
+  // One H3 form for its four pipelines (and the H3 recipe's video): each shows and sends only its
+  // own fields of it, so switching keeps the prompt, the knobs and the frames or references.
+  const [h3, setH3] = useDraft<Values | null>('h3', null)
+  const fl2va = byName(H3.fl2va)
+  const ref2va = byName(H3.ref2va)
+  const h3Now = h3 ?? (fl2va && ref2va ? initialValues({ properties: { ...fl2va.properties, ...ref2va.properties } }) : null)
+  const h3Of = (name: string) => {
+    const s = byName(name)
+    return s && h3Now ? { schema: s, values: pick(s, h3Now), onChange: (v: Values) => setH3({ ...h3Now, ...v }) } : undefined
+  }
+  // Per video mode, the model it last ran (ENGINES); a mode button opens that one.
+  const [engine, setEngine] = useDraft<Record<string, string>>('engine', {})
   const { data: loraList = [] } = useQuery(lorasQuery)
   const [view, setView] = useState<(typeof VIEWS)[number]>('Gallery')
   // The full-screen editor open over the gallery; `index` names the control chip it edits.
@@ -54,16 +87,35 @@ export default function App() {
       setWan({ ...wanNow, ...patch })
       return
     }
+    if (H3_FORMS.has(name)) {
+      if (!h3Now) return
+      setPipeline(name)
+      setH3({ ...h3Now, ...patch })
+      return
+    }
     const next = schemaOf(name)
     if (!next || !current) return
     setPipeline(name)
     setAnima(name)
     setValues({ ...retarget(next, current), ...patch })
   }
-  // A new first frame keeps the last one unless it is that same image.
-  const animate = (id: number) => toMode(I2V, { source: id, ...(wanNow?.last === id ? { last: '' } : {}) })
-  const lastFrame = pipeline === I2V && typeof wanNow?.source === 'number'
-    ? (id: number) => setWan({ ...wanNow, last: id })
+  // Switching Animate's model keeps its frames; the prompts stay each model's own (their styles differ).
+  function toEngine(name: string) {
+    setEngine({ ...engine, [modeOf(name)]: name })
+    const from = pipeline === I2V ? wanNow : pipeline === H3.i2va ? h3Now : null
+    toMode(name, modeOf(name) === I2V && from ? { source: from.source ?? '', last: from.last ?? '' } : {})
+  }
+  // A new first frame keeps the last one unless it is that same image; Animate's model decides
+  // whose form takes it.
+  const animateWith = engine[I2V] ?? I2V
+  const animForm = animateWith === I2V ? wanNow : h3Now
+  const animate = (id: number) => toMode(animateWith, { source: id, ...(animForm?.last === id ? { last: '' } : {}) })
+  const lastFrame = (pipeline === I2V || pipeline === H3.i2va) && typeof animForm?.source === 'number'
+    ? (id: number) => (pipeline === I2V ? setWan : setH3)({ ...animForm, last: id })
+    : undefined
+  const references = Array.isArray(h3Now?.references) ? (h3Now.references as number[]) : []
+  const reference = pipeline === H3.ref2va && h3Now && references.length < MAX_REFERENCES
+    ? (id: number) => setH3({ ...h3Now, references: [...references, id] })
     : undefined
 
   // Controls change after async work (an extraction, an editor's save), so they update the bar as
@@ -112,6 +164,11 @@ export default function App() {
   // A stored artifact's own request, in its own pipeline's bar (an upload has none to copy).
   function copy(name: string, params: Values) {
     if (!schemaOf(name)) return
+    const h3Form = name === H3.fl2va ? H3.i2va : name // a last frame is part of H3's Animate
+    if (H3_FORMS.has(h3Form)) {
+      setPipeline(h3Form)
+      return setH3(params)
+    }
     setPipeline(name)
     if (name === I2V) return setWan(params)
     setAnima(name)
@@ -131,18 +188,27 @@ export default function App() {
 
   const chosen = (current?.loras as LoraRef[] | undefined) ?? []
   const wanChosen = (wanNow?.loras as WanLoraRef[] | undefined) ?? []
+  const h3Chosen = (h3Now?.loras as H3LoraRef[] | undefined) ?? []
+  const h3Bar = H3_FORMS.has(pipeline) || pipeline === H3.recipe
   // Why the LoRA screen's "Use" cannot put this file in the bar as it is now; null: it can.
   function refuse(l: Lora): string | null {
+    if (l.family === 'h3') {
+      if (!h3Bar) return 'H3 LoRAs go in Animate or Text to video with H3'
+      return h3Chosen.length >= MAX_H3_LORAS ? `${MAX_H3_LORAS} H3 LoRAs are already selected` : null
+    }
     if (l.family === 'wan') {
-      if (pipeline !== I2V && pipeline !== T2V) return 'Wan LoRAs go in Animate or Text to video'
+      if (pipeline !== I2V && pipeline !== T2V) return 'Wan LoRAs go in Animate or Text to video with Wan'
       return wanChosen.length >= MAX_WAN_LORAS ? `${MAX_WAN_LORAS} Wan LoRAs are already selected` : null
     }
     if (pipeline === I2V) return 'Animate takes Wan LoRAs'
+    if (H3_FORMS.has(pipeline)) return 'H3 takes H3 LoRAs'
     return chosen.length >= MAX_LORAS ? `${MAX_LORAS} LoRAs are already selected` : null
   }
   function addLora(l: Lora) {
     if (refuse(l)) return
-    if (l.family === 'wan') {
+    if (l.family === 'h3') {
+      if (h3Now && !h3Chosen.some((r) => r.name === l.name)) setH3({ ...h3Now, loras: [...h3Chosen, { name: l.name }] })
+    } else if (l.family === 'wan') {
       const wans = loraList.filter((o) => o.family === 'wan')
       const key = wanKind(l, wans).key
       const has = wanChosen.some((r) => { const o = wans.find((w) => w.name === r.name); return (o ? wanKind(o, wans).key : r.name) === key })
@@ -160,6 +226,10 @@ export default function App() {
     ((current?.ratios as string[] | undefined) ?? ['1:1'])[0],
     Number(current?.megapixels) || 1,
   )
+
+  const wanForm = i2vSchema && wanNow ? { schema: i2vSchema, values: wanNow, onChange: setWan } : undefined
+  // A video form alone in the bar. Animate with H3 shows FL2VA's fields: its last frame is optional.
+  const videoForm = pipeline === I2V ? wanForm : h3Of(pipeline === H3.i2va ? H3.fl2va : pipeline)
 
   const h = health.data
   return (
@@ -197,17 +267,19 @@ export default function App() {
                 onUpscale: (source, scale) => void queue('upscale.seedvr2', { source, scale }),
                 onAnimate: animate,
                 onLastFrame: lastFrame,
+                onReference: reference,
                 onHold: (source, mode) => void queue('video.retime', { source, mode }),
               }}
             />
-            {pipeline === I2V ? (
-              i2vSchema && wanNow && (
+            {pipeline === I2V || H3_FORMS.has(pipeline) ? (
+              videoForm && (
                 <GenerateBar
                   pipeline={pipeline}
-                  schema={i2vSchema}
-                  values={wanNow}
-                  onChange={setWan}
-                  onMode={(name) => toMode(name)}
+                  schema={videoForm.schema}
+                  values={videoForm.values}
+                  onChange={videoForm.onChange}
+                  onMode={(name) => toMode(engine[name] ?? name)}
+                  onEngine={toEngine}
                   onMask={() => setEditor({ kind: 'mask' })}
                   controls={{ ...extracting, onEdit: () => {}, onSketch: () => {} }}
                 />
@@ -217,9 +289,10 @@ export default function App() {
                 pipeline={pipeline}
                 schema={schema}
                 values={current}
-                video={pipeline === T2V && i2vSchema && wanNow ? { schema: i2vSchema, values: wanNow, onChange: setWan } : undefined}
+                video={pipeline === T2V ? wanForm : pipeline === H3.recipe ? h3Of(H3.i2va) : undefined}
                 onChange={setValues}
-                onMode={(name) => toMode(name)}
+                onMode={(name) => toMode(engine[name] ?? name)}
+                onEngine={toEngine}
                 onMask={() => setEditor({ kind: 'mask' })}
                 controls={{
                   ...extracting,

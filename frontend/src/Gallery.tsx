@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { api, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, MODES, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
+import { api, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 
@@ -18,6 +18,7 @@ export type Actions = {
   onUpscale: (source: number, scale: number) => void
   onAnimate: (source: number) => void // the bar in Animate, this image as the first frame
   onLastFrame?: (id: number) => void // set only while Animate has a first frame
+  onReference?: (id: number) => void // set only while H3 · references has room for one more
   onHold: (source: number, mode: (typeof HOLDS)[number]) => void
 }
 
@@ -138,6 +139,7 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
                 onUpscale: (source, scale) => { actions.onUpscale(source, scale); setSelected(null) },
                 onAnimate: (source) => { actions.onAnimate(source); setSelected(null) },
                 onLastFrame: actions.onLastFrame && ((id) => { actions.onLastFrame!(id); setSelected(null) }),
+                onReference: actions.onReference && ((id) => { actions.onReference!(id); setSelected(null) }),
                 onHold: (source, mode) => { actions.onHold(source, mode); setSelected(null) },
               }}
             />
@@ -237,13 +239,15 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
   const [scale, setScale] = useState(2)
   const [hold, setHold] = useState<(typeof HOLDS)[number]>('twos')
   const controls = (request.controls as Control[] | undefined) ?? []
-  const wan = artifact.pipeline === I2V
+  const wan = modeOf(artifact.pipeline) === I2V // Wan or H3 from a first frame
+  const refs = (request.references as number[] | undefined) ?? []
   const parentLabel = (id: number) =>
     id === request.mask ? `mask #${id}`
+      : refs.includes(id) ? `ref ${refs.indexOf(id) + 1} #${id}`
       : wan ? `${id === request.last ? 'last' : 'first'} #${id}`
         : `${controls.find((c) => c.map === id)?.type ?? 'from'} #${id}`
   // Copied into the bar only by a pipeline that is one of its modes.
-  const copyable = !upload && MODES.some((m) => m.pipeline === artifact.pipeline)
+  const copyable = !upload && MODES.some((m) => m.pipeline === modeOf(artifact.pipeline))
   const loras = (request.loras as (LoraRef & WanLoraRef)[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
   // Shown in their own sections or the header, or (expand) always null on a stored image.
@@ -310,6 +314,11 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
             >
               Use as last frame
             </Button>
+            {actions.onReference && (
+              <Button variant="secondary" className="col-span-2" title="The next reference of H3 · references, in order" onClick={() => actions.onReference!(artifact.id!)}>
+                Use as reference
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => onRedraw('i2i')}>Redraw (i2i)</Button>
             <Button variant="secondary" onClick={() => onRedraw('inpaint')}>Inpaint</Button>
             <Button variant="secondary" onClick={() => actions.onDetail(artifact)}>Detail faces</Button>

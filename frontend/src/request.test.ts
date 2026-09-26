@@ -1,7 +1,7 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ratioSize, retarget, split, t2vRequest, t2vSchema, toRequest } from './request.ts'
+import { h3Frames, h3Minutes, h3Size, H3_MAX_SIZE, pick, ratioSize, retarget, split, t2vRequest, t2vSchema, toRequest } from './request.ts'
 
 test('a batch becomes one request per image, seeds stepping by one', () => {
   assert.deepEqual(split({ prompt: 'a', batch: 3, seed: 2 ** 32 - 1 }), [
@@ -65,6 +65,26 @@ test('text to video sends the image and the video apart, the hold and upscale at
   const req = t2vRequest(t2i, i2v, { prompt: 'a cat', steps: '20', upscale: true }, { prompt: 'it jumps', frames: '41', source: 3, last: 5, hold: 'twos' })
   assert.deepEqual(req, { image: { prompt: 'a cat', steps: 20 }, video: { prompt: 'it jumps', frames: 41 }, upscale: true, hold: 'twos' })
   assert.equal(t2vRequest(t2i, i2v, {}, { hold: '' }).hold, 'none')
+})
+
+test("H3's frames match the backend's, and the estimate grows with the clip", () => {
+  assert.deepEqual([5, 6, 14].map(h3Frames), [124, 158, 345]) // pipelines/h3.frames
+  assert.equal(h3Minutes({ megapixels: 0.4, seconds: 5, steps: 4 }), 2.3) // the measured job: 139 s
+  assert.equal(h3Minutes({ megapixels: 0.4, seconds: 14, steps: 4 }), 5) // the measured job: 296 s
+  assert.ok(h3Minutes({ megapixels: 0.4, seconds: 10 }) > h3Minutes({ megapixels: 0.4, seconds: 5, mute: true }))
+})
+
+test("H3's size limit matches the backend's measured fit", () => {
+  const fits = (v: Record<string, unknown>) => h3Size(v) <= H3_MAX_SIZE
+  assert.ok(fits({ megapixels: 0.4, seconds: 14 })) // sampled with 6.9 GiB reserved
+  assert.ok(fits({ megapixels: 1.03, seconds: 5 }))
+  assert.ok(!fits({ megapixels: 0.6, seconds: 14 })) // spilled into system RAM
+  assert.ok(!fits({ megapixels: 0.4, seconds: 14, references: [1, 2, 3, 4, 5, 6, 7, 8, 9] }))
+})
+
+test('one H3 form feeds each pipeline only its own fields', () => {
+  const t2va = { properties: { prompt: { type: 'string' }, ratio: { type: 'string' } } }
+  assert.deepEqual(pick(t2va, { prompt: 'x', ratio: '1:1', source: 3, references: [1] }), { prompt: 'x', ratio: '1:1' })
 })
 
 test("a ratio's size matches the backend's t2i size", () => {

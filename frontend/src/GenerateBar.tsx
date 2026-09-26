@@ -1,7 +1,7 @@
 import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePanel } from './AnimatePanel'
-import { api, errorText, EXPAND_OFF, fileUrl, I2V, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
+import { api, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, MAX_REFERENCES, modeOf, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
@@ -28,13 +28,17 @@ export function GenerateBar(props: {
   values: Values
   onChange: (v: Values) => void
   onMode: (pipeline: string) => void
+  onEngine: (pipeline: string) => void // the model a video mode runs (ENGINES)
   onMask: () => void
   controls: { busy: string | null; error: string | null; onEdit: (i: number, kind: 'pose' | 'sketch') => void; onSketch: () => void }
   // Text to video: the Animate bar's fields, under the image's.
   video?: { schema: RequestSchema; values: Values; onChange: (v: Values) => void }
 }) {
-  const { pipeline, schema, values, onChange, onMode, onMask, controls, video } = props
-  const animate = pipeline === I2V
+  const { pipeline, schema, values, onChange, onMode, onEngine, onMask, controls, video } = props
+  const mode = modeOf(pipeline)
+  const animate = mode === I2V
+  // A video form of its own (Animate, or H3 from text): the Animate panel alone.
+  const panel = pipeline === I2V || H3_FORMS.has(pipeline)
   const [showNegative, setShowNegative] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // The queue: every running and waiting job on the server, whoever submitted it (the bar, the
@@ -90,7 +94,9 @@ export function GenerateBar(props: {
   const source = typeof values.source === 'number' ? values.source : undefined
   const mask = typeof values.mask === 'number' ? values.mask : undefined
   const last = typeof values.last === 'number' ? values.last : undefined
+  const references = Array.isArray(values.references) ? (values.references as number[]) : []
   const needs = ('source' in schema.properties && source === undefined) || ('mask' in schema.properties && mask === undefined)
+    || ('references' in schema.properties && references.length === 0)
   // Detailing faces may leave the prompt blank: the backend tags the image for one.
   const faces = 'face_prompt' in schema.properties
   const said = (v: Values) => {
@@ -108,11 +114,13 @@ export function GenerateBar(props: {
     if (!ready) return
     setError(null)
     const requests = video ? [t2vRequest(schema, video.schema, values, video.values)] : split(toRequest(schema, values))
+    // H3 with a last frame is its own pipeline.
+    const name = pipeline === H3.i2va && last !== undefined ? H3.fl2va : pipeline
     for (const request of requests) {
-      const { data, error: err } = await api.POST('/jobs', { body: { pipeline, request } })
+      const { data, error: err } = await api.POST('/jobs', { body: { pipeline: name, request } })
       if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
       const id = data.id
-      setJobs((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { status: data.status ?? 'queued', progress: 0, pipeline })))
+      setJobs((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { status: data.status ?? 'queued', progress: 0, pipeline: name })))
       void refresh(id)
     }
   }
@@ -151,7 +159,7 @@ export function GenerateBar(props: {
                 key={m.pipeline}
                 type="button"
                 role="radio"
-                aria-checked={pipeline === m.pipeline}
+                aria-checked={mode === m.pipeline}
                 className="h-6 rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
                 onClick={() => onMode(m.pipeline)}
               >
@@ -159,6 +167,23 @@ export function GenerateBar(props: {
               </button>
             ))}
           </div>
+          {ENGINES[mode] && (
+            <div role="radiogroup" aria-label="Model" className="flex flex-wrap gap-0.5">
+              {ENGINES[mode].map((e) => (
+                <button
+                  key={e.pipeline}
+                  type="button"
+                  role="radio"
+                  aria-checked={pipeline === e.pipeline || (e.pipeline === H3.i2va && pipeline === H3.fl2va)}
+                  title={e.title}
+                  className="h-6 rounded-[4px] border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-checked:border-border aria-checked:text-foreground"
+                  onClick={() => onEngine(e.pipeline)}
+                >
+                  {e.label}
+                </button>
+              ))}
+            </div>
+          )}
           {'source' in schema.properties && (
             source === undefined ? (
               <span className="text-xs font-medium text-muted-foreground">
@@ -175,6 +200,16 @@ export function GenerateBar(props: {
               <Chip label={`last #${last}`} src={fileUrl(last)} onClear={() => onChange({ ...values, last: '' })} />
             )
           )}
+          {'references' in schema.properties && (<>
+            {references.map((id, i) => (
+              <Chip key={`${i}-${id}`} label={`ref ${i + 1} #${id}`} src={fileUrl(id)} onClear={() => onChange({ ...values, references: references.filter((_, j) => j !== i) })} />
+            ))}
+            {references.length < MAX_REFERENCES && (
+              <span className="text-xs font-medium text-muted-foreground">
+                {references.length === 0 ? 'Pick references: "Use as reference" in an image\'s drawer (up to 9, in order)' : `+ up to ${MAX_REFERENCES - references.length} more`}
+              </span>
+            )}
+          </>)}
           {'mask' in schema.properties && source !== undefined && (
             mask === undefined ? (
               <Button type="button" variant="secondary" size="sm" className="h-7 text-sm" onClick={onMask}>
@@ -186,7 +221,7 @@ export function GenerateBar(props: {
             )
           )}
         </div>
-        {animate ? (
+        {panel ? (
           <AnimatePanel schema={schema} values={values} onChange={onChange} onSubmit={submit}>
             <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
           </AnimatePanel>

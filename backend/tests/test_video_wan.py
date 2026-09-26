@@ -56,8 +56,8 @@ def test_unknown_quant_format_is_refused_by_name():
     assert quant.layer_format({"a.comfy_quant": tag("float8_e4m3fn")}, "a.") == "float8_e4m3fn"
     assert quant.layer_format({"a.scale_weight": torch.tensor(1.0)}, "a.") == "float8_e4m3fn"
     assert quant.layer_format({"b.weight": torch.zeros(1)}, "a.") is None
-    with pytest.raises(quant.QuantError, match="'int8_tensorwise'"):
-        quant.layer_format({"a.comfy_quant": tag("int8_tensorwise")}, "a.")
+    with pytest.raises(quant.QuantError, match="'nvfp4'"):
+        quant.layer_format({"a.comfy_quant": tag("nvfp4")}, "a.")
 
 
 # --- loading -----------------------------------------------------------------------------------------
