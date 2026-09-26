@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { api, controlType, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, modeOf, MODES, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, modeOf, MODES, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
@@ -165,6 +165,8 @@ export default function App() {
   function copy(name: string, params: Values) {
     if (!schemaOf(name)) return
     const h3Form = name === H3.fl2va ? H3.i2va : name // a last frame is part of H3's Animate
+    // The mode's model follows the copied clip: the gallery's Animate and last-frame actions read it.
+    if (ENGINES[modeOf(h3Form)]) setEngine({ ...engine, [modeOf(h3Form)]: h3Form })
     if (H3_FORMS.has(h3Form)) {
       setPipeline(h3Form)
       return setH3(params)
