@@ -1,7 +1,8 @@
 """Characters in a request: the `characters` field every image and video request carries, and
 their resolution into the request at run time (phase 11).
 
-The validator only checks that the ids exist. The job queue resolves them when the job starts,
+The validator checks that the ids exist and that the request, resolved as it would be now, is
+valid, so a submit the run would refuse is a 422. The job queue resolves them when the job starts,
 before its own validation, so a job queued before an edit uses the sheet as it is then, and the
 pipeline sees an ordinary request: the tags in the prompt, the sheets' LoRAs among its own, their
 references before its own. What it stores is that request with `characters: []` and `cast` as a
@@ -11,7 +12,7 @@ label, so a copy reproduces the result with no sheet involved.
 from typing import ClassVar
 
 from annotated_types import MaxLen
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, model_validator
 
 from studio.engine import prompt, tags
 from studio.engine.tagger import CHARACTER, GENERAL
@@ -70,19 +71,22 @@ class WithCharacters(BaseModel):
         lookup = (info.context or {}).get("characters")
         if lookup is None:
             raise ValueError("characters cannot be validated without characters in the context")
+        sheets = []
         for id in self.characters:
-            if not lookup(id):
+            if not (s := lookup(id)):
                 raise ValueError(f"characters: character #{id} not found")
+            sheets.append(s)
+        # Resolve as the run will and validate that, so whatever the run would refuse (a cap, a
+        # blank prompt the sheets leave blank, a removed LoRA, a deleted reference) is refused
+        # here. The pipelines' own rules let a request with characters through; this decides.
+        # The resolved request has no characters, so this does not recurse.
+        Request = type(self)
+        try:
+            Request.model_validate(apply(self.model_dump(), Request, sheets), context=info.context)
+        except ValidationError as e:
+            names = ", ".join(s.name for s in sheets)
+            raise ValueError(f"characters {names}: {e.errors()[0]['msg'].removeprefix('Value error, ')}") from None
         return self
-
-    def _sheets(self, info: ValidationInfo) -> list:
-        """The chosen sheets that exist, for a pipeline's own rules on what they fill in."""
-        lookup = (info.context or {}).get("characters")
-        return [s for id in self.characters if (s := lookup(id))] if lookup else []
-
-    def _brings_tags(self, info: ValidationInfo) -> bool:
-        """Whether the characters fill a blank prompt: only a sheet's tags do (`apply`)."""
-        return any(clean(s.tags) for s in self._sheets(info))
 
     def subject(self) -> str | None:
         """The characters' tags, for an LLM that writes a video prompt."""

@@ -145,7 +145,7 @@ H3 Ref2VA with the character. The user judges the consistency.
 
 ## Outcome
 
-Done 2026-09-26. Automated: 311 backend tests pass (12 new in `tests/test_characters.py`, one
+Done 2026-09-26. Automated: 314 backend tests pass (15 new in `tests/test_characters.py`, one
 more in `test_video_h3.py`), 19 frontend tests pass, `tsc` clean, no new lint warnings.
 
 What was built:
@@ -167,9 +167,9 @@ Deviations from the plan:
 | `resolve()` called at the start of each pipeline's `run` | `JobQueue._validate` resolves before validating, for the job and for every recipe step | One place covers every pipeline and recipe; the pipeline sees an ordinary request, so none of them changed beyond the field |
 | `cast: [{id, name}]` | `cast: [{id, name, tags}]` | The Wan/H3 prompt writer reads the tags as its subject from the resolved request; also shows what the sheet was when the job ran |
 | Tags prefilled from the image's WD tags | A new `GET /artifacts/{id}/appearance` applies the word list on the backend | The list lives next to the tagger's categories and is tested there |
-| — | A prompt may be blank when characters are set; Ref2VA may have no own references when a character brings them | A chip alone is a complete request |
+| — | A prompt may be blank when a chosen character has tags (a Wan/H3 clip without Expand then takes them as its prompt); Ref2VA may have no own references when a character brings them | A chip alone is a complete request |
 | — | Text to video: the image's chips go to the clip too, shown once | A t2v recipe is one subject |
-| 422 at run for > 9 references | The job fails with a message naming the characters, like the LoRA cap | Resolution happens at run, after the 202 |
+| The LoRA cap after merging fails the job; > 9 references a 422 at run | Submit resolves the sheets as the run will and validates that: a cap, a blank prompt the sheets leave blank, a removed LoRA file or a deleted reference is a 422 naming the characters. A job fails at run only when a sheet changed after submit | Review rounds 1–4: every check made only at run let an accepted job fail before generating |
 
 Live run (scratch data dir, empty LoRA folder, so no LoRAs on the sheet; prompts written by the
 agent):

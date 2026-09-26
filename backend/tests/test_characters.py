@@ -15,6 +15,7 @@ from test_video_wan import wan_lora
 from studio.api.app import create_app
 from studio.engine.registry import ModelRegistry
 from studio.engine.tagger import CHARACTER, GENERAL, RATING, Tag
+from studio.jobs.store import Artifact
 from studio.pipelines import cast
 from studio.pipelines.base import Output, registry
 from studio.pipelines.detail_face import DetailFaceRequest
@@ -248,11 +249,38 @@ def test_a_sheet_emptied_before_the_run_fails_the_job(c, blocker):
     assert job["status"] == "failed" and "unless expand is set or a character has tags" in job["error"]
 
 
-def test_over_the_lora_cap_after_merging_fails_naming_the_characters(c):
+def test_submit_refuses_what_the_run_would(c, settings):
+    """Submit resolves the sheets as the run will; whatever that run would refuse is a 422."""
+    post = lambda p, r: c.post("/jobs", json={"pipeline": p, "request": r})  # noqa: E731
     loras = [{"name": f"{n}.safetensors"} for n in "abcdefgh"]
-    ch = c.post("/characters", json={"name": "Aoi", "loras": {"anima": [{"name": "i.safetensors"}]}}).json()
-    job = run(c, "t2i", {"prompt": "x", "loras": loras, "characters": [ch["id"]]}, status="failed")
-    assert "characters Aoi bring the LoRAs to 9" in job["error"]
+    aoi = c.post("/characters", json={"name": "Aoi", "loras": {"anima": [{"name": "i.safetensors"}]}}).json()["id"]
+    r = post("t2i", {"prompt": "x", "loras": loras, "characters": [aoi]})
+    assert r.status_code == 422 and "characters Aoi bring the LoRAs to 9" in r.text
+
+    refs = [upload(c) for _ in range(5)]
+    ren = c.post("/characters", json={"name": "Ren", "tags": "x", "references": refs}).json()["id"]
+    r = post("ref2va", {"prompt": "x", "references": refs, "characters": [ren]})
+    assert r.status_code == 422 and "characters Ren bring the references to 10" in r.text
+
+    # A sheet's LoRA file removed, a sheet's reference gone from the gallery
+    (settings.loras_dir / "i.safetensors").unlink()
+    assert post("t2i", {"prompt": "x", "characters": [aoi]}).status_code == 422
+    c.app.state.store.delete(Artifact, refs[0])
+    r = post("ref2va", {"prompt": "x", "characters": [ren]})
+    assert r.status_code == 422 and "characters Ren" in r.text
+
+
+def test_over_the_lora_cap_after_an_edit_fails_the_job_naming_the_characters(c, blocker):
+    loras = [{"name": f"{n}.safetensors"} for n in "abcdefgh"]
+    ch = c.post("/characters", json={"name": "Aoi"}).json()
+    blocker.gate.clear()
+    c.post("/jobs", json={"pipeline": "block", "request": {"prompt": "x"}})
+    queued = c.post("/jobs", json={"pipeline": "t2i", "request": {"prompt": "x", "loras": loras, "characters": [ch["id"]]}})
+    assert queued.status_code == 200, queued.text
+    c.patch(f"/characters/{ch['id']}", json={"loras": {"anima": [{"name": "i.safetensors"}]}})
+    blocker.gate.set()
+    job = wait_for(c, queued.json()["id"], "done", "failed")
+    assert job["status"] == "failed" and "characters Aoi bring the LoRAs to 9" in job["error"]
 
 
 def test_wan_takes_only_the_wan_loras_and_ref2va_the_references(c):
