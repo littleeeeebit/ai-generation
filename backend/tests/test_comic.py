@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from studio.api.app import create_app
 from studio.comic import models, render
 from studio.engine.registry import ModelRegistry
+from studio.jobs.store import Episode
 from studio.pipelines.base import Output, registry
 from studio.recipes.comic import ComicRender
 
@@ -201,6 +202,26 @@ def test_export_png_size_and_unfinished_pages(client, settings):
     client.delete(f"/comics/{ep['id']}")
     assert client.get(f"/comics/{ep['id']}").status_code == 404
     assert not (settings.data_dir / "comics" / ep["id"]).exists()
+
+
+def test_an_export_keeps_a_run_started_while_it_rendered(client, monkeypatch):
+    ep = with_prompt(client, new_episode(client, page_count=1))
+    wait_for(client, render_panel(client, ep).json()["job_id"], "done")
+    ep = client.get(f"/comics/{ep['id']}").json()
+    store, page_png = client.app.state.store, render.page_png
+
+    def meanwhile(svg):  # another tab starts a render while this page is drawn
+        row = store.get(Episode, ep["id"])
+        st = json.loads(row.stage_state_json)
+        st["runs"]["other-tab"] = {"run_id": "r", "job_id": 99, "panel_id": "p"}
+        assert store.update_episode(row.id, row.revision, stage_state_json=json.dumps(st))
+        return page_png(svg)
+
+    monkeypatch.setattr(render, "page_png", meanwhile)
+    body = {"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]}
+    [out] = client.post(f"/comics/{ep['id']}/exports", json=body).json()
+    st = json.loads(store.get(Episode, ep["id"]).stage_state_json)
+    assert "other-tab" in st["runs"] and out["id"] in st["exports"]
 
 
 # --- render ------------------------------------------------------------------------------------------

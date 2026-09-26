@@ -223,7 +223,9 @@ def router(settings: Settings) -> APIRouter:
             return service.export_png(ep, page, render.page_png(render.page_svg(page, read)), settings.data_dir)
 
         entries = [await asyncio.to_thread(make, page) for page in wanted]
-        service.record_exports(store(request), ep, entries)
+        if not service.record_exports(store(request), id, entries):  # deleted while rendering
+            shutil.rmtree(service.exports_dir(settings.data_dir, id), ignore_errors=True)
+            raise HTTPException(404, "episode not found")
         return entries
 
     @r.get("/{id}/exports/{export_id}")

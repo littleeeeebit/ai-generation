@@ -45,5 +45,13 @@ export function rebase<D extends Doc>(base: Doc, draft: D, server: D): D | null 
   }
 }
 
+/**
+ * A save's or an import's response (`server`) landing while the form kept changing: edits made
+ * after `sent` went out stay on top of the new revision; with none, the server's document.
+ */
+export function land<D extends Doc>(sent: Doc, current: D, server: D): D {
+  return editable(current) === editable(sent) ? server : rebase(server, current, server)!
+}
+
 /** Characters a bubble counts against MAX_LINE: NFC code points, line breaks aside. */
 export const lineLength = (text: string) => [...text.normalize('NFC').replace(/\n/g, '')].length

@@ -235,8 +235,14 @@ def export_png(ep: Episode, page: Page, png: bytes, data_dir: Path) -> dict:
     }
 
 
-def record_exports(store: Store, ep: Episode, entries: list[dict]) -> None:
-    """Exports change no document, so the revision stays; the manifest is only added to."""
+def record_exports(store: Store, episode_id: str, entries: list[dict]) -> bool:
+    """Exports change no document, so the revision stays; the manifest is only added to. The row
+    is read here, not before rendering: a run or export started meanwhile stays recorded (the
+    event loop: nothing writes between this read and write). False when the episode is gone."""
+    ep = store.get(Episode, episode_id)
+    if ep is None:
+        return False
     st = state(ep)
     st["exports"].update({e["id"]: e for e in entries})
     store.update(Episode, ep.id, stage_state_json=json.dumps(st))
+    return True

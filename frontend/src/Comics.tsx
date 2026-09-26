@@ -3,7 +3,7 @@ import { ArrowLeft, Download, ImageUp, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, baseUrl, errorText, onEvent, posterUrl } from './api'
 import type { components } from './api/schema'
-import { dirty, H, lineLength, MAX_LINE, MAX_PAGES, rebase, W, type Doc, type Page } from './comic/doc'
+import { dirty, H, land, lineLength, MAX_LINE, MAX_PAGES, rebase, W, type Doc, type Page } from './comic/doc'
 import { PageCanvas, type Target } from './comic/PageCanvas'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
@@ -108,6 +108,9 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [exports, setExports] = useState<{ id: string; page: number }[]>([])
   const [busy, setBusy] = useState(false)
   const [canvasRef, width] = useFitWidth()
+  // The draft a pending save sent: a reload that reads it back before the save's response is
+  // our own write, not another window's.
+  const sending = useRef<Episode | null>(null)
 
   const reload = useCallback(async (discard = false) => {
     const { data } = await api.GET('/comics/{id}', { params: { path: { id } } })
@@ -116,7 +119,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
     if (discard) setConflict(false)
     setDoc((d) => {
       if (!d || discard) return { base: server, draft: server }
-      const draft = rebase(d.base, d.draft, server)
+      const draft = rebase(d.base, d.draft, server) ?? (sending.current && rebase(sending.current, d.draft, server))
       if (!draft) {
         setConflict(true)
         return d
@@ -145,18 +148,29 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [previewError, setPreviewError] = useState<string | null>(null)
   useEffect(() => {
     if (!pageKey) return
+    const aborted = new AbortController() // a newer edit or another page replaces this preview
     const t = setTimeout(async () => {
-      const r = await fetch(`${baseUrl}/comics/${id}/preview`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: JSON.parse(pageKey) }),
-      })
-      if (r.ok) {
-        setSvg(await r.text())
-        setPreviewError(null)
-      } else {
-        setPreviewError(detail(await r.json()))
+      try {
+        const r = await fetch(`${baseUrl}/comics/${id}/preview`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: JSON.parse(pageKey) }),
+          signal: aborted.signal,
+        })
+        const body = r.ok ? await r.text() : detail(await r.json())
+        if (aborted.signal.aborted) return
+        if (r.ok) {
+          setSvg(body)
+          setPreviewError(null)
+        } else {
+          setPreviewError(body)
+        }
+      } catch (e) {
+        if (!aborted.signal.aborted) setPreviewError(String(e))
       }
     }, 250)
-    return () => clearTimeout(t)
+    return () => {
+      clearTimeout(t)
+      aborted.abort()
+    }
   }, [pageKey, id])
 
   if (!doc || !page) return <p className="p-4 text-sm text-muted-foreground">Opening the episode…</p>
@@ -168,10 +182,11 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   /** Save when there is something to save; the revision to act on next. */
   async function save(): Promise<number | null> {
     if (!doc || !changed) return base.revision
+    sending.current = draft
     const { data, error, response } = await api.PATCH('/comics/{id}', {
       params: { path: { id } },
       body: { expected_revision: base.revision, pages: draft.pages, title: draft.title },
-    })
+    }).finally(() => (sending.current = null))
     if (response.status === 409) {
       setConflict(true)
       return null
@@ -180,7 +195,8 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       setNote({ text: detail(error), error: true })
       return null
     }
-    setDoc({ base: data as Episode, draft: data as Episode })
+    const server = data as Episode
+    setDoc((d) => d && { base: server, draft: land(draft, d.draft, server) }) // typing went on meanwhile
     qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
     return data.revision
   }
@@ -218,7 +234,8 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
     const r = await fetch(`${baseUrl}/comics/${id}/imports`, { method: 'POST', body: form })
     const body = await r.json()
     if (!r.ok) return setNote({ text: detail(body), error: true })
-    setDoc({ base: body as Episode, draft: body as Episode })
+    const server = body as Episode
+    setDoc((d) => d && { base: server, draft: land(draft, d.draft, server) })
   })
 
   const exportPage = () => act(async () => {

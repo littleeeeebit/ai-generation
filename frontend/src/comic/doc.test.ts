@@ -1,7 +1,7 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dirty, lineLength, rebase, type Doc } from './doc.ts'
+import { dirty, land, lineLength, rebase, type Doc } from './doc.ts'
 
 const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'): Doc => ({
   title: 'Scratch',
@@ -34,6 +34,17 @@ test('a clean draft simply becomes the server document', () => {
 test('text another window saved is a conflict, not an overwrite', () => {
   assert.equal(rebase(doc('hi', null), doc('mine', null), doc('theirs', null, 2)), null)
   assert.equal(rebase(doc('hi', null), doc('hi', null), doc('hi', null, 2, 'rain')), null)
+})
+
+test('a save landing keeps what was typed while it was pending', () => {
+  const sent = doc('hi', null)
+  const typed = doc('hi there', null)
+  const server = doc('hi', null, 2)
+  const next = land(sent, typed, server)
+  assert.equal(next.revision, 2)
+  assert.equal(next.pages[0].bubbles[0].text, 'hi there')
+  assert.equal(dirty(server, next), true)
+  assert.deepEqual(land(sent, sent, server), server)
 })
 
 test('an image alone does not make a draft dirty', () => {
