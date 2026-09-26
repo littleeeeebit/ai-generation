@@ -35,7 +35,7 @@ Paths below existing directories are additions unless described as changes. Reus
 
 ### 1. Separate balloon pixels from lettering
 
-Vector mode remains default. Generated mode starts from the final active panel art and phase-19 placement boxes. Create conservative masks inside those boxes, padded within the panel and excluding protected faces/bodies. Prompt for an empty balloon in the emotion shape, with negative text/glyph terms, using the existing inpaint path at strength 0.55, batch 1. Snapshot mask, source, seed and resolved mono-aware prompt. Do not feed dialogue to Anima. User text is overlaid later as SVG.
+Vector mode remains default. Generated mode starts from the final active panel art and phase-19 placement boxes. Create conservative masks inside those boxes, padded within the panel and excluding protected faces/bodies. Prompt for an empty balloon in the emotion shape, with negative text/glyph terms, using the existing inpaint path at strength 0.55, batch 1. Never pass the whole panel to `inpaint.anima`: it samples and saves at `SourceRequest.size()`, whose sides are capped at 2048 (`anima_base.py` `MAX_SIDE`), and phase 21 panels reach 2400 on the long side. Instead cut a comic-owned crop around each ROI (the balloon box plus a 25% context margin, clamped to the panel), resized to a supported size of at most 1 MP with sides multiple of 16, and inpaint that crop with its matching mask. Resize the result back to the crop's native pixel size and composite it into the full-resolution panel inside the feathered mask only; pixels outside the mask stay byte-identical. The composite is a new comic-owned Artifact at the panel's own dimensions, so the chosen upscale and every placement coordinate survive. Snapshot crop rectangle, scale, mask, source, seed and resolved mono-aware prompt. Do not feed dialogue to Anima. User text is overlaid later as SVG.
 
 ### 2. Detect only the intended interior
 
@@ -53,7 +53,8 @@ Phase 19 can compute provisional positions first. In generated mode phase 20 pai
 
 ```text
 Bubble {mode:"vector"|"generated", ...,
-  generated:{source_id,mask_id,art_id,roi,interior_polygon,seed,
+  generated:{source_id,mask_id,art_id,roi,crop:{rect,scale,crop_id,inpaint_id},
+    interior_polygon,seed,
     detection:"accepted"|"manual"|"fallback_vector",reason?}}
 POST /comics/{id}/runs {expected_revision,request_id,stage:"balloon_art",bubble_ids:[...]}
 ```
@@ -64,7 +65,7 @@ Generated art and text are separate layers in the page document and layered expo
 
 ### Automated
 
-Synthetic outlined balloons, blank regions, open contours, dark fills and protected faces test rejection/fallback. Verify text never enters the inpaint prompt, mode switching restores source pixels and repeated runs do not accumulate old balloons. Test a line edit inside/outside existing capacity.
+Synthetic outlined balloons, blank regions, open contours, dark fills and protected faces test rejection/fallback. Verify text never enters the inpaint prompt, mode switching restores source pixels and repeated runs do not accumulate old balloons. With a synthetic 1702×2400 upscaled panel and a stub inpaint, assert the inpaint request is at most 1 MP with sides ≤ 2048, the composite keeps 1702×2400, and pixels outside the feathered mask are unchanged. Test a line edit inside/outside existing capacity.
 
 ### Live in the app
 
