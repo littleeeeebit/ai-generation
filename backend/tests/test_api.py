@@ -174,7 +174,7 @@ def test_browser_guards(client):
 def test_server_announces_ready_only_when_listening(tmp_path):
     cwd = tmp_path / "cwd"
     cwd.mkdir()
-    env = {**os.environ, "STUDIO_DATA_DIR": str(tmp_path / "data")}
+    env = {**os.environ, "STUDIO_DATA_DIR": str(tmp_path / "data"), "STUDIO_ENV_FILE": str(tmp_path / ".env")}
     proc = subprocess.Popen(
         [sys.executable, "-m", "studio.server", "--exit-on-stdin-eof"],
         cwd=cwd,

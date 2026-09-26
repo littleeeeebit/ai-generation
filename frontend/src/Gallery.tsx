@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Search as SearchIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
 import { Button } from './components/ui/button'
@@ -63,13 +64,17 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
     const { data } = await api.GET('/artifacts/{id}', { params: { path: { id } } })
     if (data) setSelected(data)
   }
+  const [search, setSearch] = useState<Search>({ tags: [], exclude: [] })
   const q = useInfiniteQuery({
-    queryKey: ['artifacts'],
+    queryKey: ['artifacts', search],
     queryFn: async ({ pageParam }) =>
-      (await api.GET('/artifacts', { params: { query: { cursor: pageParam ?? undefined, limit: PAGE } } })).data!,
+      (await api.GET('/artifacts', {
+        params: { query: { cursor: pageParam ?? undefined, limit: PAGE, tags: search.tags.join(','), exclude: search.exclude.join(',') } },
+      })).data!,
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.next_cursor,
   })
+  const searching = search.tags.length + search.exclude.length > 0
   const [selected, setSelected] = useState<Artifact | null>(null)
   const sentinel = useRef<HTMLDivElement>(null)
 
@@ -104,13 +109,16 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false) }}
       onDrop={(e) => { e.preventDefault(); setDragging(false); void send(Array.from(e.dataTransfer.files)) }}
     >
+      <SearchBar value={search} onChange={setSearch} />
       {(upload.busy > 0 || upload.error) && (
         <p role="status" className={`pb-2 text-xs font-medium ${upload.error ? 'text-destructive' : 'text-muted-foreground'}`}>
           {upload.busy > 0 ? `Uploading ${upload.busy}…` : upload.error}
         </p>
       )}
       {q.isSuccess && items.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">No images yet. Write a prompt below, or drop an image or a video here.</p>
+        <p className="pt-24 text-center text-sm text-muted-foreground">
+          {searching ? 'Nothing matches these tags.' : 'No images yet. Write a prompt below, or drop an image or a video here.'}
+        </p>
       ) : (
         // Justified rows: each tile grows by its aspect, so a row fills the width at about ROW_H
         // and every image keeps its shape. The trailing filler stops a short last row stretching.
@@ -132,6 +140,10 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
               onCopy={(params) => { onCopy(selected.pipeline, params); setSelected(null) }}
               onRedraw={(mode) => { onRedraw(mode, selected.id!); setSelected(null) }}
               onOpen={open}
+              onTag={(tag) => {
+                setSearch((s) => (s.tags.includes(tag) ? s : { tags: [...s.tags, tag], exclude: s.exclude.filter((t) => t !== tag) }))
+                setSelected(null)
+              }}
               actions={{
                 onExtract: (source, type) => { actions.onExtract(source, type); setSelected(null) },
                 onDetail: (a) => { actions.onDetail(a); setSelected(null) },
@@ -224,11 +236,126 @@ function SameJob({ artifact, onOpen }: { artifact: Artifact; onOpen: (id: number
   )
 }
 
-function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
+type Search = { tags: string[]; exclude: string[] }
+const tagLabel = (t: string) => t.replace(/_/g, ' ')
+
+/** Tag chips (a leading "-" excludes), typed with suggestions from the tag dictionary. */
+function SearchBar({ value, onChange }: { value: Search; onChange: (s: Search) => void }) {
+  const [text, setText] = useState('')
+  const [active, setActive] = useState(0)
+  const [open, setOpen] = useState(false)
+  const negate = text.startsWith('-')
+  const typed = text.replace(/^-/, '').trim()
+  const { data: suggestions = [] } = useQuery({
+    queryKey: ['tag-suggest', typed],
+    queryFn: async () => (await api.GET('/tags/suggest', { params: { query: { q: typed, limit: 8 } } })).data ?? [],
+    enabled: typed.length > 0,
+    placeholderData: (prev) => prev,
+  })
+  const shown = open && typed ? suggestions : []
+  function add(raw: string) {
+    const tag = raw.trim().toLowerCase().replace(/\s+/g, '_')
+    if (!tag) return
+    const tags = value.tags.filter((t) => t !== tag)
+    const exclude = value.exclude.filter((t) => t !== tag)
+    onChange(negate ? { tags, exclude: [...exclude, tag] } : { tags: [...tags, tag], exclude })
+    setText('')
+    setActive(0)
+  }
+  const remove = (tag: string) => onChange({ tags: value.tags.filter((t) => t !== tag), exclude: value.exclude.filter((t) => t !== tag) })
+  const chips = [...value.tags.map((t) => ({ t, ex: false })), ...value.exclude.map((t) => ({ t, ex: true }))]
+  return (
+    <div className="relative mx-auto mb-3 max-w-[720px]">
+      <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-[6px] border bg-card px-2 py-1 focus-within:ring-2 focus-within:ring-ring">
+        <SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        {chips.map(({ t, ex }) => (
+          <span key={t} className={`flex h-6 items-center gap-1 rounded-[4px] pl-2 text-xs font-medium ${ex ? 'bg-destructive/15 text-destructive' : 'bg-muted'}`}>
+            {ex && '−'}{tagLabel(t)}
+            <button type="button" aria-label={`Remove ${tagLabel(t)}`} className="grid size-6 place-items-center opacity-60 hover:opacity-100" onClick={() => remove(t)}>
+              <X className="size-3" />
+            </button>
+          </span>
+        ))}
+        <input
+          role="combobox"
+          aria-label="Search by tag"
+          aria-expanded={shown.length > 0}
+          aria-controls="tag-suggestions"
+          aria-activedescendant={shown.length ? `tag-suggestion-${active}` : undefined}
+          value={text}
+          placeholder={chips.length ? '' : 'Search by tag, -tag to exclude'}
+          className="h-7 min-w-32 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          onChange={(e) => { setText(e.target.value); setActive(0); setOpen(true) }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' && shown.length) { e.preventDefault(); setActive((a) => (a + 1) % shown.length) }
+            else if (e.key === 'ArrowUp' && shown.length) { e.preventDefault(); setActive((a) => (a - 1 + shown.length) % shown.length) }
+            else if (e.key === 'Enter') { e.preventDefault(); add(shown[active]?.name ?? typed) }
+            else if (e.key === 'Escape') setOpen(false)
+            else if (e.key === 'Backspace' && text === '' && chips.length) remove(chips.at(-1)!.t)
+          }}
+        />
+      </div>
+      {shown.length > 0 && (
+        <ul id="tag-suggestions" role="listbox" className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-[6px] border bg-card py-1 shadow-lg">
+          {shown.map((s, i) => (
+            <li
+              key={s.name}
+              id={`tag-suggestion-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm aria-selected:bg-muted"
+              onPointerDown={(e) => { e.preventDefault(); add(s.name) }}
+              onPointerEnter={() => setActive(i)}
+            >
+              <span className="min-w-0 flex-1 truncate">{negate && '−'}{tagLabel(s.name)}</span>
+              <span className="text-xs font-medium text-muted-foreground tabular-nums">{s.count.toLocaleString()}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** The WD tagger's tags of an image or a video's poster, each a search. */
+function Tags({ artifact, onTag }: { artifact: Artifact; onTag: (tag: string) => void }) {
+  const { data: tags = [] } = useQuery({
+    queryKey: ['artifact-tags', artifact.id],
+    queryFn: async () => (await api.GET('/artifacts/{id}/tags', { params: { path: { id: artifact.id! } } })).data ?? [],
+    enabled: artifact.kind === 'image' || artifact.kind === 'video',
+    retry: false, // 503 without the tagger
+  })
+  if (tags.length === 0) return null
+  return (
+    <section className="space-y-2">
+      <h3 className="text-xs font-medium text-muted-foreground">Tags</h3>
+      <ul className="flex flex-wrap gap-1.5">
+        {tags.map((t) => (
+          <li key={t.tag}>
+            <button
+              type="button"
+              title={`Search for ${tagLabel(t.tag)}`}
+              className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card px-2 text-xs font-medium hover:bg-muted"
+              onClick={() => onTag(t.tag)}
+            >
+              {tagLabel(t.tag)}
+              <span className="text-muted-foreground tabular-nums">{t.score.toFixed(2)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
   artifact: Artifact
   onCopy: (params: Record<string, unknown>) => void
   onRedraw: (mode: 'i2i' | 'inpaint') => void
   onOpen: (id: number) => void
+  onTag: (tag: string) => void
   actions: Actions
 }) {
   const request = JSON.parse(artifact.request_json) as Record<string, unknown>
@@ -407,6 +534,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, actions }: {
             </ul>
           </section>
         )}
+        <Tags artifact={artifact} onTag={onTag} />
         <dl className="space-y-3">
           {params.map(([k, v]) => (
             <div key={k} className="space-y-0.5">

@@ -3,12 +3,15 @@
 //! "Sidecar" means the U1 decision (the app owns the backend's lifetime), not Tauri's
 //! `Command.sidecar`: that only runs `bundle.externalBin` binaries, which a conda env's
 //! python.exe is not. Spawning from Rust also keeps process spawning out of the webview.
+//!
+//! A backend that exits with RESTART_EXIT (POST /restart, after a settings change) is started
+//! again with the same environment; any other exit stops it, as before.
 
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{Manager, RunEvent};
 
@@ -16,24 +19,46 @@ use tauri::{Manager, RunEvent};
 const DEFAULT_PYTHON: &str = r"C:\Users\dasdk\anaconda3\envs\ai-generation\python.exe";
 const READY_TIMEOUT: Duration = Duration::from_secs(60);
 const STDERR_KEEP: usize = 32 * 1024;
+/// studio.api.app.RESTART_EXIT.
+const RESTART_EXIT: i32 = 75;
+/// A backend asking to restart sooner than this after its start is not started again (a loop).
+const RESPAWN_MIN: Duration = Duration::from_secs(10);
+
+/// One backend start: its number, and Ok(base url) on STUDIO_READY or Err(reason) if it never
+/// gets there (None while starting).
+#[derive(Default)]
+struct Ready {
+    generation: u32,
+    result: Option<Result<String, String>>,
+}
 
 #[derive(Default)]
 struct Backend {
     child: Mutex<Option<Child>>,
-    /// Set once: Ok(base url) on STUDIO_READY, Err(reason) if the backend never gets there.
-    ready: Mutex<Option<Result<String, String>>>,
+    ready: Mutex<Ready>,
     ready_cv: Condvar,
     /// Tail of the backend's stderr, shown on the error screen.
     stderr: Mutex<String>,
+    started: Mutex<Option<Instant>>,
 }
 
 impl Backend {
-    fn settle(&self, result: Result<String, String>) {
+    /// Settles start `generation` once; a later start's news is not overwritten by an older one.
+    fn settle(&self, generation: u32, result: Result<String, String>) {
         let mut ready = self.ready.lock().unwrap();
-        if ready.is_none() {
-            *ready = Some(result);
+        if ready.generation == generation && ready.result.is_none() {
+            ready.result = Some(result);
             self.ready_cv.notify_all();
         }
+    }
+
+    /// A new start: those waiting for one past the last see it.
+    fn next(&self, result: Option<Result<String, String>>) -> u32 {
+        let mut ready = self.ready.lock().unwrap();
+        ready.generation += 1;
+        ready.result = result;
+        self.ready_cv.notify_all();
+        ready.generation
     }
 
     fn with_stderr(&self, reason: &str) -> String {
@@ -41,20 +66,29 @@ impl Backend {
     }
 }
 
-/// Called once by the webview at boot; waits for the backend (or its failure).
+#[derive(serde::Serialize)]
+struct BackendUrl {
+    url: String,
+    generation: u32,
+}
+
+/// Called by the webview at boot, and after POST /restart with the generation it had (`after`):
+/// waits for a backend started later than that (or its failure).
 #[tauri::command]
-async fn backend_url(state: tauri::State<'_, Arc<Backend>>) -> Result<String, String> {
+async fn backend_url(state: tauri::State<'_, Arc<Backend>>, after: Option<u32>) -> Result<BackendUrl, String> {
     let backend = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let ready = backend.ready.lock().unwrap();
         let (ready, _) = backend
             .ready_cv
-            .wait_timeout_while(ready, READY_TIMEOUT, |r| r.is_none())
+            .wait_timeout_while(ready, READY_TIMEOUT, |r| {
+                r.result.is_none() || after.is_some_and(|a| r.generation <= a)
+            })
             .unwrap();
-        match ready.clone() {
-            Some(Ok(url)) => Ok(url),
-            Some(Err(reason)) => Err(backend.with_stderr(&reason)),
-            None => Err(backend.with_stderr("the backend did not report STUDIO_READY within 60 s")),
+        match (&ready.result, after.is_some_and(|a| ready.generation <= a)) {
+            (Some(Ok(url)), false) => Ok(BackendUrl { url: url.clone(), generation: ready.generation }),
+            (Some(Err(reason)), false) => Err(backend.with_stderr(reason)),
+            _ => Err(backend.with_stderr("the backend did not report STUDIO_READY within 60 s")),
         }
     })
     .await
@@ -82,6 +116,8 @@ fn for_each_line(reader: impl Read, mut f: impl FnMut(String)) {
 }
 
 fn spawn_backend(app: &tauri::AppHandle, backend: Arc<Backend>) {
+    let generation = backend.next(None);
+    *backend.started.lock().unwrap() = Some(Instant::now());
     let python = python_path(app);
     let mut cmd = Command::new(&python);
     // --exit-on-stdin-eof: we hold stdin, so if this process dies the backend follows.
@@ -97,7 +133,7 @@ fn spawn_backend(app: &tauri::AppHandle, backend: Arc<Backend>) {
     }
     let mut child = match cmd.spawn() {
         Ok(child) => child,
-        Err(e) => return backend.settle(Err(format!("could not start {python}: {e}"))),
+        Err(e) => return backend.settle(generation, Err(format!("could not start {python}: {e}"))),
     };
 
     let stderr = child.stderr.take().unwrap();
@@ -119,13 +155,27 @@ fn spawn_backend(app: &tauri::AppHandle, backend: Arc<Backend>) {
 
     let stdout = child.stdout.take().unwrap();
     let b = backend.clone();
+    let app = app.clone();
     thread::spawn(move || {
         for_each_line(stdout, |line| {
             if let Some(port) = line.strip_prefix("STUDIO_READY port=") {
-                b.settle(Ok(format!("http://127.0.0.1:{}", port.trim())));
+                b.settle(generation, Ok(format!("http://127.0.0.1:{}", port.trim())));
             }
         });
-        b.settle(Err("the backend exited before it was ready".into()));
+        b.settle(generation, Err("the backend exited before it was ready".into()));
+        // stdout closed: the process is ending. Out of the mutex before waiting, so the exit
+        // handler never blocks on it.
+        let child = b.child.lock().unwrap().take();
+        let code = child.and_then(|mut c| c.wait().ok()).and_then(|s| s.code());
+        if code != Some(RESTART_EXIT) {
+            return;
+        }
+        let ran = b.started.lock().unwrap().map_or(Duration::MAX, |t| t.elapsed());
+        if ran < RESPAWN_MIN {
+            b.next(Some(Err(format!("the backend asked to restart {} s after it started; not started again", ran.as_secs()))));
+            return;
+        }
+        spawn_backend(&app, b);
     });
 
     *backend.child.lock().unwrap() = Some(child);

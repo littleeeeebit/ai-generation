@@ -150,13 +150,49 @@ export let baseUrl = ''
 export let api: Client<paths>
 const listeners = new Set<(e: ServerEvent) => void>()
 
-/** In Tauri the shell spawned the backend and knows its port; in a browser, VITE_API_URL. */
-export async function resolveBaseUrl(): Promise<string> {
-  if ('__TAURI_INTERNALS__' in window) {
+/** In the Tauri app the shell owns the backend and can start it again; a browser session runs
+ *  it from a terminal. */
+export const inTauri = '__TAURI_INTERNALS__' in window
+/** Which start of the backend this page talks to (Tauri only). */
+let generation: number | undefined
+
+/** In Tauri the shell spawned the backend and knows its port; in a browser, VITE_API_URL.
+ *  `after`: wait for a backend started later than that generation. */
+export async function resolveBaseUrl(after?: number): Promise<string> {
+  if (inTauri) {
     const { invoke } = await import('@tauri-apps/api/core')
-    return invoke<string>('backend_url')
+    const r = await invoke<{ url: string; generation: number }>('backend_url', { after: after ?? null })
+    generation = r.generation
+    return r.url
   }
   return import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8765'
+}
+
+/** POST /restart, then (Tauri) wait for the shell's new backend and reload onto it. A settings
+ *  change applies this way. */
+export async function restartBackend(): Promise<void> {
+  const { error } = await api.POST('/restart')
+  if (error) throw new Error(errorText((error as { detail?: unknown }).detail))
+  if (!inTauri) return
+  await resolveBaseUrl(generation)
+  location.reload()
+}
+
+export type Setting = components['schemas']['SettingInfo']
+export type ModelInfo = components['schemas']['ModelInfo']
+export type ArtifactTag = components['schemas']['ArtifactTag']
+
+/** The models screen, and the bar's missing-model check. */
+export const modelsQuery = {
+  queryKey: ['models'],
+  queryFn: async () => (await api.GET('/models')).data!,
+}
+
+/** Pipeline -> the title of a model it cannot run without that is missing. */
+export function missingModels(models: ModelInfo[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const m of models) if (!m.present) for (const p of m.pipelines) out[p] ??= m.title
+  return out
 }
 
 /** One client and one event socket for the whole app; the socket reconnects until the page goes. */

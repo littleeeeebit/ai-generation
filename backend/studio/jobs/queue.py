@@ -21,6 +21,14 @@ log = logging.getLogger(__name__)
 TERMINAL = ("done", "failed", "cancelled")
 
 
+def load_still(path: Path):
+    """What the tagger reads for a stored artifact: an image, or a video's poster."""
+    from PIL import Image
+
+    with Image.open(storage.poster_path(path)) as im:
+        return im.convert("RGB")
+
+
 def _free(e: BaseException) -> None:
     """A cancelled or failed job's traceback keeps its finished frames, and with them whatever
     they held on the GPU, until the garbage collector reaches the futures around it: after a
@@ -40,7 +48,9 @@ class JobQueue:
         hub: Hub,
         data_dir: Path,
         loras_dir: Path,
+        tagger=None,  # engine.tagger.Tagger: tags each image and video poster once saved
     ):
+        self.tagger = tagger
         self.store, self.pipelines, self.engine, self.hub, self.data_dir = (
             store,
             pipelines,
@@ -75,6 +85,11 @@ class JobQueue:
         self._task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await self._task
+
+    @property
+    def busy(self) -> bool:
+        """A job is running (the GPU thread is in it)."""
+        return bool(self._running)
 
     def submit(self, pipeline: str, request: dict) -> Job:
         """Raises KeyError for an unknown pipeline, pydantic.ValidationError for a bad request."""
@@ -111,6 +126,7 @@ class JobQueue:
             scratch=Path(tempfile.mkdtemp(prefix=f"job{id}-", dir=self.scratch)),
         )
         ctx.run_step = lambda name, request, span: self._step(job, loop, ctx, name, request, span)
+        ctx.with_store = lambda fn: self._on_loop(loop, lambda: fn(self.store))
         self._running[id] = ctx.cancel
         try:
             pipeline = self.pipelines[job.pipeline]
@@ -144,6 +160,7 @@ class JobQueue:
             cancel=ctx.cancel,
             scratch=Path(tempfile.mkdtemp(prefix=f"{name}-", dir=ctx.scratch)),
             run_step=ctx.run_step,
+            with_store=ctx.with_store,
         )
         return self._drain(job, loop, pipeline, req, sub, name)
 
@@ -155,7 +172,19 @@ class JobQueue:
             if out.derived_from is not None:
                 out.parents = [saved[out.derived_from].id, *out.parents]
             saved.append(asyncio.run_coroutine_threadsafe(self._save(job, out, name), loop).result())
+            self._tag(loop, saved[-1], out.image)
         return [a.id for a in saved]
+
+    def _tag(self, loop, art: Artifact, image) -> None:
+        """On the GPU thread, after the save: the tagger's rows for an image or a video's poster.
+        A failure is logged and the artifact kept."""
+        if self.tagger is None or not self.tagger.available or art.kind not in ("image", "video"):
+            return
+        try:
+            found = self.tagger.tag(image if image is not None else load_still(self.data_dir / art.path))
+            self._on_loop(loop, lambda: self.store.set_tags(art.id, found))
+        except Exception:
+            log.exception("tagging artifact %s failed", art.id)
 
     @staticmethod
     def _on_loop(loop, fn):

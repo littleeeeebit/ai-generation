@@ -2,6 +2,7 @@
 
 Binds one socket, hands that same socket to uvicorn, and prints `STUDIO_READY port=<n>` to stdout
 only once uvicorn is listening (after lifespan startup). stdout carries nothing else; logs go to stderr.
+Exits 0, or 75 after POST /restart (the Tauri shell starts it again).
 """
 
 import argparse
@@ -16,6 +17,7 @@ import uvicorn
 
 from studio import settings as settings_mod
 from studio.api.app import create_app
+from studio.engine.catalogue import TAGGER
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import Expander
 from studio.engine.preprocess import Depth, DWPose
@@ -31,6 +33,7 @@ from studio.pipelines.i2v_wan22 import I2VWan22
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
 from studio.pipelines.t2i_anima import T2IAnima
+from studio.pipelines.tag_backfill import TagBackfill
 from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
 from studio.recipes.t2v_anima_h3 import T2VAnimaH3
@@ -41,6 +44,7 @@ async def serve(app, port: int, exit_on_stdin_eof: bool) -> None:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", port))
     server = uvicorn.Server(uvicorn.Config(app, log_config=None))
+    app.state.shutdown = lambda: setattr(server, "should_exit", True)  # POST /restart
     task = asyncio.create_task(server.serve(sockets=[sock]))
     while not server.started:
         if task.done():
@@ -74,7 +78,7 @@ def main() -> None:
     )
     settings = settings_mod.load()
     expander = Expander(settings)
-    tagger = Tagger(settings.tagger_dir)
+    tagger = Tagger(settings.tagger_dir)  # a small model of the registry: beside Anima on the GPU
     # One detector for every pipeline that details faces; it lives as long as the process.
     detailer = FaceDetailer(FaceDetector(settings.face_detector_path), settings.lllite_inpaint_path)
     anima = {"expander": expander, "tags_path": settings.tags_path, "control_weights": settings.control_weights}
@@ -96,12 +100,14 @@ def main() -> None:
             T2VAH3(expander),
             Ref2VAH3(expander),
             T2VAnimaH3(),
+            TagBackfill(tagger, settings.data_dir),
         ),
-        default_registry(settings, before_gpu=expander.free_gpu),
+        default_registry(settings, before_gpu=expander.free_gpu, smalls={TAGGER: tagger}),
         expander,
         tagger,
     )
     asyncio.run(serve(app, args.port, args.exit_on_stdin_eof))
+    sys.exit(app.state.exit_code)  # RESTART_EXIT after POST /restart: the shell starts us again
 
 
 if __name__ == "__main__":

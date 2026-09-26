@@ -1,0 +1,355 @@
+"""Phase 10: the settings file writer and API, restart, the model catalogue, tagging in the queue,
+the backfill, and gallery search. Synthetic data only; the real .env is never read or written."""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import urllib.request
+
+import pytest
+from conftest import wait_for
+from fastapi.testclient import TestClient
+from studio import settings as settings_mod
+from studio.api.app import create_app
+from studio.engine import catalogue, tags
+from studio.engine.registry import ModelRegistry
+from studio.engine.tagger import Tag
+from studio.jobs.store import Artifact, Store
+from studio.pipelines.base import registry
+from studio.pipelines.tag_backfill import TagBackfill
+from studio.settings import Settings, write_env
+
+ENV = "# keys\r\nGEMINI_API_KEY=old\r\n\r\nSOMETHING_ELSE=keep # a comment\r\nexport STUDIO_COMPILE=0\r\nGEMINI_API_KEY=dup\r\n"
+
+
+# --- write_env
+
+
+def test_write_env_changes_only_the_named_lines(tmp_path):
+    env = tmp_path / ".env"
+    env.write_bytes(ENV.encode())
+    write_env(env, {"GEMINI_API_KEY": "new", "STUDIO_COMPILE": None, "STUDIO_SAGE": "1"})
+    assert env.read_bytes().decode() == (
+        "# keys\r\nGEMINI_API_KEY=new\r\n\r\nSOMETHING_ELSE=keep # a comment\r\nSTUDIO_SAGE=1\r\n"
+    )
+    assert [p.name for p in tmp_path.iterdir()] == [".env"]  # no temporary file left
+
+
+def test_write_env_creates_the_file(tmp_path):
+    write_env(tmp_path / ".env", {"STUDIO_SAGE": "0"})
+    assert (tmp_path / ".env").read_text() == "STUDIO_SAGE=0\n"
+
+
+def test_write_env_crash_before_replace_keeps_the_old_file(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_bytes(ENV.encode())
+
+    def crash(*a):
+        raise OSError("power cut")
+
+    monkeypatch.setattr(os, "replace", crash)
+    with pytest.raises(OSError):
+        write_env(env, {"GEMINI_API_KEY": "new"})
+    assert env.read_bytes() == ENV.encode()
+    assert [p.name for p in tmp_path.iterdir()] == [".env"]
+
+
+# --- /settings
+
+
+@pytest.fixture
+def clean_env(monkeypatch):
+    """Every KNOWN variable absent from the real environment for the test, restored after
+    (anything load_dotenv sets meanwhile goes too)."""
+    for name in settings_mod.KNOWN:
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
+
+
+def test_settings_patch_refuses_what_it_must(tmp_path, clean_env, fake):
+    s = Settings(data_dir=tmp_path / "data", env_path=tmp_path / ".env")
+    with TestClient(create_app(s, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        for body in (
+            {"NOT_A_SETTING": "1"},
+            {"CIVITAI_TOKEN": "a\nSTUDIO_SAGE=0"},
+            {"CIVITAI_TOKEN": "a=b"},
+            {"CIVITAI_TOKEN": 'a"b'},
+            {"CIVITAI_TOKEN": "a\0b"},
+            {"STUDIO_COMFY_MODELS": "relative/models"},
+            {"STUDIO_COMFY_MODELS": str(tmp_path / "missing")},
+            {"STUDIO_DATA_DIR": str(tmp_path)},
+            {"STUDIO_SAGE": "yes"},
+            {"STUDIO_RAM_BUDGET_GB": "-1"},
+            {"STUDIO_LOCAL_MODEL": "llama3"},
+            {"STUDIO_LOCAL_LLM_URL": "ftp://x"},
+            {"GEMINI_API_KEY": "key #comment"},
+            # one bad value stops the good one beside it
+            {"STUDIO_SAGE": False, "GELBOORU_USER_ID": "12a"},
+        ):
+            assert c.patch("/settings", json=body).status_code == 422, body
+        assert not (tmp_path / ".env").exists()
+        ok = c.patch("/settings", json={"STUDIO_SAGE": False, "STUDIO_COMFY_MODELS": str(tmp_path)})
+        assert ok.status_code == 200
+        assert (tmp_path / ".env").read_text() == f"STUDIO_SAGE=0\nSTUDIO_COMFY_MODELS={tmp_path}\n"
+        rows = {r["name"]: r for r in ok.json()}
+        assert rows["STUDIO_SAGE"] | {"source": "file", "value": "0", "running": None, "pending": True} == rows["STUDIO_SAGE"]
+        assert rows["STUDIO_DATA_DIR"]["editable"] is False
+
+
+def test_secret_round_trip_never_returns_the_value(tmp_path, clean_env, fake, monkeypatch):
+    token = "dummy-token-written-by-the-test"
+    monkeypatch.setenv("STUDIO_ENV_FILE", str(tmp_path / "studio.env"))
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path / "data"))
+
+    def app():
+        return TestClient(create_app(settings_mod.load(), registry(fake), ModelRegistry({})), base_url="http://127.0.0.1")
+
+    with app() as c:
+        r = c.patch("/settings", json={"CIVITAI_TOKEN": token})
+        row = next(x for x in r.json() if x["name"] == "CIVITAI_TOKEN")
+        assert row | {"set": True, "pending": True, "value": None, "running": None} == row  # on restart
+        assert token not in r.text
+    with app() as c:  # the restart: load() reads the file again
+        r = c.get("/settings")
+        row = next(x for x in r.json() if x["name"] == "CIVITAI_TOKEN")
+        assert row | {"set": True, "pending": False, "value": None, "running": None, "source": "file"} == row
+        assert token not in r.text
+        assert c.patch("/settings", json={"CIVITAI_TOKEN": None}).status_code == 200
+    assert "CIVITAI_TOKEN" not in (tmp_path / "studio.env").read_text()
+
+
+def test_the_real_environment_wins_and_is_shown(tmp_path, clean_env, fake, monkeypatch):
+    monkeypatch.setenv("STUDIO_ENV_FILE", str(tmp_path / "studio.env"))
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("STUDIO_RAM_BUDGET_GB", "40")
+    (tmp_path / "studio.env").write_text("STUDIO_RAM_BUDGET_GB=30\n")
+    s = settings_mod.load()
+    assert s.ram_budget_gb == 40
+    with TestClient(create_app(s, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        row = next(x for x in c.get("/settings").json() if x["name"] == "STUDIO_RAM_BUDGET_GB")
+    assert row | {"source": "environment", "value": "40", "running": "40", "pending": False} == row
+
+
+def test_env_file_setting_leaves_the_repository_env_untouched(tmp_path, clean_env, fake, monkeypatch):
+    repo = tmp_path / "repo"  # conftest points REPO_ROOT here
+    repo.mkdir()
+    sentinel = repo / ".env"
+    sentinel.write_bytes(b"STUDIO_SAGE=1\n")
+    before = sentinel.stat().st_mtime_ns
+    monkeypatch.setenv("STUDIO_ENV_FILE", str(tmp_path / "scratch.env"))
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path / "data"))
+    s = settings_mod.load()
+    assert s.env_path == tmp_path / "scratch.env" and os.environ.get("STUDIO_SAGE") is None
+    with TestClient(create_app(s, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        assert c.patch("/settings", json={"STUDIO_SAGE": False}).status_code == 200
+    assert (tmp_path / "scratch.env").read_text() == "STUDIO_SAGE=0\n"
+    assert sentinel.read_bytes() == b"STUDIO_SAGE=1\n" and sentinel.stat().st_mtime_ns == before
+
+
+def test_env_file_must_be_absolute(monkeypatch):
+    monkeypatch.setenv("STUDIO_ENV_FILE", "studio.env")
+    with pytest.raises(SystemExit, match="absolute"):
+        settings_mod.load()
+
+
+def test_restart_answers_then_exits_75(tmp_path):
+    env = {**os.environ, "STUDIO_DATA_DIR": str(tmp_path / "data"), "STUDIO_ENV_FILE": str(tmp_path / ".env")}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "studio.server"],
+        cwd=tmp_path, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    )
+    try:
+        port = int(proc.stdout.readline().strip().split("=")[1])
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/restart", method="POST")
+        with urllib.request.urlopen(req, timeout=5) as r:
+            assert r.status == 202 and json.load(r) == {"exit_code": 75}
+        assert proc.wait(timeout=30) == 75
+    finally:
+        proc.kill()
+
+
+def test_restart_needs_the_server(client):
+    assert client.post("/restart").status_code == 503  # TestClient: no studio.server around it
+
+
+# --- catalogue and /models
+
+
+def test_catalogue_presence_fetch_and_location(tmp_path):
+    comfy = tmp_path / "comfy"
+    s = Settings(data_dir=tmp_path / "data", comfy_models_dir=comfy)
+    for f in catalogue.ENTRIES["sam2.1-hiera-large"].files:
+        (s.sam_dir / f).parent.mkdir(parents=True, exist_ok=True)
+        (s.sam_dir / f).write_bytes(b"x" * 10)
+    s.wan_high_path.parent.mkdir(parents=True)
+    s.wan_high_path.write_bytes(b"x" * 5)
+    by = {m["name"]: m for m in catalogue.report(s, {"wan22-i2v": "ram"}, installed=[settings_mod.LOCAL_MODELS[1]])}
+    sam = by["sam2.1-hiera-large"]
+    assert sam["present"] and sam["fetch"] is None and sam["size"] == 40 and sam["location"] == "data"
+    tagger = by["wd-eva02-large-tagger-v3"]
+    assert not tagger["present"] and tagger["fetch"] == "python tools/fetch_models.py wd-eva02-large-tagger-v3"
+    assert tagger["resident"] == "wd-tagger" and tagger["residency"] is None
+    wan = by["wan22-i2v"]
+    assert [f["present"] for f in wan["files"]] == [True, False, False, False]
+    assert all(f["in_place"] for f in wan["files"]) and wan["location"] == "comfyui"
+    assert not wan["present"] and wan["fetch"] is None and wan["residency"] == "ram"
+    assert by["seedvr2-code"]["fetch"] == "python tools/fetch_models.py seedvr2-code"
+    llms = [by[m] for m in settings_mod.LOCAL_MODELS]
+    assert [m["present"] for m in llms] == [False, True, False]
+    assert llms[0]["fetch"] == f"ollama pull {settings_mod.LOCAL_MODELS[0]}"
+    assert {m["family"] for m in by.values()} <= set(catalogue.FAMILIES)
+
+
+class FakeModel:
+    def to(self, device):
+        return self
+
+
+class FakeSmall:
+    def __init__(self):
+        self.where = "gpu"
+
+    def residency(self):
+        return self.where
+
+    def release(self):
+        self.where = "ram"
+
+    def unload(self):
+        self.where = "disk"
+
+
+def test_registry_status_unload_and_smalls():
+    small = FakeSmall()
+    reg = ModelRegistry({"a": FakeModel, "b": FakeModel}, smalls={"small": small}, available_gb=lambda: 64)
+    assert small.gpu_ok == reg.small_on_gpu
+    reg.get("a")
+    assert small.where == "ram"  # a group taking the GPU sends the small ones off it first
+    reg.get("b")
+    assert reg.status() == {"a": "ram", "b": "gpu", "small": "ram"}
+    reg.unload("b")
+    reg.unload("small")
+    assert reg.status() == {"a": "ram", "b": "disk", "small": "disk"}
+    with pytest.raises(KeyError):
+        reg.unload("nope")
+
+
+def test_unload_is_refused_while_a_job_runs(client, fake):
+    fake.gate.clear()
+    job = client.post("/jobs", json={"pipeline": "fake", "request": {"prompt": "x"}}).json()
+    wait_for(client, job["id"], "running")
+    assert client.post("/models/anything/unload").status_code == 409
+    fake.gate.set()
+    wait_for(client, job["id"], "done")
+    assert client.post("/models/anything/unload").status_code == 404
+
+
+# --- tagging and search
+
+
+class FakeTagger:
+    available = True
+
+    def __init__(self, fail=False):
+        self.fail, self.calls = fail, 0
+        self.reached, self.gate = threading.Event(), threading.Event()
+        self.gate.set()
+        self.hold_at = None
+
+    def tag(self, image):
+        self.calls += 1
+        if self.calls == self.hold_at:
+            self.reached.set()
+            self.gate.wait(10)
+        if self.fail:
+            raise RuntimeError("tagger broke")
+        return [Tag("general", 9, 0.9), Tag("1girl", 0, 0.95), Tag("smile", 0, 0.4)]
+
+
+def run_jobs(c, n):
+    for i in range(n):
+        wait_for(c, c.post("/jobs", json={"pipeline": "fake", "request": {"prompt": str(i)}}).json()["id"], "done")
+    return [a["id"] for a in c.get("/artifacts").json()["items"]]
+
+
+def test_the_queue_tags_each_image_after_saving(settings, fake):
+    with TestClient(create_app(settings, registry(fake), ModelRegistry({}), tagger=FakeTagger()), base_url="http://127.0.0.1") as c:
+        [art] = run_jobs(c, 1)
+        rows = c.app.state.store.tags(art)  # not GET .../tags: that would tag on demand
+        assert {r.tag for r in rows} == {"general", "1girl", "smile"}
+
+
+def test_a_tagger_failure_keeps_the_job_and_the_artifact(settings, fake):
+    with TestClient(create_app(settings, registry(fake), ModelRegistry({}), tagger=FakeTagger(fail=True)), base_url="http://127.0.0.1") as c:
+        assert len(run_jobs(c, 1)) == 1  # run_jobs waited for "done"
+
+
+def test_backfill_tags_only_the_untagged_and_cancel_keeps_rows(settings, fake):
+    with TestClient(create_app(settings, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ids = sorted(run_jobs(c, 4))  # no tagger installed: none tagged
+    store = Store(settings.db_path)
+    store.set_tags(ids[1], [Tag("general", 9, 0.9)])  # tagged earlier: left alone
+    store.close()
+    tagger = FakeTagger()
+    tagger.hold_at = 2
+    app = create_app(settings, registry(fake, TagBackfill(tagger, settings.data_dir)), ModelRegistry({}), tagger=tagger)
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        tagger.gate.clear()
+        job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {}}).json()
+        assert tagger.reached.wait(10)
+        c.delete(f"/jobs/{job['id']}")
+        tagger.gate.set()
+        assert wait_for(c, job["id"], "cancelled", "done")["status"] == "cancelled"
+    # The store, not GET /artifacts/{id}/tags, which would tag on demand.
+    store = Store(settings.db_path)
+    assert [len(store.tags(i)) for i in ids] == [3, 1, 3, 0]  # oldest first; the second kept its row
+    store.close()
+    tagger.hold_at = None
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {}}).json()
+        assert wait_for(c, job["id"], "done", "failed")["status"] == "done"
+    store = Store(settings.db_path)
+    assert [len(store.tags(i)) for i in ids] == [3, 1, 3, 3]
+    store.close()
+
+
+def test_search_and_exclude_with_scores_and_paging(settings):
+    store = Store(settings.db_path)
+    ids = []
+    for i in range(6):
+        ids.append(store.add_artifact(Artifact(job_id=1, pipeline="p", request_json="{}", width=8, height=8), lambda id: f"{id}.png").id)
+    for i in ids:
+        found = [Tag("1girl", 0, 0.9)]
+        if i % 2:
+            found.append(Tag("smile", 0, 0.8 if i < 4 else 0.3))
+        if i == ids[-1]:
+            found.append(Tag("hat", 0, 0.9))
+        store.set_tags(i, found)
+    got = lambda **kw: [a.id for a in store.artifacts(None, 50, **kw)]
+    assert got(tags=["1girl"]) == ids[::-1]
+    assert got(tags=["1girl", "smile"]) == [i for i in ids[::-1] if i % 2]
+    assert got(tags=["1girl", "smile"], min_score=0.35) == [i for i in ids[::-1] if i % 2 and i < 4]
+    assert got(tags=["1girl"], exclude=["smile"]) == [i for i in ids[::-1] if not i % 2]
+    assert got(exclude=["hat"]) == ids[-2::-1]
+    first = store.artifacts(None, 2, ["1girl"])
+    rest = store.artifacts(first[-1].id, 50, ["1girl"])
+    assert [a.id for a in first + rest] == ids[::-1]
+    store.close()
+
+
+def test_search_parameters_are_normalised(client):
+    [art] = run_jobs(client, 1)
+    store = client.app.state.store
+    store.set_tags(art, [Tag("long_hair", 0, 0.9)])
+    assert [a["id"] for a in client.get("/artifacts?tags=Long Hair").json()["items"]] == [art]
+    assert client.get("/artifacts?tags=long_hair&exclude=long hair").json()["items"] == []
+
+
+def test_suggest_by_post_count(tmp_path):
+    path = tmp_path / "gelbooru.csv"
+    path.write_text("name,type,count\nlong_hair,0,500\nlong_sleeves,0,900\nold_tag,6,9999\nlollipop,0,10\n")
+    assert [r[0] for r in tags.suggest(path, "Lo")] == ["long_sleeves", "long_hair", "lollipop"]
+    assert [r[0] for r in tags.suggest(path, "long h")] == ["long_hair"]
+    assert tags.suggest(path, "") == [] and tags.suggest(tmp_path / "missing.csv", "lo") == []

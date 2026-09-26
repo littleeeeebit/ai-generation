@@ -14,6 +14,8 @@ artifacts/
 
 # Secrets (API keys)
 .env
+# write_env's temporary file, left only if the backend died mid-write
+.env-*
 
 # Data (everything under STUDIO_DATA_DIR)
 models/

@@ -43,8 +43,15 @@ class ModelRegistry:
         before_gpu: Callable[[], None] | None = None,
         ram_budget_gb: float = 52.0,
         available_gb: Callable[[], float] | None = None,
+        smalls: dict[str, Any] | None = None,
     ):
         self._groups = {n: g if isinstance(g, Group) else Group(g) for n, g in loaders.items()}
+        # Small models kept beside whichever group is loaded (the tagger): each has residency(),
+        # release() (off the GPU) and unload(). They leave the GPU first when a group needs it,
+        # and ask small_on_gpu() where to run.
+        self.smalls = smalls or {}
+        for s in self.smalls.values():
+            s.gpu_ok = self.small_on_gpu
         # Called before a model is loaded onto or moved back to the GPU; raises when another
         # process (a local LLM) still holds it. The one gate for every job and every path.
         self.before_gpu = before_gpu
@@ -85,7 +92,10 @@ class ModelRegistry:
     def offload(self) -> None:
         """Move the group on the GPU to system RAM and free its VRAM, so another group or
         process (a local LLM, SeedVR2) can use the GPU; the next get() moves it back. Parameters
-        keep their identity through .to(), so LoRA state keyed by them stays valid."""
+        keep their identity through .to(), so LoRA state keyed by them stays valid. Small
+        models leave the GPU first."""
+        for s in self.smalls.values():
+            s.release()
         model = self._models.get(self.loaded)
         if model is None or self._offloaded:
             return
@@ -126,8 +136,36 @@ class ModelRegistry:
     def clear(self) -> None:
         """Drop every group, for a process that needs the machine's RAM and VRAM (SeedVR2 on a
         clip, after Wan)."""
+        for s in self.smalls.values():
+            s.release()
         for name in list(self._models):
             self.drop(name)
+
+    def small_on_gpu(self) -> bool:
+        """Whether a small model may run on the GPU now: not beside a video group, which fills
+        the card (Wan, H3), and only when there is a GPU."""
+        on_gpu = None if self._offloaded else self.loaded
+        if on_gpu is not None and self._groups[on_gpu].family != "anima":
+            return False
+        import torch
+
+        return torch.cuda.is_available()
+
+    def status(self) -> dict[str, str]:
+        """Per group and small model: "gpu", "ram" or "disk" (not loaded)."""
+        out = {n: "ram" if n in self._models else "disk" for n in self._groups}
+        if self.loaded in self._models and not self._offloaded:
+            out[self.loaded] = "gpu"
+        return out | {n: s.residency() for n, s in self.smalls.items()}
+
+    def unload(self, name: str) -> None:
+        """Forget a group or a small model; KeyError for a name it does not know."""
+        if name in self.smalls:
+            self.smalls[name].unload()
+        elif name in self._groups:
+            self.drop(name)
+        else:
+            raise KeyError(name)
 
 
 def _available_gb() -> float:
@@ -192,7 +230,7 @@ def load_anima(settings: Settings) -> Any:
 
 
 def default_registry(
-    settings: Settings, before_gpu: Callable[[], None] | None = None
+    settings: Settings, before_gpu: Callable[[], None] | None = None, smalls: dict[str, Any] | None = None
 ) -> ModelRegistry:
     from studio.engine import h3, wan
 
@@ -207,4 +245,4 @@ def default_registry(
         # Its own family: fetching it drops Wan and Anima (25 GiB beside 34 would page the machine).
         h3.H3: Group(lambda: h3.load(settings.h3_dir, sage=settings.sage), h3.H3_RAM_GB, "h3"),
     }
-    return ModelRegistry(groups, before_gpu, settings.ram_budget_gb)
+    return ModelRegistry(groups, before_gpu, settings.ram_budget_gb, smalls=smalls)

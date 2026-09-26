@@ -20,19 +20,14 @@ import openai
 from pydantic import BaseModel, ValidationError
 
 from studio.engine.tags import RATINGS
-from studio.settings import Settings
+
+# The only models a request may name (LOCAL_MODELS: uncensored builds only), kept in settings so
+# the settings screen offers the same list.
+from studio.settings import GEMINI_MODELS, LOCAL_MODELS, Settings
 
 log = logging.getLogger(__name__)
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
-# The only local models a request may name: uncensored builds picked by the phase 3 bake-off
-# (user, 2026-09-25). Ollama tags; `ollama pull` each one.
-LOCAL_MODELS = (
-    "hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M",
-    "hf.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive:Q4_K_M",
-    "hf.co/llmfan46/Qwen3.5-9B-ultra-uncensored-heretic-GGUF:Q4_K_M",
-)
 KEY = "GEMINI_API_KEY"
 # No safety settings are sent: the OpenAI-compatible endpoint rejects them in every form
 # (measured 2026-09-25), and Google documents the default block threshold as Off for Gemini 2.5

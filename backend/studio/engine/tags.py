@@ -42,6 +42,30 @@ def load(path: Path) -> Dictionary:
         return Dictionary({normalise(r["name"]): int(r["type"]) for r in csv.DictReader(f)})
 
 
+@cache
+def _by_count(path: Path) -> list[tuple[str, int, int]]:
+    """(normalised name, type, post count), most used first; deprecated tags left out."""
+    with path.open(encoding="utf-8", newline="") as f:
+        rows = [(normalise(r["name"]), int(r["type"]), int(r["count"] or 0)) for r in csv.DictReader(f)]
+    return sorted((r for r in rows if r[1] != DEPRECATED), key=lambda r: -r[2])
+
+
+def suggest(path: Path, prefix: str, limit: int = 10) -> list[tuple[str, int, int]]:
+    """The gallery search's autocomplete: dictionary tags starting with `prefix`, by post count;
+    none when the dictionary is not there."""
+    # ponytail: a linear scan per keystroke (~100k rows, a few ms); a sorted prefix index if it shows.
+    prefix = normalise(prefix)
+    if not prefix or not path.is_file():
+        return []
+    out = []
+    for row in _by_count(path):
+        if row[0].startswith(prefix):
+            out.append(row)
+            if len(out) == limit:
+                break
+    return out
+
+
 def normalise(tag: str) -> str:
     return tag.strip().lower().replace(" ", "_")
 

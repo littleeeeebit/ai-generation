@@ -8,7 +8,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import JSON, Column, text, update
+from sqlalchemy import JSON, Column, func, text, update
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 
@@ -71,6 +71,8 @@ class Store:
             f"sqlite:///{db_path}", connect_args={"check_same_thread": False}
         )
         SQLModel.metadata.create_all(self._engine)
+        with self._engine.begin() as c:  # create_all adds no index to a table that exists
+            c.execute(text("CREATE INDEX IF NOT EXISTS ix_artifact_tag_search ON artifact_tag (tag, artifact_id)"))
 
     def close(self) -> None:
         self._engine.dispose()
@@ -121,9 +123,17 @@ class Store:
             )
             s.commit()
 
-    def artifacts(self, cursor: int | None, limit: int) -> list[Artifact]:
+    def artifacts(
+        self,
+        cursor: int | None,
+        limit: int,
+        tags: list[str] = (),
+        exclude: list[str] = (),
+        min_score: float = 0.0,
+    ) -> list[Artifact]:
         """The gallery: masks and control maps are inputs a request names, not pictures, and stay
-        out of it. The drawer of an image that used one shows it among its parents."""
+        out of it. The drawer of an image that used one shows it among its parents. Search: every
+        tag in `tags` at `min_score` or above, none in `exclude` (normalised names)."""
         q = (
             select(Artifact)
             .where(Artifact.kind.not_in(("mask", "control")))
@@ -132,8 +142,34 @@ class Store:
         )
         if cursor is not None:
             q = q.where(Artifact.id < cursor)
+        def has(t: str):
+            return select(ArtifactTag.artifact_id).where(ArtifactTag.artifact_id == Artifact.id, ArtifactTag.tag == t)
+
+        for t in tags:
+            q = q.where(has(t).where(ArtifactTag.score >= min_score).exists())
+        for t in exclude:
+            q = q.where(~has(t).exists())
         with Session(self._engine) as s:
             return list(s.exec(q))
+
+    def untagged(self, after: int, limit: int) -> list[Artifact]:
+        """Images and videos with no tag rows, oldest first, past id `after`: the backfill's next
+        batch."""
+        tagged = select(ArtifactTag.artifact_id).where(ArtifactTag.artifact_id == Artifact.id)
+        q = (
+            select(Artifact)
+            .where(Artifact.kind.in_(("image", "video")), Artifact.id > after, ~tagged.exists())
+            .order_by(Artifact.id)
+            .limit(limit)
+        )
+        with Session(self._engine) as s:
+            return list(s.exec(q))
+
+    def count_untagged(self) -> int:
+        tagged = select(ArtifactTag.artifact_id).where(ArtifactTag.artifact_id == Artifact.id)
+        q = select(func.count()).where(Artifact.kind.in_(("image", "video")), ~tagged.exists())
+        with Session(self._engine) as s:
+            return s.exec(q).one()
 
     def job_artifacts(self, job_id: int) -> list[Artifact]:
         """What one job made, masks and control maps included (the gallery leaves those out)."""
@@ -169,9 +205,13 @@ class Store:
         with Session(self._engine) as s:
             return list(s.exec(q.order_by(ArtifactTag.category.desc(), ArtifactTag.score.desc())))
 
-    def set_tags(self, artifact_id: int, tags: list[ArtifactTag]) -> None:
+    def set_tags(self, artifact_id: int, tags) -> None:
+        """`tags`: the tagger's (name, category, score) objects; they replace the stored ones."""
         with Session(self._engine) as s:
             for old in s.exec(select(ArtifactTag).where(ArtifactTag.artifact_id == artifact_id)):
                 s.delete(old)
-            s.add_all(tags)
+            s.add_all(
+                ArtifactTag(artifact_id=artifact_id, tag=t.name, category=t.category, score=t.score)
+                for t in tags
+            )
             s.commit()

@@ -24,6 +24,9 @@ class RunContext:
     scratch: Path | None = None
     # Set by the queue: runs another pipeline inline (studio.recipes). None outside the queue.
     run_step: Callable[[str, dict, tuple[float, float]], list[int]] | None = None
+    # Set by the queue: with_store(fn) runs fn(store) on the event loop, the only thread that
+    # touches the store, and returns its result. For a job that reads or writes rows (tags).
+    with_store: Callable[[Callable[[Any], Any]], Any] | None = None
 
     def check_cancel(self) -> None:
         if self.cancel.is_set():
