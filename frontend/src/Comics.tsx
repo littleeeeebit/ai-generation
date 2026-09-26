@@ -103,7 +103,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const [pageIx, setPageIx] = useState(0)
   const [selected, setSelected] = useState<Target | null>(null)
-  const [svg, setSvg] = useState<string | null>(null)
+  const [preview, setPreview] = useState<{ page: string; svg: string } | null>(null) // the last one that drew
   const [jobs, setJobs] = useState<Map<number, JobState>>(new Map())
   const [exports, setExports] = useState<{ id: string; page: number }[]>([])
   const [busy, setBusy] = useState(false)
@@ -158,7 +158,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
         const body = r.ok ? await r.text() : detail(await r.json())
         if (aborted.signal.aborted) return
         if (r.ok) {
-          setSvg(body)
+          setPreview({ page: JSON.parse(pageKey).id, svg: body })
           setPreviewError(null)
         } else {
           setPreviewError(body)
@@ -297,7 +297,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       <div ref={canvasRef} className="flex min-w-0 flex-1 flex-col items-center gap-2">
         {width > 0 && (
           <div role="img" aria-label={`Page ${page.index + 1}, ${page.side} page`}>
-            <PageCanvas svg={svg} page={page} width={width} selected={selected} onSelect={focusField} />
+            <PageCanvas key={page.id} svg={preview?.page === page.id ? preview.svg : null} page={page} width={width} selected={selected} onSelect={focusField} />
           </div>
         )}
         {previewError && <p role="alert" className="text-xs font-medium text-destructive">Preview: {previewError}</p>}
