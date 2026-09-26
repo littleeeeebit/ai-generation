@@ -178,4 +178,77 @@ generate two images from agent-written prompts and find one by a tag the prompt 
 
 ## Outcome
 
-To be written when the phase is done.
+Done 2026-09-26. 294 backend tests (19 new in `test_screens.py`), 19 frontend tests, `tsc -b` and
+`cargo check` clean.
+
+### What was built, and where it differs from the plan
+
+- `settings.KNOWN` holds every name in `.env.example`, the tool variables included
+  (`HTTPS_PROXY`, `GELBOORU_*`), because the check "KNOWN equals `.env.example`" asks for it.
+  Secrets: `GEMINI_API_KEY`, `CIVITAI_TOKEN`, `GELBOORU_API_KEY` and `HTTPS_PROXY` (a proxy
+  URL can carry a password). There is no per-variable restart flag: every change needs one.
+- `settings.check` is the trust boundary. Beyond the plan's list (newline, `=`, quotes, NUL,
+  relative or missing paths), a value must read back through python-dotenv exactly as written,
+  which also refuses `#` after a space and edge whitespace.
+- `GET /settings` rows: `value` is what the next start reads, `running` what the backend uses
+  now, `pending` when they differ, `source` environment, file or default. A secret gives only
+  `set`. `GEMINI_MODELS` and `LOCAL_MODELS` moved into `settings.py` so the screen offers the
+  same lists the requests accept.
+- `POST /restart` is refused while a job runs (409). `studio.server` exits with
+  `app.state.exit_code`. The shell respawns on 75; only `POST /restart` exits with it, so there
+  is no loop to guard against (a 10 s guard refused a quick second restart; review round 2).
+  `backend_url` takes `after`, a start generation, so the page reloads onto the new
+  backend and never onto the dying one.
+- The fetch table (`ENTRIES`, `CODE`) moved from `tools/fetch_models.py` to
+  `engine/catalogue.py`, so the screen's command and the tool cannot drift apart. The catalogue
+  also lists the Gelbooru dictionary, and the three local LLMs through Ollama's `/api/tags`.
+- The tagger is the registry's one small model. It keeps fp32 weights in RAM and runs an fp16
+  copy on the GPU beside Anima. It runs on the CPU while Wan or H3 is on the GPU, and leaves
+  the GPU first whenever a group is fetched or `offload()` runs.
+- `GET /tags/suggest` feeds the search autocomplete (not in the plan's list). The search index
+  is `ix_artifact_tag_search (tag, artifact_id)`, created with `IF NOT EXISTS` because
+  `create_all` adds no index to a table that already exists.
+
+### Measured
+
+| Item | Value |
+| --- | --- |
+| Tagging per image, GPU beside Anima, warm | 0.14 s (bar ≤ 0.3 s) |
+| Anima unloaded from the models screen | card at 1.7 GB afterwards, tagger still resident |
+
+### Live run
+
+Scratch data dir `artifacts/live10`: every model folder except `loras` is a junction, and
+`STUDIO_ENV_FILE` points at `artifacts/live10/studio.env`. The real `.env` was neither read nor
+written. Results grid: `artifacts/live10-sheet.png`.
+
+In Chrome (Vite + backend on 8765):
+
+- Settings: typed a dummy Civitai token of my own and saw "Restart to apply" and "set · type to
+  replace". Switched compile off, then on. The restart went through `/restart` (exit 75) and a
+  relaunch. Afterwards the token read `set: true, pending: false` and compile ran off.
+- Generated #1 "1girl, red hair, witch hat, holding broom, night sky, full moon" and #2 "no
+  humans, scenery, lighthouse, ocean, sunset, clouds".
+- Models: every entry present. Anima and the tagger showed "on GPU"; Unload took Anima to "not
+  loaded".
+- Search: typing `witch` offered `witch hat` first by post count, and picking it left #1 only.
+  `-1girl` left #2 only. Clicking "full moon" in #1's drawer closed the drawer and searched for
+  it.
+- Backfill: after the scratch tag rows were deleted, "Tag untagged" retagged both images, and
+  `lighthouse` found #2.
+
+In the Tauri app (`tauri dev`, driven through the window's accessibility tree):
+
+- Set compile off, then pressed "Restart backend". The old backend exited, the shell started a
+  new one on a new port, and the page reloaded onto it: "The backend runs with these settings",
+  compile Off, token still set.
+- A second restart landed back on Settings, since the view is now kept across the reload.
+- Closing the window stopped the backend.
+
+### Open
+
+- A disabled mode for a missing model was not seen live: every model is present on this machine.
+  It is covered only by the type check.
+- Search speed over a large gallery is not measured; the scratch gallery holds two images.
+- `POST /models/{name}/unload` runs on the event loop so no job can start mid-drop. That blocks
+  the loop for about a second.

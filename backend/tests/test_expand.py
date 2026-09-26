@@ -430,7 +430,9 @@ def test_env_example_lists_every_variable_the_code_reads():
             read |= set(re.findall(
                 r"os\.(?:environ(?:\.get)?\s*[\[(]|getenv\()\s*[\"'](\w+)", f.read_text("utf-8")
             ))
+    read.discard("STUDIO_ENV_FILE")  # names the file itself: the real environment only
     assert read and read <= listed, read - listed
+    assert listed == set(settings_mod.KNOWN)  # the settings screen shows every one of them
 
 
 # --- API

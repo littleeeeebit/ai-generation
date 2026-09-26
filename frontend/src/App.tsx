@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, modeOf, MODES, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
+import { Models } from './Models'
 import { PoseEditor } from './PoseEditor'
 import { initialValues, pick, ratioSize, retarget, t2vSchema, type Values } from './request'
+import { Settings } from './Settings'
 
-const VIEWS = ['Gallery', 'LoRAs'] as const
+const VIEWS = ['Gallery', 'LoRAs', 'Models', 'Settings'] as const
 
 /** useState whose value outlives a reload of the tab (Chrome reloaded it as an H3 job pinned its
  * 25 GiB of RAM, phase 9); closing the tab drops it. */
@@ -73,7 +75,11 @@ export default function App() {
   // Per video mode, the model it last ran (ENGINES); a mode button opens that one.
   const [engine, setEngine] = useDraft<Record<string, string>>('engine', {})
   const { data: loraList = [] } = useQuery(lorasQuery)
-  const [view, setView] = useState<(typeof VIEWS)[number]>('Gallery')
+  // Pipelines a missing model keeps from running: disabled in the bar, with a way to the Models screen.
+  const { data: models } = useQuery(modelsQuery)
+  const missing = models ? missingModels(models) : {}
+  // Kept across a reload: a backend restart from Settings reloads the page onto the new backend.
+  const [view, setView] = useDraft<(typeof VIEWS)[number]>('view', 'Gallery')
   // The full-screen editor open over the gallery; `index` names the control chip it edits.
   const [editor, setEditor] = useState<
     { kind: 'mask' } | { kind: 'sketch'; index?: number } | { kind: 'pose'; index: number } | null
@@ -282,6 +288,8 @@ export default function App() {
                   onChange={videoForm.onChange}
                   onMode={(name) => toMode(engine[name] ?? name)}
                   onEngine={toEngine}
+                  missing={missing}
+                  onModels={() => setView('Models')}
                   onMask={() => setEditor({ kind: 'mask' })}
                   controls={{ ...extracting, onEdit: () => {}, onSketch: () => {} }}
                 />
@@ -295,6 +303,8 @@ export default function App() {
                 onChange={setValues}
                 onMode={(name) => toMode(engine[name] ?? name)}
                 onEngine={toEngine}
+                missing={missing}
+                onModels={() => setView('Models')}
                 onMask={() => setEditor({ kind: 'mask' })}
                 controls={{
                   ...extracting,
@@ -333,8 +343,12 @@ export default function App() {
               />
             )}
           </>
-        ) : (
+        ) : view === 'LoRAs' ? (
           <Loras onUse={addLora} refuse={refuse} />
+        ) : view === 'Models' ? (
+          <Models />
+        ) : (
+          <Settings />
         )}
       </main>
     </div>

@@ -177,7 +177,7 @@ export interface paths {
         };
         /**
          * Artifact Tags
-         * @description Stored tags; an image never tagged is tagged now.
+         * @description Stored tags; an image or video never tagged is tagged now.
          */
         get: operations["artifact_tags_artifacts__id__tags_get"];
         put?: never;
@@ -250,6 +250,106 @@ export interface paths {
         get: operations["llm_status_llm_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tags/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest Tags
+         * @description Dictionary tags starting with `q`, most used first; empty without the dictionary.
+         */
+        get: operations["suggest_tags_tags_suggest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Settings
+         * @description {name: value | null}: written to the env file, applied on restart. Every value is
+         *     checked before any is written.
+         */
+        patch: operations["patch_settings_settings_patch"];
+        trace?: never;
+    };
+    "/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart
+         * @description Stop serving once this answer is out, and exit with RESTART_EXIT; the Tauri shell
+         *     starts the backend again. Queued jobs wait for the new one.
+         */
+        post: operations["restart_restart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Models */
+        get: operations["list_models_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/{name}/unload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unload Model
+         * @description Drop a model from VRAM and system RAM; the next job that needs it loads it again.
+         */
+        post: operations["unload_model_models__name__unload_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -355,6 +455,8 @@ export interface components {
             moves: {
                 [key: string]: number;
             };
+            /** Tag Seconds */
+            tag_seconds: number | null;
         };
         /** Job */
         Job: {
@@ -472,6 +574,45 @@ export interface components {
             /** Preview Artifact Id */
             preview_artifact_id?: number | null;
         };
+        /** ModelFile */
+        ModelFile: {
+            /** Path */
+            path: string;
+            /** Present */
+            present: boolean;
+            /** Size */
+            size: number;
+            /** In Place */
+            in_place: boolean;
+        };
+        /** ModelInfo */
+        ModelInfo: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Family */
+            family: string;
+            /** Pipelines */
+            pipelines: string[];
+            /** Files */
+            files: components["schemas"]["ModelFile"][];
+            /** Present */
+            present: boolean;
+            /** Size */
+            size: number;
+            /**
+             * Location
+             * @enum {string}
+             */
+            location: "data" | "comfyui" | "ollama";
+            /** Residency */
+            residency: ("gpu" | "ram" | "disk") | null;
+            /** Resident */
+            resident: string | null;
+            /** Fetch */
+            fetch: string | null;
+        };
         /** PipelineInfo */
         PipelineInfo: {
             /** Name */
@@ -480,6 +621,43 @@ export interface components {
             schema: {
                 [key: string]: unknown;
             };
+        };
+        /** SettingInfo */
+        SettingInfo: {
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Help */
+            help: string;
+            /** Default */
+            default: string;
+            /** Choices */
+            choices: string[];
+            /** Editable */
+            editable: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "environment" | "file" | "default";
+            /** Value */
+            value: string | null;
+            /** Set */
+            set: boolean;
+            /** Running */
+            running: string | null;
+            /** Pending */
+            pending: boolean;
+        };
+        /** TagSuggestion */
+        TagSuggestion: {
+            /** Name */
+            name: string;
+            /** Type */
+            type: number;
+            /** Count */
+            count: number;
         };
         /** Uploaded */
         Uploaded: {
@@ -700,6 +878,11 @@ export interface operations {
             query?: {
                 cursor?: number | null;
                 limit?: number;
+                /** @description comma-separated; every one must be present */
+                tags?: string;
+                /** @description comma-separated; none may be present */
+                exclude?: string;
+                min_score?: number;
             };
             header?: never;
             path?: never;
@@ -955,6 +1138,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LlmInfo"];
+                };
+            };
+        };
+    };
+    suggest_tags_tags_suggest_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagSuggestion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingInfo"][];
+                };
+            };
+        };
+    };
+    patch_settings_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restart_restart_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_models_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelInfo"][];
+                };
+            };
+        };
+    };
+    unload_model_models__name__unload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

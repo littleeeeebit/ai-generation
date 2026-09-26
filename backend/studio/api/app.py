@@ -3,32 +3,46 @@
 import asyncio
 import json
 import logging
+import os
 import shutil
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile, WebSocket
+from fastapi import (
+    BackgroundTasks,
+    FastAPI,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
-from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from studio import settings as settings_mod
 from studio import storage
 from studio.api.events import Hub
-from studio.engine import attention, lora
+from studio.engine import attention, catalogue, lora
 from studio.engine import tagger as tagger_mod
+from studio.engine import tags as tags_mod
 from studio.engine.llm import Expander
 from studio.engine.registry import gpu_name
 from studio.engine.tagger import Tagger
-from studio.jobs.queue import JobQueue
+from studio.jobs.queue import JobQueue, load_still
 from studio.jobs.store import Artifact, ArtifactTag, Job, LoraMeta, Store
 from studio.pipelines.base import Output, Pipeline
 from studio.settings import Settings
 
 log = logging.getLogger(__name__)
+
+# The exit code that asks the Tauri shell to start the backend again (POST /restart).
+RESTART_EXIT = 75
 
 # The Tauri webview (Windows) and the Vite dev server. Shared by CORS (HTTP) and the /events
 # handshake check, because Starlette's CORS middleware passes WebSocket scopes through untouched.
@@ -50,6 +64,50 @@ class Health(BaseModel):
     # Per model: loads from disk and moves back from system RAM since the backend started.
     loads: dict[str, int]
     moves: dict[str, int]
+    tag_seconds: float | None  # the tagger's last call (the first one includes loading it)
+
+
+class SettingInfo(BaseModel):
+    name: str
+    kind: str  # settings.Var.kind
+    help: str
+    default: str
+    choices: list[str]
+    editable: bool
+    # Where the value the next start reads comes from. A variable in the real environment wins
+    # over the file, so editing the file does nothing for it.
+    source: Literal["environment", "file", "default"]
+    value: str | None  # what the next start reads; None for the default, and always for a secret
+    set: bool  # the next start reads a value (the only thing said about a secret)
+    running: str | None  # what the running backend uses; never a secret's
+    pending: bool  # the next start reads something else than the running backend: restart
+
+
+class ModelFile(BaseModel):
+    path: str
+    present: bool
+    size: int
+    in_place: bool  # read from ComfyUI's folder (temporary)
+
+
+class ModelInfo(BaseModel):
+    name: str
+    title: str
+    family: str  # catalogue.FAMILIES
+    pipelines: list[str]  # that cannot run without it
+    files: list[ModelFile]
+    present: bool
+    size: int
+    location: Literal["data", "comfyui", "ollama"]
+    residency: Literal["gpu", "ram", "disk"] | None  # None: not held by the model registry
+    resident: str | None  # the name POST /models/{name}/unload takes
+    fetch: str | None  # the command that gets what is missing
+
+
+class TagSuggestion(BaseModel):
+    name: str
+    type: int  # Gelbooru tag type
+    count: int
 
 
 class PipelineInfo(BaseModel):
@@ -108,6 +166,11 @@ class Uploaded(BaseModel):
     suggested_prompt: str | None
 
 
+def _tag_list(text: str) -> list[str]:
+    """A search parameter's comma-separated tags, as they are stored."""
+    return [t for t in map(tags_mod.normalise, text.split(",")) if t]
+
+
 def create_app(
     settings: Settings,
     pipelines: dict[str, Pipeline],
@@ -122,7 +185,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         store = Store(settings.db_path)
         queue = JobQueue(
-            store, pipelines, engine, hub, settings.data_dir, settings.loras_dir
+            store, pipelines, engine, hub, settings.data_dir, settings.loras_dir, tagger
         )
         app.state.gpu = await asyncio.to_thread(gpu_name)
         await queue.start()
@@ -135,6 +198,8 @@ def create_app(
 
     hub = Hub()
     app = FastAPI(title="studio", lifespan=lifespan)
+    # studio.server sets `shutdown` (stop serving) and exits with `exit_code` once it has stopped.
+    app.state.shutdown, app.state.exit_code = None, 0
     app.add_middleware(
         CORSMiddleware, allow_origins=ORIGINS, allow_methods=["*"], allow_headers=["*"]
     )
@@ -151,14 +216,13 @@ def create_app(
     async def tag(store: Store, art_id: int, image) -> list[tagger_mod.Tag]:
         """Run the tagger off the event loop and store what it found."""
         found_tags = await asyncio.to_thread(tagger.tag, image)
-        store.set_tags(
-            art_id,
-            [
-                ArtifactTag(artifact_id=art_id, tag=t.name, category=t.category, score=t.score)
-                for t in found_tags
-            ],
-        )
+        store.set_tags(art_id, found_tags)
         return found_tags
+
+    def idle(request: Request) -> None:
+        """Refuse what would pull the ground from under a running job."""
+        if request.app.state.queue.busy:
+            raise HTTPException(409, "a job is running; wait for it or cancel it first")
 
     @app.get("/health", response_model=Health)
     async def health(request: Request):
@@ -169,6 +233,7 @@ def create_app(
             "model": engine.loaded,
             "loads": dict(engine.loads),
             "moves": dict(engine.moves),
+            "tag_seconds": getattr(tagger, "last_seconds", None),
         }
 
     @app.get(
@@ -216,8 +281,11 @@ def create_app(
         request: Request,
         cursor: int | None = None,
         limit: int = Query(50, ge=1, le=200),
+        tags: str = Query("", description="comma-separated; every one must be present"),
+        exclude: str = Query("", description="comma-separated; none may be present"),
+        min_score: float = Query(0.35, ge=0, le=1),
     ):
-        items = store(request).artifacts(cursor, limit)
+        items = store(request).artifacts(cursor, limit, _tag_list(tags), _tag_list(exclude), min_score)
         return {
             "items": items,
             "next_cursor": items[-1].id if len(items) == limit else None,
@@ -240,17 +308,16 @@ def create_app(
 
     @app.get("/artifacts/{id}/tags", response_model=list[ArtifactTag])
     async def artifact_tags(id: int, request: Request):
-        """Stored tags; an image never tagged is tagged now."""
+        """Stored tags; an image or video never tagged is tagged now."""
         art = found(store(request).get(Artifact, id), "artifact")
         rows = store(request).tags(id)
         if rows:
             return rows
-        if art.kind != "image":
+        if art.kind not in ("image", "video"):
             raise HTTPException(422, f"artifact #{id} is a {art.kind}")
         if not tagger.available:
             raise HTTPException(503, "the WD tagger is not installed (tools/fetch_models.py)")
-        with Image.open(settings.data_dir / art.path) as im:
-            image = im.convert("RGB")
+        image = await asyncio.to_thread(load_still, settings.data_dir / art.path)
         await tag(store(request), id, image)
         return store(request).tags(id)
 
@@ -289,13 +356,8 @@ def create_app(
             parents=parents,
             kind=kind,
         )
-        art = await request.app.state.queue.upload(out)
-        prompt = None
-        if kind == "image" and tagger.available:
-            try:
-                prompt = tagger_mod.to_prompt(await tag(store(request), art.id, image))
-            except Exception:
-                log.exception("tagging artifact %s failed", art.id)
+        art, found_tags = await request.app.state.queue.upload(out)
+        prompt = tagger_mod.to_prompt(found_tags) if kind == "image" and found_tags is not None else None
         return {"artifact": art, "suggested_prompt": prompt}
 
     async def upload_video(request: Request, file: UploadFile) -> dict:
@@ -320,7 +382,7 @@ def create_app(
             except ValueError as e:
                 raise HTTPException(422, str(e))
             params = {"filename": (file.filename or "")[:255], "kind": "video"}
-            art = await queue.upload(Output(file=house, kind="video", seed=None, params=params))
+            art, _ = await queue.upload(Output(file=house, kind="video", seed=None, params=params))  # poster tagged
         return {"artifact": art, "suggested_prompt": None}
 
     @app.get("/loras", response_model=list[LoraInfo])
@@ -360,6 +422,74 @@ def create_app(
     @app.get("/llm", response_model=LlmInfo)
     async def llm_status():
         return await asyncio.to_thread(expander.status)
+
+    @app.get("/tags/suggest", response_model=list[TagSuggestion])
+    async def suggest_tags(q: str = "", limit: int = Query(10, ge=1, le=50)):
+        """Dictionary tags starting with `q`, most used first; empty without the dictionary."""
+        rows = await asyncio.to_thread(tags_mod.suggest, settings.tags_path, q, limit)
+        return [{"name": n, "type": t, "count": c} for n, t, c in rows]
+
+    def setting_rows() -> list[dict]:
+        file = settings_mod.read_env(settings.env_path)
+        out = []
+        for var in settings_mod.KNOWN.values():
+            now = os.environ.get(var.name) or None
+            env = var.name in settings.from_environment
+            nxt = now if env else file.get(var.name)
+            secret = var.kind == "secret"
+            out.append({
+                "name": var.name, "kind": var.kind, "help": var.help, "default": var.default,
+                "choices": list(var.choices), "editable": var.editable,
+                "source": "environment" if env else "file" if nxt is not None else "default",
+                "value": None if secret else nxt,
+                "set": nxt is not None,
+                "running": None if secret else now,
+                "pending": nxt != now,
+            })
+        return out
+
+    @app.get("/settings", response_model=list[SettingInfo])
+    async def get_settings():
+        return setting_rows()
+
+    @app.patch("/settings", response_model=list[SettingInfo])
+    async def patch_settings(body: dict[str, Any]):
+        """{name: value | null}: written to the env file, applied on restart. Every value is
+        checked before any is written."""
+        try:
+            changes = {name: settings_mod.check(name, value) for name, value in body.items()}
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        await asyncio.to_thread(settings_mod.write_env, settings.env_path, changes)
+        log.info("settings file: %s changed", ", ".join(changes))  # names only, never a value
+        return setting_rows()
+
+    @app.post("/restart", status_code=202)
+    async def restart(request: Request, background: BackgroundTasks):
+        """Stop serving once this answer is out, and exit with RESTART_EXIT; the Tauri shell
+        starts the backend again. Queued jobs wait for the new one."""
+        idle(request)
+        if request.app.state.shutdown is None:
+            raise HTTPException(503, "this backend was not started by studio.server")
+        request.app.state.exit_code = RESTART_EXIT
+        background.add_task(request.app.state.shutdown)
+        return {"exit_code": RESTART_EXIT}
+
+    @app.get("/models", response_model=list[ModelInfo])
+    async def list_models():
+        local = await asyncio.to_thread(expander.status)
+        return await asyncio.to_thread(catalogue.report, settings, engine.status(), local["local"]["models"])
+
+    @app.post("/models/{name}/unload", response_model=dict[str, str])
+    async def unload_model(name: str, request: Request):
+        """Drop a model from VRAM and system RAM; the next job that needs it loads it again."""
+        idle(request)
+        try:
+            # ponytail: on the event loop, so no job can start mid-drop; it blocks the loop ~1 s.
+            engine.unload(name)
+        except KeyError:
+            raise HTTPException(404, f"no model {name!r} is held")
+        return engine.status()
 
     @app.websocket("/events")
     async def events(ws: WebSocket):

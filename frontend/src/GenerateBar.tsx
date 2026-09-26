@@ -29,13 +29,18 @@ export function GenerateBar(props: {
   onChange: (v: Values) => void
   onMode: (pipeline: string) => void
   onEngine: (pipeline: string) => void // the model a video mode runs (ENGINES)
+  missing: Record<string, string> // pipeline -> a model it needs that is not installed
+  onModels: () => void // to the Models screen
   onMask: () => void
   controls: { busy: string | null; error: string | null; onEdit: (i: number, kind: 'pose' | 'sketch') => void; onSketch: () => void }
   // Text to video: the Animate bar's fields, under the image's.
   video?: { schema: RequestSchema; values: Values; onChange: (v: Values) => void }
 }) {
-  const { pipeline, schema, values, onChange, onMode, onEngine, onMask, controls, video } = props
+  const { pipeline, schema, values, onChange, onMode, onEngine, missing, onModels, onMask, controls, video } = props
   const mode = modeOf(pipeline)
+  // A mode with several models stays open while any of them can run.
+  const modeMissing = (m: string) => ((ENGINES[m] ?? [{ pipeline: m }]).every((e) => missing[e.pipeline]) ? missing[m] : undefined)
+  const blocked = missing[pipeline === H3.i2va && values.last ? H3.fl2va : pipeline]
   const animate = mode === I2V
   // A video form of its own (Animate, or H3 from text): the Animate panel alone.
   const panel = pipeline === I2V || H3_FORMS.has(pipeline)
@@ -103,7 +108,7 @@ export function GenerateBar(props: {
     const e = typeof v.expand === 'object' && v.expand !== null ? (v.expand as ExpandValue) : EXPAND_OFF
     return e.on ? e.idea.trim() !== '' : String(v.prompt ?? '').trim() !== ''
   }
-  const ready = !needs && (faces || said(values)) && (!video || said(video.values))
+  const ready = !blocked && !needs && (faces || said(values)) && (!video || said(video.values))
   const detail = typeof values.detail_faces === 'object' && values.detail_faces !== null
   // Copied phase 1 parameters carry width/height instead of ratios; the backend converts them.
   const legacy = values.width !== undefined || values.height !== undefined
@@ -160,7 +165,9 @@ export function GenerateBar(props: {
                 type="button"
                 role="radio"
                 aria-checked={mode === m.pipeline}
-                className="h-6 rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
+                disabled={!!modeMissing(m.pipeline) && mode !== m.pipeline}
+                title={modeMissing(m.pipeline) && `Needs ${modeMissing(m.pipeline)}, which is not installed`}
+                className="h-6 rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
                 onClick={() => onMode(m.pipeline)}
               >
                 {m.label}
@@ -175,14 +182,24 @@ export function GenerateBar(props: {
                   type="button"
                   role="radio"
                   aria-checked={pipeline === e.pipeline || (e.pipeline === H3.i2va && pipeline === H3.fl2va)}
-                  title={e.title}
-                  className="h-6 rounded-[4px] border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-checked:border-border aria-checked:text-foreground"
+                  disabled={!!missing[e.pipeline] && pipeline !== e.pipeline}
+                  title={missing[e.pipeline] ? `Needs ${missing[e.pipeline]}, which is not installed` : e.title}
+                  className="h-6 rounded-[4px] border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:border-border aria-checked:text-foreground"
                   onClick={() => onEngine(e.pipeline)}
                 >
                   {e.label}
                 </button>
               ))}
             </div>
+          )}
+          {Object.keys(missing).length > 0 && (
+            <button
+              type="button"
+              className={`h-6 px-1 text-xs font-medium underline-offset-2 hover:underline ${blocked ? 'text-destructive' : 'text-muted-foreground hover:text-foreground'}`}
+              onClick={onModels}
+            >
+              {blocked ? `Needs ${blocked}: see Models` : 'Some models are missing'}
+            </button>
           )}
           {'source' in schema.properties && (
             source === undefined ? (

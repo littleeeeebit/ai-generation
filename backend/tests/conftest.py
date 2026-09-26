@@ -48,6 +48,7 @@ class FakePipeline:
 def no_repo_env(tmp_path, monkeypatch):
     """settings.load() reads <REPO_ROOT>/.env; tests never read the real one (it holds keys)."""
     monkeypatch.setattr("studio.settings.REPO_ROOT", tmp_path / "repo")
+    monkeypatch.delenv("STUDIO_ENV_FILE", raising=False)
 
 
 @pytest.fixture

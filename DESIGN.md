@@ -47,6 +47,10 @@ components:
   animate-panel: { knob-row: one line at 960px, advanced: 'second row + negative prompt' }
   wan-lora-chip: { height: 28px, strengths: 'H and L, only for the experts a file exists for' }
   job-group: { chip-height: 28px, thumb: 20px, label: 'step #id ← #parent' }
+  tag-search: { max-width: 720px, height: 36px, chips: '24px, excluded in destructive at 15%', suggestions: 'dictionary, by post count' }
+  tag-chip: { height: 28px, label: 'tag + score', action: 'search for it' }
+  settings-row: { max-width: 720px, columns: '1fr 320px', name: 'mono label', secret: 'write-only, shows set / not set' }
+  model-row: { max-width: 960px, status-dot: 'primary loaded, muted present, destructive missing', badge: 'ComfyUI, temporary' }
 ---
 
 # Studio design
