@@ -123,6 +123,12 @@ class Settings:
     def wan_vae_path(self) -> Path:
         return self.comfy_models_dir / "vae" / "Wan2.1_VAE.safetensors"
 
+    # Phase 9, MiniMax H3: the checkpoint and turbo LoRA were put here by hand; the encoder, VAEs
+    # and configs are fetched beside them by tools/fetch_models.py.
+    @property
+    def h3_dir(self) -> Path:
+        return self.models_dir / "minimax-h3"
+
 
 def load() -> Settings:
     # Keys live in <repo>/.env whatever the cwd; a variable already in the environment wins.

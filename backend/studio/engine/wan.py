@@ -104,9 +104,9 @@ def fill(
     with safe_open(str(path), framework="pt", device="cpu") as f:
         small = {k: f.get_tensor(names[k]) for k in names if k.endswith(quant.QUANT_SUFFIXES)}
         quantized = {k.rsplit(".", 1)[0] + "." for k in small}
-        for prefix in quantized:
-            quant.layer_format(small, prefix)  # refuses a format it does not implement
-        replaced = quant.quantize(model, lambda p: p in quantized)
+        # layer_format refuses a format quant does not implement
+        formats = {p: (quant.layer_format(small, p), quant.convrot_group(small, p)) for p in quantized}
+        replaced = quant.quantize(model, formats)
         missing_layers = quantized - {f"{n}." for n in replaced}
         if missing_layers:
             raise WanLoadError(f"{path.name}: {_listed('quantized layers match no Linear', missing_layers)}")
@@ -121,7 +121,7 @@ def fill(
         targets = {}  # file key -> dtype in RAM; a tied weight is one file key under two model keys
         for key in have:
             if key.rsplit(".", 1)[0] + "." in quantized and key.endswith(".weight"):
-                targets[names[key]] = quant.FORMATS[quant.layer_format(small, key[: -len("weight")])]
+                targets[names[key]] = quant.FORMATS[formats[key[: -len("weight")]][0]]
             elif any(part in keep_fp32 for part in key.split(".")):
                 targets[names[key]] = torch.float32
             else:
@@ -187,6 +187,15 @@ class Arena:
             torch.cuda.synchronize()  # no copy may still read from it
             torch.cuda.cudart().cudaHostUnregister(self.buffer.data_ptr())
             self.pinned = False
+
+    def __del__(self):
+        # Freed while page-locked, the range stayed registered with CUDA, and the next buffer
+        # allocated there lost its GPU-to-host copies: a merged LoRA weight never landed (phase 9,
+        # a test that dropped a pinned model).
+        try:
+            self.unpin()
+        except Exception:  # interpreter shutdown: torch may already be gone
+            pass
 
 
 def load_expert(path: Path, *, offload: bool = True):
@@ -276,9 +285,12 @@ def on_gpu(module):
     """`module` on the GPU for the block, then back on its own CPU tensors: the RAM copies are
     kept, so going back costs no copy. The freed VRAM is returned to the driver: left in
     PyTorch's cache (6.5 GiB after umT5), the next expert's allocations did not fit beside it and
-    Windows spilled them into shared system memory, turning a 27 s forward into minutes."""
+    Windows spilled them into shared system memory, turning a 27 s forward into minutes. The cache
+    is emptied on the way in too: H3's video VAE (4.9 GiB) arriving beside the 7 GiB a 14 s clip's
+    sampling left reserved ran the card out of memory (phase 9)."""
     import torch
 
+    torch.cuda.empty_cache()
     tensors = list({id(t): t for t in (*module.parameters(), *module.buffers())}.values())
     cpu = [t.data for t in tensors]
     for t in tensors:

@@ -10,6 +10,10 @@ Wan LoRAs are not merged: the experts' weights are FP8, so merging would re-quan
 drifting with every switch) or need 27 GiB of backups. Each touched QuantLinear adds its terms
 at run time instead (studio.engine.quant), two small matmuls per layer, switched instantly. A
 Wan file targets the high-noise expert, the low-noise one, or both, by its name.
+
+H3 LoRAs do both: low-rank terms on the INT8 block linears run at run time, as Wan's; the BF16
+token-refiner linears and the float32 AdaLN projections take their terms, and full deltas
+(`diff` / `diff_b`), merged, with backups, as Anima's.
 """
 
 import json
@@ -60,6 +64,15 @@ WAN = re.compile(
     r"|lora_unet_blocks_\d+_(?:(?:self|cross)_attn_[qkvo]\.|ffn_\d)"
     r"|transformer\.blocks\.\d+\.(?:attn[12]\.|ffn\.))"
 )
+# MiniMax H3 modules in the ComfyUI dotted spelling (with or without `diffusion_model.`) and
+# kohya's underscored one: the block linears, the AdaLN projections, the token refiner, the final layer.
+H3 = re.compile(
+    r"^(?:(?:diffusion_model\.)?(?:blocks\.\d+\.(?:attn\.(?:qkv|out)_proj|mlp\.fc[12]|adaln_proj\.linear)\."
+    r"|token_refiner\.blocks\.\d+\.|final_layer\.)"
+    r"|lora_unet_(?:blocks_\d+_(?:attn_(?:qkv|out)_proj|mlp_fc[12]|adaln_proj_linear)|token_refiner_|final_layer_))"
+)
+H3_BLOCK = re.compile(r"^(?:(?:diffusion_model\.)?blocks\.(\d+)\.|lora_unet_blocks_(\d+)_)")
+H3_BLOCKS = 50
 BLOCK = re.compile(r"^(lora_unet_blocks_|diffusion_model\.blocks\.|transformer\.blocks\.)(\d+)([._])")
 WAN_BLOCKS = 40
 # Which expert a Wan file is for: `high` / `low` as a word, or an `_H` / `_L` suffix, in the file
@@ -74,6 +87,8 @@ PARTS = {
     ".lora_A.weight": "down",
     ".lora_B.weight": "up",
     ".alpha": "alpha",
+    ".diff": "diff",  # a full weight delta
+    ".diff_b": "diff_b",  # a full bias delta
 }
 CONVERT_CMD = "python tools/convert_anima29b.py"
 
@@ -93,7 +108,7 @@ def read_header(path: Path) -> tuple[dict, dict]:
 @dataclass
 class LoraFile:
     name: str
-    family: str  # anima | wan | other
+    family: str  # anima | wan | h3 | other
     blocks: int | None = None
     rank: int | None = None
     alpha: float | None = None
@@ -114,6 +129,8 @@ class LoraFile:
 
 def classify(name: str, header: dict, meta: dict) -> LoraFile:
     keys = list(header)
+    if any(H3.match(k) for k in keys):  # before Anima: its kohya pattern matches H3 block keys too
+        return _classify_h3(name, header)
     if any(WAN.match(k) for k in keys):
         return _classify_wan(name, header)
     if not any(KOHYA.match(k) or ANIMA_DOTTED.match(k) for k in keys):
@@ -153,6 +170,25 @@ def _classify_wan(name: str, header: dict) -> LoraFile:
             return f
     if not indices <= set(range(WAN_BLOCKS)):
         f.reason = f"transformer blocks {_span(indices)} (expected within 0–39 for Wan2.2 14B)"
+    return f
+
+
+def _classify_h3(name: str, header: dict) -> LoraFile:
+    keys = list(header)
+    f = LoraFile(name, "h3")
+    indices = {int(m.group(1) or m.group(2)) for k in keys if (m := H3_BLOCK.match(k))}
+    f.blocks = len(indices)
+    downs = [header[k]["shape"][0] for k in keys if PARTS.get(_suffix(k)) == "down"]
+    f.rank = max(downs) if downs else None
+    f.has_te = any(k.startswith("lora_te") for k in keys)
+    for marker, kind in UNSUPPORTED.items():
+        if any(marker in k for k in keys):
+            f.reason = f"{kind} is not supported"
+            return f
+    if f.has_te:
+        f.reason = "text-encoder keys (lora_te_*): H3's encoder takes no LoRA"
+    elif not indices <= set(range(H3_BLOCKS)):
+        f.reason = f"transformer blocks {_span(indices)} (expected within 0–49 for MiniMax H3)"
     return f
 
 
@@ -284,7 +320,7 @@ def load_block_map(path: Path) -> list[int]:
 
 @dataclass
 class LoraState:
-    block_map_path: Path
+    block_map_path: Path | None  # Anima only
     backups: dict = field(default_factory=dict)  # Parameter -> original weight on CPU
     applied: tuple = ()
     keys: dict | None = None  # key_map, built on first use
@@ -382,16 +418,22 @@ def _refuse_unmatched(name: str, unmatched: list[str]) -> None:
 
 def _write(plan: dict, state: LoraState) -> None:
     """ComfyUI's calculate_weight with intermediate_dtype=float32: base in fp32, add each LoRA's
-    strength * alpha/rank * (up @ down), cast once. Weights no longer patched go back to base."""
+    strength * alpha/rank * (up @ down), cast once. Weights no longer patched go back to base.
+    An entry with no `down` is a full delta, added as is. Weights kept on the CPU (H3's streamed
+    blocks) are computed on the GPU and copied back."""
     import torch
 
     for param in [*plan, *(p for p in state.backups if p not in plan)]:
         if param not in plan:
             param.data.copy_(state.backups[param])
             continue
-        weight = (state.backups.get(param, param.data)).to(param.device, torch.float32, copy=True)
+        dev = torch.device("cuda") if param.device.type == "cpu" and torch.cuda.is_available() else param.device
+        weight = (state.backups.get(param, param.data)).to(dev, torch.float32, copy=True)
         for up, down, scale in plan[param]:
-            up, down = (t.to(param.device, torch.float32) for t in (up, down))
+            if down is None:
+                weight += up.to(dev, torch.float32).reshape(weight.shape) * scale
+                continue
+            up, down = (t.to(dev, torch.float32) for t in (up, down))
             weight += (up @ down).reshape(weight.shape) * scale
         if param not in state.backups:
             state.backups[param] = param.detach().to("cpu", copy=True)
@@ -478,3 +520,108 @@ def wan_apply(expert, patches: list[WanPatch]) -> None:
     for mod in {id(m): m for m in keys.values()}.values():
         mod.loras = terms.get(id(mod), [])
     expert.studio_loras = want
+
+
+# --- H3: runtime terms on the INT8 blocks, merges elsewhere ------------------------------------
+
+
+def h3_key_map(transformer) -> dict[str, Any]:
+    """LoRA module name (ComfyUI dotted with and without `diffusion_model.`, kohya) -> Linear."""
+    import torch
+
+    from studio.engine import h3
+    from studio.engine.quant import QuantLinear
+
+    out = {}
+    for name, mod in transformer.named_modules():
+        if isinstance(mod, (torch.nn.Linear, QuantLinear)):
+            orig = h3.to_file(name)
+            for key in (f"diffusion_model.{orig}", orig, f"lora_unet_{orig.replace('.', '_')}"):
+                out[key] = mod
+    return out
+
+
+@dataclass
+class H3Patch:
+    path: Path
+    name: str
+    strength: float
+
+
+def h3_targets(name: str, header: dict, keys: dict) -> dict[str, Any]:
+    """Module -> its layer, for every module the file touches; refuses the file, naming the keys,
+    when anything is not an H3 layer, or neither a low-rank pair nor a full delta."""
+    info = classify(name, header, {})
+    if not info.selectable or info.family != "h3":
+        raise LoraError(f"{name}: {info.reason or f'a {info.family} LoRA, not an H3 one'}")
+    groups, unmatched = _groups(header)
+    targets = {}
+    for module, parts in groups.items():
+        target = keys.get(module)
+        if target is None or not ({"up", "down"} <= parts.keys() or parts.keys() & {"diff", "diff_b"}):
+            unmatched.extend(parts.values())
+        else:
+            targets[module] = target
+    _refuse_unmatched(name, unmatched)
+    return targets
+
+
+def h3_apply(transformer, state: LoraState, patches: list[H3Patch]) -> None:
+    """Make the transformer equal base + exactly these LoRAs: runtime terms on its QuantLinears,
+    merges (from backups) on everything else. Every file is read and checked first; a failure
+    leaves no LoRA applied."""
+    import torch
+    from safetensors import safe_open
+
+    from studio.engine.quant import QuantLinear
+
+    want = tuple((str(p.path), p.strength, p.path.stat().st_mtime_ns) for p in patches)
+    if want == state.applied:
+        return
+    if state.keys is None:
+        state.keys = h3_key_map(transformer)
+    quantized = {id(m): m for m in state.keys.values() if isinstance(m, QuantLinear)}
+    try:
+        terms: dict[int, list] = {}
+        plan: dict = {}
+        for p in patches:
+            header, _ = read_header(p.path)
+            groups, _ = _groups(header)
+            with safe_open(p.path, framework="pt", device="cpu") as f:
+                for module, target in h3_targets(p.name, header, state.keys).items():
+                    parts = groups[module]
+                    out_f, in_f = target.out_features, target.in_features
+                    if "down" in parts:
+                        down, up = f.get_tensor(parts["down"]), f.get_tensor(parts["up"])
+                        rank = down.shape[0]
+                        if down.shape != (rank, in_f) or up.shape != (out_f, rank):
+                            raise LoraError(
+                                f"{p.name}: {module} is {tuple(up.shape)} × {tuple(down.shape)}, "
+                                f"the layer is {out_f} × {in_f}"
+                            )
+                        alpha = f.get_tensor(parts["alpha"]).item() if "alpha" in parts else rank
+                        scale = p.strength * alpha / rank
+                        if id(target) in quantized:
+                            terms.setdefault(id(target), []).append(
+                                (down.to(torch.bfloat16), up.to(torch.bfloat16), scale)
+                            )
+                        else:
+                            plan.setdefault(target.weight, []).append((up, down, scale))
+                    for part, param in (("diff", target.weight), ("diff_b", target.bias)):
+                        if part not in parts:
+                            continue
+                        if id(target) in quantized:
+                            raise LoraError(f"{p.name}: {module} is INT8; a full delta cannot be merged into it")
+                        delta = f.get_tensor(parts[part])
+                        if param is None or tuple(delta.shape) != tuple(param.shape):
+                            raise LoraError(f"{p.name}: {module}.{part} is {tuple(delta.shape)}, not the layer's shape")
+                        plan.setdefault(param, []).append((delta, None, p.strength))
+        _write(plan, state)
+        for mod in quantized.values():
+            mod.loras = terms.get(id(mod), [])
+        state.applied = want
+    except BaseException:
+        restore(state)
+        for mod in quantized.values():
+            mod.loras = []
+        raise

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus, Star, X } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
-import { loraLabel, lorasQuery, MAX_LORAS, MAX_WAN_LORAS, pickable, wanKind, type Lora, type LoraRef, type WanLoraRef } from './api'
+import { loraLabel, lorasQuery, MAX_H3_LORAS, MAX_LORAS, MAX_WAN_LORAS, pickable, wanKind, type H3LoraRef, type Lora, type LoraRef, type WanLoraRef } from './api'
 import { Input } from './components/ui/input'
 
 const SUGGESTIONS = 12
@@ -144,6 +144,39 @@ export function WanLoraChips({ value, onChange }: { value: WanLoraRef[]; onChang
       {value.length < MAX_WAN_LORAS && (
         <li>
           <AddLora loras={offer} label={(l) => wanKind(l, wan).label} badge={(l) => wanKind(l, wan).badge} onPick={(name) => onChange([...value, { name }])} />
+        </li>
+      )}
+    </ul>
+  )
+}
+
+/** H3's LoRAs: one strength each. The turbo LoRA is the form's own switch, not a chip. */
+export function H3LoraChips({ value, onChange }: { value: H3LoraRef[]; onChange: (loras: H3LoraRef[]) => void }) {
+  const { data: loras = [] } = useQuery(lorasQuery)
+  const set = (i: number, strength: number) => onChange(value.map((r, j) => (j === i ? { ...r, strength } : r)))
+  return (
+    <ul className="flex flex-wrap items-center gap-2">
+      {value.map((r, i) => (
+        <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
+          <span className="max-w-48 truncate" title={r.name}>{loraLabel(r.name)}</span>
+          <Strength label={`Strength for ${loraLabel(r.name)}`} short="S" value={r.strength ?? 1} onChange={(v) => set(i, v)} />
+          <button
+            type="button"
+            aria-label={`Remove ${loraLabel(r.name)}`}
+            className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground"
+            onClick={() => onChange(value.filter((_, j) => j !== i))}
+          >
+            <X className="size-3.5" />
+          </button>
+        </li>
+      ))}
+      {value.length < MAX_H3_LORAS && (
+        <li>
+          <AddLora
+            loras={pickable(loras).filter((l) => l.family === 'h3' && !value.some((r) => r.name === l.name))}
+            badge={() => 'H3'}
+            onPick={(name) => onChange([...value, { name }])}
+          />
         </li>
       )}
     </ul>

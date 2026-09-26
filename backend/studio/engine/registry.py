@@ -194,7 +194,7 @@ def load_anima(settings: Settings) -> Any:
 def default_registry(
     settings: Settings, before_gpu: Callable[[], None] | None = None
 ) -> ModelRegistry:
-    from studio.engine import wan
+    from studio.engine import h3, wan
 
     groups = {
         ANIMA: Group(lambda: load_anima(settings), ANIMA_RAM_GB, "anima"),
@@ -204,5 +204,7 @@ def default_registry(
             wan.WAN_RAM_GB,
             "wan",
         ),
+        # Its own family: fetching it drops Wan and Anima (25 GiB beside 34 would page the machine).
+        h3.H3: Group(lambda: h3.load(settings.h3_dir, sage=settings.sage), h3.H3_RAM_GB, "h3"),
     }
     return ModelRegistry(groups, before_gpu, settings.ram_budget_gb)

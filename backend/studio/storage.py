@@ -129,6 +129,45 @@ def probe(path: Path) -> dict:
     return meta
 
 
+def write_video(frames, path: Path, fps: int, audio=None, rate: int | None = None) -> None:
+    """(F, H, W, 3) uint8 frames as H.264 (yuv420p, CRF 16); with `audio`, a (channels, samples)
+    float waveform in [-1, 1] at `rate` Hz, as AAC 192 kb/s. No audio: no audio stream."""
+    import wave
+
+    import numpy as np
+
+    _, h, w, _ = frames.shape
+    wav = None
+    if audio is not None:
+        if not rate:
+            raise ValueError("audio needs its sample rate")
+        pcm = (np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0) * 32767).round().astype("<i2")
+        # Exactly the video's length, padded with silence or cut: ffmpeg's -shortest would stop
+        # reading frames when the sound ends and break the pipe.
+        n = round(len(frames) * rate / fps)
+        pcm = np.pad(pcm[:, :n], ((0, 0), (0, max(0, n - pcm.shape[1]))))
+        wav = path.with_suffix(".wav")
+        with wave.open(str(wav), "wb") as f:
+            f.setnchannels(pcm.shape[0])
+            f.setsampwidth(2)
+            f.setframerate(rate)
+            f.writeframes(pcm.T.tobytes())  # interleaved
+    writer = imageio_ffmpeg.write_frames(
+        str(path), (w, h), fps=fps, codec="libx264", pix_fmt_out="yuv420p", macro_block_size=1,
+        output_params=["-crf", "16", "-preset", "medium", *(["-b:a", "192k"] if wav else [])],
+        ffmpeg_log_level="error", audio_path=None if wav is None else str(wav),
+        audio_codec=None if wav is None else "aac",
+    )  # fmt: skip
+    writer.send(None)
+    try:
+        for frame in frames:
+            writer.send(frame.tobytes())
+    finally:
+        writer.close()
+        if wav is not None:
+            wav.unlink(missing_ok=True)
+
+
 def encode_video(src: Path, dst: Path, audio_from: Path | None = None) -> None:
     """`src` in the house format at `dst`: its video stream copied when already H.264 yuv420p,
     otherwise encoded; the sound (from `audio_from` when given, else src's own) copied when AAC,

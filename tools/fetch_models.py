@@ -3,6 +3,7 @@
 python tools/fetch_models.py sam2.1-hiera-large wd-eva02-large-tagger-v3
 python tools/fetch_models.py lllite-pose lllite-depth lllite-any dwpose depth-anything-v2 face-yolo
 python tools/fetch_models.py seedvr2-code
+python tools/fetch_models.py h3-configs h3-vae h3-audio-vae h3-encoder-int8
 python tools/fetch_models.py --list
 
 Files already present are skipped (a partial download resumes). Later phases add their entries.
@@ -85,6 +86,53 @@ ENTRIES = {
         "53cc19de382014514d9d4038601d261a7faa9b7b",
         ("face_yolov9c.pt",),
         "adetailer",
+    ),
+    # Phase 9, MiniMax H3 (MiniMax H3 Community License). The checkpoint and turbo LoRA were put in
+    # minimax-h3/ by hand; these add the rest beside them, each in its repository's own subfolder.
+    # Qwen3-VL-32B cut at layer 50 (what H3 reads), INT8 ConvRot: 25.3 GiB, streamed per job.
+    "h3-encoder-int8": Entry(
+        "Comfy-Org/MiniMax-H3",
+        "bf92c4091e333e69b8ca1998e0a669f15cb0832b",
+        ("text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",),
+        "minimax-h3",
+    ),
+    # diffusers layout, fp32 on disk (9.7 GiB), loaded as bf16.
+    "h3-vae": Entry(
+        "MiniMaxAI/MiniMax-H3",
+        "42ed227ee7df40d41602854ae760620d6eb651fe",
+        (
+            "vae/config.json",
+            "vae/diffusion_pytorch_model.safetensors.index.json",
+            *(f"vae/diffusion_pytorch_model-0000{i}-of-00003.safetensors" for i in (1, 2, 3)),
+        ),
+        "minimax-h3",
+    ),
+    "h3-audio-vae": Entry(
+        "MiniMaxAI/MiniMax-H3",
+        "42ed227ee7df40d41602854ae760620d6eb651fe",
+        ("audio_vae/config.json", "audio_vae/diffusion_pytorch_model.safetensors"),
+        "minimax-h3",
+    ),
+    # Configs for the transformer and the encoder, the schedulers, and the tokenizer and processor.
+    "h3-configs": Entry(
+        "MiniMaxAI/MiniMax-H3",
+        "42ed227ee7df40d41602854ae760620d6eb651fe",
+        (
+            "modular_model_index.json",
+            "transformer/config.json",
+            "text_encoder/config.json",
+            "scheduler/scheduler_config.json",
+            "audio_scheduler/scheduler_config.json",
+            *(f"tokenizer/{f}" for f in ("merges.txt", "tokenizer.json", "tokenizer_config.json", "vocab.json")),
+            *(
+                f"processor/{f}"
+                for f in (
+                    "chat_template.json", "merges.txt", "preprocessor_config.json", "tokenizer.json",
+                    "tokenizer_config.json", "video_preprocessor_config.json", "vocab.json",
+                )
+            ),
+        ),
+        "minimax-h3",
     ),
 }
 

@@ -16,8 +16,9 @@ export function RatioPicker(props: {
   legacy: string | undefined
   megapixels: unknown
   onChange: (ratios: string[]) => void
+  single?: boolean // one ratio only (a clip): no Random pool
 }) {
-  const { ratios, legacy, megapixels, onChange } = props
+  const { ratios, legacy, megapixels, onChange, single = false } = props
   const selected = ratios ?? (legacy ? [legacy] : ['1:1'])
   const [pool, setPool] = useState(selected.length > 1)
   const [custom, setCustom] = useState('')
@@ -59,7 +60,7 @@ export function RatioPicker(props: {
         onBlur={addCustom}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom() } }}
       />
-      <button
+      {!single && <button
         type="button"
         aria-pressed={pool}
         title="Random: draw a ratio from the selection for each image"
@@ -68,7 +69,7 @@ export function RatioPicker(props: {
       >
         <Shuffle className="size-3.5" />
         Random
-      </button>
+      </button>}
       <span className="pl-1 text-xs font-medium text-muted-foreground tabular-nums">
         ~{Number.isFinite(mp) && mp > 0 ? mp.toFixed(1) : '1.0'} MP
       </span>

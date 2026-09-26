@@ -208,23 +208,6 @@ def denoise(high, low, ks: KSampler, x, cond, pos, neg, steps: int, boundary: fl
     return x
 
 
-def write_mp4(frames, path: Path, fps: int) -> None:
-    """(F, H, W, 3) uint8 frames as the house H.264 (yuv420p, CRF 16)."""
-    import imageio_ffmpeg
-
-    _, h, w, _ = frames.shape
-    writer = imageio_ffmpeg.write_frames(
-        str(path), (w, h), fps=fps, codec="libx264", pix_fmt_out="yuv420p", macro_block_size=1,
-        output_params=["-crf", "16", "-preset", "medium"], ffmpeg_log_level="error",
-    )  # fmt: skip
-    writer.send(None)
-    try:
-        for frame in frames:
-            writer.send(frame.tobytes())
-    finally:
-        writer.close()
-
-
 def _stored_prompt(path: Path) -> str | None:
     """The prompt an image of ours was made from; an upload has none."""
     try:
@@ -280,7 +263,7 @@ class I2VWan22:
             models.release()  # done, failed or cancelled: no RAM stays pinned until the next clip
 
         raw = ctx.scratch / "i2v.mp4"
-        write_mp4(frames, raw, req.fps)
+        storage.write_video(frames, raw, req.fps)
         params = req.model_copy(update={"prompt": prompt, "expand": None, "origin": origin, "hold": "none"}).model_dump()
         parents = [req.source] + ([req.last] if req.last is not None else [])
         yield Output(file=raw, kind="video", seed=req.seed, params=params, parents=parents)

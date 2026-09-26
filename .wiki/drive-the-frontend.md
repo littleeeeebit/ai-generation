@@ -1,0 +1,38 @@
+---
+scope: project
+severity: contract
+triggers: ["(?s).+"]
+slots: []
+sources: []
+sources_withheld: true
+links: ["privacy-boundary"]
+---
+
+# The agent runs the frontend itself and drives it to check that the work works
+
+Rule. Every change a user can reach is checked by the agent in the running app: start the backend
+on a scratch data dir and the Vite frontend, open it in the browser (Claude in Chrome), and operate
+it the way the user would — pick the mode, fill the form, press the buttons, watch the job chip,
+open the result in the drawer and play it. A feature is not done until that has been done for it,
+and the report says what was clicked and what came back. Unit tests, smoke scripts and direct
+pipeline calls do not replace it; a direct run is only for diagnosing something the app run
+already showed, or for an engine knob the UI does not expose.
+
+The defaults the app ships and the settings a check runs at fit this machine — RTX 3080 10 GB,
+64 GB RAM, 8 cores — not the model's maximum: a default must run within the card's VRAM with
+headroom, and a size the card cannot hold is recorded as not fitting rather than run.
+
+This is a mandatory instruction from the user (2026-09-26) and it does not lapse. It holds inside
+the privacy boundary: the browser points at a scratch data dir, never at the user's gallery, and
+the prompts in it are ones the agent wrote.
+
+## Why
+
+Only the app shows whether the frontend works — the schema reaching the form, the buttons, the
+queue, playback — and the user uses the app, not the scripts.
+
+## What goes wrong
+
+In phase 7 the agent measured SeedVR2 with its CLI directly and the user stopped it. In phase 9
+it again measured H3 with `tools/smoke_h3.py` while the new H3 forms had never been opened in a
+browser; the user asked whether the frontend was being run at all and made this rule the top one.

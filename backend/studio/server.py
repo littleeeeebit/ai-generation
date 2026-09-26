@@ -7,6 +7,7 @@ only once uvicorn is listening (after lifespan startup). stdout carries nothing 
 import argparse
 import asyncio
 import logging
+import os
 import socket
 import sys
 import threading
@@ -24,6 +25,7 @@ from studio.engine.tagger import Tagger
 from studio.pipelines.base import registry
 from studio.pipelines.control_extract import ControlExtract
 from studio.pipelines.detail_face import DetailFace, FaceDetailer
+from studio.pipelines.h3 import FL2VAH3, I2VAH3, T2VAH3, Ref2VAH3
 from studio.pipelines.i2i_anima import I2IAnima
 from studio.pipelines.i2v_wan22 import I2VWan22
 from studio.pipelines.inpaint_anima import InpaintAnima
@@ -31,6 +33,7 @@ from studio.pipelines.sam_mask import SamMask
 from studio.pipelines.t2i_anima import T2IAnima
 from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
+from studio.recipes.t2v_anima_h3 import T2VAnimaH3
 from studio.recipes.t2v_anima_wan import T2VAnimaWan
 
 
@@ -59,6 +62,10 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--exit-on-stdin-eof", action="store_true")
     args = ap.parse_args()
+    # Before the first CUDA allocation, which is when torch reads it: one growing segment instead
+    # of fixed cached blocks, so fragments a long clip leaves reserved but free don't push the next
+    # phase past the 10 GB card (phase 9, .wiki/h3-low-vram.md). Works on Windows since torch 2.14.
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
     logging.basicConfig(
         level=logging.INFO,
@@ -84,6 +91,11 @@ def main() -> None:
             I2VWan22(expander, tagger),
             VideoRetime(),
             T2VAnimaWan(),
+            I2VAH3(expander, tagger),
+            FL2VAH3(expander, tagger),
+            T2VAH3(expander),
+            Ref2VAH3(expander),
+            T2VAnimaH3(),
         ),
         default_registry(settings, before_gpu=expander.free_gpu),
         expander,

@@ -88,6 +88,26 @@ again, only what changes.
 - Name one camera move (static shot, slow push in, pan left, orbit, handheld), or say the camera \
 is still.
 """,
+    # H3 makes the sound in the same pass and speaks 11 languages, so dialogue stays as written.
+    "h3": """\
+You write the prompt for MiniMax H3, a video model that makes the picture and its sound in one \
+pass: speech, sound effects, ambience and music. A clip runs five to fourteen seconds.
+
+Return one English paragraph of three to six sentences, in this order: the scene and the \
+subject, the action and the camera, then the sound: what is heard, and each spoken line in \
+double quotes right after the one who says it (she says, "...").
+
+Rules:
+- English, whatever language the idea is written in, except dialogue: text in double quotes in \
+the idea is a spoken line, copied exactly as given, in its own language.
+- Natural sentences: no tags, no lists, no weights like (word:1.2).
+- When there is a source image, it is the first frame: keep its subject, outfit and setting and \
+describe what happens next.
+- When there are references, name them in their order as "the first reference", "the second \
+reference", and so on.
+- Name one camera move (static shot, slow push in, pan left, orbit, handheld), or say the camera \
+is still.
+""",
 }
 
 TRANSLATE = """\
@@ -95,6 +115,9 @@ Translate the user's image idea into English. Keep character names, series title
 Danbooru-style tags as they are, writing names the way Danbooru romanises them. Reply with the \
 translation only.
 """
+# Quoted spans are dialogue for H3: they leave the translation as placeholders and come back verbatim.
+QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
+KEEP_PLACEHOLDERS = "Copy every placeholder such as [[Q1]] exactly as it is, where it belongs in the sentence.\n"
 
 
 class Variant(BaseModel):
@@ -186,16 +209,19 @@ class Expander:
         idea: str,
         provider: str,
         model: str,
+        references: int = 0,
     ) -> str:
-        """One English paragraph of motion for a video model (`target`: "wan"), written from the
-        source image's own prompt, its WD tags and a short idea. On the local path the caller
-        translates a Korean idea first, as for images."""
+        """One English paragraph for a video model (`target`: "wan" or "h3"), written from the
+        source image's own prompt, its WD tags and a short idea; `references`: how many reference
+        images an H3 Ref2VA clip has. On the local path the caller translates a Korean idea
+        first, as for images."""
+        refs = f"References: {references} images, in order\n" if references else ""
         messages = [
             {"role": "system", "content": VIDEO_INSTRUCTIONS[target]},
             {
                 "role": "user",
                 "content": f"Source image prompt: {(source_prompt or '').strip() or '(none)'}\n"
-                f"Source image tags: {(wd_tags or '').strip() or '(none)'}\nIdea: {idea}",
+                f"Source image tags: {(wd_tags or '').strip() or '(none)'}\n{refs}Idea: {idea}",
             },
         ]
         call = self._gemini_parse if provider == "gemini" else self._local_parse
@@ -209,7 +235,15 @@ class Expander:
         raise ExpandError(f"{provider} model {model} did not return a video prompt, after one retry")
 
     def translate(self, idea: str) -> str:
-        """A Korean idea to English for the local model, by the default Gemini model."""
+        """A Korean idea to English for the local model, by the default Gemini model. Text in
+        double quotes is dialogue and comes back verbatim, untranslated."""
+        spans: list[str] = []
+
+        def hold(m: re.Match) -> str:
+            spans.append(m.group(0))
+            return f"[[Q{len(spans)}]]"
+
+        masked = QUOTED.sub(hold, idea)
         model = self.settings.gemini_model
         client = self._gemini(translating=True)
         start = time.monotonic()
@@ -217,8 +251,8 @@ class Expander:
             r = client.chat.completions.create(
                 model=model,
                 messages=[
-                    {"role": "system", "content": TRANSLATE},
-                    {"role": "user", "content": idea},
+                    {"role": "system", "content": TRANSLATE + (KEEP_PLACEHOLDERS if spans else "")},
+                    {"role": "user", "content": masked},
                 ],
             )
         except openai.OpenAIError as e:
@@ -228,7 +262,12 @@ class Expander:
             raise self._blocked(choice.finish_reason, translating=True)
         self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
                   r.usage and r.usage.completion_tokens)
-        return choice.message.content.strip()
+        out = choice.message.content.strip()
+        for i, span in enumerate(spans, 1):
+            if f"[[Q{i}]]" not in out:
+                raise ExpandError(f"the translation lost quoted line {i} ({span}); write the idea in English")
+            out = out.replace(f"[[Q{i}]]", span)
+        return out
 
     def status(self) -> dict:
         """Per provider: ready, default model, installed models, and why not ready."""

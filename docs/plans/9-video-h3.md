@@ -238,4 +238,108 @@ user judges the results.
 
 ## Outcome
 
-To be written when the phase is done.
+Measured 2026-09-26 on the RTX 3080 10 GB with 64 GB of RAM, with NVIDIA's "Prefer No Sysmem
+Fallback" set for the env's `python.exe` (the user's setting). Every prompt is the agent's own,
+and the agent looked only at clips it made.
+
+### Automated checks
+
+The backend suite passes (275 tests, the GPU ones included), as do the 19 frontend tests; the
+frontend type-checks. `test_video_h3.py` has 28 tests. They cover the list in Checks, plus:
+- comfy-kitchen's `int8_linear` against the exact product (the same ~1% as the eager path)
+- the fused SwiGLU input
+- the in-place blocks against diffusers' own block math
+- a cancel inside a step's blocks
+- the recipe's video step checked at submit
+- a size above the measured fit refused at the API with its reason, references counted
+- a forward stopped mid-way leaving nothing of the model on the GPU (a real group-offloaded tiny model)
+
+`request.test.ts` pins `h3Frames` and the estimate against the two measured jobs.
+
+### Decisions taken
+
+| Item | Decision | Why |
+| --- | --- | --- |
+| Quant path | INT8 matmul, through comfy-kitchen's `int8_linear` (ConvRot 256, SwiGLU fused into fc2's quantizer) | User's choice for both. Kitchen is 2–18× faster than the eager `_int_mm` with about ⅓ of its memory, and its error is the same |
+| FFN chunk | 4096 rows | Found with a memory snapshot. At 16 384 the qkv output, the q/k norms and diffusers' float32 rotary temporaries were live together, about 2.2 GiB |
+| Blocks | Our own in-place forward: modulation and gated residual per contiguous run of rows, fp32 `norm_out` per run | diffusers built full-size `index_select` copies out of place. Same math (test) |
+| Allocator | `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` set by the server | Reserved at 5 s went from 7.55 to 5.77 GiB with no speed cost |
+| Past the card | Fails with an OOM, never spills | User's driver setting. The spill had made a 14 s step take 139 s, then about 19 min |
+| VAE | fp16 (fp32 on disk), moved in only for decode | Its decode autocasts to fp16 anyway; 4.9 GiB |
+| Residency | H3 is its own family: loading it drops Anima and Wan from RAM | Phase 8's rule; 25 GiB in RAM |
+
+The Checks' chunk sweep was replaced by the snapshot, which named the chunk as the peak. Parity
+against ComfyUI was not run (privacy boundary).
+
+The size limit was measured, not estimated. `latent_size` is the sequence relative to 0.4 MP ×
+5 s, and a reference adds one latent frame:
+
+| Size | latent_size | Sampling reserved | Result |
+| --- | --- | --- | --- |
+| 1.03 MP × 5 s | 2.58 | 6.9 GiB | fits, 40 s a step; decode peak 6.5 GiB (tiled, so the same as at 0.4 MP) |
+| 0.4 MP × 14 s | 2.78 | 6.9 GiB | fits, 42 s a step |
+| 0.6 MP × 14 s | 4.17 | 8.8 GiB | spilled into system RAM, about 4 min a step; cancelled |
+
+`MAX_LATENT` is 3.0: the backend refuses more with the reason, and the bar shows "Too big for
+10 GB" before submit. The 768p record run is covered by this: 1.03 MP fits at 5 s only (6 s is 3.28), and 0.4 MP × 14 s
+takes up to 6 references.
+
+### Why the task manager showed 29 GB
+
+The card has 10 GB. Windows' "GPU memory" adds shared memory: RAM that CUDA had pinned, and
+what the driver spilled when an allocation didn't fit (sysmem fallback). Before the fixes,
+sampling reserved 7.55 GiB at 5 s and more at 14 s, beside the encoder and VAE, so the
+overflow went to system RAM at about 30× the cost. The fixes below shrank the working set;
+the no-fallback setting makes any remaining misfit fail loudly.
+
+### GPU numbers (through the app, 0.4 MP, 4 steps, turbo)
+
+| Phase | 5 s (124 frames) | 14 s (345 frames) |
+| --- | --- | --- |
+| H3 load, cold | 115–176 s, 25.0 GiB in RAM | same |
+| Encoder (streamed from disk; the time is the read, not the tokens: 39 tokens took 59 s) | 59–70 s, peak 4.9–5.4 GiB | 70 s |
+| Sampling | 41–44 s (11 s a step), peak 2.4 / reserved 4.1 GiB | 167 s (42 s a step), peak 5.0 / reserved 6.9 GiB |
+| Video decode | 20–22 s, peak 5.5–6.5 GiB | 56 s, peak 6.5 GiB |
+| Audio decode | ~1–2 s | ~2 s |
+| Job, H3 loaded | 119–139 s | 296 s |
+
+Sampling at 5 s went from 61 s (eager INT8, diffusers blocks, chunk 16 384) to 44 s, and its
+peak from 4.12 to 2.48 GiB. `.wiki/h3-low-vram.md` has the prior art (ComfyUI, comfy-kitchen,
+KJNodes, Wan2GP), each run's numbers and the 14 s snapshot. The frontend's estimate is
+72 s + steps · (8.7·k + 2.3·k²) + k · (20 + 2 audio) s, where k is the latent size relative
+to 0.4 MP × 5 s.
+
+### What the live runs found
+
+- The per-block cancel hook iterated `transformer.blocks`, which doesn't exist (`transformer_blocks`), and the fake in the tests had the same mistake. Every live job failed until it was fixed.
+- 14 s ran out of memory in the decode: the 4.9 GiB VAE was moved in while sampling's 7 GiB was still reserved. Fixes: `on_gpu` empties the cache before moving in, and the decoded video is post-processed in 16-frame chunks into a CPU uint8 tensor.
+- 0.26 GiB stayed allocated after every job: the audio VAE's old-style `weight_norm` computes each conv's `weight` on the GPU as a plain attribute that `on_gpu` cannot move back. The norm is folded at load (bit-identical output). After a job the card now holds 0.02 GiB.
+- The no-fallback driver setting did not stop the spill at 0.6 MP × 14 s: the step time tripled instead of an OOM. The size refusal is the guard.
+- A forward stopped by a cancel left the running block group and the prefetched one on the GPU (the next job started with 1.08 GiB allocated): diffusers offloads a group only when its forward returns. `release()` now offloads every group, and puts back the module buffers that diffusers' stream path never restores (QuantLinear scales, ~11 MB).
+- An `Arena` freed while page-locked stayed registered with CUDA, and the next buffer allocated at the same addresses lost its GPU-to-host copies (a test's merged LoRA weight never landed). `Arena.__del__` unpins.
+- After a cancelled or failed job the card stayed 4 GB fuller (5.4 GB against 1.5–1.8 GB): the exception's traceback kept the finished frames and their tensors, and the cache was never emptied. The job queue now clears those frames and empties the cache for every pipeline. After a cancel the card is back at 1.8 GB.
+
+### Live run in the app
+
+Scratch data dir `artifacts/live9`, driven in Chrome. `artifacts/h3-strips.png` has six frames per clip with the prompts; `artifacts/turbo-ab.png` has
+the turbo pair beside #5.
+
+| Clip | Mode | Result |
+| --- | --- | --- |
+| #4 | I2VA, Korean quoted line | She lowers the hood and smiles; 5.17 s with sound |
+| #5 | Ref2VA, references 1, 2, 3 | Girl, coat and pier combined in order; 5.17 s with sound |
+| #10 | FL2VA, synthetic LoRA | Walks from the first frame to the last and waves; 5.17 s with sound |
+| #11 | I2VA 14 s | Walks down the pier toward the sunset; 345 frames with sound |
+| #13 | Recipe `t2v.anima_h3` (Anima still #12, then I2VA) | Shirt in the wind; plays in the drawer with audio decoding |
+| #14 | T2VA, muted | Lantern rising past the roof as the camera tilts up; no audio stream |
+| jobs #18, #20 | T2VA, cancelled while sampling | Stopped 0.45–0.6 s after Cancel |
+| #17 | Ref2VA as #5, turbo, 4 steps (job 138 s) | Opens on a reference-like shot, then cuts to the pier |
+| #18 | Ref2VA as #5, no turbo, 20 steps (job 280 s) | One continuous shot walking up the pier; no cut |
+| – | T2VA 0.6 MP × 14 s in the bar | "Too big for 10 GB" before submit; Generate shows the backend's refusal |
+| – | Page reloaded with the form filled | Mode, prompt, megapixels and seconds come back |
+
+### Open
+
+- The Chrome tab still reloads when an H3 job starts (navigation type "reload", not Vite, not discarded, no reload in the app's code), at the moment the 25 GiB weight arena is pinned. The bar's forms now survive it (`sessionStorage`, dropped when the tab closes).
+- The turbo pair (`artifacts/turbo-ab.png`) is for the user to judge.
+- The estimate for the recipe counts only the H3 part, and runs a little high without turbo (a step is 9.9 s without the LoRA's runtime terms, against 11.5 s with them).
