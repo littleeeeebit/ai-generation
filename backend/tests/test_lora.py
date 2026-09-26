@@ -334,7 +334,8 @@ def test_loras_endpoint_meta_and_preview_fallback(settings):
         listed = {f["name"]: f for f in r.json()}
         assert "unreadable" in listed["broken.safetensors"]["reason"]
         assert listed["a.safetensors"]["selectable"] and listed["a.safetensors"]["top_tags"] == ["yuni"]
-        assert not listed["wan.safetensors"]["selectable"] and listed["wan.safetensors"]["family"] == "wan"
+        assert listed["wan.safetensors"]["selectable"] and listed["wan.safetensors"]["family"] == "wan"
+        assert listed["wan.safetensors"]["expert"] is None and listed["wan.safetensors"]["pair"] is None
         assert listed["a.safetensors"]["preview_id"] is None
 
         ids = []

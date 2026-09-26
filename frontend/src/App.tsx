@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, controlType, errorText, MAX_CONTROLS, MAX_LORAS, MODES, runJob, type Artifact, type Control, type LoraRef, type RequestSchema } from './api'
+import { api, controlType, errorText, I2V, lorasQuery, MAX_CONTROLS, MAX_LORAS, MAX_WAN_LORAS, MODES, runJob, T2V, wanKind, type Artifact, type Control, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
 import { PoseEditor } from './PoseEditor'
-import { initialValues, ratioSize, retarget, type Values } from './request'
+import { initialValues, ratioSize, retarget, t2vSchema, type Values } from './request'
 
 const VIEWS = ['Gallery', 'LoRAs'] as const
 
@@ -20,13 +20,26 @@ export default function App() {
     queryKey: ['pipelines'],
     queryFn: async () => (await api.GET('/pipelines')).data!,
   })
-  const schemaOf = (name: string) => pipelines.data?.find((p) => p.name === name)?.schema as RequestSchema | undefined
+  const byName = (name: string) => pipelines.data?.find((p) => p.name === name)?.schema as RequestSchema | undefined
+  // The bar's form for a mode: Text to video is t2i's fields (plus its switch) over the Animate form.
+  const schemaOf = (name: string) => {
+    if (name !== T2V) return byName(name)
+    const t2i = byName('t2i.anima')
+    return t2i && byName(T2V) ? t2vSchema(t2i) : undefined
+  }
   // Owned here so the detail drawer can copy an image's parameters into the bar, or hand it an
-  // image to redraw.
+  // image to redraw. `values` are the Anima form's (`anima` names its mode), `wan` the Animate
+  // form's: the two mean different things by the same names (cfg, loras, prompt), so neither is
+  // carried into the other, and switching back finds each as it was left.
   const [pipeline, setPipeline] = useState<string>(MODES[0].pipeline)
+  const [anima, setAnima] = useState<string>(MODES[0].pipeline)
   const [values, setValues] = useState<Values | null>(null)
-  const schema = schemaOf(pipeline)
+  const [wan, setWan] = useState<Values | null>(null)
+  const schema = schemaOf(anima)
   const current = values ?? (schema ? initialValues(schema) : null)
+  const i2vSchema = byName(I2V)
+  const wanNow = wan ?? (i2vSchema ? initialValues(i2vSchema) : null)
+  const { data: loraList = [] } = useQuery(lorasQuery)
   const [view, setView] = useState<(typeof VIEWS)[number]>('Gallery')
   // The full-screen editor open over the gallery; `index` names the control chip it edits.
   const [editor, setEditor] = useState<
@@ -35,11 +48,23 @@ export default function App() {
   const [extracting, setExtracting] = useState<{ busy: string | null; error: string | null }>({ busy: null, error: null })
 
   function toMode(name: string, patch: Values = {}) {
+    if (name === I2V) {
+      if (!wanNow) return
+      setPipeline(I2V)
+      setWan({ ...wanNow, ...patch })
+      return
+    }
     const next = schemaOf(name)
     if (!next || !current) return
     setPipeline(name)
+    setAnima(name)
     setValues({ ...retarget(next, current), ...patch })
   }
+  // A new first frame keeps the last one unless it is that same image.
+  const animate = (id: number) => toMode(I2V, { source: id, ...(wanNow?.last === id ? { last: '' } : {}) })
+  const lastFrame = pipeline === I2V && typeof wanNow?.source === 'number'
+    ? (id: number) => setWan({ ...wanNow, last: id })
+    : undefined
 
   // Controls change after async work (an extraction, an editor's save), so they update the bar as
   // it is then.
@@ -65,9 +90,9 @@ export default function App() {
   }
 
   // Queued like any job; its chip joins the bar's queue through the job's events.
-  async function upscale(source: number, scale: number) {
-    const { error } = await api.POST('/jobs', { body: { pipeline: 'upscale.seedvr2', request: { source, scale } } })
-    if (error) setExtracting({ busy: null, error: `upscale: ${errorText((error as { detail?: unknown }).detail)}` })
+  async function queue(pipeline: string, request: Record<string, unknown>) {
+    const { error } = await api.POST('/jobs', { body: { pipeline, request } })
+    if (error) setExtracting({ busy: null, error: `${pipeline}: ${errorText((error as { detail?: unknown }).detail)}` })
   }
 
   // The image's own settings, so its faces are redrawn as it was drawn (an upload has none: the
@@ -81,12 +106,15 @@ export default function App() {
         .filter((k) => k in request).map((k) => [k, request[k]]),
     )
     setPipeline('detail.face')
+    setAnima('detail.face')
     setValues({ ...initialValues(next), ...own, source: a.id! })
   }
-  // A stored image's own request, in its own pipeline's bar (an upload has none to copy).
+  // A stored artifact's own request, in its own pipeline's bar (an upload has none to copy).
   function copy(name: string, params: Values) {
     if (!schemaOf(name)) return
     setPipeline(name)
+    if (name === I2V) return setWan(params)
+    setAnima(name)
     setValues(params)
   }
   function redraw(mode: 'i2i' | 'inpaint', source: number) {
@@ -102,9 +130,26 @@ export default function App() {
     })
 
   const chosen = (current?.loras as LoraRef[] | undefined) ?? []
-  function addLora(name: string) {
-    if (!current || chosen.length >= MAX_LORAS) return
-    if (!chosen.some((l) => l.name === name)) setValues({ ...current, loras: [...chosen, { name }] })
+  const wanChosen = (wanNow?.loras as WanLoraRef[] | undefined) ?? []
+  // Why the LoRA screen's "Use" cannot put this file in the bar as it is now; null: it can.
+  function refuse(l: Lora): string | null {
+    if (l.family === 'wan') {
+      if (pipeline !== I2V && pipeline !== T2V) return 'Wan LoRAs go in Animate or Text to video'
+      return wanChosen.length >= MAX_WAN_LORAS ? `${MAX_WAN_LORAS} Wan LoRAs are already selected` : null
+    }
+    if (pipeline === I2V) return 'Animate takes Wan LoRAs'
+    return chosen.length >= MAX_LORAS ? `${MAX_LORAS} LoRAs are already selected` : null
+  }
+  function addLora(l: Lora) {
+    if (refuse(l)) return
+    if (l.family === 'wan') {
+      const wans = loraList.filter((o) => o.family === 'wan')
+      const key = wanKind(l, wans).key
+      const has = wanChosen.some((r) => { const o = wans.find((w) => w.name === r.name); return (o ? wanKind(o, wans).key : r.name) === key })
+      if (!has && wanNow) setWan({ ...wanNow, loras: [...wanChosen, { name: l.name }] })
+    } else if (current && !chosen.some((r) => r.name === l.name)) {
+      setValues({ ...current, loras: [...chosen, { name: l.name }] })
+    }
     setView('Gallery')
   }
 
@@ -149,14 +194,30 @@ export default function App() {
                 onExtract: (id, type) => void extract(id, type),
                 onDetail: detailFaces,
                 onControl: (a) => addControl({ type: controlType(JSON.parse(a.request_json)), map: a.id! }),
-                onUpscale: (source, scale) => void upscale(source, scale),
+                onUpscale: (source, scale) => void queue('upscale.seedvr2', { source, scale }),
+                onAnimate: animate,
+                onLastFrame: lastFrame,
+                onHold: (source, mode) => void queue('video.retime', { source, mode }),
               }}
             />
-            {schema && current && (
+            {pipeline === I2V ? (
+              i2vSchema && wanNow && (
+                <GenerateBar
+                  pipeline={pipeline}
+                  schema={i2vSchema}
+                  values={wanNow}
+                  onChange={setWan}
+                  onMode={(name) => toMode(name)}
+                  onMask={() => setEditor({ kind: 'mask' })}
+                  controls={{ ...extracting, onEdit: () => {}, onSketch: () => {} }}
+                />
+              )
+            ) : schema && current && (
               <GenerateBar
                 pipeline={pipeline}
                 schema={schema}
                 values={current}
+                video={pipeline === T2V && i2vSchema && wanNow ? { schema: i2vSchema, values: wanNow, onChange: setWan } : undefined}
                 onChange={setValues}
                 onMode={(name) => toMode(name)}
                 onMask={() => setEditor({ kind: 'mask' })}
@@ -198,7 +259,7 @@ export default function App() {
             )}
           </>
         ) : (
-          <Loras onUse={addLora} full={chosen.length >= MAX_LORAS} />
+          <Loras onUse={addLora} refuse={refuse} />
         )}
       </main>
     </div>

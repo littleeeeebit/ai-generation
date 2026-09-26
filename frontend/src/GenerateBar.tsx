@@ -1,28 +1,26 @@
-import { Brush, ChevronRight, ScanFace, Sparkles, X } from 'lucide-react'
+import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, errorText, EXPAND_OFF, fileUrl, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema, type SchemaProp } from './api'
+import { AnimatePanel } from './AnimatePanel'
+import { api, errorText, EXPAND_OFF, fileUrl, I2V, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
-import { Label } from './components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 import { Textarea } from './components/ui/textarea'
 import { ExpandControls } from './ExpandControls'
 import { advance, type JobState } from './jobState'
+import { Knobs } from './Knobs'
 import { LoraChips } from './LoraChips'
 import { RatioPicker } from './RatioPicker'
-import { flat, split, toRequest, type Values } from './request'
+import { split, t2vRequest, toRequest, type Values } from './request'
 
 // Laid out by hand (origin is shown in the drawer, never edited; engine is never shown: a new
 // form sends the schema default, copied parameters send what ran; source and mask are chips,
-// never numbers; controls are chips and detail_faces a switch); every other schema field becomes
-// a knob in the row under the prompt.
+// never numbers; controls are chips, detail_faces and upscale switches); every other schema field
+// becomes a knob in the row under the prompt.
 const PLACED = new Set([
   'prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine', 'source', 'mask',
-  'controls', 'detail_faces', 'face_prompt',
+  'controls', 'detail_faces', 'face_prompt', 'upscale',
 ])
-// Input step per numeric field; the rest step by 1 (integers) or 0.5 (numbers).
-const STEP: Record<string, number> = { megapixels: 0.05, strength: 0.05, crop_factor: 0.25 }
 
 export function GenerateBar(props: {
   pipeline: string
@@ -32,8 +30,11 @@ export function GenerateBar(props: {
   onMode: (pipeline: string) => void
   onMask: () => void
   controls: { busy: string | null; error: string | null; onEdit: (i: number, kind: 'pose' | 'sketch') => void; onSketch: () => void }
+  // Text to video: the Animate bar's fields, under the image's.
+  video?: { schema: RequestSchema; values: Values; onChange: (v: Values) => void }
 }) {
-  const { pipeline, schema, values, onChange, onMode, onMask, controls } = props
+  const { pipeline, schema, values, onChange, onMode, onMask, controls, video } = props
+  const animate = pipeline === I2V
   const [showNegative, setShowNegative] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // The queue: every running and waiting job on the server, whoever submitted it (the bar, the
@@ -88,10 +89,15 @@ export function GenerateBar(props: {
   const expand = typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : EXPAND_OFF
   const source = typeof values.source === 'number' ? values.source : undefined
   const mask = typeof values.mask === 'number' ? values.mask : undefined
+  const last = typeof values.last === 'number' ? values.last : undefined
   const needs = ('source' in schema.properties && source === undefined) || ('mask' in schema.properties && mask === undefined)
   // Detailing faces may leave the prompt blank: the backend tags the image for one.
   const faces = 'face_prompt' in schema.properties
-  const ready = !needs && (expand.on ? expand.idea.trim() !== '' : faces || prompt.trim() !== '')
+  const said = (v: Values) => {
+    const e = typeof v.expand === 'object' && v.expand !== null ? (v.expand as ExpandValue) : EXPAND_OFF
+    return e.on ? e.idea.trim() !== '' : String(v.prompt ?? '').trim() !== ''
+  }
+  const ready = !needs && (faces || said(values)) && (!video || said(video.values))
   const detail = typeof values.detail_faces === 'object' && values.detail_faces !== null
   // Copied phase 1 parameters carry width/height instead of ratios; the backend converts them.
   const legacy = values.width !== undefined || values.height !== undefined
@@ -101,7 +107,8 @@ export function GenerateBar(props: {
   async function submit() {
     if (!ready) return
     setError(null)
-    for (const request of split(toRequest(schema, values))) {
+    const requests = video ? [t2vRequest(schema, video.schema, values, video.values)] : split(toRequest(schema, values))
+    for (const request of requests) {
       const { data, error: err } = await api.POST('/jobs', { body: { pipeline, request } })
       if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
       const id = data.id
@@ -132,19 +139,20 @@ export function GenerateBar(props: {
         </ul>
       )}
       <form
-        className="pointer-events-auto w-full max-w-[960px] space-y-3 rounded-[10px] border bg-card p-3 shadow-lg"
+        // Text to video is tall: in a short window the bar scrolls inside rather than losing its top.
+        className="pointer-events-auto max-h-[calc(100dvh-7rem)] w-full max-w-[960px] space-y-3 overflow-y-auto rounded-[10px] border bg-card p-3 shadow-lg"
         noValidate // the backend validates and its message is shown below
         onSubmit={(e) => { e.preventDefault(); submit() }}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label="Mode" className="flex rounded-[6px] bg-muted p-0.5">
+          <div role="radiogroup" aria-label="Mode" className="flex flex-wrap rounded-[6px] bg-muted p-0.5">
             {MODES.map((m) => (
               <button
                 key={m.pipeline}
                 type="button"
                 role="radio"
                 aria-checked={pipeline === m.pipeline}
-                className="h-6 rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
+                className="h-6 rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
                 onClick={() => onMode(m.pipeline)}
               >
                 {m.label}
@@ -153,9 +161,18 @@ export function GenerateBar(props: {
           </div>
           {'source' in schema.properties && (
             source === undefined ? (
-              <span className="text-xs font-medium text-muted-foreground">Pick an image in the gallery: use the buttons in its drawer</span>
+              <span className="text-xs font-medium text-muted-foreground">
+                {animate ? 'Pick a first frame: "Animate" in an image\'s drawer' : 'Pick an image in the gallery: use the buttons in its drawer'}
+              </span>
             ) : (
-              <Chip label={`from #${source}`} src={fileUrl(source)} onClear={() => onChange({ ...values, source: '', mask: '' })} />
+              <Chip label={`${animate ? 'first' : 'from'} #${source}`} src={fileUrl(source)} onClear={() => onChange({ ...values, source: '', mask: '' })} />
+            )
+          )}
+          {'last' in schema.properties && source !== undefined && (
+            last === undefined ? (
+              <span className="text-xs font-medium text-muted-foreground">Last frame (optional): "Use as last frame" in an image's drawer</span>
+            ) : (
+              <Chip label={`last #${last}`} src={fileUrl(last)} onClear={() => onChange({ ...values, last: '' })} />
             )
           )}
           {'mask' in schema.properties && source !== undefined && (
@@ -169,6 +186,11 @@ export function GenerateBar(props: {
             )
           )}
         </div>
+        {animate ? (
+          <AnimatePanel schema={schema} values={values} onChange={onChange} onSubmit={submit}>
+            <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
+          </AnimatePanel>
+        ) : (<>
         <Textarea
           aria-label="Prompt"
           autoFocus
@@ -229,23 +251,7 @@ export function GenerateBar(props: {
           />
         )}
         <div className="flex flex-wrap items-end gap-3">
-          {Object.entries(schema.properties)
-            .filter(([k]) => !PLACED.has(k))
-            .map(([k, raw]) => [k, flat(raw)] as const)
-            .map(([k, p]) => (
-              <Field key={k} label={p.title ?? k}>
-                {p.enum ? (
-                  <Select value={String(values[k] ?? p.default ?? '')} onValueChange={(v) => set(k, v)}>
-                    <SelectTrigger aria-label={p.title ?? k} className="w-40"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {p.enum.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <NumberInput name={k} prop={p} value={String(values[k] ?? '')} onChange={(v) => set(k, v)} />
-                )}
-              </Field>
-            ))}
+          <Knobs schema={schema} values={values} keys={(k) => !PLACED.has(k)} onChange={set} />
           <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={() => setShowNegative((s) => !s)}>
             <ChevronRight className={showNegative ? 'rotate-90' : ''} />
             Negative
@@ -275,40 +281,35 @@ export function GenerateBar(props: {
               Faces
             </Button>
           )}
-          <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
+          {'upscale' in schema.properties && (
+            <Button
+              type="button"
+              variant={values.upscale === true ? 'secondary' : 'ghost'}
+              size="sm"
+              className="text-sm"
+              aria-pressed={values.upscale === true}
+              title="Double the clip with SeedVR2 when it is done; the clip itself is kept"
+              onClick={() => set('upscale', values.upscale !== true)}
+            >
+              <Maximize2 />
+              Upscale ×2
+            </Button>
+          )}
+          {!video && <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>}
         </div>
+        {video && (
+          <AnimatePanel recipe schema={video.schema} values={video.values} onChange={video.onChange} onSubmit={submit}>
+            <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
+          </AnimatePanel>
+        )}
+        </>)}
+        {/* The drawer's queued actions (upscale, hold) report here where there are no control chips. */}
+        {!('controls' in schema.properties) && controls.error && (
+          <p role="alert" className="text-xs font-medium text-destructive">{controls.error}</p>
+        )}
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
       </form>
     </div>
-  )
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
-      {children}
-    </div>
-  )
-}
-
-function NumberInput({ name, prop, value, onChange }: { name: string; prop: SchemaProp; value: string; onChange: (v: string) => void }) {
-  const max = prop.maximum ?? (prop.exclusiveMaximum !== undefined ? prop.exclusiveMaximum - 1 : undefined)
-  const wide = max !== undefined && max > 9999
-  return (
-    <Input
-      aria-label={prop.title ?? name}
-      type="number"
-      inputMode="numeric"
-      min={prop.minimum}
-      max={max}
-      step={prop.multipleOf ?? STEP[name] ?? (prop.type === 'number' ? 0.5 : 1)}
-      // No default: the backend draws one (seed). A null default: the source decides (megapixels).
-      placeholder={prop.default === undefined ? 'random' : prop.default === null ? 'source' : undefined}
-      value={value}
-      className={`tabular-nums ${wide ? 'w-32' : 'w-20'}`}
-      onChange={(e) => onChange(e.target.value)}
-    />
   )
 }
 

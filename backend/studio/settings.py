@@ -33,6 +33,9 @@ class Settings:
     local_llm_url: str = "http://127.0.0.1:11434"
     # temporary: in-place ComfyUI path until models move into <data_dir>/models (decision log)
     comfy_models_dir: Path = Path(r"C:\ComfyUI_windows_portable\ComfyUI\models")
+    # System RAM the model registry may fill with resident groups (Anima ≈ 7 GiB, Wan ≈ 34 GiB);
+    # it also never loads past what the machine has free. STUDIO_RAM_BUDGET_GB.
+    ram_budget_gb: float = 52.0
 
     @property
     def models_dir(self) -> Path:
@@ -102,6 +105,24 @@ class Settings:
     def seedvr2_weights_dir(self) -> Path:
         return self.comfy_models_dir / "SEEDVR2"
 
+    # Phase 8, Wan2.2 I2V: all read in place from ComfyUI's folders for now (temporary, decision
+    # log). umT5's tokenizer is inside its own file.
+    @property
+    def wan_high_path(self) -> Path:
+        return self.comfy_models_dir / "diffusion_models" / "DasiwaWAN22I2V14BLightspeed_boundbiteHighV10.safetensors"
+
+    @property
+    def wan_low_path(self) -> Path:
+        return self.comfy_models_dir / "diffusion_models" / "DasiwaWAN22I2V14BLightspeed_boundbiteLowV10.safetensors"
+
+    @property
+    def umt5_path(self) -> Path:
+        return self.comfy_models_dir / "text_encoders" / "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+
+    @property
+    def wan_vae_path(self) -> Path:
+        return self.comfy_models_dir / "vae" / "Wan2.1_VAE.safetensors"
+
 
 def load() -> Settings:
     # Keys live in <repo>/.env whatever the cwd; a variable already in the environment wins.
@@ -121,4 +142,5 @@ def load() -> Settings:
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
         comfy_models_dir=Path(os.environ.get("STUDIO_COMFY_MODELS") or Settings.comfy_models_dir),
+        ram_budget_gb=float(os.environ.get("STUDIO_RAM_BUDGET_GB") or Settings.ram_budget_gb),
     )

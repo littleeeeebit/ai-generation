@@ -22,10 +22,20 @@ class RunContext:
     # The job's own folder for intermediate files; the queue removes it once the job's outputs
     # are saved. None outside the queue.
     scratch: Path | None = None
+    # Set by the queue: runs another pipeline inline (studio.recipes). None outside the queue.
+    run_step: Callable[[str, dict, tuple[float, float]], list[int]] | None = None
 
     def check_cancel(self) -> None:
         if self.cancel.is_set():
             raise Cancelled
+
+    def step(self, pipeline: str, request: dict, span: tuple[float, float] = (0.0, 1.0)) -> list[int]:
+        """Validate `request` against the named pipeline, run it in this job, save its outputs
+        at once (they reach the gallery while the recipe goes on) and return their artifact
+        ids. `span` is the step's share of this job's progress."""
+        if self.run_step is None:
+            raise RuntimeError("recipe steps run only inside the job queue")
+        return self.run_step(pipeline, request, span)
 
 
 @dataclass(kw_only=True)

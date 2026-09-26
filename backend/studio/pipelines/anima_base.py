@@ -64,6 +64,8 @@ class LoraRef(BaseModel):
         found = lora.inspect(path, self.name)
         if not found.selectable:
             raise ValueError(f"LoRA {self.name!r}: {found.reason}")
+        if found.family != "anima":
+            raise ValueError(f"LoRA {self.name!r} is a {found.family.capitalize()} LoRA, not an Anima one")
         self._path = path
         return self
 

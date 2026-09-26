@@ -1,10 +1,18 @@
-"""Models: name -> loader, at most one resident on the GPU (phase 1)."""
+"""Models as named groups: at most one on the GPU, as many in system RAM as the budget allows.
+
+A group leaves the GPU for system RAM when another is fetched, and comes back without a reload.
+Before a group is loaded from disk, the least recently used others are dropped from RAM until it
+fits: within `ram_budget_gb`, and within what the machine has free right now. Groups of another
+family never stay alongside: fetching one drops them first (Anima's 7 GB beside Wan's 34 GB paged
+a 64 GB machine for minutes; user choice 2026-09-26).
+"""
 
 import gc
 import json
 import logging
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -16,22 +24,34 @@ ANIMA = "anima-2.9b"
 ANIMA_FOLDER = "anima-2.9b-diffusers"
 # Written by tools/convert_anima29b.py: base block b sits at block_map[b] in 2.9B.
 BLOCK_MAP = "block_map.json"
+# Anima offloaded: the 2.9B transformer, Qwen3-0.6B and the VAE, in bf16 (parameter count × 2 B).
+ANIMA_RAM_GB = 7.0
+GiB = 1024**3
+
+
+@dataclass(frozen=True)
+class Group:
+    load: Callable[[], Any]
+    ram_gb: float = 0.0  # what the group holds in system RAM once loaded
+    family: str = ""  # groups of different families are never resident together
 
 
 class ModelRegistry:
-    # ponytail: one resident model, evict on switch. The VRAM budget + LRU of B1 arrive in phase 6
-    # behind this same get() signature.
     def __init__(
         self,
-        loaders: dict[str, Callable[[], Any]],
+        loaders: dict[str, Callable[[], Any] | Group],
         before_gpu: Callable[[], None] | None = None,
+        ram_budget_gb: float = 52.0,
+        available_gb: Callable[[], float] | None = None,
     ):
-        self._loaders = loaders
+        self._groups = {n: g if isinstance(g, Group) else Group(g) for n, g in loaders.items()}
         # Called before a model is loaded onto or moved back to the GPU; raises when another
         # process (a local LLM) still holds it. The one gate for every job and every path.
         self.before_gpu = before_gpu
-        self._model: Any = None
-        self.loaded: str | None = None
+        self.ram_budget_gb = ram_budget_gb
+        self._available_gb = available_gb or _available_gb
+        self._models: OrderedDict[str, Any] = OrderedDict()  # least recently used first
+        self.loaded: str | None = None  # the group on the GPU (or last there, when offloaded)
         self._offloaded = False
         # Per model: loads from disk, and moves back to the GPU from system RAM. /health reports
         # them, so a round trip through a subprocess (upscale) is checked by numbers, not logs.
@@ -39,36 +59,81 @@ class ModelRegistry:
         self.moves: Counter[str] = Counter()
 
     def get(self, name: str) -> Any:
-        if name != self.loaded:
-            self._model, self.loaded = None, None
-            gc.collect()
-            _empty_cuda_cache()
-            if self.before_gpu:
-                self.before_gpu()
-            log.info("loading model %s", name)
-            self._model = self._loaders[name]()
-            self.loaded = name
-            self.loads[name] += 1
-        elif self._offloaded:
-            if self.before_gpu:
-                self.before_gpu()  # raising leaves the model in system RAM for the next job
+        if name == self.loaded and not self._offloaded:
+            self._models.move_to_end(name)
+            return self._models[name]
+        family = self._groups[name].family
+        for other in [n for n in self._models if self._groups[n].family != family]:
+            log.info("dropping model %s: %s is another family", other, name)
+            self.drop(other)
+        self.offload()  # whichever group is on the GPU goes to system RAM first
+        if self.before_gpu:
+            self.before_gpu()  # raising leaves every model in system RAM for the next job
+        if name in self._models:
             log.info("moving model %s back to the GPU", name)
-            self._model.to("cuda")
+            self._models[name].to("cuda")
             self.moves[name] += 1
-        self._offloaded = False
-        return self._model
+        else:
+            self._make_room(name)
+            log.info("loading model %s", name)
+            self._models[name] = self._groups[name].load()
+            self.loads[name] += 1
+        self._models.move_to_end(name)
+        self.loaded, self._offloaded = name, False
+        return self._models[name]
 
     def offload(self) -> None:
-        """Move the resident model to system RAM and free its VRAM, so another process (a local
-        LLM, SeedVR2) can use the GPU; the next get() moves it back. Parameters keep their identity
-        through .to(), so LoRA state keyed by them stays valid."""
-        if self._model is None or self._offloaded:
+        """Move the group on the GPU to system RAM and free its VRAM, so another group or
+        process (a local LLM, SeedVR2) can use the GPU; the next get() moves it back. Parameters
+        keep their identity through .to(), so LoRA state keyed by them stays valid."""
+        model = self._models.get(self.loaded)
+        if model is None or self._offloaded:
             return
         log.info("offloading model %s to system RAM", self.loaded)
-        self._model.to("cpu")
+        model.to("cpu")
         self._offloaded = True
         gc.collect()
         _empty_cuda_cache()
+
+    def resident_gb(self, name: str) -> float:
+        """A resident group's size in system RAM; Anima's LoRA backups count toward it."""
+        backups = getattr(getattr(self._models.get(name), "studio_lora", None), "backups", {})
+        return self._groups[name].ram_gb + sum(t.numel() * t.element_size() for t in backups.values()) / GiB
+
+    def _make_room(self, name: str) -> None:
+        need = self._groups[name].ram_gb
+        while self._models:
+            used = sum(self.resident_gb(n) for n in self._models)
+            if used + need <= self.ram_budget_gb and need <= self._available_gb():
+                return
+            victim = next(iter(self._models))  # least recently used
+            log.info("dropping model %s from system RAM to make room for %s", victim, name)
+            self.drop(victim)
+
+    def drop(self, name: str) -> None:
+        """Forget a resident group: its RAM and VRAM go back; the next get() loads it again. It
+        moves to the CPU first, which unpins Wan's pinned RAM before that memory is freed."""
+        model = self._models.pop(name, None)
+        if model is None:
+            return
+        model.to("cpu")
+        del model
+        if self.loaded == name:
+            self.loaded = None
+        gc.collect()
+        _empty_cuda_cache()
+
+    def clear(self) -> None:
+        """Drop every group, for a process that needs the machine's RAM and VRAM (SeedVR2 on a
+        clip, after Wan)."""
+        for name in list(self._models):
+            self.drop(name)
+
+
+def _available_gb() -> float:
+    import psutil
+
+    return psutil.virtual_memory().available / GiB
 
 
 def gpu_name() -> str | None:
@@ -129,4 +194,15 @@ def load_anima(settings: Settings) -> Any:
 def default_registry(
     settings: Settings, before_gpu: Callable[[], None] | None = None
 ) -> ModelRegistry:
-    return ModelRegistry({ANIMA: lambda: load_anima(settings)}, before_gpu)
+    from studio.engine import wan
+
+    groups = {
+        ANIMA: Group(lambda: load_anima(settings), ANIMA_RAM_GB, "anima"),
+        wan.WAN: Group(
+            lambda: wan.load(settings.wan_high_path, settings.wan_low_path, settings.umt5_path,
+                             settings.wan_vae_path, sage=settings.sage),
+            wan.WAN_RAM_GB,
+            "wan",
+        ),
+    }
+    return ModelRegistry(groups, before_gpu, settings.ram_budget_gb)

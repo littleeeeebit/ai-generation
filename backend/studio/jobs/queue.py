@@ -39,7 +39,8 @@ class JobQueue:
         # Validation context for both validations (submit and worker): requests resolve LoRA
         # names against this directory only, and artifact ids against this store. The worker's
         # validation is what fails a job whose source went away while it was queued.
-        self.context = {"loras_dir": loras_dir, "artifacts": self._artifact}
+        # `pipelines`: a recipe validates its steps' requests against the pipelines they name.
+        self.context = {"loras_dir": loras_dir, "artifacts": self._artifact, "pipelines": pipelines}
         # Per-job (and per-upload) folders for intermediate files, inside data_dir so a finished
         # video moves to outputs/ by a rename.
         self.scratch = data_dir / "scratch"
@@ -97,17 +98,14 @@ class JobQueue:
             progress=lambda p: loop.call_soon_threadsafe(self._progress, id, p),
             scratch=Path(tempfile.mkdtemp(prefix=f"job{id}-", dir=self.scratch)),
         )
+        ctx.run_step = lambda name, request, span: self._step(job, loop, ctx, name, request, span)
         self._running[id] = ctx.cancel
         try:
             pipeline = self.pipelines[job.pipeline]
             req = pipeline.Request.model_validate_json(
                 job.request_json, context=self.context
             )
-            saved: list[Artifact] = []
-            for out in await asyncio.to_thread(pipeline.run, req, ctx):
-                if out.derived_from is not None:
-                    out.parents = [saved[out.derived_from].id, *out.parents]
-                saved.append(await self._save(job, out))
+            await asyncio.to_thread(self._drain, job, loop, pipeline, req, ctx)
             self._set(id, status="done", progress=1.0)
         except Cancelled:
             self._set(id, status="cancelled")
@@ -117,6 +115,40 @@ class JobQueue:
         finally:
             del self._running[id]
             shutil.rmtree(ctx.scratch, ignore_errors=True)
+
+    def _step(self, job: Job, loop, ctx: RunContext, name: str, request: dict, span) -> list[int]:
+        """A recipe step, called from the GPU thread: validated and saved on the event loop (the
+        only thread that touches the store), run here. Cancel reaches it through the shared
+        flag; what earlier steps saved stays."""
+        ctx.check_cancel()  # a cancel during the step before never starts this one
+        pipeline = self.pipelines[name]
+        req = self._on_loop(loop, lambda: pipeline.Request.model_validate(request, context=self.context))
+        lo, hi = span
+        sub = RunContext(
+            engine=self.engine,
+            progress=lambda p: ctx.progress(lo + (hi - lo) * p),
+            cancel=ctx.cancel,
+            scratch=Path(tempfile.mkdtemp(prefix=f"{name}-", dir=ctx.scratch)),
+            run_step=ctx.run_step,
+        )
+        return self._drain(job, loop, pipeline, req, sub, name)
+
+    def _drain(self, job: Job, loop, pipeline, req, ctx: RunContext, name: str | None = None) -> list[int]:
+        """Run a pipeline on the GPU thread and save each output as it comes: a pipeline that
+        yields keeps what it already yielded when a later part fails or is cancelled."""
+        saved: list[Artifact] = []
+        for out in pipeline.run(req, ctx):
+            if out.derived_from is not None:
+                out.parents = [saved[out.derived_from].id, *out.parents]
+            saved.append(asyncio.run_coroutine_threadsafe(self._save(job, out, name), loop).result())
+        return [a.id for a in saved]
+
+    @staticmethod
+    def _on_loop(loop, fn):
+        async def call():
+            return fn()
+
+        return asyncio.run_coroutine_threadsafe(call(), loop).result()
 
     async def upload(self, out: Output) -> Artifact:
         """A file from outside, stored as a finished job's artifact (Artifact.job_id is not
@@ -139,8 +171,11 @@ class JobQueue:
             return None
         return ArtifactRef(art.kind, path, art.width, art.height)
 
-    async def _save(self, job: Job, out: Output) -> Artifact:
-        meta = {"pipeline": job.pipeline, "request": out.params}
+    async def _save(self, job: Job, out: Output, pipeline: str | None = None) -> Artifact:
+        """`pipeline`: the step's own for an output of a recipe step, so its parameters copy back
+        into that pipeline."""
+        pipeline = pipeline or job.pipeline
+        meta = {"pipeline": pipeline, "request": out.params}
         params = out.params
         if out.file is None:
             data = await asyncio.to_thread(storage.encode_png, out.image, meta)
@@ -157,7 +192,7 @@ class JobQueue:
             job_id=job.id,
             kind=out.kind,
             parent_ids=json.dumps(out.parents),
-            pipeline=job.pipeline,
+            pipeline=pipeline,
             request_json=json.dumps(params),
             seed=out.seed,
             width=size[0],

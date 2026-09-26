@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus, Star, X } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
-import { loraLabel, lorasQuery, MAX_LORAS, pickable, type Lora, type LoraRef } from './api'
+import { loraLabel, lorasQuery, MAX_LORAS, MAX_WAN_LORAS, pickable, wanKind, type Lora, type LoraRef, type WanLoraRef } from './api'
 import { Input } from './components/ui/input'
 
 const SUGGESTIONS = 12
@@ -45,7 +45,11 @@ export function LoraChips(props: {
         ))}
         {value.length < MAX_LORAS && (
           <li>
-            <AddLora loras={pickable(loras).filter((l) => !value.some((r) => r.name === l.name))} onPick={(name) => onChange([...value, { name }])} />
+            <AddLora
+              loras={pickable(loras).filter((l) => l.family === 'anima' && !value.some((r) => r.name === l.name))}
+              badge={(l) => (l.blocks === 40 ? '2.9B' : 'base')}
+              onPick={(name) => onChange([...value, { name }])}
+            />
           </li>
         )}
       </ul>
@@ -102,10 +106,59 @@ export function Strength({ label, short, value, onChange, min = -4, max = 4 }: {
   )
 }
 
-function AddLora({ loras, onPick }: { loras: Lora[]; onPick: (name: string) => void }) {
+/** i2v's LoRAs: one chip per pair with a strength for each expert it has a file for. */
+export function WanLoraChips({ value, onChange }: { value: WanLoraRef[]; onChange: (loras: WanLoraRef[]) => void }) {
+  const { data: loras = [] } = useQuery(lorasQuery)
+  const wan = loras.filter((l) => l.family === 'wan')
+  const kind = (name: string) => {
+    const l = wan.find((o) => o.name === name)
+    return l ? wanKind(l, wan) : { key: name, label: loraLabel(name), high: true, low: true, badge: '' }
+  }
+  const set = (i: number, patch: Partial<WanLoraRef>) => onChange(value.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  // One entry per pair, under the first of its files; none for a pair already chosen.
+  const seen = new Set(value.map((r) => kind(r.name).key))
+  const offer = pickable(wan).filter((l) => {
+    const key = wanKind(l, wan).key
+    return !seen.has(key) && Boolean(seen.add(key))
+  })
+  return (
+    <ul className="flex flex-wrap items-center gap-2">
+      {value.map((r, i) => {
+        const k = kind(r.name)
+        return (
+          <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
+            <span className="max-w-48 truncate" title={r.name}>{k.label}</span>
+            {k.high && <Strength label={`High-noise strength for ${k.label}`} short="H" value={r.strength_high ?? 1} onChange={(v) => set(i, { strength_high: v })} />}
+            {k.low && <Strength label={`Low-noise strength for ${k.label}`} short="L" value={r.strength_low ?? 1} onChange={(v) => set(i, { strength_low: v })} />}
+            <button
+              type="button"
+              aria-label={`Remove ${k.label}`}
+              className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground"
+              onClick={() => onChange(value.filter((_, j) => j !== i))}
+            >
+              <X className="size-3.5" />
+            </button>
+          </li>
+        )
+      })}
+      {value.length < MAX_WAN_LORAS && (
+        <li>
+          <AddLora loras={offer} label={(l) => wanKind(l, wan).label} badge={(l) => wanKind(l, wan).badge} onPick={(name) => onChange([...value, { name }])} />
+        </li>
+      )}
+    </ul>
+  )
+}
+
+function AddLora({ loras, onPick, badge, label = (l) => loraLabel(l.name) }: {
+  loras: Lora[]
+  onPick: (name: string) => void
+  badge: (l: Lora) => string
+  label?: (l: Lora) => string
+}) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
-  const shown = loras.filter((l) => l.name.toLowerCase().includes(q.toLowerCase()))
+  const shown = loras.filter((l) => label(l).toLowerCase().includes(q.toLowerCase()))
   return (
     <Popover.Root open={open} onOpenChange={(o) => { setOpen(o); setQ('') }}>
       <Popover.Trigger asChild>
@@ -135,8 +188,8 @@ function AddLora({ loras, onPick }: { loras: Lora[]; onPick: (name: string) => v
                   onClick={() => { onPick(l.name); setOpen(false) }}
                 >
                   {l.favourite ? <Star className="size-3.5 shrink-0 fill-current" /> : <span className="size-3.5 shrink-0" />}
-                  <span className="truncate">{loraLabel(l.name)}</span>
-                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">{l.blocks === 40 ? '2.9B' : 'base'}</span>
+                  <span className="truncate">{label(l)}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">{badge(l)}</span>
                 </button>
               </li>
             ))}

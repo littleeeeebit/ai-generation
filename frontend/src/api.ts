@@ -11,16 +11,17 @@ export type Provider = keyof LlmInfo
 /** The bar's Expand state. `on` is the switch; it stays in the bar and is never sent. */
 export type ExpandValue = { on: boolean; idea: string; provider: Provider; model?: string | null }
 export const EXPAND_OFF: ExpandValue = { on: false, idea: '', provider: 'gemini' }
-/** What an expanded image's prompt came from (t2i.anima `origin`). */
+/** What an expanded prompt came from: t2i.anima's `origin`, or i2v.wan22's, which has one
+ *  variant and no tag fixes. */
 export type Origin = {
   idea: string
   idea_en?: string | null
   provider: Provider
   model: string
-  variant: number
+  variant?: number
   locked: string
-  fixed: [string, string][]
-  dropped: [string, string][]
+  fixed?: [string, string][]
+  dropped?: [string, string][]
 }
 /** One entry of a request's `loras`; strengths left out take the backend's default (1.0). */
 export type LoraRef = { name: string; strength_model?: number; strength_te?: number }
@@ -37,13 +38,26 @@ export type SchemaProp = {
 }
 export type RequestSchema = { properties: Record<string, SchemaProp>; required?: string[] }
 
-/** The bar's modes: one Anima pipeline each. */
+export const I2V = 'i2v.wan22'
+export const T2V = 't2v.anima_wan'
+/** The bar's modes: one pipeline each; Text to video is the t2v recipe (t2i's fields plus the
+ *  video's). */
 export const MODES = [
   { pipeline: 't2i.anima', label: 'Text' },
   { pipeline: 'i2i.anima', label: 'Image' },
   { pipeline: 'inpaint.anima', label: 'Inpaint' },
   { pipeline: 'detail.face', label: 'Faces' },
+  { pipeline: I2V, label: 'Animate' },
+  { pipeline: T2V, label: 'Text to video' },
 ] as const
+
+/** One entry of an i2v request's `loras`: a high/low pair (or a file for both) under any of its
+ *  file names. */
+export type WanLoraRef = { name: string; strength_high?: number; strength_low?: number }
+/** The i2v request's `loras` limit (I2VRequest.loras max_length). */
+export const MAX_WAN_LORAS = 4
+/** video.retime `mode`. */
+export const HOLDS = ['twos', 'threes', 'auto'] as const
 
 /** One entry of a request's `controls`; a strength left out takes the type's default. */
 export type Control = { type: 'pose' | 'depth' | 'any'; map: number; strength?: number; start?: number; end?: number }
@@ -164,3 +178,12 @@ export const pickable = (loras: Lora[]) =>
 
 /** "yuni_dropout_0519-000016.safetensors" -> "yuni_dropout_0519-000016" */
 export const loraLabel = (name: string) => name.replace(/\.safetensors$/, '').split('/').at(-1)!
+
+/** What a Wan file is among `all`: a pair's two halves are one chip (`key`), named by either
+ *  file; a file for one expert has that strength only. */
+export function wanKind(l: Lora, all: Lora[]): { key: string; label: string; high: boolean; low: boolean; badge: string } {
+  const partner = l.pair ? all.find((o) => o.pair === l.pair && o.expert !== l.expert && o.family === 'wan') : undefined
+  if (partner) return { key: l.pair!, label: loraLabel(l.pair!).replace('*', 'high/low'), high: true, low: true, badge: 'pair' }
+  if (l.expert) return { key: l.name, label: loraLabel(l.name), high: l.expert === 'high', low: l.expert === 'low', badge: `${l.expert} only` }
+  return { key: l.name, label: loraLabel(l.name), high: true, low: true, badge: 'both' }
+}

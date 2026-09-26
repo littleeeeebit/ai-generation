@@ -1,7 +1,7 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ratioSize, retarget, split, toRequest } from './request.ts'
+import { ratioSize, retarget, split, t2vRequest, t2vSchema, toRequest } from './request.ts'
 
 test('a batch becomes one request per image, seeds stepping by one', () => {
   assert.deepEqual(split({ prompt: 'a', batch: 3, seed: 2 ** 32 - 1 }), [
@@ -56,6 +56,15 @@ test('a nullable number is parsed through its non-null branch', () => {
 test('switching modes keeps shared fields and resets the rest to the new defaults', () => {
   const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4 }
   assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6 })
+})
+
+test('text to video sends the image and the video apart, the hold and upscale at the top', () => {
+  const t2i = { properties: { ...schema.properties, batch: { type: 'integer', default: 1 } } }
+  assert.deepEqual(Object.keys(t2vSchema(t2i).properties), ['prompt', 'steps', 'megapixels', 'ratios', 'upscale'])
+  const i2v = { properties: { prompt: { type: 'string' }, frames: { type: 'integer', default: 81 }, source: { type: 'integer' } } }
+  const req = t2vRequest(t2i, i2v, { prompt: 'a cat', steps: '20', upscale: true }, { prompt: 'it jumps', frames: '41', source: 3, last: 5, hold: 'twos' })
+  assert.deepEqual(req, { image: { prompt: 'a cat', steps: 20 }, video: { prompt: 'it jumps', frames: 41 }, upscale: true, hold: 'twos' })
+  assert.equal(t2vRequest(t2i, i2v, {}, { hold: '' }).hold, 'none')
 })
 
 test("a ratio's size matches the backend's t2i size", () => {
