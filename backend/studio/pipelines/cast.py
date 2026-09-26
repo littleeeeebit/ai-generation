@@ -38,6 +38,14 @@ DROP = frozenset(
 )
 
 
+def clean(tags: str) -> str:
+    """A sheet's tags without the separators and whitespace around them; empty means none. The
+    one test for "has tags", at submit and at run alike; str.strip's whitespace, as the prompt's."""
+    while (t := tags.strip().strip(",")) != tags:
+        tags = t
+    return tags
+
+
 class CastMember(BaseModel):
     """A character a result was made with: a label, like phase 3's `origin`."""
 
@@ -74,11 +82,11 @@ class WithCharacters(BaseModel):
 
     def _brings_tags(self, info: ValidationInfo) -> bool:
         """Whether the characters fill a blank prompt: only a sheet's tags do (`apply`)."""
-        return any(s.tags.strip(" ,") for s in self._sheets(info))
+        return any(clean(s.tags) for s in self._sheets(info))
 
     def subject(self) -> str | None:
         """The characters' tags, for an LLM that writes a video prompt."""
-        return ", ".join(c.tags for c in self.cast if c.tags.strip()) or None
+        return ", ".join(t for c in self.cast if (t := clean(c.tags))) or None
 
 
 def max_length(Request: type[BaseModel], field: str) -> int:
@@ -95,7 +103,7 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
         "characters": [],
         "cast": [{"id": s.id, "name": s.name, "tags": s.tags} for s in sheets],
     }
-    tags = ", ".join(t for s in sheets if (t := s.tags.strip(" ,")))
+    tags = ", ".join(t for s in sheets if (t := clean(s.tags)))
     prompt = str(request.get("prompt") or "").strip().rstrip(",")
     # Anima: after the locked tags, so an expansion keeps them. A video: after a typed prompt; with
     # only an idea, the prompt writer gets them as the subject (`cast`); with neither, they are it.

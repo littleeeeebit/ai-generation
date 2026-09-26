@@ -222,6 +222,11 @@ def test_a_blank_prompt_needs_a_character_with_tags(c):
     post = lambda p, r: c.post("/jobs", json={"pipeline": p, "request": r})  # noqa: E731
     assert post("t2i", {"prompt": "", "characters": [bare]}).status_code == 422
     assert post("wan", {"source": first, "prompt": " ", "characters": [bare]}).status_code == 422
+    # Whitespace is no tags, by the same test the prompt gets at run (str.strip's, Unicode too).
+    for i, blank in enumerate(["\t", " ,\n, 　,"]):
+        ws = c.post("/characters", json={"name": f"W{i}", "tags": blank}).json()["id"]
+        assert post("t2i", {"prompt": "", "characters": [ws]}).status_code == 422
+    assert cast.clean(" ,\tred eyes, (x:1.2),　") == "red eyes, (x:1.2)"
     assert run(c, "t2i", {"prompt": "", "characters": [bare, tagged]})["params"]["prompt"] == "blue hair"
     # A clip with the chip alone: the tags are the prompt.
     assert run(c, "wan", {"source": first, "prompt": "", "characters": [tagged]})["params"]["prompt"] == "blue hair"
