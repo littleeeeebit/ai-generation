@@ -5,6 +5,7 @@ import { Button } from './components/ui/button'
 import { Textarea } from './components/ui/textarea'
 import { ExpandControls } from './ExpandControls'
 import { Knobs } from './Knobs'
+import { CharacterChips } from './CharacterChips'
 import { H3LoraChips, WanLoraChips } from './LoraChips'
 import { RatioPicker } from './RatioPicker'
 import { H3_MAX_SIZE, h3Minutes, h3Size, type Values } from './request'
@@ -13,6 +14,7 @@ import { H3_MAX_SIZE, h3Minutes, h3Size, type Values } from './request'
 // video); origin is shown in the drawer, never edited.
 const PLACED = new Set([
   'prompt', 'negative_prompt', 'loras', 'expand', 'origin', 'source', 'last', 'ratio', 'references', 'turbo', 'mute',
+  'characters', 'cast',
 ])
 // The distilled model's sampling and the motion tuning (phase 8 A/B): right as they are for
 // nearly every clip, so they wait behind "Advanced" with the negative prompt, and the everyday
@@ -78,6 +80,10 @@ export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = fals
           onChange={(v) => set('expand', v)}
           onSubmit={onSubmit}
         />
+      )}
+      {/* In Text to video the image's characters are the clip's too (request.t2vRequest). */}
+      {!recipe && 'characters' in schema.properties && (
+        <CharacterChips value={(values.characters as number[] | undefined) ?? []} onChange={(v) => set('characters', v)} />
       )}
       {h3 ? (
         <H3LoraChips value={(values.loras as H3LoraRef[] | undefined) ?? []} onChange={(v) => set('loras', v)} />

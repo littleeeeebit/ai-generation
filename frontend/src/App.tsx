@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { Characters } from './Characters'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
@@ -10,7 +11,7 @@ import { PoseEditor } from './PoseEditor'
 import { initialValues, pick, ratioSize, retarget, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
 
-const VIEWS = ['Gallery', 'LoRAs', 'Models', 'Settings'] as const
+const VIEWS = ['Gallery', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
 
 /** useState whose value outlives a reload of the tab (Chrome reloaded it as an H3 job pinned its
  * 25 GiB of RAM, phase 9); closing the tab drops it. */
@@ -242,9 +243,9 @@ export default function App() {
   const h = health.data
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex items-center gap-4 px-4 py-2">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
         <h1 className="text-base font-semibold">studio</h1>
-        <nav className="flex gap-1">
+        <nav className="flex flex-wrap gap-1">
           {VIEWS.map((v) => (
             <button
               key={v}
@@ -343,6 +344,8 @@ export default function App() {
               />
             )}
           </>
+        ) : view === 'Characters' ? (
+          <Characters />
         ) : view === 'LoRAs' ? (
           <Loras onUse={addLora} refuse={refuse} />
         ) : view === 'Models' ? (

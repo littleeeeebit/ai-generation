@@ -38,6 +38,7 @@ from studio.engine.h3 import FPS, H3
 from studio.engine.llm import Expander, ExpandError, has_hangul
 from studio.pipelines import anima_base as base
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, RunContext
+from studio.pipelines.cast import WithCharacters
 from studio.pipelines.i2v_wan22 import VideoOrigin, _stored_prompt
 from studio.pipelines.t2i_anima import RATIO
 
@@ -114,11 +115,11 @@ class H3LoraRef(BaseModel):
         return self
 
 
-class H3Request(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class H3Request(WithCharacters):
+    family = "h3"
 
-    # What happens, what is heard, and the dialogue in double quotes. Blank only with expand;
-    # with both, the typed text comes first.
+    # What happens, what is heard, and the dialogue in double quotes. Blank only with expand (or
+    # characters, whose tags are then the prompt); with both, the typed text comes first.
     prompt: str = ""
     megapixels: float = Field(0.4, ge=0.2, le=1.03, title="Megapixels")
     seconds: int = Field(5, ge=5, le=14, title="Seconds")
@@ -135,8 +136,8 @@ class H3Request(BaseModel):
 
     @model_validator(mode="after")
     def _prompt(self):
-        if not self.prompt.strip() and self.expand is None:
-            raise ValueError("prompt must not be blank unless expand is set")
+        if not self.prompt.strip() and self.expand is None and not self.characters:
+            raise ValueError("prompt must not be blank unless expand or characters are set")
         return self
 
     @model_validator(mode="after")
@@ -235,13 +236,16 @@ class T2VARequest(H3Request):
 
 
 class Ref2VARequest(T2VARequest):
-    # In the order the prompt calls them: the first reference, the second, …
-    references: list[int] = Field(min_length=1, max_length=MAX_REFERENCES, title="References")
+    # In the order the prompt calls them: the first reference, the second, … Characters' come
+    # first at run time; at least one from either.
+    references: list[int] = Field([], max_length=MAX_REFERENCES, title="References")
     _refs: list[ArtifactRef] = PrivateAttr()
     anchors: ClassVar[tuple[str, ...] | None] = None
 
     @model_validator(mode="after")
     def _references(self, info: ValidationInfo):
+        if not self.references and not self.characters:
+            raise ValueError("references: give at least one, or a character")
         self._refs = [base.artifact(info, r, "image", f"references[{i}]") for i, r in enumerate(self.references)]
         for i, ref in enumerate(self._refs):
             if max(ref.width, ref.height) > MAX_ASPECT * min(ref.width, ref.height):
@@ -287,7 +291,9 @@ class H3Base:
         if local:
             ctx.engine.offload()
         refs = len(images) if req.anchors is None else 0
-        written = self.expander.video_prompt("h3", source, tags, idea_en or e.idea, e.provider, model, references=refs)
+        written = self.expander.video_prompt(
+            "h3", source, tags, idea_en or e.idea, e.provider, model, references=refs, subject=req.subject()
+        )
         ctx.check_cancel()
         locked = req.prompt.strip()
         origin = VideoOrigin(idea=e.idea, idea_en=idea_en, provider=e.provider, model=model, locked=locked)

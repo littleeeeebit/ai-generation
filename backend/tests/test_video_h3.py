@@ -446,6 +446,8 @@ def test_h3_prompt_style_and_references(tmp_path, server, key):  # noqa: F811
     system, user = (m["content"] for m in gemini.calls[0][1]["messages"])
     assert "the first reference" in system and "double quotes" in system
     assert "References: 2 images, in order" in user
+    ex.video_prompt("h3", None, None, "a greeting", "gemini", "m", subject="aoi \\(x\\), blue hair")
+    assert "Characters (tags): aoi \\(x\\), blue hair\n" in gemini.calls[1][1]["messages"][1]["content"]
 
 
 # --- the pipelines, on fakes ------------------------------------------------------------------------------------

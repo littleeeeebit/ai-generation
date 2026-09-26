@@ -1,5 +1,29 @@
 {
  "$defs": {
+  "CastMember": {
+   "description": "A character a result was made with: a label, like phase 3's `origin`.",
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "integer"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "tags": {
+     "default": "",
+     "title": "Tags",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name"
+   ],
+   "title": "CastMember",
+   "type": "object"
+  },
   "Control": {
    "additionalProperties": false,
    "description": "One composition control: the type's LLLite weight, steered by a control map.",
@@ -292,6 +316,23 @@
    ],
    "default": null,
    "title": "Detail faces"
+  },
+  "characters": {
+   "default": [],
+   "items": {
+    "type": "integer"
+   },
+   "maxItems": 3,
+   "title": "Characters",
+   "type": "array"
+  },
+  "cast": {
+   "default": [],
+   "items": {
+    "$ref": "#/$defs/CastMember"
+   },
+   "title": "Cast",
+   "type": "array"
   },
   "loras": {
    "default": [],

@@ -1,0 +1,319 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, X } from 'lucide-react'
+import { Popover } from 'radix-ui'
+import { useState } from 'react'
+import { api, charactersQuery, errorText, MAX_REFERENCES, posterUrl, type Character, type CharacterLoras, type H3LoraRef, type LoraRef, type WanLoraRef } from './api'
+import { CharacterThumb } from './CharacterChips'
+import { Button } from './components/ui/button'
+import { Input } from './components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
+import { Textarea } from './components/ui/textarea'
+import { H3LoraChips, LoraChips, WanLoraChips } from './LoraChips'
+
+/** A sheet as the editor holds it; no id is a new one. */
+type Draft = { id?: number; name: string; tags: string; note: string; references: number[]; loras: CharacterLoras }
+const EMPTY: Draft = { name: '', tags: '', note: '', references: [], loras: {} }
+const FAMILIES = [['anima', 'Anima'], ['wan', 'Wan'], ['h3', 'H3']] as const
+
+/** Every character as a card; a card opens its sheet in the editor. */
+export function Characters() {
+  const { data: characters = [], isSuccess } = useQuery(charactersQuery)
+  const [editing, setEditing] = useState<Draft | null>(null)
+  return (
+    <div className="h-full space-y-3 overflow-y-auto px-4 pb-8">
+      <div className="flex items-center">
+        <p className="text-xs font-medium text-muted-foreground">
+          A character's tags, LoRAs and references join any generation it is added to, as a chip in the bar.
+        </p>
+        <Button size="sm" className="ml-auto text-sm" onClick={() => setEditing(EMPTY)}><Plus />New character</Button>
+      </div>
+      {isSuccess && characters.length === 0 ? (
+        <p className="pt-24 text-center text-sm text-muted-foreground">
+          No characters yet. Open an image in the gallery and use "Make character", or start a new one.
+        </p>
+      ) : (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+          {characters.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                className="flex size-full flex-col overflow-hidden rounded-[10px] border bg-card text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => setEditing({ ...c, loras: c.loras as CharacterLoras })}
+              >
+                <CharacterThumb character={c} className="aspect-square w-full" />
+                <span className="flex flex-1 flex-col gap-1 p-3">
+                  <span className="text-sm break-words">{c.name}</span>
+                  {c.tags && <span className="line-clamp-2 text-xs font-medium text-muted-foreground" title={c.tags}>{c.tags}</span>}
+                  <span className="mt-auto text-xs font-medium text-muted-foreground tabular-nums">
+                    {FAMILIES.map(([k, label]) => `${label} ${(c.loras[k] ?? []).length}`).join(' · ')}
+                    {' · '}{c.references.length} ref{c.references.length === 1 ? '' : 's'}
+                  </span>
+                  {c.warnings.length > 0 && (
+                    <span className="text-xs font-medium text-destructive" title={c.warnings.join('\n')}>
+                      {c.warnings.length} missing: {c.warnings[0]}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <SheetContent className="w-[420px] gap-0 overflow-y-auto sm:max-w-[420px]">
+          {editing && (
+            <Editor
+              key={editing.id ?? 'new'}
+              initial={editing}
+              warnings={characters.find((c) => c.id === editing.id)?.warnings ?? []}
+              onDone={() => setEditing(null)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+    </div>
+  )
+}
+
+/** POST a new sheet or PATCH one; the error is the backend's message. */
+async function saveCharacter(d: Draft): Promise<Character> {
+  const body = { name: d.name, tags: d.tags, note: d.note, references: d.references, loras: d.loras }
+  const r = d.id === undefined
+    ? await api.POST('/characters', { body })
+    : await api.PATCH('/characters/{id}', { params: { path: { id: d.id } }, body })
+  if (r.error) throw new Error(errorText((r.error as { detail?: unknown }).detail))
+  return r.data!
+}
+
+function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: string[]; onDone: () => void }) {
+  const qc = useQueryClient()
+  const [d, setD] = useState(initial)
+  const [error, setError] = useState<string | null>(null)
+  const set = (patch: Partial<Draft>) => setD((v) => ({ ...v, ...patch }))
+  const setLoras = (family: keyof CharacterLoras, v: unknown[]) => set({ loras: { ...d.loras, [family]: v } })
+  async function save() {
+    setError(null)
+    try {
+      await saveCharacter(d)
+      qc.invalidateQueries({ queryKey: charactersQuery.queryKey })
+      onDone()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  async function remove() {
+    await api.DELETE('/characters/{id}', { params: { path: { id: d.id! } } })
+    qc.invalidateQueries({ queryKey: charactersQuery.queryKey })
+    onDone()
+  }
+  return (
+    <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }}>
+      <SheetHeader>
+        <SheetTitle className="text-base font-semibold">{d.id === undefined ? 'New character' : initial.name}</SheetTitle>
+        <SheetDescription className="text-xs font-medium">
+          Resolved when a job starts: an edit reaches every job still waiting, never a finished result.
+        </SheetDescription>
+      </SheetHeader>
+      <div className="space-y-4 px-4 pb-4">
+        <Field label="Name">
+          <Input autoFocus value={d.name} className="h-8 text-sm" onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label="Tags">
+          <Textarea
+            rows={3}
+            value={d.tags}
+            placeholder="aoi \(character\), blue hair, red eyes, school uniform, …"
+            className="max-h-48 min-h-16 resize-none text-sm"
+            onChange={(e) => set({ tags: e.target.value })}
+          />
+        </Field>
+        <Field label={`References (${d.references.length}/${MAX_REFERENCES}, in order; drag to reorder)`}>
+          <References value={d.references} onChange={(references) => set({ references })} />
+        </Field>
+        <Field label="Anima LoRAs">
+          <LoraChips value={(d.loras.anima ?? []) as LoraRef[]} prompt={d.tags} onChange={(v) => setLoras('anima', v)} onPrompt={(tags) => set({ tags })} />
+        </Field>
+        <Field label="Wan LoRAs">
+          <WanLoraChips value={(d.loras.wan ?? []) as WanLoraRef[]} onChange={(v) => setLoras('wan', v)} />
+        </Field>
+        <Field label="H3 LoRAs">
+          <H3LoraChips value={(d.loras.h3 ?? []) as H3LoraRef[]} onChange={(v) => setLoras('h3', v)} />
+        </Field>
+        <Field label="Note">
+          <Textarea rows={2} value={d.note} className="max-h-32 min-h-12 resize-none text-sm" onChange={(e) => set({ note: e.target.value })} />
+        </Field>
+        {warnings.length > 0 && (
+          <ul className="space-y-1 text-xs font-medium text-destructive">
+            {warnings.map((w) => <li key={w}>{w}</li>)}
+          </ul>
+        )}
+        {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
+        <div className="flex gap-2">
+          <Button type="submit" className="flex-1" disabled={!d.name.trim()}>Save</Button>
+          {d.id !== undefined && <Button type="button" variant="ghost" className="text-sm" onClick={() => void remove()}>Delete</Button>}
+        </div>
+      </div>
+    </form>
+  )
+}
+
+/** The drawer's "Make character": the image as the first reference, its character and appearance
+ *  tags prefilled (the WD tagger's, by a fixed word list), its Anima LoRAs offered to keep. */
+export function MakeCharacter({ artifact, loras, onDone }: { artifact: number; loras: LoraRef[]; onDone: (c: Character) => void }) {
+  const qc = useQueryClient()
+  const [name, setName] = useState('')
+  const [tags, setTags] = useState<string | null>(null) // null: the prefill has not arrived
+  const [kept, setKept] = useState<string[]>(loras.map((l) => l.name))
+  const [error, setError] = useState<string | null>(null)
+  const prefill = useQuery({
+    queryKey: ['appearance', artifact],
+    queryFn: async () => {
+      const r = await api.GET('/artifacts/{id}/appearance', { params: { path: { id: artifact } } })
+      if (r.error) throw new Error(errorText((r.error as { detail?: unknown }).detail))
+      return r.data!.tags
+    },
+    retry: false, // 503 without the tagger: the tags are typed instead
+  })
+  const shown = tags ?? prefill.data ?? ''
+  async function save() {
+    setError(null)
+    try {
+      const c = await saveCharacter({
+        ...EMPTY, name, tags: shown, references: [artifact], loras: { anima: loras.filter((l) => kept.includes(l.name)) },
+      })
+      qc.invalidateQueries({ queryKey: charactersQuery.queryKey })
+      onDone(c)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <form noValidate className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
+      <Field label="Name">
+        <Input autoFocus value={name} className="h-8 text-sm" onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label={prefill.isPending ? 'Tags (reading the image…)' : prefill.isError ? 'Tags (the tagger is not installed)' : 'Tags (the image\'s look; edit freely)'}>
+        <Textarea rows={3} value={shown} className="max-h-48 min-h-16 resize-none text-sm" onChange={(e) => setTags(e.target.value)} />
+      </Field>
+      {loras.length > 0 && (
+        <Field label="Keep these LoRAs">
+          <ul className="space-y-1">
+            {loras.map((l) => (
+              <li key={l.name}>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={kept.includes(l.name)}
+                    onChange={(e) => setKept(e.target.checked ? [...kept, l.name] : kept.filter((k) => k !== l.name))}
+                  />
+                  <span className="truncate" title={l.name}>{l.name.replace(/\.safetensors$/, '')}</span>
+                  <span className="ml-auto shrink-0 text-xs font-medium text-muted-foreground tabular-nums">M {l.strength_model ?? 1} · TE {l.strength_te ?? 1}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </Field>
+      )}
+      {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
+      <Button type="submit" className="w-full" disabled={!name.trim()}>Save character</Button>
+    </form>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      {children}
+    </div>
+  )
+}
+
+/** Ordered reference thumbnails: drag, or arrow keys on a focused one, to reorder. */
+function References({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
+  const [dragged, setDragged] = useState<number | null>(null)
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= value.length || from === to) return
+    const next = [...value]
+    next.splice(to, 0, ...next.splice(from, 1))
+    onChange(next)
+  }
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {value.map((id, i) => (
+        <li
+          key={`${i}-${id}`}
+          draggable
+          tabIndex={0}
+          aria-label={`Reference ${i + 1}, image ${id}`}
+          className={`relative size-16 cursor-grab overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${dragged === i ? 'opacity-40' : ''}`}
+          onDragStart={() => setDragged(i)}
+          onDragEnd={() => setDragged(null)}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={() => { if (dragged !== null) move(dragged, i); setDragged(null) }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') move(i, i - 1)
+            if (e.key === 'ArrowRight') move(i, i + 1)
+          }}
+        >
+          <img src={posterUrl(id)} alt="" draggable={false} className="size-full object-cover" />
+          <span className="absolute top-0.5 left-0.5 rounded-[4px] bg-background/80 px-1 text-xs font-medium tabular-nums">{i + 1}</span>
+          <button
+            type="button"
+            aria-label={`Remove reference ${i + 1}`}
+            className="absolute top-0 right-0 grid size-6 place-items-center bg-background/80 text-muted-foreground hover:text-foreground"
+            onClick={() => onChange(value.filter((_, j) => j !== i))}
+          >
+            <X className="size-3.5" />
+          </button>
+        </li>
+      ))}
+      {value.length < MAX_REFERENCES && <li><PickImage onPick={(id) => onChange([...value, id])} /></li>}
+    </ul>
+  )
+}
+
+// ponytail: the newest images only; the gallery's tag search here if older ones are wanted.
+const RECENT = 48
+
+/** A reference from the gallery: its newest images as a grid. */
+function PickImage({ onPick }: { onPick: (id: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const { data: images = [] } = useQuery({
+    queryKey: ['artifacts', 'recent-images'],
+    queryFn: async () => ((await api.GET('/artifacts', { params: { query: { limit: RECENT } } })).data?.items ?? []).filter((a) => a.kind === 'image'),
+    enabled: open,
+  })
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button type="button" aria-label="Add a reference from the gallery" className="grid size-16 place-items-center rounded-[6px] border border-dashed text-muted-foreground hover:text-foreground">
+          <Plus className="size-4" />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content side="bottom" align="start" sideOffset={6} className="z-50 w-80 rounded-[10px] border bg-popover p-2 text-popover-foreground shadow-lg">
+          <p className="px-1 pb-2 text-xs font-medium text-muted-foreground">The newest images in the gallery</p>
+          {images.length === 0 ? (
+            <p className="px-1 pb-1 text-xs text-muted-foreground">No images yet.</p>
+          ) : (
+            <ul className="grid max-h-72 grid-cols-4 gap-1.5 overflow-y-auto">
+              {images.map((a) => (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    aria-label={`Image ${a.id}`}
+                    className="block aspect-square w-full overflow-hidden rounded-[4px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    onClick={() => { onPick(a.id!); setOpen(false) }}
+                  >
+                    <img src={posterUrl(a.id!)} alt="" loading="lazy" className="size-full object-cover" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}

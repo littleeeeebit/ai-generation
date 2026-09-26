@@ -238,6 +238,20 @@ export const patchLora =(name: string, body: LoraPatch) =>
 /** The request's `loras` limit (T2IAnimaRequest.loras max_length). */
 export const MAX_LORAS = 8
 
+export type Character = components['schemas']['CharacterInfo']
+/** A sheet's LoRAs per family, as POST /characters takes them. */
+export type CharacterLoras = { anima?: LoraRef[]; wan?: WanLoraRef[]; h3?: H3LoraRef[] }
+/** A result's `cast`: the characters it was made with, as they were then. */
+export type CastMember = { id: number; name: string; tags?: string }
+/** A request's `characters` limit (pipelines/cast.MAX_CHARACTERS). */
+export const MAX_CHARACTERS = 3
+
+/** Shared by the Characters screen, the chips and the drawer; every write invalidates it. */
+export const charactersQuery = {
+  queryKey: ['characters'],
+  queryFn: async () => (await api.GET('/characters')).data!,
+}
+
 /** Selectable files, favourites first, then by name. */
 export const pickable = (loras: Lora[]) =>
   loras.filter((l) => l.selectable).sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.name.localeCompare(b.name))

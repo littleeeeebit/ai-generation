@@ -64,6 +64,21 @@ class ArtifactTag(SQLModel, table=True):
     score: float
 
 
+class Character(SQLModel, table=True):
+    """A character sheet (phase 11): what a request's `characters` resolve into at run time."""
+
+    __tablename__ = "character"
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(unique=True)
+    tags: str = ""  # the user's own syntax, weights allowed
+    # family -> the refs a request of that family takes: {"anima": [LoraRef], "wan": [...], "h3": [...]}
+    loras: dict[str, list[dict]] = Field(default_factory=dict, sa_column=Column(JSON))
+    references: list[int] = Field(default_factory=list, sa_column=Column(JSON))  # image artifacts, in order
+    note: str = ""
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
 class Store:
     def __init__(self, db_path: Path):
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -106,6 +121,18 @@ class Store:
             s.add(row)
             s.commit()
             return row
+
+    def delete(self, model: type[SQLModel], id: int) -> bool:
+        with Session(self._engine) as s:
+            row = s.get(model, id)
+            if row is not None:
+                s.delete(row)
+                s.commit()
+            return row is not None
+
+    def characters(self) -> list[Character]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(Character).order_by(Character.name)))
 
     def jobs(self, *statuses: str) -> list[Job]:
         """In submission order, which is the order the worker runs them."""

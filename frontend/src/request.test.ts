@@ -65,6 +65,10 @@ test('text to video sends the image and the video apart, the hold and upscale at
   const req = t2vRequest(t2i, i2v, { prompt: 'a cat', steps: '20', upscale: true }, { prompt: 'it jumps', frames: '41', source: 3, last: 5, hold: 'twos' })
   assert.deepEqual(req, { image: { prompt: 'a cat', steps: 20 }, video: { prompt: 'it jumps', frames: 41 }, upscale: true, hold: 'twos' })
   assert.equal(t2vRequest(t2i, i2v, {}, { hold: '' }).hold, 'none')
+  // The image's characters are the clip's, whatever the Animate form last held.
+  const withCast = { properties: { ...i2v.properties, characters: { type: 'array' } } }
+  const cast = t2vRequest(t2i, withCast, { prompt: 'a', characters: [2, 1] }, { prompt: 'b', characters: [7] })
+  assert.deepEqual(cast.video, { prompt: 'b', characters: [2, 1] })
 })
 
 test("H3's frames match the backend's, and the estimate grows with the clip", () => {

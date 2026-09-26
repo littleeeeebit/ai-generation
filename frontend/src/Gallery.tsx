@@ -1,11 +1,15 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search as SearchIcon, X } from 'lucide-react'
+import { Search as SearchIcon, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
+import { api, charactersQuery, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type CastMember, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
+import { CharacterThumb } from './CharacterChips'
+import { MakeCharacter } from './Characters'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 
 const PAGE = 60
+// Whose `loras` are Anima LoRAs, which a character made from its image can keep.
+const ANIMA = new Set(['t2i.anima', 'i2i.anima', 'inpaint.anima', 'detail.face'])
 const ROW_H = 240 // px, target row height of the justified grid
 const SCALES = [1.5, 2, 3, 4] // upscale.seedvr2 `scale`, 1.5–4
 
@@ -139,6 +143,7 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
         <SheetContent className="w-[420px] gap-0 overflow-y-auto sm:max-w-[420px]">
           {selected && (
             <Detail
+              key={selected.id}
               artifact={selected}
               onCopy={(params) => { onCopy(selected.pipeline, params); setSelected(null) }}
               onRedraw={(mode) => { onRedraw(mode, selected.id!); setSelected(null) }}
@@ -368,6 +373,9 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
   const video = videoInfo(artifact)
   const [scale, setScale] = useState(2)
   const [hold, setHold] = useState<(typeof HOLDS)[number]>('twos')
+  const [making, setMaking] = useState(false)
+  const [made, setMade] = useState<string | null>(null)
+  const cast = (request.cast as CastMember[] | undefined) ?? []
   const controls = (request.controls as Control[] | undefined) ?? []
   const wan = modeOf(artifact.pipeline) === I2V // Wan or H3 from a first frame
   const refs = (request.references as number[] | undefined) ?? []
@@ -381,7 +389,8 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
   const loras = (request.loras as (LoraRef & WanLoraRef)[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
   // Shown in their own sections or the header, or (expand) always null on a stored image.
-  const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand', 'video'].includes(k))
+  // `characters` is always empty on a result: `cast` says who it was made with.
+  const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand', 'video', 'cast', 'characters'].includes(k))
   // The locked tags and the idea back in the bar, so Generate writes new variants.
   const expandAgain = (o: Origin) => {
     const { origin: _, ...rest } = request
@@ -389,6 +398,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
   }
   const qc = useQueryClient()
   const { data: known = [] } = useQuery(lorasQuery)
+  const { data: characters = [] } = useQuery(charactersQuery)
   const setPreview = async (name: string) => {
     await patchLora(name, { preview_artifact_id: artifact.id! })
     qc.invalidateQueries({ queryKey: lorasQuery.queryKey })
@@ -457,8 +467,26 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
             <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'grey')} title="Greyscale, for the Lines control">
               Extract lines
             </Button>
+            <Button
+              variant={making ? 'secondary' : 'ghost'}
+              className="col-span-2 border"
+              aria-expanded={making}
+              title="A character sheet from this image: it becomes the first reference"
+              onClick={() => { setMaking((m) => !m); setMade(null) }}
+            >
+              <UserRound />
+              Make character
+            </Button>
           </div>
         )}
+        {image && making && (
+          <MakeCharacter
+            artifact={artifact.id!}
+            loras={ANIMA.has(artifact.pipeline) ? (request.loras as LoraRef[] | undefined) ?? [] : []}
+            onDone={(c) => { setMaking(false); setMade(c.name) }}
+          />
+        )}
+        {made && <p role="status" className="text-xs font-medium text-muted-foreground">Saved "{made}": add it from the Character chip in the bar.</p>}
         {(image || video) && (
           <div className="flex gap-2">
             <select
@@ -514,6 +542,19 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
               </p>
             )}
             <Button variant="secondary" className="w-full" onClick={() => expandAgain(origin)}>Expand again</Button>
+          </section>
+        )}
+        {cast.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-xs font-medium text-muted-foreground">Characters</h3>
+            <ul className="flex flex-wrap gap-2">
+              {cast.map((m) => (
+                <li key={m.id} title={m.tags} className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card pr-2 pl-1 text-xs font-medium">
+                  <CharacterThumb character={characters.find((c) => c.id === m.id)} className="size-5 rounded-[3px]" />
+                  {m.name}
+                </li>
+              ))}
+            </ul>
           </section>
         )}
         {loras.length > 0 && (

@@ -32,6 +32,7 @@ from studio.engine.llm import (
 from studio.engine.registry import ANIMA
 from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
 from studio.pipelines.base import ArtifactRef, RunContext
+from studio.pipelines.cast import WithCharacters
 
 # Recommended negative from the base Anima model card; the 2.9B card defers to base Anima prompting.
 NEGATIVE = (
@@ -158,10 +159,12 @@ def _own_fields_first(schema: dict, cls: type[BaseModel]) -> None:
     schema["properties"] = {k: props[k] for k in order}
 
 
-class AnimaRequest(BaseModel):
+class AnimaRequest(WithCharacters):
     model_config = ConfigDict(extra="forbid", json_schema_extra=_own_fields_first)
+    family = "anima"
 
-    # The locked tags. May be blank (or absent: the bar sends no blank strings) only with expand.
+    # The locked tags. May be blank (or absent: the bar sends no blank strings) only with expand,
+    # or with characters, whose tags join them at run time.
     prompt: str = ""
     negative_prompt: str = NEGATIVE
     loras: list[LoraRef] = Field([], max_length=8, title="LoRAs")
@@ -182,8 +185,8 @@ class AnimaRequest(BaseModel):
 
     @model_validator(mode="after")
     def _prompt_or_expand(self):
-        if not self.prompt.strip() and self.expand is None:
-            raise ValueError("prompt must not be blank unless expand is set")
+        if not self.prompt.strip() and self.expand is None and not self.characters:
+            raise ValueError("prompt must not be blank unless expand or characters are set")
         return self
 
 

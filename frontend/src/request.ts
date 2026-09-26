@@ -18,7 +18,7 @@ export function initialValues(schema: RequestSchema): Values {
 // megapixels, for one, is a budget in t2i and "keep the source's size" (null) in i2i.
 const SHARED = [
   'prompt', 'negative_prompt', 'loras', 'steps', 'cfg', 'sampler', 'scheduler', 'shift', 'seed',
-  'batch', 'expand', 'source', 'mask', 'controls',
+  'batch', 'expand', 'source', 'mask', 'controls', 'characters',
 ]
 
 /** t2i's image size for a W:H ratio at a pixel budget (t2i_anima.size): sides a multiple of 16. */
@@ -112,10 +112,12 @@ export function t2vSchema(t2i: RequestSchema): RequestSchema {
 }
 
 /** The t2v recipe's request: the image as a t2i request, the video as an i2v one without its
- *  frames (the recipe's image is the first), and the hold run as the recipe's last step. */
+ *  frames (the recipe's image is the first), and the hold run as the recipe's last step. The
+ *  image's characters are the video's too: tags for the motion prompt, their video LoRAs. */
 export function t2vRequest(t2i: RequestSchema, i2v: RequestSchema, image: Values, video: Values): Record<string, unknown> {
   const { upscale, ...rest } = image
   const { source: _s, last: _l, hold, ...motion } = video
+  if ('characters' in i2v.properties) motion.characters = rest.characters ?? []
   return {
     image: toRequest(t2i, rest),
     video: toRequest(i2v, motion),

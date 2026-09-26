@@ -37,6 +37,7 @@ from studio.engine.wan import WAN, on_gpu
 from studio.pipelines import anima_base as base
 from studio.pipelines import video_retime
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, RunContext
+from studio.pipelines.cast import WithCharacters
 
 # Wan2.2's own sample_neg_prompt (Wan-AI/Wan2.2 wan/configs/shared_config.py). No effect at CFG 1.
 NEGATIVE = (
@@ -99,13 +100,13 @@ class VideoOrigin(BaseModel):
     locked: str = ""  # the request's own prompt, put before what the LLM wrote
 
 
-class I2VRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class I2VRequest(WithCharacters):
+    family = "wan"
 
     source: int = Field(title="First frame")
     last: int | None = Field(None, title="Last frame")
-    # Motion and camera in natural language. Blank only with expand; with both, the typed text
-    # comes first.
+    # Motion and camera in natural language. Blank only with expand (or characters, whose tags
+    # are then the prompt); with both, the typed text comes first.
     prompt: str = ""
     negative_prompt: str = NEGATIVE
     megapixels: float = Field(0.4, ge=0.2, le=0.83, title="Megapixels")  # 10⁶ px: 0.4 ≈ 848×480
@@ -138,8 +139,8 @@ class I2VRequest(BaseModel):
 
     @model_validator(mode="after")
     def _inputs(self, info: ValidationInfo):
-        if not self.prompt.strip() and self.expand is None:
-            raise ValueError("prompt must not be blank unless expand is set")
+        if not self.prompt.strip() and self.expand is None and not self.characters:
+            raise ValueError("prompt must not be blank unless expand or characters are set")
         self._source = base.artifact(info, self.source, "image", "source")
         w, h = self._source.width, self._source.height
         if max(w, h) > min(w, h) * MAX_SIDE / MIN_SIDE:
@@ -241,7 +242,8 @@ class I2VWan22:
         if local:
             ctx.engine.offload()
         written = self.expander.video_prompt(
-            "wan", _stored_prompt(req._source.path), tags, idea_en or e.idea, e.provider, model
+            "wan", _stored_prompt(req._source.path), tags, idea_en or e.idea, e.provider, model,
+            subject=req.subject(),
         )
         ctx.check_cancel()
         locked = req.prompt.strip()
