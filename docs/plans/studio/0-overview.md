@@ -5,6 +5,9 @@ abstract request can be narrowed into a concrete program. The first row of each 
 the recommendation, and it rests on the verified facts below. Once the decisions settle, this file
 is split into phase plans (`1-…`, `2-…`).
 
+The comic has its own overview and phase plans in `docs/plans/comic/`. Its decisions (C1–C9,
+the comic editor, Jev) moved there on 2026-09-26; this file keeps the studio: phases 1–11.
+
 Readers are agents. The person reads chat replies, not this file.
 
 ## Decision log
@@ -19,10 +22,6 @@ Readers are agents. The person reads chat replies, not this file.
 | 2026-09-24 | Image model | Civitai `Anima-2.9B` v1.0 | — |
 | 2026-09-24 | Task modes | Image: t2i, i2i, inpainting. Video: t2v, i2v (F5, F6) | — |
 | 2026-09-24 | Usage | Personal only. No commercial use, no multi-user → B7 fixed at A | No |
-| 2026-09-24 | C3 layout library source | Extract from MangaZero | Partly — recommended hand-made templates to start, MangaZero to extend |
-| 2026-09-24 | C4 panel render | One generation per panel | No |
-| 2026-09-24 | C5 lighting consistency | Scene tags → colour matching → low-strength i2i unifying pass | Adds step D to the recommendation |
-| 2026-09-24 | C6 speech bubbles | Vector by default, generated-in-image as an option | No |
 | 2026-09-24 | U1 backend launch | Tauri spawns the Python backend as a sidecar | Yes — recommended a separately started backend. The HTTP-only contract stays, so a browser can still attach during development |
 | 2026-09-24 | F4 SeedVR2 model | 3B FP8 | No |
 | 2026-09-24 | F5 first Wan pipelines | I2V-A14B + distillation LoRA, Animate-2-14B | Adds Animate-2 |
@@ -101,7 +100,6 @@ Readers are agents. The person reads chat replies, not this file.
 | diffusers Anima | `AnimaModularPipeline` since 2026-05, img2img blocks since 2026-07, both in release 0.40.0. Official converted `circlestone-labs/Anima-Base-v1.0-Diffusers`. Converter `scripts/convert_anima_to_diffusers.py` | B1 is feasible |
 | diffusers Anima LoRA | `AnimaLoraLoaderMixin` rejects ComfyUI-format `.alpha` keys; fix PR #14165 still open | Pin diffusers and patch the conversion in the engine |
 | ComfyUI memory (reference) | Dynamic VRAM default since v0.18 (2026-03); async offload and pinned memory default on NVIDIA | The techniques to reproduce in B1 |
-| Jev | TypeSafe AI's hosted "System One" model: state + typed questions (`Choice`, `Score`, `Noul`) → constrained answers with probabilities; questions in one request run in parallel. Text only, 64k context (32k state), $0.042 per million input tokens, SDK `typesafe-sdk` 0.7.1, no documented cap on options. Open Jev-compatible reimplementations exist (AnyJev, ruling, poorjev) | C3 layout selection and other closed-set choices |
 
 ## Verified facts (2026-09-25)
 
@@ -351,151 +349,6 @@ Three pipelines over the same Anima model, differing only in input.
 
 The mask is painted in the frontend (brush, eraser, invert) and sent as a black-and-white PNG.
 
-## Comic decisions
-
-There is no standard method. Single-model page generators (DiffSensei, DreamingComics) do not fit
-Anima's architecture, so the comic is a recipe of stages taken from different places. Each stage
-is its own pipeline; what flows between stages is one page document.
-
-```
-situation (natural language)
- 1 script      LLM → per panel {scene, characters, shot, lighting, lines[speaker, emotion]}  (C2)
- 2 layout      deterministic filter → Jev Choice among existing layouts                       (C3)
- 3 render      one Anima generation per panel at the panel's ratio (+ character sheet/LoRA)    (C4)
- 4 post        scene tags → colour matching → low-strength i2i unifying pass                  (C5)
- 5 bubbles     shape, size, position, tail                                                    (C6)
- 6 lettering   find the bubble interior, fit text at its centre                               (C7)
- 7 compose     page document → PNG / webtoon / PDF, layers kept                               (C8)
-```
-
-The page document (JSON) holds the layout, per-panel prompts, seeds and image IDs, bubble shapes
-and lines. C8's layered format is this document, so any stage can be rerun alone (edit a line →
-rerun 5–7 only).
-
-### C1. Character consistency
-
-| Option | Method | Consistency | Cost |
-| --- | --- | --- | --- |
-| A (start here) | Character sheet: fixed tag set per character + seed policy | Weak (hair, clothes) | Near zero |
-| B | Character LoRA trained on Anima base (kohya `anima_train_network.py`), remapped to 2.9B | Strong | Training per character; a training pipeline |
-| C | Reference edit model (Qwen-Image-Edit-2511, multi-reference) | Medium–strong | 20B-class, slow on 10GB; style may drift from Anima |
-| D | Composition control + partial regen: LLLite pose/lineart, inpaint faces only | Supporting | Models already exist |
-| E | Port research methods (DiffSensei, CVPR 2025; DreamingComics, 2025-12) | Strong | Different architectures; DreamingComics code not linked |
-
-Path: A → add D → B for characters that need it. C and E are watched, not planned.
-
-### C2. Script and dialogue (LLM, F2 adapter)
-
-The script comes back as JSON: per panel scene, characters, shot, lighting, and lines (speaker,
-emotion, text). Shots come from a closed list that maps straight to Danbooru tags
-(`close-up`, `cowboy shot`, `full body`, `from above`, `from below`, `dutch angle`, …).
-
-| Decision | Options |
-| --- | --- |
-| When lines are written | With the script (recommended; bubble sizes known early) / after rendering, by a vision LLM looking at the finished panel / script first, vision pass to polish |
-| Granularity | Whole page at once / two steps: story beats → panels (recommended) |
-| Line constraints | Max characters per bubble; Korean wraps at word (eojeol) boundaries |
-| Lighting and time of day | Set once per scene, injected into every panel prompt (C5 step 1) |
-
-### C3. Layout selection — existing layout library + Jev
-
-Decided source: MangaZero (DiffSensei's dataset, MIT). Extract panel boxes per page, normalise to
-unit coordinates, deduplicate by panel-set similarity, keep hundreds to thousands of layouts.
-A recursive-split procedural generator is still needed as the "none fit" fallback.
-
-| Source | Scale | Status |
-| --- | --- | --- |
-| MangaZero panel boxes, normalised and deduplicated | Hundreds–thousands | Chosen |
-| Recursive-split procedural generator | Unlimited | Required fallback |
-| Hand-made templates | 30–50 | Not chosen; cheap to add later |
-| Panel detector (YOLO26 Manga109 segmentation, MIT) over one's own pages | Any | Not chosen |
-| Manga109-s | Tens of thousands of panels | Academic licence, application needed |
-
-Each layout carries a text description, because Jev cannot see images: panel count, row
-structure, reading direction, per-panel area rank and aspect, emphasis panel, diagonals /
-borderless / bleed, rhythm (slow build, climax…). Everything except rhythm is computed from
-coordinates; rhythm is labelled once by an LLM.
-
-| Option | Method | Gains | Costs |
-| --- | --- | --- | --- |
-| A (recommended) | Deterministic filter (panel count = script panel count, reading direction, page ratio) down to tens of candidates, then one Jev `Choice` with the script as state; in the same request a `Noul`: "does the emphasis panel match the climax panel?" | Fast, cheap, probabilities; low confidence falls back to the generator | External API |
-| B | Jev `Score` per candidate → top | Full ranking | One question per candidate (still one request) |
-| C | General LLM JSON choice (F2 adapter) | No Jev needed | Slower, no probabilities |
-| D | Jev-compatible open implementation (AnyJev, ruling…) over a local model | Offline; matches F2's local path | Calibration quality varies |
-| E | Embedding similarity (script summary ↔ layout description) | Instant, no model call | Shallow judgement |
-
-Per the Jev docs, include a "none fit" option; if chosen, use the procedural generator. The same
-pattern picks shot type per panel and bubble shape per line (C6).
-
-### C4. Rendering inside the layout
-
-Decided: one generation per panel. Panel ratio → F1 resolution → Anima → crop to the panel.
-Existing pipelines unchanged, maximum resolution per panel; continuity across panels is C5's job.
-
-Kept as later options: whole-page generation with panel borders as LLLite lineart control (needs
-SeedVR2 for resolution); overscan + outpaint across borders for panel-breaking figures (after F6);
-per-panel pose picked from a pose library by Jev and fixed with LLLite pose.
-
-Monochrome manga: generate with `monochrome, greyscale, screentone`, or generate in colour and
-convert to halftone.
-
-### C5. Consistency post-processing — lighting and colour
-
-Decided pipeline, in order:
-
-1. Scene tags: C2's scene lighting, time of day and colour tone go into every panel prompt. Free,
-   largest effect.
-2. Colour matching: move each panel's LAB mean/variance (or histogram) to a reference panel.
-   Deterministic and instant; cannot change light direction.
-3. Low-strength i2i unifying pass: each panel through Anima i2i (strength 0.2–0.35) with the
-   shared lighting prompt. Lighting converges while style holds; characters can drift slightly,
-   so keep the pre-pass image in the page document for rollback.
-
-Not planned: page-wide LUT grading; relighting models (Qwen-Image-Edit-2509-Relight LoRA, LBM
-relighting) — 20B-class, slow on 10GB, style drift.
-
-### C6. Speech bubbles
-
-Decided: vector bubbles by default, generated-in-image as an option.
-
-| Path | Method | Gains | Costs |
-| --- | --- | --- | --- |
-| Default | Vector bubbles drawn at composition. Size from line length, tail aimed at the speaker's face | Full control of shape and position; edits need no regeneration | Can look pasted on |
-| Option: generated | Anima draws empty bubbles from tags; the C7 detector finds them | Blends with the art style | Count and position uncontrolled; mismatches force regeneration |
-| Option: inpainted (later) | Mask at a chosen spot → LLLite inpainting draws only the bubble → C7 finds the interior | Position control + style | After F6; slow |
-
-Shape follows the line's emotion (normal, shout, thought, whisper, narration) — a closed set, so
-a Jev `Choice`. Position: the lowest-cost cell on a candidate grid that avoids detected faces and
-bodies and preserves reading order.
-
-### C7. Lettering — find the bubble, put the text at its centre
-
-| Detector | What | Licence |
-| --- | --- | --- |
-| `ShadowB/Manga109-panel-balloon-text-yolov26-segmentation` (recommended) | YOLO26s; panel, balloon and text masks; self-reported mAP50 0.975 | MIT |
-| `ogkalu/comic-text-and-bubble-detector` | RT-DETR-v2; bubble / text in bubble / free text; boxes only; loads with transformers | Apache-2.0 |
-| `kitsumed/yolov8m_seg-speech-bubble` | Single-class bubble segmentation | Check upstream card (converted copy is GPL-3.0) |
-| `ragavsachdeva/magiv3` | Panels, characters, text, speaker matching | Heavy |
-
-With vector bubbles the shape is already known and no detection is needed; detection serves the
-generated-bubble option and face avoidance.
-
-Centring is not the box centre. Take the point inside the mask farthest from its edge (maximum of
-OpenCV `distanceTransform`) as the centre, find the largest rectangle around it that stays inside
-the mask, and binary-search the font size to fit. Text then never touches the wall of an oval or
-irregular bubble. Horizontal (Korean) or vertical (Japanese) writing; render as SVG (editable,
-recommended) or bake with Pillow.
-
-### C8. Output formats (multi-select)
-
-Single-page PNG / webtoon vertical strip / PDF, CBZ / layered (page document JSON + panel images).
-The layered form is what makes per-stage reruns and editor changes possible.
-
-### C9. Comic to video
-
-Animate panels with F5 i2v for a motion comic. Pipelines are orthogonal, so the new code is one
-recipe. Only "now or later" is open.
-
 ## Frontend decisions
 
 The frontend is a shell: it renders state and forwards input to the API; it holds no generation
@@ -528,8 +381,7 @@ must work in a plain browser.
 | --- | --- |
 | API types | `openapi-typescript` + `openapi-fetch` (recommended) / orval |
 | Gallery | TanStack Virtual masonry (recommended) / react-photo-album |
-| Comic editor canvas | react-konva (recommended) / Fabric.js / tldraw (check SDK licence) |
-| Mask painting (F6) | Same canvas library as the comic editor |
+| Mask painting (F6) | Native `<canvas>` (phase 5) |
 | Video | Native `<video>` (recommended) / Vidstack |
 | Shortcuts | Native `keydown` / tinykeys |
 
@@ -543,7 +395,7 @@ and "add to comic" are follow-up actions on a selected item; the comic has its o
 
 1. Gallery — generate bar, ratio picker, LoRA chips, job queue
 2. Detail drawer — parameters, lineage, follow-up actions (video, upscale, i2i, inpaint, variants, add to comic)
-3. Comic editor — page list, panel canvas, character sheets, bubble and line editing
+3. Comic editor — see `docs/plans/comic/0-overview.md`
 4. Models and LoRAs
 5. Settings — LLM keys and endpoints, Jev key, optimization toggles, storage paths
 
@@ -623,8 +475,8 @@ temporary in each plan (decision log, model file location).
 | 9 | `9-video-h3.md` | `*.h3` pipelines for I2VA, FL2VA, T2VA, Ref2VA; Qwen3-VL-32B encoder on 10 GB; ConvRot int8; turbo LoRA and H3 LoRAs (`diff` patches); audio with mute |
 | 10 | `10-screens.md` | Settings screen (keys to `.env`, toggles, paths, defaults); models screen; WD tags for every image and gallery tag search |
 | 11 | `11-characters.md` | Character sheets: tags, LoRAs, reference images; a generate-bar chip; references into H3 Ref2VA |
-| 12 | — | The comic recipe (C2–C8). Not planned yet |
+| — | `docs/plans/comic/` | The comic: its own overview and phases |
 
 ## Open questions
 
-None blocking. Phases 1–11 are implemented (2026-09-26); next is planning phase 12, the comic.
+None. Phases 1–11 are implemented (2026-09-26). The comic continues in `docs/plans/comic/0-overview.md`.

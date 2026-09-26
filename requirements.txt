@@ -8,7 +8,7 @@
 #   python -m pip install --upgrade pip setuptools wheel
 #   python -m pip install -r requirements.txt
 #
-# Exact pins where a version is load-bearing; see docs/plans/0-overview.md for why each one is here.
+# Exact pins where a version is load-bearing; see docs/plans/studio/0-overview.md for why each one is here.
 
 --extra-index-url https://download.pytorch.org/whl/cu130
 

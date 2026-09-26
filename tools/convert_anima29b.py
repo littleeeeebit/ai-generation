@@ -32,7 +32,7 @@ CKPT_NAME = "anima29B_v10_bf16.safetensors"
 SIZE = 5_843_204_206
 SHA256 = "0b3020d1b906155f7eb30667622723e87160632c8c7a5f1c93bdce685f2a346d"
 VENDOR = Path(__file__).resolve().parent / "vendor"  # diffusers v0.40.0 scripts/
-# Blocks 2.9B added (verified in docs/plans/0-overview.md); the other 28 are base Anima's, in order.
+# Blocks 2.9B added (verified in docs/plans/studio/0-overview.md); the other 28 are base Anima's, in order.
 INSERTED = {2, 5, 8, 11, 14, 17, 21, 24, 27, 30, 33, 36}
 
 
