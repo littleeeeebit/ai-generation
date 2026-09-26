@@ -1,7 +1,8 @@
 import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePanel } from './AnimatePanel'
-import { api, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, MAX_REFERENCES, modeOf, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
+import { useQuery } from '@tanstack/react-query'
+import { api, charactersQuery, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, MAX_REFERENCES, modeOf, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { CharacterChips } from './CharacterChips'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
@@ -102,14 +103,18 @@ export function GenerateBar(props: {
   const last = typeof values.last === 'number' ? values.last : undefined
   const references = Array.isArray(values.references) ? (values.references as number[]) : []
   const characters = Array.isArray(values.characters) ? (values.characters as number[]) : []
-  // A character brings its references (H3 · references) and its tags (the prompt may be blank).
+  // A character brings its references (H3 · references) and its tags (the prompt may be blank),
+  // when its sheet has them.
+  const sheets = useQuery(charactersQuery).data?.filter((c) => characters.includes(c.id)) ?? []
+  const tagged = sheets.some((c) => c.tags.replace(/[\s,]/g, '') !== '')
+  const referenced = sheets.some((c) => c.references.length > 0)
   const needs = ('source' in schema.properties && source === undefined) || ('mask' in schema.properties && mask === undefined)
-    || ('references' in schema.properties && references.length === 0 && characters.length === 0)
+    || ('references' in schema.properties && references.length === 0 && !referenced)
   // Detailing faces may leave the prompt blank: the backend tags the image for one.
   const faces = 'face_prompt' in schema.properties
   const said = (v: Values) => {
     const e = typeof v.expand === 'object' && v.expand !== null ? (v.expand as ExpandValue) : EXPAND_OFF
-    return e.on ? e.idea.trim() !== '' : String(v.prompt ?? '').trim() !== '' || characters.length > 0
+    return e.on ? e.idea.trim() !== '' : String(v.prompt ?? '').trim() !== '' || tagged
   }
   const ready = !blocked && !needs && (faces || said(values)) && (!video || said(video.values))
   const detail = typeof values.detail_faces === 'object' && values.detail_faces !== null
@@ -227,7 +232,7 @@ export function GenerateBar(props: {
             {references.length < MAX_REFERENCES && (
               <span className="text-xs font-medium text-muted-foreground">
                 {references.length === 0
-                  ? characters.length ? "The characters' references come first; add more from an image's drawer"
+                  ? referenced ? "The characters' references come first; add more from an image's drawer"
                     : 'Pick references: "Use as reference" in an image\'s drawer (up to 9, in order), or a character'
                   : `+ up to ${MAX_REFERENCES - references.length} more`}
               </span>
@@ -257,7 +262,7 @@ export function GenerateBar(props: {
           placeholder={
             expand.on ? 'Locked tags (optional): masterpiece, score_7, @artist, …'
               : faces ? "The image's prompt (blank: tagged from the image)"
-                : characters.length ? "Tags before the characters' own (optional): 1girl, sitting, cherry blossoms, …"
+                : tagged ? "Tags before the characters' own (optional): 1girl, sitting, cherry blossoms, …"
                   : '1girl, silver hair, cherry blossoms, …'
           }
           className="max-h-48 min-h-14 resize-none text-sm"

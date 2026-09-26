@@ -130,21 +130,25 @@ def test_tags_follow_the_locked_tags_and_loras_merge_by_family():
     assert out["characters"] == [] and [m["name"] for m in out["cast"]] == ["A", "B"]
     assert "references" not in out
 
-    wan = cast.apply({"prompt": "", "loras": [], "characters": [1, 2]}, I2VRequest, [a, b])
+    wan = cast.apply({"prompt": "", "expand": {}, "loras": [], "characters": [1, 2]}, I2VRequest, [a, b])
     assert wan["loras"] == [{"name": "w"}]
     assert wan["prompt"] == ""  # only an idea: the tags go to the prompt writer as the subject
     typed = cast.apply({"prompt": "she waves", "loras": [], "characters": [1]}, I2VRequest, [a])
     assert typed["prompt"] == "she waves, a \\(x\\), blue hair"
-    # An Anima prompt of characters alone
+    # A prompt of characters alone, for an image and for a clip with nothing to expand
     assert cast.apply({"prompt": "", "characters": [2]}, T2IAnimaRequest, [b])["prompt"] == "red eyes"
+    assert cast.apply({"prompt": "", "characters": [2]}, I2VRequest, [b])["prompt"] == "red eyes"
+    # A sheet emptied after submit leaves nothing to run on
+    with pytest.raises(ValueError, match="characters C have no tags"):
+        cast.apply({"prompt": " ", "characters": [3]}, I2VRequest, [sheet(3, "C", " , ")])
 
 
 def test_ref2va_takes_the_characters_references_first_and_caps_them():
     a, b = sheet(1, "A", references=[11, 12]), sheet(2, "B", references=[21])
-    out = cast.apply({"references": [5], "characters": [2, 1]}, Ref2VARequest, [b, a])
+    out = cast.apply({"prompt": "x", "references": [5], "characters": [2, 1]}, Ref2VARequest, [b, a])
     assert out["references"] == [21, 11, 12, 5]
     with pytest.raises(ValueError, match="characters B, A .* at most 9"):
-        cast.apply({"references": list(range(7)), "characters": [2, 1]}, Ref2VARequest, [b, a])
+        cast.apply({"prompt": "x", "references": list(range(7)), "characters": [2, 1]}, Ref2VARequest, [b, a])
 
 
 def test_appearance_keeps_the_character_and_its_look():
@@ -210,6 +214,22 @@ def test_unknown_characters_and_too_many_are_422(c):
     assert post([999]).status_code == 422
     assert post(ids).status_code == 422  # at most 3
     assert post(ids[:3]).status_code == 200
+
+
+def test_a_blank_prompt_needs_a_character_with_tags(c):
+    first = upload(c)
+    bare = c.post("/characters", json={"name": "Bare", "references": [first]}).json()["id"]
+    tagged = c.post("/characters", json={"name": "Aoi", "tags": "blue hair"}).json()["id"]
+    post = lambda p, r: c.post("/jobs", json={"pipeline": p, "request": r})  # noqa: E731
+    assert post("t2i", {"prompt": "", "characters": [bare]}).status_code == 422
+    assert post("wan", {"source": first, "prompt": " ", "characters": [bare]}).status_code == 422
+    assert run(c, "t2i", {"prompt": "", "characters": [bare, tagged]})["params"]["prompt"] == "blue hair"
+    # A clip with the chip alone: the tags are the prompt.
+    assert run(c, "wan", {"source": first, "prompt": "", "characters": [tagged]})["params"]["prompt"] == "blue hair"
+    # Ref2VA's references likewise: a sheet without any does not stand in for them.
+    assert post("ref2va", {"prompt": "x", "characters": [tagged]}).status_code == 422
+    with pytest.raises(ValueError, match="characters Aoi have no references"):
+        cast.apply({"prompt": "x", "characters": [1]}, Ref2VARequest, [sheet(1, "Aoi", "blue hair")])
 
 
 def test_over_the_lora_cap_after_merging_fails_naming_the_characters(c):

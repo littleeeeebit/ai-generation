@@ -62,9 +62,18 @@ class WithCharacters(BaseModel):
         lookup = (info.context or {}).get("characters")
         if lookup is None:
             raise ValueError("characters cannot be validated without characters in the context")
+        sheets = []
         for id in self.characters:
-            if not lookup(id):
+            if not (s := lookup(id)):
                 raise ValueError(f"characters: character #{id} not found")
+            sheets.append(s)
+        # The pipelines let a blank prompt through when characters are set; only tags fill it.
+        blank = not getattr(self, "prompt", "x").strip() and getattr(self, "expand", None) is None
+        if blank and not any(s.tags.strip(" ,") for s in sheets):
+            raise ValueError("prompt must not be blank unless expand is set or a character has tags")
+        # Likewise Ref2VA's references: only the sheets' own fill an empty list.
+        if getattr(self, "references", None) == [] and not any(s.references for s in sheets):
+            raise ValueError("references: give at least one, or a character with references")
         return self
 
     def subject(self) -> str | None:
@@ -89,9 +98,13 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
     tags = ", ".join(t for s in sheets if (t := s.tags.strip(" ,")))
     prompt = str(request.get("prompt") or "").strip().rstrip(",")
     # Anima: after the locked tags, so an expansion keeps them. A video: after a typed prompt; with
-    # only an idea, the prompt writer gets them as the subject (`cast`).
-    if tags and (family == "anima" or prompt):
+    # only an idea, the prompt writer gets them as the subject (`cast`); with neither, they are it.
+    expand = request.get("expand") is not None
+    if tags and (family == "anima" or prompt or not expand):
         out["prompt"] = f"{prompt}, {tags}" if prompt else tags
+    if not str(out.get("prompt") or "").strip() and not expand:
+        # passed submit on the sheets' tags, which were emptied before the job started
+        raise ValueError(f"characters {names} have no tags, and the prompt is blank")
 
     loras = list(request.get("loras") or [])
     have = {r["name"] for r in loras}  # the request's own strengths win on a duplicate
@@ -110,6 +123,8 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
         cap = max_length(Request, "references")
         if len(refs) > cap:
             raise ValueError(f"characters {names} bring the references to {len(refs)}; at most {cap}")
+        if not refs:
+            raise ValueError(f"characters {names} have no references, and the request gives none")
         out["references"] = refs
     return out
 

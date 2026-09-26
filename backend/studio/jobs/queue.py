@@ -68,7 +68,7 @@ class JobQueue:
             "loras_dir": loras_dir,
             "artifacts": self._artifact,
             "pipelines": pipelines,
-            "characters": lambda id: store.get(Character, id) is not None,
+            "characters": lambda id: store.get(Character, id),
         }
         # Per-job (and per-upload) folders for intermediate files, inside data_dir so a finished
         # video moves to outputs/ by a rename.
