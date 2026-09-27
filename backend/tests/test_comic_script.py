@@ -711,7 +711,7 @@ def test_panel_budget_is_checked_before_anything_is_sent():
     assert script.budget(psnap(counts=(4, 5, 4, 5), max_chars=20, bubbles=1), "local", 32768)["output"] < spent["output"]
 
     # The answer counted bounds the largest valid one: every field at its bound, keys of 12
-    # characters, a scene per panel, every free extra, 8 lines a panel with their 10 breaks, indented.
+    # characters, a scene per panel, every free extra, 8 lines a panel with 10 CRLF breaks, indented.
     snap = psnap(counts=(2, 2), bubbles=8)
     def k(head, i):
         return head + str(i).rjust(11, "0")
@@ -721,7 +721,7 @@ def test_panel_budget_is_checked_before_anything_is_sent():
     panels = [{"key": k("p", i), "page": 1 + i // 2, "scene": k("s", i + 1), "cast": ["c1", *(k("x", 3 * i + j) for j in (1, 2, 3))],
                "shot": "full_body", "angle": "eye_level", "action_tags": "x" * 200, "composition": "x" * 200,
                "visual_tags": "x" * 300, "emphasis": 0.12345678901234567, "continues_from": None,
-               "lines": [{"speaker": k("x", 3 * i + 1), "emotion": "narration", "text": ("가" * 4 + "\n") * 10}] * 8,
+               "lines": [{"speaker": k("x", 3 * i + 1), "emotion": "narration", "text": ("가" * 4 + "\r\n") * 10}] * 8,
                "sfx": [{"text": "가" * 12, "rotation": -44.12345678901234}] * 2} for i in range(4)]  # fmt: skip
     largest = json.dumps({"scenes": scenes, "extras": extras, "panels": panels}, indent=2, ensure_ascii=False)
     assert script.build_panels(script.PanelsDraft.model_validate_json(largest), snap, [], [])  # it is valid

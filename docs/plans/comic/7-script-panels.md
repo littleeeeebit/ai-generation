@@ -205,6 +205,10 @@ free text followed, a line's: its explicit breaks (up to 10) are not counted cha
 line frame is now measured with them (39 → 46 tokens); the largest-answer test runs at 8 lines a
 panel with 10 breaks each, where the old frame falls short (7,478 against 7,528; now 7,702).
 
+Review round 4: a break may come as CRLF (`Line` turns it into LF before counting), four JSON
+characters rather than two. The line frame is measured with CRLF breaks (46 → 53 tokens) and the
+largest-answer test writes them: 7,742 tokens against a budget of 7,926; priced as LF, 7,702.
+
 ### Deliberate cuts
 
 - On an accepted page the sounds are the script's: a sound added in Pages and not in the script
@@ -220,8 +224,9 @@ panel with 10 breaks each, where the old frame falls short (7,478 against 7,528;
 - Lowering the limits under the lines already on the pages is refused by Pages (phase 3), so a
   tighter limit needs the long lines shortened first.
 - The budget bounds an answer's content, not its formatting: it assumes JSON indented by at most
-  2 spaces a level, numbers of at most 20 characters and Hangul written precomposed (NFC, as a
-  line's length counts it), and its token rate (a Hangul character
+  2 spaces a level, numbers of at most 20 characters, Hangul written precomposed (NFC, as a
+  line's length counts it) and no string escapes other than a line break's (`\uXXXX` for a
+  character a model can write plainly is not priced), and its token rate (a Hangul character
   a token, three ASCII characters a token) is an aggregate estimate, not a tokenizer; a real
   tokenizer spends more on digits and less on English words.
 - A model answer's English fields and keys are ASCII only, so an accented tag ("pokémon") is
