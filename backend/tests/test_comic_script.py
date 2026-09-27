@@ -10,6 +10,7 @@ import uuid
 import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from test_comic import FakeT2I, get, new_episode
 from test_expand import FakeServer, completion
 
@@ -671,7 +672,7 @@ def test_panel_script_rules():
     assert "'c9' is not a listed character or extra key" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
     assert "page 2 has 1 panel; its split asks for 2" in panels_refused(snap, *TWO[:3])
     assert "page 1 has 3 panels; its split asks for 2" in panels_refused(snap, *TWO[:2], pnl("p5", 1), *TWO[2:])
-    assert "shot" in panels_refused(snap, pnl("p1", 1, shot="extreme_close_up"), *TWO[1:])
+    assert "shot" in panels_refused(snap, pnl("p1", 1, shot="closeup"), *TWO[1:])
     # An answer lists only the scenes its panels are in, so it holds no more scenes than the budget counts.
     spare = [*SCENES, {"key": "s3", "location": None, "lighting_tags": "neon", "time_tags": "night"}]
     assert "scenes.2: 's3' is in no panel" in panels_refused(snap, *TWO, scenes=spare)
@@ -708,6 +709,25 @@ def test_panel_budget_is_checked_before_anything_is_sent():
         script.budget(psnap(counts=(8,) * 6), "local", 32768)
     assert script.budget(psnap(counts=(8,) * 6), "gemini", 32768)
     assert script.budget(psnap(counts=(4, 5, 4, 5), max_chars=20, bubbles=1), "local", 32768)["output"] < spent["output"]
+
+    # The answer counted bounds the largest valid one: every field at its bound, keys of 12
+    # characters, a scene per panel, every free extra, indented.
+    snap = psnap(counts=(2, 2))
+    def k(head, i):
+        return head + str(i).rjust(11, "0")
+
+    extras = [{"key": k("x", i), "name": "가" * 63 + chr(0xAC00 + i), "tags": "x" * 300} for i in range(1, 13)]
+    scenes = [{"key": k("s", i), "location": None, "lighting_tags": "x" * 200, "time_tags": "x" * 200} for i in range(1, 5)]
+    panels = [{"key": k("p", i), "page": 1 + i // 2, "scene": k("s", i + 1), "cast": ["c1", *(k("x", 3 * i + j) for j in (1, 2, 3))],
+               "shot": "full_body", "angle": "eye_level", "action_tags": "x" * 200, "composition": "x" * 200,
+               "visual_tags": "x" * 300, "emphasis": 0.12345678901234567, "continues_from": None,
+               "lines": [{"speaker": k("x", 3 * i + 1), "emotion": "narration", "text": "가" * 40}] * 3,
+               "sfx": [{"text": "가" * 12, "rotation": -44.12345678901234}] * 2} for i in range(4)]  # fmt: skip
+    largest = json.dumps({"scenes": scenes, "extras": extras, "panels": panels}, indent=2, ensure_ascii=False)
+    assert script.build_panels(script.PanelsDraft.model_validate_json(largest), snap, [], [])  # it is valid
+    assert script.tokens(largest) <= script.budget(snap, "gemini", 0)["output"]
+    with pytest.raises(ValidationError):  # a longer key is not an answer the budget has to hold
+        script.PanelsDraft.model_validate_json(largest.replace(k("p", 0), k("p", 0) + "0"))
 
     # The prompt counted is the repair call's: a repair sends at most 8 reasons of 240 characters.
     sent = script.repair([f"panels.{i}.lines.0.text: " + "가" * 300 for i in range(20)])

@@ -10,6 +10,7 @@ The situation and the answer stay Korean: nothing here goes through the image-id
 """
 
 import itertools
+import json
 import unicodedata
 import uuid
 from typing import Annotated, Literal
@@ -528,22 +529,26 @@ def panel_messages(snap: dict) -> list[dict]:
     ]
 
 
+Key = Annotated[str, Field(max_length=12)]  # s1, x1, c1, l1, p1…: bounded, so budget() bounds an answer
+Closed = Annotated[str, Field(max_length=12)]  # a shot, angle or emotion, checked against its Literal later
+
+
 class DraftScene(BaseModel):
-    key: str
-    location: str | None = None
+    key: Key
+    location: Key | None = None
     lighting_tags: str = Field("", max_length=200)
     time_tags: str = Field("", max_length=200)
 
 
 class DraftExtra(BaseModel):
-    key: str
+    key: Key
     name: str = Field(max_length=64)
     tags: str = Field(max_length=300)
 
 
 class DraftLine(BaseModel):
-    speaker: str | None = None
-    emotion: str = "normal"
+    speaker: Key | None = None
+    emotion: Closed = "normal"
     text: str
 
 
@@ -553,17 +558,17 @@ class DraftSfx(BaseModel):
 
 
 class DraftPanel(BaseModel):
-    key: str
+    key: Key
     page: int
-    scene: str
-    cast: list[str] = []
-    shot: str
-    angle: str
+    scene: Key
+    cast: list[Key] = Field([], max_length=MAX_LEADS + MAX_PANEL_EXTRAS)
+    shot: Closed
+    angle: Closed
     action_tags: str = Field("", max_length=200)
     composition: str = Field("", max_length=200)
     visual_tags: str = Field("", max_length=300)
     emphasis: float = 0.5
-    continues_from: str | None = None
+    continues_from: Key | None = None
     lines: list[DraftLine] = []
     sfx: list[DraftSfx] = []
 
@@ -743,13 +748,29 @@ def generate_panels(expander, snap: dict, layout: list[dict], scene_ids: list[st
 
 # The response budget. No tokenizer is at hand, so the count is a deliberate overestimate: every
 # non-ASCII character (Hangul) a token, ASCII three characters a token.
-PANEL_FRAME = 80  # keys, punctuation and the closed fields of one panel's JSON
-FIELD_FRAME = 20  # one line's, scene's, extra's or sound's keys
 
 
 def tokens(text: str) -> int:
     wide = sum(ord(ch) > 127 for ch in text)
     return wide + -(-(len(text) - wide) // 3)
+
+
+def _frame(draft: BaseModel, depth: int) -> int:
+    """The tokens of one draft object's JSON with its free text empty: field names, punctuation,
+    and its keys, closed fields and numbers at their longest, written indented as deep as it sits
+    in the answer (a model may indent), a list separator included."""
+    text = json.dumps(draft.model_dump(mode="json"), indent=2, ensure_ascii=False)
+    return tokens(text + " " * (2 * depth) * (text.count("\n") + 1)) + 1
+
+
+_K, _NUM = "k" * 12, -0.12345678901234567  # the longest key; a float as long as JSON writes one
+PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_K, angle=_K,
+                                emphasis=_NUM, continues_from=_K), 2)  # fmt: skip
+LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_K, text=""), 4)
+SFX_FRAME = _frame(DraftSfx(text="", rotation=_NUM), 4)
+SCENE_FRAME = _frame(DraftScene(key=_K, location=_K), 2)
+EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
+ANSWER_FRAME = _frame(PanelsDraft(scenes=[], extras=[], panels=[]), 0)
 
 
 def budget(snap: dict, provider: str, local_context: int) -> dict:
@@ -760,10 +781,10 @@ def budget(snap: dict, provider: str, local_context: int) -> dict:
     ValueError when the provider cannot hold it (16 × 8 panels is a schema ceiling, not a promise
     that any model writes them in one answer)."""
     lim, n = snap["limits"], sum(p["panels"] for p in snap["pages"])
-    per_panel = (PANEL_FRAME + tokens("x" * (200 + 200 + 300)) + lim["bubbles_per_panel"] * (lim["max_chars"] + FIELD_FRAME)
-                 + MAX_PANEL_SFX * (12 + FIELD_FRAME))  # fmt: skip
-    per_scene, per_extra = FIELD_FRAME + tokens("x" * 400), FIELD_FRAME + 64 + tokens("x" * 300)
-    output = n * per_panel + min(n, MAX_SCENES) * per_scene + (MAX_EXTRAS - len(snap["extras"])) * per_extra
+    per_panel = (PANEL_FRAME + tokens("x" * (200 + 200 + 300)) + lim["bubbles_per_panel"] * (lim["max_chars"] + LINE_FRAME)
+                 + MAX_PANEL_SFX * (12 + SFX_FRAME))  # fmt: skip
+    per_scene, per_extra = SCENE_FRAME + tokens("x" * 400), EXTRA_FRAME + 64 + tokens("x" * 300)
+    output = ANSWER_FRAME + n * per_panel + min(n, MAX_SCENES) * per_scene + (MAX_EXTRAS - len(snap["extras"])) * per_extra
     # The prompt of the repair call, the larger of the two: the messages and the longest repair.
     worst = repair(["가" * REPAIR_CHARS] * (REPAIR_REASONS + 1))
     prompt = sum(tokens(m["content"]) + 8 for m in [*panel_messages(snap), {"content": worst}])

@@ -182,6 +182,14 @@ Review round 2:
 - `lead:01` and `lead:1` were two cast refs for one sheet: saved and checked as different, then
   refused only at Accept as a lead named twice. A lead ref is now `lead:` and an id without a
   leading zero. Live: the JSON with both was refused at `panels.0.cast_refs.1`.
+- Both findings were the budget's, so before round 3 the rest of it was followed too: the draft's
+  keys had no bound, and the per-panel and per-field frames (80 and 20 tokens) were guesses. Keys
+  and closed fields in the draft are now at most 12 characters, and each frame is measured from a
+  draft object with its keys, closed fields and numbers at their longest, indented as deep as it
+  sits (panel 171, line 39, sound 29, scene 42, extra 26 tokens). A test builds the largest valid
+  answer for 2 × 2 panels (every field at its bound, 12 free extras, indented): 5,762 tokens; the
+  budget gives 5,898, where the old constants gave 5,056. Live: the 15-panel episode generated
+  again in 7.6 s, first answer valid, "Budget: 3,877 prompt + 13,013 answer tokens at worst".
 Each fix, taken out, fails its test.
 
 ### Deliberate cuts
