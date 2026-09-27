@@ -209,6 +209,9 @@ Review round 4: a break may come as CRLF (`Line` turns it into LF before countin
 characters rather than two. The line frame is measured with CRLF breaks (46 → 53 tokens) and the
 largest-answer test writes them: 7,742 tokens against a budget of 7,926; priced as LF, 7,702.
 
+Review round 5: no new findings, merge allowed. Gate: backend 415 passed, frontend `npm test` 40
+passed, `tsc -b` clean.
+
 ### Deliberate cuts
 
 - On an accepted page the sounds are the script's: a sound added in Pages and not in the script
