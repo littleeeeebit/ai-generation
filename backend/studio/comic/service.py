@@ -28,6 +28,7 @@ from pathlib import Path
 
 from studio.comic import lettering, render
 from studio.comic.models import (
+    MAX_BREAKS,
     MIN_SIDE,
     SCHEMA_VERSION,
     SERVER_FIELDS,
@@ -471,12 +472,17 @@ def _v3_pages(raw: list) -> None:
             cx, cy = b["box"]["x"] + b["box"]["w"] / 2, b["box"]["y"] + b["box"]["h"] / 2
             room = [p for p in panels if len(p["lines"]) < per_panel] or panels
             owner = next((p for p in room if _holds(p, cx, cy)), room[0])
-            line = {"id": str(uuid.uuid4()), "emotion": "normal", "text": b.pop("text")}
+            # Phase 2 counted characters, not breaks: past MAX_BREAKS they become spaces.
+            parts = b.pop("text").split("\n")
+            if len(parts) > MAX_BREAKS + 1:
+                parts = [*parts[:MAX_BREAKS], " ".join(parts[MAX_BREAKS:])]
+            line = {"id": str(uuid.uuid4()), "emotion": "normal", "text": "\n".join(parts)}
             owner["lines"].append(line)
             b["line_id"] = line["id"]
         for sfx in page["sfx"]:
             size = sfx.pop("size")
-            sfx.update(font_px=size, stroke_px=round(size * 0.14, 2))
+            # An SFX is one line now; phase 2 let it break.
+            sfx.update(text=sfx["text"].replace("\n", " "), font_px=size, stroke_px=round(size * 0.14, 2))
 
 
 def _upgrade(store: Store, ep: Episode) -> Episode:
