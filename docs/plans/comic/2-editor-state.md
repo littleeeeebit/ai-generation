@@ -139,3 +139,21 @@ pass were closed and one bug found by looking at the exports:
 
 Tests after the second pass: backend 346 passed (32 in `test_comic.py`, including the preview
 hashes and the cancelling → cancelled · stale sequence); frontend `doc.test.ts` 35 passed.
+
+### Review (PR #22, three rounds)
+
+- Round 1: a phase 1 box narrower than `MIN_SIDE`, and a phase 1 run still running whose job row
+  was gone, each aborted backend startup in `recover`; `_upgrade` now widens the box in place
+  and `_recover` fails a run with no planned step. Found alongside: the frame validator refused
+  2 % frames at 2835 of 9800 four-decimal positions by float error; it allows 1e-9. Delete panel
+  could leave more lines than the remaining panels allow; by the user's choice empty lines go
+  with the panel, and written ones block the delete with a note.
+- Round 2: a preview's hash kept an edited panel shown accepted until the next preview, or for
+  good when the preview failed; `doc.draftHash` uses a preview hash only for the prompt and frame
+  it was made from.
+- Round 3: no new findings.
+
+Final: backend 347 passed, frontend 37 passed. Live, on the scratch data dir: a phase 1 episode
+with a 0.01-wide frame and an orphaned run opened after startup as a 2 % frame and "Failed: the
+job is gone"; Delete panel dropped an empty line, and was disabled with its note when all lines
+were written; with the preview failing, an edited accepted panel read stale.

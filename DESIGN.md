@@ -478,6 +478,9 @@ Success:  every panel shows whether its art is current, and no edit is lost to a
 - Accept is the last button in its row, so its disappearing after a click moves nothing under
   the pointer (the live run showed the shift when it stood before Image file).
 - The toolbar is sticky: with a long inspector, Save and Undo stay one click away.
+- Delete panel takes empty lines past three per remaining panel with it; when written lines are
+  still too many it is disabled, with a label-level note under it saying how many to delete
+  first (user, 2026-09-27: never drop written dialogue silently).
 - A 409 never discards the draft: the box lists each differing field with yours and theirs;
   Load theirs keeps the draft behind a "Restore it" line.
 
