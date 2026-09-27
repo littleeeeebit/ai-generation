@@ -98,7 +98,7 @@ export interface paths {
         /**
          * Accept Stage
          * @description Accepting the page split also makes its pages; 409 when it would remove edited pages
-         *     other than `replace` names.
+         *     other than `replace` names. Accepting the panel script writes it into the pages.
          */
         post: operations["accept_stage_comics__id__stages__stage__accept_post"];
         delete?: never;
@@ -141,6 +141,27 @@ export interface paths {
          *     the field path of each error.
          */
         put: operations["put_split_comics__id__page_split_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/panel-script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Panels
+         * @description The panel script as edited or written by hand, checked whole against the split, the
+         *     sheets and the line limits; 422 names the field path of each error.
+         */
+        put: operations["put_panels_comics__id__panel_script_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1186,6 +1207,23 @@ export interface components {
             /** Height */
             height: number;
         };
+        /**
+         * Extra
+         * @description Someone who is not a lead (phase 7): a name and the fixed tags every panel with them draws,
+         *     the same within the episode. Not a character sheet: a panel draws up to MAX_PANEL_EXTRAS of
+         *     them beside its leads.
+         */
+        Extra: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Name */
+            name: string;
+            /** Tags */
+            tags: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1293,6 +1331,27 @@ export interface components {
             overflow: boolean;
             /** Grown */
             grown: boolean;
+        };
+        /** Line */
+        Line: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Speaker Ref */
+            speaker_ref?: string | null;
+            /**
+             * Emotion
+             * @default normal
+             * @enum {string}
+             */
+            emotion: "normal" | "shout" | "thought" | "whisper" | "narration";
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /** LlmInfo */
         LlmInfo: {
@@ -1467,11 +1526,6 @@ export interface components {
          */
         PagesInput: {
             /**
-             * Page Count
-             * @default 4
-             */
-            page_count: number;
-            /**
              * Provider
              * @default gemini
              * @enum {string}
@@ -1479,6 +1533,85 @@ export interface components {
             provider: "gemini" | "local";
             /** Model */
             model?: string | null;
+            /**
+             * Page Count
+             * @default 4
+             */
+            page_count: number;
+        };
+        /**
+         * PanelScript
+         * @description One panel of the panel script (phase 7). Its id is the page panel's: accepting writes it
+         *     into the panel with this id on page `page_id`. `cast_refs`: `lead:<sheet id>` (at most
+         *     MAX_LEADS) and `extra:<extra id>`, in the order their tags join; a line's `speaker_ref` is one
+         *     of them, or none (narration). `continues_from`: an earlier panel of the same scene, shot and
+         *     angle, which phase 14 draws this one from. The tags are English, the lines Korean.
+         */
+        PanelScript: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Order */
+            order: number;
+            /**
+             * Scene Id
+             * Format: uuid
+             */
+            scene_id: string;
+            /**
+             * Cast Refs
+             * @default []
+             */
+            cast_refs: string[];
+            /**
+             * Shot
+             * @enum {string}
+             */
+            shot: "close_up" | "bust" | "cowboy" | "full_body" | "wide";
+            /**
+             * Angle
+             * @enum {string}
+             */
+            angle: "eye_level" | "above" | "below" | "dutch";
+            /**
+             * Action Tags
+             * @default
+             */
+            action_tags: string;
+            /**
+             * Composition
+             * @default
+             */
+            composition: string;
+            /**
+             * Visual Tags
+             * @default
+             */
+            visual_tags: string;
+            /**
+             * Emphasis
+             * @default 0.5
+             */
+            emphasis: number;
+            /** Continues From */
+            continues_from?: string | null;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["Line"][];
+            /**
+             * Sfx
+             * @default []
+             */
+            sfx: components["schemas"]["ScriptSfx"][];
         };
         /** PanelStage */
         PanelStage: {
@@ -1506,6 +1639,83 @@ export interface components {
             snapshot: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** PanelsIn */
+        PanelsIn: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Panels */
+            panels: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * PanelsInput
+         * @description What a panel script run is asked for; the beats, the split and the line limits are the
+         *     episode's accepted ones.
+         */
+        PanelsInput: {
+            /**
+             * Provider
+             * @default gemini
+             * @enum {string}
+             */
+            provider: "gemini" | "local";
+            /** Model */
+            model?: string | null;
+        };
+        /**
+         * PanelsRun
+         * @description The panel script stage's latest run.
+         */
+        PanelsRun: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            input: components["schemas"]["PanelsInput"];
+            result: components["schemas"]["PanelsScript"] | null;
+            /** Usage */
+            usage: {
+                [key: string]: unknown;
+            } | null;
+            /** Warning */
+            warning: string | null;
+            /** Cancelling */
+            cancelling: boolean;
+            /** Budget */
+            budget: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * PanelsScript
+         * @description The third script call's result (phase 7), editable: its scenes, the episode's extras and
+         *     every panel of the split's pages. What it names across objects is checked where it is saved
+         *     (studio.comic.script.check_panels); accepting writes it into the pages (service).
+         */
+        PanelsScript: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Scenes */
+            scenes: components["schemas"]["Scene"][];
+            /**
+             * Extras
+             * @default []
+             */
+            extras: components["schemas"]["Extra"][];
+            /** Panels */
+            panels: components["schemas"]["PanelScript"][];
+            /** Source Snapshot Hash */
+            source_snapshot_hash?: string | null;
         };
         /** PipelineInfo */
         PipelineInfo: {
@@ -1623,6 +1833,20 @@ export interface components {
             at: string;
             beats: components["schemas"]["Beats"];
         };
+        /** ReplacedPanels */
+        ReplacedPanels: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "written" | "generated" | "accepted";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            panels: components["schemas"]["PanelsScript"];
+        };
         /** ReplacedSplit */
         ReplacedSplit: {
             /**
@@ -1666,7 +1890,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats" | "pages";
+            stage: "render" | "beats" | "pages" | "panels";
             /** Panel Ids */
             panel_ids?: string[] | null;
             /** Input */
@@ -1706,6 +1930,21 @@ export interface components {
              */
             time_tags: string;
         };
+        /**
+         * ScriptSfx
+         * @description A sound the panel makes; accepting places it in the panel, turned by the hint (degrees).
+         */
+        ScriptSfx: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Text */
+            text: string;
+            /** Rotation Hint */
+            rotation_hint?: number | null;
+        };
         /** ScriptView */
         ScriptView: {
             beats: components["schemas"]["Beats"] | null;
@@ -1739,6 +1978,23 @@ export interface components {
             split_plan: components["schemas"]["SplitPlan"] | null;
             /** Split Removed */
             split_removed: components["schemas"]["RemovedPages"][];
+            panels: components["schemas"]["PanelsScript"] | null;
+            /** Panels Hash */
+            panels_hash: string | null;
+            /**
+             * Panels Status
+             * @enum {string}
+             */
+            panels_status: "empty" | "review" | "accepted";
+            /** Panels Edited */
+            panels_edited: boolean;
+            panels_run: components["schemas"]["PanelsRun"] | null;
+            /** Panels Replaced */
+            panels_replaced: components["schemas"]["ReplacedPanels"][];
+            /** Panels Errors */
+            panels_errors: string[];
+            /** Panels Plan */
+            panels_plan: number[] | null;
         };
         /** SettingInfo */
         SettingInfo: {
@@ -2123,7 +2379,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                stage: "render" | "beats" | "pages";
+                stage: "render" | "beats" | "pages" | "panels";
             };
             cookie?: never;
         };
@@ -2200,6 +2456,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SplitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_panels_comics__id__panel_script_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PanelsIn"];
             };
         };
         responses: {

@@ -1,5 +1,5 @@
-"""The script's first two calls: a situation and chosen leads to story beats (phase 5), accepted
-beats to a page split (phase 6).
+"""The script's three calls: a situation and chosen leads to story beats (phase 5), accepted
+beats to a page split (phase 6), the accepted split to the panel script (phase 7).
 
 The model answers a loose schema (`Draft`) with short keys it makes up itself (`b1`, …) and names
 leads by the keys the prompt gives them (`c1`, …); the server checks the answer, gives each beat a
@@ -28,17 +28,25 @@ from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_BEATS,
     MAX_CAST,
+    MAX_EXTRAS,
+    MAX_LEADS,
     MAX_PAGES,
+    MAX_PANEL_EXTRAS,
+    MAX_PANEL_SFX,
     MAX_PANELS,
+    MAX_SCENES,
+    MAX_SFX,
     Beats,
     EpisodeSettings,
     PageSplit,
+    PanelsScript,
     Script,
+    length,
     side,
     turns,
 )
 from studio.engine.llm import ExpandError
-from studio.settings import GEMINI_MODELS, LOCAL_MODELS
+from studio.settings import GEMINI_CONTEXT, GEMINI_MODELS, GEMINI_OUTPUT, LOCAL_MODELS
 
 MIN_BEATS = 5
 MAX_SITUATION = 2000  # code points
@@ -183,17 +191,18 @@ def reasons(e: ValidationError, limit: int = 8) -> list[str]:
 REPAIR = "Your answer was refused:\n{}\nAnswer again with the whole corrected JSON."
 
 
-def generate(expander, base: list[dict], draft_schema, make, what: str, provider: str, model: str, check_cancel):
+def generate(expander, base: list[dict], draft_schema, make, what: str, provider: str, model: str, check_cancel,
+             context: int | None = None):
     """A script document from the model, with one repair: (the document, one entry per call: its
     usage when it answered, and `refused`, why its answer was sent back). `make` turns an answer
     into the document or raises ValueError with the reasons. Raises Rejected after the repair
-    fails, ExpandError when the provider does."""
+    fails, ExpandError when the provider does. `context`: a local call's num_ctx."""
     errors, usage = None, []
     for _ in range(2):
         check_cancel()
         sent = base if errors is None else [*base, {"role": "user", "content": REPAIR.format("\n".join(f"- {r}" for r in errors))}]
         try:
-            draft, used = expander.generate_structured(sent, provider, model, draft_schema)
+            draft, used = expander.generate_structured(sent, provider, model, draft_schema, context)
         except ValidationError as e:
             errors = reasons(e)
             usage.append({"refused": errors})
@@ -215,11 +224,11 @@ def generate_beats(expander, snap: dict, provider: str, model: str, check_cancel
 # --- the second call (phase 6): accepted beats to a page split
 
 
-class PagesInput(BaseModel):
-    """What a page split run is asked for; the beats are the episode's accepted ones."""
+class PanelsInput(BaseModel):
+    """What a panel script run is asked for; the beats, the split and the line limits are the
+    episode's accepted ones."""
 
     model_config = ConfigDict(extra="forbid")
-    page_count: int = Field(DEFAULT_PAGES, ge=1, le=MAX_PAGES)
     provider: Literal["gemini", "local"] = "gemini"
     model: str | None = None
 
@@ -229,6 +238,12 @@ class PagesInput(BaseModel):
         if self.model not in (None, *allowed):
             raise ValueError(f"{self.provider} model must be one of {', '.join(allowed)}")
         return self
+
+
+class PagesInput(PanelsInput):
+    """What a page split run is asked for; the beats are the episode's accepted ones."""
+
+    page_count: int = Field(DEFAULT_PAGES, ge=1, le=MAX_PAGES)
 
 
 def pages_snapshot(sc: Script, inp: PagesInput) -> dict:
@@ -402,3 +417,349 @@ def build_split(draft: SplitDraft, snap: dict, page_ids: list[str]) -> PageSplit
 def generate_split(expander, snap: dict, page_ids: list[str], provider: str, model: str, check_cancel) -> tuple[PageSplit, list[dict]]:
     make = lambda d: build_split(d, snap, page_ids)
     return generate(expander, page_messages(snap), SplitDraft, make, "page split", provider, model, check_cancel)
+
+
+# --- the third call (phase 7): the accepted split to the panel script
+
+
+def panels_snapshot(sc: Script, limits: EpisodeSettings) -> dict:
+    """What the panel call is shown, all at once: the accepted beats and split, the leads of the
+    beats and the bound locations with their tags, the extras the episode already fixed, and the
+    line limits as they are now. Its digest is the run's input hash."""
+    chars, beats = sc.sheets.characters, sc.beats.beats
+    num = {b.id: i for i, b in enumerate(beats, 1)}
+    lead_ids = list(dict.fromkeys(i for b in beats for i in b.cast_refs))
+    name = lambda i: chars[i].name if i in chars else f"#{i}"
+    return {
+        "version": SNAPSHOT_VERSION,
+        "beats": [{"summary": b.summary, "scene_hint": b.scene_hint, "cast": [name(i) for i in b.cast_refs]} for b in beats],
+        "pages": [
+            {"id": str(p.id), "beats": [num[b] for b in p.beat_ids], "summary": p.summary, "panels": p.target_panel_count,
+             "emphasis": p.emphasis_hint, "turn_hook": p.turn_hook}
+            for p in sc.page_split.pages
+        ],
+        "leads": [{"id": i, "name": name(i), "tags": chars[i].tags if i in chars else ""} for i in lead_ids],
+        "locations": [{"id": s.id, "name": s.name, "tags": s.tags} for s in sc.sheets.locations.values()],
+        "extras": [e.model_dump(mode="json") for e in sc.extras],
+        "limits": {"max_chars": limits.max_chars, "bubbles_per_panel": limits.bubbles_per_panel},
+    }  # fmt: skip
+
+
+PANEL_INSTRUCTIONS = f"""\
+You write the panel script of a short Japanese-style manga episode, read right to left: every \
+panel of every page, with its camera, what is drawn as image tags, and its dialogue. The beats \
+and the pages are fixed, and each page says how many panels it has.
+
+Return:
+- scenes: where and when panels happen. For each: key (s1, s2, …); location: the key of a listed \
+location (l1, …) or null; lighting_tags and time_tags: English Danbooru tags ("window light, soft \
+lighting"; "rain, afternoon"). Panels of one scene share its light.
+- extras: people who are not listed characters but are drawn (a waiter, a passer-by). For each: \
+key (x followed by a number after the listed extras' keys); name in Korean; tags: fixed English \
+Danbooru tags that draw them the same way every time, a count tag first (1girl, 1boy, 1other), \
+then hair and clothes. Only new ones: listed extras keep their keys and tags. [] when none.
+- panels, in reading order: page 1 first, and within a page in the order read (right to left, \
+top to bottom). For each:
+  - key: p1, p2, … unique.
+  - page: its page number.
+  - scene: a scene key.
+  - cast: who is drawn, most prominent first: character keys (c1, …; at most {MAX_LEADS}) and \
+extra keys (x1, …; at most {MAX_PANEL_EXTRAS}). [] when nobody is.
+  - shot: one of close_up, bust, cowboy, full_body, wide.
+  - angle: one of eye_level, above, below, dutch.
+  - action_tags: English Danbooru tags for what the cast does and shows ("sitting, holding cup, \
+looking at another, smile").
+  - composition: in English, a few words on where things sit in the frame, people named by what \
+they are ("the girl on the right, the boy by the door"), never by their names.
+  - visual_tags: English Danbooru tags for the rest: objects, background details, effects.
+  - emphasis: 0 to 1, how much room the panel deserves on its page.
+  - continues_from: null, or the key of an earlier panel this one continues directly: the same \
+scene, the same shot and the same angle, a moment later.
+  - lines: what is said, in reading order, within the line limits given: speaker (a key from the \
+panel's cast; null for narration), emotion (normal, shout, thought, whisper, narration) and text \
+in Korean. A line's length counts every character, spaces and punctuation included.
+  - sfx: at most {MAX_PANEL_SFX} sound effects: text in Korean, at most 12 characters ("쾅", \
+"두근두근"); rotation: -45 to 45 degrees, or null.
+
+Rules:
+- Exactly the panels each page lists: never more, never fewer.
+- Korean for names, lines and sound effects; English for every tag field. No quality, rating or \
+artist tags, and no names in tags or composition: each listed character's tags are added for you.
+- A speaker is always in the panel's cast. A page holds at most {MAX_SFX} sound effects.
+- Follow each page's beats, summary and emphasis; the last panel before a page turn sets up its hook.
+"""
+
+
+def panel_messages(snap: dict) -> list[dict]:
+    beats = "\n".join(
+        f"b{i}: {b['summary']} ({'; '.join(x for x in (b['scene_hint'], ', '.join(b['cast'])) if x) or 'no hints'})"
+        for i, b in enumerate(snap["beats"], 1)
+    )
+    n = len(snap["pages"])
+    pages = "\n".join(
+        f"Page {i + 1} ({side(i)}{', ends before a page turn' if turns(i, n) else ', the last page' if i == n - 1 else ''}): "
+        f"{p['panels']} panel{'s' if p['panels'] > 1 else ''}. Beats {', '.join(f'b{b}' for b in p['beats'])}. {p['summary']}"
+        + (f" Emphasis: {p['emphasis']}." if p["emphasis"] else "") + (f" Turn hook: {p['turn_hook']}" if p["turn_hook"] else "")
+        for i, p in enumerate(snap["pages"])
+    )  # fmt: skip
+    leads = "\n".join(f"c{i}: {c['name']} ({c['tags'] or 'no tags'})" for i, c in enumerate(snap["leads"], 1))
+    extras = "\n".join(f"x{i}: {e['name']} ({e['tags']})" for i, e in enumerate(snap["extras"], 1))
+    places = "\n".join(f"l{i}: {p['name']} ({p['tags'] or 'no tags'})" for i, p in enumerate(snap["locations"], 1))
+    limits = snap["limits"]
+    return [
+        {"role": "system", "content": PANEL_INSTRUCTIONS},
+        {
+            "role": "user",
+            "content": f"Beats:\n{beats}\nPages:\n{pages}\n"
+            f"Characters (the English fields call them by what they are, the girl or the boy, never by name):\n"
+            f"{leads or '(none listed)'}\n"
+            f"Extras already in the episode (keep their keys and tags):\n{extras or '(none yet)'}\n"
+            f"Locations:\n{places or '(none listed)'}\n"
+            f"Line limits: at most {limits['max_chars']} characters a line, {limits['bubbles_per_panel']} lines a panel",
+        },
+    ]
+
+
+class DraftScene(BaseModel):
+    key: str
+    location: str | None = None
+    lighting_tags: str = Field("", max_length=200)
+    time_tags: str = Field("", max_length=200)
+
+
+class DraftExtra(BaseModel):
+    key: str
+    name: str = Field(max_length=64)
+    tags: str = Field(max_length=300)
+
+
+class DraftLine(BaseModel):
+    speaker: str | None = None
+    emotion: str = "normal"
+    text: str
+
+
+class DraftSfx(BaseModel):
+    text: str
+    rotation: float | None = None
+
+
+class DraftPanel(BaseModel):
+    key: str
+    page: int
+    scene: str
+    cast: list[str] = []
+    shot: str
+    angle: str
+    action_tags: str = Field("", max_length=200)
+    composition: str = Field("", max_length=200)
+    visual_tags: str = Field("", max_length=300)
+    emphasis: float = 0.5
+    continues_from: str | None = None
+    lines: list[DraftLine] = []
+    sfx: list[DraftSfx] = []
+
+
+class PanelsDraft(BaseModel):
+    """What the model answers for the panel script; the checks are build_panels' and check_panels'."""
+
+    scenes: list[DraftScene]
+    extras: list[DraftExtra] = []
+    panels: list[DraftPanel]
+
+
+def check_panels(doc: PanelsScript, split: PageSplit, limits: EpisodeSettings, leads: set[int]) -> list[str]:
+    """Why `doc` is not a complete panel script of `split`, or []: each page holds exactly its
+    target panel count, ordered; every scene, lead and extra it names exists (a lead: a sheet the
+    episode holds); a speaker is in the panel's cast; the lines keep the episode's limits (NFC code
+    points, as lettering counts them); a page keeps MAX_SFX sounds; a continuation names an earlier
+    panel of the same scene, shot and angle. Reasons are `path: message` lines."""
+    pages = {p.id: p for p in split.pages}
+    scenes, extras = {s.id for s in doc.scenes}, {f"extra:{e.id}" for e in doc.extras}
+    errors, orders, sounds = [], {}, {}
+    for i, p in enumerate(doc.panels):
+        at = f"panels.{i}"
+        if p.page_id not in pages:
+            errors.append(f"{at}.page_id: not a page of the split")
+            continue
+        orders.setdefault(p.page_id, []).append(p.order)
+        sounds[p.page_id] = sounds.get(p.page_id, 0) + len(p.sfx)
+        if p.scene_id not in scenes:
+            errors.append(f"{at}.scene_id: not one of the script's scenes")
+        for r in p.cast_refs:
+            kind, _, id = r.partition(":")
+            if (kind == "lead" and int(id) not in leads) or (kind == "extra" and r not in extras):
+                errors.append(f"{at}.cast_refs: {r} is not a {'lead the episode holds' if kind == 'lead' else 'extra of the script'}")
+        if len(p.lines) > limits.bubbles_per_panel:
+            errors.append(f"{at}.lines: {len(p.lines)} lines; a panel holds at most {limits.bubbles_per_panel}")
+        for j, line in enumerate(p.lines):
+            if not line.text.strip():
+                errors.append(f"{at}.lines.{j}.text: must not be blank")
+            elif (n := length(line.text)) > limits.max_chars:
+                errors.append(f"{at}.lines.{j}.text: {n} characters; a line holds at most {limits.max_chars}")
+            if line.speaker_ref is not None and line.speaker_ref not in p.cast_refs:
+                errors.append(f"{at}.lines.{j}.speaker_ref: {line.speaker_ref} is not in the panel's cast_refs")
+    for sp in split.pages:
+        got = sorted(orders.get(sp.id, []))
+        if got != list(range(sp.target_panel_count)):
+            errors.append(f"panels: page {sp.index + 1} has {len(got)} panel{'' if len(got) == 1 else 's'}"
+                          f"{'' if len(set(got)) == len(got) else ', two in one place'}; its split asks for "
+                          f"{sp.target_panel_count}, ordered 1 to {sp.target_panel_count}")  # fmt: skip
+        if sounds.get(sp.id, 0) > MAX_SFX:
+            errors.append(f"panels: page {sp.index + 1} has {sounds[sp.id]} sound effects; a page holds at most {MAX_SFX}")
+    at = {p.id: (pages[p.page_id].index, p.order) if p.page_id in pages else (-1, -1) for p in doc.panels}
+    by_id = {p.id: p for p in doc.panels}
+    for i, p in enumerate(doc.panels):
+        if p.continues_from is None:
+            continue
+        t = by_id.get(p.continues_from)
+        where = f"panels.{i}.continues_from"
+        if t is None:
+            errors.append(f"{where}: not a panel of the script")
+        elif at[t.id] >= at[p.id]:
+            errors.append(f"{where}: page {at[t.id][0] + 1}, panel {at[t.id][1] + 1} is not read before this one; "
+                          "a panel continues only from an earlier one")  # fmt: skip
+        elif (t.scene_id, t.shot, t.angle) != (p.scene_id, p.shot, p.angle):
+            errors.append(f"{where}: page {at[t.id][0] + 1}, panel {at[t.id][1] + 1} has another scene, shot or angle; "
+                          "a panel continues only from one of the same scene, shot and angle")  # fmt: skip
+    return errors
+
+
+def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: list[str]) -> PanelsScript:
+    """The draft as a stored panel script, or ValueError listing every reason it is refused. Keys
+    become ids: panel j of page i takes the id of that page's panel j (`layout[i]`: the episode's
+    page with the split page's id, its panels in reading order with their line ids, and its sound
+    ids), line k of a panel that panel's line k, and the page's sounds its sound ids in order, so
+    accepting updates those objects; scene i takes the episode's scene i (`scene_ids`). The listed
+    extras keep their ids; new ones get new ids."""
+    pages, errors = snap["pages"], []
+    fixed = {f"x{i}": f"extra:{e['id']}" for i, e in enumerate(snap["extras"], 1)}
+    locs = {f"l{i}": l["id"] for i, l in enumerate(snap["locations"], 1)}
+
+    def keyed(items, what) -> dict[str, int]:
+        seen = {}
+        for i, x in enumerate(items):
+            k = x.key.strip()
+            if not k:
+                errors.append(f"{what}.{i}.key: empty")
+            elif k in seen:
+                errors.append(f"{what}.{i}.key: {k!r} is used twice")
+            seen.setdefault(k, i)
+        return seen
+
+    scene_keys, new_keys, panel_keys = keyed(draft.scenes, "scenes"), keyed(draft.extras, "extras"), keyed(draft.panels, "panels")
+    cast_of = {f"c{i}": f"lead:{c['id']}" for i, c in enumerate(snap["leads"], 1)} | fixed
+    for k, i in new_keys.items():
+        if k in cast_of:
+            errors.append(f"extras.{i}.key: {k!r} is already listed; a new extra takes a new key")
+    new_ids = {k: str(uuid.uuid4()) for k in new_keys if k not in cast_of}
+    cast_of |= {k: f"extra:{v}" for k, v in new_ids.items()}
+    if len(fixed) + len(new_keys) > MAX_EXTRAS:
+        errors.append(f"extras: {len(new_keys)} new extras; the episode holds at most {MAX_EXTRAS}")
+    for i, s in enumerate(draft.scenes):
+        if s.location is not None and s.location.strip() not in locs:
+            errors.append(f"scenes.{i}.location: {s.location!r} is not a listed location key ({', '.join(locs) or 'none listed'})")
+    for i, p in enumerate(draft.panels):
+        cast = [r.strip() for r in p.cast]
+        if not 1 <= p.page <= len(pages):
+            errors.append(f"panels.{i}.page: {p.page}; the pages are 1 to {len(pages)}")
+        if p.scene.strip() not in scene_keys:
+            errors.append(f"panels.{i}.scene: {p.scene!r} is not a scene key")
+        errors += [f"panels.{i}.cast: {r!r} is not a listed character or extra key" for r in cast if r not in cast_of]
+        for j, line in enumerate(p.lines):
+            if line.speaker is not None and line.speaker.strip() not in cast:
+                errors.append(f"panels.{i}.lines.{j}.speaker: {line.speaker!r} is not in the panel's cast")
+        if p.continues_from is not None and p.continues_from.strip() not in panel_keys:
+            errors.append(f"panels.{i}.continues_from: {p.continues_from!r} is not a panel key")
+    if errors:
+        raise ValueError(errors)
+
+    ids, raw = {}, []
+    for pi, page in enumerate(pages):
+        known = layout[pi] if pi < len(layout) else {"panels": [], "sfx": []}
+        sfx_ids = iter(known["sfx"])
+        on_page = [p for p in draft.panels if p.page == pi + 1]
+        for order, p in enumerate(on_page):
+            held = known["panels"][order] if order < len(known["panels"]) else {"id": str(uuid.uuid4()), "lines": []}
+            ids[p.key.strip()] = held["id"]
+            line_ids = iter(held["lines"])
+            raw.append({
+                "id": held["id"], "page_id": page["id"], "order": order, "scene_id": p.scene.strip(),
+                "cast_refs": list(dict.fromkeys(cast_of[r.strip()] for r in p.cast)), "shot": p.shot.strip(),
+                "angle": p.angle.strip(), "action_tags": p.action_tags.strip(), "composition": p.composition.strip(),
+                "visual_tags": p.visual_tags.strip(), "emphasis": p.emphasis, "continues_from": p.continues_from,
+                "lines": [{"id": next(line_ids, str(uuid.uuid4())), "emotion": line.emotion.strip(), "text": line.text.strip(),
+                           "speaker_ref": cast_of[line.speaker.strip()] if line.speaker is not None else None}
+                          for line in p.lines],
+                "sfx": [{"id": next(sfx_ids, str(uuid.uuid4())), "text": x.text.strip(), "rotation_hint": x.rotation} for x in p.sfx],
+            })  # fmt: skip
+    scene_id = {k: scene_ids[i] if i < len(scene_ids) else str(uuid.uuid4()) for k, i in scene_keys.items()}
+    for p in raw:
+        p["scene_id"] = scene_id[p["scene_id"]]
+        p["continues_from"] = ids[p["continues_from"].strip()] if p["continues_from"] is not None else None
+    doc = {
+        "scenes": [
+            {"id": scene_id[s.key.strip()], "location_id": locs[s.location.strip()] if s.location is not None else None,
+             "lighting_tags": s.lighting_tags.strip(), "time_tags": s.time_tags.strip()}
+            for s in draft.scenes
+        ],
+        "extras": [*snap["extras"], *({"id": new_ids[x.key.strip()], "name": x.name.strip(), "tags": x.tags.strip()} for x in draft.extras)],
+        "panels": raw,
+        "source_snapshot_hash": prompts.digest(snap),
+    }  # fmt: skip
+    try:
+        out = PanelsScript.model_validate(doc)
+    except ValidationError as e:
+        raise ValueError(reasons(e)) from None
+    if errors := check_panels(out, frame(snap), EpisodeSettings.model_validate(snap["limits"]), {c["id"] for c in snap["leads"]}):
+        raise ValueError(errors)
+    return out
+
+
+def frame(snap: dict) -> PageSplit:
+    """The snapshot's pages as a split, for check_panels: only their ids, order and panel counts."""
+    return PageSplit.model_validate({"pages": [
+        {"id": p["id"], "index": i, "side": side(i), "beat_ids": [uuid.uuid4()], "summary": "-", "target_panel_count": p["panels"]}
+        for i, p in enumerate(snap["pages"])
+    ]})  # fmt: skip
+
+
+def generate_panels(expander, snap: dict, layout: list[dict], scene_ids: list[str], provider: str, model: str,
+                    check_cancel, context: int | None) -> tuple[PanelsScript, list[dict]]:
+    make = lambda d: build_panels(d, snap, layout, scene_ids)
+    return generate(expander, panel_messages(snap), PanelsDraft, make, "panel script", provider, model, check_cancel, context)
+
+
+# The response budget. No tokenizer is at hand, so the count is a deliberate overestimate: every
+# non-ASCII character (Hangul) a token, ASCII three characters a token.
+PANEL_FRAME = 80  # keys, punctuation and the closed fields of one panel's JSON
+FIELD_FRAME = 20  # one line's, scene's, extra's or sound's keys
+
+
+def tokens(text: str) -> int:
+    wide = sum(ord(ch) > 127 for ch in text)
+    return wide + -(-(len(text) - wide) // 3)
+
+
+def budget(snap: dict, provider: str, local_context: int) -> dict:
+    """The tokens a panel call may need at worst, checked before anything is sent: the prompt as
+    counted, and an answer in which every panel fills its tag fields, its lines and its sounds to
+    their bounds, with a scene per panel (up to MAX_SCENES) and every extra still free. Raises
+    ValueError when the provider cannot hold it (16 × 8 panels is a schema ceiling, not a promise
+    that any model writes them in one answer)."""
+    lim, n = snap["limits"], sum(p["panels"] for p in snap["pages"])
+    per_panel = (PANEL_FRAME + tokens("x" * (200 + 200 + 300)) + lim["bubbles_per_panel"] * (lim["max_chars"] + FIELD_FRAME)
+                 + MAX_PANEL_SFX * (12 + FIELD_FRAME))  # fmt: skip
+    per_scene, per_extra = FIELD_FRAME + tokens("x" * 400), FIELD_FRAME + 64 + tokens("x" * 300)
+    output = n * per_panel + min(n, MAX_SCENES) * per_scene + (MAX_EXTRAS - len(snap["extras"])) * per_extra
+    prompt = sum(tokens(m["content"]) + 8 for m in panel_messages(snap))
+    context, answer = (GEMINI_CONTEXT, GEMINI_OUTPUT) if provider == "gemini" else (local_context, local_context)
+    out = {"prompt": prompt, "output": output, "panels": n, "context": context, "output_limit": answer}
+    if prompt + output > context or output > answer:
+        holds = f"{answer} answer tokens" if output > answer else f"{context} tokens"
+        other = "; or write with Gemini" if provider == "local" else ""
+        raise ValueError(
+            f"the panel script of {n} panels needs up to {prompt + output} tokens ({prompt} prompt, {output} answer at "
+            f"worst) and the {provider} model holds {holds}: lower the pages' panel counts or the line limits{other}"
+        )
+    return out

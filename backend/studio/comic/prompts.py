@@ -1,8 +1,9 @@
 """A panel's render request resolved from the episode: its prompt and LoRAs (phase 4).
 
-Tags join in layers: the panel's own prompt, then each lead's tags in lead order, the extras'
-(phase 7), the location's, the scene's lighting and time of day (shot and action come with phase
-7). A tag a layer before already holds is left out, so each appears once; the panel's prompt is
+Tags join in layers: the panel's own prompt (an accepted panel script writes its action,
+composition and visual tags there), its shot size and camera angle (phase 7, SHOTS and ANGLES),
+then each lead's tags in lead order, the extras' (phase 7), the location's, the scene's lighting
+and time of day. A tag a layer before already holds is left out, so each appears once; the panel's prompt is
 kept as typed, weights and schedules included, and a later layer is cut only at top-level commas,
 so a weighted group stays whole. LoRAs join in the same order: the panel's own (none yet), the
 leads', the location's; a name already there keeps the earlier strengths.
@@ -16,7 +17,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 
-from studio.comic.models import Panel, Scene, Script, Sheet
+from studio.comic.models import Extra, Panel, Scene, Script, Sheet
 from studio.engine import tags
 from studio.pipelines import cast
 
@@ -80,6 +81,12 @@ def merge(*groups: list[dict]) -> list[dict]:
     return out
 
 
+# The panel script's closed camera fields as Danbooru tags, one place to maintain them. Eye level
+# is the default view and adds nothing.
+SHOTS = {"close_up": "close-up", "bust": "upper body", "cowboy": "cowboy shot", "full_body": "full body", "wide": "wide shot"}
+ANGLES = {"eye_level": "", "above": "from above", "below": "from below", "dutch": "dutch angle"}
+
+
 @dataclass
 class Resolved:
     prompt: str
@@ -87,6 +94,7 @@ class Resolved:
     leads: list[Sheet]
     location: Sheet | None
     scene: Scene | None
+    extras: list[Extra]
 
 
 class Unbound(ValueError):
@@ -104,13 +112,20 @@ def resolve(p: Panel, sc: Script) -> Resolved:
         if id not in sc.sheets.characters:
             raise Unbound(f"panel {p.order + 1}: character #{id} is not bound to the episode")
         leads.append(sc.sheets.characters[id])
+    held = {e.id: e for e in sc.extras}
+    extras = []
+    for id in p.extras:
+        if id not in held:
+            raise Unbound(f"panel {p.order + 1} names an extra the episode does not have")
+        extras.append(held[id])
     location = None
     if scene is not None and scene.location_id is not None:
         location = sc.sheets.locations.get(scene.location_id)
         if location is None:
             raise Unbound(f"location #{scene.location_id} is not bound to the episode")
-    layers = [*(s.tags for s in leads), location.tags if location else ""]
+    camera = ", ".join(t for t in (SHOTS.get(p.shot or ""), ANGLES.get(p.angle or "")) if t)
+    layers = [camera, *(s.tags for s in leads), *(e.tags for e in extras), location.tags if location else ""]
     if scene is not None:
         layers += [scene.lighting_tags, scene.time_tags]
     loras = merge(*(s.loras for s in leads), location.loras if location else [])
-    return Resolved(join(p.prompt, *layers), loras, leads, location, scene)
+    return Resolved(join(p.prompt, *layers), loras, leads, location, scene, extras)

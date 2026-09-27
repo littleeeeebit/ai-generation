@@ -7,7 +7,8 @@ under (api/comic.py), so imports never pass through the gallery's uploads.
 
 comic.beats: the script's first call (phase 5), a JSON-only job. It runs in the queue so a local
 model never shares the GPU with Anima, stores its result through ctx.with_store and saves nothing.
-comic.pages, the second call (phase 6), is the same job with another prompt and document.
+comic.pages, the second call (phase 6), and comic.panels, the third (phase 7), are the same job
+with another prompt and document.
 """
 
 import logging
@@ -72,6 +73,9 @@ class ComicBeats:
     def generate(self, req, model: str, ctx: RunContext):
         return script.generate_beats(self.expander, req.snapshot, req.provider, model, ctx.check_cancel)
 
+    def meta(self, req) -> dict:
+        return {}
+
     def run(self, req: ComicBeatsRequest, ctx: RunContext) -> list[Output]:
         model = req.model or self.expander.default_model(req.provider)
         local = req.provider == "local"
@@ -96,7 +100,7 @@ class ComicBeats:
                     warning = str(e)
                     ctx.with_store(lambda store: service.warn_run(store, req.episode_id, req.run_id, warning))
         ctx.check_cancel()
-        meta = {"provider": req.provider, "model": model, "calls": usage}
+        meta = {"provider": req.provider, "model": model, "calls": usage, **self.meta(req)}
         ctx.with_store(lambda store: service.complete_script(store, self.stage, req.episode_id, req.run_id, doc, meta))
         return []
 
@@ -115,3 +119,26 @@ class ComicPages(ComicBeats):
 
     def generate(self, req: ComicPagesRequest, model: str, ctx: RunContext):
         return script.generate_split(self.expander, req.snapshot, req.page_ids, req.provider, model, ctx.check_cancel)
+
+
+class ComicPanelsRequest(ComicBeatsRequest):
+    layout: list[dict]  # service.layout when it was queued: script panels keep those ids
+    scene_ids: list[str]  # the episode's scenes then: script scene i keeps scene i's id
+    context: int  # num_ctx for a local call (Settings.local_context)
+    budget: dict  # script.budget: the worst case checked at submit, kept for measurement
+
+
+class ComicPanels(ComicBeats):
+    """comic.panels: the script's third call (phase 7), the accepted split to the whole episode's
+    panel script in one answer (one repair); run and stored exactly as comic.beats is."""
+
+    name = "comic.panels"
+    Request = ComicPanelsRequest
+    stage = "panels"
+
+    def generate(self, req: ComicPanelsRequest, model: str, ctx: RunContext):
+        return script.generate_panels(self.expander, req.snapshot, req.layout, req.scene_ids, req.provider, model,
+                                      ctx.check_cancel, req.context if req.provider == "local" else None)  # fmt: skip
+
+    def meta(self, req: ComicPanelsRequest) -> dict:
+        return {"budget": req.budget}

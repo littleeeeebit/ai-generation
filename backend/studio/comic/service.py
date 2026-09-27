@@ -10,14 +10,16 @@ Stage state (`stage_state_json`):
     requests: {request_id: run_id}          a repeated request returns its run
     panels:   {panel_id: {run_id, accepted}}  the panel's current run, and what was accepted
     script:   {beats: {run_id, accepted: {hash, revision}, replaced: [...]},
-               pages: {run_id, accepted: {hash, revision, beats}, replaced: [...], removed: [...]}}
+               pages: {run_id, accepted: {hash, revision, beats}, replaced: [...], removed: [...]},
+               panels: {run_id, accepted: {hash, revision, pages}, replaced: [...]}}
               the script's current run per stage, the hash of the document accepted (for the
-              split, also the beats it was accepted from) and the documents overwritten by a
-              generation or, when they were a generated draft, by hand; newest first (phase 5).
-              `removed`: the edited page documents accepting a split removed (phase 6)
+              split and the panel script, also the hash of the stage before's document it was
+              accepted from) and the documents overwritten by a generation or, when they were a
+              generated draft, by hand; newest first (phase 5). `removed`: the edited page
+              documents accepting a split removed (phase 6)
     exports:  {export_id: {page_id, page_hash, format, path, revision, width, height, created_at}}
 
-A script run (stage `beats` or `pages`) has no steps: its job saves no images. It adds `input`
+A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
 when the local model still held the GPU as it ended, `warning`. Its result replaces the document
 only while it is the stage's current run, its input still hashes the same and nobody edited the
@@ -44,16 +46,22 @@ from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
     MAX_PAGES,
+    MAX_SCENES,
     MIN_SIDE,
     SCHEMA_VERSION,
     SERVER_FIELDS,
     Beats,
+    Box,
+    Bubble,
     EpisodeSettings,
+    Line,
     Page,
     Pages,
     PageSplit,
     Panel,
+    PanelsScript,
     Script,
+    Sfx,
     blank_page,
     length,
     rect,
@@ -65,6 +73,7 @@ from studio.jobs.store import Artifact, Character, Episode, Job, Location, Store
 from studio.pipelines import cast
 from studio.pipelines.anima_base import AnimaRequest
 from studio.pipelines.t2i_anima import size as t2i_size
+from studio.settings import Settings
 
 # One image per panel on Anima (phase 13 makes it candidates): what the plan fixes for phase 1.
 RENDER = {"engine": 2, "megapixels": 1.0, "steps": 30, "batch": 1}
@@ -132,6 +141,8 @@ def bind(store: Store, sc: Script, ps: list[Page]) -> None:
         for p in page.panels:
             if p.scene_id is not None and p.scene_id not in scenes:
                 raise Invalid(f"page {page.index + 1}, panel {p.order + 1} names a scene the episode does not have")
+            if not set(p.extras) <= {e.id for e in sc.extras}:
+                raise Invalid(f"page {page.index + 1}, panel {p.order + 1} names an extra the episode does not have")
     leads = {i for page in ps for p in page.panels for i in p.leads}
     _hold(store, sc, leads | {i for b in (sc.beats.beats if sc.beats else ()) for i in b.cast_refs},
           {s.location_id for s in sc.scenes if s.location_id is not None})
@@ -218,7 +229,7 @@ def _snapshot(r: prompts.Resolved, concrete: dict) -> dict:
         "leads": [s.model_dump() for s in r.leads],
         "location": r.location.model_dump() if r.location else None,
         "scene": r.scene.model_dump(mode="json") if r.scene else None,
-        "extras": [],
+        "extras": [e.model_dump(mode="json") for e in r.extras],
         "prompt": concrete["prompt"],
         "negative_prompt": concrete.get("negative_prompt"),
         "loras": concrete.get("loras", []),
@@ -415,12 +426,13 @@ def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
-# --- the script (phase 5: beats; phase 6: the page split)
+# --- the script (phase 5: beats; phase 6: the page split; phase 7: the panel script)
 
 # Each script stage: the Script field its document lives in, and the key its replaced entries
 # keep that document under (the name the API returns them by).
-DOCS = {"beats": ("beats", "beats"), "pages": ("page_split", "split")}
-WHAT = {"beats": "beats", "pages": "page split"}
+DOCS = {"beats": ("beats", "beats"), "pages": ("page_split", "split"), "panels": ("panels", "panels")}
+WHAT = {"beats": "beats", "pages": "page split", "panels": "panel script"}
+PREV = {"pages": "beats", "panels": "pages"}  # the stage whose accepted document each one is made from
 
 
 def doc_hash(doc) -> str | None:
@@ -444,27 +456,44 @@ def _snapshot_of(ep: Episode, sc: Script, stage: str, raw: dict) -> dict | None:
         return script_mod.snapshot(sc, script_mod.BeatsInput.model_validate(raw), settings(ep))
     if sc.beats is None:
         return None
-    return script_mod.pages_snapshot(sc, script_mod.PagesInput.model_validate(raw))
+    if stage == "pages":
+        return script_mod.pages_snapshot(sc, script_mod.PagesInput.model_validate(raw))
+    if sc.page_split is None:
+        return None
+    return script_mod.panels_snapshot(sc, settings(ep))
 
 
 def status(st: dict, sc: Script, stage: str) -> str:
-    """`empty`, `review` or `accepted`. The split is accepted only while the beats it was accepted
-    from are still the accepted beats: an edit to them sends it back to review."""
+    """`empty`, `review` or `accepted`. The split (the panel script) is accepted only while the
+    beats (the split) it was accepted from are still the accepted ones: an edit to them sends it
+    back to review, and so everything after it."""
     h, acc = doc_hash(_doc(sc, stage)), _stage(st, stage).get("accepted") or {}
     if h is None:
         return "empty"
     if h != acc.get("hash"):
         return "review"
-    if stage == "pages" and (acc.get("beats") != doc_hash(sc.beats) or status(st, sc, "beats") != "accepted"):
+    if (prev := PREV.get(stage)) and (acc.get(prev) != doc_hash(_doc(sc, prev)) or status(st, sc, prev) != "accepted"):
         return "review"
     return "accepted"
 
 
+def layout(ps: list[Page], split: PageSplit) -> list[dict]:
+    """For each split page, the ids a panel script keeps (script.build_panels): the episode page
+    with its id, its panels in reading order with their line ids, and its sounds."""
+    by_id = {p.id: p for p in ps}
+    return [
+        {"panels": [{"id": str(q.id), "lines": [str(x.id) for x in q.lines]} for q in page.in_order()],
+         "sfx": [str(x.id) for x in page.sfx]} if (page := by_id.get(sp.id)) else {"panels": [], "sfx": []}
+        for sp in split.pages
+    ]  # fmt: skip
+
+
 def start_script(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
-                 request_id: str, stage: str, raw: dict) -> dict:
-    """Queue comic.beats or comic.pages. A beats run binds the sheets it names now, and its prompt
-    is made from those copies; a split run needs accepted beats. Submit and the stage write happen
-    with no await between them."""
+                 request_id: str, stage: str, raw: dict, local_context: int = Settings.local_context) -> dict:
+    """Queue comic.beats, comic.pages or comic.panels. A beats run binds the sheets it names now,
+    and its prompt is made from those copies; a split run needs accepted beats, a panel run an
+    accepted split and a response budget its provider holds (script.budget; Invalid before
+    anything is queued). Submit and the stage write happen with no await between them."""
     st = state(ep)
     if request_id in st["requests"]:
         run = st["runs"][st["requests"][request_id]]
@@ -478,12 +507,23 @@ def start_script(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     if stage == "beats":
         inp = script_mod.BeatsInput.model_validate(raw)
         _hold(store, sc, set(inp.lead_ids), set(inp.location_ids))
-    else:
+    elif stage == "pages":
         inp = script_mod.PagesInput.model_validate(raw)
         if status(st, sc, "beats") != "accepted":
             raise Invalid("accept the beats first: the page split is made from the accepted beats")
         extra = {"page_ids": [str(p.id) for p in pages(ep)]}
+    else:
+        inp = script_mod.PanelsInput.model_validate(raw)
+        if status(st, sc, "pages") != "accepted":
+            raise Invalid("accept the page split first: the panel script is written from it")
     snap = _snapshot_of(ep, sc, stage, inp.model_dump())
+    if stage == "panels":
+        try:
+            spend = script_mod.budget(snap, inp.provider, local_context)
+        except ValueError as e:
+            raise Invalid(str(e)) from None
+        extra = {"layout": layout(pages(ep), sc.page_split), "scene_ids": [str(s.id) for s in sc.scenes],
+                 "context": local_context, "budget": spend}  # fmt: skip
     run_id, h = str(uuid.uuid4()), _hash(snap)
     job = submit(f"comic.{stage}", {"episode_id": ep.id, "run_id": run_id, "input_hash": h, "provider": inp.provider,
                                     "model": inp.model, "snapshot": snap, **extra})  # fmt: skip
@@ -491,6 +531,7 @@ def start_script(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         "id": run_id, "stage": stage, "targets": [stage], "request_id": request_id, "input_hash": h,
         "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": [], "attention": None,
         "input": inp.model_dump(), "base": doc_hash(_doc(sc, stage)), "result": None, "usage": None,
+        "budget": extra.get("budget"),
     }  # fmt: skip
     st["requests"][request_id] = run_id
     st["script"][stage] = {**_stage(st, stage), "run_id": run_id}
@@ -579,6 +620,20 @@ def _paths(lines: list[str]) -> list[dict]:
     return out
 
 
+def panels_errors(sc: Script, limits: EpisodeSettings, ps: list[Page] | None = None) -> list[str]:
+    """Why the stored panel script is not a complete, valid script of the stored split
+    (script.check_panels, against the limits as they are now), or []; with the pages, also why it
+    cannot be written into them (panels_plan)."""
+    if sc.panels is None:
+        return []
+    if sc.page_split is None:
+        return ["panels: there is no page split to follow"]
+    errors = script_mod.check_panels(sc.panels, sc.page_split, limits, set(sc.sheets.characters))
+    if ps is not None and not errors:
+        errors = panels_plan(ps, sc)[2]["problems"]
+    return errors
+
+
 def split_errors(sc: Script) -> list[str]:
     """Why the stored split does not place the stored beats (script.check), or []."""
     if sc.page_split is None:
@@ -597,9 +652,16 @@ def save_script(store: Store, ep: Episode, revision: int, stage: str, raw: dict 
     if stage == "beats":
         sc.beats = None if raw is None else Beats.model_validate(raw)
         _hold(store, sc, {i for b in (sc.beats.beats if sc.beats else ()) for i in b.cast_refs}, set())
-    else:
+    elif stage == "pages":
         sc.page_split = None if raw is None else PageSplit.model_validate(raw)
         if errors := split_errors(sc):
+            raise Invalid(_paths(errors))
+    else:
+        sc.panels = None if raw is None else PanelsScript.model_validate(raw)
+        doc = sc.panels.panels if sc.panels else ()
+        _hold(store, sc, {int(r[5:]) for p in doc for r in p.cast_refs if r.startswith("lead:")},
+              {s.location_id for s in (sc.panels.scenes if sc.panels else ()) if s.location_id is not None})
+        if errors := panels_errors(sc, settings(ep)):
             raise Invalid(_paths(errors))
     new = _doc(sc, stage)
     # A generated draft overwritten by hand is kept like one a generation overwrote; the user's
@@ -689,14 +751,105 @@ def _accept_script(store: Store, ep: Episode, revision: int, stage: str, hash_: 
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
     entry = _stage(st, stage)
-    basis = {"beats": doc_hash(sc.beats)} if stage == "pages" else {}
+    basis = {prev: doc_hash(_doc(sc, prev))} if (prev := PREV.get(stage)) else {}
     st["script"][stage] = {**entry, "accepted": {"hash": h, "revision": revision + 1, **basis}}
     run = st["runs"].get(entry.get("run_id") or "")
     if run is not None and run["status"] == "review":
         run["status"] = "accepted"
     if stage == "pages":
         return _accept_split(store, ep, revision, st, sc, replace)
+    if stage == "panels":
+        return _accept_panels(store, ep, revision, st, sc)
     return _write(store, ep, revision, stage_state_json=json.dumps(st))
+
+
+def _bubble(p: Panel, k: int, line: Line) -> Bubble:
+    """A balloon for a panel's k-th line, as the editor adds one (doc.addLine): at the panel's top
+    right, each further one lower. Phase 19 places them properly."""
+    x, y, w, h = p.bounds
+    bw, bh = min(0.3, w * 0.9), min(0.14, h * 0.5)
+    bx, by = max(x, x + w - bw - 0.02), max(y, min(y + 0.02 + k * (bh + 0.01), y + h - bh - 0.01))
+    return Bubble(line_id=line.id, box=Box(x=round(bx, 4), y=round(by, 4), w=round(bw, 4), h=round(bh, 4)))
+
+
+def panels_plan(ps: list[Page], sc: Script) -> tuple[list[Page], Script, dict]:
+    """The pages and script accepting the panel script gives. Each script panel is written into
+    the page panel with its id: its prompt (the action, composition and visual tags), leads,
+    extras, scene, shot, angle and lines. A line keeps the balloon that draws its id; a new line
+    gets one at the panel's top right; balloons of lines the script dropped go. The sounds of a
+    page it writes become the script's, each keeping the place and style of the sound with its id.
+    Frames, crops, art and the panels the script does not name stay. The script's scenes and
+    extras join the episode's by id. Returns (pages, script, {pages: written, 1-based; problems:
+    why it cannot be written})."""
+    doc, new, sc2 = sc.panels, [p.model_copy(deep=True) for p in ps], sc.model_copy(deep=True)
+    at = {p.id: p for p in new}
+    written, problems = [], []
+    split = {p.id: p.index for p in sc.page_split.pages} if sc.page_split else {}
+    for page_id in dict.fromkeys(p.page_id for p in doc.panels):
+        mine = sorted((p for p in doc.panels if p.page_id == page_id), key=lambda p: p.order)
+        page = at.get(page_id)
+        if page is None:
+            problems.append(f"panels: page {split.get(page_id, -1) + 1} of the split is not in the episode; accept the page split first")
+            continue
+        frames = {q.id: q for q in page.panels}
+        if missing := [p for p in mine if p.id not in frames]:
+            problems.append(
+                f"panels: page {page.index + 1} has {len(page.panels)} frame{'' if len(page.panels) == 1 else 's'} and none for "
+                f"script panel {', '.join(str(p.order + 1) for p in missing)}; add or remove frames in Pages to match its "
+                f"{len(mine)} panels, then generate the script again (a panel keeps the id of the frame it is written into)"
+            )
+            continue
+        sounds = {x.id: x for x in page.sfx}
+        page.sfx = []
+        for sp in mine:
+            q = frames[sp.id]
+            q.prompt = ", ".join(t for t in (sp.action_tags, sp.composition, sp.visual_tags) if t.strip())
+            q.leads = [int(r[5:]) for r in sp.cast_refs if r.startswith("lead:")]
+            q.extras = [uuid.UUID(r[6:]) for r in sp.cast_refs if r.startswith("extra:")]
+            q.scene_id, q.shot, q.angle = sp.scene_id, sp.shot, sp.angle
+            q.lines = [line.model_copy() for line in sp.lines]
+            x, y, w, h = q.bounds
+            for k, fx in enumerate(sp.sfx):
+                if (old := sounds.get(fx.id)) is not None:
+                    page.sfx.append(old.model_copy(update={"text": fx.text}))
+                else:
+                    page.sfx.append(Sfx(id=fx.id, text=fx.text, x=round(min(x + w * (0.3 + 0.35 * k), 1), 4),
+                                        y=round(y + h * 0.8, 4), font_px=max(24, min(120, round(h * render.H * 0.15))),
+                                        **({"rotation": fx.rotation_hint} if fx.rotation_hint is not None else {})))  # fmt: skip
+        drawn = {b.line_id for b in page.bubbles}
+        lines = {line.id for q in page.panels for line in q.lines}
+        page.bubbles = [b for b in page.bubbles if b.line_id in lines]
+        page.bubbles += [_bubble(q, k, line) for q in page.in_order() for k, line in enumerate(q.lines) if line.id not in drawn]
+        written.append(page.index + 1)
+    for mine, theirs in ((sc2.scenes, doc.scenes), (sc2.extras, doc.extras)):
+        held = {x.id: i for i, x in enumerate(mine)}
+        for x in theirs:
+            if x.id in held:
+                mine[held[x.id]] = x
+            else:
+                mine.append(x)
+    if len(sc2.scenes) > MAX_SCENES:
+        problems.append(f"scenes: the episode would hold {len(sc2.scenes)} scenes, past {MAX_SCENES}: delete unused ones in Pages")
+    return new, sc2, {"pages": sorted(written), "problems": problems}
+
+
+def _accept_panels(store: Store, ep: Episode, revision: int, st: dict, sc: Script) -> Episode:
+    """The panel script written into the pages (panels_plan), checked as a save is. Renders whose
+    inputs it changes read stale by their input hash; a change to the lines alone leaves them."""
+    if status(st, sc, "pages") != "accepted":
+        raise Invalid("accept the page split first: the panel script is checked against the accepted split")
+    if errors := panels_errors(sc, settings(ep), pages(ep)):
+        raise Invalid(_paths(errors))
+    new, sc2, _ = panels_plan(pages(ep), sc)
+    try:
+        sc2 = Script.model_validate(sc2.model_dump(mode="json"))  # an extra named like another the episode holds
+        Pages(pages=new)
+    except ValueError as e:
+        raise Invalid(str(e)) from None
+    if (why := lettering.check(new, settings(ep))) is not None:
+        raise Invalid(why)
+    bind(store, sc2, new)
+    return _write(store, ep, revision, pages_json=_dump(new), script_json=sc2.model_dump_json(), stage_state_json=json.dumps(st))
 
 
 def restore_pages(store: Store, ep: Episode, revision: int, removed_id: str) -> Episode:
@@ -723,11 +876,12 @@ def _run_view(run: dict | None) -> dict | None:
     return None if run is None else {
         **{k: run[k] for k in ("id", "job_id", "status", "error", "input", "result", "usage")},
         "warning": run.get("warning"),
+        "budget": run.get("budget"),  # a panel run: the worst case its submit checked
         "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
     }  # fmt: skip
 
 
-def _script_view(sc: Script, st: dict, ps: list[Page]) -> dict:
+def _script_view(sc: Script, st: dict, ps: list[Page], limits: EpisodeSettings) -> dict:
     """Each script document (beats_*, split_*), where its stage stands (`empty`, `review` or
     `accepted`; `edited` once the accepted document, or for the split the beats it was accepted
     from, changed), its latest run and the overwritten documents kept to restore. For the split
@@ -748,6 +902,8 @@ def _script_view(sc: Script, st: dict, ps: list[Page]) -> dict:
     errors = split_errors(sc)
     out["split_errors"] = errors
     out["split_plan"] = split_plan(ps, sc.page_split)[2] if sc.page_split and not errors else None
+    out["panels_errors"] = errors = panels_errors(sc, limits, ps)
+    out["panels_plan"] = panels_plan(ps, sc)[2]["pages"] if sc.panels and not errors else None
     out["split_removed"] = [
         {"id": e["id"], "at": e["at"],
          "pages": [{"page": p["index"] + 1, "panels": len(p["panels"]),
@@ -810,7 +966,7 @@ def view(store: Store, ep: Episode) -> dict:
             for s in held.values()
         ],
         "panels": stages,
-        "script": _script_view(sc, st, ps),
+        "script": _script_view(sc, st, ps, settings(ep)),
         "attention": attention,
         "exports": exports,
     }

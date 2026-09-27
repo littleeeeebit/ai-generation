@@ -1,5 +1,6 @@
-"""The script's first call (phase 5): situation and leads to beats, through stubbed Gemini and
-Ollama transports; the repair retry, failures, manual editing and the beats gate."""
+"""The script's three calls through stubbed Gemini and Ollama transports: situation and leads to
+beats (phase 5), beats to a page split (phase 6), the split to the panel script (phase 7); the
+repair retry, failures, manual editing and each gate."""
 
 import json
 import threading
@@ -18,6 +19,7 @@ from studio.comic.models import (
     Beats,
     Line,
     Panel,
+    PanelScript,
     Script,
     Sfx,
     blank_page,
@@ -28,7 +30,7 @@ from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
 from studio.pipelines.base import registry
-from studio.recipes.comic import ComicBeats, ComicPages, ComicRender
+from studio.recipes.comic import ComicBeats, ComicPages, ComicPanels, ComicRender
 from studio.settings import LOCAL_MODELS, Settings
 
 SITUATION = "비 오는 카페에서 두 친구가 오랜만에 만난다."
@@ -81,7 +83,7 @@ def world(tmp_path, monkeypatch, servers):
     settings = Settings(data_dir=tmp_path / "data", local_llm_url=w.ollama.url)
     expander = Expander(settings, gemini_url=w.gemini.url + "/")
     expander.unload_timeout = 1.0
-    pipelines = registry(ComicRender(), ComicBeats(expander), ComicPages(expander), FakeT2I())
+    pipelines = registry(ComicRender(), ComicBeats(expander), ComicPages(expander), ComicPanels(expander), FakeT2I())
     app = create_app(settings, pipelines, ModelRegistry({}), expander)
     with TestClient(app, base_url="http://127.0.0.1") as c:
         w.c = c
@@ -470,7 +472,7 @@ def test_gemini_split_keeps_page_ids_and_accept_makes_scaffolds(world):
     s = ep["script"]
     assert s["split_status"] == "review" and s["split_run"]["status"] == "review" and s["split_errors"] == []
     assert [p["id"] for p in s["split"]["pages"]] == ids  # page i keeps page i's document
-    assert s["split"]["pages"][2]["turn_hook"] == "민호가 무언가를 꺼낸다."
+    assert s["split"]["pages"][2]["turn_hook"] == "민호가 무언가를 꺼낸다." and s["split"]["pages"][0]["summary"] == "1쪽: 수아가 민호를 기다린다."
     [(_, body)] = world.gemini.calls
     sent = body["messages"][1]["content"]
     assert "b1: 비트 1" in sent and "Page 1: left, ends before a page turn" in sent and "Page 4: right, the last page" in sent
@@ -592,3 +594,276 @@ def test_a_split_result_after_the_beats_changed_is_stale(world):
     ep = finished(world, ep, r)
     assert ep["script"]["split_run"]["status"] == "stale" and ep["script"]["split"] is None
     assert len(ep["script"]["split_run"]["result"]["pages"]) == 4
+
+
+# --- the panel script (phase 7)
+
+
+def pnl(key, page, scene="s1", cast=("c1",), shot="cowboy", angle="eye_level", lines=None, sfx=(), cont=None):
+    return {"key": key, "page": page, "scene": scene, "cast": list(cast), "shot": shot, "angle": angle,
+            "action_tags": "sitting, holding cup, smile", "composition": "character on the right",
+            "visual_tags": "cafe, window, rain", "emphasis": 0.5, "continues_from": cont,
+            "lines": [{"speaker": "c1", "emotion": "normal", "text": "오랜만이야."}] if lines is None else lines,
+            "sfx": [{"text": t, "rotation": 10} for t in sfx]}  # fmt: skip
+
+
+SCENES = [{"key": "s1", "location": None, "lighting_tags": "window light", "time_tags": "rain, afternoon"},
+          {"key": "s2", "location": None, "lighting_tags": "street lamp", "time_tags": "night"}]  # fmt: skip
+CLERK = {"key": "x1", "name": "점원", "tags": "1boy, apron, short hair"}
+TWO = (pnl("p1", 1, sfx=["쏴아"]), pnl("p2", 1, cast=("c1", "x1"), cont="p1"),
+       pnl("p3", 2, scene="s2", shot="wide", lines=[]), pnl("p4", 2, scene="s2", shot="close_up", angle="below"))  # fmt: skip
+
+
+def panels_answer(*panels, extras=(CLERK,), scenes=SCENES):
+    return json.dumps({"scenes": list(scenes), "extras": list(extras), "panels": list(panels or TWO)}, ensure_ascii=False)
+
+
+def psnap(counts=(2, 2), max_chars=40, bubbles=3, extras=()):
+    return {"beats": [], "leads": [{"id": 7, "name": "수아", "tags": "1girl"}], "locations": [], "extras": list(extras),
+            "pages": [{"id": str(uuid.uuid4()), "beats": [1], "summary": "요약", "panels": n, "emphasis": "", "turn_hook": None}
+                      for n in counts],
+            "limits": {"max_chars": max_chars, "bubbles_per_panel": bubbles}}  # fmt: skip
+
+
+def build_panels(snap, *panels, extras=(CLERK,), layout=()):
+    draft = script.PanelsDraft.model_validate_json(panels_answer(*panels, extras=extras))
+    return script.build_panels(draft, snap, list(layout), [])
+
+
+def panels_refused(snap, *panels, **kw) -> str:
+    with pytest.raises(ValueError) as e:
+        build_panels(snap, *panels, **kw)
+    return "\n".join(e.value.args[0])
+
+
+def line(text, speaker="c1"):
+    return {"speaker": speaker, "emotion": "normal", "text": text}
+
+
+def test_panel_script_rules():
+    snap = psnap()
+    doc = build_panels(snap, *TWO)
+    [clerk] = doc.extras
+    p1, p2, p3, _ = doc.panels
+    assert [(p.order, p.shot, p.angle) for p in doc.panels] == [(0, "cowboy", "eye_level"), (1, "cowboy", "eye_level"),
+                                                                 (0, "wide", "eye_level"), (1, "close_up", "below")]  # fmt: skip
+    assert p2.cast_refs == ["lead:7", f"extra:{clerk.id}"] and p2.continues_from == p1.id and p1.scene_id != p3.scene_id
+    assert p1.lines[0].text == "오랜만이야." and p1.lines[0].speaker_ref == "lead:7" and p1.sfx[0].text == "쏴아"
+    # Page panels, lines and sounds keep the episode's ids by position; a listed extra keeps its own.
+    layout = [{"panels": [{"id": str(uuid.uuid4()), "lines": [str(uuid.uuid4())]}, {"id": str(uuid.uuid4()), "lines": []}],
+               "sfx": [str(uuid.uuid4())]}]  # fmt: skip
+    kept = build_panels(psnap(extras=[clerk.model_dump(mode="json")]), *TWO, extras=(), layout=layout)
+    assert [str(p.id) for p in kept.panels[:2]] == [x["id"] for x in layout[0]["panels"]]
+    assert str(kept.panels[0].lines[0].id) == layout[0]["panels"][0]["lines"][0] and str(kept.panels[0].sfx[0].id) == layout[0]["sfx"][0]
+    assert kept.extras == [clerk]
+
+    # The line limits: 40 characters and 3 lines by default, 41 and a fourth refused; both editable.
+    long = pnl("p1", 1, lines=[line("가" * 41)])
+    assert "panels.0.lines.0.text: 41 characters; a line holds at most 40" in panels_refused(snap, long, *TWO[1:])
+    four = pnl("p1", 1, lines=[line("응.")] * 4)
+    assert "panels.0.lines: 4 lines; a panel holds at most 3" in panels_refused(snap, four, *TWO[1:])
+    assert build_panels(psnap(max_chars=41, bubbles=4), long, *TWO[1:]) and build_panels(psnap(bubbles=4), four, *TWO[1:])
+    assert build_panels(snap, pnl("p1", 1, lines=[line("가" * 39 + "\n가")]), *TWO[1:])  # a break is layout, not a character
+
+    # Speakers are known and in the panel; the pages hold exactly their panel counts.
+    assert "'c2' is not in the panel's cast" in panels_refused(snap, pnl("p1", 1, lines=[line("누구?", "c2")]), *TWO[1:])
+    assert "'x1' is not in the panel's cast" in panels_refused(snap, pnl("p1", 1, lines=[line("어서 오세요.", "x1")]), *TWO[1:])
+    assert "'c9' is not a listed character or extra key" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
+    assert "page 2 has 1 panel; its split asks for 2" in panels_refused(snap, *TWO[:3])
+    assert "page 1 has 3 panels; its split asks for 2" in panels_refused(snap, *TWO[:2], pnl("p5", 1), *TWO[2:])
+    assert "shot" in panels_refused(snap, pnl("p1", 1, shot="extreme_close_up"), *TWO[1:])
+    with pytest.raises(ValueError, match="at most 3 leads"):
+        PanelScript(page_id=uuid.uuid4(), order=0, scene_id=uuid.uuid4(), shot="bust", angle="above",
+                    cast_refs=[f"lead:{i}" for i in range(4)])  # fmt: skip
+
+    # Continuation: earlier, the same scene, shot and angle; so no future link and no cycle.
+    assert "'p9' is not a panel key" in panels_refused(snap, TWO[0], pnl("p2", 1, cont="p9"), *TWO[2:])
+    future = panels_refused(snap, pnl("p1", 1, cont="p2"), *TWO[1:])
+    assert "panels.0.continues_from: page 1, panel 2 is not read before this one" in future
+    assert "is not read before this one" in panels_refused(snap, pnl("p1", 1, cont="p2"), pnl("p2", 1, cont="p1"), *TWO[2:])
+    cross = panels_refused(snap, *TWO[:2], TWO[2], pnl("p4", 2, scene="s2", cont="p2"))  # the same shot, another scene
+    assert "panels.3.continues_from: page 1, panel 2 has another scene, shot or angle" in cross
+    assert "has another scene, shot or angle" in panels_refused(snap, TWO[0], pnl("p2", 1, shot="bust", cont="p1"), *TWO[2:])
+
+    # An extra is defined once: no second extra of the same name, no new extra over a listed key.
+    twice = panels_refused(snap, *TWO, extras=(CLERK, {**CLERK, "key": "x2", "tags": "1girl, apron"}))
+    assert "an extra is defined twice" in twice
+    listed = psnap(extras=[clerk.model_dump(mode="json")])
+    assert "'x1' is already listed" in panels_refused(listed, *TWO, extras=({**CLERK, "tags": "1girl"},))
+
+
+def test_panel_budget_is_checked_before_anything_is_sent():
+    small = psnap(counts=(4, 5, 4, 5))
+    spent = script.budget(small, "local", 32768)
+    assert spent["panels"] == 18 and spent["prompt"] + spent["output"] <= 32768
+    assert script.budget(small, "gemini", 32768)["output_limit"] == 65536
+    full = psnap(counts=(8,) * 16)
+    for provider in ("local", "gemini"):  # 16 × 8 is a schema ceiling, not something either writes at once
+        with pytest.raises(ValueError, match="lower the pages' panel counts or the line limits"):
+            script.budget(full, provider, 32768)
+    with pytest.raises(ValueError, match="or write with Gemini"):
+        script.budget(psnap(counts=(8,) * 6), "local", 32768)
+    assert script.budget(psnap(counts=(8,) * 6), "gemini", 32768)
+    assert script.budget(psnap(counts=(4, 5, 4, 5), max_chars=20, bubbles=1), "local", 32768)["output"] < spent["output"]
+
+
+def ready(w, pages=2, counts=(2, 2)):
+    """An episode with accepted beats (one lead in each) and an accepted split of `counts` panels."""
+    c = w.c
+    lead = character(c, "수아", "1girl, short hair")
+    ep = new_episode(c, page_count=pages)
+    ep = accept_beats(w, ep, {"beats": [{"summary": f"비트 {i}", "cast_refs": [lead]} for i in range(1, 6)]})
+    ids = [b["id"] for b in ep["script"]["beats"]["beats"]]
+    split = {"pages": [{"id": p["id"], "index": i, "side": p["side"], "beat_ids": ids if i == 0 else [ids[-1]],
+                        "continued_beat_ids": [] if i == 0 else [ids[-1]], "summary": f"{i + 1}쪽", "target_panel_count": n}
+                       for i, (p, n) in enumerate(zip(ep["pages"], counts, strict=True))]}  # fmt: skip
+    ep = c.put(f"/comics/{ep['id']}/page-split", json={"expected_revision": ep["revision"], "split": split}).json()
+    assert ep["script"]["split_errors"] == [], ep["script"]["split_errors"]
+    return accept_split(c, ep).json(), lead
+
+
+def run_panels(c, ep, **inp):
+    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "stage": "panels", "input": inp}
+    return c.post(f"/comics/{ep['id']}/runs", json=body)
+
+
+def accept_panels(c, ep):
+    body = {"expected_revision": ep["revision"], "input_hash": ep["script"]["panels_hash"]}
+    return c.post(f"/comics/{ep['id']}/stages/panels/accept", json=body)
+
+
+def put_panels(c, ep, doc):
+    return c.put(f"/comics/{ep['id']}/panel-script", json={"expected_revision": ep["revision"], "panels": doc})
+
+
+def test_panel_script_generated_accepted_and_written_into_the_pages(world):
+    c = world.c
+    assert run_panels(c, new_episode(c, page_count=2)).status_code == 422  # no accepted split yet
+    ep, lead = ready(world)
+    frames = [q["id"] for p in ep["pages"] for q in sorted(p["panels"], key=lambda q: q["order"])]
+    world.gemini_answers.append((200, panels_answer()))
+    ep = finished(world, ep, run_panels(c, ep))
+    s = ep["script"]
+    assert s["panels_status"] == "review" and s["panels_errors"] == [] and s["panels_plan"] == [1, 2]
+    doc = s["panels"]
+    assert [p["id"] for p in doc["panels"]] == frames  # each script panel is the frame it is written into
+    assert doc["panels"][0]["lines"][0]["text"] == "오랜만이야." and doc["panels"][0]["sfx"][0]["text"] == "쏴아"
+    run = s["panels_run"]
+    assert run["budget"]["panels"] == 4 and run["usage"]["budget"] == run["budget"]
+    [(_, body)] = world.gemini.calls  # one call for the whole episode, nothing translated
+    sent = body["messages"][1]["content"]
+    assert "Page 1 (left, ends before a page turn): 2 panels. Beats b1, b2, b3, b4, b5. 1쪽" in sent
+    assert "c1: 수아 (1girl, short hair)" in sent and "at most 40 characters a line, 3 lines a panel" in sent
+
+    ep = accept_panels(c, ep).json()
+    assert ep["script"]["panels_status"] == "accepted"
+    [clerk] = ep["script"]["panels"]["extras"]
+    first, second = sorted(ep["pages"][0]["panels"], key=lambda q: q["order"])
+    assert first["prompt"] == "sitting, holding cup, smile, character on the right, cafe, window, rain"
+    assert (first["shot"], first["angle"], first["leads"]) == ("cowboy", "eye_level", [lead])
+    assert second["extras"] == [clerk["id"]] and first["lines"][0]["text"] == "오랜만이야."
+    page = ep["pages"][0]
+    assert {b["line_id"] for b in page["bubbles"]} == {q["lines"][0]["id"] for q in (first, second)}
+    assert [x["text"] for x in page["sfx"]] == ["쏴아"] and page["sfx"][0]["rotation"] == 10
+    assert ep["pages"][1]["panels"][0]["lines"] == [] and len(ep["pages"][1]["bubbles"]) == 1
+    assert len(ep["scenes"]) == 2 and first["scene_id"] == ep["scenes"][0]["id"]
+    assert ep["scenes"][0]["time_tags"] == "rain, afternoon"
+
+    # The script makes a concrete request for the existing render: shot, angle, lead, extra, scene.
+    r = c.post(f"/comics/{ep['id']}/preview", json={"page": page})
+    prompt = r.json()["resolved"][second["id"]]["prompt"]
+    for tag in ("cowboy shot", "1girl, short hair", "1boy, apron", "window light", "afternoon"):
+        assert tag in prompt, prompt
+    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "stage": "render", "panel_ids": [second["id"]]}
+    job = c.post(f"/comics/{ep['id']}/runs", json=body).json()
+    wait_for(c, job["job_id"], "done")
+    ep = get(c, ep)
+    stage = ep["panels"][second["id"]]
+    assert stage["status"] == "review" and stage["snapshot"]["extras"][0]["name"] == "점원"
+    assert stage["snapshot"]["prompt"] == prompt
+
+    # A dialogue or sound edit alone leaves the render current; a camera edit makes it stale.
+    doc = ep["script"]["panels"]
+    doc["panels"][1]["lines"][0]["text"] = "고친 대사야."
+    doc["panels"][0]["sfx"][0]["text"] = "쏴아아"
+    ep = put_panels(c, ep, doc).json()
+    assert ep["script"]["panels_status"] == "review" and ep["script"]["panels_edited"]
+    ep = accept_panels(c, ep).json()
+    assert ep["panels"][second["id"]]["status"] == "review"
+    assert ep["pages"][0]["sfx"][0]["text"] == "쏴아아" and ep["pages"][0]["sfx"][0]["id"] == page["sfx"][0]["id"]
+    doc["panels"][1]["angle"] = "above"
+    doc["panels"][1]["continues_from"] = None
+    ep = accept_panels(c, put_panels(c, ep, doc).json()).json()
+    assert ep["panels"][second["id"]]["status"] == "stale"
+    # A split edit sends the accepted script back to review.
+    split = ep["script"]["split"]
+    split["pages"][1]["summary"] = "고친 2쪽"
+    ep = c.put(f"/comics/{ep['id']}/page-split", json={"expected_revision": ep["revision"], "split": split}).json()
+    assert ep["script"]["panels_status"] == "review"
+
+
+def test_hand_edits_are_checked_whole(world):
+    c = world.c
+    ep, _ = ready(world)
+    world.gemini_answers.append((200, panels_answer()))
+    ep = finished(world, ep, run_panels(c, ep))
+    doc = ep["script"]["panels"]
+
+    def refused(change):
+        bad = json.loads(json.dumps(doc))
+        change(bad)
+        r = put_panels(c, ep, bad)
+        assert r.status_code == 422, r.text
+        return r.json()["detail"][0]
+
+    assert refused(lambda d: d["panels"][3].update(continues_from=d["panels"][1]["id"]))["loc"] == ["panels", 3, "continues_from"]
+    assert refused(lambda d: d["panels"][0]["lines"][0].update(speaker_ref="lead:999"))["loc"] == ["panels", 0, "lines", 0, "speaker_ref"]
+    assert refused(lambda d: d["panels"][0]["lines"][0].update(text="가" * 41))["msg"] == "41 characters; a line holds at most 40"
+    assert "an extra is defined twice" in refused(lambda d: d["extras"].append({**d["extras"][0], "id": str(uuid.uuid4())}))["msg"]
+    assert get(c, ep)["script"]["panels"] == doc  # nothing refused was stored
+
+    # Tighter limits make the stored script unacceptable until it is regenerated within them.
+    ep = c.patch(f"/comics/{ep['id']}", json={"expected_revision": ep["revision"], "pages": ep["pages"],
+                                              "settings": {"max_chars": 5, "bubbles_per_panel": 3}}).json()  # fmt: skip
+    assert ep["script"]["panels_errors"] == [f"panels.{i}.lines.0.text: 6 characters; a line holds at most 5" for i in (0, 1, 3)]
+    assert accept_panels(c, ep).status_code == 422
+    short = [dict(p, lines=[line("응.")] if p["lines"] else []) for p in TWO]
+    world.gemini_answers += [(200, panels_answer()), (200, panels_answer(*short))]
+    ep = finished(world, ep, run_panels(c, ep))
+    assert "at most 5 characters a line" in world.gemini.calls[-1][1]["messages"][1]["content"]
+    assert "a line holds at most 5" in world.gemini.calls[-1][1]["messages"][-1]["content"]  # the repair names the limit
+    assert ep["script"]["panels_errors"] == [] and ep["script"]["panels"]["panels"][0]["lines"][0]["text"] == "응."
+
+
+def test_two_invalid_panel_answers_keep_the_accepted_script(world):
+    c = world.c
+    ep, _ = ready(world)
+    world.gemini_answers.append((200, panels_answer()))
+    ep = accept_panels(c, finished(world, ep, run_panels(c, ep))).json()
+    accepted = ep["script"]["panels"]
+    world.gemini_answers += [(200, panels_answer(*TWO[:3]))] * 2
+    ep = finished(world, ep, run_panels(c, ep))
+    run = ep["script"]["panels_run"]
+    assert run["status"] == "failed" and "gave no valid panel script after one repair" in run["error"]
+    assert ep["script"]["panels"] == accepted and ep["script"]["panels_status"] == "accepted"
+    assert ep["script"]["panels"]["panels"][0]["lines"][0]["text"] == "오랜만이야."
+
+
+def test_an_oversized_panel_request_fails_before_the_model_is_called(world):
+    c = world.c
+    ep, _ = ready(world, pages=12, counts=(8,) * 12)
+    r = run_panels(c, ep, provider="local")
+    assert r.status_code == 422 and "96 panels needs up to" in r.text and "or write with Gemini" in r.text
+    assert [p for p, _ in world.ollama.calls if p == "/api/chat"] == [] and world.gemini.calls == []
+    assert ep["script"]["panels_run"] is None and get(c, ep)["revision"] == ep["revision"]
+
+
+def test_a_local_panel_call_asks_for_the_configured_context(world):
+    c = world.c
+    ep, _ = ready(world)
+    world.local_answers.append((200, panels_answer()))
+    ep = finished(world, ep, run_panels(c, ep, provider="local"))
+    assert ep["script"]["panels_status"] == "review"
+    chat = next(b for p, b in world.ollama.calls if p == "/api/chat")
+    assert chat["options"] == {"num_ctx": 32768} and chat["keep_alive"] == 0
+    assert world.gemini.calls == []

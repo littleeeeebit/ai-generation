@@ -29,10 +29,11 @@ from studio.comic.models import (
     EpisodeSettings,
     Page,
     PageSplit,
+    PanelsScript,
     Scene,
     Script,
 )
-from studio.comic.script import BeatsInput, PagesInput
+from studio.comic.script import BeatsInput, PagesInput, PanelsInput
 from studio.jobs.store import Artifact, Episode, Location, Store, now
 from studio.pipelines import cast
 from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
@@ -191,6 +192,20 @@ class ReplacedSplit(BaseModel):
     split: PageSplit
 
 
+class PanelsRun(BeatsRun):
+    """The panel script stage's latest run."""
+
+    input: PanelsInput
+    result: PanelsScript | None
+    budget: dict | None  # script.budget: prompt and worst-case answer tokens, and what the provider holds
+
+
+class ReplacedPanels(BaseModel):
+    source: Literal["written", "generated", "accepted"]
+    at: datetime
+    panels: PanelsScript
+
+
 class RemovedPage(BaseModel):
     page: int  # its number when it was removed
     panels: int
@@ -235,6 +250,14 @@ class ScriptView(BaseModel):
     split_errors: list[str]  # why it does not place the beats as they are now (`path: message`)
     split_plan: SplitPlan | None  # None while there is no valid split
     split_removed: list[RemovedPages]  # newest first, up to service.MAX_REMOVED
+    panels: PanelsScript | None
+    panels_hash: str | None
+    panels_status: Literal["empty", "review", "accepted"]  # accepted: written into the pages
+    panels_edited: bool  # accepted once; it or the split changed since: accept again
+    panels_run: PanelsRun | None
+    panels_replaced: list[ReplacedPanels]
+    panels_errors: list[str]  # why it cannot be accepted as the split, sheets, limits and pages are now
+    panels_plan: list[int] | None  # the pages (1-based) accepting it writes; None while it cannot be
 
 
 class EpisodeDoc(BaseModel):
@@ -257,9 +280,9 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats", "pages"]
+    stage: Literal["render", "beats", "pages", "panels"]
     panel_ids: list[str] | None = Field(None, min_length=1, max_length=1)  # render: one panel per run
-    input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput
+    input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput; panels: script.PanelsInput
 
     @model_validator(mode="after")
     def _stage(self):
@@ -281,6 +304,12 @@ class SplitIn(BaseModel):
     split: dict[str, Any] | None  # studio.comic.models.PageSplit; null removes it
 
 
+class PanelsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    panels: dict[str, Any] | None  # studio.comic.models.PanelsScript; null removes it
+
+
 class RestoreIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
@@ -295,8 +324,8 @@ class RunOut(BaseModel):
 class AcceptIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
-    run_id: str | None = None  # render: the run; beats, pages: unused
-    input_hash: str  # render: the run's input hash; beats, pages: the beats_hash or split_hash read
+    run_id: str | None = None  # render: the run; beats, pages, panels: unused
+    input_hash: str  # render: the run's input hash; a script stage: the beats_hash, split_hash or panels_hash read
     replace: list[str] = Field([], max_length=MAX_PAGES)  # pages: the edited pages it may remove (split_plan)
 
 
@@ -444,7 +473,7 @@ def router(settings: Settings) -> APIRouter:
         submit = request.app.state.queue.submit
         if body.stage != "render":
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
-                        body.request_id, body.stage, body.input)  # fmt: skip
+                        body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip
         return call(service.start_render, store(request), submit, episode(request, id), body.expected_revision,
                     body.request_id, body.panel_ids[0])  # fmt: skip
 
@@ -456,9 +485,9 @@ def router(settings: Settings) -> APIRouter:
         return service.view(store(request), ep)
 
     @r.post("/{id}/stages/{stage}/accept", response_model=EpisodeDoc)
-    async def accept_stage(id: str, stage: Literal["render", "beats", "pages"], body: AcceptIn, request: Request):
+    async def accept_stage(id: str, stage: Literal["render", "beats", "pages", "panels"], body: AcceptIn, request: Request):
         """Accepting the page split also makes its pages; 409 when it would remove edited pages
-        other than `replace` names."""
+        other than `replace` names. Accepting the panel script writes it into the pages."""
         ep = call(service.accept, store(request), episode(request, id), body.expected_revision, stage, body.run_id,
                   body.input_hash, body.replace)  # fmt: skip
         return service.view(store(request), ep)
@@ -474,6 +503,13 @@ def router(settings: Settings) -> APIRouter:
         """The page split as edited or written by hand, checked whole against the beats; 422 names
         the field path of each error."""
         ep = call(service.save_script, store(request), episode(request, id), body.expected_revision, "pages", body.split)
+        return service.view(store(request), ep)
+
+    @r.put("/{id}/panel-script", response_model=EpisodeDoc)
+    async def put_panels(id: str, body: PanelsIn, request: Request):
+        """The panel script as edited or written by hand, checked whole against the split, the
+        sheets and the line limits; 422 names the field path of each error."""
+        ep = call(service.save_script, store(request), episode(request, id), body.expected_revision, "panels", body.panels)
         return service.view(store(request), ep)
 
     @r.post("/{id}/removed-pages/{removed_id}/restore", response_model=EpisodeDoc)

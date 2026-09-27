@@ -80,3 +80,100 @@ The three-stage script path finishes an editable, validated episode with no unre
 ## Risks
 
 A long local response can exceed output limits even with sufficient context. Preflight and explicit failure are required. Valid schemas do not guarantee compelling dialogue; the gate allows revision without rerendering unaffected images.
+
+## Outcome (2026-09-27)
+
+### As built
+
+| Item | What it is |
+| --- | --- |
+| Closed fields | `models.Shot` (close_up, bust, cowboy, full_body, wide) and `models.Angle` (eye_level, above, below, dutch); `prompts.SHOTS` / `prompts.ANGLES` are the one tag dictionary (`upper body`, `cowboy shot`, `from above`, `dutch angle`; eye level adds nothing). A page panel gains `shot`, `angle` and `extras` (up to 3); `prompts.resolve` joins camera, leads, extras, location, then the scene's light and time |
+| Catalogs | `models.Extra {id, name (Korean, one line), tags}` on `Script.extras`, at most 12, a name or id defined once (casefolded). Scenes are the phase-4 `Scene` |
+| Panel schema | `PanelScript {id, page_id, order 0–7, scene_id, cast_refs (lead:<sheet id> / extra:<id>, at most 3 of each, unique), shot, angle, action_tags, composition, visual_tags, emphasis 0–1, continues_from, lines (phase-3 Line), sfx (at most 2, text ≤ 12, rotation_hint ±45)}`; `PanelsScript {version 1, scenes (1–32), extras, panels (1–128), source_snapshot_hash}` on `Script.panels`, every id unique |
+| Whole-script check | `script.check_panels(doc, split, limits, leads)`: pages of the split, known scenes, cast held by the episode, the episode's line limits (NFC code points, lines per panel), speakers in the panel's cast, each page's exact panel count ordered 1 to N, at most 8 sounds a page, and `continues_from` naming an earlier panel of the same scene, shot and angle (so no cycle or future link). Reasons are field paths |
+| Model call | `script.generate_panels`, the third use of the one-repair runner. `panel_messages` sends every page (side, turn, panel count, beats, summary, emphasis, hook), the beats, characters `c1…`, the episode's extras `x1…`, locations `l1…` and the line limits. `build_panels` maps keys to UUIDs: page panels, lines and sounds keep their ids by position, scene i keeps the episode's scene i id, a listed extra keeps its id and tags, a new one gets a new id |
+| Budget | `script.budget(snap, provider, local_context)`: prompt tokens counted from the real messages, the answer at worst from every field's bound (one token per non-ASCII character, three ASCII characters per token). Gemini holds 1,048,576 in and 65,536 out; a local model `STUDIO_LOCAL_CONTEXT` (default 32768, sent as Ollama `num_ctx`). Over it: 422 before any job is queued, naming the panel count and the way out; the figures ride on the run (`budget`) |
+| `comic.panels` | `ComicPanels(ComicBeats)`: the same queued JSON-only job, local offload and `free_gpu`, stage `panels`, the budget in the job's meta |
+| Stage state | `script.panels {run_id, accepted {hash, revision, pages}, replaced}`; `PREV` chains panels to the split as the split is chained to the beats, so a split edit sends the panels back to review |
+| Accept | `service.panels_plan` writes each script panel into the frame with its id: the three tag fields as the prompt, leads and extras from the cast, scene, camera, lines (a new line gets a balloon at the panel's top right, a dropped line loses its balloon). The page's sounds become the script's: a kept id keeps its place and style with the new text, a new one is placed in its panel. Scenes and extras are written by id; then the phase-3 lettering check and `bind` run on the result. A render whose resolved prompt changes reads stale; a line edit alone leaves it current |
+| API | `POST /comics/{id}/runs` `stage: panels, input {provider, model}` (422 without an accepted split or over budget); `PUT /comics/{id}/panel-script` (422 with field paths); `POST /comics/{id}/stages/panels/accept`. `EpisodeDoc.script` gains `panels`, `panels_hash`, `panels_status`, `panels_edited`, `panels_run`, `panels_replaced`, `panels_errors`, `panels_plan` |
+| Frontend | `ScriptEditor.tsx`: a third stage, `PanelsStage` on the shared `useStage`, with the budget line, replaced scripts, Write by hand (`handPanels`: the split's panels on the episode's frames, one scene) and `PanelCards` (scene and extra catalogs, page sections, cards with camera, cast, tags, continuation, line and sound inputs) or JSON. `doc.ts` carries `shot`, `angle`, `extras` and sends them in render inputs |
+
+### Measured in the app
+
+Scratch data dir under the session scratchpad, backend on 8765, Vite on 5173. Sheets "Scratch
+Sua", "Scratch Minho" and "Scratch cafe"; episodes "Scratch rain panels" (4 pages) and "Scratch
+hand panels" (1 page); every situation, line and hand edit written by the agent.
+
+| Run | Result |
+| --- | --- |
+| Gemini `gemini-3.5-flash-lite`, split 3/4/4/4, limits 40 / 3 | 15 panels in 17.2 s over 2 calls (the first answer gave an unknown shot, repaired); in 1,487 + 1,534, out 2,802 + 3,048 tokens against a budget of 1,827 prompt + 12,888 answer at worst. 1 scene, no extras, 15 lines (longest 21), 6 sounds |
+| The same, limits 25 / 1 | 8.8 s, one call; budget 1,866 + 10,863; every panel at most 1 line, longest 18 |
+| The same, after the name fix below | 9.1 s, one call; answer 2,883 tokens; lines at most 15 characters; no name in any English field |
+| Render of page 1, panel 1 (bust, eye level, Sua, scene 1) | `t2i.anima` 848×1232, 30 steps, cfg 4.5, euler / sgm_uniform: 65 s queue to image, 17 s of it the first model load; the image matches the tags (short brown hair, chin on hand, rainy café window) |
+
+Flow in Chrome: Script → Panels → Generate panels; the catalogs read "Scene 1 · Scratch cafe ·
+window light, soft lighting, gloomy · rain, afternoon" and "Extras: None". Page 1 panel 1's line
+became "비가 그칠 생각을 안 하네… 민호는 언제 와?" and its sound "쏴아아"; Save (rev 10; the
+generated draft went to Replaced panel scripts), Accept (rev 11): page 1's panels held their
+prompts, camera, leads and scene, 15 lines with 15 balloons, the page's sounds the script's. In
+JSON a second scene on page 1 panel 2 with `continues_from` panel 1 was refused: "panels.1.
+continues_from: page 1, panel 1 has another scene, shot or angle; …"; Revert. Pages → Episode
+limits 12 was refused on save (a line already there has 25 characters, the phase-3 check), 25 / 1
+saved (rev 12); the form then read "at most 25 characters and 1 per panel", and Generate again
+held to it. Accept, Pages → panel 1 → Render gave the image above. In JSON an extra "카페 점원"
+("1girl, ponytail, apron, white shirt") added to panel 2's cast, first twice: refused, "an extra
+is defined twice: each has one id, one name and one set of tags"; once: saved, shown in the
+catalog and the card's cast, accepted, and panel 2's "Renders with" read "cowboy shot, 1boy, …,
+1girl, ponytail, apron, white shirt, cafe, …". A replaced draft's Open loaded it as unsaved
+JSON, Accept hidden; Revert. "Scratch hand panels": beats, split (2 panels) and panels all
+written by hand; Write by hand gave one scene and both panels on the page's frames; a Korean
+thought line added, saved, accepted: Pages showed the balloon in panel 1. 400px same-origin
+iframe: `scrollWidth` 400 = its width in List and JSON.
+
+Found and fixed during the run:
+- The Accept note disappeared on the first card edit and shifted the cards under the pointer; it
+  now stays while the draft is edited.
+- Gemini wrote the characters' names into `composition` ("sua sitting on the right side"), which
+  Anima reads as noise and which says nothing about who is who. A rule in the system prompt alone
+  did not stop it; repeated beside the character list ("the English fields call them by what they
+  are, the girl or the boy, never by name"), the next run had none.
+- Write by hand stayed enabled during a run in all three stages; it is disabled with the rest.
+- An error without a field path (a rule over the whole document) was labelled `beats:` in every
+  stage, a phase-5 leftover; it now shows as its sentence.
+- At 400px the three-stage switch wrapped each label onto two lines inside its 28px track; the
+  labels no longer wrap, and below 640px they drop the status.
+
+Not a bug: the Pages canvas stayed white for a while after switching views. Chrome throttles the
+automated background tab (100 ms timers ran once a second), and the canvas paints on the next
+frame; the preview request itself took 25 ms.
+
+Tests: `test_comic_script.py` 26 (7 new: the closed fields, limits at 40 / 41 characters and 3 /
+4 lines with edited limits, unknown and off-panel speakers, a panel count off its page, future,
+cyclic and cross-scene continuations, an extra defined twice or over a listed key; the budget refused
+before anything is sent, for Gemini's output and a local context; a generated script accepted and
+written into the pages with resolved prompt tags, a render kept by a line edit and made stale by
+an angle edit, and a split edit sending the panels back to review; hand edits checked whole with
+field paths and a limit change caught, then enforced on regeneration with the repair naming it;
+two invalid answers keeping the accepted script; an oversized local request refused with no
+`/api/chat`; a local call asking for `num_ctx` 32768). Korean is asserted in all three calls.
+Backend 414 passed; frontend `tsc -b` clean, `npm test` 40 passed, oxlint has no finding in the
+touched files. Ruff: the touched files pass.
+
+### Deliberate cuts
+
+- On an accepted page the sounds are the script's: a sound added in Pages and not in the script
+  goes on the next accept. The Accept note says the sounds are written.
+- Scene and extra ids are kept by position (scene i keeps scene i's id) and by listed key, not
+  matched by content; a regenerated script that lists its scenes in another order gives scene 1's
+  id to what is now its first scene, and the renders of the panels there read stale.
+- A page whose frames no longer match the split's panel count is not written; the plan names the
+  problem and asks for frames to be added or removed in Pages first.
+- A new balloon goes to the panel's top right, as a line added by hand does; placement is phase 19.
+- Speaker, emotion, camera, cast, scene and continuation are edited in JSON; the cards edit the
+  line and sound texts.
+- Lowering the limits under the lines already on the pages is refused by Pages (phase 3), so a
+  tighter limit needs the long lines shortened first.
+- No local-model panel run was made: the VRAM of `num_ctx` 32768 was measured for this default
+  (6.05 GiB Gemma-4-E4B, 8.49 GiB Qwen3.5-9B, 1.1 GiB desktop), and the context reaching Ollama is
+  under test.
