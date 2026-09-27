@@ -143,6 +143,11 @@ another tab while Pages was shown). The form now holds a draft only once typed i
 shows the latest run's input. Live: a run posted by another client while the episode sat on Pages
 showed its situation and 3 pages on switching to Script; a typed draft still survived the switch.
 
+Review round 3: a successful submit dropped the draft unconditionally, losing an edit typed while
+the request was pending and a draft typed before Retry (which sends the last run's input). The
+draft is now dropped only while it is the object that was sent. Live: A sent, B typed during the
+POST: the run held A, the field kept B; after a cancel, draft D typed then Retry: D stayed.
+
 Tests: `test_comic_script.py` 11 (rules and key mapping, Korean kept with one untranslated call,
 one repair then the prior beats intact, bad input, provider error without fallback, local error
 releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and

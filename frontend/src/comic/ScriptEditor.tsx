@@ -72,7 +72,8 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
       body: { expected_revision: episode.revision, request_id: crypto.randomUUID(), stage: 'beats', input },
     })
     if (error || !data) return fail('form', pathErrors(detail(error)))
-    setDraft(null) // the new run holds this input now
+    // The new run holds this input now; a draft edited meanwhile, or not the one sent (Retry), stays.
+    setDraft((d) => (d === input ? null : d))
     await onReload()
   })
 
