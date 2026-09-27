@@ -247,6 +247,8 @@ def _strip(text: str, removed: list[str]) -> str:
             continue
         if (g := _group(s)) is not None:
             body = _strip(g[0], removed)
+            if body.strip() and not g[1] and _group(f"({body})")[1]:
+                body += ","  # `(a:1.2, blue hair)` holds the text "a:1.2" at ×1.1; `(a:1.2)` would weigh a 1.2
             s = f"({body}{g[1]})" if body.strip() else ""
         elif names_colour(s):
             removed.append(s)

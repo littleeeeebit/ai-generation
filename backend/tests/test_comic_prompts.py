@@ -2,6 +2,7 @@
 request; phase 8: monochrome. Synthetic sheets, LoRAs, prompts and images only."""
 
 import io
+import re
 import uuid
 from typing import get_args
 
@@ -19,6 +20,7 @@ from studio.api.app import create_app
 from studio.comic import prompts, render
 from studio.comic.models import Panel, Scene, Script, Sheet, rect
 from studio.engine.llm import Variant
+from studio.engine.prompt import parse
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.anima_base import LoraRef
 from studio.pipelines.base import registry
@@ -350,12 +352,25 @@ def test_a_scene_edit_stales_its_panels_and_nothing_else(c, t2i):
 MONO = "monochrome, greyscale, screentone"
 
 
+def leaf_weights(text: str) -> dict[str, set[float]]:
+    """Each tag or clause and the weights the engine's parser gives it."""
+    out: dict[str, set[float]] = {}
+    for segment, w in parse(text):
+        for leaf in re.split(r",|\.(?:\s|$)", segment):
+            if leaf.strip():
+                out.setdefault(leaf.strip(), set()).add(round(w, 6))
+    return out
+
+
 @pytest.mark.parametrize("given, positive, removed", [
     ("1girl, blue hair, smile", f"{MONO}, 1girl, smile", ["blue hair"]),
     # weighted: the group keeps its weight and loses only its colour tags, or goes whole
     ("(smile, blue hair:1.2), cafe", f"{MONO}, (smile:1.2), cafe", ["blue hair"]),
     ("((red eyes)), (blue_hair:0.8), cafe", f"{MONO}, cafe", ["red eyes", "blue_hair"]),
     ("(1girl, (smile, (silver hair:1.1)):1.3), cafe", f"{MONO}, (1girl, (smile):1.3), cafe", ["silver hair"]),
+    # a group without a weight whose kept text ends in ":1.2" still holds that text at ×1.1
+    ("(smile:1.2, blue hair), cafe", f"{MONO}, (smile:1.2,), cafe", ["blue hair"]),
+    ("((smile:1.2, blue hair)), cafe", f"{MONO}, ((smile:1.2,)), cafe", ["blue hair"]),  # ×1.21, not an absolute 1.1
     # the studio has no schedule syntax: a bracketed schedule is one tag's text
     ("[blue hair:red hair:0.5], cafe", f"{MONO}, cafe", ["[blue hair:red hair:0.5]"]),
     # multiword, underscores, hyphens and the listed compounds
@@ -377,6 +392,8 @@ MONO = "monochrome, greyscale, screentone"
 def test_monochrome_removes_every_colour_tag_and_keeps_the_syntax(given, positive, removed):
     fin = prompts.finalise(given, "monochrome", "render")
     assert (fin.positive, fin.removed) == (positive, removed)
+    before, after = leaf_weights(given), leaf_weights(fin.positive)
+    assert all(after[t] <= before.get(t, set()) for t in after if t not in prompts.MONO_TAGS), (before, after)
     assert prompts.finalise(given, "colour", "render").positive == given  # colour sends it as given
     left = prompts.split(fin.positive)
     assert not any(prompts.names_colour(t) for t in left if "(" not in t)
