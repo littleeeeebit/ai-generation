@@ -8,7 +8,7 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { advance, type JobState } from '../jobState'
 import {
-  addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, emptyHistory, H, inOrder, land, lineLength,
+  addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, draftHash, emptyHistory, renderInputs, H, inOrder, land, lineLength,
   LINES_PER_PANEL, linesToRemoveFirst, MAX_LINE, MAX_PAGES, MAX_PANELS, MAX_SFX, newBubble, newSfx, panelState, rebase, rectangle,
   remember, removePanel, renumber, reorderPanel, step, W, withOwned, type Box, type Doc, type History, type Page,
   type PanelState, type Snapshot,
@@ -57,8 +57,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const [shownPage, setPageIx] = useState(0)
   const [selected, setSelected] = useState<Target | null>(null)
-  // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale).
-  const [preview, setPreview] = useState<{ page: string; svg: string; hashes: Record<string, string> } | null>(null)
+  // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale)
+  // and the render inputs they were made from (a hash counts only while those still hold).
+  const [preview, setPreview] = useState<{ page: string; svg: string; hashes: Record<string, string>; inputs: Record<string, string> } | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [jobs, setJobs] = useState<Map<number, JobState>>(new Map())
   const [busy, setBusy] = useState(false)
@@ -117,7 +118,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         const body = await r.json()
         if (aborted.signal.aborted) return
         if (r.ok) {
-          setPreview({ page: JSON.parse(pageKey).id, svg: body.svg, hashes: body.input_hashes })
+          const sent: Page = JSON.parse(pageKey)
+          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p)]))
+          setPreview({ page: sent.id, svg: body.svg, hashes: body.input_hashes, inputs })
           setPreviewError(null)
         } else {
           setPreviewError(detail(body))
@@ -300,10 +303,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   }
 
   const panels = inOrder(page.panels)
-  // Read against the draft once its preview (with the backend's hashes) has come back.
-  const hashes = preview?.page === page.id ? preview.hashes : {}
-  const states: Record<string, PanelState> = Object.fromEntries(
-    panels.flatMap((p) => (base.panels[p.id] ? [[p.id, panelState(base.panels[p.id], hashes[p.id])]] : [])))
+  // Read against the draft: the preview's hash while it still matches the panel (see draftHash).
+  const shownPreview = preview?.page === page.id ? preview : undefined
+  const savedPanels = new Map(base.pages.flatMap((p) => p.panels).map((p) => [p.id, p]))
+  const states: Record<string, PanelState> = Object.fromEntries(panels.flatMap((p) => (base.panels[p.id]
+    ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview))]] : [])))
   const badges = Object.fromEntries(Object.entries(states).map(([pid, s]) => [pid, badge(s)]))
   const chosen = selected && (
     selected.kind === 'panel' ? page.panels.find((p) => p.id === selected.id)

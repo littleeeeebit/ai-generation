@@ -215,10 +215,29 @@ export type StageView = {
 }
 export type PanelState = { status: string; imageStale: boolean }
 
+/** What a panel's render depends on in the draft: its prompt and its frame (the size t2i makes).
+ *  The backend hashes these with its own settings; this only says whether they changed. */
+export const renderInputs = (p: Panel) => JSON.stringify([p.prompt, p.polygon])
+
+/**
+ * The hash to read a panel's stage against. The preview's, when it was made from exactly these
+ * inputs; none when the panel is as saved (the server's view holds); otherwise '' — changed and
+ * not yet hashed (the preview is pending or failed), which no run matches, so an edited panel is
+ * never shown current before the backend has hashed what it now is.
+ */
+export function draftHash(
+  panel: Panel, saved: Panel | undefined, preview: { inputs: Record<string, string>; hashes: Record<string, string> } | undefined,
+): string | undefined {
+  const now = renderInputs(panel)
+  if (preview && preview.inputs[panel.id] === now) return preview.hashes[panel.id]
+  return saved && renderInputs(saved) === now ? undefined : ''
+}
+
 /**
  * A panel's state as the editor shows it. `draftHash` is the draft panel's input hash from the
- * preview (the backend's own hash, never recomputed here): with it an unsaved edit already shows
- * what it makes stale, and undoing the edit shows it current again. Without it, the saved state.
+ * preview (the backend's own hash, never recomputed here; see draftHash): with it an unsaved edit
+ * already shows what it makes stale, and undoing the edit shows it current again. Without it,
+ * the saved state.
  */
 export function panelState(s: StageView, draftHash?: string): PanelState {
   if (draftHash === undefined) return { status: s.cancelling ? 'cancelling' : s.status, imageStale: s.image_stale }

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addPanel, blankPage, bounds, clampBox, differences, dirty, emptyHistory, grid, HISTORY, inOrder, land, lineLength,
+  addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, emptyHistory, grid, HISTORY, inOrder, land, lineLength, renderInputs,
   linesToRemoveFirst, newBubble, panelState, rebase, rectangle, remember, removePanel, renumber, reorderPanel, step,
   withOwned, type Doc,
   type StageView,
@@ -148,6 +148,21 @@ test('a panel state follows the draft hash, not only the saved one', () => {
   assert.deepEqual(panelState(accepted, 'b'), { status: 'stale', imageStale: true }) // an unsaved prompt edit
   const savedStale = { ...accepted, status: 'stale', image_stale: true }
   assert.deepEqual(panelState(savedStale, 'a'), { status: 'accepted', imageStale: false }) // the edit undone, unsaved
+})
+
+test('a preview hash counts only for the inputs it was made from', () => {
+  const saved = blankPage(0).panels[0]
+  const accepted: StageView = { status: 'accepted', run_status: 'accepted', input_hash: 'h1', image_hash: 'h1', image_stale: false, cancelling: false }
+  const preview = { inputs: { [saved.id]: renderInputs(saved) }, hashes: { [saved.id]: 'h1' } }
+  assert.equal(draftHash(saved, saved, preview), 'h1')
+  assert.equal(draftHash(saved, saved, undefined), undefined) // as saved, no preview yet: the server's view
+  // The prompt changed after that preview (review round 2): its hash no longer counts, and the
+  // panel is never shown current before the backend hashes the new inputs.
+  const edited = { ...saved, prompt: 'rain' }
+  const h = draftHash(edited, saved, preview)
+  assert.notEqual(h, 'h1')
+  assert.deepEqual(panelState(accepted, h), { status: 'stale', imageStale: true })
+  assert.equal(draftHash(edited, saved, undefined), h) // a failed preview keeps it unconfirmed
 })
 
 test('a failed or cancelling rerun keeps saying the old image is stale', () => {
