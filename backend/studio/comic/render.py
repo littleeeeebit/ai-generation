@@ -8,11 +8,14 @@ here shows up as missing text in the preview and the export alike, not as a subs
 
 Text is placed explicitly (lettering: a tspan per font run, an x per character): no renderer
 wraps or lays out. Panel art first, then SFX set behind the balloons, the balloons, the other SFX.
+
+A monochrome panel's art is greyscaled here (phase 8), after every pass that made it: whatever
+colour a render left in it never reaches the preview or an export.
 """
 
 import base64
 import io
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from functools import lru_cache
 from xml.sax.saxutils import quoteattr
 
@@ -76,10 +79,25 @@ def placement(frame: tuple[float, float, float, float], size: tuple[int, int], c
     return axis(x, w, dw, crop.focal[0]), axis(y, h, dh, crop.focal[1]), dw, dh
 
 
-def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str, Layout] | None = None) -> str:
+@lru_cache(maxsize=32)
+def greyscale(data: bytes) -> bytes:
+    """An image as greyscale PNG (ITU-R 601 luma, as PIL's L), its alpha kept: drawn, every pixel
+    has equal red, green and blue. The same bytes give the same bytes."""
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data)) as im:
+        grey = im.convert("LA" if "A" in im.getbands() else "L")
+    buf = io.BytesIO()
+    grey.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str, Layout] | None = None,
+             grey: Collection = frozenset()) -> str:
     """`image(id)`: an artifact's PNG bytes, None when it is gone (the panel shows empty).
-    Panels are drawn in their reading order, each clipped to its frame. `layouts`: the page's
-    lettering when the caller already has it (the preview returns it too), laid out here otherwise."""
+    Panels are drawn in their reading order, each clipped to its frame; the art of those in `grey`
+    (panel ids: the monochrome ones) greyscaled. `layouts`: the page's lettering when the caller
+    already has it (the preview returns it too), laid out here otherwise."""
     from PIL import Image
 
     body = []
@@ -88,6 +106,8 @@ def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str
         clip = f"clip-{p.id}"
         body.append(f'<clipPath id="{clip}"><polygon {points}/></clipPath>')
         data = image(p.image_id) if p.image_id is not None else None
+        if data is not None and p.id in grey:
+            data = greyscale(data)
         if data is None:
             body.append(f'<polygon {points} fill="#e5e5e5"/>')
         else:

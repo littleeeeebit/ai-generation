@@ -78,6 +78,8 @@ components:
   comic-beats-json: { font: 'mono 12px', rows: 24, actions: 'Save beats · Revert · status, above the text with their errors' }
   comic-stage-switch: { height: 28px, words: 'Beats · Page split · Panels, each with its status from 640px up', look: 'as mode-switch, one row, never wraps' }
   comic-panel-card: { radius: 10px, padding: 12px, fill: card, gap: '8px, 16px between pages', text: 'Panel n (body medium) · camera, scene, emphasis (label) · cast · tags (note)', edits: 'line text 32px with n/limit, sounds 32 × 112px' }
+  comic-render-defaults: { place: 'left column, fieldset "Renders" under Episode limits', mode: 'Colour · Monochrome, 28px, full column width, as mode-switch', overrides: 'n panels keep their own mode (note)', expand: 'Expand prompts, sm button, secondary + aria-pressed when on, then provider and model selects at full width' }
+  comic-panel-mode: { place: 'panel inspector, under the scene', field: 'comic-field select: As the episode (X) · Colour · Monochrome', label: 'Colour mode · this panel only, when overridden', badge: 'canvas badge and page list append mono / colour for an override' }
 ---
 
 # Studio design
@@ -778,6 +780,45 @@ JSON, a line's text, a sound's text, Save panel script (with errors and without)
 Accept, and a replaced script's Open. Typography: no new level; "Panel n" is body medium, the
 camera row label, tags and cast note. Colour: no new hue; an over-limit count and errors are
 destructive.
+
+## Comic phase 8: monochrome
+
+```
+Who:      the solo creator lettering a black-and-white episode
+To do:    switch the episode (or one panel) to monochrome and see what the prompt loses
+Success:  renders and exports come out grey, and the inspector says which tags were taken out
+```
+
+```
+│ Renders             │ Colour mode [As the episode (Monochrome) ▾]        │
+│ [Colour|Monochrome] │ ┌ Renders with ──────────────────────────────────┐ │
+│ 1 panel keeps its   │ │ monochrome, greyscale, screentone, 1girl, …    │ │
+│ own mode            │ │ Monochrome removes long blue hair · red eyes · │ │
+│ [✦ Expand prompts]  │ │ An LLM expands these as it renders, and its    │ │
+│ [Gemini (sends …) ▾]│ │ colour tags go too                             │ │
+│ [Default (…) ▾]     │ ┌ Last render sent, expanded ────────────────────┐ │
+│                     │ │ … · Monochrome removed blue eyes · black hair  │ │
+```
+
+- The mode is an episode default in the left column, beside the other episode settings; a panel
+  overrides it in its inspector. An override is always visible: the select's label gains
+  "· this panel only", the canvas badge and page list add "mono" or "colour", and the left
+  column counts the panels keeping their own mode.
+- "Renders with" shows the prompt that will be sent, then what monochrome removed from it, so
+  a missing tag is explained where the prompt is read. After an expanded render, the snapshot's
+  prompt and its removed tags show in a second box: the LLM's words are filtered too.
+- Expansion is off by default and says what leaves the machine, as elsewhere ("Gemini (sends
+  each panel's tags to Google)").
+- A weight whose parentheses do not balance is an error in "Renders with" that disables Render,
+  never a silent colour prompt.
+- A monochrome panel's thumbnail is shown greyscale, as its export will be.
+
+Measured in the browser: at 1280 and 1024px the Renders fieldset is 145px wide; the switch fills
+it (Colour 52px, Monochrome 89px, no overflow) and both selects are 145 × 32px. In a 400px
+same-origin iframe the fieldset is 353px and the page `scrollWidth` is 400. Every new control
+fired: Colour / Monochrome, Expand prompts on and off, provider and model, the panel's Colour
+mode select, Save, Render and Export PNG. Typography: no new level; the override count and
+removed tags are note. Colour: no new hue.
 
 ## Colour
 

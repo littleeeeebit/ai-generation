@@ -35,6 +35,8 @@ from pydantic import (
     model_validator,
 )
 
+from studio.settings import GEMINI_MODELS, LOCAL_MODELS
+
 MAX_PAGES = 16
 DEFAULT_PAGES = 4
 MAX_PANELS = 8
@@ -58,6 +60,7 @@ Emotion = Literal["normal", "shout", "thought", "whisper", "narration"]
 Shot = Literal["close_up", "bust", "cowboy", "full_body", "wide"]
 Angle = Literal["eye_level", "above", "below", "dutch"]
 FontId = Literal["noto-sans-kr", "black-han-sans", "gaegu", "gowun-dodum"]
+ColourMode = Literal["colour", "monochrome"]  # phase 8: prompts.finalise
 Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-f]{6}$")]  # nothing else reaches an attribute
 
 # Anything XML 1.0 cannot carry, and every other control character; a line break is layout.
@@ -111,11 +114,29 @@ class Box(Doc):
         return self
 
 
+class RenderExpand(Doc):
+    """An LLM expanding each panel's prompt as it renders (phase 8): the panel's own prompt is the
+    idea, the resolved tags are locked; None in the request picks the provider's default model."""
+
+    provider: Literal["gemini", "local"] = "gemini"
+    model: str | None = None
+
+    @model_validator(mode="after")
+    def _known_model(self):
+        allowed = GEMINI_MODELS if self.provider == "gemini" else LOCAL_MODELS
+        if self.model not in (None, *allowed):
+            raise ValueError(f"{self.provider} model must be one of {', '.join(allowed)}")
+        return self
+
+
 class EpisodeSettings(Doc):
-    """The episode's lettering limits (decision log: 40 and 3, both the user's to change)."""
+    """The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
+    render defaults (phase 8): colour or monochrome, which a panel may override, and expansion."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
+    colour_mode: ColourMode = "colour"
+    expand: RenderExpand | None = None
 
 
 class Line(Doc):
@@ -179,6 +200,7 @@ class Panel(Doc):
     shot: Shot | None = None  # phase 7: written by an accepted panel script
     angle: Angle | None = None
     extras: list[uuid.UUID] = Field([], max_length=MAX_PANEL_EXTRAS)  # extras of the episode (Script.extras)
+    colour_mode: ColourMode | None = None  # phase 8: set only by the user; None follows the episode
     image_id: int | None = None
     seed: int | None = None
 

@@ -7,7 +7,7 @@ import {
   step, withOwned, type Doc, type StageView,
 } from './doc.ts'
 
-const settings = { max_chars: 40, bubbles_per_panel: 3 }
+const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null }
 const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'): Doc => ({
   title: 'Scratch',
   revision,
@@ -17,7 +17,7 @@ const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'):
     id: 'p1', index: 0, side: 'left',
     panels: [{
       id: 'a', order: 0, polygon: rectangle({ x: 0, y: 0, w: 1, h: 1 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt,
-      lines: [{ id: 'l', emotion: 'normal', text }], leads: [], scene_id: null, shot: null, angle: null, extras: [], image_id: image, seed: image && 7,
+      lines: [{ id: 'l', emotion: 'normal', text }], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, image_id: image, seed: image && 7,
     }],
     bubbles: [{ id: 'b', line_id: 'l', mode: 'vector', box: { x: 0, y: 0, w: 0.3, h: 0.1 }, tail: null, rotation: 0, style_overrides: { font_id: null } }],
     sfx: [],
@@ -194,6 +194,19 @@ test('a preview hash counts only for the inputs it was made from', () => {
   assert.notEqual(h, 'h1')
   assert.deepEqual(panelState(accepted, h), { status: 'stale', imageStale: true })
   assert.equal(draftHash(edited, saved, undefined), h) // a failed preview keeps it unconfirmed
+})
+
+test('a colour mode or expansion change makes the preview hash stop counting', () => {
+  const saved = blankPage(0).panels[0]
+  const preview = { inputs: { [saved.id]: renderInputs(saved, [], settings) }, hashes: { [saved.id]: 'h1' } }
+  assert.equal(draftHash(saved, saved, preview, [], [], settings, settings), 'h1')
+  const mono = { ...settings, colour_mode: 'monochrome' as const }
+  assert.equal(draftHash(saved, saved, preview, [], [], mono, settings), '') // the episode's mode, not yet hashed
+  assert.equal(draftHash({ ...saved, colour_mode: 'monochrome' }, saved, preview, [], [], settings, settings), '')
+  // an override that says what the episode says renders the same
+  assert.equal(draftHash({ ...saved, colour_mode: 'colour' }, saved, preview, [], [], settings, settings), 'h1')
+  assert.equal(draftHash(saved, saved, preview, [], [], { ...settings, expand: { provider: 'gemini', model: null } }, settings), '')
+  assert.equal(draftHash(saved, saved, undefined, [], [], settings, settings), undefined)
 })
 
 test('a scene or lead edit makes the preview hash stop counting; removing a scene unbinds its panels', () => {

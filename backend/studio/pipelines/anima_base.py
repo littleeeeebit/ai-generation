@@ -211,6 +211,32 @@ class SourceRequest(AnimaRequest):
         return tuple(min(max(round16(s), MIN_SIDE), MAX_SIDE) for s in (w, h))
 
 
+def expand(expander: Expander | None, tags_path: Path | None, locked: str, e: Expand, n: int, escape: bool,
+           ctx: RunContext) -> tuple[list[str], list[Origin]]:
+    """`n` prompts expanded from `e`'s idea after the `locked` tags, each with its origin; `escape`:
+    engine 2's weight syntax. Also the comic render's (phase 8), which filters the result again."""
+    if expander is None or tags_path is None:
+        raise ExpandError("prompt expansion is not configured in this server")
+    d = tags.load(tags_path)  # before any LLM call: a missing dictionary costs nothing
+    model = e.model or expander.default_model(e.provider)
+    local = e.provider == "local"
+    idea_en = expander.translate(e.idea) if local and has_hangul(e.idea) else None
+    if local:
+        ctx.engine.offload()
+    # ponytail: expansion blocks the GPU worker (~2–5 s via API); overlap it with the previous job's sampling if the wait shows.
+    variants = expander.expand(locked, idea_en or e.idea, n, e.provider, model)
+    ctx.check_cancel()
+    prompts, origins = [], []
+    for i, v in enumerate(variants):
+        prompt, checked = tags.assemble(d, locked, v.rating, v.characters + v.series + v.general, v.caption, escape=escape)
+        prompts.append(prompt)
+        origins.append(
+            Origin(idea=e.idea, idea_en=idea_en, provider=e.provider, model=model, variant=i, locked=locked,
+                   fixed=checked.fixed, dropped=checked.dropped)
+        )
+    return prompts, origins
+
+
 class AnimaPipeline:
     """The run steps every Anima pipeline takes around its own sampling."""
 
@@ -226,44 +252,9 @@ class AnimaPipeline:
     def expand(self, req: AnimaRequest, ctx: RunContext) -> tuple[list[str], list[Origin | None]]:
         """One prompt (and origin) per image. Runs before Anima is fetched: a local model gets the
         GPU while Anima waits in system RAM, and the get() in model() moves Anima back."""
-        e = req.expand
-        if e is None:
+        if req.expand is None:
             return [req.prompt] * req.batch, [req.origin] * req.batch
-        if self.expander is None or self.tags_path is None:
-            raise ExpandError("prompt expansion is not configured in this server")
-        d = tags.load(self.tags_path)  # before any LLM call: a missing dictionary costs nothing
-        model = e.model or self.expander.default_model(e.provider)
-        local = e.provider == "local"
-        idea_en = self.expander.translate(e.idea) if local and has_hangul(e.idea) else None
-        if local:
-            ctx.engine.offload()
-        # ponytail: expansion blocks the GPU worker (~2–5 s via API); overlap it with the previous job's sampling if the wait shows.
-        variants = self.expander.expand(req.prompt, idea_en or e.idea, req.batch, e.provider, model)
-        ctx.check_cancel()
-        prompts, origins = [], []
-        for i, v in enumerate(variants):
-            prompt, checked = tags.assemble(
-                d,
-                req.prompt,
-                v.rating,
-                v.characters + v.series + v.general,
-                v.caption,
-                escape=req.engine == 2,
-            )
-            prompts.append(prompt)
-            origins.append(
-                Origin(
-                    idea=e.idea,
-                    idea_en=idea_en,
-                    provider=e.provider,
-                    model=model,
-                    variant=i,
-                    locked=req.prompt,
-                    fixed=checked.fixed,
-                    dropped=checked.dropped,
-                )
-            )
-        return prompts, origins
+        return expand(self.expander, self.tags_path, req.prompt, req.expand, req.batch, req.engine == 2, ctx)
 
     def model(self, req: AnimaRequest, ctx: RunContext):
         """Anima on the GPU with this request's CFG and LoRAs."""

@@ -1,18 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, Plus, Redo2, RefreshCw, RotateCcw, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, Plus, Redo2, RefreshCw, RotateCcw, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, baseUrl, errorText, locationsQuery, loraLabel, onEvent, posterUrl, type Location } from '../api'
+import { api, baseUrl, errorText, locationsQuery, loraLabel, onEvent, posterUrl, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
 import { CharacterChips } from '../CharacterChips'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
+import { LlmPicker } from '../ExpandControls'
 import { advance, type JobState } from '../jobState'
 import {
   addLine, addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
   FONTS, H, inOrder, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, moveLine, newSfx, owners, panelState, rebase,
-  rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, step, W, withOwned, type Box, type Bubble, type Doc,
-  type FontId, type History, type Line, type Page, type Panel, type PanelState, type Scene, type Sfx, type Snapshot,
+  rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, step, W, withOwned, type Box, type Bubble,
+  type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel, type PanelState, type Scene, type Settings, type Sfx,
+  type Snapshot,
 } from './doc'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
@@ -29,6 +31,9 @@ const snapshot = (d: Doc): Snapshot => ({ title: d.title, settings: d.settings, 
 /** Native selects, sized as the inspector's inputs. */
 const SELECT = 'h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 const EMOTION_LABEL: Record<Line['emotion'], string> = { normal: 'Normal', shout: 'Shout', thought: 'Thought', whisper: 'Whisper', narration: 'Narration' }
+// What leaves the machine, said where the choice is made.
+const EXPAND_WITH: Record<Provider, string> = { gemini: "Gemini (sends each panel's tags to Google)", local: 'Local (stays on this PC)' }
+const MODE_LABEL: Record<ColourMode, string> = { colour: 'Colour', monochrome: 'Monochrome' }
 
 /** What a panel's stage reads as, on its frame and in the object list. */
 const BADGE: Record<string, string> = {
@@ -124,8 +129,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const pageIx = Math.min(shownPage, Math.max(0, (doc?.draft.pages.length ?? 1) - 1))
   const page = doc?.draft.pages[pageIx]
   // The preview is the backend's SVG of the draft page, the same one an export renders, with the
-  // draft scenes: a scene edit changes what the page's panels render with.
-  const pageKey = page ? JSON.stringify({ page, scenes: doc!.draft.scenes }) : ''
+  // draft scenes and settings: a scene edit or a colour mode changes what the page's panels render with.
+  const pageKey = page ? JSON.stringify({ page, scenes: doc!.draft.scenes, settings: doc!.draft.settings }) : ''
   // The episode's sheet copies: a refresh changes the hashes with no edit to the draft.
   const sheetsKey = doc ? doc.base.sheets.map((s) => s.hash).join() : ''
   useEffect(() => {
@@ -139,8 +144,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         const body = await r.json()
         if (aborted.signal.aborted) return
         if (r.ok) {
-          const { page: sent, scenes }: { page: Page; scenes: Scene[] } = JSON.parse(pageKey)
-          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes)]))
+          const { page: sent, scenes, settings }: { page: Page; scenes: Scene[]; settings: Settings } = JSON.parse(pageKey)
+          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings)]))
           const lettered = Object.fromEntries((body.objects as Lettered[]).map((o) => [o.id, o]))
           setPreview({ page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved })
           setPreviewError(null)
@@ -371,8 +376,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const shownPreview = preview?.page === page.id && preview.sheets === sheetsKey ? preview : undefined
   const savedPanels = new Map(base.pages.flatMap((p) => p.panels).map((p) => [p.id, p]))
   const states: Record<string, PanelState> = Object.fromEntries(panels.flatMap((p) => (base.panels[p.id]
-    ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview, draft.scenes, base.scenes))]] : [])))
-  const badges = Object.fromEntries(Object.entries(states).map(([pid, s]) => [pid, badge(s)]))
+    ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview, draft.scenes, base.scenes, draft.settings, base.settings))]] : [])))
+  // A panel whose colour mode overrides the episode's says so, on its frame and in the list.
+  const badges = Object.fromEntries(panels.flatMap((p) => {
+    const label = [states[p.id] && badge(states[p.id]), p.colour_mode && p.colour_mode !== draft.settings.colour_mode && (p.colour_mode === 'monochrome' ? 'mono' : 'colour')]
+      .filter(Boolean).join(' · ')
+    return label ? [[p.id, label]] : []
+  }))
   const chosen = selected && (
     selected.kind === 'panel' ? page.panels.find((p) => p.id === selected.id)
     : selected.kind === 'bubble' ? page.bubbles.find((b) => b.id === selected.id)
@@ -397,7 +407,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const chosenLine = chosen && selected?.kind === 'bubble' ? lineOf.get((chosen as Bubble).line_id) : undefined
   const chosenScene = draft.scenes.find((s) => s.id === sceneId)
   // A panel's resolved request, while the preview was made from what the panel now is.
-  const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes) ? shownPreview.resolved[p.id] : undefined)
+  const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes, draft.settings) ? shownPreview.resolved[p.id] : undefined)
+  const setSettings = (patch: Partial<Settings>, key: string | null = null) => change((d) => ({ ...d, settings: { ...d.settings, ...patch } }), key)
+  const overrides = draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.colour_mode && p.colour_mode !== draft.settings.colour_mode).length, 0)
   const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
   // The script and the pages are two views of one episode; an unsaved page draft waits in this one.
   const views = (
@@ -469,6 +481,27 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, max_chars: Math.round(v) } }), 'max_chars')} />
           <Num label="Lines per panel" value={limits.bubbles_per_panel} min={1} max={8}
             onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, bubbles_per_panel: Math.round(v) } }), 'bubbles_per_panel')} />
+        </fieldset>
+        <fieldset className="flex min-w-0 flex-col gap-2">
+          <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Renders</legend>
+          <div role="group" aria-label="Colour mode" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
+            {(['colour', 'monochrome'] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={draft.settings.colour_mode === m}
+                className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => setSettings({ colour_mode: m })}>
+                {m === 'colour' ? 'Colour' : 'Monochrome'}
+              </button>
+            ))}
+          </div>
+          {overrides > 0 && <p className="text-xs text-muted-foreground">{overrides} panel{overrides === 1 ? ' keeps its' : 's keep their'} own mode</p>}
+          <Button size="sm" variant={draft.settings.expand ? 'secondary' : 'ghost'} aria-pressed={!!draft.settings.expand} className="self-start text-sm"
+            onClick={() => setSettings({ expand: draft.settings.expand ? null : { provider: 'gemini', model: null } })}>
+            <Sparkles />Expand prompts
+          </Button>
+          {draft.settings.expand && (
+            <LlmPicker value={{ provider: draft.settings.expand.provider, model: draft.settings.expand.model }} labels={EXPAND_WITH} label="Expand with"
+              className="w-full" modelClassName="w-full" onChange={(v) => setSettings({ expand: v })} />
+          )}
         </fieldset>
         <nav aria-label="Scenes" className="flex flex-col gap-1">
           <div className="flex items-center">
@@ -598,6 +631,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             scenes={draft.scenes}
             sceneLabel={sceneLabel}
             resolved={resolvedOf(chosen)}
+            episodeMode={draft.settings.colour_mode}
             count={page.panels.length}
             linesFirst={linesToRemoveFirst(chosen as Panel)}
             stage={base.panels[chosen.id]}
@@ -742,11 +776,12 @@ function ObjectList({ page, panels, selected, badges, lettered, onSelect, onAddP
   )
 }
 
-function PanelInspector({ panel, scenes, sceneLabel, resolved, count, linesFirst, stage, state, job, busy, onChange, onReorder, onDelete, onRender, onAccept, onCancel, onImport }: {
+function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, count, linesFirst, stage, state, job, busy, onChange, onReorder, onDelete, onRender, onAccept, onCancel, onImport }: {
   panel: Page['panels'][number]
   scenes: Scene[]
   sceneLabel: (s: Scene) => string
   resolved?: Resolved // undefined while the preview catches up with an edit
+  episodeMode: ColourMode
   count: number
   linesFirst: number // written lines to delete before a panel can go
   stage?: Stage
@@ -776,6 +811,9 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, count, linesFirst
     : panel.image_id != null ? 'Imported image' : 'No image yet'
   const b = bounds(panel.polygon)
   const key = (f: string) => `${panel.id}:${f}`
+  const mono = (panel.colour_mode ?? episodeMode) === 'monochrome'
+  // An expanding render's final prompt is known once its job expanded it (service.record_expansion).
+  const sent = stage?.snapshot?.expanded ? stage.snapshot as { prompt: string; mono: { enabled: boolean; removed_tags: string[] } } : undefined
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
@@ -794,12 +832,28 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, count, linesFirst
         <span className="text-xs font-medium text-muted-foreground">Leads, in the order their tags join</span>
         <CharacterChips value={panel.leads} onChange={(leads) => onChange({ leads }, null)} />
       </div>
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Colour mode{panel.colour_mode ? ' · this panel only' : ''}</span>
+        <select className={SELECT} value={panel.colour_mode ?? ''} onChange={(e) => onChange({ colour_mode: (e.target.value || null) as ColourMode | null }, null)}>
+          <option value="">As the episode ({MODE_LABEL[episodeMode]})</option>
+          <option value="colour">Colour</option>
+          <option value="monochrome">Monochrome</option>
+        </select>
+      </label>
       <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="What a render sends">
         <span className="text-xs font-medium text-muted-foreground">Renders with</span>
         {!resolved ? <span className="text-xs text-muted-foreground">Resolving…</span>
           : resolved.error ? <span role="alert" className="text-xs font-medium text-destructive">{resolved.error}</span>
           : <>
             <span className="line-clamp-4 text-xs break-words" title={resolved.prompt ?? ''}>{resolved.prompt}</span>
+            {resolved.colour_mode === 'monochrome' && (
+              <span className="text-xs text-muted-foreground break-words">
+                {resolved.removed_tags.length ? `Monochrome removes ${resolved.removed_tags.join(' · ')}` : 'Monochrome: no colour tags to remove'}
+              </span>
+            )}
+            {resolved.expand && (
+              <span className="text-xs text-muted-foreground">An LLM expands these as it renders{resolved.colour_mode === 'monochrome' ? ', and its colour tags go too' : ''}</span>
+            )}
             {resolved.loras.length > 0 && (
               <span className="text-xs font-medium text-muted-foreground tabular-nums">
                 {resolved.loras.map((l) => `${loraLabel(String(l.name))} ×${l.strength_model ?? 1}`).join(' · ')}
@@ -807,6 +861,15 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, count, linesFirst
             )}
           </>}
       </div>
+      {sent && (
+        <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="What the last render sent">
+          <span className="text-xs font-medium text-muted-foreground">Last render sent, expanded</span>
+          <span className="line-clamp-4 text-xs break-words" title={sent.prompt}>{sent.prompt}</span>
+          {sent.mono.enabled && sent.mono.removed_tags.length > 0 && (
+            <span className="text-xs text-muted-foreground break-words">Monochrome removed {sent.mono.removed_tags.join(' · ')}</span>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || (resolved ? !!resolved.error : !panel.prompt.trim())} onClick={onRender}>{panel.image_id != null ? 'Render again' : 'Render'}</Button>
         <Button size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => file.current?.click()}><ImageUp />Image file</Button>
@@ -828,7 +891,7 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, count, linesFirst
         <div className="flex gap-2" aria-label="Images">
           {panel.image_id != null && (
             <figure className="flex flex-col gap-1">
-              <img src={posterUrl(panel.image_id)} alt="The panel's image" className="h-20 w-auto rounded-[6px] object-cover" />
+              <img src={posterUrl(panel.image_id)} alt="The panel's image" className={`h-20 w-auto rounded-[6px] object-cover ${mono ? 'grayscale' : ''}`} />
               <figcaption className="text-xs font-medium text-muted-foreground tabular-nums">#{panel.image_id}{panel.seed != null ? ` · seed ${panel.seed}` : ' · imported'}</figcaption>
             </figure>
           )}

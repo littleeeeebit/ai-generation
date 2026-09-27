@@ -37,13 +37,21 @@ export type Crop = { mode: 'cover' | 'contain'; focal: Point }
 export type Panel = {
   id: string; order: number; polygon: Point[]; crop: Crop; prompt: string; lines: Line[]
   leads: number[]; scene_id: string | null; shot: string | null; angle: string | null; extras: string[]
+  colour_mode: ColourMode | null // set only by the user; null follows the episode
   image_id: number | null; seed: number | null
 }
 export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[] }
 /** Where and when panels happen: a location sheet and the scene's own tags. */
 export type Scene = { id: string; location_id: number | null; lighting_tags: string; time_tags: string }
 /** The episode's lettering limits (checked on save). */
-export type Settings = { max_chars: number; bubbles_per_panel: number }
+export type ColourMode = 'colour' | 'monochrome'
+/** The episode's lettering limits and render defaults (models.EpisodeSettings). */
+export type Settings = {
+  max_chars: number; bubbles_per_panel: number; colour_mode: ColourMode
+  expand?: { provider: 'gemini' | 'local'; model?: string | null } | null
+}
+/** The panel's own colour mode when the user set one, else the episode's (prompts.colour_mode). */
+export const colourMode = (p: Panel, settings?: Settings): ColourMode => p.colour_mode ?? settings?.colour_mode ?? 'colour'
 export type Doc = { title: string; revision: number; settings: Settings; pages: Page[]; scenes: Scene[] }
 export const MAX_LEADS = 3
 export const MAX_SCENES = 32
@@ -160,7 +168,7 @@ export function blankPage(index: number): Page {
     side: index % 2 === 0 ? 'left' : 'right',
     panels: [{
       id: uuid(), order: 0, polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.9 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [line],
-      leads: [], scene_id: null, shot: null, angle: null, extras: [], image_id: null, seed: null,
+      leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null,
     }],
     bubbles: [bubbleFor(line, { x: 0.58, y: 0.08, w: 0.3, h: 0.14 })],
     sfx: [newSfx()],
@@ -236,7 +244,7 @@ export const renumber = (pages: Page[]): Page[] =>
 export function addPanel(page: Page, id = uuid()): Page {
   const panels = [...inOrder(page.panels), {
     id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null,
-    shot: null, angle: null, extras: [], image_id: null, seed: null,
+    shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null,
   } satisfies Panel]
   const cells = grid(panels.length)
   return { ...page, panels: panels.map((p, i) => ({ ...p, order: i, polygon: rectangle(cells[i]) })) }
@@ -316,25 +324,27 @@ export type StageView = {
 export type PanelState = { status: string; imageStale: boolean }
 
 /** What a panel's render depends on in the draft: its prompt, its frame (the size t2i makes), its
- *  leads and its scene as `scenes` has it. The backend hashes these with its own settings and the
- *  episode's sheet copies; this only says whether they changed. */
-export const renderInputs = (p: Panel, scenes: Scene[] = []) =>
-  JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras])
+ *  leads and its scene as `scenes` has it, its colour mode and the episode's expansion as
+ *  `settings` has them. The backend hashes these with the episode's sheet copies; this only says
+ *  whether they changed. */
+export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings) =>
+  JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras,
+    colourMode(p, settings), settings?.expand ?? null])
 
 /**
  * The hash to read a panel's stage against. The preview's, when it was made from exactly these
  * inputs; none when the panel is as saved (the server's view holds); otherwise '' — changed and
  * not yet hashed (the preview is pending or failed), which no run matches, so an edited panel is
- * never shown current before the backend has hashed what it now is. `scenes` and `savedScenes`
- * are the draft's and the saved document's.
+ * never shown current before the backend has hashed what it now is. `scenes` and `savedScenes`,
+ * `settings` and `savedSettings` are the draft's and the saved document's.
  */
 export function draftHash(
   panel: Panel, saved: Panel | undefined, preview: { inputs: Record<string, string>; hashes: Record<string, string> } | undefined,
-  scenes: Scene[] = [], savedScenes: Scene[] = [],
+  scenes: Scene[] = [], savedScenes: Scene[] = [], settings?: Settings, savedSettings?: Settings,
 ): string | undefined {
-  const now = renderInputs(panel, scenes)
+  const now = renderInputs(panel, scenes, settings)
   if (preview && preview.inputs[panel.id] === now) return preview.hashes[panel.id]
-  return saved && renderInputs(saved, savedScenes) === now ? undefined : ''
+  return saved && renderInputs(saved, savedScenes, savedSettings) === now ? undefined : ''
 }
 
 /**
@@ -361,14 +371,16 @@ function entries(d: Snapshot): Map<string, [string, string]> {
   const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v))
   out.set('settings:max_chars', ['Characters per line', show(d.settings.max_chars)])
   out.set('settings:bubbles_per_panel', ['Lines per panel', show(d.settings.bubbles_per_panel)])
+  out.set('settings:colour_mode', ['Colour mode', show(d.settings.colour_mode)])
+  out.set('settings:expand', ['Expansion', show(d.settings.expand ?? 'off')])
   d.scenes.forEach((s, i) => out.set(`scene:${s.id}`, [`Scene ${i + 1}`, show({ ...s, id: undefined })]))
   d.pages.forEach((page, i) => {
     const at = `Page ${i + 1}`
     out.set(`page:${page.id}`, [`${at} · position`, `page ${i + 1}`])
     const lines = owners(page)
     for (const p of page.panels) {
-      for (const f of ['order', 'polygon', 'crop', 'prompt', 'leads', 'scene_id'] as const) {
-        const label = { polygon: 'frame', scene_id: 'scene' }[f as string] ?? f
+      for (const f of ['order', 'polygon', 'crop', 'prompt', 'leads', 'scene_id', 'colour_mode'] as const) {
+        const label = { polygon: 'frame', scene_id: 'scene', colour_mode: 'colour mode' }[f as string] ?? f
         out.set(`panel:${p.id}:${f}`, [`${at} · panel ${p.order + 1} · ${label}`, show(p[f])])
       }
       p.lines.forEach((l, n) => {
