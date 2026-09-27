@@ -26,15 +26,18 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from studio.comic import render
+from studio.comic import lettering, render
 from studio.comic.models import (
+    MAX_BREAKS,
     MIN_SIDE,
     SCHEMA_VERSION,
     SERVER_FIELDS,
+    EpisodeSettings,
     Page,
     Pages,
     Panel,
     blank_page,
+    length,
 )
 from studio.engine.registry import ANIMA
 from studio.jobs.store import Artifact, Episode, Job, Store, now
@@ -62,6 +65,10 @@ def _dump(ps: list[Page]) -> str:
     return json.dumps([p.model_dump(mode="json") for p in ps], ensure_ascii=False)
 
 
+def settings(ep: Episode) -> EpisodeSettings:
+    return EpisodeSettings.model_validate_json(ep.settings_json)
+
+
 def state(ep: Episode) -> dict:
     return {"runs": {}, "requests": {}, "panels": {}, "exports": {}, **json.loads(ep.stage_state_json)}
 
@@ -87,10 +94,14 @@ def create(store: Store, title: str, page_count: int) -> Episode:
     return store.add(Episode(id=str(uuid.uuid4()), title=title, pages_json=_dump(ps), schema_version=SCHEMA_VERSION))
 
 
-def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str | None) -> Episode:
-    """The whole page list, validated as one (pydantic.ValidationError). A panel's image and seed
-    stay what the store holds: only a render or an import sets them."""
+def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str | None,
+         new_settings: EpisodeSettings | None = None) -> Episode:
+    """The whole page list, validated as one (pydantic.ValidationError) and against the episode's
+    limits, the new ones when they change with it (Invalid). A panel's image and seed stay what
+    the store holds: only a render or an import sets them."""
     new = Pages.model_validate({"pages": raw_pages}).pages
+    if (why := lettering.check(new, new_settings or settings(ep))) is not None:
+        raise Invalid(why)
     old = {str(p.id): p for page in pages(ep) for p in page.panels}
     for page in new:
         for p in page.panels:
@@ -100,6 +111,8 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     values = {"pages_json": _dump(new)}
     if title is not None:
         values["title"] = title
+    if new_settings is not None:
+        values["settings_json"] = new_settings.model_dump_json()
     return _write(store, ep, revision, **values)
 
 
@@ -339,6 +352,7 @@ def view(store: Store, ep: Episode) -> dict:
         "revision": ep.revision,
         "created_at": ep.created_at,
         "updated_at": ep.updated_at,
+        "settings": settings(ep).model_dump(),
         "pages": [p.model_dump(mode="json") for p in ps],
         "panels": stages,
         "attention": attention,
@@ -370,10 +384,22 @@ def page_of(ep: Episode, page_id: str) -> Page:
 
 
 def unfinished(page: Page) -> str | None:
-    """Why the page cannot be exported yet, or None."""
+    """Why the page cannot be exported yet, or None: a panel without art, a character no font
+    draws, or a line that fits its balloon at no size (neither ever ships)."""
     empty = [p.order + 1 for p in page.in_order() if p.image_id is None]
     if empty:
         return f"page {page.index + 1} is unfinished: panel {', '.join(map(str, empty))} has no image"
+    if why := lettering.undrawn(page):
+        return why
+    owners = page.owners()
+    for b in page.bubbles:
+        panel_, line = owners[b.line_id]
+        if line.text.strip() and lettering.bubble(b, line, panel_).overflow:
+            n = panel_.lines.index(line) + 1
+            return (
+                f"page {page.index + 1}, panel {panel_.order + 1}: line {n} does not fit its balloon even at "
+                f"{lettering.MIN_PX} px; shorten it, add a break or make the balloon larger"
+            )
     return None
 
 
@@ -416,11 +442,8 @@ def record_exports(store: Store, episode_id: str, entries: list[dict]) -> bool:
     return True
 
 
-def _upgrade(store: Store, ep: Episode) -> Episode:
-    """A phase 1 episode (schema 1) in this schema. A panel's `box` becomes a rectangle polygon
-    with its reading order; the per-panel stage entries become runs, each with its planned step
-    read back from its job. An image made for what the panel still is keeps its review."""
-    raw = json.loads(ep.pages_json)
+def _v2_pages(raw: list) -> None:
+    """Phase 1 pages as phase 2's: a panel's `box` becomes a rectangle polygon with its order."""
     for page in raw:
         for i, p in enumerate(page["panels"]):
             b = p.pop("box")
@@ -430,7 +453,65 @@ def _upgrade(store: Store, ep: Episode) -> Episode:
             x, y = min(b["x"], 1 - w), min(b["y"], 1 - h)
             x1, y1 = min(x + w, 1.0), min(y + h, 1.0)
             p.update(order=i, polygon=[(x, y), (x1, y), (x1, y1), (x, y1)])
+
+
+def _holds(panel: dict, x: float, y: float) -> bool:
+    xs, ys = [c[0] for c in panel["polygon"]], [c[1] for c in panel["polygon"]]
+    return min(xs) <= x <= max(xs) and min(ys) <= y <= max(ys)
+
+
+def _v3_text(text: str) -> str:
+    """A phase 2 bubble's text as a valid line. Phase 2 held at most 40 characters besides its
+    breaks, and any number of breaks: past the MAX_BREAKS-th, the parts holding something are
+    joined by spaces and blank ones (layout only) dropped, so at most 40 + 39 characters result."""
+    parts = text.split("\n")
+    if len(parts) <= MAX_BREAKS + 1:
+        return text
+    rest = [p for p in parts[MAX_BREAKS:] if p.strip()]
+    return "\n".join(parts[:MAX_BREAKS] + ([" ".join(rest)] if rest else []))
+
+
+def _v3_pages(raw: list) -> None:
+    """Phase 2 pages as phase 3's. A bubble's text becomes a normal line of the panel its centre
+    is in, first in reading order, while that panel has fewer than the default three; otherwise
+    of the first panel with room (phase 2 held at most three per panel on a page, so one always
+    has). An SFX keeps its size as font_px and its outline's width (0.14 em); Black Han Sans now
+    draws it."""
+    per_panel = EpisodeSettings().bubbles_per_panel
+    for page in raw:
+        panels = sorted(page["panels"], key=lambda p: p["order"])
+        for p in panels:
+            p["lines"] = []
+        for b in page["bubbles"]:
+            cx, cy = b["box"]["x"] + b["box"]["w"] / 2, b["box"]["y"] + b["box"]["h"] / 2
+            room = [p for p in panels if len(p["lines"]) < per_panel] or panels
+            owner = next((p for p in room if _holds(p, cx, cy)), room[0])
+            line = {"id": str(uuid.uuid4()), "emotion": "normal", "text": _v3_text(b.pop("text"))}
+            owner["lines"].append(line)
+            b["line_id"] = line["id"]
+        for sfx in page["sfx"]:
+            size = sfx.pop("size")
+            # An SFX is one line now; phase 2 let it break.
+            sfx.update(text=sfx["text"].replace("\n", " "), font_px=size, stroke_px=round(size * 0.14, 2))
+
+
+def _upgrade(store: Store, ep: Episode) -> Episode:
+    """An episode of an older schema in this one. Phase 1's per-panel stage entries become runs,
+    each with its planned step read back from its job; an image made for what the panel still is
+    keeps its review."""
+    raw = json.loads(ep.pages_json)
+    if ep.schema_version < 2:
+        _v2_pages(raw)
+    _v3_pages(raw)
     ps = Pages.model_validate({"pages": raw}).pages
+    # A line past its tenth break gains joining spaces (_v3_text): the limit rises to the longest
+    # line (at most 79, by the user's choice), so the upgraded episode still saves.
+    limits = settings(ep)
+    longest = max((length(line.text) for p in ps for q in p.panels for line in q.lines), default=0)
+    limits = limits.model_copy(update={"max_chars": max(limits.max_chars, longest)})
+    done = {"pages_json": _dump(ps), "settings_json": limits.model_dump_json(), "schema_version": SCHEMA_VERSION}
+    if ep.schema_version >= 2:
+        return _write(store, ep, ep.revision, **done)
     old = json.loads(ep.stage_state_json)
     run_request = {r["run_id"]: rid for rid, r in old.get("runs", {}).items()}
     st = {"runs": {}, "requests": {}, "panels": {}, "exports": old.get("exports", {})}
@@ -453,7 +534,7 @@ def _upgrade(store: Store, ep: Episode) -> Episode:
         if rid is not None:
             st["requests"][rid] = s["run_id"]
         st["panels"][pid] = {"run_id": s["run_id"]}
-    return _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st), schema_version=SCHEMA_VERSION)
+    return _write(store, ep, ep.revision, stage_state_json=json.dumps(st), **done)
 
 
 def recover(store: Store) -> None:

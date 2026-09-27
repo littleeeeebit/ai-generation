@@ -2,15 +2,18 @@ import type Konva from 'konva'
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Circle, Group, Image as KonvaImage, Layer, Rect, Stage, Text, Transformer } from 'react-konva'
+import type { components } from '../api/schema'
 import { Button } from '../components/ui/button'
 import { bounds, clampBox, clampPoint, H, W, type Box, type Page, type Point } from './doc'
 
+/** How the preview lettered a bubble or SFX, in page pixels (POST /comics/{id}/preview). */
+export type Lettered = components['schemas']['Lettered']
 export type Target = { kind: 'panel' | 'bubble' | 'sfx'; id: string }
 /** A change the canvas made to one object, committed once at the end of a drag or a resize. */
 export type Change =
   | { kind: 'panel'; id: string; box: Box }
-  | { kind: 'bubble'; id: string; box?: Box; tail?: Point }
-  | { kind: 'sfx'; id: string; x: number; y: number; size?: number; rotation?: number }
+  | { kind: 'bubble'; id: string; box?: Box; tail?: Point; rotation?: number }
+  | { kind: 'sfx'; id: string; x: number; y: number; font_px?: number; rotation?: number }
 
 /** Decode an SVG string into an image; the previous one stays on screen until the next is ready.
  *  `decode()` resolves once the SVG's embedded fonts have loaded, so text is never drawn in a
@@ -31,20 +34,29 @@ function useSvgImage(svg: string | null) {
 
 const RING = '#e5e5e5'
 const FAINT = 'rgba(0,0,0,0.25)' // an empty line or SFX: drawn nowhere, but still findable
+const OVERFLOW = 'oklch(0.704 0.191 22.216)' // destructive: a line that fits at no size
 const ZOOMS = [1, 1.5, 2, 3, 4]
 const toBox = (n: Konva.Node): Box => ({ x: n.x() / W, y: n.y() / H, w: (n.width() * n.scaleX()) / W, h: (n.height() * n.scaleY()) / H })
+/** A node placed by its centre (offset half its size): its box, in page fractions. */
+const centredBox = (n: Konva.Node): Box => {
+  const w = n.width() * n.scaleX()
+  const h = n.height() * n.scaleY()
+  return { x: (n.x() - w / 2) / W, y: (n.y() - h / 2) / H, w: w / W, h: h / H }
+}
 
 /**
  * The page as the backend draws it (its canonical SVG, shown as one image), with a region over
- * each document object, in page pixels. A press selects; the selected object drags and resizes
- * (an SFX also rotates), its bubble's tail tip drags, each committed once when the gesture ends
- * and kept inside the page. The wheel zooms at the pointer and a zoomed page pans by dragging its
- * empty parts; arrow keys nudge the selection (Shift: ten times as far). The inspector has a field
- * for every one of these.
+ * each document object, in page pixels. A press selects; the selected object drags, resizes and
+ * rotates (a panel only drags and resizes), its bubble's tail tip drags, each committed once when
+ * the gesture ends and kept inside the page. Bubble and SFX regions are where the preview lettered
+ * them (a bubble grown to fit its text is picked where it is drawn); an overflowing line is ringed.
+ * The wheel zooms at the pointer and a zoomed page pans by dragging its empty parts; arrow keys
+ * nudge the selection (Shift: ten times as far). The inspector has a field for every one of these.
  */
-export function PageCanvas({ svg, page, width, selected, badges, onSelect, onChange }: {
+export function PageCanvas({ svg, page, lettered, width, selected, badges, onSelect, onChange }: {
   svg: string | null
   page: Page
+  lettered: Record<string, Lettered> // bubble or SFX id -> the preview's lettering
   width: number
   selected: Target | null
   badges: Record<string, string> // panel id -> a short state label drawn on its frame
@@ -86,7 +98,15 @@ export function PageCanvas({ svg, page, width, selected, badges, onSelect, onCha
 
   const outline = (id: string, empty = false) =>
     selected?.id === id ? { stroke: RING, strokeWidth: 2, dash: [6, 4], strokeScaleEnabled: false }
+    : lettered[id]?.overflow ? { stroke: OVERFLOW, strokeWidth: 2, strokeScaleEnabled: false }
     : empty ? { stroke: FAINT, strokeWidth: 1, dash: [4, 4], strokeScaleEnabled: false } : {}
+  /** An object's region, centred for rotation: as lettered, or `box` (page fractions) until then. */
+  const region = (id: string, box: Box, rotation: number) => {
+    const o = lettered[id]
+    const [x, y, w, h] = o ? o.box : [box.x * W, box.y * H, box.w * W, box.h * H]
+    return { x: x + w / 2, y: y + h / 2, width: w, height: h, offsetX: w / 2, offsetY: h / 2, rotation: o ? o.rotation : rotation }
+  }
+  const lines = new Map(page.panels.flatMap((p) => p.lines.map((l) => [l.id, l] as const)))
   const pick = (t: Target) => ({
     id: t.id,
     draggable: true, // a press selects, so one gesture picks and drags
@@ -166,10 +186,15 @@ export function PageCanvas({ svg, page, width, selected, badges, onSelect, onCha
               )
             })}
             {page.bubbles.map((b) => (
-              <Rect key={b.id} x={b.box.x * W} y={b.box.y * H} width={b.box.w * W} height={b.box.h * H} fill="rgba(0,0,0,0)"
-                {...outline(b.id, !b.text.trim())} {...pick({ kind: 'bubble', id: b.id })}
-                onDragEnd={(e) => onChange({ kind: 'bubble', id: b.id, box: clampBox(toBox(e.target)) })}
-                onTransformEnd={(e) => onChange({ kind: 'bubble', id: b.id, box: clampBox(resized(e.target)) })} />
+              <Rect key={b.id} {...region(b.id, b.box, b.rotation)} fill="rgba(0,0,0,0)"
+                {...outline(b.id, !lines.get(b.line_id)?.text.trim())} {...pick({ kind: 'bubble', id: b.id })}
+                onDragEnd={(e) => onChange({ kind: 'bubble', id: b.id, box: clampBox(centredBox(e.target)) })}
+                onTransformEnd={(e) => {
+                  const n = e.target
+                  const box = clampBox(centredBox(n))
+                  n.scale({ x: 1, y: 1 })
+                  onChange({ kind: 'bubble', id: b.id, box, rotation: Math.round(n.rotation()) })
+                }} />
             ))}
             {page.bubbles.filter((b) => b.tail && selected?.id === b.id).map((b) => (
               <Circle key={`tail-${b.id}`} x={b.tail![0] * W} y={b.tail![1] * H} radius={7 / scale} fill={RING} stroke="#0a0a0a"
@@ -177,24 +202,24 @@ export function PageCanvas({ svg, page, width, selected, badges, onSelect, onCha
                 onDragEnd={(e) => onChange({ kind: 'bubble', id: b.id, tail: clampPoint([e.target.x() / W, e.target.y() / H]) })} />
             ))}
             {page.sfx.map((s) => {
-              // ponytail: a box by character count, not the glyphs' own bounds; phase 3 measures them.
-              const w = s.size * Math.max(1, [...s.text].length)
+              // Until the preview has measured it (an empty SFX never is): a square per character.
+              const w = s.font_px * Math.max(1, [...s.text].length)
+              const guess = { x: s.x - w / 2 / W, y: s.y - s.font_px / 2 / H, w: w / W, h: s.font_px / H }
               return (
-                <Rect key={s.id} x={s.x * W} y={s.y * H} offsetX={w / 2} offsetY={s.size / 2} width={w} height={s.size}
-                  rotation={s.rotation} fill="rgba(0,0,0,0)" {...outline(s.id, !s.text.trim())} {...pick({ kind: 'sfx', id: s.id })}
+                <Rect key={s.id} {...region(s.id, guess, s.rotation)} fill="rgba(0,0,0,0)" {...outline(s.id, !s.text.trim())} {...pick({ kind: 'sfx', id: s.id })}
                   onDragEnd={(e) => { const [x, y] = clampPoint([e.target.x() / W, e.target.y() / H]); onChange({ kind: 'sfx', id: s.id, x, y }) }}
                   onTransformEnd={(e) => {
                     const n = e.target
-                    const size = Math.round(Math.min(Math.max(s.size * n.scaleY(), 24), 400))
+                    const font_px = Math.round(Math.min(Math.max(s.font_px * n.scaleY(), 24), 400))
                     const [x, y] = clampPoint([n.x() / W, n.y() / H])
                     n.scale({ x: 1, y: 1 })
-                    onChange({ kind: 'sfx', id: s.id, x, y, size, rotation: Math.round(n.rotation()) })
+                    onChange({ kind: 'sfx', id: s.id, x, y, font_px, rotation: Math.round(n.rotation()) })
                   }} />
               )
             })}
             <Transformer
               ref={transformer}
-              rotateEnabled={selected?.kind === 'sfx'}
+              rotateEnabled={selected?.kind === 'sfx' || selected?.kind === 'bubble'}
               keepRatio={selected?.kind === 'sfx'}
               enabledAnchors={selected?.kind === 'sfx'
                 ? ['top-left', 'top-right', 'bottom-left', 'bottom-right']

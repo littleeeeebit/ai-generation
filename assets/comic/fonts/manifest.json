@@ -1,19 +1,52 @@
 {
-  "source": "https://github.com/notofonts/noto-cjk",
-  "commit": "165c01b46ea533872e002e0785ff17e44f6d97d8",
-  "licence": "SIL Open Font License 1.1 (OFL.txt)",
-  "files": {
-    "NotoSansKR-Regular.otf": {
+  "fonts": {
+    "noto-sans-kr": {
+      "family": "Noto Sans KR",
+      "file": "NotoSansKR-Regular.otf",
+      "sha256": "69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68",
+      "source": "https://github.com/notofonts/noto-cjk",
+      "commit": "165c01b46ea533872e002e0785ff17e44f6d97d8",
       "path": "Sans/SubsetOTF/KR/NotoSansKR-Regular.otf",
-      "sha256": "69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68"
+      "licence": "OFL-1.1",
+      "licence_file": "OFL-NotoSansKR.txt",
+      "licence_path": "LICENSE",
+      "licence_sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
     },
-    "NotoSansKR-Bold.otf": {
-      "path": "Sans/SubsetOTF/KR/NotoSansKR-Bold.otf",
-      "sha256": "5a6ceb287ed2fc6cfc6213144ebea68cbd94b20fc9eb873d8486493bf02d9bda"
+    "black-han-sans": {
+      "family": "Black Han Sans",
+      "file": "BlackHanSans-Regular.ttf",
+      "sha256": "31960809284026681774a8e52dc19ebcad26cf69b0ad9d560f288296fbb52739",
+      "source": "https://github.com/google/fonts",
+      "commit": "23e54b51ddffbc7713c583748e3bd86f62b1fa4a",
+      "path": "ofl/blackhansans/BlackHanSans-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licence_file": "OFL-BlackHanSans.txt",
+      "licence_path": "ofl/blackhansans/OFL.txt",
+      "licence_sha256": "c324192c8b3a988bae45a9a7e4ac1258b684739003bda114e0523423440457c9"
     },
-    "OFL.txt": {
-      "path": "LICENSE",
-      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    "gaegu": {
+      "family": "Gaegu",
+      "file": "Gaegu-Regular.ttf",
+      "sha256": "aa52c98336f7c62e2896fc8b12b56a75d5b476d88a2f104b0980f4f7ce0adfc3",
+      "source": "https://github.com/google/fonts",
+      "commit": "23e54b51ddffbc7713c583748e3bd86f62b1fa4a",
+      "path": "ofl/gaegu/Gaegu-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licence_file": "OFL-Gaegu.txt",
+      "licence_path": "ofl/gaegu/OFL.txt",
+      "licence_sha256": "53a9ce47085d9fef613c7ecb3730dc80d25962510bbea231b89564f58240f251"
+    },
+    "gowun-dodum": {
+      "family": "Gowun Dodum",
+      "file": "GowunDodum-Regular.ttf",
+      "sha256": "a6e457933227483a11758fd0947bc74422a106d46f0bf057fdaa5af94a30067d",
+      "source": "https://github.com/google/fonts",
+      "commit": "23e54b51ddffbc7713c583748e3bd86f62b1fa4a",
+      "path": "ofl/gowundodum/GowunDodum-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licence_file": "OFL-GowunDodum.txt",
+      "licence_path": "ofl/gowundodum/OFL.txt",
+      "licence_sha256": "a7c73f9521cd646bbdfb6684c99a62311bbd7bce11898dc11ef0b3c69eda1aca"
     }
   }
 }
