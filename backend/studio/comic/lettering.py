@@ -382,7 +382,8 @@ def page(p: Page) -> dict[str, Layout]:
 
 
 def check(pages: list[Page], settings: EpisodeSettings) -> str | None:
-    """Why a document breaks the episode's limits or draws a character no font has, or None."""
+    """Why a document breaks the episode's limits, or None. Characters no font draws are the
+    export's to refuse (`undrawn`): an upgraded phase 2 line may hold one and must stay savable."""
     for page_ in pages:
         for p in page_.in_order():
             at = f"page {page_.index + 1}, panel {p.order + 1}"
@@ -391,11 +392,18 @@ def check(pages: list[Page], settings: EpisodeSettings) -> str | None:
             for n, line in enumerate(p.lines, 1):
                 if (count := length(line.text)) > settings.max_chars:
                     return f"{at}: line {n} has {count} characters; the limit is {settings.max_chars}"
-                if gone := missing(line.text):
-                    return f"{at}: line {n} has characters no bundled font draws: {gone}"
-        for n, s in enumerate(page_.sfx, 1):
-            if gone := missing(s.text):
-                return f"page {page_.index + 1}: sound {n} has characters no bundled font draws: {gone}"
+    return None
+
+
+def undrawn(page_: Page) -> str | None:
+    """Why the page would draw a character no bundled font has, or None."""
+    for p in page_.in_order():
+        for n, line in enumerate(p.lines, 1):
+            if gone := missing(line.text):
+                return f"page {page_.index + 1}, panel {p.order + 1}: line {n} has characters no bundled font draws: {gone}"
+    for n, s in enumerate(page_.sfx, 1):
+        if gone := missing(s.text):
+            return f"page {page_.index + 1}: sound {n} has characters no bundled font draws: {gone}"
     return None
 
 

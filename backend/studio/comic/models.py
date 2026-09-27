@@ -9,8 +9,8 @@ A panel's frame is a polygon; until phase 10 edits vertices it is an axis-aligne
 corners clockwise from the top left. Its `order` is the reading order, kept as written, never
 re-derived from where the panel sits.
 
-A panel owns its lines (what is said: speaker, emotion, text); a bubble on the page draws one
-line (where and how: box, tail, rotation, style overrides). The episode's limits (characters per
+A panel owns its lines (what is said: speaker, emotion, text); exactly one bubble on the page
+draws each line (where and how: box, tail, rotation, style overrides). The episode's limits (characters per
 line, lines per panel) are settings, checked when a document is saved (lettering.check); the
 models hold only the widest limits any setting allows.
 """

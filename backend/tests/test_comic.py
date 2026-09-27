@@ -730,7 +730,7 @@ def test_a_phase_2_episode_is_upgraded_at_startup(settings, t2i, fake):
             {"id": bottom, "order": 1, "polygon": models.rect(0.05, 0.5, 0.9, 0.4), "prompt": "", "image_id": None, "seed": None},
         ],
         # Phase 2 limited characters, not breaks: eleven breaks, and a break in an SFX, were valid.
-        "bubbles": [{"id": str(uuid.uuid4()), "text": t, "box": box, "tail": None} for t in ("하나", "둘", "셋", "넷", "\n".join("가" * 12), "\n".join("가" * 40))],
+        "bubbles": [{"id": str(uuid.uuid4()), "text": t, "box": box, "tail": None} for t in ("하나", "둘", "셋 😀", "넷", "\n".join("가" * 12), "\n".join("가" * 40))],
         "sfx": [
             {"id": str(uuid.uuid4()), "text": "쾅", "x": 0.3, "y": 0.8, "size": 100, "rotation": -12},
             {"id": str(uuid.uuid4()), "text": "쾅\n쾅!", "x": 0.6, "y": 0.8, "size": 400, "rotation": 0},
@@ -741,7 +741,7 @@ def test_a_phase_2_episode_is_upgraded_at_startup(settings, t2i, fake):
     with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         ep = c.get("/comics/old").json()
     panels = {p["id"]: p for p in ep["pages"][0]["panels"]}
-    assert [ln["text"] for ln in panels[top]["lines"]] == ["하나", "둘", "셋"]
+    assert [ln["text"] for ln in panels[top]["lines"]] == ["하나", "둘", "셋 😀"]  # no font draws 😀: kept, saves
     # Breaks past MAX_BREAKS become spaces: every character kept.
     forty = "\n".join("가" * 10) + "\n" + " ".join("가" * 30)
     assert [ln["text"] for ln in panels[bottom]["lines"]] == ["넷", "\n".join("가" * 10) + "\n가 가", forty]

@@ -49,9 +49,19 @@ def test_limits_at_40_and_41_characters_and_per_panel_count():
             models.EpisodeSettings(**bad)
 
 
-def test_characters_no_font_draws_are_refused_on_save():
+def test_characters_no_font_draws_are_refused_at_export_not_on_save():
+    # Saved (an upgraded phase 2 line may hold one, review round 3), never exported.
+    from studio.comic import service
+
     page, *_ = one_bubble("좋아 😀")
-    assert "😀" in L.check([page], models.EpisodeSettings())
+    page.panels[0].image_id = 1
+    assert L.check([page], models.EpisodeSettings()) is None
+    assert "😀" in service.unfinished(page)
+    page.panels[0].lines[0].text = "좋아"
+    page.sfx = [models.Sfx(text="쾅😀", x=0.5, y=0.5)]
+    assert "sound 1" in service.unfinished(page)
+    page.sfx[0].text = "쾅"
+    assert service.unfinished(page) is None
 
 
 def test_wrapping_breaks_at_eojeol_keeps_explicit_breaks_and_mixed_scripts():

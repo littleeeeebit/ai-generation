@@ -384,11 +384,13 @@ def page_of(ep: Episode, page_id: str) -> Page:
 
 
 def unfinished(page: Page) -> str | None:
-    """Why the page cannot be exported yet, or None: a panel without art, or a line that fits its
-    balloon at no size (overflow never ships)."""
+    """Why the page cannot be exported yet, or None: a panel without art, a character no font
+    draws, or a line that fits its balloon at no size (neither ever ships)."""
     empty = [p.order + 1 for p in page.in_order() if p.image_id is None]
     if empty:
         return f"page {page.index + 1} is unfinished: panel {', '.join(map(str, empty))} has no image"
+    if why := lettering.undrawn(page):
+        return why
     owners = page.owners()
     for b in page.bubbles:
         panel_, line = owners[b.line_id]
