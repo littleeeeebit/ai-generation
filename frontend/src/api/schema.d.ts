@@ -368,6 +368,44 @@ export interface paths {
         patch: operations["patch_location_locations__lid__patch"];
         trace?: never;
     };
+    "/comic-layouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Layouts
+         * @description The imported templates matching the filters, smallest panel count first, then the most
+         *     seen; geometry only. Empty with no manifest when nothing was imported.
+         */
+        get: operations["list_layouts_comic_layouts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-layouts/{layout_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Layout */
+        get: operations["get_layout_comic_layouts__layout_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1294,6 +1332,106 @@ export interface components {
             request: {
                 [key: string]: unknown;
             };
+        };
+        /** LayoutFeatures */
+        LayoutFeatures: {
+            /** Count */
+            count: number;
+            /** Rows */
+            rows: number[];
+            /** Emphasis Index */
+            emphasis_index: number;
+            /** Main */
+            main: number;
+            /**
+             * Main Shape
+             * @enum {string}
+             */
+            main_shape: "wide" | "square" | "tall";
+            /** Text Capacity */
+            text_capacity: number;
+            /**
+             * Order
+             * @enum {string}
+             */
+            order: "rtl" | "review";
+        };
+        /** LayoutPage */
+        LayoutPage: {
+            /** Items */
+            items: components["schemas"]["LayoutTemplate"][];
+            /** Total */
+            total: number;
+            /** Manifest Hash */
+            manifest_hash: string;
+            /** Import Counts */
+            import_counts: {
+                [key: string]: unknown;
+            } | null;
+            /** Source */
+            source: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** LayoutPanel */
+        LayoutPanel: {
+            /** Order */
+            order: number;
+            /** Polygon */
+            polygon: [
+                number,
+                number
+            ][];
+            /** Area Rank */
+            area_rank: number;
+            /** Area */
+            area: number;
+            /** Ratio */
+            ratio: number;
+            /** Text Capacity */
+            text_capacity: number;
+        };
+        /** LayoutSource */
+        LayoutSource: {
+            /** Dataset */
+            dataset: string;
+            /** Revision */
+            revision: string;
+            /** Row */
+            row: number;
+            /** Half */
+            half: number;
+        };
+        /**
+         * LayoutTemplate
+         * @description A page layout of the library (studio.comic.layouts): geometry derived from MangaZero's
+         *     frame boxes by their envelope, never the source page's own margins.
+         */
+        LayoutTemplate: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            source: components["schemas"]["LayoutSource"];
+            /** Duplicates */
+            duplicates: [
+                number,
+                number
+            ][];
+            /**
+             * Normalization
+             * @constant
+             */
+            normalization: "frame-envelope";
+            /** Border */
+            border: boolean;
+            /** Bleed */
+            bleed: boolean;
+            /** Panels */
+            panels: components["schemas"]["LayoutPanel"][];
+            features: components["schemas"]["LayoutFeatures"];
+            /** Description */
+            description: string;
         };
         /**
          * Lettered
@@ -2926,6 +3064,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocationInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_layouts_comic_layouts_get: {
+        parameters: {
+            query?: {
+                panel_count?: number | null;
+                main_shape?: ("wide" | "square" | "tall") | null;
+                order?: ("rtl" | "review") | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_layout_comic_layouts__layout_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                layout_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LayoutTemplate"];
                 };
             };
             /** @description Validation Error */

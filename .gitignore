@@ -22,6 +22,7 @@ models/
 outputs/
 studio.db
 /vendor/
+/cache/
 /scratch/
 
 # Build outputs

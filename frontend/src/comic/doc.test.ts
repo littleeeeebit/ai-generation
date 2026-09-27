@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import {
   addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
-  step, withOwned, type Doc, type StageView,
+  step, withOwned, applyLayout, linesBeyond, type Doc, type StageView,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null }
@@ -24,6 +24,41 @@ const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'):
   }],
 })
 const text = (d: Doc) => d.pages[0].panels[0].lines[0].text
+
+test('a library layout takes the panels in reading order and carries their balloons along', () => {
+  const page = addPanel(blankPage(0)) // two panels; the first owns a line and its balloon
+  const [first, second] = inOrder(page.panels)
+  const frames = [
+    { order: 1, polygon: rectangle({ x: 0.06, y: 0.5, w: 0.88, h: 0.45 }) },
+    { order: 0, polygon: rectangle({ x: 0.5, y: 0.05, w: 0.44, h: 0.4 }) },
+    { order: 2, polygon: rectangle({ x: 0.06, y: 0.05, w: 0.4, h: 0.4 }) },
+  ]
+  const next = applyLayout(page, { id: 'mz-000000000001', panels: frames })
+  assert.equal(next.layout_id, 'mz-000000000001')
+  const ordered = inOrder(next.panels)
+  assert.deepEqual(ordered.map((p) => p.id).slice(0, 2), [first.id, second.id]) // story order kept
+  assert.deepEqual(ordered[0].polygon, frames[1].polygon) // order 0 takes the frame read first
+  assert.equal(ordered.length, 3)
+  const was = bounds(first.polygon)
+  const now = bounds(ordered[0].polygon)
+  const [before, after] = [page.bubbles[0].box, next.bubbles[0].box]
+  assert.equal(after.w, before.w)
+  const rel = (b: typeof before, f: typeof was) => (b.y + b.h / 2 - f.y) / f.h
+  assert.ok(Math.abs(rel(after, now) - rel(before, was)) < 0.02, 'the balloon keeps its place in its panel')
+  assert.ok(after.x >= now.x && after.x + after.w <= now.x + now.w + 1e-9, 'and stays inside the frame it fits in')
+})
+
+test('a layout with fewer frames drops trailing empty panels, and counts written lines it would drop', () => {
+  let page = addPanel(addPanel(blankPage(0)))
+  const last = inOrder(page.panels)[2]
+  const one = { id: 'mz-000000000002', panels: [{ order: 0, polygon: rectangle({ x: 0.1, y: 0.1, w: 0.8, h: 0.8 }) }] }
+  assert.equal(linesBeyond(page, 1), 0)
+  assert.equal(applyLayout(page, one).panels.length, 1)
+  ;[page] = addLine(page, last.id)
+  page = editLine(page, inOrder(page.panels)[2].lines[0].id, { text: '안녕' })
+  assert.equal(linesBeyond(page, 1), 1)
+  assert.equal(linesBeyond(page, 3), 0)
+})
 
 test('a finished render joins an edited draft on the new revision', () => {
   const base = doc('hi', null)

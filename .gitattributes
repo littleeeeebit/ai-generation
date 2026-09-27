@@ -1,2 +1,4 @@
 # Pinned by hash (assets/comic/fonts/manifest.json): never convert line endings.
 assets/comic/fonts/* -text
+# Pinned by hash (assets/comic/layouts/manifest.json): never convert line endings.
+assets/comic/layouts/* -text
