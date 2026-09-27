@@ -34,6 +34,7 @@ from studio.comic.models import (
     PanelsScript,
     Scene,
     Script,
+    overlaps,
 )
 from studio.comic.script import BeatsInput, PagesInput, PanelsInput
 from studio.jobs.store import Artifact, Episode, Location, Store, now
@@ -347,6 +348,8 @@ class Resolved(BaseModel):
     colour_mode: Literal["colour", "monochrome"]  # the panel's own when set, else the episode's
     removed_tags: list[str]  # the colour tags monochrome takes out; an expansion's are known after its render
     expand: bool  # an LLM expands the prompt as the job runs; monochrome filters that again
+    render_size: tuple[int, int]  # the pixels a render makes for the frame's bounding box (service.render_size)
+    ratio_clamped: bool  # the box is past 4:1 (1:4): the render is that, and the frame shows a crop of it
 
 
 class RefreshIn(BaseModel):
@@ -401,6 +404,7 @@ class PreviewOut(BaseModel):
     resolved: dict[str, Resolved]  # panel id -> its request as a render would send it
     objects: list[Lettered]  # every bubble and SFX that draws text
     font_manifest_hash: str  # the bundled fonts the SVG was lettered with
+    problems: list[str]  # what a save would refuse about the frames (overlaps); the SVG draws them anyway
 
 
 class ExportIn(BaseModel):
@@ -458,6 +462,40 @@ class LayoutTemplate(BaseModel):
     panels: list[LayoutPanel]
     features: LayoutFeatures
     description: str
+
+
+class CandidatesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    page_id: str
+    expected_revision: int  # the ranking reads the stored page: save first
+
+
+class Candidate(BaseModel):
+    layout_id: str
+    score: float  # lower is better: 0.45 shot + 0.35 text + 0.20 emphasis (layouts.score)
+    parts: dict[str, float]  # each mismatch, 0–1
+    template: LayoutTemplate
+
+
+class GeneratedLayout(BaseModel):
+    """A layout made for the page from its intent (layouts.fallback), never a library id."""
+
+    id: str  # gen-…
+    provenance: Literal["generated"]
+    border: bool
+    bleed: bool
+    panels: list[LayoutPanel]
+    features: LayoutFeatures
+    description: str
+
+
+class CandidatesOut(BaseModel):
+    question_hash: str  # the page intent, the library and the shortlist: what a layout Choice is asked
+    manifest_hash: str  # "" when nothing was imported
+    intent: dict[str, Any]  # count, shots, written lines and emphasis per panel, in reading order
+    matching: int  # templates passing the filter; the shortlist is the best of them
+    candidates: list[Candidate]  # at most layouts.SHORTLIST, by score then id
+    fallback: GeneratedLayout
 
 
 class LayoutPage(BaseModel):
@@ -637,7 +675,8 @@ def router(settings: Settings) -> APIRouter:
         call(service.bind, store(request), sc, [draft])
         resolved = {}
         for p in draft.panels:
-            common = {"colour_mode": prompts.colour_mode(p, es), "expand": es.expand is not None}
+            common = {"colour_mode": prompts.colour_mode(p, es), "expand": es.expand is not None,
+                      "render_size": service.render_size(p), "ratio_clamped": service.clamped(p)}
             try:
                 r, fin = service.resolved(p, sc, es)
                 resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed, **common}
@@ -647,9 +686,9 @@ def router(settings: Settings) -> APIRouter:
 
         def make():
             layouts = lettering.page(draft)
-            return render.page_svg(draft, read, layouts, service.mono_panels(draft, es)), layouts
+            return render.page_svg(draft, read, layouts, service.mono_panels(draft, es)), layouts, overlaps(draft)
 
-        svg, layouts = await asyncio.to_thread(make)
+        svg, layouts, overlap = await asyncio.to_thread(make)
         kinds = {str(b.id): "bubble" for b in draft.bubbles}
         return {
             "svg": svg,
@@ -662,6 +701,28 @@ def router(settings: Settings) -> APIRouter:
                 for k, v in layouts.items()
             ],
             "font_manifest_hash": lettering.manifest_hash(),
+            "problems": [overlap] if overlap else [],
+        }
+
+    @r.post("/{id}/layout-candidates", response_model=CandidatesOut)
+    async def layout_candidates(id: str, body: CandidatesIn, request: Request):
+        """The library templates that fit the stored page (its panel count, right-to-left order),
+        ranked against its shots, lines and emphasis; and a generated layout that
+        always fits. Nothing is stored: the editor applies a choice and saves."""
+        ep = episode(request, id)
+        if ep.revision != body.expected_revision:
+            raise HTTPException(409, f"the episode changed since revision {body.expected_revision}; save or reload first")
+        want = layouts.intent(call(service.page_of, ep, body.page_id), service.script(ep))
+        lib = await asyncio.to_thread(layouts.library)
+        found, matching = await asyncio.to_thread(layouts.shortlist, lib, want)
+        question = {"v": layouts.RANK_VERSION, "intent": want, "library": lib.manifest_hash, "candidates": [c["layout_id"] for c in found]}
+        return {
+            "question_hash": prompts.digest(question),
+            "manifest_hash": lib.manifest_hash,
+            "intent": want,
+            "matching": matching,
+            "candidates": found,
+            "fallback": layouts.fallback(want),
         }
 
     @r.post("/{id}/refresh-sheets", response_model=RefreshOut)

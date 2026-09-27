@@ -30,15 +30,22 @@ export type Sfx = {
   fill: string; stroke: string; stroke_px: number; behind_bubbles: boolean
 }
 export type Crop = { mode: 'cover' | 'contain'; focal: Point }
-/** `polygon` is a rectangle until phase 10, corners clockwise from the top left; `order` is the
- * reading order; `leads` are character sheet ids (at most MAX_LEADS), `scene_id` one of the
- * episode's scenes; `shot`, `angle` and `extras` (the episode's extras) come from an accepted
- * panel script. `image_id` and `seed` are the server's: a render or an import sets them. */
+export const SIDES = ['top', 'right', 'bottom', 'left'] as const
+export type Side = (typeof SIDES)[number]
+export const MIN_VERTICES = 3
+export const MAX_VERTICES = 8
+/** `polygon`: 3–8 vertices, clockwise on the page, never crossing itself (a new frame is a
+ * rectangle, corners clockwise from the top left); `border` its stroke only; `bleed_edges` the page
+ * sides one of its edges lies on, drawn without the stroke. `order` is the reading order; `leads`
+ * are character sheet ids (at most MAX_LEADS), `scene_id` one of the episode's scenes; `shot`,
+ * `angle` and `extras` (the episode's extras) come from an accepted panel script. `image_id`,
+ * `seed` and `render_size` are the server's: a render or an import sets them. */
 export type Panel = {
-  id: string; order: number; polygon: Point[]; crop: Crop; prompt: string; lines: Line[]
+  id: string; order: number; polygon: Point[]; border: { enabled: boolean; width: number }; bleed_edges: Side[]
+  crop: Crop; prompt: string; lines: Line[]
   leads: number[]; scene_id: string | null; shot: string | null; angle: string | null; extras: string[]
   colour_mode: ColourMode | null // set only by the user; null follows the episode
-  image_id: number | null; seed: number | null
+  image_id: number | null; seed: number | null; render_size: [number, number] | null
 }
 /** `layout_id`: the library template the frames were last set from (they may be edited since). */
 export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[]; layout_id?: string | null }
@@ -73,7 +80,7 @@ function editable(d: Snapshot): string {
     title: d.title,
     settings: d.settings,
     scenes: d.scenes,
-    pages: d.pages.map((p) => ({ ...p, panels: p.panels.map(({ image_id: _i, seed: _s, ...rest }) => rest) })),
+    pages: d.pages.map((p) => ({ ...p, panels: p.panels.map(({ image_id: _i, seed: _s, render_size: _r, ...rest }) => rest) })),
   })
 }
 
@@ -130,21 +137,81 @@ export function clampBox(b: Box, min = MIN_SIDE): Box {
 
 export const clampPoint = ([x, y]: Point): Point => [r4(clamp(x, 0, 1)), r4(clamp(y, 0, 1))]
 
+/** Twice the signed area; positive when the vertices run clockwise on the page (y down). */
+const area2 = (ps: Point[]) => ps.reduce((s, [x, y], i) => { const [u, v] = ps[(i + 1) % ps.length]; return s + x * v - u * y }, 0)
+
+/** Whether edge a–b lies on a page side (models.on_side). */
+const onSide = ([ax, ay]: Point, [bx, by]: Point, side: Side) =>
+  side === 'top' ? ay === 0 && by === 0 : side === 'bottom' ? ay === 1 && by === 1 : side === 'left' ? ax === 0 && bx === 0 : ax === 1 && bx === 1
+const edgesOf = (ps: Point[]) => ps.map((p, i) => [p, ps[(i + 1) % ps.length]] as const)
+
+/** A panel with a new frame: vertices at 4 decimals inside the page and clockwise, and only the
+ *  bleed sides it still has an edge on (so a moved frame stops bleeding where it left the edge). */
+export function withFrame(p: Panel, polygon: Point[]): Panel {
+  let ps = polygon.map(clampPoint)
+  if (area2(ps) < 0) ps = ps.reverse()
+  return { ...p, polygon: ps, bleed_edges: p.bleed_edges.filter((s) => edgesOf(ps).some(([a, b]) => onSide(a, b, s))) }
+}
+
+/** A frame moved by (dx, dy) as one piece, stopped at the page's edges. */
+export function movePolygon(polygon: Point[], dx: number, dy: number): Point[] {
+  const b = bounds(polygon)
+  const mx = clamp(dx, -b.x, 1 - b.x - b.w)
+  const my = clamp(dy, -b.y, 1 - b.y - b.h)
+  return polygon.map(([x, y]) => clampPoint([x + mx, y + my]))
+}
+
+/** A frame scaled from its bounding box into `box` (the inspector's X, Y, width and height). */
+export function fitPolygon(polygon: Point[], box: Box): Point[] {
+  const b = bounds(polygon)
+  return polygon.map(([x, y]) => clampPoint([box.x + ((x - b.x) / b.w) * box.w, box.y + ((y - b.y) / b.h) * box.h]))
+}
+
+/** A vertex added in the middle of the edge that starts at vertex `i`. */
+export const insertVertex = (polygon: Point[], i: number): Point[] => {
+  const [[ax, ay], [bx, by]] = [polygon[i], polygon[(i + 1) % polygon.length]]
+  return [...polygon.slice(0, i + 1), clampPoint([(ax + bx) / 2, (ay + by) / 2]), ...polygon.slice(i + 1)]
+}
+
+/**
+ * Bleed to a page side: the edge whose middle is nearest that side is put on it (both its vertices
+ * move there), and the side joins the panel's bleed sides. Off: only the flag goes; the frame stays.
+ */
+export function setBleed(p: Panel, side: Side, on: boolean): Panel {
+  if (!on) return { ...p, bleed_edges: p.bleed_edges.filter((s) => s !== side) }
+  const axis = side === 'top' || side === 'bottom' ? 1 : 0
+  const to = side === 'top' || side === 'left' ? 0 : 1
+  const n = p.polygon.length
+  let best = 0
+  p.polygon.forEach((a, i) => {
+    const d = (q: Point, r: Point) => Math.abs((q[axis] + r[axis]) / 2 - to)
+    if (d(a, p.polygon[(i + 1) % n]) < d(p.polygon[best], p.polygon[(best + 1) % n])) best = i
+  })
+  const polygon = p.polygon.map((v, i) => (i === best || i === (best + 1) % n ? (axis ? [v[0], to] : [to, v[1]]) as Point : v))
+  const next = withFrame(p, polygon)
+  return { ...next, bleed_edges: SIDES.filter((s) => s === side || next.bleed_edges.includes(s)) }
+}
+
 export const inOrder = (panels: Panel[]) => [...panels].sort((a, b) => a.order - b.order)
+
+// The page's gutters (models.GUTTER / TIER_GUTTER): 34 px between panels in a tier, twice that in
+// pixels between tiers.
+export const GUTTER = 0.02 // of the page's width
+export const TIER_GUTTER = 0.0284 // of the page's height
 
 /** `n` frames as equal rows, read right to left and top to bottom: the frames in reading order.
  * One or two panels get a row each; from three, two cells a row, the last alone when `n` is odd. */
 export function grid(n: number): Box[] {
-  const [left, top, width, height, gutter] = [0.06, 0.05, 0.88, 0.9, 0.02]
+  const [left, top, width, height, gutter] = [0.06, 0.05, 0.88, 0.9, GUTTER]
   const perRow = n <= 2 ? 1 : 2
   const rows = Math.ceil(n / perRow)
-  const rowH = (height - gutter * (rows - 1)) / rows
+  const rowH = (height - TIER_GUTTER * (rows - 1)) / rows
   const out: Box[] = []
   for (let r = 0; r < rows; r++) {
     const cells = r === rows - 1 && n % perRow === 1 && perRow === 2 ? 1 : perRow
     const cellW = (width - gutter * (cells - 1)) / cells
     for (let c = 0; c < cells; c++) {
-      out.push({ x: r4(left + width - (c + 1) * cellW - c * gutter), y: r4(top + r * (rowH + gutter)), w: r4(cellW), h: r4(rowH) })
+      out.push({ x: r4(left + width - (c + 1) * cellW - c * gutter), y: r4(top + r * (rowH + TIER_GUTTER)), w: r4(cellW), h: r4(rowH) })
     }
   }
   return out
@@ -167,10 +234,7 @@ export function blankPage(index: number): Page {
     id: uuid(),
     index,
     side: index % 2 === 0 ? 'left' : 'right',
-    panels: [{
-      id: uuid(), order: 0, polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.9 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [line],
-      leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null,
-    }],
+    panels: [{ ...blankPanel(uuid(), 0), polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.9 }), lines: [line] }],
     bubbles: [bubbleFor(line, { x: 0.58, y: 0.08, w: 0.3, h: 0.14 })],
     sfx: [newSfx()],
   }
@@ -241,16 +305,19 @@ export const removeScene = <D extends Doc>(d: D, id: string): D => ({
 export const renumber = (pages: Page[]): Page[] =>
   pages.map((p, i) => ({ ...p, index: i, side: i % 2 === 0 ? 'left' : 'right' }))
 
-/** Add a panel: the page becomes the equal-row grid with the new panel read last. */
-const blankPanel = (id: string, order: number): Panel => ({
-  id, order, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null,
-  shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null,
-})
+/** A panel as the backend's defaults make one (models.Panel), with no frame yet. */
+function blankPanel(id: string, order: number): Panel {
+  return {
+    id, order, polygon: [], border: { enabled: true, width: 6 }, bleed_edges: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '',
+    lines: [], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null, render_size: null,
+  }
+}
 
+/** Add a panel: the page becomes the equal-row grid with the new panel read last. */
 export function addPanel(page: Page, id = uuid()): Page {
   const panels = [...inOrder(page.panels), blankPanel(id, page.panels.length)]
   const cells = grid(panels.length)
-  return { ...page, panels: panels.map((p, i) => ({ ...p, order: i, polygon: rectangle(cells[i]) })) }
+  return { ...page, panels: panels.map((p, i) => withFrame({ ...p, order: i }, rectangle(cells[i]))) }
 }
 
 /** Remove a panel; the others keep their frames and close up their reading order. Its lines go
@@ -264,9 +331,13 @@ export function removePanel(page: Page, id: string): Page {
 /** Frames in reading order, as a library template gives them (GET /comic-layouts). */
 export type LayoutFrames = { id: string; panels: { order: number; polygon: Point[] }[] }
 
-/** Anything changed in a panel since addPanel made it, frame and place aside: a line (written or
- *  not, so its balloon too), prompt, crop, render, scene, cast, camera or colour mode. */
-const holdsWork = (p: Panel) => canonical({ ...p, id: '', order: 0, polygon: [] }) !== canonical(blankPanel('', 0))
+/** Anything changed in a panel since addPanel made it, frame (its border and bleed too) and place
+ *  aside: a line (written or not, so its balloon too), prompt, crop, render, scene, cast, camera
+ *  or colour mode. */
+const holdsWork = (p: Panel) => {
+  const frame = { id: '', order: 0, polygon: [], border: null, bleed_edges: [] }
+  return canonical({ ...p, ...frame }) !== canonical({ ...blankPanel('', 0), ...frame })
+}
 
 /** Panels holding work that a layout with `count` frames leaves no frame for (0: it fits). */
 export const panelsBeyond = (page: Page, count: number) => inOrder(page.panels).slice(count).filter(holdsWork).length
@@ -291,7 +362,7 @@ export function applyLayout(page: Page, layout: LayoutFrames): Page {
   return {
     ...next,
     layout_id: layout.id,
-    panels: panels.map((p, i) => ({ ...p, order: i, polygon: frames[i].polygon.map(([x, y]) => [x, y] as Point) })),
+    panels: panels.map((p, i) => withFrame({ ...p, order: i, bleed_edges: [] }, frames[i].polygon.map(([x, y]) => [x, y] as Point))),
     bubbles: next.bubbles.map((b) => {
       const m = moved.get(b.line_id)
       if (!m) return b
@@ -355,7 +426,7 @@ export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
       ...page,
       panels: page.panels.map((p) => {
         const s = owned.get(p.id)
-        return s ? { ...p, image_id: s.image_id, seed: s.seed } : p
+        return s ? { ...p, image_id: s.image_id, seed: s.seed, render_size: s.render_size } : p
       }),
     })),
   }
@@ -426,8 +497,8 @@ function entries(d: Snapshot): Map<string, [string, string]> {
     out.set(`page:${page.id}:layout`, [`${at} · layout`, page.layout_id ?? 'none'])
     const lines = owners(page)
     for (const p of page.panels) {
-      for (const f of ['order', 'polygon', 'crop', 'prompt', 'leads', 'scene_id', 'colour_mode'] as const) {
-        const label = { polygon: 'frame', scene_id: 'scene', colour_mode: 'colour mode' }[f as string] ?? f
+      for (const f of ['order', 'polygon', 'border', 'bleed_edges', 'crop', 'prompt', 'leads', 'scene_id', 'colour_mode'] as const) {
+        const label = { polygon: 'frame', bleed_edges: 'bleed', scene_id: 'scene', colour_mode: 'colour mode' }[f as string] ?? f
         out.set(`panel:${p.id}:${f}`, [`${at} · panel ${p.order + 1} · ${label}`, show(p[f])])
       }
       p.lines.forEach((l, n) => {

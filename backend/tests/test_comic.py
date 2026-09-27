@@ -323,7 +323,7 @@ def test_page_documents_reject_degenerate_frames_orders_and_extra_lines(client):
     panel = ep["pages"][0]["panels"][0]
     for polygon in (
         models.rect(0.1, 0.1, 0.01, 0.5),  # a sliver
-        [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.2, 0.9]],  # not a rectangle (phase 10)
+        [[0.1, 0.1], [0.9, 0.9], [0.9, 0.1], [0.1, 0.9]],  # crosses itself (a bow tie)
         [[0.1, 0.1], [0.1, 0.9], [0.9, 0.9], [0.9, 0.1]],  # counter-clockwise
     ):
         panel["polygon"] = polygon

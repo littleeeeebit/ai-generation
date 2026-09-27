@@ -122,7 +122,7 @@ def write_assets(rows: list[dict], out: Path, source: dict) -> dict:
             "normalization": L.NORMALIZATION,
             "unit": L.UNIT,
             "page": {"width": L.W, "height": L.H, "inset": list(L.PANEL_BOX)},
-            "rules": {k: getattr(L, k) for k in ("SPLIT_SLACK", "OVERLAP", "SNAP", "MIN_GUTTER", "MIN_FRAME", "ROW_OVERLAP", "DEDUP")},
+            "rules": {k: getattr(L, k) for k in ("SPLIT_SLACK", "OVERLAP", "SNAP", "GUTTER", "TIER_GUTTER", "MIN_FRAME", "ROW_OVERLAP", "DEDUP")},
             "border": True,
             "bleed": False,
         },

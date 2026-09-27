@@ -15,11 +15,15 @@ border, so the import keeps only what the boxes establish:
   MIN_FRAME once placed, or a reading order the RTL row check contradicts. A smaller overlap is
   border noise, split at its middle so no two retained frames overlap. Same-side edges within
   SNAP of each other are one hand-drawn line and share one coordinate, so stacked frames align;
-  frames facing each other across less than MIN_GUTTER once placed are moved apart to it.
+  frames facing each other across less than the page's gutter once placed are moved apart to it
+  (models.GUTTER side by side, TIER_GUTTER one above the other: twice as wide in pixels).
   A row missing either width cannot be split and is rejected whole.
 - Normalization is `frame-envelope`: the retained boxes' bounding envelope, scaled uniformly and
   centred into the B5 page's default inset (models.PANEL_BOX). Relative boxes survive; the
-  source page's own margins do not, and nothing here claims to be the original page.
+  source page's own margins do not, and nothing here claims to be the original page. Then every
+  frame side with no frame beyond it moves out to the inset (`square`), so the outline is the
+  inset's rectangle: the uniform fit's leftover band and the hand-drawn ragged margins both go,
+  and a template from a page of another shape stretches its outer frames rather than floating.
 - The order is kept as the dataset lists it, never re-sorted. A pair the RTL row check cannot
   confirm (a frame above and left of the one before: column reading) tags the template
   `order: "review"` instead of `"rtl"`.
@@ -37,21 +41,22 @@ import hashlib
 import itertools
 import json
 import math
+import random
 from pathlib import Path
 
 from studio.comic.lettering import H, W
-from studio.comic.models import MAX_PANELS, PANEL_BOX
+from studio.comic.models import GUTTER, MAX_PANELS, PANEL_BOX, TIER_GUTTER
 from studio.settings import REPO_ROOT
 
 DATASET = "jianzongwu/MangaZero"
 LAYOUTS_DIR = REPO_ROOT / "assets" / "comic" / "layouts"
-VERSION = 1  # of the import rules below; a change re-derives every template
+VERSION = 3  # of the import rules below; a change re-derives every template (2: outer sides squared,
+# 3: the gutters of models.GUTTER / TIER_GUTTER, twice as wide between tiers)
 NORMALIZATION = "frame-envelope"
 
 SPLIT_SLACK = 0.02  # of the narrower page: how far a box may cross the split and still be one page's
 OVERLAP = 0.02  # of the smaller box's area: more is a frame drawn over another, not border noise
 SNAP = 0.015  # of the envelope's width (height): same-side edges this close are one line drawn by hand
-MIN_GUTTER = 0.01  # of the page's width (17 px), both ways: frames closer than this are moved apart
 MIN_FRAME = 0.04  # of the page's width (height): a thinner frame once placed is rejected
 ROW_OVERLAP = 0.5  # of the shorter frame's height: two frames sharing this much are in one row
 DEDUP = 2  # decimals of the page the duplicate check compares
@@ -194,10 +199,11 @@ def order_check(boxes: list[list[float]]) -> str | None:
 
 def gutters(boxes: list[list[int]]) -> None:
     """Frames drawn edge to edge (a box annotated to the middle of its gutter) moved apart: two
-    frames facing each other across less than MIN_GUTTER of the page's width (the same pixels
-    both ways) each give up half of the missing gap. Every pair on one line gets the same new
-    coordinates, so snapped edges stay aligned."""
-    for axis, g in ((0, MIN_GUTTER * UNIT), (1, MIN_GUTTER * UNIT * W / H)):
+    frames facing each other across less than the page's gutter (GUTTER side by side,
+    TIER_GUTTER one above the other) each give up half of the missing gap. Every pair on one
+    line gets the same new coordinates, so snapped edges stay aligned. The source's gaps are
+    mostly narrower (in-tier gaps nearly all touch), so the gutters come out as the page's."""
+    for axis, g in ((0, GUTTER * UNIT), (1, TIER_GUTTER * UNIT)):
         other = 1 - axis
         was = [list(b) for b in boxes]  # every pair's middle from the edges as placed, not as moved
         for i, a in enumerate(was):
@@ -210,9 +216,28 @@ def gutters(boxes: list[list[int]]) -> None:
                     boxes[j][axis] = max(boxes[j][axis], round(mid + g / 2))
 
 
+def square(boxes: list[list[int]]) -> None:
+    """Hand-drawn pages rarely line up at the margins: every frame side with no frame beyond it
+    (sharing some of its span) moves out to the inset, so the frames' outline is the inset's
+    rectangle. The swept strip holds no frame, so nothing comes to overlap."""
+    ix, iy, iw, ih = PANEL_BOX
+    edge = [round(ix * UNIT), round(iy * UNIT), round((ix + iw) * UNIT), round((iy + ih) * UNIT)]
+    for side in range(4):
+        axis, far = side % 2, side >= 2  # 0 left, 1 top, 2 right, 3 bottom
+        other = 1 - axis
+        for a in boxes:
+            beyond = (
+                b is not a and min(a[other + 2], b[other + 2]) > max(a[other], b[other])
+                and (b[axis] >= a[axis + 2] if far else b[axis + 2] <= a[axis])
+                for b in boxes
+            )  # fmt: skip
+            if not any(beyond):
+                a[side] = edge[side]
+
+
 def place(width: float, boxes: list[list[float]]) -> list[list[int]] | str:
     """The boxes fitted into the page's default inset by their envelope, as [x0, y0, x1, y1] in
-    UNIT of the page; or the reason the half is dropped."""
+    UNIT of the page, outer sides squared to the inset; or the reason the half is dropped."""
     ex0, ey0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
     ex1, ey1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
     if width / (ey1 - ey0) > 1.0:
@@ -228,7 +253,9 @@ def place(width: float, boxes: list[list[float]]) -> list[list[int]] | str:
     ]  # fmt: skip
     gutters(out)
     if any(b[2] - b[0] < MIN_FRAME * UNIT or b[3] - b[1] < MIN_FRAME * UNIT for b in out):
-        return "small"
+        return "small"  # as drawn: squaring may widen an outer sliver, never make it a frame
+    square(out)
+    gutters(out)  # a widened frame may now face one it only met at a corner; outer sides stay
     return out
 
 
@@ -429,3 +456,209 @@ class Library:
 @functools.cache
 def library() -> Library:
     return Library()
+
+
+# --- phase 10: a shortlist for a scripted page, and a layout for any page ------------------------
+#
+# Filter: exactly the page's panel count, a right-to-left reading order ("review" templates are
+# left to manual browsing); every template's outline is already the page's inset (see `square`).
+# Rank, lower first, six parts each normalized to 0–1 and weighted by WEIGHTS. Fit to the script:
+#   shot:     per panel with a shot, |ln(frame ratio / SHOT_RATIO[shot])| / ln 3, capped at 1; the mean
+#   text:     balloons the page's written lines need beyond each frame's text_capacity, over all of them
+#   emphasis: half the L1 distance between the frames' area shares and the script's emphasis
+#             (panel weights 0.5 + emphasis; 0.5 each without a panel script)
+# Whether the page reads as manga at all (docs/knowledge/manga-craft.md §2–3, `structure`):
+#   tiers:    the share of the horizontal gutters' length not on a straight cut across the page
+#   order:    1 when the frames' own order is not the one the geometry reads (tiers top down,
+#             cells right to left, a stack top down: a stack beside a tall panel is read first)
+#   dominant: 1 − (largest area / next largest − 1) / (DOMINANT − 1), clipped to 0–1
+# Panels map to frames in the page's reading order; a template never reorders the story.
+# Provisional selection support for phase 11's Choice, not an aesthetic verdict.
+
+RANK_VERSION = 3  # 2: no fill filter, the import squares every outline; 3: structure parts
+WEIGHTS = {"shot": 0.30, "text": 0.25, "emphasis": 0.10, "tiers": 0.10, "order": 0.15, "dominant": 0.10}
+DOMINANT = 1.5  # the largest frame this many times the next reads as the page's lead
+SHORTLIST = 12
+# The frame shape (w/h in page pixels) each shot reads best in; a guess to rank by, nothing more.
+SHOT_RATIO = {"close_up": 1.2, "bust": 0.9, "cowboy": 0.75, "full_body": 0.6, "wide": 1.8}
+
+
+def intent(page, sc) -> dict:
+    """What the ranking and the fallback read from a page, in reading order: its panels' shots,
+    written lines and the panel script's emphasis."""
+    emph = {p.id: p.emphasis for p in sc.panels.panels} if sc.panels else {}
+    ps = page.in_order()
+    return {
+        "count": len(ps),
+        "shots": [p.shot for p in ps],
+        "lines": [sum(1 for x in p.lines if x.text.strip()) for p in ps],
+        "emphasis": [emph.get(p.id, 0.5) for p in ps],
+    }
+
+
+def _cuts(ids: list[int], boxes, axis: int) -> list[list[int]]:
+    """The frames in groups a straight cut across all of them separates along `axis` (1: tiers top
+    down, 0: cells left to right), each group's frames in their given order."""
+    groups: list[list[int]] = []
+    end = 0
+    for i in sorted(ids, key=lambda i: boxes[i][axis]):
+        if not groups or boxes[i][axis] >= end:
+            groups.append([])
+        groups[-1].append(i)
+        end = max(end, boxes[i][axis + 2])
+    return [sorted(g) for g in groups]
+
+
+def reading(boxes, ids: list[int] | None = None, axis: int = 1) -> list[int] | None:
+    """The order the geometry reads right to left: tiers top down, each tier's cells right to left,
+    a cell's stack top down, and so on; None when no straight cut divides some group (a pinwheel)."""
+    ids = list(range(len(boxes))) if ids is None else ids
+    if len(ids) == 1:
+        return ids
+    groups = _cuts(ids, boxes, axis)
+    if len(groups) == 1:
+        axis = 1 - axis
+        groups = _cuts(ids, boxes, axis)
+        if len(groups) == 1:
+            return None
+    out: list[int] = []
+    for g in groups[::-1] if axis == 0 else groups:
+        sub = reading(boxes, g, 1 - axis)
+        if sub is None:
+            return None
+        out += sub
+    return out
+
+
+def structure(boxes: list[list[int]]) -> dict:
+    """The page's tiers, order and dominant parts (see above), from its frames in reading order."""
+    tiers = {i: t for t, g in enumerate(_cuts(list(range(len(boxes))), boxes, 1)) for i in g}
+    total = off = 0
+    for i, a in enumerate(boxes):
+        for j, b in enumerate(boxes):
+            span = min(a[2], b[2]) - max(a[0], b[0])
+            between = any(
+                c[1] >= a[3] and c[3] <= b[1] and min(c[2], a[2], b[2]) > max(c[0], a[0], b[0]) for c in boxes
+            )  # fmt: skip
+            if b[1] >= a[3] and span > 0 and not between:  # b right under a: a horizontal gutter
+                total += span
+                off += span if tiers[i] == tiers[j] else 0
+    areas = sorted(((b[2] - b[0]) * (b[3] - b[1]) for b in boxes), reverse=True)
+    lead = (areas[0] / areas[1] - 1) / (DOMINANT - 1) if len(areas) > 1 else 1.0
+    return {
+        "tiers": off / total if total else 0.0,
+        "order": 0.0 if reading(boxes) == list(range(len(boxes))) else 1.0,
+        "dominant": 1 - min(1.0, lead),
+    }
+
+
+def score(panels: list[dict], want: dict, boxes: list[list[int]]) -> tuple[float, dict]:
+    """The template's rank (lower is better) and its parts (see above)."""
+    shots = [
+        min(1.0, abs(math.log(p["ratio"] / SHOT_RATIO[s])) / math.log(3))
+        for p, s in zip(panels, want["shots"]) if s is not None
+    ]  # fmt: skip
+    need = sum(want["lines"])
+    short = sum(max(0, n - p["text_capacity"]) for p, n in zip(panels, want["lines"]))
+    weights = [0.5 + e for e in want["emphasis"]]
+    share = [w / sum(weights) for w in weights]
+    parts = {
+        "shot": sum(shots) / len(shots) if shots else 0.0,
+        "text": short / need if need else 0.0,
+        "emphasis": sum(abs(p["area"] - t) for p, t in zip(panels, share)) / 2,
+        **structure(boxes),
+    }
+    parts = {k: round(v, 4) for k, v in parts.items()}
+    return round(sum(WEIGHTS[k] * v for k, v in parts.items()), 4), parts
+
+
+def shortlist(lib: Library, want: dict) -> tuple[list[dict], int]:
+    """The best SHORTLIST templates for the page, each {layout_id, score, parts, template}, and how
+    many passed the filter. The best of each family (frames per row and the largest panel, as
+    browse_order) come first by score then id, then each family's second best, and so on: a
+    shortlist of one structure's near copies leaves nothing to choose."""
+    ranked = []
+    for r in lib.select(want["count"], order="rtl"):
+        panels, f = features(r["boxes"])
+        s, parts = score(panels, want, r["boxes"])
+        ranked.append([s, r["id"], parts, r, (tuple(f["rows"]), f["main"])])
+    ranked.sort(key=lambda t: (t[0], t[1]))
+    seen: dict[tuple, int] = {}
+    for t in ranked:
+        seen[t[4]] = seen.get(t[4], -1) + 1
+        t[4] = seen[t[4]]  # its place within its family
+    ranked.sort(key=lambda t: (t[4], t[0], t[1]))
+    return [{"layout_id": id, "score": s, "parts": parts, "template": lib.template(r)} for s, id, parts, r, _ in ranked[:SHORTLIST]], len(ranked)
+
+
+# The generated fallback: rows top to bottom, cells right to left in each row, cut from the
+# page's inset with models.GUTTER between cells and TIER_GUTTER between rows. The emphasized panel
+# (the highest emphasis, when the page's emphasis differs at all) takes a row of its own and twice
+# a row's height; the rest pair up in reading order, and where a run of them is odd the page
+# intent's hash decides whether its lone panel comes first or last. Row heights and cell widths
+# follow the weights, and each row of two leans by STAGGER, right and left in turn, so the in-tier
+# gutters never line up down the page. A frame under MIN_LEAF of the page either way falls back to
+# equal rows of two (leaning the same way), an odd last panel across its row.
+
+MIN_LEAF = 0.12
+STAGGER = 1.5  # the wider cell of a row of two over the narrower: 3:2, then 2:3 in the next
+
+
+def _rows(want: dict, rng) -> tuple[list[list[int]], int | None]:
+    e, n = want["emphasis"], want["count"]
+    main = e.index(max(e)) if n > 1 and max(e) > min(e) else None
+
+    def pairs(ids: list[int]) -> list[list[int]]:
+        if len(ids) % 2 and len(ids) > 1 and rng.random() < 0.5:
+            return [ids[:1], *(ids[i : i + 2] for i in range(1, len(ids), 2))]
+        return [ids[i : i + 2] for i in range(0, len(ids), 2)]
+
+    if main is None:
+        return pairs(list(range(n))), None
+    return [*pairs(list(range(main))), [main], *pairs(list(range(main + 1, n)))], main
+
+
+def _cut(rows: list[list[int]], weight) -> list[tuple[float, float, float, float]]:
+    x, y, w, h = PANEL_BOX
+    row_w = [max(weight(i) for i in r) for r in rows]
+    free_h = h - TIER_GUTTER * (len(rows) - 1)
+    boxes: dict[int, tuple] = {}
+    top = y
+    pairs = 0
+    for r, rw in zip(rows, row_w):
+        rh = free_h * rw / sum(row_w)
+        free_w = w - GUTTER * (len(r) - 1)
+        cell = {i: weight(i) for i in r}
+        if len(r) == 2:
+            cell[r[pairs % 2]] *= STAGGER
+            pairs += 1
+        right = x + w
+        for i in r:  # the first of a row on the right
+            cw = free_w * cell[i] / sum(cell.values())
+            boxes[i] = (right - cw, top, cw, rh)
+            right -= cw + GUTTER
+        top += rh + TIER_GUTTER
+    return [boxes[i] for i in range(len(boxes))]
+
+
+def fallback(want: dict) -> dict:
+    """A layout for the page generated from its intent alone, as a template the editor applies:
+    {id "gen-…", provenance "generated", panels, features, description}. The same intent gives the
+    same layout, never a MangaZero id."""
+    seed = hashlib.sha256(json.dumps(want, sort_keys=True).encode()).hexdigest()
+    rows, main = _rows(want, random.Random(int(seed, 16)))
+    cells = _cut(rows, lambda i: 2.0 if i == main else 1.0)
+    if any(cw < MIN_LEAF or ch < MIN_LEAF for _, _, cw, ch in cells):
+        cells = _cut([list(range(i, min(i + 2, want["count"]))) for i in range(0, want["count"], 2)], lambda i: 1.0)
+    boxes = [[round(cx * UNIT), round(cy * UNIT), round((cx + cw) * UNIT), round((cy + ch) * UNIT)] for cx, cy, cw, ch in cells]
+    panels, f = features(boxes)
+    f["order"] = "rtl"
+    return {
+        "id": "gen-" + hashlib.sha256(json.dumps(boxes).encode()).hexdigest()[:12],
+        "provenance": "generated",
+        "border": True,
+        "bleed": False,
+        "panels": panels,
+        "features": f,
+        "description": describe(panels, f, "rtl"),
+    }

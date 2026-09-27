@@ -888,7 +888,8 @@ def test_a_page_whose_frames_no_longer_read_as_the_script_is_not_written(world):
         panels[0]["order"], panels[1]["order"] = panels[1]["order"], panels[0]["order"]
 
     def third(panels):
-        panels.append({**panels[1], "id": str(uuid.uuid4()), "order": 2, "lines": []})
+        # In the top margin: frames may not overlap (phase 10).
+        panels.append({**panels[1], "id": str(uuid.uuid4()), "order": 2, "lines": [], "polygon": [[0.1, 0.0], [0.4, 0.0], [0.4, 0.04], [0.1, 0.04]]})
 
     for change in (swap, third):
         pages = json.loads(json.dumps(original))

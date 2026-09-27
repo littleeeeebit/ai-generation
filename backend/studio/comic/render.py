@@ -11,6 +11,11 @@ wraps or lays out. Panel art first, then SFX set behind the balloons, the balloo
 
 A monochrome panel's art is greyscaled here (phase 8), after every pass that made it: whatever
 colour a render left in it never reaches the preview or an export.
+
+Each panel's art fills its frame's bounding box (cover or contain about the focal point) and is
+clipped to its polygon (phase 10); a render's size is the box's ratio within what t2i can make
+(service._ratio), so a frame narrower than 1:4 shows a crop of it. The page is the trim: art on a
+bleeding panel stops at the page edge.
 """
 
 import base64
@@ -21,9 +26,7 @@ from xml.sax.saxutils import quoteattr
 
 from studio.comic import lettering
 from studio.comic.lettering import FONTS_DIR, H, Layout, W, num
-from studio.comic.models import Crop, Page
-
-BORDER_PX = 6
+from studio.comic.models import Crop, Page, Panel, edges, on_side
 
 
 @lru_cache(maxsize=64)
@@ -92,6 +95,31 @@ def greyscale(data: bytes) -> bytes:
     return buf.getvalue()
 
 
+def outline(p: Panel) -> str:
+    """The frame's stroke: none when borderless; the edges on its bleed sides left out, since a
+    bleeding edge is the page's own and the art runs off it."""
+    if not p.border.enabled:
+        return ""
+    stroke = f'fill="none" stroke="#000" stroke-width="{num(p.border.width)}"'
+    pts = [(num(x * W), num(y * H)) for x, y in p.polygon]
+    bled = [any(on_side(a, b, s) for s in p.bleed_edges) for a, b in edges(p.polygon)]
+    if not any(bled):
+        return f'<polygon points="{" ".join(f"{x},{y}" for x, y in pts)}" {stroke}/>'
+    n = len(pts)
+    start = bled.index(True) + 1  # walk from just after a bleeding edge, so every run is whole
+    d, pen = [], False
+    for k in range(n):
+        i = (start + k) % n
+        if bled[i]:
+            pen = False
+            continue
+        if not pen:
+            d.append(f"M{pts[i][0]},{pts[i][1]}")
+            pen = True
+        d.append(f"L{pts[(i + 1) % n][0]},{pts[(i + 1) % n][1]}")
+    return f'<path d="{" ".join(d)}" stroke-linejoin="miter" {stroke}/>'
+
+
 def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str, Layout] | None = None,
              grey: Collection = frozenset()) -> str:
     """`image(id)`: an artifact's PNG bytes, None when it is gone (the panel shows empty).
@@ -119,7 +147,7 @@ def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str
                 f'<image x="{num(ix)}" y="{num(iy)}" width="{num(iw)}" height="{num(ih)}" '
                 f'preserveAspectRatio="none" clip-path="url(#{clip})" href="{href}"/>'
             )
-        body.append(f'<polygon {points} fill="none" stroke="#000" stroke-width="{BORDER_PX}"/>')
+        body.append(outline(p))
     layouts = lettering.page(page) if layouts is None else layouts
     bubbles = [f'<g data-id="{b.id}">{lettering.bubble_svg(layouts[str(b.id)])}</g>' for b in page.bubbles if str(b.id) in layouts]
     sfx = {s.behind_bubbles: [] for s in page.sfx}

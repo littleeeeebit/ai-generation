@@ -1,17 +1,17 @@
 import type Konva from 'konva'
 import { Maximize, ZoomIn, ZoomOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Circle, Group, Image as KonvaImage, Layer, Rect, Stage, Text, Transformer } from 'react-konva'
+import { Circle, Group, Image as KonvaImage, Layer, Line as KonvaLine, Rect, Stage, Text, Transformer } from 'react-konva'
 import type { components } from '../api/schema'
 import { Button } from '../components/ui/button'
-import { bounds, clampBox, clampPoint, H, W, type Box, type Page, type Point } from './doc'
+import { bounds, clampBox, clampPoint, H, movePolygon, W, type Box, type Page, type Point } from './doc'
 
 /** How the preview lettered a bubble or SFX, in page pixels (POST /comics/{id}/preview). */
 export type Lettered = components['schemas']['Lettered']
 export type Target = { kind: 'panel' | 'bubble' | 'sfx'; id: string }
 /** A change the canvas made to one object, committed once at the end of a drag or a resize. */
 export type Change =
-  | { kind: 'panel'; id: string; box: Box }
+  | { kind: 'panel'; id: string; polygon: Point[] }
   | { kind: 'bubble'; id: string; box?: Box; tail?: Point; rotation?: number }
   | { kind: 'sfx'; id: string; x: number; y: number; font_px?: number; rotation?: number }
 
@@ -36,7 +36,6 @@ const RING = '#e5e5e5'
 const FAINT = 'rgba(0,0,0,0.25)' // an empty line or SFX: drawn nowhere, but still findable
 const OVERFLOW = 'oklch(0.704 0.191 22.216)' // destructive: a line that fits at no size
 const ZOOMS = [1, 1.5, 2, 3, 4]
-const toBox = (n: Konva.Node): Box => ({ x: n.x() / W, y: n.y() / H, w: (n.width() * n.scaleX()) / W, h: (n.height() * n.scaleY()) / H })
 /** A node placed by its centre (offset half its size): its box, in page fractions. */
 const centredBox = (n: Konva.Node): Box => {
   const w = n.width() * n.scaleX()
@@ -47,8 +46,9 @@ const centredBox = (n: Konva.Node): Box => {
 /**
  * The page as the backend draws it (its canonical SVG, shown as one image), with a region over
  * each document object, in page pixels. A press selects; the selected object drags, resizes and
- * rotates (a panel only drags and resizes), its bubble's tail tip drags, each committed once when
- * the gesture ends and kept inside the page. Bubble and SFX regions are where the preview lettered
+ * rotates, its bubble's tail tip drags, each committed once when the gesture ends and kept inside
+ * the page. A selected panel drags whole, and shows a handle on each vertex (moves that corner) and
+ * in the middle of each edge (moves the edge: slant it by dragging along it). Bubble and SFX regions are where the preview lettered
  * them (a bubble grown to fit its text is picked where it is drawn); an overflowing line is ringed.
  * The wheel zooms at the pointer and a zoomed page pans by dragging its empty parts; arrow keys
  * nudge the selection (Shift: ten times as far). The inspector has a field for every one of these.
@@ -72,7 +72,8 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
   const transformer = useRef<Konva.Transformer>(null)
 
   useEffect(() => {
-    const node = selected && stage.current?.findOne((n: Konva.Node) => n.id() === selected.id)
+    // A panel's handles are its own vertices and edges; the box transformer is for balloons and sounds.
+    const node = selected && selected.kind !== 'panel' && stage.current?.findOne((n: Konva.Node) => n.id() === selected.id)
     transformer.current?.nodes(node ? [node] : [])
   }, [selected, page])
 
@@ -86,7 +87,7 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
   const nudge = (dx: number, dy: number) => {
     if (selected?.kind === 'panel') {
       const p = page.panels.find((q) => q.id === selected.id)
-      if (p) { const b = bounds(p.polygon); onChange({ kind: 'panel', id: p.id, box: clampBox({ ...b, x: b.x + dx, y: b.y + dy }) }) }
+      if (p) onChange({ kind: 'panel', id: p.id, polygon: movePolygon(p.polygon, dx, dy) })
     } else if (selected?.kind === 'bubble') {
       const b = page.bubbles.find((q) => q.id === selected.id)
       if (b) onChange({ kind: 'bubble', id: b.id, box: clampBox({ ...b.box, x: b.box.x + dx, y: b.box.y + dy }) })
@@ -114,12 +115,6 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
     onMouseDown: () => onSelect(t),
     onTap: () => onSelect(t),
   })
-  /** The box a resize ended at; the node's scale goes back to 1 (the new size comes as props). */
-  const resized = (n: Konva.Node) => {
-    const box = toBox(n)
-    n.scale({ x: 1, y: 1 })
-    return box
-  }
   const last = ZOOMS[ZOOMS.length - 1]
 
   return (
@@ -165,15 +160,16 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
         >
           <Layer>
             {image ? <KonvaImage name="art" image={image} width={W} height={H} /> : <Rect name="art" width={W} height={H} fill="#fff" />}
-            {page.panels.map((p) => {
-              const b = bounds(p.polygon)
-              return (
-                <Rect key={p.id} x={b.x * W} y={b.y * H} width={b.w * W} height={b.h * H} fill="rgba(0,0,0,0)" {...outline(p.id)}
-                  {...pick({ kind: 'panel', id: p.id })}
-                  onDragEnd={(e) => onChange({ kind: 'panel', id: p.id, box: clampBox(toBox(e.target)) })}
-                  onTransformEnd={(e) => onChange({ kind: 'panel', id: p.id, box: clampBox(resized(e.target)) })} />
-              )
-            })}
+            {page.panels.map((p) => (
+              <KonvaLine key={p.id} points={p.polygon.flatMap(([x, y]) => [x * W, y * H])} closed fill="rgba(0,0,0,0)" {...outline(p.id)}
+                {...pick({ kind: 'panel', id: p.id })}
+                onDragEnd={(e) => {
+                  const n = e.target
+                  const [dx, dy] = [n.x() / W, n.y() / H]
+                  n.position({ x: 0, y: 0 }) // the moved frame comes back as props
+                  onChange({ kind: 'panel', id: p.id, polygon: movePolygon(p.polygon, dx, dy) })
+                }} />
+            ))}
             {page.panels.filter((p) => badges[p.id]).map((p) => {
               const b = bounds(p.polygon)
               const k = 1 / scale // the badge keeps its screen size at any zoom
@@ -217,9 +213,31 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
                   }} />
               )
             })}
+            {/* Above the balloons and sounds, so a handle under one can still be taken. */}
+            {page.panels.filter((p) => selected?.id === p.id).flatMap((p) => {
+              const k = 1 / scale // handles keep their screen size at any zoom
+              const n = p.polygon.length
+              const set = (i: number, v: Point, j?: number, w?: Point) =>
+                onChange({ kind: 'panel', id: p.id, polygon: p.polygon.map((q, m) => (m === i ? v : m === j ? w! : q)) })
+              return p.polygon.flatMap(([x, y], i) => {
+                const [u, v] = p.polygon[(i + 1) % n]
+                const [mx, my] = [((x + u) / 2) * W, ((y + v) / 2) * H]
+                return [
+                  <Rect key={`edge-${p.id}-${i}`} name={`edge-${i}`} x={mx} y={my} width={10 * k} height={10 * k} offsetX={5 * k} offsetY={5 * k}
+                    fill="#0a0a0a" stroke={RING} strokeWidth={2} strokeScaleEnabled={false} draggable
+                    onDragEnd={(e) => {
+                      const [dx, dy] = [(e.target.x() - mx) / W, (e.target.y() - my) / H]
+                      e.target.position({ x: mx, y: my })
+                      set(i, clampPoint([x + dx, y + dy]), (i + 1) % n, clampPoint([u + dx, v + dy]))
+                    }} />,
+                  <Circle key={`vertex-${p.id}-${i}`} name={`vertex-${i}`} x={x * W} y={y * H} radius={7 * k} fill={RING} stroke="#0a0a0a"
+                    strokeWidth={2} strokeScaleEnabled={false} draggable
+                    onDragEnd={(e) => set(i, clampPoint([e.target.x() / W, e.target.y() / H]))} />,
+                ]
+              })
+            })}
             <Transformer
               ref={transformer}
-              rotateEnabled={selected?.kind === 'sfx' || selected?.kind === 'bubble'}
               keepRatio={selected?.kind === 'sfx'}
               enabledAnchors={selected?.kind === 'sfx'
                 ? ['top-left', 'top-right', 'bottom-left', 'bottom-right']
