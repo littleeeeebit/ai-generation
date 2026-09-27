@@ -33,8 +33,8 @@ class ComicRender:
     Request = ComicRenderRequest
 
     def run(self, req: ComicRenderRequest, ctx: RunContext) -> list[Output]:
+        # The run and its planned step were stored at submit (service.start_render); a job that
+        # ends between this step's save and the completion is recovered from them.
         ids = ctx.step("t2i.anima", req.image)
-        ctx.with_store(
-            lambda store: service.complete(store, req.episode_id, req.panel_id, req.run_id, req.input_hash, ids, req.image["seed"])
-        )
+        ctx.with_store(lambda store: service.complete(store, req.episode_id, req.run_id, ids))
         return []

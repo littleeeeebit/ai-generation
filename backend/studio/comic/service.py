@@ -1,15 +1,22 @@
 """Episode operations. All of them run on the event loop, the only thread that touches the store;
 a recipe reaches `complete` through ctx.with_store.
 
-Every change to the document or a stage adds one to the revision (an export's manifest entry
-does not), and a client's change names the revision it read (Conflict otherwise). Stage state (`stage_state_json`):
+Every change to the document or a stage adds one to the revision, in the same write (an export's
+manifest entry does not), and a client's change names the revision it read (Conflict otherwise).
+Stage state (`stage_state_json`):
 
-    panels:  {panel_id: {status, run_id, job_id, input_hash, outputs, error}}
-    runs:    {request_id: {run_id, job_id, panel_id}}   a repeated request returns its run
-    exports: {export_id: {page_id, format, path, revision, width, height, created_at}}
+    runs:     {run_id: {id, stage, targets, request_id, input_hash, job_id, status, outputs, error,
+                        steps, attention}}
+    requests: {request_id: run_id}          a repeated request returns its run
+    panels:   {panel_id: {run_id, accepted}}  the panel's current run, and what was accepted
+    exports:  {export_id: {page_id, page_hash, format, path, revision, width, height, created_at}}
 
-A render commits its image only while the panel's inputs still hash as they did when it was
-queued, and only for the run the panel last started; any other result stays an episode asset.
+A run's `steps` are planned when it is queued (pipeline, concrete request hash, seed, parents) and
+get their `outputs` when it completes; after a crash or a cancel, what the job saved is matched
+against them (reconcile). A render commits its image only while it is its panel's current run and
+the panel's inputs still hash as they did when it was queued; any other result is kept as a late
+(`stale`) result and stays an episode asset. Acceptance marks a run, never the whole document; an
+edit to what the run depends on shows it `stale` again, its image still in place.
 """
 
 import hashlib
@@ -20,11 +27,15 @@ from collections.abc import Callable
 from pathlib import Path
 
 from studio.comic import render
-from studio.comic.models import SERVER_FIELDS, Page, Pages, Panel, blank_page
+from studio.comic.models import SCHEMA_VERSION, SERVER_FIELDS, Page, Pages, Panel, blank_page, rect
+from studio.engine.registry import ANIMA
 from studio.jobs.store import Artifact, Episode, Job, Store, now
+from studio.pipelines.t2i_anima import size as t2i_size
 
 # One image per panel on Anima (phase 13 makes it candidates): what the plan fixes for phase 1.
 RENDER = {"engine": 2, "megapixels": 1.0, "steps": 30, "batch": 1}
+# What a render's input hash covers, versioned: a change here marks every image stale.
+HASH_VERSION = 2
 
 
 class Conflict(Exception):
@@ -44,7 +55,11 @@ def _dump(ps: list[Page]) -> str:
 
 
 def state(ep: Episode) -> dict:
-    return {"panels": {}, "runs": {}, "exports": {}, **json.loads(ep.stage_state_json)}
+    return {"runs": {}, "requests": {}, "panels": {}, "exports": {}, **json.loads(ep.stage_state_json)}
+
+
+def _hash(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def _write(store: Store, ep: Episode, revision: int, **values) -> Episode:
@@ -61,7 +76,7 @@ def panel(ps: list[Page], panel_id: str) -> Panel | None:
 def create(store: Store, title: str, page_count: int) -> Episode:
     ps = [blank_page(i) for i in range(page_count)]
     Pages(pages=ps)  # the same checks a save gets
-    return store.add(Episode(id=str(uuid.uuid4()), title=title, pages_json=_dump(ps)))
+    return store.add(Episode(id=str(uuid.uuid4()), title=title, pages_json=_dump(ps), schema_version=SCHEMA_VERSION))
 
 
 def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str | None) -> Episode:
@@ -80,25 +95,35 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     return _write(store, ep, revision, **values)
 
 
-def _size(p: Panel) -> str:
+def _ratio(p: Panel) -> str:
     """The panel's shape as t2i's ratio: the art is generated in the frame's aspect."""
-    return f"{round(p.box.w * render.W)}:{round(p.box.h * render.H)}"
+    _, _, w, h = p.bounds
+    return f"{round(w * render.W)}:{round(h * render.H)}"
 
 
 def input_hash(p: Panel) -> str:
-    """Everything a panel's render depends on; a change marks its image stale."""
-    key = {"prompt": p.prompt, "ratio": _size(p), "settings": RENDER}
-    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
+    """Everything a panel's render depends on, and nothing else: the prompt, the size t2i will
+    generate at (a resize that keeps it keeps the image), the settings and the model. The crop,
+    the lettering and the other panels are left out: changing them recomposes the page, no render."""
+    return _hash({
+        "v": HASH_VERSION,
+        "pipeline": "t2i.anima",
+        "model": ANIMA,
+        "prompt": p.prompt,
+        "size": t2i_size(_ratio(p), RENDER["megapixels"]),
+        "settings": RENDER,
+    })
 
 
 def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
                  request_id: str, panel_id: str) -> dict:
     """Queue comic.render for one panel. `submit` is the queue's (pydantic.ValidationError for a
     request t2i refuses). Submit and the stage write happen with no await between them, so the
-    job is linked before the worker can start it."""
+    run and its planned step are stored before the worker can start the job."""
     st = state(ep)
-    if request_id in st["runs"]:
-        return {**st["runs"][request_id], "revision": ep.revision}
+    if request_id in st["requests"]:
+        run = st["runs"][st["requests"][request_id]]
+        return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
     p = panel(pages(ep), panel_id)
@@ -107,32 +132,143 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     if not p.prompt.strip():
         raise Invalid("the panel has no prompt")
     run_id, h = str(uuid.uuid4()), input_hash(p)
-    image = {**RENDER, "prompt": p.prompt, "ratios": [_size(p)]}
+    image = {**RENDER, "prompt": p.prompt, "ratios": [_ratio(p)]}
     job = submit("comic.render", {"episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h, "image": image})
-    st["panels"][panel_id] = {"status": "running", "run_id": run_id, "job_id": job.id, "input_hash": h, "outputs": [], "error": None}
-    st["runs"][request_id] = {"run_id": run_id, "job_id": job.id, "panel_id": panel_id}
+    concrete = json.loads(job.request_json)["image"]  # as t2i stores it: defaults and the drawn seed
+    step = {"target": panel_id, "pipeline": "t2i.anima", "request_hash": _hash(concrete), "seed": concrete["seed"], "parents": [], "outputs": None}
+    st["runs"][run_id] = {
+        "id": run_id, "stage": "render", "targets": [panel_id], "request_id": request_id, "input_hash": h,
+        "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": [step], "attention": None,
+    }  # fmt: skip
+    st["requests"][request_id] = run_id
+    st["panels"][panel_id] = {**st["panels"].get(panel_id, {}), "run_id": run_id}
     ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
     return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
 
 
-def complete(store: Store, episode_id: str, panel_id: str, run_id: str, input_hash_: str, ids: list[int], seed: int) -> None:
-    """A render's result, from its recipe. The last image becomes the panel's only when this is
-    the panel's current run and its inputs still hash the same; otherwise the run is marked stale
-    and the image stays an asset of the episode. Nothing is written for a deleted episode."""
+def _settle(ps: list[Page], st: dict, run: dict) -> None:
+    """A run whose steps all have their outputs: its last image becomes its panel's while it is the
+    panel's current run and the panel still hashes as it did when queued; otherwise the run keeps
+    it as a late result (`stale`)."""
+    last = run["steps"][-1]
+    ids, pid = last["outputs"], run["targets"][0]
+    p = panel(ps, pid)
+    current = (
+        p is not None and bool(ids) and st["panels"].get(pid, {}).get("run_id") == run["id"]
+        and input_hash(p) == run["input_hash"]
+    )  # fmt: skip
+    run.update(status="review" if current else "stale", outputs=ids)
+    if current:
+        p.image_id, p.seed = ids[-1], last["seed"]
+
+
+def complete(store: Store, episode_id: str, run_id: str, ids: list[int]) -> None:
+    """A render's result, from its recipe. Only a run still running takes it: a repeated
+    completion, or one reconcile already recovered, changes nothing. Nothing is written for a
+    deleted episode."""
     ep = store.get(Episode, episode_id)
     if ep is None:
         return
     st, ps = state(ep), pages(ep)
-    p, ps_state = panel(ps, panel_id), st["panels"].get(panel_id)
-    if p is None or ps_state is None or ps_state["run_id"] != run_id:
+    run = st["runs"].get(run_id)
+    if run is None or run["status"] != "running":
         return
-    current = input_hash(p) == input_hash_ and bool(ids)
-    ps_state.update(status="review" if current else "stale", outputs=ids)
-    values = {"stage_state_json": json.dumps(st)}
-    if current:
-        p.image_id, p.seed = ids[-1], seed
-        values["pages_json"] = _dump(ps)
-    store.update_episode(ep.id, ep.revision, **values)  # the event loop: nothing wrote in between
+    run["steps"][-1]["outputs"] = ids
+    _settle(ps, st, run)
+    store.update_episode(ep.id, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))  # the event loop: nothing wrote in between
+
+
+def _recover(store: Store, ps: list[Page], run: dict, job: Job | None, st: dict) -> None:
+    """A run whose job ended without completing it: the process died, or the job failed or was
+    cancelled after a step had saved. Each planned step is matched against what the job saved
+    (its pipeline, seed and parents). A step found exactly is taken, once; a step with nothing
+    saved leaves the run failed or cancelled, to be run again; more than one candidate is
+    ambiguous and waits for the user. Nothing is ever submitted again from here."""
+    saved = store.job_artifacts(job.id) if job is not None else []
+    taken = {i for s in run["steps"] for i in s["outputs"] or ()}
+    for step in run["steps"]:
+        if step["outputs"] is not None:
+            continue
+        found = [
+            a.id for a in saved
+            if a.id not in taken and a.pipeline == step["pipeline"] and a.seed == step["seed"]
+            and json.loads(a.parent_ids)[: len(step["parents"])] == step["parents"]
+        ]  # fmt: skip
+        if len(found) != 1:
+            ended = job.status if job is not None and job.status != "done" else "failed"
+            error = (job.error or ended) if job is not None else "the job is gone"
+            run.update(status="failed" if found else ended, error=error)
+            if found:
+                run["attention"] = (
+                    f"job #{job.id} saved {len(found)} images that could each be this render's "
+                    f"(#{', #'.join(map(str, found))}); none was attached. Render again, or import the one to keep"
+                )
+            return
+        step["outputs"] = found
+        taken.update(found)
+    _settle(ps, st, run)
+    run["attention"] = f"recovered from job #{job.id}, which ended {job.status}" + (f" ({job.error})" if job.error else "")
+
+
+def reconcile(store: Store, ep: Episode) -> Episode:
+    """Settle every run whose job has ended without completing it (see _recover). Runs whose job is
+    still queued or running are left to it. Written only when something changed."""
+    st, ps = state(ep), pages(ep)
+    ended = []
+    for run in st["runs"].values():
+        if run["status"] != "running":
+            continue
+        job = store.get(Job, run["job_id"])
+        if job is None or job.status in ("done", "failed", "cancelled"):
+            ended.append((run, job))
+    if not ended:
+        return ep
+    for run, job in ended:
+        _recover(store, ps, run, job, st)
+    return _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
+
+
+def cancel(store: Store, cancel_job: Callable[[int], object], ep: Episode, run_id: str) -> Episode:
+    """Cancel a run's job. Idempotent: a run that already ended is left as it is. A running job
+    stops only at its next step (after a model load, a minute or more), so the request is stored
+    on the run: every view until then reads it as cancelling."""
+    st = state(ep)
+    run = st["runs"].get(run_id)
+    if run is None:
+        raise Invalid(f"no run {run_id} in this episode")
+    if run["status"] == "running":
+        cancel_job(run["job_id"])
+        if not run.get("cancel_requested"):
+            run["cancel_requested"] = True
+            _write(store, ep, ep.revision, stage_state_json=json.dumps(st))
+    return reconcile(store, store.get(Episode, ep.id))
+
+
+def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str, input_hash_: str) -> Episode:
+    """Accept a run's output for its panel. Only the panel's current run, in review, whose inputs
+    still hash as the client and the server both read them; a failed or cancelled run never is.
+    Accepting an accepted run again changes nothing."""
+    st, ps = state(ep), pages(ep)
+    run = st["runs"].get(run_id)
+    if run is None or run["stage"] != stage:
+        raise Invalid(f"no {stage} run {run_id} in this episode")
+    pid = run["targets"][0]
+    p = panel(ps, pid)
+    if p is None:
+        raise Invalid(f"the panel run {run_id} rendered was deleted")
+    if st["panels"].get(pid, {}).get("run_id") != run_id:
+        raise Conflict("a newer run replaced this one; reload it")
+    if input_hash_ != run["input_hash"] or input_hash(p) != run["input_hash"]:
+        raise Conflict("the panel changed since this image was made; render it again")
+    if run["status"] == "accepted":
+        return ep
+    if run["status"] != "review":
+        raise Invalid(f"a {run['status']} run cannot be accepted")
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    run["status"] = "accepted"
+    st["panels"][pid]["accepted"] = {"run_id": run_id, "image_id": run["outputs"][-1], "revision": revision + 1}
+    return _write(store, ep, revision, stage_state_json=json.dumps(st))
 
 
 def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_id: int) -> Episode:
@@ -149,25 +285,43 @@ def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
+def page_hash(page: Page) -> str:
+    """What an export of the page shows: its art, frames and lettering."""
+    return _hash(page.model_dump(mode="json"))
+
+
 def view(store: Store, ep: Episode) -> dict:
-    """The document as the API returns it. A panel's stage is read against its job (a run the
-    process lost is `failed` once the queue marks it interrupted) and against its inputs (an image
-    whose prompt changed since is `stale`)."""
+    """The document as the API returns it (reconcile it first). A panel's stage is its current
+    run's, `stale` once the panel no longer hashes as the run did (`run_status` keeps the run's
+    own). `image_hash` is the input hash of the render that made the panel's image (None for an
+    import), so the image reads stale after a failed or cancelled rerun too; the editor compares
+    both hashes with the draft's (the preview's `input_hashes`). An export is stale once its page changed."""
     ps, st = pages(ep), state(ep)
-    stages = {}
+    made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
+    stages, attention = {}, []
     for page in ps:
-        for p in page.panels:
-            s = st["panels"].get(str(p.id))
-            if s is None:
+        for p in page.in_order():
+            run = st["runs"].get(st["panels"].get(str(p.id), {}).get("run_id") or "")
+            if run is None:
                 continue
-            s = dict(s)
-            if s["status"] == "running":
-                job = store.get(Job, s["job_id"])
-                if job is None or job.status in ("failed", "cancelled"):
-                    s["status"], s["error"] = (job.status, job.error) if job else ("failed", "the job is gone")
-            elif s["status"] == "review" and input_hash(p) != s["input_hash"]:
-                s["status"] = "stale"
-            stages[str(p.id)] = s
+            status, h = run["status"], input_hash(p)
+            if status in ("review", "accepted") and h != run["input_hash"]:
+                status = "stale"
+            image_hash = made.get(p.image_id) if p.image_id is not None else None
+            stages[str(p.id)] = {
+                "status": status, "run_status": run["status"], "run_id": run["id"], "job_id": run["job_id"],
+                "input_hash": run["input_hash"], "outputs": run["outputs"], "error": run["error"],
+                "image_hash": image_hash, "image_stale": image_hash is not None and image_hash != h,
+                "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
+            }  # fmt: skip
+            if run["attention"] and status in ("review", "failed"):
+                attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
+    hashes = {str(p.id): page_hash(p) for p in ps}
+    exports = [
+        {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
+         "stale": hashes.get(e["page_id"]) != e.get("page_hash")}
+        for e in st["exports"].values()
+    ]  # fmt: skip
     return {
         "id": ep.id,
         "title": ep.title,
@@ -176,6 +330,8 @@ def view(store: Store, ep: Episode) -> dict:
         "updated_at": ep.updated_at,
         "pages": [p.model_dump(mode="json") for p in ps],
         "panels": stages,
+        "attention": attention,
+        "exports": exports,
     }
 
 
@@ -204,7 +360,7 @@ def page_of(ep: Episode, page_id: str) -> Page:
 
 def unfinished(page: Page) -> str | None:
     """Why the page cannot be exported yet, or None."""
-    empty = [i + 1 for i, p in enumerate(page.panels) if p.image_id is None]
+    empty = [p.order + 1 for p in page.in_order() if p.image_id is None]
     if empty:
         return f"page {page.index + 1} is unfinished: panel {', '.join(map(str, empty))} has no image"
     return None
@@ -226,6 +382,7 @@ def export_png(ep: Episode, page: Page, png: bytes, data_dir: Path) -> dict:
     return {
         "id": export_id,
         "page_id": str(page.id),
+        "page_hash": page_hash(page),
         "format": "png",
         "path": f"comics/{ep.id}/{export_id}.png",
         "revision": ep.revision,
@@ -246,3 +403,47 @@ def record_exports(store: Store, episode_id: str, entries: list[dict]) -> bool:
     st["exports"].update({e["id"]: e for e in entries})
     store.update(Episode, ep.id, stage_state_json=json.dumps(st))
     return True
+
+
+def _upgrade(store: Store, ep: Episode) -> Episode:
+    """A phase 1 episode (schema 1) in this schema. A panel's `box` becomes a rectangle polygon
+    with its reading order; the per-panel stage entries become runs, each with its planned step
+    read back from its job. An image made for what the panel still is keeps its review."""
+    raw = json.loads(ep.pages_json)
+    for page in raw:
+        for i, p in enumerate(page["panels"]):
+            b = p.pop("box")
+            p.update(order=i, polygon=rect(b["x"], b["y"], b["w"], b["h"]))
+    ps = Pages.model_validate({"pages": raw}).pages
+    old = json.loads(ep.stage_state_json)
+    run_request = {r["run_id"]: rid for rid, r in old.get("runs", {}).items()}
+    st = {"runs": {}, "requests": {}, "panels": {}, "exports": old.get("exports", {})}
+    for pid, s in old.get("panels", {}).items():
+        job = store.get(Job, s["job_id"])
+        image = json.loads(job.request_json).get("image") if job is not None else None
+        steps = [] if image is None else [{
+            "target": pid, "pipeline": "t2i.anima", "request_hash": _hash(image), "seed": image["seed"], "parents": [],
+            "outputs": None if s["status"] == "running" else s["outputs"],
+        }]  # fmt: skip
+        p, h = panel(ps, pid), s["input_hash"]
+        if p is not None and h == hashlib.sha256(json.dumps({"prompt": p.prompt, "ratio": _ratio(p), "settings": RENDER}, sort_keys=True).encode()).hexdigest():
+            h = input_hash(p)  # phase 1's hash of the same inputs
+        rid = run_request.get(s["run_id"])
+        st["runs"][s["run_id"]] = {
+            "id": s["run_id"], "stage": "render", "targets": [pid], "request_id": rid, "input_hash": h,
+            "job_id": s["job_id"], "status": s["status"], "outputs": s["outputs"], "error": s["error"],
+            "steps": steps, "attention": None,
+        }  # fmt: skip
+        if rid is not None:
+            st["requests"][rid] = s["run_id"]
+        st["panels"][pid] = {"run_id": s["run_id"]}
+    return _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st), schema_version=SCHEMA_VERSION)
+
+
+def recover(store: Store) -> None:
+    """At startup, after the queue marked the jobs the last process lost: every episode brought to
+    this schema, and its ended runs reconciled."""
+    for ep in store.episodes():
+        if ep.schema_version < SCHEMA_VERSION:
+            ep = _upgrade(store, ep)
+        reconcile(store, ep)

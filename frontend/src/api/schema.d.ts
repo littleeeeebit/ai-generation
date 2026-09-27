@@ -29,7 +29,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Episode */
+        /**
+         * Get Episode
+         * @description The episode with its ended runs reconciled against their jobs and saved images.
+         */
         get: operations["get_episode_comics__id__get"];
         put?: never;
         post?: never;
@@ -56,6 +59,44 @@ export interface paths {
         put?: never;
         /** Start Run */
         post: operations["start_run_comics__id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run
+         * @description Idempotent: a run that already ended stays as it is. A running job stops at its next
+         *     step, so the run may still read `running` in this response.
+         */
+        post: operations["cancel_run_comics__id__runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/stages/{stage}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept Stage */
+        post: operations["accept_stage_comics__id__stages__stage__accept_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -133,7 +174,8 @@ export interface paths {
         put?: never;
         /**
          * Preview
-         * @description A draft page (unsaved text) as the SVG a save and export would give; nothing is stored.
+         * @description A draft page as the SVG a save and export would give, with each panel's input hash so
+         *     the editor shows what an unsaved edit makes stale; nothing is stored.
          */
         post: operations["preview_comics__id__preview_post"];
         delete?: never;
@@ -594,6 +636,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptIn */
+        AcceptIn: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Run Id */
+            run_id: string;
+            /** Input Hash */
+            input_hash: string;
+        };
         /** Appearance */
         Appearance: {
             /** Tags */
@@ -657,6 +708,13 @@ export interface components {
             category: number;
             /** Score */
             score: number;
+        };
+        /** Attention */
+        Attention: {
+            /** Target */
+            target: string;
+            /** Message */
+            message: string;
         };
         /** Body_import_image_comics__id__imports_post */
         Body_import_image_comics__id__imports_post: {
@@ -737,6 +795,10 @@ export interface components {
             panels: {
                 [key: string]: components["schemas"]["PanelStage"];
             };
+            /** Attention */
+            attention: components["schemas"]["Attention"][];
+            /** Exports */
+            exports: components["schemas"]["ExportEntry"][];
         };
         /** EpisodeIn */
         EpisodeIn: {
@@ -774,6 +836,26 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ExportEntry */
+        ExportEntry: {
+            /** Id */
+            id: string;
+            /** Page Id */
+            page_id: string;
+            /** Format */
+            format: string;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Stale */
+            stale: boolean;
         };
         /** ExportIn */
         ExportIn: {
@@ -985,6 +1067,8 @@ export interface components {
         PanelStage: {
             /** Status */
             status: string;
+            /** Run Status */
+            run_status: string;
             /** Run Id */
             run_id: string;
             /** Job Id */
@@ -995,6 +1079,12 @@ export interface components {
             outputs: number[];
             /** Error */
             error: string | null;
+            /** Image Hash */
+            image_hash: string | null;
+            /** Image Stale */
+            image_stale: boolean;
+            /** Cancelling */
+            cancelling: boolean;
         };
         /** PipelineInfo */
         PipelineInfo: {
@@ -1010,6 +1100,15 @@ export interface components {
             /** Page */
             page: {
                 [key: string]: unknown;
+            };
+        };
+        /** PreviewOut */
+        PreviewOut: {
+            /** Svg */
+            svg: string;
+            /** Input Hashes */
+            input_hashes: {
+                [key: string]: string;
             };
         };
         /** RunIn */
@@ -1283,6 +1382,74 @@ export interface operations {
             };
         };
     };
+    cancel_run_comics__id__runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_stage_comics__id__stages__stage__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                stage: "render";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     episode_assets_comics__id__assets_get: {
         parameters: {
             query?: never;
@@ -1402,7 +1569,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PreviewOut"];
                 };
             };
             /** @description Validation Error */

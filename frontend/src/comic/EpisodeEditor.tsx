@@ -1,0 +1,671 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { api, baseUrl, errorText, onEvent, posterUrl } from '../api'
+import type { components } from '../api/schema'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
+import { advance, type JobState } from '../jobState'
+import {
+  addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, emptyHistory, H, inOrder, land, lineLength,
+  LINES_PER_PANEL, MAX_LINE, MAX_PAGES, MAX_PANELS, MAX_SFX, newBubble, newSfx, panelState, rebase, rectangle,
+  remember, removePanel, renumber, reorderPanel, step, W, withOwned, type Box, type Doc, type History, type Page,
+  type PanelState, type Snapshot,
+} from './doc'
+import { PageCanvas, type Change, type Target } from './PageCanvas'
+
+type Stage = components['schemas']['PanelStage']
+/** The episode as GET /comics/{id} returns it, its pages typed. */
+export type Episode = Omit<components['schemas']['EpisodeDoc'], 'pages'> & Doc
+
+const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
+const snapshot = (d: Doc): Snapshot => ({ title: d.title, pages: d.pages })
+
+/** What a panel's stage reads as, on its frame and in the object list. */
+const BADGE: Record<string, string> = {
+  running: 'rendering', cancelling: 'cancelling', review: 'to review', accepted: 'accepted', stale: 'stale', failed: 'failed', cancelled: 'cancelled',
+}
+/** A failed or cancelled rerun leaves the older image on the panel: say when it no longer fits. */
+const badge = (s: PanelState) => BADGE[s.status] + ((s.status === 'failed' || s.status === 'cancelled') && s.imageStale ? ' · stale' : '')
+
+/** The canvas width that fits both the column and the window's height. */
+function useFitWidth() {
+  // A callback ref: the column appears only once the episode has loaded.
+  const [el, ref] = useState<HTMLDivElement | null>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (!el) return
+    const fit = () => setWidth(Math.floor(Math.min(el.clientWidth, ((window.innerHeight - 156) * W) / H)))
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    window.addEventListener('resize', fit)
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit) }
+  }, [el])
+  return [ref, width] as const
+}
+
+export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }) {
+  const qc = useQueryClient()
+  // `base` is the last document the server sent, `draft` what the editor shows (base + local
+  // edits), `history` the local undo stack: saved state is what a reload trusts, not this.
+  const [doc, setDoc] = useState<{ base: Episode; draft: Episode; history: History } | null>(null)
+  // Another window saved: its document, until the user keeps theirs or loads it.
+  const [conflict, setConflict] = useState<Episode | null>(null)
+  const [stash, setStash] = useState<Snapshot | null>(null) // the draft set aside by "Load theirs"
+  const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
+  const [shownPage, setPageIx] = useState(0)
+  const [selected, setSelected] = useState<Target | null>(null)
+  // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale).
+  const [preview, setPreview] = useState<{ page: string; svg: string; hashes: Record<string, string> } | null>(null)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [jobs, setJobs] = useState<Map<number, JobState>>(new Map())
+  const [busy, setBusy] = useState(false)
+  const [canvasRef, width] = useFitWidth()
+  // The draft a pending save sent: a reload that reads it back before the save's response is
+  // our own write, not another window's.
+  const sending = useRef<Episode | null>(null)
+
+  /** A server document joining the editor: the draft keeps its edits on it when only the server's
+   *  own fields changed, otherwise the choice between the two goes to the user. */
+  const absorb = useCallback((server: Episode) => {
+    setDoc((d) => {
+      if (!d) return { base: server, draft: server, history: emptyHistory }
+      const draft = rebase(d.base, d.draft, server) ?? (sending.current && rebase(sending.current, d.draft, server))
+      if (!draft) {
+        setConflict(server)
+        return d
+      }
+      return { ...d, base: server, draft }
+    })
+  }, [])
+
+  const reload = useCallback(async () => {
+    const { data } = await api.GET('/comics/{id}', { params: { path: { id } } })
+    if (data) absorb(data as Episode)
+  }, [id, absorb])
+  useEffect(() => void reload(), [reload])
+
+  // Comic jobs' progress from the events; a comic job's end re-reads (and so reconciles) the episode.
+  useEffect(
+    () =>
+      onEvent((e) => {
+        if (e.type === 'resync') return void reload()
+        if (e.type !== 'job.updated' || !e.pipeline.startsWith('comic.')) return
+        const seen = { status: e.status, progress: e.progress }
+        setJobs((prev) => advance(prev.has(e.id) ? prev : new Map(prev).set(e.id, seen), e.id, seen))
+        if (['done', 'failed', 'cancelled'].includes(e.status)) void reload()
+      }),
+    [reload],
+  )
+
+  // The page shown, kept within the pages there are (an undo or another window can remove one).
+  const pageIx = Math.min(shownPage, Math.max(0, (doc?.draft.pages.length ?? 1) - 1))
+  const page = doc?.draft.pages[pageIx]
+  // The preview is the backend's SVG of the draft page, the same one an export renders.
+  const pageKey = page ? JSON.stringify(page) : ''
+  useEffect(() => {
+    if (!pageKey) return
+    const aborted = new AbortController() // a newer edit or another page replaces this preview
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch(`${baseUrl}/comics/${id}/preview`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: JSON.parse(pageKey) }),
+          signal: aborted.signal,
+        })
+        const body = await r.json()
+        if (aborted.signal.aborted) return
+        if (r.ok) {
+          setPreview({ page: JSON.parse(pageKey).id, svg: body.svg, hashes: body.input_hashes })
+          setPreviewError(null)
+        } else {
+          setPreviewError(detail(body))
+        }
+      } catch (e) {
+        if (!aborted.signal.aborted) setPreviewError(String(e))
+      }
+    }, 250)
+    return () => {
+      clearTimeout(t)
+      aborted.abort()
+    }
+  }, [pageKey, id])
+
+  /** One edit to the draft, remembered for undo; edits sharing `key` within a second are one command. */
+  const change = useCallback((fn: (d: Episode) => Episode, key: string | null = null) =>
+    setDoc((d) => d && { ...d, draft: fn(d.draft), history: remember(d.history, snapshot(d.draft), key, Date.now()) }), [])
+  const editPage = useCallback((fn: (p: Page) => Page, key: string | null = null) =>
+    change((d) => ({ ...d, pages: d.pages.map((p, i) => (i === pageIx ? fn(p) : p)) }), key), [change, pageIx])
+
+  const travel = useCallback((from: 'past' | 'future') => setDoc((d) => {
+    const moved = d && step(d.history, snapshot(d.draft), from)
+    if (!d || !moved) return d
+    return { ...d, history: moved[0], draft: withOwned(moved[1], d.draft) }
+  }), [])
+
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y outside text fields (they keep their own undo).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (!(e.ctrlKey || e.metaKey) || t.closest('input, textarea, [contenteditable]')) return
+      const k = e.key.toLowerCase()
+      if (k === 'z' || k === 'y') {
+        e.preventDefault()
+        travel(k === 'y' || e.shiftKey ? 'future' : 'past')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [travel])
+
+  if (!doc || !page) return <p className="p-4 text-sm text-muted-foreground">Opening the episode…</p>
+  const { base, draft, history } = doc
+  const changed = dirty(base, draft)
+
+  /** Save when there is something to save; the revision to act on next. */
+  async function save(): Promise<number | null> {
+    if (!changed) return base.revision
+    sending.current = draft
+    const { data, error, response } = await api.PATCH('/comics/{id}', {
+      params: { path: { id } },
+      body: { expected_revision: base.revision, pages: draft.pages, title: draft.title },
+    }).finally(() => (sending.current = null))
+    if (response.status === 409) {
+      await reload() // shows what the other window saved, next to this draft
+      return null
+    }
+    if (error || !data) {
+      setNote({ text: detail(error), error: true })
+      return null
+    }
+    const server = data as Episode
+    setDoc((d) => d && { ...d, base: server, draft: land(draft, d.draft, server) }) // typing went on meanwhile
+    qc.invalidateQueries({ queryKey: ['comics'] }) // the episode list (Comics.tsx)
+    return data.revision
+  }
+
+  async function act(fn: () => Promise<void>) {
+    setBusy(true)
+    setNote(null)
+    try {
+      await fn()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const renderPanel = (panelId: string) => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const { data, error } = await api.POST('/comics/{id}/runs', {
+      params: { path: { id } },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'render', panel_ids: [panelId] },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    // Its events can beat this response; never step an entry they already advanced back.
+    setJobs((prev) => (prev.has(data.job_id) ? prev : new Map(prev).set(data.job_id, { status: 'queued', progress: 0 })))
+    await reload()
+  })
+
+  const acceptPanel = (stage: Stage) => act(async () => {
+    const revision = await save() // the accept is checked against what is stored
+    if (revision === null) return
+    const { data, error } = await api.POST('/comics/{id}/stages/{stage}/accept', {
+      params: { path: { id, stage: 'render' } },
+      body: { expected_revision: revision, run_id: stage.run_id, input_hash: stage.input_hash },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    absorb(data as Episode)
+  })
+
+  const cancelRun = (stage: Stage) => act(async () => {
+    const { data, error } = await api.POST('/comics/{id}/runs/{run_id}/cancel', { params: { path: { id, run_id: stage.run_id } } })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    absorb(data as Episode)
+  })
+
+  const importImage = (panelId: string, file: File) => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const form = new FormData()
+    form.append('file', file, file.name)
+    form.append('panel_id', panelId)
+    form.append('expected_revision', String(revision))
+    const r = await fetch(`${baseUrl}/comics/${id}/imports`, { method: 'POST', body: form })
+    const body = await r.json()
+    if (!r.ok) return setNote({ text: detail(body), error: true })
+    const server = body as Episode
+    setDoc((d) => d && { ...d, base: server, draft: land(draft, d.draft, server) })
+  })
+
+  const exportPage = () => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const { data, error } = await api.POST('/comics/{id}/exports', {
+      params: { path: { id } },
+      body: { expected_revision: revision, format: 'png', page_ids: [page.id] },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    for (const x of data) {
+      const a = document.createElement('a')
+      a.href = `${baseUrl}/comics/${id}/exports/${x.id}`
+      a.download = ''
+      a.click()
+    }
+    await reload()
+    setNote({ text: `Exported page ${page.index + 1} · ${W} × ${H}`, error: false })
+  })
+
+  // --- conflicts: the draft is never dropped without the user choosing it ---
+  const keepMine = () => {
+    if (!conflict) return
+    setDoc((d) => d && { ...d, base: conflict, draft: withOwned(snapshot(d.draft), conflict) }) // Save now overwrites theirs
+    setConflict(null)
+  }
+  const loadTheirs = () => {
+    if (!conflict) return
+    setStash(snapshot(draft))
+    setDoc({ base: conflict, draft: conflict, history: emptyHistory })
+    setConflict(null)
+  }
+  const restoreStash = () => {
+    if (!stash) return
+    change((d) => withOwned(stash, d))
+    setStash(null)
+  }
+
+  // --- pages ---
+  const setPages = (fn: (ps: Page[]) => Page[]) => change((d) => ({ ...d, pages: renumber(fn(d.pages)) }))
+  const addPage = () => { setPages((ps) => [...ps.slice(0, pageIx + 1), blankPage(0), ...ps.slice(pageIx + 1)]); showPage(pageIx + 1) }
+  const movePage = (by: -1 | 1) => {
+    setPages((ps) => { const next = [...ps]; [next[pageIx], next[pageIx + by]] = [next[pageIx + by], next[pageIx]]; return next })
+    showPage(pageIx + by)
+  }
+  const deletePage = () => { setPages((ps) => ps.filter((_, i) => i !== pageIx)); showPage(Math.max(0, pageIx - 1)) }
+  const showPage = (i: number) => { setPageIx(i); setSelected(null) }
+
+  // --- objects on the page ---
+  const onCanvas = (c: Change) => {
+    if (c.kind === 'panel') editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === c.id ? { ...q, polygon: rectangle(c.box) } : q)) }))
+    else if (c.kind === 'bubble') editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === c.id ? { ...q, ...(c.box && { box: c.box }), ...(c.tail && { tail: c.tail }) } : q)) }))
+    else editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === c.id ? { ...q, x: c.x, y: c.y, ...(c.size && { size: c.size }), ...(c.rotation !== undefined && { rotation: c.rotation }) } : q)) }))
+  }
+  const addLine = () => { const b = newBubble(); editPage((p) => ({ ...p, bubbles: [...p.bubbles, b] })); setSelected({ kind: 'bubble', id: b.id }) }
+  const addSound = () => { const s = newSfx(); editPage((p) => ({ ...p, sfx: [...p.sfx, s] })); setSelected({ kind: 'sfx', id: s.id }) }
+  const newPanel = () => {
+    const pid = crypto.randomUUID()
+    editPage((p) => addPanel(p, pid))
+    setSelected({ kind: 'panel', id: pid })
+  }
+
+  const panels = inOrder(page.panels)
+  // Read against the draft once its preview (with the backend's hashes) has come back.
+  const hashes = preview?.page === page.id ? preview.hashes : {}
+  const states: Record<string, PanelState> = Object.fromEntries(
+    panels.flatMap((p) => (base.panels[p.id] ? [[p.id, panelState(base.panels[p.id], hashes[p.id])]] : [])))
+  const badges = Object.fromEntries(Object.entries(states).map(([pid, s]) => [pid, badge(s)]))
+  const chosen = selected && (
+    selected.kind === 'panel' ? page.panels.find((p) => p.id === selected.id)
+    : selected.kind === 'bubble' ? page.bubbles.find((b) => b.id === selected.id)
+    : page.sfx.find((s) => s.id === selected.id))
+  const exports = [...base.exports].reverse()
+  const diff = conflict ? differences(snapshot(draft), snapshot(conflict)) : []
+
+  return (
+    <div className="flex h-full flex-col gap-3 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden">
+      <aside className="flex shrink-0 flex-col gap-2 lg:w-40 lg:overflow-y-auto">
+        <Button variant="ghost" size="sm" className="self-start text-sm" onClick={onBack}><ArrowLeft />Comics</Button>
+        <Input
+          aria-label="Title"
+          value={draft.title}
+          className="h-8 text-sm"
+          onChange={(e) => change((d) => ({ ...d, title: e.target.value }), 'title')}
+        />
+        <p className="text-xs font-medium text-muted-foreground">Pages, read right to left</p>
+        <ol className="flex flex-wrap gap-2 lg:flex-col">
+          {draft.pages.map((p, i) => {
+            const art = inOrder(p.panels).find((q) => q.image_id != null)?.image_id
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  aria-current={i === pageIx ? 'page' : undefined}
+                  className="flex items-center gap-2 rounded-[6px] p-1 pr-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-muted aria-[current=page]:text-foreground lg:w-full"
+                  onClick={() => showPage(i)}
+                >
+                  <span className="grid h-10 w-7 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-card">
+                    {art != null && <img src={posterUrl(art)} alt="" className="size-full object-cover" />}
+                  </span>
+                  <span className="tabular-nums">{i + 1} · {p.side}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+        <div role="group" aria-label={`Page ${pageIx + 1}`} className="flex flex-wrap gap-1">
+          <Button size="icon" variant="ghost" className="size-7" aria-label="Add a page after this one" title="Add a page after this one" disabled={draft.pages.length >= MAX_PAGES} onClick={addPage}><Plus /></Button>
+          <Button size="icon" variant="ghost" className="size-7" aria-label="Move this page earlier" title="Move this page earlier" disabled={pageIx === 0} onClick={() => movePage(-1)}><ArrowUp /></Button>
+          <Button size="icon" variant="ghost" className="size-7" aria-label="Move this page later" title="Move this page later" disabled={pageIx === draft.pages.length - 1} onClick={() => movePage(1)}><ArrowDown /></Button>
+          <Button size="icon" variant="ghost" className="size-7" aria-label="Delete this page" title="Delete this page (undo brings it back)" disabled={draft.pages.length === 1} onClick={deletePage}><Trash2 /></Button>
+        </div>
+      </aside>
+
+      <div ref={canvasRef} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+        {width > 0 && (
+          <PageCanvas key={page.id} svg={preview?.page === page.id ? preview.svg : null} page={page} width={width}
+            selected={selected} badges={badges} onSelect={setSelected} onChange={onCanvas} />
+        )}
+        {previewError && <p role="alert" className="text-xs font-medium text-destructive">Preview: {previewError}</p>}
+      </div>
+
+      <section aria-label="Inspector" className="flex shrink-0 flex-col gap-4 lg:w-80 lg:overflow-y-auto">
+        {/* Stays in view while the inspector scrolls: Save and Undo are always one click away. */}
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-background pb-1">
+          <Button size="sm" className="text-sm" disabled={busy || !changed} onClick={() => void act(async () => { await save() })}>Save</Button>
+          <Button size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={() => void exportPage()}><Download />Export PNG</Button>
+          <Button size="icon" variant="ghost" className="size-7" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.past.length} onClick={() => travel('past')}><Undo2 /></Button>
+          <Button size="icon" variant="ghost" className="size-7" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!history.future.length} onClick={() => travel('future')}><Redo2 /></Button>
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">{changed ? 'unsaved' : `saved · rev ${base.revision}`}</span>
+        </div>
+        {conflict && (
+          <div role="alert" className="space-y-2 rounded-[6px] border border-destructive/50 p-2 text-xs font-medium">
+            <p className="text-destructive">This episode was saved elsewhere (rev {conflict.revision}). Your edits stay here until you choose.</p>
+            {diff.length > 0 && (
+              <ul aria-label="What differs" className="max-h-40 space-y-1 overflow-y-auto">
+                {diff.map((x) => (
+                  <li key={x.label}>
+                    <span className="text-foreground">{x.label}</span>
+                    <span className="block truncate text-muted-foreground" title={`yours: ${x.mine}\ntheirs: ${x.theirs}`}>yours {x.mine} · theirs {x.theirs}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" className="text-sm" onClick={keepMine}>Keep mine</Button>
+              <Button size="sm" variant="ghost" className="text-sm" onClick={loadTheirs}>Load theirs</Button>
+            </div>
+          </div>
+        )}
+        {stash && !conflict && (
+          <div role="status" className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            Your draft from before is kept.
+            <Button size="sm" variant="ghost" className="text-sm" onClick={restoreStash}>Restore it</Button>
+            <Button size="icon" variant="ghost" className="size-7" aria-label="Discard the kept draft" onClick={() => setStash(null)}><X /></Button>
+          </div>
+        )}
+        {base.attention.length > 0 && (
+          <ul aria-label="Needs attention" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium text-muted-foreground">
+            {base.attention.map((a) => <li key={a.target + a.message}>{a.message}</li>)}
+          </ul>
+        )}
+        {/* Always in the layout, so a note coming or going never moves the fields below it. */}
+        <p role={note?.error ? 'alert' : 'status'} className={`-mt-2 min-h-4 text-xs font-medium ${note?.error ? 'text-destructive' : 'text-muted-foreground'}`}>{note?.text}</p>
+
+        <ObjectList
+          page={page}
+          panels={panels}
+          selected={selected}
+          badges={badges}
+          onSelect={setSelected}
+          onAddPanel={page.panels.length < MAX_PANELS ? newPanel : undefined}
+          onAddLine={page.bubbles.length < LINES_PER_PANEL * page.panels.length ? addLine : undefined}
+          onAddSound={page.sfx.length < MAX_SFX ? addSound : undefined}
+        />
+
+        {!chosen && <p className="text-xs font-medium text-muted-foreground">Select a panel, line or sound on the page or in the list above.</p>}
+        {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
+          <PanelInspector
+            key={chosen.id}
+            panel={chosen}
+            count={page.panels.length}
+            stage={base.panels[chosen.id]}
+            state={states[chosen.id]}
+            job={base.panels[chosen.id] ? jobs.get(base.panels[chosen.id].job_id) : undefined}
+            busy={busy}
+            onChange={(patch, key) => editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === chosen.id ? { ...q, ...patch } : q)) }), key)}
+            onReorder={(by) => editPage((p) => reorderPanel(p, chosen.id, by))}
+            onDelete={() => { editPage((p) => removePanel(p, chosen.id)); setSelected(null) }}
+            onRender={() => void renderPanel(chosen.id)}
+            onAccept={(s) => void acceptPanel(s)}
+            onCancel={(s) => void cancelRun(s)}
+            onImport={(f) => void importImage(chosen.id, f)}
+          />
+        )}
+        {chosen && selected?.kind === 'bubble' && 'tail' in chosen && (
+          <fieldset key={chosen.id} className="flex flex-col gap-3">
+            <legend className="sr-only">Line</legend>
+            <label className="flex flex-col gap-1.5">
+              <span className="flex text-xs font-medium text-muted-foreground">
+                Line (Enter breaks the line)
+                <span className={`ml-auto tabular-nums ${lineLength(chosen.text) > MAX_LINE ? 'text-destructive' : ''}`}>{lineLength(chosen.text)}/{MAX_LINE}</span>
+              </span>
+              <Textarea id={`field-${chosen.id}`} rows={3} value={chosen.text} placeholder="대사를 입력하세요" className="min-h-16 resize-none text-sm"
+                onChange={(e) => editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === chosen.id ? { ...q, text: e.target.value } : q)) }), `${chosen.id}:text`)} />
+            </label>
+            <BoxFields label="Balloon" box={chosen.box} onChange={(box, key) => editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === chosen.id ? { ...q, box } : q)) }), `${chosen.id}:${key}`)} />
+            <div className="flex flex-col gap-1.5">
+              <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <input type="checkbox" className="size-4 accent-primary" checked={chosen.tail !== null}
+                  onChange={(e) => editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === chosen.id ? { ...q, tail: e.target.checked ? clampPoint([q.box.x + q.box.w / 2, q.box.y + q.box.h + 0.06]) : null } : q)) }))} />
+                Tail (drag its tip on the page)
+              </label>
+              {chosen.tail && (
+                <div className="grid grid-cols-2 gap-2">
+                  {(['x', 'y'] as const).map((axis, i) => (
+                    <Num key={axis} label={`Tip ${axis.toUpperCase()} (%)`} value={pct(chosen.tail![i])} min={0} max={100} step={0.5}
+                      onChange={(v) => editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => { if (q.id !== chosen.id) return q; const t = [...q.tail!] as [number, number]; t[i] = v / 100; return { ...q, tail: clampPoint(t) } }) }), `${chosen.id}:tail-${axis}`)} />
+                  ))}
+                </div>
+              )}
+            </div>
+            <Button size="sm" variant="ghost" className="self-start text-sm" onClick={() => { editPage((p) => ({ ...p, bubbles: p.bubbles.filter((q) => q.id !== chosen.id) })); setSelected(null) }}><Trash2 />Delete line</Button>
+          </fieldset>
+        )}
+        {chosen && selected?.kind === 'sfx' && 'rotation' in chosen && (
+          <fieldset key={chosen.id} className="flex flex-col gap-3">
+            <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Sound effect (bold, outlined)</legend>
+            <Input id={`field-${chosen.id}`} aria-label="Sound effect text" value={chosen.text} maxLength={12} placeholder="쾅!" className="h-8 text-sm"
+              onChange={(e) => editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === chosen.id ? { ...q, text: e.target.value } : q)) }), `${chosen.id}:text`)} />
+            <div className="grid grid-cols-2 gap-2">
+              {([['x', 'X (%)', 0, 100, 0.5], ['y', 'Y (%)', 0, 100, 0.5], ['size', 'Size (px)', 24, 400, 1], ['rotation', 'Rotation (°)', -180, 180, 1]] as const).map(([f, label, min, max, st]) => (
+                <Num key={f} label={label} value={f === 'x' || f === 'y' ? pct(chosen[f]) : chosen[f]} min={min} max={max} step={st}
+                  onChange={(v) => editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === chosen.id ? { ...q, [f]: f === 'x' || f === 'y' ? v / 100 : Math.round(v) } : q)) }), `${chosen.id}:${f}`)} />
+              ))}
+            </div>
+            <Button size="sm" variant="ghost" className="self-start text-sm" onClick={() => { editPage((p) => ({ ...p, sfx: p.sfx.filter((q) => q.id !== chosen.id) })); setSelected(null) }}><Trash2 />Delete sound</Button>
+          </fieldset>
+        )}
+
+        {exports.length > 0 && (
+          <ul aria-label="Exports" className="space-y-1 text-xs font-medium">
+            {exports.map((x) => {
+              const n = draft.pages.findIndex((p) => p.id === x.page_id)
+              return (
+                <li key={x.id} className="flex items-center gap-2">
+                  <a className="text-muted-foreground underline hover:text-foreground" href={`${baseUrl}/comics/${id}/exports/${x.id}`}>
+                    {n < 0 ? 'A deleted page' : `Page ${n + 1}`} PNG · {new Date(x.created_at).toLocaleTimeString()}
+                  </a>
+                  {x.stale && <span className="rounded-[4px] bg-muted px-1.5 text-muted-foreground">stale</span>}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}
+
+const pct = (v: number) => Math.round(v * 1000) / 10
+
+/** A number field that lets a value be typed through invalid middles ("", "0.") and passes on only
+ *  valid numbers within its range. The stepper arrows are the keyboard's resize and move. */
+function Num({ label, value, min, max, step = 1, onChange }: {
+  label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void
+}) {
+  const [text, setText] = useState(String(value))
+  const [focused, setFocused] = useState(false)
+  return (
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <Input type="number" value={focused ? text : String(value)} min={min} max={max} step={step} className="h-8 text-sm tabular-nums"
+        onFocus={() => { setText(String(value)); setFocused(true) }} onBlur={() => setFocused(false)}
+        onChange={(e) => {
+          setText(e.target.value)
+          const v = Number(e.target.value)
+          if (e.target.value.trim() !== '' && Number.isFinite(v)) onChange(Math.min(Math.max(v, min), max))
+        }} />
+    </label>
+  )
+}
+
+/** X, Y, width and height in percent of the page; the box stays inside it. */
+function BoxFields({ label, box, onChange }: { label: string; box: Box; onChange: (b: Box, key: string) => void }) {
+  return (
+    <fieldset className="grid grid-cols-2 gap-2">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">{label} (% of the page)</legend>
+      {(['x', 'y', 'w', 'h'] as const).map((f) => (
+        <Num key={f} label={{ x: 'X', y: 'Y', w: 'Width', h: 'Height' }[f]} value={pct(box[f])} min={f === 'w' || f === 'h' ? 2 : 0} max={100} step={0.5}
+          onChange={(v) => onChange(clampBox({ ...box, [f]: v / 100 }), f)} />
+      ))}
+    </fieldset>
+  )
+}
+
+function ObjectList({ page, panels, selected, badges, onSelect, onAddPanel, onAddLine, onAddSound }: {
+  page: Page
+  panels: Page['panels']
+  selected: Target | null
+  badges: Record<string, string>
+  onSelect: (t: Target) => void
+  onAddPanel?: () => void
+  onAddLine?: () => void
+  onAddSound?: () => void
+}) {
+  const item = (t: Target, label: string, hint?: string) => (
+    <li key={t.id}>
+      <button type="button" aria-pressed={selected?.id === t.id}
+        className="flex h-7 w-full items-center gap-2 rounded-[6px] px-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:text-foreground"
+        onClick={() => onSelect(t)}>
+        <span className="truncate">{label}</span>
+        {hint && <span className="ml-auto shrink-0">{hint}</span>}
+      </button>
+    </li>
+  )
+  const group = (title: string, add: (() => void) | undefined, addLabel: string, items: ReactNode) => (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center">
+        <span className="text-xs font-medium text-muted-foreground">{title}</span>
+        <Button size="icon" variant="ghost" className="ml-auto size-7" aria-label={addLabel} title={addLabel} disabled={!add} onClick={add}><Plus /></Button>
+      </div>
+      <ul className="flex flex-col gap-0.5">{items}</ul>
+    </div>
+  )
+  return (
+    <nav aria-label={`Objects on page ${page.index + 1}`} className="flex flex-col gap-2">
+      {group('Panels, in reading order', onAddPanel, 'Add a panel (the page becomes equal rows)', panels.map((p) => item({ kind: 'panel', id: p.id }, `${p.order + 1} · ${p.prompt.trim() || 'no prompt'}`, badges[p.id])))}
+      {group('Lines', onAddLine, 'Add a line', page.bubbles.map((b, n) => item({ kind: 'bubble', id: b.id }, `${n + 1} · ${b.text.trim().replace(/\n/g, ' ') || 'empty'}`)))}
+      {group('Sounds', onAddSound, 'Add a sound effect', page.sfx.map((s, n) => item({ kind: 'sfx', id: s.id }, `${n + 1} · ${s.text.trim() || 'empty'}`)))}
+    </nav>
+  )
+}
+
+function PanelInspector({ panel, count, stage, state, job, busy, onChange, onReorder, onDelete, onRender, onAccept, onCancel, onImport }: {
+  panel: Page['panels'][number]
+  count: number
+  stage?: Stage
+  state?: PanelState // the stage read against the draft
+  job?: JobState
+  busy: boolean
+  onChange: (patch: Partial<Page['panels'][number]>, key: string | null) => void
+  onReorder: (by: -1 | 1) => void
+  onDelete: () => void
+  onRender: () => void
+  onAccept: (s: Stage) => void
+  onCancel: (s: Stage) => void
+  onImport: (f: File) => void
+}) {
+  const file = useRef<HTMLInputElement>(null)
+  const shown = state?.status
+  const running = shown === 'running' || shown === 'cancelling'
+  const late = stage && stage.outputs.length > 0 && stage.outputs.at(-1) !== panel.image_id ? stage.outputs.at(-1) : undefined
+  const older = state?.imageStale && panel.image_id != null ? ' · image stale' : '' // one line: the row keeps its height
+  const status = shown === 'cancelling' ? 'Cancelling: the job stops at its next step'
+    : running ? job?.status === 'running' ? `Rendering ${Math.round(job.progress * 100)}%` : 'Queued'
+    : shown === 'failed' ? `Failed: ${stage?.error ?? 'unknown error'}${older}`
+    : shown === 'cancelled' ? `Cancelled${older}`
+    : shown === 'stale' ? late != null ? 'Finished after the panel changed: not used' : 'The panel changed since this image was made'
+    : shown === 'review' ? 'To review: accept it or render again'
+    : shown === 'accepted' ? 'Accepted'
+    : panel.image_id != null ? 'Imported image' : 'No image yet'
+  const b = bounds(panel.polygon)
+  const key = (f: string) => `${panel.id}:${f}`
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`field-${panel.id}`} className="text-xs font-medium text-muted-foreground">Panel {panel.order + 1} prompt</label>
+        <Textarea id={`field-${panel.id}`} rows={4} value={panel.prompt} placeholder="1girl, cafe, holding cup, window light, …" className="min-h-20 resize-none text-sm"
+          onChange={(e) => onChange({ prompt: e.target.value }, key('prompt'))} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !panel.prompt.trim()} onClick={onRender}>{panel.image_id != null ? 'Render again' : 'Render'}</Button>
+        <Button size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => file.current?.click()}><ImageUp />Image file</Button>
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = '' }} />
+        {/* Last, so it going away after a click moves nothing under the pointer. */}
+        {stage && shown === 'review' && <Button size="sm" className="text-sm" disabled={busy} onClick={() => onAccept(stage)}><Check />Accept</Button>}
+      </div>
+      <div className={`relative flex h-7 items-center gap-2 overflow-hidden rounded-[6px] border pl-3 text-xs font-medium tabular-nums ${shown === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
+        {running && <span aria-hidden className="absolute inset-y-0 left-0 bg-primary/25 transition-[width] duration-300" style={{ width: `${(job?.progress ?? 0) * 100}%` }} />}
+        <span role="status" className="relative truncate" title={status}>{status}</span>
+        {shown === 'running' && stage && (
+          <button type="button" aria-label={`Cancel job ${stage.job_id}`} className="relative ml-auto grid h-7 w-7 place-items-center hover:text-foreground"
+            onClick={() => onCancel(stage)}>
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {(panel.image_id != null || late != null) && (
+        <div className="flex gap-2" aria-label="Images">
+          {panel.image_id != null && (
+            <figure className="flex flex-col gap-1">
+              <img src={posterUrl(panel.image_id)} alt="The panel's image" className="h-20 w-auto rounded-[6px] object-cover" />
+              <figcaption className="text-xs font-medium text-muted-foreground tabular-nums">#{panel.image_id}{panel.seed != null ? ` · seed ${panel.seed}` : ' · imported'}</figcaption>
+            </figure>
+          )}
+          {late != null && (
+            <figure className="flex flex-col gap-1 opacity-70">
+              <img src={posterUrl(late)} alt="A late result, kept in the episode" className="h-20 w-auto rounded-[6px] object-cover" />
+              <figcaption className="text-xs font-medium text-muted-foreground tabular-nums">#{late} · late, kept</figcaption>
+            </figure>
+          )}
+        </div>
+      )}
+      <div className="flex items-center gap-1">
+        <span className="text-xs font-medium text-muted-foreground">Reading order</span>
+        <Button size="sm" variant="ghost" className="ml-auto text-sm" disabled={panel.order === 0} onClick={() => onReorder(-1)}>Earlier</Button>
+        <Button size="sm" variant="ghost" className="text-sm" disabled={panel.order === count - 1} onClick={() => onReorder(1)}>Later</Button>
+      </div>
+      <BoxFields label="Frame" box={b} onChange={(box, f) => onChange({ polygon: rectangle(box) }, key(f))} />
+      <fieldset className="flex flex-col gap-2">
+        <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Crop (recomposes, no new render)</legend>
+        <div role="group" aria-label="Fit" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
+          {(['cover', 'contain'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={panel.crop.mode === m}
+              className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              onClick={() => onChange({ crop: { ...panel.crop, mode: m } }, null)}>
+              {m === 'cover' ? 'Fill the frame' : 'Show all'}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {(['x', 'y'] as const).map((axis, i) => (
+            <Num key={axis} label={`Focus ${axis.toUpperCase()} (%)`} value={pct(panel.crop.focal[i])} min={0} max={100} step={1}
+              onChange={(v) => { const f = [...panel.crop.focal] as [number, number]; f[i] = v / 100; onChange({ crop: { ...panel.crop, focal: f } }, key(`focal-${axis}`)) }} />
+          ))}
+        </div>
+      </fieldset>
+      <Button size="sm" variant="ghost" className="self-start text-sm" disabled={count === 1} onClick={onDelete}><Trash2 />Delete panel</Button>
+    </div>
+  )
+}

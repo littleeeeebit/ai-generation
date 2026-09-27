@@ -56,6 +56,11 @@ components:
   comic-editor: { columns: 'pages 160px · canvas 1fr · inspector 320px, stacked below 1024px', canvas: 'fit to column and window height less 120px' }
   comic-page-item: { thumb: '28 × 40px, the first panel''s art', label: 'n · left/right' }
   comic-stage-row: { height: 28px, fill: 'progress at primary 25%, as the job chip', cancel: 'x at the right end' }
+  comic-toolbar: { position: 'sticky at the inspector top, background fill', buttons: '28px: Save, Export PNG, Undo, Redo', status: 'saved · rev n / unsaved' }
+  comic-canvas-badge: { size: 'at least 72 × 20px, wider for two words, screen size at any zoom', fill: 'card at 90%', text: 'label, foreground', place: 'frame top-right, 8px in' }
+  comic-object-list: { row-height: 28px, label: 'n · prompt or text, one line', state: 'label at the right end', add: '+ icon button per group' }
+  comic-conflict: { border: destructive, diff: 'label, yours · theirs per field', actions: 'Keep mine (secondary) · Load theirs (ghost)' }
+  comic-zoom: { steps: '100 150 200 300 400 %', buttons: '28px icons above the canvas, right-aligned' }
 ---
 
 # Studio design
@@ -440,6 +445,56 @@ canvas selection and ← Comics. Typography (step 3): no new level; the episode 
 body, counts and field labels are label, buttons are control; the lettering on the canvas is
 content. Colour (step 4): no new hue; the page art is content, as an image is. Leftover
 whitespace (step 5): on a wide screen the canvas column has empty sides; nothing belongs there.
+
+## Comic phase 2: page editing and stage state
+
+```
+Who:      the same creator, now with several panels on a page and renders that take a minute
+To do:    arrange panels, lines and sounds on the page, and render, rerun and accept panels
+Success:  every panel shows whether its art is current, and no edit is lost to a late render or another window
+```
+
+```
+│ ← Comics   [−] 100% [+] [⤢]                    │ [Save] [Export PNG] ↶ ↷  saved · rev 22 │
+│ [title]   ┌───────── page canvas ─────────┐    │ (conflict box, only on a 409)            │
+│ Pages     │ ┌──────────────────[accepted]┐│    │ Panels, in reading order            [+]  │
+│ ▣ 1 · left│ │ panel 1          (balloon) ││    │   1 · 1girl, short brown… accepted       │
+│ ▣ 2 · rt  │ └────────────────────────────┘│    │   2 · 1boy, barista, …    failed         │
+│ + ↑ ↓ 🗑  │ ┌────────────────────[failed]┐│    │ Lines [+]   Sounds [+]                   │
+│           │ │ panel 2                    ││    │ Panel 2 prompt [textarea]                │
+│           │ └────────────────────────────┘│    │ [Render again] [Image file] [Accept]     │
+│           └───────────────────────────────┘    │ stage row / error · thumbnails · order   │
+│                                                │ Frame % · Crop fit/focus · Delete panel  │
+```
+
+- The object list is the keyboard path: Enter on a row selects it on the canvas; the canvas
+  (a focusable `application`) moves the selection with the arrows, Shift for ten times as far,
+  and Escape clears it. Ctrl+Z / Ctrl+Shift+Z undo outside text fields.
+- A stage badge sits on each frame's top-right corner at screen size, whatever the zoom; the same
+  word stands at the right end of the panel's row in the object list. Words: rendering,
+  cancelling, to review, accepted, stale, failed, cancelled; a failed or cancelled rerun over an
+  image the frame has outgrown adds "· stale". Badges read the draft (the preview's hashes), so an
+  unsaved edit shows what it makes stale before Save.
+- Accept is the last button in its row, so its disappearing after a click moves nothing under
+  the pointer (the live run showed the shift when it stood before Image file).
+- The toolbar is sticky: with a long inspector, Save and Undo stay one click away.
+- A 409 never discards the draft: the box lists each differing field with yours and theirs;
+  Load theirs keeps the draft behind a "Restore it" line.
+
+Measured in the browser (design pass step 2): same-role elements agree on padding, height and
+radius; Undo and Redo were 32px beside 28px buttons (fixed to 28px). At 400px (a same-origin
+iframe; the window would not resize) the editor stacks, the page list wraps, the toolbar stays
+sticky and nothing scrolls sideways. Every button fired: page add/move/delete, zoom in/out/fit,
+the three + buttons, Render / Render again, Accept, Cancel, Save, Export PNG, Undo, Redo,
+Earlier/Later, the crop toggle, tail, delete panel/line, Keep mine, Load theirs, Restore it.
+Typography (step 3): no new level; three in use, control 14/500, body 14/400 for entered values,
+label 12/500 (muted, foreground when selected, destructive for an error). Colour (step 4, chosen
+by the user 2026-09-27): graphite only. Badges are card at 90% with foreground text (17:1), the
+word carries the state, and the failed run's error line is the one destructive text. Rejected:
+destructive red on failed, cancelled and stale badges (6.9:1 with dark text; trouble jumps out,
+but a hue sits on the art) and a hue per state (amber stale 11:1, red failed; recognisable
+without reading, but two hues over the art, and amber melts into warm, sunlit panels).
+Leftover whitespace (step 5): as phase 1.
 
 ## Colour
 

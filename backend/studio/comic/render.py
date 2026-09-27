@@ -11,12 +11,13 @@ Text is placed explicitly (one <text> per line, an x per character): no renderer
 
 import base64
 import io
+import math
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-from studio.comic.models import Page
+from studio.comic.models import Bubble, Crop, Page
 from studio.settings import REPO_ROOT
 
 W, H = 1702, 2400  # B5 ratio 1:1.41 at 2400 px tall: round(2400 / 1.41)
@@ -28,6 +29,7 @@ LEADING = 1.3
 # From the baseline to the middle of a Hangul syllable, in em: centres a line on its slot.
 MID_EM = 0.36
 BORDER_PX = 6
+TAIL_HALF = 0.22  # half the tail's base, as an angle on the bubble's ellipse (radians)
 SFX_STROKE = 0.14  # outline width per em
 
 
@@ -96,32 +98,72 @@ def _text(s: str, cx: float, y: float, px: float, weight: int, attrs: str) -> st
     )
 
 
+def placement(frame: tuple[float, float, float, float], size: tuple[int, int], crop: Crop) -> tuple[float, ...]:
+    """Where an image of `size` goes in a frame (x, y, w, h, all px), scaled to cover or to fit
+    it. Along an axis where the image overflows (cover), the focal point is moved to the frame's
+    centre as far as the frame stays covered. Where it has room to spare (contain), the focal
+    point divides the spare room, as CSS object-position: 0 puts the image at the start, 1 at the
+    end. Either way a focal point at 0 shows the start of the image and 1 its end."""
+    x, y, w, h = frame
+    iw, ih = size
+    s = (max if crop.mode == "cover" else min)(w / iw, h / ih)
+    dw, dh = iw * s, ih * s
+
+    def axis(start: float, span: float, drawn: float, focal: float) -> float:
+        if drawn <= span:
+            return start + (span - drawn) * focal
+        return start + min(max(span / 2 - focal * drawn, span - drawn), 0.0)
+
+    return axis(x, w, dw, crop.focal[0]), axis(y, h, dh, crop.focal[1]), dw, dh
+
+
+def _bubble(b: Bubble) -> str:
+    """The balloon's outline: its ellipse, or with a tail, one path of the ellipse's long arc
+    and the two edges out to the tip (a tip inside the ellipse draws no tail)."""
+    cx, cy = (b.box.x + b.box.w / 2) * W, (b.box.y + b.box.h / 2) * H
+    rx, ry = b.box.w * W / 2, b.box.h * H / 2
+    paint = 'fill="#fff" stroke="#000" stroke-width="4" stroke-linejoin="round"'
+    tip = None if b.tail is None else (b.tail[0] * W, b.tail[1] * H)
+    if tip is None or ((tip[0] - cx) / rx) ** 2 + ((tip[1] - cy) / ry) ** 2 <= 1:
+        return f'<ellipse cx="{_num(cx)}" cy="{_num(cy)}" rx="{_num(rx)}" ry="{_num(ry)}" {paint}/>'
+    t = math.atan2((tip[1] - cy) / ry, (tip[0] - cx) / rx)  # the tip's angle on the ellipse
+    ax, ay = cx + rx * math.cos(t + TAIL_HALF), cy + ry * math.sin(t + TAIL_HALF)
+    bx, by = cx + rx * math.cos(t - TAIL_HALF), cy + ry * math.sin(t - TAIL_HALF)
+    d = (
+        f"M{_num(ax)} {_num(ay)} A{_num(rx)} {_num(ry)} 0 1 1 {_num(bx)} {_num(by)} "
+        f"L{_num(tip[0])} {_num(tip[1])} Z"
+    )
+    return f'<path d="{d}" {paint}/>'
+
+
 def page_svg(page: Page, image: Callable[[int], bytes | None]) -> str:
-    """`image(id)`: an artifact's PNG bytes, None when it is gone (the panel shows empty)."""
+    """`image(id)`: an artifact's PNG bytes, None when it is gone (the panel shows empty).
+    Panels are drawn in their reading order, each clipped to its frame."""
+    from PIL import Image
+
     body, dialogue, sfx_text = [], [], []
-    for p in page.panels:
-        x, y, w, h = p.box.x * W, p.box.y * H, p.box.w * W, p.box.h * H
-        rect = f'x="{_num(x)}" y="{_num(y)}" width="{_num(w)}" height="{_num(h)}"'
+    for p in page.in_order():
+        points = f'points="{" ".join(f"{_num(x * W)},{_num(y * H)}" for x, y in p.polygon)}"'
         clip = f"clip-{p.id}"
-        body.append(f'<clipPath id="{clip}"><rect {rect}/></clipPath>')
+        body.append(f'<clipPath id="{clip}"><polygon {points}/></clipPath>')
         data = image(p.image_id) if p.image_id is not None else None
         if data is None:
-            body.append(f'<rect {rect} fill="#e5e5e5"/>')
+            body.append(f'<polygon {points} fill="#e5e5e5"/>')
         else:
+            x, y, w, h = p.bounds
+            with Image.open(io.BytesIO(data)) as im:  # reads the header only
+                ix, iy, iw, ih = placement((x * W, y * H, w * W, h * H), im.size, p.crop)
             href = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
             body.append(
-                f'<image {rect} preserveAspectRatio="xMidYMid slice" clip-path="url(#{clip})" href="{href}"/>'
+                f'<image x="{_num(ix)}" y="{_num(iy)}" width="{_num(iw)}" height="{_num(ih)}" '
+                f'preserveAspectRatio="none" clip-path="url(#{clip})" href="{href}"/>'
             )
-        body.append(f'<rect {rect} fill="none" stroke="#000" stroke-width="{BORDER_PX}"/>')
+        body.append(f'<polygon {points} fill="none" stroke="#000" stroke-width="{BORDER_PX}"/>')
     for b in page.bubbles:
         if not b.text.strip():
             continue
         cx, cy = (b.box.x + b.box.w / 2) * W, (b.box.y + b.box.h / 2) * H
-        rx, ry = b.box.w * W / 2, b.box.h * H / 2
-        body.append(
-            f'<ellipse cx="{_num(cx)}" cy="{_num(cy)}" rx="{_num(rx)}" ry="{_num(ry)}" '
-            f'fill="#fff" stroke="#000" stroke-width="4"/>'
-        )
+        body.append(_bubble(b))
         lines = b.text.split("\n")
         for i, line in enumerate(lines):
             base = cy + (i - (len(lines) - 1) / 2) * LINE_PX * LEADING + MID_EM * LINE_PX
