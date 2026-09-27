@@ -159,6 +159,9 @@ sound added through Sounds + and saved (rev 2), then a 1-page split of 4 panels:
 "Accepting keeps every page as it is", and after Accept (rev 6) page 1 still had both sounds and
 its one panel.
 
+Review round 3: no new findings, merge allowed. Gate after it: backend 407 passed, frontend
+`npm test` 40 passed, `tsc -b` clean.
+
 ### Deliberate cuts
 
 - Emphasis and the turn hook are read in the list and edited in JSON; the plan asks for summary,
