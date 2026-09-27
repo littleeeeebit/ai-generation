@@ -130,11 +130,14 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
     : 'To review: edit them, then accept'
   const names = new Map(episode.sheets.filter((x) => x.kind === 'character').map((x) => [x.id, x.name]))
   const count = codePoints(form.situation)
+  // Every way to submit (the button, Enter in a field, Ctrl+Enter) goes through this one guard.
+  const canGenerate = !busy && !running && !!form.situation.trim() && count <= MAX_SITUATION
+  const submit = () => { if (canGenerate) void generate(form) }
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-6 lg:flex-row lg:overflow-hidden">
       <form noValidate aria-label="Situation" className="flex shrink-0 flex-col gap-4 lg:w-[400px] lg:overflow-y-auto"
-        onSubmit={(e) => { e.preventDefault(); void generate(form) }}>
+        onSubmit={(e) => { e.preventDefault(); submit() }}>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-baseline">
             <label htmlFor="situation" className="text-xs font-medium text-muted-foreground">Situation</label>
@@ -143,7 +146,7 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
           <Textarea id="situation" rows={5} value={form.situation} className="min-h-28 resize-y text-sm"
             placeholder="비 오는 카페에서 두 친구가 오랜만에 만난다."
             onChange={(e) => set({ situation: e.target.value })}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void generate(form) } }} />
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }} />
         </div>
         <label className="flex w-28 flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Pages (1–{MAX_PAGES})</span>
@@ -176,7 +179,7 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
         <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="Write with" className="w-full sm:w-80"
           onChange={({ provider, model }) => set({ provider, model })} />
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" className="text-sm" disabled={busy || running || !form.situation.trim() || count > MAX_SITUATION}>
+          <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate}>
             <Sparkles />{s.beats ? 'Generate again' : 'Generate beats'}
           </Button>
           {!s.beats && <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy} onClick={() => openJson(pretty(TEMPLATE))}>Write by hand</Button>}

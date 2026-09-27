@@ -152,6 +152,15 @@ Review round 4: Save beats had the same flaw with the JSON text; it now clears t
 it is what was sent. Live: A saved, B typed during the PUT: A stored, B shown as unsaved; saving B
 then read "saved · rev 19". Generate and Save are the only responses that clear a draft.
 
+Review round 5: Ctrl+Enter in the situation (and Enter in the pages field, through the form's
+submit) called Generate without the button's guard; a double press sent two requests, and the
+second's 409 showed as a failure of a run that had started. All three now pass one
+`canGenerate`. Live (keydowns dispatched in the page with a task between them, since the
+browser tool's key input stopped reaching the tab): two presses during the POST sent one
+request; a press while a local run was writing sent none; with the guard removed the same
+presses sent two and showed the 409. The cancelled local run released the GPU (Ollama empty,
+1.2 GiB).
+
 Tests: `test_comic_script.py` 11 (rules and key mapping, Korean kept with one untranslated call,
 one repair then the prior beats intact, bad input, provider error without fallback, local error
 releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and
