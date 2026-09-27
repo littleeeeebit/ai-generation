@@ -172,6 +172,18 @@ Review round 1 (PR #27):
   panel count. `build_panels` now refuses a scene no panel is in, so an answer never holds more
   scenes than the budget counts; hand edits may still keep spare scenes, as Pages may.
 
+Review round 2:
+- The budget counted the first call's prompt, but a repair call adds the refusal reasons, and
+  `check_panels` can give one per panel. A repair now sends at most 8 reasons of 240 characters
+  (`script.repair`, shared by all three calls, "and more of the same kind" after them), and the
+  budget's prompt is the repair call's: the messages and the longest repair, about 1,850 tokens
+  more. Live: the 2-panel hand episode generated again in 3.0 s, "Budget: 3,107 prompt + 3,632
+  answer tokens at worst".
+- `lead:01` and `lead:1` were two cast refs for one sheet: saved and checked as different, then
+  refused only at Accept as a lead named twice. A lead ref is now `lead:` and an id without a
+  leading zero. Live: the JSON with both was refused at `panels.0.cast_refs.1`.
+Each fix, taken out, fails its test.
+
 ### Deliberate cuts
 
 - On an accepted page the sounds are the script's: a sound added in Pages and not in the script

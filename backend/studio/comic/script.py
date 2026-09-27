@@ -189,6 +189,14 @@ def reasons(e: ValidationError, limit: int = 8) -> list[str]:
 
 
 REPAIR = "Your answer was refused:\n{}\nAnswer again with the whole corrected JSON."
+REPAIR_REASONS, REPAIR_CHARS = 8, 240  # what a repair sends at most, so budget() can reserve it
+
+
+def repair(errors: list[str]) -> str:
+    shown = [f"- {r[:REPAIR_CHARS]}" for r in errors[:REPAIR_REASONS]]
+    if len(errors) > REPAIR_REASONS:
+        shown.append("- and more of the same kind")
+    return REPAIR.format("\n".join(shown))
 
 
 def generate(expander, base: list[dict], draft_schema, make, what: str, provider: str, model: str, check_cancel,
@@ -200,7 +208,7 @@ def generate(expander, base: list[dict], draft_schema, make, what: str, provider
     errors, usage = None, []
     for _ in range(2):
         check_cancel()
-        sent = base if errors is None else [*base, {"role": "user", "content": REPAIR.format("\n".join(f"- {r}" for r in errors))}]
+        sent = base if errors is None else [*base, {"role": "user", "content": repair(errors)}]
         try:
             draft, used = expander.generate_structured(sent, provider, model, draft_schema, context)
         except ValidationError as e:
@@ -745,8 +753,8 @@ def tokens(text: str) -> int:
 
 
 def budget(snap: dict, provider: str, local_context: int) -> dict:
-    """The tokens a panel call may need at worst, checked before anything is sent: the prompt as
-    counted, and an answer in which every panel fills its tag fields, its lines and its sounds to
+    """The tokens a panel call may need at worst, checked before anything is sent: the prompt of
+    the repair call (the messages as counted and the longest repair() can send), and an answer in which every panel fills its tag fields, its lines and its sounds to
     their bounds, with a scene per panel (up to MAX_SCENES; build_panels refuses a scene no panel
     is in) and every extra still free. Raises
     ValueError when the provider cannot hold it (16 × 8 panels is a schema ceiling, not a promise
@@ -756,7 +764,9 @@ def budget(snap: dict, provider: str, local_context: int) -> dict:
                  + MAX_PANEL_SFX * (12 + FIELD_FRAME))  # fmt: skip
     per_scene, per_extra = FIELD_FRAME + tokens("x" * 400), FIELD_FRAME + 64 + tokens("x" * 300)
     output = n * per_panel + min(n, MAX_SCENES) * per_scene + (MAX_EXTRAS - len(snap["extras"])) * per_extra
-    prompt = sum(tokens(m["content"]) + 8 for m in panel_messages(snap))
+    # The prompt of the repair call, the larger of the two: the messages and the longest repair.
+    worst = repair(["가" * REPAIR_CHARS] * (REPAIR_REASONS + 1))
+    prompt = sum(tokens(m["content"]) + 8 for m in [*panel_messages(snap), {"content": worst}])
     context, answer = (GEMINI_CONTEXT, GEMINI_OUTPUT) if provider == "gemini" else (local_context, local_context)
     out = {"prompt": prompt, "output": output, "panels": n, "context": context, "output_limit": answer}
     if prompt + output > context or output > answer:

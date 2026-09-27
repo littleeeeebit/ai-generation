@@ -677,7 +677,7 @@ def test_panel_script_rules():
     assert "scenes.2: 's3' is in no panel" in panels_refused(snap, *TWO, scenes=spare)
     with pytest.raises(ValueError, match="at most 3 leads"):
         PanelScript(page_id=uuid.uuid4(), order=0, scene_id=uuid.uuid4(), shot="bust", angle="above",
-                    cast_refs=[f"lead:{i}" for i in range(4)])  # fmt: skip
+                    cast_refs=[f"lead:{i}" for i in range(1, 5)])  # fmt: skip
 
     # Continuation: earlier, the same scene, shot and angle; so no future link and no cycle.
     assert "'p9' is not a panel key" in panels_refused(snap, TWO[0], pnl("p2", 1, cont="p9"), *TWO[2:])
@@ -708,6 +708,16 @@ def test_panel_budget_is_checked_before_anything_is_sent():
         script.budget(psnap(counts=(8,) * 6), "local", 32768)
     assert script.budget(psnap(counts=(8,) * 6), "gemini", 32768)
     assert script.budget(psnap(counts=(4, 5, 4, 5), max_chars=20, bubbles=1), "local", 32768)["output"] < spent["output"]
+
+    # The prompt counted is the repair call's: a repair sends at most 8 reasons of 240 characters.
+    sent = script.repair([f"panels.{i}.lines.0.text: " + "가" * 300 for i in range(20)])
+    reasons = [x for x in sent.splitlines() if x.startswith("- ")]
+    assert len(reasons) == 9 and reasons[-1] == "- and more of the same kind"
+    assert all(len(x) <= 2 + script.REPAIR_CHARS for x in reasons)
+    first = sum(script.tokens(m["content"]) + 8 for m in script.panel_messages(small))
+    assert spent["prompt"] >= first + script.tokens(sent) + 8
+    with pytest.raises(ValueError):  # a context that holds the first call but not the repair
+        script.budget(small, "local", spent["prompt"] + spent["output"] - 1)
 
 
 def ready(w, pages=2, counts=(2, 2)):
@@ -823,6 +833,8 @@ def test_hand_edits_are_checked_whole(world):
     assert refused(lambda d: d["panels"][0]["lines"][0].update(speaker_ref="lead:999"))["loc"] == ["panels", 0, "lines", 0, "speaker_ref"]
     assert refused(lambda d: d["panels"][0]["lines"][0].update(text="가" * 41))["msg"] == "41 characters; a line holds at most 40"
     assert "an extra is defined twice" in refused(lambda d: d["extras"].append({**d["extras"][0], "id": str(uuid.uuid4())}))["msg"]
+    padded = doc["panels"][0]["cast_refs"][0].replace("lead:", "lead:0")  # the same sheet spelled twice
+    assert refused(lambda d: d["panels"][0]["cast_refs"].append(padded))["loc"] == ["panels", 0, "cast_refs", 1]
     assert get(c, ep)["script"]["panels"] == doc  # nothing refused was stored
 
     # Tighter limits make the stored script unacceptable until it is regenerated within them.

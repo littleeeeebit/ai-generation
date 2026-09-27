@@ -430,7 +430,8 @@ def _unique_names(extras: list[Extra]) -> None:
 
 MAX_SCRIPT_PANELS = MAX_PAGES * MAX_PANELS  # a schema ceiling; the budget check decides what one call can write
 MAX_PANEL_SFX = 2
-CastRef = Annotated[str, StringConstraints(pattern=r"^(lead:[0-9]+|extra:[0-9a-f-]{36})$")]
+# One spelling per sheet (no leading zero): refs are compared as strings, and a lead is written as int(id).
+CastRef = Annotated[str, StringConstraints(pattern=r"^(lead:[1-9][0-9]*|extra:[0-9a-f-]{36})$")]
 
 
 class ScriptSfx(Doc):
