@@ -99,9 +99,12 @@ def halves(row: dict) -> tuple[list[tuple[int, int, list[list[float]]]], dict[st
         inside = [max(0, min(x2, b) - max(x1, a)) for a, b in spans]
         h = 0 if x1 + x2 < 2 * w1 else 1  # the half holding most of it, or beside it when off the page
         hit = (0, 1) if min(inside) > slack else (h,)  # every half a bad box reaches is rejected
+        a, b = spans[h]
+        clip = [max(x1, a) - a, max(y1, 0), min(x2, b) - a, y2]  # slack past the half's edges cut off
         reason = (
             "degenerate" if x2 <= x1 or y2 <= y1
             else "out_of_width" if x1 < -slack or x2 > w1 + w2 + slack or y1 < -slack
+            else "out_of_width" if clip[2] <= clip[0] or clip[3] <= clip[1]  # all of it in the slack
             else "crossing" if len(hit) == 2
             else None
         )  # fmt: skip
@@ -109,8 +112,7 @@ def halves(row: dict) -> tuple[list[tuple[int, int, list[list[float]]]], dict[st
             for k in hit:
                 bad.setdefault(k, reason)
         else:
-            a, b = spans[h]
-            kept[h].append([max(x1, a) - a, max(y1, 0), min(x2, b) - a, y2])
+            kept[h].append(clip)
     out, dropped = [], {}
     for h, width in ((0, w1), (1, w2)):
         if h in bad:

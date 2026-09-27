@@ -6,6 +6,7 @@ import importlib.util
 import itertools
 import json
 import math
+import random
 
 import pytest
 from fastapi.testclient import TestClient
@@ -123,6 +124,34 @@ def test_a_box_off_the_joined_page_rejects_the_half_it_lies_beside(box):
 def test_a_box_off_the_page_and_across_the_split_rejects_both_halves(box):
     _, counts = build(row([(710, 10, 1390, 1100), (10, 10, 690, 1100), box]))
     assert counts["retained_halves"] == 0 and counts["dropped"]["out_of_width"] == 2
+
+
+@pytest.mark.parametrize("box", [(1400, 10, 1410, 1010), (-10, 10, 0, 1010), (10, -14, 690, -1)])
+@pytest.mark.parametrize("others", [[(10, 10, 690, 1100)], [(710, 10, 1390, 1100), (10, 10, 690, 1100)]])
+def test_a_box_left_with_no_area_once_clipped_to_the_page_is_off_the_page(box, others):
+    # Within the slack of an edge but wholly outside the page: clipping leaves no area
+    _, counts = build(row(others + [box]))
+    assert {k: v for k, v in counts["dropped"].items() if v} in ({"out_of_width": 1}, {"out_of_width": 1, "empty": 1})
+
+
+def test_rows_drawn_at_the_edges_never_crash_and_place_inside_the_inset():
+    # Seeded rows with boxes at 0, the split and the far edge, a slack's width either side
+    rnd = random.Random(9)
+
+    def at():
+        return round(rnd.choice([0, 700, 1400, rnd.uniform(0, 1400)]) + rnd.choice([0, rnd.uniform(-30, 30), rnd.uniform(-3, 3)]), 1)
+
+    x, y, w, h = models.PANEL_BOX
+    for _ in range(5000):
+        frames = []
+        for _ in range(rnd.randint(0, 6)):
+            x1, x2 = sorted([at(), at()]) if rnd.random() < 0.9 else (at(), at())
+            y1 = rnd.choice([0, rnd.uniform(-20, 20), rnd.uniform(0, 1000)])
+            frames.append((x1, y1, x2, y1 + rnd.choice([rnd.uniform(-5, 5), rnd.uniform(50, 900)])))
+        records, counts = build(row(frames))
+        assert counts["retained_halves"] + sum(counts["dropped"].values()) == counts["halves"]
+        for x1, y1, x2, y2 in (tuple(v / L.UNIT for v in b) for r in records for b in r["boxes"]):
+            assert x - 1e-4 <= x1 < x2 <= x + w + 1e-4 and y - 1e-4 <= y1 < y2 <= y + h + 1e-4
 
 
 def test_border_noise_is_split_so_no_frames_overlap():
