@@ -3,7 +3,8 @@ Jev (TypeSafe) here and of local Mica in phase 12, word for word.
 
 The question: `state` holds the page's intent (side, turn hook, emphasis hint and, per panel in
 reading order, shot, angle, action tags, each written line's length and emphasis; never a line's
-text, an image, a sheet or a note) and each shortlisted layout's frames in words; the one named
+text, an image, a sheet or a note; the hook, hint and tags go as written, names in them included)
+and each shortlisted layout's frames on one line each; the one named
 question `layout` offers L01…Lnn, the shortlist (layouts.shortlist) in its order, plus NONE, which
 takes the generated layout (layouts.fallback). The sidecar `mapping` names the layout each label
 stands for and `frames` its geometry; neither is sent. `hash` covers exactly what is sent and the

@@ -1058,7 +1058,8 @@ def _layout_hashes(ep: Episode, ps: list[Page]) -> dict[str, str]:
 
 def accept_layouts(store: Store, ep: Episode, revision: int, wanted: list[dict]) -> Episode:
     """Accept Jev's answers for pages, each named with the question_hash the client read. Each must
-    be its page's current answer (Conflict: a newer one came), still current for the page (Conflict:
+    be its page's current answer from a finished run (Conflict: a newer one came; Invalid: the run
+    is still asking, was cancelled or failed), still current for the page (Conflict:
     the page changed; ask again), and already applied: the page's layout_id is the answer's
     (Invalid; the client applies the frames and saves first). Accepting again changes nothing."""
     if not wanted:
@@ -1075,6 +1076,8 @@ def accept_layouts(store: Store, ep: Episode, revision: int, wanted: list[dict])
         res = (run or {}).get("results", {}).get(pid)
         if res is None or "error" in res:
             raise Invalid(f"page {page.index + 1} has no layout answer to accept")
+        if run["status"] != "review":  # as for renders: a running, cancelled or failed run never is
+            raise Invalid(f"page {page.index + 1}'s layout run is {run['status']}: accept once it has finished, or ask again")
         if res["question_hash"] != w["question_hash"]:
             raise Conflict(f"page {page.index + 1} has a newer layout answer; reload it")
         if res["input_hash"] != now_[pid]:
@@ -1105,19 +1108,19 @@ def _layouts_view(ep: Episode, ps: list[Page], st: dict) -> dict:
             continue
         res = (run or {}).get("results", {}).get(pid)
         status = error = None
+        failed_here = res is not None and "error" in res
         if run is not None:
-            if res is not None and "error" in res:
-                status, error, res = "failed", res["error"], None
-            elif res is None:
-                status = run["status"] if run["status"] in ("running", "cancelled") else "failed"
-                error = run["error"]
+            if run["status"] != "review":  # still asking, or ended unfinished: nothing in it is accepted
+                status, error = run["status"], res["error"] if failed_here else run["error"]
+            elif res is None or failed_here:
+                status, error = "failed", res["error"] if failed_here else run["error"]
             else:
                 now_ = now_ or _layout_hashes(ep, ps)
                 status = ("stale" if res["input_hash"] != now_[pid]
                           else "accepted" if acc and acc["run_id"] == run["id"] else "review")  # fmt: skip
         out[pid] = {
             "source": "jev" if acc and page.layout_id == acc["layout_id"] else "manual" if page.layout_id else None,
-            "status": status, "run_id": run and run["id"], "job_id": run and run["job_id"], "result": res, "error": error,
+            "status": status, "run_id": run and run["id"], "job_id": run and run["job_id"], "result": None if failed_here else res, "error": error,
             "cancelling": bool(run) and run["status"] == "running" and run.get("cancel_requested", False),
             "accepted": acc,
         }  # fmt: skip

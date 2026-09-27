@@ -273,10 +273,15 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   })
   /** Apply each answer's frames to its page (undoable), save, then mark the answers accepted. */
   const acceptJev = (pageIds: string[]) => act(async () => {
+    // An answer is checked against the saved page: applied over unsaved edits, it would save them
+    // with it before the server could say the answer no longer fits.
+    if (dirty(base, draft)) return setNote({ text: 'Save your edits first: Jev answered for the saved page, and they may make its answer stale.', error: true })
     const picks = new Map(pageIds.flatMap((pid) => {
       const s = base.layouts[pid]
       return s?.status === 'review' && s.result ? [[pid, s.result] as const] : []
     }))
+    const losing = draft.pages.filter((p) => picks.has(p.id) && panelsBeyond(p, picks.get(p.id)!.frames.length) > 0)
+    if (losing.length) return setNote({ text: `Page ${losing.map((p) => p.index + 1).join(', ')} has more panels holding work than Jev's layout has frames: ask again.`, error: true })
     const apply = (p: Page) => {
       const r = picks.get(p.id)
       return r ? applyLayout(p, { id: r.layout_id, panels: r.frames.map((polygon, order) => ({ order, polygon: polygon as Point[] })) }) : p

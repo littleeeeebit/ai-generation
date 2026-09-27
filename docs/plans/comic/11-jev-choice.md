@@ -79,7 +79,7 @@ Provider alias drift can invalidate comparisons; phase 12 caches the concrete re
 
 | Item | What it is |
 | --- | --- |
-| Question | `choice.question(intent, candidates, fallback, page_hash)`, `VERSION` 1. `state.page_intent` holds the side, turn hook and emphasis hint, and per panel in reading order its shot, angle, action tags, each written line's length and its emphasis. It holds no line text, prompt, name, sheet, note or image. Keys with no value are left out. `state.layout_frames` gives one line per label: `n: x.06-.94 y.05-.49 square 50%; …`. The `layout` Choice offers L01…Lnn (the phase 10 shortlist in order, at most 12) plus NONE, each described by its template's description. The sidecar `mapping` (label → layout id, NONE → the `gen-` fallback) and `frames` (label → polygons) are not sent. `hash` is the digest of what is sent plus the mapping. `input_hash` covers the version, `RANK_VERSION`, the library manifest hash, the rank intent and the page intent |
+| Question | `choice.question(intent, candidates, fallback, page_hash)`, `VERSION` 1. `state.page_intent` holds the side, turn hook and emphasis hint, and per panel in reading order its shot, angle, action tags, each written line's length and its emphasis. It holds no line text, prompt, sheet, note or image, and no cast list. The turn hook, emphasis hint and action tags go as written, since the plan sends the turn hook and action, so a character name written into one of them goes too. Keys with no value are left out. `state.layout_frames` gives one line per label: `n: x.06-.94 y.05-.49 square 50%; …`. The `layout` Choice offers L01…Lnn (the phase 10 shortlist in order, at most 12) plus NONE, each described by its template's description. The sidecar `mapping` (label → layout id, NONE → the `gen-` fallback) and `frames` (label → polygons) are not sent. `hash` is the digest of what is sent plus the mapping. `input_hash` covers the version, `RANK_VERSION`, the library manifest hash, the rank intent and the page intent |
 | Size | `BUDGET` 3072 estimated tokens (4096 for Mica's template and answer in phase 12), `TOKENS_PER_BYTE` 0.6 of the sorted UTF-8 JSON. It is shortened in steps, the same for every provider: 1 cuts hooks, hints and action tags to 60 characters; 2 drops each frame's shape and share; 3 drops those texts; 4 sends no frames. Anything still over the budget is a `ChoiceError`. On the shipped library every count from 1 to 8 keeps its frame coordinates: 8 panels fit at level 2 without script text, and at level 3 with 200-character texts |
 | Adapter | One `TypeSafeClient` per run, created in the job's thread and closed with `with`, `model="jev-latest"`, 20 s per attempt, `RetryPolicy(max_retries=2, timeout=45)`; the SDK retries only 408/429/5xx, timeouts and dropped connections. The answer is checked: the label must be offered, and the confidence and every probability must be finite values in 0–1 over offered labels. Otherwise it is a `ChoiceError` with a message that never contains the key. Stored `LayoutChoice`: provider, question_version, question_hash, input_hash, choice, layout_id, frames, model_requested, model, confidence, probabilities, seconds and input/output tokens |
 | Job | `POST /comics/{id}/runs {stage:"layout", page_ids}`: 422 without the key, or when no page has a question (no library layout for that count); 409 on revision; one layout run per page at a time. `comic.layout` asks page by page and stores each answer or error as it arrives. It checks for cancel before and after each call, so an answer that arrives after Cancel is dropped. The run ends `review`, or `failed` when no page was answered. The job holds no GPU |
@@ -103,12 +103,24 @@ Backend on 8765 with a scratch data dir and the key from the repo `.env` (the us
 - Layout: the card fits the 305 px inspector with nothing past its edge. In a 400 px same-origin iframe, `scrollWidth` is 400, the card is 353 px, and no element passes the right edge.
 - Cancel could not be pressed live, since Jev answers in a third of a second. The test holds the stub's answer, cancels, then releases it.
 
-Tests: `test_comic_choice.py`, 12 tests and 21 cases. They cover:
+Found in review, round 1:
+
+- Accept applied the answer over unsaved edits and saved them before the server checked it. A
+  panel added since the answer was asked would be dropped, and an edit that stales the answer
+  was saved even though the accept then failed with 409. Accept now refuses while the draft is
+  unsaved ("Save your edits first") and, as a card pick does, refuses when it would drop panels
+  holding work. Live: a title edit and then Accept were refused with nothing saved; Save (rev 26)
+  and then Accept were accepted (rev 27).
+- An answer from a run still asking, or from a cancelled one, read `review` and could be accepted.
+  As for renders, only a finished run's answer can be accepted now: the page reads the run's own
+  status (`running`, `cancelled`, `failed`) with its answer shown, and accept is a 422.
+
+Tests: `test_comic_choice.py`, 13 tests and 22 cases. They cover:
 
 - one builder giving an identical question, and exactly that question sent with a Bearer key;
-- no sheet tags, prompts, line text, names, key or image paths in the stored run;
+- no sheet tags, prompts, line text, cast names, key or image paths in the stored run;
 - accept only after applying the answer, idempotent, then a hand pick reading manual, and a new answer to the same question waiting for review;
-- an answer after cancel being dropped;
+- an answer after cancel being dropped, and an answer from a running or cancelled run never accepted;
 - NONE taking the generated layout;
 - an unknown label, a missing answer, a probability of 1.5, an unknown probability key, NaN and missing fields, each a failure after one call;
 - a timeout, 429 and connect error, each retried 3 times, 401 once, and 503 then success;

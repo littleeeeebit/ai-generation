@@ -37,13 +37,15 @@ class Jev:
 
     def __init__(self):
         self.replies, self.calls = [], []
-        self.gate = threading.Event()  # cleared: each call waits for it, as a slow answer would
+        self.gate = threading.Event()  # cleared: each call after the first `free` waits for it, as a slow answer would
         self.gate.set()
+        self.free = 0
         self.transport = httpx2.MockTransport(self.handle)
 
     def handle(self, request):
         self.calls.append({"path": request.url.path, "auth": request.headers.get("authorization"), "body": json.loads(request.content)})
-        self.gate.wait(10)
+        if len(self.calls) > self.free:
+            self.gate.wait(10)
         r = self.replies.pop(0)
         if isinstance(r, Exception):
             raise r
@@ -185,6 +187,32 @@ def test_an_answer_that_arrives_after_cancel_is_dropped(client, jev):
     wait_for(client, r.json()["job_id"], "cancelled")
     got = get(client, ep)["layouts"][pid]
     assert got["status"] == "cancelled" and got["result"] is None and got["error"] is None
+
+
+def test_an_answer_from_an_unfinished_run_is_never_accepted(client, jev):
+    ep = scripted(client, new_episode(client, page_count=2), ["wide", "wide"], [1, 0])
+    one, two = ep["pages"]
+    two["panels"] = [p | {"id": str(uuid.uuid4()), "lines": []} for p in one["panels"]]
+    two["bubbles"] = []
+    ep = save(client, ep).json()
+    jev.gate.clear()
+    jev.free = 1  # page 1 answers; page 2's call waits
+    jev.replies += [reply("L02"), reply("L01")]
+    r = ask(client, ep, [one["id"], two["id"]])
+    while len(jev.calls) < 2:
+        time.sleep(0.02)
+    got = get(client, ep)["layouts"][one["id"]]
+    assert got["status"] == "running" and got["result"]["choice"] == "L02"  # answered, the run still asking
+    ep = save(client, apply(get(client, ep), got["result"])).json()
+    assert accept(client, ep, got).status_code == 422
+    client.post(f"/comics/{ep['id']}/runs/{r.json()['run_id']}/cancel")
+    jev.gate.set()
+    wait_for(client, r.json()["job_id"], "cancelled")
+    ep = get(client, ep)
+    got = ep["layouts"][one["id"]]
+    assert got["status"] == "cancelled" and got["result"]["choice"] == "L02"
+    r = accept(client, ep, got)
+    assert r.status_code == 422 and "is cancelled" in r.json()["detail"]
 
 
 def test_none_takes_the_generated_layout(client, jev):
