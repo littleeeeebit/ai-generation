@@ -38,12 +38,13 @@ export function ExpandControls({ value, onChange, onSubmit, placeholder = 'Idea,
 
 /** Which LLM writes: the provider (labelled with what leaves the machine) and its model. A provider
  *  that is not ready is disabled with its reason, which also shows beside the selects while chosen. */
-export function LlmPicker({ value, onChange, labels, label, className = 'w-80' }: {
+export function LlmPicker({ value, onChange, labels, label, className = 'w-80', modelClassName = 'w-64' }: {
   value: { provider: Provider; model?: string | null }
   onChange: (v: { provider: Provider; model: string | null }) => void
   labels: Record<Provider, string>
   label: string
   className?: string
+  modelClassName?: string
 }) {
   const { data: llm, refetch } = useQuery(llmQuery)
   const current = llm?.[value.provider]
@@ -65,7 +66,7 @@ export function LlmPicker({ value, onChange, labels, label, className = 'w-80' }
         </SelectContent>
       </Select>
       <Select value={value.model ?? DEFAULT} onValueChange={(v) => onChange({ provider: value.provider, model: v === DEFAULT ? null : v })}>
-        <SelectTrigger aria-label="Model" className="w-64"><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label="Model" className={modelClassName}><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value={DEFAULT}>Default{current ? ` (${modelLabel(current.default_model)})` : ''}</SelectItem>
           {/* A restored model that is no longer listed still shows as the value. */}

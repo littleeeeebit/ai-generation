@@ -2,8 +2,11 @@
 
 The image is saved as the step's artifact under this outer job, which is what keeps it out of the
 gallery and ties it to the episode (`episode_id` in the job's request). The recipe returns no
-outputs of its own. comic.import is not a pipeline: it names the job an imported file is stored
-under (api/comic.py), so imports never pass through the gallery's uploads.
+outputs of its own. With the episode's expansion on (phase 8) it expands the prompt once, as t2i
+would, finalises the result in the panel's colour mode again (monochrome filters the expansion's
+tags too) and sends t2i the final prompt with no `expand`. comic.import is not a pipeline: it
+names the job an imported file is stored under (api/comic.py), so imports never pass through the
+gallery's uploads.
 
 comic.beats: the script's first call (phase 5), a JSON-only job. It runs in the queue so a local
 model never shares the GPU with Anima, stores its result through ctx.with_store and saves nothing.
@@ -12,12 +15,16 @@ with another prompt and document.
 """
 
 import logging
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationInfo, model_validator
 
-from studio.comic import script, service
+from studio.comic import prompts, script, service
+from studio.comic.models import ColourMode
 from studio.engine.llm import ExpandError
+from studio.pipelines import anima_base
+from studio.pipelines.anima_base import Expand
 from studio.pipelines.base import Output, RunContext
 from studio.recipes.base import check_step
 
@@ -31,7 +38,9 @@ class ComicRenderRequest(BaseModel):
     panel_id: str
     run_id: str
     input_hash: str
-    image: dict  # a t2i.anima request, checked and stored with its drawn seed
+    image: dict  # a t2i.anima request, checked and stored with its drawn seed; its prompt final unless expanding
+    expand: Expand | None = None  # the episode's expansion with the panel's idea; the image's prompt is locked
+    colour_mode: ColourMode = "colour"  # what the expanded prompt is finalised in
 
     @model_validator(mode="after")
     def _step(self, info: ValidationInfo):
@@ -43,10 +52,20 @@ class ComicRender:
     name = "comic.render"
     Request = ComicRenderRequest
 
+    def __init__(self, expander=None, tags_path: Path | None = None):
+        self.expander, self.tags_path = expander, tags_path
+
     def run(self, req: ComicRenderRequest, ctx: RunContext) -> list[Output]:
+        image = req.image
+        if req.expand is not None:
+            [expanded], [origin] = anima_base.expand(self.expander, self.tags_path, image["prompt"], req.expand, 1, True, ctx)
+            fin = prompts.finalise(expanded, req.colour_mode, "render")  # locked tags that balanced, escaped tags
+            image = {**image, "prompt": fin.positive, "origin": origin.model_dump()}
+            request_hash = service._hash(image)
+            ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, request_hash))
         # The run and its planned step were stored at submit (service.start_render); a job that
         # ends between this step's save and the completion is recovered from them.
-        ids = ctx.step("t2i.anima", req.image)
+        ids = ctx.step("t2i.anima", image)
         ctx.with_store(lambda store: service.complete(store, req.episode_id, req.run_id, ids))
         return []
 

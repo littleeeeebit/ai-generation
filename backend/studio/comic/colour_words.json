@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "about": "Monochrome removes a tag holding one of these words, or these phrases as consecutive words, compared case-folded after NFKC; underscores, hyphens and other non-letters separate words. Whole words only: red never matches bored. Bump the version on any change: it is part of every monochrome render's input hash.",
+  "words": [
+    "red", "blue", "green", "yellow", "orange", "purple", "pink", "brown", "black", "white",
+    "grey", "gray", "silver", "gold", "golden", "blonde", "blond", "brunette", "redhead",
+    "aqua", "cyan", "magenta", "teal", "violet", "lavender", "lilac", "mauve", "crimson", "scarlet",
+    "vermilion", "maroon", "burgundy", "beige", "khaki", "navy", "turquoise", "azure", "cerulean",
+    "indigo", "amber", "emerald", "sapphire", "ruby", "platinum", "ivory", "fuchsia", "chartreuse",
+    "reddish", "bluish", "blueish", "greenish", "yellowish", "orangish", "orangey", "pinkish",
+    "purplish", "brownish", "greyish", "grayish",
+    "colorful", "colourful", "colored", "coloured", "multicolor", "multicolour", "multicolored",
+    "multicoloured", "rainbow", "pastel", "heterochromia"
+  ],
+  "phrases": [
+    "two tone", "multi color", "multi colour", "multi colored", "multi coloured",
+    "gradient hair", "gradient eyes", "streaked hair", "spot color", "spot colour"
+  ]
+}

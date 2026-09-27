@@ -81,7 +81,8 @@ RENDER = {"engine": 2, "megapixels": 1.0, "steps": 30, "batch": 1}
 HASH_VERSION = 2
 MAX_LORAS = cast.max_length(AnimaRequest, "loras")
 # What a run stores of what it rendered: the sheets and scene it resolved, and the request.
-SNAPSHOT_VERSION = 1
+# 2: phase 8, its colour mode, the monochrome record and the expansion.
+SNAPSHOT_VERSION = 2
 
 
 class Conflict(Exception):
@@ -190,12 +191,14 @@ def _ratio(p: Panel) -> str:
     return f"{round(w * render.W)}:{round(h * render.H)}"
 
 
-def input_hash(p: Panel, sc: Script) -> str:
+def input_hash(p: Panel, sc: Script, es: EpisodeSettings) -> str:
     """Everything a panel's render depends on, and nothing else: the resolved prompt and LoRAs
     (the panel's own prompt, its leads, its scene and location, as the episode holds them), the
     size t2i will generate at (a resize that keeps it keeps the image), the settings and the
-    model. The crop, the lettering and the other panels are left out: changing them recomposes the
-    page, no render. A panel without LoRAs hashes as it did before phase 4."""
+    model, and (phase 8) monochrome with its dictionary's version and the expansion, when on. The
+    crop, the lettering and the other panels are left out: changing them recomposes the page, no
+    render. A panel without LoRAs hashes as it did before phase 4, a colour one without expansion
+    as before phase 8."""
     r = prompts.resolve(p, sc)
     return _hash({
         "v": HASH_VERSION,
@@ -205,25 +208,39 @@ def input_hash(p: Panel, sc: Script) -> str:
         "size": t2i_size(_ratio(p), RENDER["megapixels"]),
         "settings": RENDER,
         **({"loras": r.loras} if r.loras else {}),
+        **({"mono": prompts.colour_words()[0]} if prompts.colour_mode(p, es) == "monochrome" else {}),
+        **({"expand": es.expand.model_dump()} if es.expand else {}),
     })
 
 
-def resolved(p: Panel, sc: Script) -> prompts.Resolved:
-    """The panel's request as a render would send it (Invalid when it cannot be sent)."""
+def resolved(p: Panel, sc: Script, es: EpisodeSettings) -> tuple[prompts.Resolved, prompts.Final]:
+    """The panel's request as a render would send it: its sheets, scene and LoRAs, and the prompt
+    finalised in its colour mode (Invalid when it cannot be sent)."""
     try:
         r = prompts.resolve(p, sc)
+        fin = prompts.finalise(r.prompt, prompts.colour_mode(p, es), "render")
     except prompts.Unbound as e:
         raise Invalid(str(e))
+    except prompts.Syntax as e:
+        raise Invalid(f"panel {p.order + 1}: {e}; monochrome needs to know which tags a weight holds")
     if not r.prompt.strip():
         raise Invalid(f"panel {p.order + 1} has no prompt, and its leads and scene bring no tags")
     if len(r.loras) > MAX_LORAS:
         names = ", ".join(s.name for s in (*r.leads, *([r.location] if r.location else [])))
         raise Invalid(f"panel {p.order + 1}: {names} bring the LoRAs to {len(r.loras)}; a render takes at most {MAX_LORAS}")
-    return r
+    return r, fin
 
 
-def _snapshot(r: prompts.Resolved, concrete: dict) -> dict:
-    """What a run rendered: the sheet copies and scene it resolved, and the concrete request."""
+def _idea(p: Panel, r: prompts.Resolved) -> str:
+    """What an expanding render asks the LLM to expand: the panel's own prompt (its action and
+    composition), or the resolved tags when it has none."""
+    return (p.prompt.strip() or r.prompt.strip())[:2000]
+
+
+def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: dict | None) -> dict:
+    """What a run rendered: the sheet copies and scene it resolved, the concrete request, and
+    (phase 8) its colour mode, what monochrome removed and the expansion. An expanding run's
+    prompt is the locked tags until its job has expanded them (record_expansion)."""
     snap = {
         "version": SNAPSHOT_VERSION,
         "leads": [s.model_dump() for s in r.leads],
@@ -236,8 +253,31 @@ def _snapshot(r: prompts.Resolved, concrete: dict) -> dict:
         "seed": concrete["seed"],
         "controls": [],
         "source_id": None,
+        "characters": concrete.get("characters", []),
+        "colour_mode": fin.mode,
+        "mono": fin.mono(),
+        "expand": expand,
+        "expanded": False,
     }
     return {**snap, "hash": _hash(snap)}
+
+
+def record_expansion(store: Store, episode_id: str, run_id: str, prompt: str, removed: list[str], request_hash: str) -> None:
+    """An expanding render's final prompt, from its job before the image step (so a recovered run
+    shows it too): the snapshot's prompt, and what monochrome took out of the expansion."""
+    ep = store.get(Episode, episode_id)
+    if ep is None:
+        return
+    st = state(ep)
+    run = st["runs"].get(run_id)
+    if run is None or run["status"] != "running":
+        return
+    snap = {k: v for k, v in run["snapshot"].items() if k != "hash"}
+    snap["prompt"], snap["expanded"] = prompt, True
+    snap["mono"] = {**snap["mono"], "removed_tags": [*snap["mono"]["removed_tags"], *removed]}
+    run["snapshot"] = {**snap, "hash": _hash(snap)}
+    run["steps"][-1]["request_hash"] = request_hash
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
@@ -253,19 +293,21 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
-    p, sc = panel(pages(ep), panel_id), script(ep)
+    p, sc, es = panel(pages(ep), panel_id), script(ep), settings(ep)
     if p is None:
         raise Invalid(f"no panel {panel_id} in this episode")
-    r = resolved(p, sc)
-    run_id, h = str(uuid.uuid4()), input_hash(p, sc)
-    image = {**RENDER, "prompt": r.prompt, "loras": r.loras, "ratios": [_ratio(p)]}
-    job = submit("comic.render", {"episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h, "image": image})
+    r, fin = resolved(p, sc, es)
+    run_id, h = str(uuid.uuid4()), input_hash(p, sc, es)
+    image = {**RENDER, "prompt": fin.positive, "loras": r.loras, "ratios": [_ratio(p)]}
+    expand = {**es.expand.model_dump(), "idea": _idea(p, r)} if es.expand else None
+    job = submit("comic.render", {"episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h, "image": image,
+                                  "expand": expand, "colour_mode": fin.mode})  # fmt: skip
     concrete = json.loads(job.request_json)["image"]  # as t2i stores it: defaults and the drawn seed
     step = {"target": panel_id, "pipeline": "t2i.anima", "request_hash": _hash(concrete), "seed": concrete["seed"], "parents": [], "outputs": None}
     st["runs"][run_id] = {
         "id": run_id, "stage": "render", "targets": [panel_id], "request_id": request_id, "input_hash": h,
         "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": [step], "attention": None,
-        "snapshot": _snapshot(r, concrete),
+        "snapshot": _snapshot(r, fin, concrete, expand),
     }  # fmt: skip
     st["requests"][request_id] = run_id
     st["panels"][panel_id] = {**st["panels"].get(panel_id, {}), "run_id": run_id}
@@ -273,7 +315,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
 
 
-def _settle(ps: list[Page], sc: Script, st: dict, run: dict) -> None:
+def _settle(ps: list[Page], sc: Script, es: EpisodeSettings, st: dict, run: dict) -> None:
     """A run whose steps all have their outputs: its last image becomes its panel's while it is the
     panel's current run and the panel still hashes as it did when queued; otherwise the run keeps
     it as a late result (`stale`)."""
@@ -282,7 +324,7 @@ def _settle(ps: list[Page], sc: Script, st: dict, run: dict) -> None:
     p = panel(ps, pid)
     current = (
         p is not None and bool(ids) and st["panels"].get(pid, {}).get("run_id") == run["id"]
-        and input_hash(p, sc) == run["input_hash"]
+        and input_hash(p, sc, es) == run["input_hash"]
     )  # fmt: skip
     run.update(status="review" if current else "stale", outputs=ids)
     if current:
@@ -301,11 +343,11 @@ def complete(store: Store, episode_id: str, run_id: str, ids: list[int]) -> None
     if run is None or run["status"] != "running":
         return
     run["steps"][-1]["outputs"] = ids
-    _settle(ps, script(ep), st, run)
+    _settle(ps, script(ep), settings(ep), st, run)
     store.update_episode(ep.id, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))  # the event loop: nothing wrote in between
 
 
-def _recover(store: Store, ps: list[Page], sc: Script, run: dict, job: Job | None, st: dict) -> None:
+def _recover(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run: dict, job: Job | None, st: dict) -> None:
     """A run whose job ended without completing it: the process died, or the job failed or was
     cancelled after a step had saved. Each planned step is matched against what the job saved
     (its pipeline, seed and parents). A step found exactly is taken, once; a step with nothing
@@ -336,7 +378,7 @@ def _recover(store: Store, ps: list[Page], sc: Script, run: dict, job: Job | Non
             return
         step["outputs"] = found
         taken.update(found)
-    _settle(ps, sc, st, run)
+    _settle(ps, sc, es, st, run)
     run["attention"] = f"recovered from job #{job.id}, which ended {job.status}" + (f" ({job.error})" if job.error else "")
 
 
@@ -356,7 +398,7 @@ def reconcile(store: Store, ep: Episode) -> Episode:
     sc = script(ep)
     for run, job in ended:
         if run["stage"] == "render":
-            _recover(store, ps, sc, run, job, st)
+            _recover(store, ps, sc, settings(ep), run, job, st)
         else:  # a script job saves nothing to match: it completed, or it ended without its result
             cancelled = job is not None and job.status == "cancelled"
             run.update(status="cancelled" if cancelled else "failed",
@@ -399,7 +441,7 @@ def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | N
         raise Invalid(f"the panel run {run_id} rendered was deleted")
     if st["panels"].get(pid, {}).get("run_id") != run_id:
         raise Conflict("a newer run replaced this one; reload it")
-    if input_hash_ != run["input_hash"] or input_hash(p, script(ep)) != run["input_hash"]:
+    if input_hash_ != run["input_hash"] or input_hash(p, script(ep), settings(ep)) != run["input_hash"]:
         raise Conflict("the panel changed since this image was made; render it again")
     if run["status"] == "accepted":
         return ep
@@ -914,9 +956,16 @@ def _script_view(sc: Script, st: dict, ps: list[Page], limits: EpisodeSettings) 
     return out
 
 
-def page_hash(page: Page) -> str:
-    """What an export of the page shows: its art, frames and lettering."""
-    return _hash(page.model_dump(mode="json"))
+def mono_panels(page: Page, es: EpisodeSettings) -> set:
+    """The ids of the page's panels drawn in monochrome: their art is greyscaled on the page."""
+    return {p.id for p in page.panels if prompts.colour_mode(p, es) == "monochrome"}
+
+
+def page_hash(page: Page, es: EpisodeSettings) -> str:
+    """What an export of the page shows: its art, frames and lettering, and which panels are
+    greyscaled (a page with none hashes as before phase 8)."""
+    mono = sorted(str(i) for i in mono_panels(page, es))
+    return _hash({"page": page.model_dump(mode="json"), "mono": mono} if mono else page.model_dump(mode="json"))
 
 
 def view(store: Store, ep: Episode) -> dict:
@@ -925,7 +974,7 @@ def view(store: Store, ep: Episode) -> dict:
     own). `image_hash` is the input hash of the render that made the panel's image (None for an
     import), so the image reads stale after a failed or cancelled rerun too; the editor compares
     both hashes with the draft's (the preview's `input_hashes`). An export is stale once its page changed."""
-    ps, st, sc = pages(ep), state(ep), script(ep)
+    ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
     for page in ps:
@@ -933,7 +982,7 @@ def view(store: Store, ep: Episode) -> dict:
             run = st["runs"].get(st["panels"].get(str(p.id), {}).get("run_id") or "")
             if run is None:
                 continue
-            status, h = run["status"], input_hash(p, sc)
+            status, h = run["status"], input_hash(p, sc, es)
             if status in ("review", "accepted") and h != run["input_hash"]:
                 status = "stale"
             image_hash = made.get(p.image_id) if p.image_id is not None else None
@@ -946,7 +995,7 @@ def view(store: Store, ep: Episode) -> dict:
             }  # fmt: skip
             if run["attention"] and status in ("review", "failed"):
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
-    hashes = {str(p.id): page_hash(p) for p in ps}
+    hashes = {str(p.id): page_hash(p, es) for p in ps}
     exports = [
         {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
          "stale": hashes.get(e["page_id"]) != e.get("page_hash")}
@@ -958,7 +1007,7 @@ def view(store: Store, ep: Episode) -> dict:
         "revision": ep.revision,
         "created_at": ep.created_at,
         "updated_at": ep.updated_at,
-        "settings": settings(ep).model_dump(),
+        "settings": es.model_dump(),
         "pages": [p.model_dump(mode="json") for p in ps],
         "scenes": [s.model_dump(mode="json") for s in sc.scenes],
         "sheets": [
@@ -967,7 +1016,7 @@ def view(store: Store, ep: Episode) -> dict:
             for s in held.values()
         ],
         "panels": stages,
-        "script": _script_view(sc, st, ps, settings(ep)),
+        "script": _script_view(sc, st, ps, es),
         "attention": attention,
         "exports": exports,
     }
@@ -994,7 +1043,7 @@ def refresh_sheets(store: Store, ep: Episode, revision: int, scene_ids: list[str
     at `revision` and only if they are still the ones reviewed (`review`; Conflict otherwise: a
     sheet edited after the review is never applied unseen); the panels named read stale, their
     images kept, until they render again."""
-    ps, old = pages(ep), script(ep)
+    ps, old, es = pages(ep), script(ep), settings(ep)
     everything = scene_ids is None and lead_ids is None
     chars = set(old.sheets.characters) if everything else set(lead_ids or ())
     locs = set(old.sheets.locations) if everything else {
@@ -1019,7 +1068,7 @@ def refresh_sheets(store: Store, ep: Episode, revision: int, scene_ids: list[str
                 held[id] = copy
     affected = [
         {"panel_id": str(p.id), "page": page.index + 1, "panel": p.order + 1}
-        for page in ps for p in page.in_order() if input_hash(p, old) != input_hash(p, new)
+        for page in ps for p in page.in_order() if input_hash(p, old, es) != input_hash(p, new, es)
     ]  # fmt: skip
     digest = prompts.digest(written)
     if apply:
@@ -1091,7 +1140,7 @@ def export_png(ep: Episode, page: Page, png: bytes, data_dir: Path) -> dict:
     return {
         "id": export_id,
         "page_id": str(page.id),
-        "page_hash": page_hash(page),
+        "page_hash": page_hash(page, settings(ep)),
         "format": "png",
         "path": f"comics/{ep.id}/{export_id}.png",
         "revision": ep.revision,
@@ -1196,7 +1245,7 @@ def _upgrade(store: Store, ep: Episode) -> Episode:
         }]  # fmt: skip
         p, h = panel(ps, pid), s["input_hash"]
         if p is not None and h == hashlib.sha256(json.dumps({"prompt": p.prompt, "ratio": _ratio(p), "settings": RENDER}, sort_keys=True).encode()).hexdigest():
-            h = input_hash(p, Script())  # phase 1's hash of the same inputs; phase 1 had no scenes
+            h = input_hash(p, Script(), EpisodeSettings())  # phase 1's hash of the same inputs; phase 1 had no scenes
         rid = run_request.get(s["run_id"])
         st["runs"][s["run_id"]] = {
             "id": s["run_id"], "stage": "render", "targets": [pid], "request_id": rid, "input_hash": h,

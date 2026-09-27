@@ -1132,7 +1132,8 @@ export interface components {
         };
         /**
          * EpisodeSettings
-         * @description The episode's lettering limits (decision log: 40 and 3, both the user's to change).
+         * @description The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
+         *     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion.
          */
         EpisodeSettings: {
             /**
@@ -1145,6 +1146,13 @@ export interface components {
              * @default 3
              */
             bubbles_per_panel: number;
+            /**
+             * Colour Mode
+             * @default colour
+             * @enum {string}
+             */
+            colour_mode: "colour" | "monochrome";
+            expand?: components["schemas"]["RenderExpand"] | null;
         };
         /** EpisodeSummary */
         EpisodeSummary: {
@@ -1745,6 +1753,7 @@ export interface components {
             scenes?: {
                 [key: string]: unknown;
             }[] | null;
+            settings?: components["schemas"]["EpisodeSettings"] | null;
         };
         /** PreviewOut */
         PreviewOut: {
@@ -1817,6 +1826,21 @@ export interface components {
             pages: components["schemas"]["RemovedPage"][];
         };
         /**
+         * RenderExpand
+         * @description An LLM expanding each panel's prompt as it renders (phase 8): the panel's own prompt is the
+         *     idea, the resolved tags are locked; None in the request picks the provider's default model.
+         */
+        RenderExpand: {
+            /**
+             * Provider
+             * @default gemini
+             * @enum {string}
+             */
+            provider: "gemini" | "local";
+            /** Model */
+            model?: string | null;
+        };
+        /**
          * ReplacedBeats
          * @description Overwritten beats, kept to restore by hand (service._keep_replaced).
          */
@@ -1874,6 +1898,15 @@ export interface components {
             }[];
             /** Error */
             error: string | null;
+            /**
+             * Colour Mode
+             * @enum {string}
+             */
+            colour_mode: "colour" | "monochrome";
+            /** Removed Tags */
+            removed_tags: string[];
+            /** Expand */
+            expand: boolean;
         };
         /** RestoreIn */
         RestoreIn: {

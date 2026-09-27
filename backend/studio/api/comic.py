@@ -21,7 +21,7 @@ from pydantic import (
 from sqlalchemy.exc import IntegrityError
 
 from studio import storage
-from studio.comic import lettering, render, service
+from studio.comic import lettering, prompts, render, service
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_PAGES,
@@ -104,7 +104,7 @@ class EpisodePatch(BaseModel):
     expected_revision: int
     pages: list[dict[str, Any]]
     title: Title | None = None
-    settings: EpisodeSettings | None = None  # the lettering limits; the pages are checked against these
+    settings: EpisodeSettings | None = None  # the lettering limits (the pages are checked against these) and render defaults
     scenes: list[dict[str, Any]] | None = None  # models.Scene; absent keeps the stored ones
 
 
@@ -333,14 +333,18 @@ class PreviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     page: dict[str, Any]  # a draft page; its panels' images are the stored ones
     scenes: list[dict[str, Any]] | None = None  # the draft scenes; absent: the stored ones
+    settings: EpisodeSettings | None = None  # the draft settings (colour mode, expansion); absent: the stored ones
 
 
 class Resolved(BaseModel):
     """A draft panel's render request as a render would send it (service.resolved)."""
 
-    prompt: str | None  # None with an error
+    prompt: str | None  # None with an error; with expansion, the locked tags the LLM expands after
     loras: list[dict]
     error: str | None  # why it cannot render as it stands (no prompt, over the LoRA cap, a missing sheet)
+    colour_mode: Literal["colour", "monochrome"]  # the panel's own when set, else the episode's
+    removed_tags: list[str]  # the colour tags monochrome takes out; an expansion's are known after its render
+    expand: bool  # an LLM expands the prompt as the job runs; monochrome filters that again
 
 
 class RefreshIn(BaseModel):
@@ -551,9 +555,11 @@ def router(settings: Settings) -> APIRouter:
     @r.get("/{id}/pages/{page_id}/svg")
     async def page_svg(id: str, page_id: str, request: Request):
         """The stored page as its canonical SVG."""
-        page = call(service.page_of, episode(request, id), page_id)
+        ep = episode(request, id)
+        page = call(service.page_of, ep, page_id)
         read = service.artifact_bytes(store(request), settings.data_dir, page)
-        return Response(await asyncio.to_thread(render.page_svg, page, read), media_type="image/svg+xml")
+        grey = service.mono_panels(page, service.settings(ep))
+        return Response(await asyncio.to_thread(render.page_svg, page, read, None, grey), media_type="image/svg+xml")
 
     @r.post("/{id}/preview", response_model=PreviewOut)
     async def preview(id: str, body: PreviewIn, request: Request):
@@ -566,6 +572,7 @@ def router(settings: Settings) -> APIRouter:
             draft = Page.model_validate(body.page)
         except ValidationError as e:
             raise _422(e)
+        es = body.settings or service.settings(ep)
         stored = {str(p.id): p for p in page.panels}
         for p in draft.panels:
             kept = stored.get(str(p.id))
@@ -578,22 +585,23 @@ def router(settings: Settings) -> APIRouter:
         call(service.bind, store(request), sc, [draft])
         resolved = {}
         for p in draft.panels:
+            common = {"colour_mode": prompts.colour_mode(p, es), "expand": es.expand is not None}
             try:
-                r = service.resolved(p, sc)
-                resolved[str(p.id)] = {"prompt": r.prompt, "loras": r.loras, "error": None}
+                r, fin = service.resolved(p, sc, es)
+                resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed, **common}
             except service.Invalid as e:
-                resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e)}
+                resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e), "removed_tags": [], **common}
         read = service.artifact_bytes(store(request), settings.data_dir, draft)
 
         def make():
             layouts = lettering.page(draft)
-            return render.page_svg(draft, read, layouts), layouts
+            return render.page_svg(draft, read, layouts, service.mono_panels(draft, es)), layouts
 
         svg, layouts = await asyncio.to_thread(make)
         kinds = {str(b.id): "bubble" for b in draft.bubbles}
         return {
             "svg": svg,
-            "input_hashes": {str(p.id): service.input_hash(p, sc) for p in draft.panels},
+            "input_hashes": {str(p.id): service.input_hash(p, sc, es) for p in draft.panels},
             "resolved": resolved,
             "objects": [
                 {"id": k, "kind": kinds.get(k, "sfx"), "box": v.box, "rotation": v.rotation, "interior": v.interior,
@@ -624,9 +632,11 @@ def router(settings: Settings) -> APIRouter:
             if (why := service.unfinished(page)) is not None:
                 raise HTTPException(422, why)
         read = service.artifact_bytes(store(request), settings.data_dir, *wanted)
+        es = service.settings(ep)
 
         def make(page):
-            return service.export_png(ep, page, render.page_png(render.page_svg(page, read)), settings.data_dir)
+            svg = render.page_svg(page, read, None, service.mono_panels(page, es))
+            return service.export_png(ep, page, render.page_png(svg), settings.data_dir)
 
         entries = [await asyncio.to_thread(make, page) for page in wanted]
         if not service.record_exports(store(request), id, entries):  # deleted while rendering
