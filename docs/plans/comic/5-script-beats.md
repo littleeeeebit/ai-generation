@@ -164,8 +164,8 @@ presses sent two and showed the 409. The cancelled local run released the GPU (O
 Tests: `test_comic_script.py` 11 (rules and key mapping, Korean kept with one untranslated call,
 one repair then the prior beats intact, bad input, provider error without fallback, local error
 releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and
-the replaced beats kept across a failed run, the replaced cap, old scripts loading). Backend 398
-passed, frontend 38 passed.
+the replaced beats kept across a failed run, the replaced cap, old scripts loading). After review
+round 6 (no findings, merge allowed): backend 399 passed, frontend 38 passed.
 
 ### Deliberate cuts
 
