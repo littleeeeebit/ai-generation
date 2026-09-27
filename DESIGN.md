@@ -76,6 +76,8 @@ components:
   comic-location-toggle: { height: 28px, radius: 6px, on: 'primary border, foreground text, aria-pressed' }
   comic-beat-card: { radius: 10px, padding: 12px, fill: card, text: 'number (label) · summary (body) · hint · purpose (label) · cast (note)' }
   comic-beats-json: { font: 'mono 12px', rows: 24, actions: 'Save beats · Revert · status, above the text with their errors' }
+  comic-stage-switch: { height: 28px, words: 'Beats · Page split · Panels, each with its status from 640px up', look: 'as mode-switch, one row, never wraps' }
+  comic-panel-card: { radius: 10px, padding: 12px, fill: card, gap: '8px, 16px between pages', text: 'Panel n (body medium) · camera, scene, emphasis (label) · cast · tags (note)', edits: 'line text 32px with n/limit, sounds 32 × 112px' }
 ---
 
 # Studio design
@@ -725,6 +727,57 @@ count, the summary, the beat chips (assigning and carrying over), List / JSON, S
 (with errors and without), Revert, Accept, Accept removing a page, a replaced split's Open and
 Put back. Typography: no new level; "Page N" is body medium, the side label and hints are label,
 beat lines note. Colour: no new hue; the pressed chip is primary, errors destructive.
+
+## Comic phase 7: panel script
+
+```
+Who:      the solo creator with an accepted page split
+To do:    get every panel's camera, cast, tags, lines and sounds, fix them, and write them into the pages
+Success:  the panel script reads "accepted" and each panel in Pages holds its prompt, cast and lines
+```
+
+```
+│ ← Comics       │ [Beats · …|Page split · …|Panels · review] │ [List|JSON] To review: …  [Accept] │
+│ [Pages|Script] │ 15 panels over 4 pages, written in one call │ Accepting writes pages 1, 2, 3, 4: … │
+│ title          │ Lines: at most 40 characters and 3 per panel│ [Save panel script] [Revert] saved   │
+│                │ [Gemini (sends … to Google) ▾]    │ ┌ Scenes ─────────┐ ┌ Extras ─────────┐  │
+│                │ [Default (model) ▾]               │ │ Scene 1 · cafe… │ │ 카페 점원 · tags │  │
+│                │ [✦ Generate panels] [Write by hand] │ Page 1 · left · page turn after         │
+│                │ Written by … in 9.1 s             │ ┌ Panel 1  bust · eye level · scene 1 ┐ │
+│                │ Budget: 1,894 prompt + 10,863 …   │ │ Scratch Sua                          │ │
+│                │ Replaced panel scripts  … [Open]  │ │ action · composition · visual tags   │ │
+│                │                                   │ │ Scratch Sua · thought        11/25   │ │
+│                │                                   │ │ [언제 오는 거야…                    ] │ │
+│                │                                   │ │ Sounds [딸랑]                        │ │
+```
+
+- The stage switch has three stages now. Each label stays on one line; below 640px it shows the
+  stage names alone (the header of each stage states its status, and the button's accessible
+  name keeps it), so at 400px it is one 28px row, 190px wide.
+- The form says what one call covers ("15 panels over 4 pages") and which limits the script is
+  held to, with where they are changed (Pages → Episode limits). After a run, the budget line
+  gives the worst case the request was checked against and what the answer actually took.
+- The list starts with the two catalogs side by side (one column below 640px): scenes with
+  their location and light, and the episode's extras with their fixed tags. Then each page in
+  reading order, labelled as in the split, and its panels as cards.
+- A card reads, it does not ask: the camera, scene and emphasis on the title row; "Continues
+  from page 1, panel 2" when linked; the cast by sheet or extra name; the three tag fields as one
+  muted note. What is edited in place is what a writer rewrites most: each line's Korean text
+  (with its count against the limit, destructive over it) and each sound's text (12 characters
+  at most). Speaker, emotion, camera, cast and links are edited in JSON.
+- The Accept note stays while the draft is edited, so the first card edit moves nothing under
+  the pointer. It names every page written and says what happens to art: "a render whose prompt
+  changes reads stale, a line edit alone keeps it."
+- Errors are the server's field paths (`panels.1.continues_from: …`); a rule over the whole
+  document ("an extra is defined twice: …") has no path and shows as its sentence alone.
+
+Measured in the browser: cards 10px radius, 12px padding; line inputs 32px. In a 400px
+same-origin iframe `scrollWidth` is 400 (its width) in List and JSON, the JSON textarea 353px.
+Every new control fired: the Panels stage button, Generate panels / again, Write by hand, List /
+JSON, a line's text, a sound's text, Save panel script (with errors and without), Revert,
+Accept, and a replaced script's Open. Typography: no new level; "Panel n" is body medium, the
+camera row label, tags and cast note. Colour: no new hue; an over-limit count and errors are
+destructive.
 
 ## Colour
 

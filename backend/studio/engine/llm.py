@@ -230,12 +230,15 @@ class Expander:
                 return out.prompt.strip()
         raise ExpandError(f"{provider} model {model} did not return a video prompt, after one retry")
 
-    def generate_structured(self, messages: list[dict], provider: str, model: str, schema: type[BaseModel]):
+    def generate_structured(self, messages: list[dict], provider: str, model: str, schema: type[BaseModel],
+                            context: int | None = None):
         """One call answering `schema`: (the parsed answer, or None when the model gave none; its
         usage). A schema mismatch raises pydantic.ValidationError and the caller decides on a
-        retry. Nothing is translated: the messages go out as written."""
-        call = self._gemini_parse if provider == "gemini" else self._local_parse
-        return call(messages, model, schema)
+        retry. Nothing is translated: the messages go out as written. `context`: the tokens a
+        local call asks Ollama for (num_ctx); None keeps Ollama's default."""
+        if provider == "gemini":
+            return self._gemini_parse(messages, model, schema)
+        return self._local_parse(messages, model, schema, context)
 
     def translate(self, idea: str) -> str:
         """A Korean idea to English for the local model, by the default Gemini model. Text in
@@ -357,7 +360,7 @@ class Expander:
 
     # --- local (Ollama)
 
-    def _local_parse(self, messages: list[dict], model: str, schema: type[BaseModel]):
+    def _local_parse(self, messages: list[dict], model: str, schema: type[BaseModel], context: int | None = None):
         body = {
             "model": model,
             "messages": messages,
@@ -366,6 +369,7 @@ class Expander:
             "think": False,
             # Unload as soon as it answers: Anima comes back to the GPU right after.
             "keep_alive": 0,
+            **({"options": {"num_ctx": context}} if context else {}),
         }
         start = time.monotonic()
         r = self._local("/api/chat", body)

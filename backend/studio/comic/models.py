@@ -15,7 +15,8 @@ line, lines per panel) are settings, checked when a document is saved (lettering
 models hold only the widest limits any setting allows.
 
 A panel names up to three leads (character sheets) and a scene of the episode; a scene names a
-location sheet and its lighting and time-of-day tags (phase 4). The episode keeps a copy of every
+location sheet and its lighting and time-of-day tags (phase 4). An accepted panel script (phase
+7) also gives it a shot size, a camera angle and up to three of the episode's extras. The episode keeps a copy of every
 sheet it binds (`Script.sheets`), taken when a save first names it and replaced only by an explicit
 refresh: renders resolve from that copy, never from the live sheet (studio.comic.prompts).
 """
@@ -43,6 +44,8 @@ MAX_BREAKS = 10  # explicit line breaks in one line
 MAX_SFX = 8
 MAX_LEADS = 3  # pipelines.cast.MAX_CHARACTERS: the lead sheets one panel draws
 MAX_SCENES = 32
+MAX_EXTRAS = 12  # the episode's extras (phase 7)
+MAX_PANEL_EXTRAS = 3  # extras one panel draws, beside its leads
 MIN_SIDE = 0.02  # of the page: a narrower frame is degenerate (34 px wide)
 # The one panel a new page starts with.
 PANEL_BOX = (0.06, 0.05, 0.88, 0.9)
@@ -50,6 +53,10 @@ SERVER_FIELDS = ("image_id", "seed")
 SCHEMA_VERSION = 3  # 1: phase 1, a panel's frame was a `box`; 2: phase 2, a bubble held its text
 
 Emotion = Literal["normal", "shout", "thought", "whisper", "narration"]
+# The closed camera fields a panel script writes (phase 7); prompts.SHOTS and prompts.ANGLES map
+# each to its Danbooru tags. Size and angle are separate: a close-up may be from below.
+Shot = Literal["close_up", "bust", "cowboy", "full_body", "wide"]
+Angle = Literal["eye_level", "above", "below", "dutch"]
 FontId = Literal["noto-sans-kr", "black-han-sans", "gaegu", "gowun-dodum"]
 Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-f]{6}$")]  # nothing else reaches an attribute
 
@@ -169,6 +176,9 @@ class Panel(Doc):
     lines: list[Line] = Field([], max_length=MAX_LINES)  # in the order they are read
     leads: list[int] = Field([], max_length=MAX_LEADS)  # character sheet ids, in the order their tags join
     scene_id: uuid.UUID | None = None  # a scene of the episode (Script.scenes)
+    shot: Shot | None = None  # phase 7: written by an accepted panel script
+    angle: Angle | None = None
+    extras: list[uuid.UUID] = Field([], max_length=MAX_PANEL_EXTRAS)  # extras of the episode (Script.extras)
     image_id: int | None = None
     seed: int | None = None
 
@@ -181,8 +191,8 @@ class Panel(Doc):
             raise ValueError(f"a panel frame is at least {MIN_SIDE} of the page on each side")
         if self.polygon != [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]:
             raise ValueError("a panel frame is a rectangle, its corners clockwise from the top left")
-        if len(set(self.leads)) != len(self.leads):
-            raise ValueError("a panel names a lead twice")
+        if len(set(self.leads)) != len(self.leads) or len(set(self.extras)) != len(self.extras):
+            raise ValueError("a panel names a lead or an extra twice")
         return self
 
     @property
@@ -402,17 +412,105 @@ class PageSplit(Doc):
         return self
 
 
+class Extra(Doc):
+    """Someone who is not a lead (phase 7): a name and the fixed tags every panel with them draws,
+    the same within the episode. Not a character sheet: a panel draws up to MAX_PANEL_EXTRAS of
+    them beside its leads."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    name: Annotated[Text, Field(max_length=64), AfterValidator(_written), AfterValidator(_one_line)]
+    tags: Annotated[Text, Field(max_length=300), AfterValidator(_written)]
+
+
+def _unique_names(extras: list[Extra]) -> None:
+    names = [" ".join(e.name.split()).casefold() for e in extras]
+    if len({e.id for e in extras}) != len(extras) or len(set(names)) != len(names):
+        raise ValueError("an extra is defined twice: each has one id, one name and one set of tags")
+
+
+MAX_SCRIPT_PANELS = MAX_PAGES * MAX_PANELS  # a schema ceiling; the budget check decides what one call can write
+MAX_PANEL_SFX = 2
+# One spelling per sheet (no leading zero): refs are compared as strings, and a lead is written as int(id).
+CastRef = Annotated[str, StringConstraints(pattern=r"^(lead:[1-9][0-9]*|extra:[0-9a-f-]{36})$")]
+
+
+class ScriptSfx(Doc):
+    """A sound the panel makes; accepting places it in the panel, turned by the hint (degrees)."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    text: Annotated[Text, Field(max_length=12), AfterValidator(_one_line), AfterValidator(_written)]
+    rotation_hint: float | None = Field(None, ge=-45, le=45)
+
+
+class PanelScript(Doc):
+    """One panel of the panel script (phase 7). Its id is the page panel's: accepting writes it
+    into the panel with this id on page `page_id`. `cast_refs`: `lead:<sheet id>` (at most
+    MAX_LEADS) and `extra:<extra id>`, in the order their tags join; a line's `speaker_ref` is one
+    of them, or none (narration). `continues_from`: an earlier panel of the same scene, shot and
+    angle, which phase 14 draws this one from. The tags are English, the lines Korean."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    page_id: uuid.UUID
+    order: int = Field(ge=0, lt=MAX_PANELS)
+    scene_id: uuid.UUID
+    cast_refs: list[CastRef] = Field([], max_length=MAX_LEADS + MAX_PANEL_EXTRAS)
+    shot: Shot
+    angle: Angle
+    action_tags: Annotated[Text, Field(max_length=200)] = ""
+    composition: Annotated[Text, Field(max_length=200)] = ""
+    visual_tags: Annotated[Text, Field(max_length=300)] = ""
+    emphasis: float = Field(0.5, ge=0, le=1)
+    continues_from: uuid.UUID | None = None
+    lines: list[Line] = Field([], max_length=MAX_LINES)
+    sfx: list[ScriptSfx] = Field([], max_length=MAX_PANEL_SFX)
+
+    @model_validator(mode="after")
+    def _cast(self):
+        if len(set(self.cast_refs)) != len(self.cast_refs):
+            raise ValueError("a panel names someone twice")
+        if sum(r.startswith("lead:") for r in self.cast_refs) > MAX_LEADS:
+            raise ValueError(f"a panel draws at most {MAX_LEADS} leads")
+        if sum(r.startswith("extra:") for r in self.cast_refs) > MAX_PANEL_EXTRAS:
+            raise ValueError(f"a panel draws at most {MAX_PANEL_EXTRAS} extras")
+        if self.continues_from == self.id:
+            raise ValueError("a panel cannot continue from itself")
+        return self
+
+
+class PanelsScript(Doc):
+    """The third script call's result (phase 7), editable: its scenes, the episode's extras and
+    every panel of the split's pages. What it names across objects is checked where it is saved
+    (studio.comic.script.check_panels); accepting writes it into the pages (service)."""
+
+    version: Literal[1] = 1
+    scenes: list[Scene] = Field(min_length=1, max_length=MAX_SCENES)
+    extras: list[Extra] = Field([], max_length=MAX_EXTRAS)
+    panels: list[PanelScript] = Field(min_length=1, max_length=MAX_SCRIPT_PANELS)
+    source_snapshot_hash: str | None = None
+
+    @model_validator(mode="after")
+    def _unique(self):
+        _unique_names(self.extras)
+        ids = [o.id for o in (*self.scenes, *self.panels, *(x for p in self.panels for x in (*p.lines, *p.sfx)))]
+        if len(ids) != len(set(ids)):
+            raise ValueError("an id is used twice")
+        return self
+
+
 class Script(Doc):
     """`Episode.script_json`: the scenes and sheet copies (phase 4), the beats (phase 5), the page
-    split (phase 6); phase 7 adds the panel scripts."""
+    split (phase 6), the panel script and the extras it defined, once accepted (phase 7)."""
 
     scenes: list[Scene] = Field([], max_length=MAX_SCENES)
+    extras: list[Extra] = Field([], max_length=MAX_EXTRAS)
     sheets: Sheets = Sheets()
     beats: Beats | None = None
     page_split: PageSplit | None = None
+    panels: PanelsScript | None = None
 
     @model_validator(mode="after")
     def _unique(self):
         if len({s.id for s in self.scenes}) != len(self.scenes):
             raise ValueError("a scene id is used twice")
+        _unique_names(self.extras)
         return self

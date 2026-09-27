@@ -17,7 +17,7 @@ const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'):
     id: 'p1', index: 0, side: 'left',
     panels: [{
       id: 'a', order: 0, polygon: rectangle({ x: 0, y: 0, w: 1, h: 1 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt,
-      lines: [{ id: 'l', emotion: 'normal', text }], leads: [], scene_id: null, image_id: image, seed: image && 7,
+      lines: [{ id: 'l', emotion: 'normal', text }], leads: [], scene_id: null, shot: null, angle: null, extras: [], image_id: image, seed: image && 7,
     }],
     bubbles: [{ id: 'b', line_id: 'l', mode: 'vector', box: { x: 0, y: 0, w: 0.3, h: 0.1 }, tail: null, rotation: 0, style_overrides: { font_id: null } }],
     sfx: [],

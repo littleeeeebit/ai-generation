@@ -16,8 +16,11 @@ import { carried, handSplit, sideOf, turns, type Split, type SplitPage } from '.
 type BeatsInput = components['schemas']['BeatsInput']
 type Beats = components['schemas']['Beats']
 type Beat = components['schemas']['Beat']
-type Run = components['schemas']['BeatsRun'] | components['schemas']['SplitRun']
+type Run = components['schemas']['BeatsRun'] | components['schemas']['SplitRun'] | components['schemas']['PanelsRun']
 type PagesInput = components['schemas']['PagesInput']
+type PanelsInput = components['schemas']['PanelsInput']
+type PanelsDoc = components['schemas']['PanelsScript']
+type PanelScript = components['schemas']['PanelScript']
 type StageProps = {
   episode: Episode
   jobs: Map<number, JobState>
@@ -36,8 +39,11 @@ const codePoints = (s: string) => [...s.normalize('NFC')].length
 /** A 422's detail as `field.path: message` lines; anything else as one line. */
 const pathErrors = (detail: unknown): string[] =>
   Array.isArray(detail)
-    ? detail.map((d: { loc?: (string | number)[]; msg?: string }) =>
-        `${(d.loc ?? []).filter((x) => x !== 'body').join('.') || 'beats'}: ${String(d.msg).replace(/^Value error, /, '')}`)
+    ? detail.map((d: { loc?: (string | number)[]; msg?: string }) => {
+        const path = (d.loc ?? []).filter((x) => x !== 'body').join('.')
+        const msg = String(d.msg).replace(/^Value error, /, '')
+        return path ? `${path}: ${msg}` : msg  // a whole-document rule has no field to name
+      })
     : [errorText(detail)]
 const detail = (e: unknown) => (e as { detail?: unknown } | undefined)?.detail
 
@@ -47,22 +53,24 @@ const STATUS = { empty: 'empty', review: 'to review', accepted: 'accepted' } as 
  *  from it: a situation and its cast to story beats, then the beats to a page split. Both stages
  *  stay mounted, so a draft in either survives the switch. */
 export function ScriptEditor(props: StageProps) {
-  const [step, setStep] = useState<'beats' | 'pages'>('beats')
+  const [step, setStep] = useState<'beats' | 'pages' | 'panels'>('beats')
   const s = props.episode.script
   const shown = (v: typeof step) => (step === v ? 'flex' : 'hidden')
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4 lg:overflow-hidden">
-      <div role="group" aria-label="Script stage" className="flex h-7 w-fit shrink-0 rounded-[6px] bg-muted p-0.5">
-        {([['beats', 'Beats', s.beats_status], ['pages', 'Page split', s.split_status]] as const).map(([v, label, st]) => (
-          <button key={v} type="button" aria-pressed={step === v}
-            className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      <div role="group" aria-label="Script stage" className="flex h-7 w-fit max-w-full shrink-0 overflow-x-auto rounded-[6px] bg-muted p-0.5">
+        {([['beats', 'Beats', s.beats_status], ['pages', 'Page split', s.split_status], ['panels', 'Panels', s.panels_status]] as const).map(([v, label, st]) => (
+          <button key={v} type="button" aria-pressed={step === v} aria-label={`${label}, ${STATUS[st]}`}
+            className="rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => setStep(v)}>
-            {label} · {STATUS[st]}
+            {/* Three stages with their status overflow a phone; each stage's header states its own. */}
+            {label}<span className="hidden sm:inline"> · {STATUS[st]}</span>
           </button>
         ))}
       </div>
       <BeatsStage {...props} className={shown('beats')} />
       <PagesStage {...props} className={shown('pages')} />
+      <PanelsStage {...props} className={shown('panels')} />
     </div>
   )
 }
@@ -153,7 +161,7 @@ function BeatsStage({ episode, jobs, onServer, onReload, className }: StageProps
           <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate}>
             <Sparkles />{s.beats ? 'Generate again' : 'Generate beats'}
           </Button>
-          {!s.beats && <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy} onClick={() => openJson(pretty(TEMPLATE))}>Write by hand</Button>}
+          {!s.beats && <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => openJson(pretty(TEMPLATE))}>Write by hand</Button>}
         </div>
         {errorList('form')}
         {run && (
@@ -221,7 +229,7 @@ const callSeconds = (usage: Record<string, unknown>) =>
 /** What both stages share: the busy flag, errors shown beside what raised them (the form's under
  *  Generate, the document's under Save or Accept), the JSON draft of the stage's document, and
  *  cancel, save and accept. */
-function useStage(episode: Episode, onServer: (e: Episode) => void, stage: 'beats' | 'pages', stored: unknown, fallback: string) {
+function useStage(episode: Episode, onServer: (e: Episode) => void, stage: 'beats' | 'pages' | 'panels', stored: unknown, fallback: string) {
   const [mode, setMode] = useState<'list' | 'json'>('list')
   const [text, setText] = useState<string | null>(null) // the JSON being edited; null: the stored document
   const [errors, setErrors] = useState<{ at: 'form' | 'doc'; lines: string[] } | null>(null)
@@ -259,7 +267,9 @@ function useStage(episode: Episode, onServer: (e: Episode) => void, stage: 'beat
     const params = { path: { id: episode.id } }
     const r = stage === 'beats'
       ? await api.PUT('/comics/{id}/beats', { params, body: { expected_revision: episode.revision, beats: value } })
-      : await api.PUT('/comics/{id}/page-split', { params, body: { expected_revision: episode.revision, split: value } })
+      : stage === 'pages'
+        ? await api.PUT('/comics/{id}/page-split', { params, body: { expected_revision: episode.revision, split: value } })
+        : await api.PUT('/comics/{id}/panel-script', { params, body: { expected_revision: episode.revision, panels: value } })
     if (land('doc', r)) setText((t) => (t === sent ? null : t)) // text typed while saving stays a draft
   })
   const accept = (hash: string, replace: string[] = []) => act(async () => {
@@ -476,7 +486,7 @@ function PagesStage({ episode, jobs, onServer, onReload, className }: StageProps
             <Sparkles />{s.split ? 'Generate again' : 'Generate page split'}
           </Button>
           {!s.split && (
-            <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || !beats.length || !countOk}
+            <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || running || !beats.length || !countOk}
               onClick={() => openJson(pretty(handSplit(beats, count, episode.pages.map((p) => p.id))))}>Write by hand</Button>
           )}
         </div>
@@ -588,5 +598,251 @@ function SplitCards({ pages, beats, onBeat, onPage }: {
         </li>
       ))}
     </ol>
+  )
+}
+
+const SHOTS: Record<PanelScript['shot'], string> = { close_up: 'close-up', bust: 'bust', cowboy: 'cowboy', full_body: 'full body', wide: 'wide' }
+const ANGLES: Record<PanelScript['angle'], string> = { eye_level: 'eye level', above: 'from above', below: 'from below', dutch: 'dutch angle' }
+
+const parsePanels = (text: string): PanelsDoc | null => {
+  try {
+    const v = JSON.parse(text)
+    const ok = v && Array.isArray(v.scenes) && Array.isArray(v.panels)
+      && v.panels.every((p: PanelScript) => p && Array.isArray(p.lines) && Array.isArray(p.sfx) && Array.isArray(p.cast_refs))
+    return ok ? { extras: [], ...v } : null
+  } catch {
+    return null
+  }
+}
+
+/** A panel script to start from by hand: each page of the split with its panel count, panel i
+ *  keeping the id of the page's frame i, all in the episode's first scene (or a new one). */
+function handPanels(episode: Episode): PanelsDoc | null {
+  const split = episode.script.split
+  if (!split) return null
+  const scene = episode.scenes[0] ?? { id: crypto.randomUUID(), location_id: null, lighting_tags: '', time_tags: '' }
+  const panels = split.pages.flatMap((sp) => {
+    const frames = [...(episode.pages.find((p) => p.id === sp.id)?.panels ?? [])].sort((a, b) => a.order - b.order)
+    return Array.from({ length: sp.target_panel_count }, (_, i): PanelScript => ({
+      id: frames[i]?.id ?? crypto.randomUUID(), page_id: sp.id!, order: i, scene_id: scene.id, cast_refs: [],
+      shot: 'bust', angle: 'eye_level', action_tags: '', composition: '', visual_tags: '', emphasis: 0.5,
+      continues_from: null, lines: [], sfx: [],
+    }))
+  })
+  return { version: 1, scenes: [scene], extras: [], panels }
+}
+
+/** The script's third stage: the accepted split to every panel of the episode in one call, with
+ *  its scenes, extras, camera, tags, Korean lines and sounds. Accepting writes it into the pages. */
+function PanelsStage({ episode, jobs, onServer, onReload, className }: StageProps & { className: string }) {
+  const s = episode.script
+  const run = s.panels_run
+  const splitReady = s.split_status === 'accepted'
+  const [draft, setDraft] = useState<PanelsInput | null>(null)
+  const form: PanelsInput = draft ?? run?.input ?? {
+    provider: s.split_run?.input.provider ?? s.beats_run?.input.provider ?? 'gemini',
+    model: s.split_run?.input.model ?? s.beats_run?.input.model ?? null,
+  }
+  const doc = useStage(episode, onServer, 'panels', s.panels, '')
+  const { mode, setText, shownText, edited, busy, act, fail, errorList, openJson } = doc
+  const running = run?.status === 'running'
+  const limits = episode.settings
+
+  const generate = (input: PanelsInput) => act(async () => {
+    const { data, error } = await api.POST('/comics/{id}/runs', {
+      params: { path: { id: episode.id } },
+      body: { expected_revision: episode.revision, request_id: crypto.randomUUID(), stage: 'panels', input },
+    })
+    if (error || !data) return fail('form', pathErrors(detail(error)))
+    setDraft((d) => (d === input ? null : d))
+    await onReload()
+  })
+
+  // The cards edit the JSON draft, so the cards and the text never disagree.
+  const parsed = parsePanels(shownText)
+  const editPanel = (id: string, fn: (p: PanelScript) => PanelScript) => {
+    if (parsed) setText(pretty({ ...parsed, panels: parsed.panels.map((p) => (p.id === id ? fn(p) : p)) }))
+  }
+
+  const total = (s.split?.pages ?? []).reduce((n, p) => n + p.target_panel_count, 0)
+  const pageCount = s.split?.pages.length ?? 0
+  const canAccept = s.panels_status === 'review' && !edited && splitReady && s.panels_errors.length === 0
+  const status = s.panels_status === 'empty' ? (splitReady ? 'No panel script yet: generate it, or write it by hand' : 'Accept the page split first: the panels are written from it')
+    : s.panels_status === 'accepted' ? 'Accepted: written into the pages'
+    : s.panels_errors.length > 0 ? 'It cannot be accepted as it stands: fix it, or generate it again'
+    : !splitReady ? 'The page split changed: accept it, then this script again'
+    : s.panels_edited ? 'Changed since accepted: accept it again'
+    : 'To review: edit it, then accept'
+  const canGenerate = !busy && !running && splitReady
+  const budget = run?.budget as { prompt: number; output: number; context: number } | null | undefined
+  const answered = ((run?.usage?.calls as { tokens_out?: number | null }[] | undefined) ?? []).at(-1)
+
+  return (
+    <div className={`${className} min-h-0 min-w-0 flex-1 flex-col gap-6 lg:flex-row lg:overflow-hidden`}>
+      <form noValidate aria-label="Panel script" className="flex shrink-0 flex-col gap-4 lg:w-[400px] lg:overflow-y-auto"
+        onSubmit={(e) => { e.preventDefault(); if (canGenerate) void generate(form) }}>
+        <p className="text-sm">
+          {splitReady ? `${total} panel${total === 1 ? '' : 's'} over ${pageCount} page${pageCount === 1 ? '' : 's'}, written in one call.` : 'The panels are written from the accepted page split.'}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Lines: at most {limits.max_chars} characters and {limits.bubbles_per_panel} per panel (Pages → Episode limits). A script over them is sent back once, then refused.
+        </p>
+        <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="Write with" className="w-full sm:w-80"
+          onChange={({ provider, model }) => setDraft({ provider, model })} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate}>
+            <Sparkles />{s.panels ? 'Generate again' : 'Generate panels'}
+          </Button>
+          {!s.panels && (
+            <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || running || !s.split}
+              onClick={() => openJson(pretty(handPanels(episode)))}>Write by hand</Button>
+          )}
+        </div>
+        {errorList('form')}
+        {run && (
+          <RunRow run={run} jobs={jobs} doc={doc} kept="the panel script stayed as it was" writing="Writing the panel script…"
+            stale="Finished after the split, sheets or limits changed: not used" onRetry={() => void generate(run.input)} />
+        )}
+        {budget && (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Budget: {budget.prompt.toLocaleString()} prompt + {budget.output.toLocaleString()} answer tokens at worst, of {budget.context.toLocaleString()}
+            {answered?.tokens_out != null ? `; the answer took ${answered.tokens_out.toLocaleString()}` : ''}
+          </p>
+        )}
+        <ReplacedList label="Replaced panel scripts" doc={doc}
+          items={s.panels_replaced.map((r) => ({ ...r, doc: r.panels, size: `${r.panels.panels.length} panel${r.panels.panels.length === 1 ? '' : 's'}` }))} />
+      </form>
+
+      <section aria-label="Panels" className="flex min-w-0 flex-1 flex-col gap-3 lg:max-w-[720px] lg:overflow-y-auto">
+        <DocHeader doc={doc} label="Panel script view" status={status}
+          accept={canAccept && (
+            <Button size="sm" className="ml-auto text-sm" disabled={busy || running} onClick={() => void doc.accept(s.panels_hash!)}><Check />Accept</Button>
+          )} />
+        {/* Kept while editing, so a first card edit moves no card under the pointer. */}
+        {s.panels_status === 'review' && s.panels_plan && (
+          <p className="text-xs text-muted-foreground">
+            Accepting writes {pageList(s.panels_plan)}: each panel's tags, cast, scene, camera, lines and sounds. Frames and art stay; a render whose prompt changes reads stale, a line edit alone keeps it.
+          </p>
+        )}
+        {!edited && s.panels_errors.length > 0 && (
+          <ul aria-label="Why it cannot be accepted" className="space-y-0.5 text-xs font-medium text-destructive">
+            {s.panels_errors.map((e) => <li key={e} className="break-words">{e}</li>)}
+          </ul>
+        )}
+        {mode === 'list' ? (
+          <>
+            {edited || s.panels
+              ? <SaveBar doc={doc} label="Save panel script" disabled={busy || running || !edited} saved={!!s.panels} revision={episode.revision} />
+              : errorList('doc')}
+            {parsed ? <PanelCards doc={parsed} episode={episode} maxChars={limits.max_chars} onPanel={editPanel} />
+              : <p className="text-sm text-muted-foreground">{shownText ? 'The JSON does not read as a panel script: fix it in JSON.' : 'Panels appear here once generated or written.'}</p>}
+          </>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <SaveBar doc={doc} label="Save panel script" disabled={busy || running || !edited} saved={!!s.panels} revision={episode.revision} />
+            <label htmlFor="panels-json" className="text-xs font-medium text-muted-foreground">
+              Panel script as JSON: a panel's id is the frame it is written into; cast_refs are lead:&lt;sheet id&gt; and extra:&lt;extra id&gt;; continues_from names an earlier panel of the same scene, shot and angle
+            </label>
+            <Textarea id="panels-json" spellCheck={false} rows={24} value={shownText} className="min-h-80 resize-y font-mono text-xs"
+              onChange={(e) => setText(e.target.value)} />
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+/** The scenes and extras, then every page's panels in reading order: camera, cast, tags and the
+ *  continuation link read here; a line's text and a sound's text are edited here, the rest in JSON. */
+function PanelCards({ doc, episode, maxChars, onPanel }: {
+  doc: PanelsDoc; episode: Episode; maxChars: number; onPanel: (id: string, fn: (p: PanelScript) => PanelScript) => void
+}) {
+  const leads = new Map(episode.sheets.filter((x) => x.kind === 'character').map((x) => [`lead:${x.id}`, x.name]))
+  const places = new Map(episode.sheets.filter((x) => x.kind === 'location').map((x) => [x.id, x.name]))
+  const extras = new Map(doc.extras.map((e) => [`extra:${e.id}`, e.name]))
+  const who = (ref: string) => leads.get(ref) ?? extras.get(ref) ?? ref
+  const sceneNo = new Map(doc.scenes.map((sc, i) => [sc.id, i + 1]))
+  const pages = episode.script.split?.pages ?? []
+  const pageNo = new Map(pages.map((p, i) => [p.id, i]))
+  const groups = [
+    ...pages.map((p, i) => ({
+      key: p.id!, label: `Page ${i + 1} · ${sideOf(i)}${turns(i, pages.length) ? ' · page turn after' : ''}`,
+      panels: doc.panels.filter((x) => x.page_id === p.id).sort((a, b) => a.order - b.order),
+    })),
+    { key: 'stray', label: 'Not on a page of the split', panels: doc.panels.filter((x) => !pageNo.has(x.page_id)) },
+  ].filter((g) => g.key !== 'stray' || g.panels.length > 0)
+  const where = (id: string) => {
+    const t = doc.panels.find((x) => x.id === id)
+    return t && pageNo.has(t.page_id) ? `page ${pageNo.get(t.page_id)! + 1}, panel ${t.order + 1}` : 'a panel not in the script'
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1 rounded-[10px] border bg-card p-3">
+          <span className="text-xs font-medium text-muted-foreground">Scenes</span>
+          <ol className="flex flex-col gap-1">
+            {doc.scenes.map((sc, i) => (
+              <li key={sc.id} className="text-xs break-words">
+                <span className="font-medium">Scene {i + 1}</span>{sc.location_id != null && ` · ${places.get(sc.location_id) ?? `location #${sc.location_id}`}`}
+                <span className="text-muted-foreground"> · {[sc.lighting_tags, sc.time_tags].filter(Boolean).join(' · ') || 'no tags'}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="flex flex-col gap-1 rounded-[10px] border bg-card p-3">
+          <span className="text-xs font-medium text-muted-foreground">Extras, fixed for the episode</span>
+          {doc.extras.length === 0 ? <span className="text-xs text-muted-foreground">None</span> : (
+            <ul className="flex flex-col gap-1">
+              {doc.extras.map((e) => (
+                <li key={e.id} className="text-xs break-words"><span className="font-medium">{e.name}</span><span className="text-muted-foreground"> · {e.tags}</span></li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      {groups.map(({ key, label, panels }) => (
+        <section key={key} aria-label={label} className="flex flex-col gap-2">
+          <span className="text-sm font-medium">{label}</span>
+          {panels.length === 0 && <p className="text-xs text-destructive">No panels</p>}
+          {panels.map((p) => (
+            <article key={p.id} aria-label={`${label}, panel ${p.order + 1}`} className="flex flex-col gap-2 rounded-[10px] border bg-card p-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-sm font-medium">Panel {p.order + 1}</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  {SHOTS[p.shot] ?? p.shot} · {ANGLES[p.angle] ?? p.angle} · scene {sceneNo.get(p.scene_id) ?? '?'} · emphasis {p.emphasis}
+                </span>
+              </div>
+              {p.continues_from && <p className="text-xs font-medium text-muted-foreground">Continues from {where(p.continues_from)}</p>}
+              <p className="text-xs break-words">{p.cast_refs.length ? p.cast_refs.map(who).join(' · ') : 'Nobody drawn'}</p>
+              {[p.action_tags, p.composition, p.visual_tags].some(Boolean) && (
+                <p className="text-xs break-words text-muted-foreground">{[p.action_tags, p.composition, p.visual_tags].filter(Boolean).join(' · ')}</p>
+              )}
+              {p.lines.map((line, j) => {
+                const n = codePoints((line.text ?? '').replace(/\n/g, ''))
+                return (
+                  <div key={line.id ?? j} className="flex flex-col gap-1">
+                    <div className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
+                      <span className="truncate">{line.speaker_ref ? who(line.speaker_ref) : 'Narration'} · {line.emotion ?? 'normal'}</span>
+                      <span className={`ml-auto tabular-nums ${n > maxChars ? 'text-destructive' : ''}`}>{n}/{maxChars}</span>
+                    </div>
+                    <Input aria-label={`${label}, panel ${p.order + 1}, line ${j + 1}`} value={line.text ?? ''} className="h-8 text-sm"
+                      onChange={(e) => onPanel(p.id!, (q) => ({ ...q, lines: q.lines.map((l, k) => (k === j ? { ...l, text: e.target.value } : l)) }))} />
+                  </div>
+                )
+              })}
+              {p.sfx.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Sounds</span>
+                  {p.sfx.map((x, k) => (
+                    <Input key={x.id ?? k} aria-label={`${label}, panel ${p.order + 1}, sound ${k + 1}`} value={x.text} maxLength={12} className="h-8 w-28 text-sm"
+                      onChange={(e) => onPanel(p.id!, (q) => ({ ...q, sfx: q.sfx.map((y, i) => (i === k ? { ...y, text: e.target.value } : y)) }))} />
+                  ))}
+                </div>
+              )}
+            </article>
+          ))}
+        </section>
+      ))}
+    </div>
   )
 }

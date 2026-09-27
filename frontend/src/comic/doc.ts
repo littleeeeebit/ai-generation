@@ -32,10 +32,12 @@ export type Sfx = {
 export type Crop = { mode: 'cover' | 'contain'; focal: Point }
 /** `polygon` is a rectangle until phase 10, corners clockwise from the top left; `order` is the
  * reading order; `leads` are character sheet ids (at most MAX_LEADS), `scene_id` one of the
- * episode's scenes. `image_id` and `seed` are the server's: a render or an import sets them. */
+ * episode's scenes; `shot`, `angle` and `extras` (the episode's extras) come from an accepted
+ * panel script. `image_id` and `seed` are the server's: a render or an import sets them. */
 export type Panel = {
   id: string; order: number; polygon: Point[]; crop: Crop; prompt: string; lines: Line[]
-  leads: number[]; scene_id: string | null; image_id: number | null; seed: number | null
+  leads: number[]; scene_id: string | null; shot: string | null; angle: string | null; extras: string[]
+  image_id: number | null; seed: number | null
 }
 export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[] }
 /** Where and when panels happen: a location sheet and the scene's own tags. */
@@ -158,7 +160,7 @@ export function blankPage(index: number): Page {
     side: index % 2 === 0 ? 'left' : 'right',
     panels: [{
       id: uuid(), order: 0, polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.9 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [line],
-      leads: [], scene_id: null, image_id: null, seed: null,
+      leads: [], scene_id: null, shot: null, angle: null, extras: [], image_id: null, seed: null,
     }],
     bubbles: [bubbleFor(line, { x: 0.58, y: 0.08, w: 0.3, h: 0.14 })],
     sfx: [newSfx()],
@@ -233,7 +235,8 @@ export const renumber = (pages: Page[]): Page[] =>
 /** Add a panel: the page becomes the equal-row grid with the new panel read last. */
 export function addPanel(page: Page, id = uuid()): Page {
   const panels = [...inOrder(page.panels), {
-    id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null, image_id: null, seed: null,
+    id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null,
+    shot: null, angle: null, extras: [], image_id: null, seed: null,
   } satisfies Panel]
   const cells = grid(panels.length)
   return { ...page, panels: panels.map((p, i) => ({ ...p, order: i, polygon: rectangle(cells[i]) })) }
@@ -316,7 +319,7 @@ export type PanelState = { status: string; imageStale: boolean }
  *  leads and its scene as `scenes` has it. The backend hashes these with its own settings and the
  *  episode's sheet copies; this only says whether they changed. */
 export const renderInputs = (p: Panel, scenes: Scene[] = []) =>
-  JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null])
+  JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras])
 
 /**
  * The hash to read a panel's stage against. The preview's, when it was made from exactly these

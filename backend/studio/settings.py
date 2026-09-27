@@ -28,6 +28,10 @@ LOCAL_MODELS = (
     "hf.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive:Q4_K_M",
     "hf.co/llmfan46/Qwen3.5-9B-ultra-uncensored-heretic-GGUF:Q4_K_M",
 )
+# What one Gemini call may hold, in tokens: its context and, within it, its answer (the
+# flash-lite models' published limits). A panel script checks its worst case against these.
+GEMINI_CONTEXT = 1_048_576
+GEMINI_OUTPUT = 65_536
 
 
 @dataclass(frozen=True)
@@ -51,6 +55,9 @@ class Settings:
     gemini_model: str = "gemini-3.5-flash-lite"
     local_model: str = "hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M"
     local_llm_url: str = "http://127.0.0.1:11434"
+    # The context (prompt and answer, in tokens) a panel script call asks Ollama for. Measured
+    # 2026-09-27 at 32768 with a 1.1 GiB desktop: Gemma-4-E4B 6.05 GiB, Qwen3.5-9B 8.49 GiB of 10.
+    local_context: int = 32768
     # temporary: in-place ComfyUI path until models move into <data_dir>/models (decision log)
     comfy_models_dir: Path = Path(r"C:\ComfyUI_windows_portable\ComfyUI\models")
     # System RAM the model registry may fill with resident groups (Anima ≈ 7 GiB, Wan ≈ 34 GiB);
@@ -183,6 +190,7 @@ def load() -> Settings:
         gemini_model=os.environ.get("STUDIO_GEMINI_MODEL") or Settings.gemini_model,
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
+        local_context=int(os.environ.get("STUDIO_LOCAL_CONTEXT") or Settings.local_context),
         comfy_models_dir=Path(os.environ.get("STUDIO_COMFY_MODELS") or Settings.comfy_models_dir),
         ram_budget_gb=float(os.environ.get("STUDIO_RAM_BUDGET_GB") or Settings.ram_budget_gb),
         env_path=env_path,
@@ -223,6 +231,7 @@ KNOWN = {
         Var("STUDIO_GEMINI_MODEL", "choice", "Default Gemini model", Settings.gemini_model, GEMINI_MODELS),
         Var("STUDIO_LOCAL_MODEL", "choice", "Default local model (Ollama)", Settings.local_model, LOCAL_MODELS),
         Var("STUDIO_LOCAL_LLM_URL", "url", "Ollama base URL", Settings.local_llm_url),
+        Var("STUDIO_LOCAL_CONTEXT", "int", "Tokens a local panel-script call may hold (Ollama num_ctx); more takes more VRAM", str(Settings.local_context)),
         # A proxy URL can carry a password.
         Var("HTTPS_PROXY", "secret", "HTTP proxy for the tag dictionary tool; the backend's Gemini calls use it too"),
         Var("GELBOORU_API_KEY", "secret", "Gelbooru, for tools/fetch_gelbooru_tags.py"),
