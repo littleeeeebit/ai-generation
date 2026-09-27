@@ -833,8 +833,8 @@ Success:  the page's frames take the template's geometry, saved, with its proven
 
 ```
 Comics: [Episodes|Locations|Layouts]
-│ 37,472 page layouts from 40,932 of 65,430 MangaZero pages (rev f76afc5, MIT). Frame boxes only… │
-│ ▸ Pages left out: 24,498                                                                      │
+│ 37,472 page layouts from 40,931 of 65,430 MangaZero pages (rev f76afc5, MIT). Frame boxes only… │
+│ ▸ Pages left out: 24,499                                                                      │
 │ Panels [Any|1|…|8]   Largest panel [Any|Wide|Square|Tall]   Reading order [Any|Right to left|To review] │
 │ 7,197 layouts, 48 shown                                                                       │
 │ ┌────┐ ┌────┐ ┌────┐   thumbnail · description (note) · id · row n · half h · seen n× (label) │

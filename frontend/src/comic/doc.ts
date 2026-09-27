@@ -242,11 +242,13 @@ export const renumber = (pages: Page[]): Page[] =>
   pages.map((p, i) => ({ ...p, index: i, side: i % 2 === 0 ? 'left' : 'right' }))
 
 /** Add a panel: the page becomes the equal-row grid with the new panel read last. */
+const blankPanel = (id: string, order: number): Panel => ({
+  id, order, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null,
+  shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null,
+})
+
 export function addPanel(page: Page, id = uuid()): Page {
-  const panels = [...inOrder(page.panels), {
-    id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null,
-    shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null,
-  } satisfies Panel]
+  const panels = [...inOrder(page.panels), blankPanel(id, page.panels.length)]
   const cells = grid(panels.length)
   return { ...page, panels: panels.map((p, i) => ({ ...p, order: i, polygon: rectangle(cells[i]) })) }
 }
@@ -262,10 +264,9 @@ export function removePanel(page: Page, id: string): Page {
 /** Frames in reading order, as a library template gives them (GET /comic-layouts). */
 export type LayoutFrames = { id: string; panels: { order: number; polygon: Point[] }[] }
 
-/** Anything put in a panel besides its frame: a written line, prompt, render, scene, cast or camera. */
-const holdsWork = (p: Panel) =>
-  linesToRemoveFirst(p) > 0 || !!p.prompt.trim() || p.image_id !== null || p.scene_id !== null || p.leads.length > 0 ||
-  p.extras.length > 0 || p.shot !== null || p.angle !== null || p.colour_mode !== null
+/** Anything changed in a panel since addPanel made it, frame and place aside: a line (written or
+ *  not, so its balloon too), prompt, crop, render, scene, cast, camera or colour mode. */
+const holdsWork = (p: Panel) => canonical({ ...p, id: '', order: 0, polygon: [] }) !== canonical(blankPanel('', 0))
 
 /** Panels holding work that a layout with `count` frames leaves no frame for (0: it fits). */
 export const panelsBeyond = (page: Page, count: number) => inOrder(page.panels).slice(count).filter(holdsWork).length
@@ -273,7 +274,7 @@ export const panelsBeyond = (page: Page, count: number) => inOrder(page.panels).
 /**
  * The page on a library layout: its panels take the frames in reading order (story order is the
  * page's, never the layout's). Frames beyond the panels become empty panels; panels beyond the
- * frames go, with their unwritten lines (the caller checks panelsBeyond first). A balloon and its
+ * frames go, only as addPanel made them (the caller checks panelsBeyond first). A balloon and its
  * tail keep their place relative to their panel's frame, and their size.
  */
 export function applyLayout(page: Page, layout: LayoutFrames): Page {

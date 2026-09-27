@@ -100,8 +100,8 @@ Bounding boxes omit margins and irregular borders. Conservative rejection can sh
 | | |
 | --- | --- |
 | Rows, halves | 32,715 rows, 65,430 halves |
-| Retained halves | 40,932 |
-| Dropped | overlap 19,242 · crossing 1,674 · too_many 1,665 · missing_width 954 · spread 759 · order 100 · empty 91 · small 12 · out_of_width 1 · nonfinite 0 · degenerate 0 |
+| Retained halves | 40,931 |
+| Dropped | overlap 19,242 · crossing 1,674 · too_many 1,665 · missing_width 954 · spread 759 · order 100 · empty 91 · small 12 · out_of_width 2 · nonfinite 0 · degenerate 0 |
 | Templates | 37,472 (1: 37, 2: 1,765, 3: 4,035, 4: 7,197, 5: 9,516, 6: 8,145, 7: 4,666, 8: 2,111); 60 tagged `review` |
 | Rerun | Byte-identical on the pinned file (rerun into a second directory, compared byte for byte); about 8 s for the whole import |
 
@@ -124,7 +124,10 @@ at rev 4, reopened with its id. With a written line in panel 4, 1-panel cards we
 "1 written line past panel 1" and 4-panel cards stayed enabled. At 400 px nothing scrolls sideways.
 After review round 1 the block covers any content: with only a prompt in panel 3 of 4, every
 1- and 2-panel card was disabled ("1 panel with content past panel 2") and 3-panel cards enabled;
-Undo left the stored episode at rev 4 with the prompt empty.
+Undo left the stored episode at rev 4 with the prompt empty. Round 2 widened the block to any
+change since the panel was added (an unwritten line, a crop), and rejected both halves a box off
+the page reaches across the split: one more half of the real data went (40,932 → 40,931 retained,
+the same 37,472 templates, one fewer duplicate).
 
 Found and fixed during the run, after the user asked whether the misaligned layout was intended:
 the boxes kept the annotators' hand-drawn jitter, so edges meant to line up missed by a few pixels,

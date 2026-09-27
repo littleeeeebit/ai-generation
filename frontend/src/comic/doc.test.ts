@@ -59,12 +59,19 @@ test('a layout with fewer frames drops trailing empty panels, and counts panels 
   assert.equal(panelsBeyond(page, 1), 1)
   assert.equal(panelsBeyond(page, 3), 0)
   const work: Partial<Panel>[] = [{ prompt: 'rain' }, { image_id: 4 }, { scene_id: 's' }, { leads: [3] }, { extras: ['e'] }, { shot: 'close-up' },
-    { angle: 'low' }, { colour_mode: 'monochrome' }]
+    { angle: 'low' }, { colour_mode: 'monochrome' }, { crop: { mode: 'contain', focal: [0.5, 0.5] } }, { crop: { mode: 'cover', focal: [0.2, 0.5] } }]
   for (const w of work) {
     const two = addPanel(blankPage(0))
     const held = { ...two, panels: two.panels.map((p) => (p.order === 1 ? { ...p, ...w } : p)) }
-    assert.equal(panelsBeyond(held, 1), 1, `a panel with ${Object.keys(w)[0]} is not dropped`)
+    assert.equal(panelsBeyond(held, 1), 1, `a panel with ${JSON.stringify(w)} is not dropped`)
   }
+  const two = addPanel(blankPage(0))
+  const [lined, id] = addLine(two, inOrder(two.panels)[1].id) // unwritten, with a balloon
+  assert.equal(panelsBeyond(lined, 1), 1, 'an unwritten line and its balloon are not dropped')
+  const lineId = lined.bubbles.find((b) => b.id === id)!.line_id
+  assert.equal(panelsBeyond(editLine(lined, lineId, { emotion: 'shout' }), 1), 1)
+  const loaded = JSON.parse(JSON.stringify({ ...two, panels: two.panels.map((p) => ({ seed: p.seed, ...p, crop: { focal: p.crop.focal, mode: p.crop.mode } })) }))
+  assert.equal(panelsBeyond(loaded, 1), 0, 'a blank panel from the server, keys in its order, still goes')
 })
 
 test('a finished render joins an edited draft on the new revision', () => {

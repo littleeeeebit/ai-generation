@@ -119,6 +119,12 @@ def test_a_box_off_the_joined_page_rejects_the_half_it_lies_beside(box):
     assert [h for h, _, _ in kept] == [0 if box[0] > 0 else 1]
 
 
+@pytest.mark.parametrize("box", [(-100, 10, 900, 1100), (500, 10, 1500, 1100)])
+def test_a_box_off_the_page_and_across_the_split_rejects_both_halves(box):
+    _, counts = build(row([(710, 10, 1390, 1100), (10, 10, 690, 1100), box]))
+    assert counts["retained_halves"] == 0 and counts["dropped"]["out_of_width"] == 2
+
+
 def test_border_noise_is_split_so_no_frames_overlap():
     # 6 px across the split (clipped), frames overlapping by 4 px (under OVERLAP): kept.
     items, counts = build(row([(694, 10, 1390, 700), (1050, 704, 1390, 1380), (710, 704, 1054, 1380)] + LEFT))
