@@ -14,7 +14,7 @@ from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
 from studio.comic import script, service
-from studio.comic.models import Script
+from studio.comic.models import Beats, Script
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
@@ -271,13 +271,43 @@ def test_manual_beats_edit_accept_and_title(world):
     assert ep["script"]["beats_status"] == "review" and ep["script"]["beats_edited"]
     ep = accept(ep).json()
     assert ep["script"]["beats_status"] == "accepted"
-    # A generation replaces them; the run keeps the hand-written beats to restore.
+    # Generations replace them; the stage keeps what each overwrote to restore, whatever runs follow.
     written = ep["script"]["beats"]
     world.gemini_answers.append((200, answer(5)))
     ep = finished(world, ep, run_beats(c, ep, lead_ids=[lead]))
     assert ep["script"]["beats_status"] == "review" and ep["script"]["beats_edited"]
-    assert ep["script"]["beats_run"]["replaced"] == written
+    draft = ep["script"]["beats"]
+    world.gemini_answers += [(500, "backend overloaded")] * 3
+    ep = finished(world, ep, run_beats(c, ep, lead_ids=[lead]))  # a failed run between them hides nothing
+    world.gemini_answers.append((200, answer(6)))
+    ep = finished(world, ep, run_beats(c, ep, lead_ids=[lead]))
+    kept = ep["script"]["beats_replaced"]
+    assert [(k["source"], k["beats"]) for k in kept] == [("generated", draft), ("accepted", written)]
+    # Restoring one is a hand save, which keeps the draft it overwrites; generating again keeps the
+    # restored beats once, at the front.
+    latest = ep["script"]["beats"]
+    ep = put(ep, written).json()
+    assert ep["script"]["beats_status"] == "accepted"  # the same document as accepted
+    assert [k["beats"] for k in ep["script"]["beats_replaced"]] == [latest, draft, written]
+    world.gemini_answers.append((200, answer(5)))
+    ep = finished(world, ep, run_beats(c, ep, lead_ids=[lead]))
+    assert [k["beats"] for k in ep["script"]["beats_replaced"]] == [written, latest, draft]
+    # A hand edit of the user's own beats keeps nothing more.
+    ep = put(ep, written).json()
+    mine = {**written, "beats": [{**written["beats"][0], "purpose": "다시"}]}
+    ep = put(ep, mine).json()
+    assert len(ep["script"]["beats_replaced"]) == 4  # the draft the first save overwrote
     assert put(ep, None).json()["script"]["beats_status"] == "empty"
+
+
+def test_replaced_beats_are_capped():
+    st = {"script": {}, "runs": {}}
+    docs = [Beats.model_validate({"beats": [{"summary": f"비트 {i}"}]}) for i in range(service.MAX_REPLACED + 2)]
+    for i, b in enumerate(docs):
+        service._keep_replaced(st, b, f"run-{i}")
+    kept = st["script"]["beats"]["replaced"]
+    assert len(kept) == service.MAX_REPLACED and kept[0]["beats"]["beats"][0]["summary"] == f"비트 {service.MAX_REPLACED + 1}"
+    assert all(k["source"] == "written" for k in kept)
 
 
 def test_scripts_without_beats_still_load():

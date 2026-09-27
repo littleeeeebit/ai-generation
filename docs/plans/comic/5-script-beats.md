@@ -88,9 +88,9 @@ Local model schemas vary in reliability. Preserve failed validation messages wit
 | Model schema | `script.Draft`: loose strings with short keys the model makes up (`b1`…) and lead keys the prompt gives (`c1`…). `script.build` refuses a wrong count, an empty or repeated key, an unknown lead key and anything `Beats` refuses, all reasons at once; it then assigns UUIDs and maps lead keys to sheet ids |
 | Input and snapshot | `script.BeatsInput {situation (1–2000 NFC code points), page_count, lead_ids (up to 8), location_ids (up to 8), provider, model (allowlist)}`. The named sheets are bound into the episode's copies first; the snapshot holds names and tags from those copies plus the line limits, and its digest is the run's input hash |
 | `comic.beats` | A queued JSON-only job in `recipes/comic.py`. Local: Anima is offloaded before the call and `free_gpu` runs on every exit. One repair message lists the refused reasons; each call's usage and `refused` reasons are kept on the run. A provider error or a second refusal fails the run through `service.fail_run`; the stored beats stay. No provider switch |
-| Stage state | `script.beats {run_id, accepted {hash, revision}}`. A result replaces the beats only while its run is current, its snapshot still hashes the same and nobody changed the beats since it started; otherwise the run is `stale` with its `result` kept. One beats run at a time (422 while one runs) |
-| API | `POST /comics/{id}/runs` with `stage: beats, input`; `PUT /comics/{id}/beats` (422 carries field paths such as `beats.0.summary`); `POST /comics/{id}/stages/beats/accept` with the `beats_hash` read. `EpisodeDoc.script`: beats, `beats_hash`, `beats_status` (`empty` / `review` / `accepted`), `beats_edited`, the latest run |
-| Frontend | Episode editor `Pages · Script` switch. `ScriptEditor.tsx`: situation with a code-point counter, pages, leads (up to 8), location toggles, provider and model (`LlmPicker`, extracted from `ExpandControls`), Generate, a stage row with cancel, Retry, the refused reasons of a repaired run, and a stale run's "Open that result in JSON". Beats as a list or as JSON with Save, Revert and path errors beside Save; Accept at the right of the status line |
+| Stage state | `script.beats {run_id, accepted {hash, revision}, replaced}`. `replaced` keeps, newest first and up to 10, every document a generation overwrote and every generated draft overwritten by hand, with its source (`written`, `generated`, `accepted`) and time; a document kept twice moves to the front. A result replaces the beats only while its run is current, its snapshot still hashes the same and nobody changed the beats since it started; otherwise the run is `stale` with its `result` kept. One beats run at a time (422 while one runs) |
+| API | `POST /comics/{id}/runs` with `stage: beats, input`; `PUT /comics/{id}/beats` (422 carries field paths such as `beats.0.summary`); `POST /comics/{id}/stages/beats/accept` with the `beats_hash` read. `EpisodeDoc.script`: beats, `beats_hash`, `beats_status` (`empty` / `review` / `accepted`), `beats_edited`, the latest run, `beats_replaced` |
+| Frontend | Episode editor `Pages · Script` switch; both views stay mounted, so unsaved text in either survives it, and Ctrl+Z undoes page edits only in Pages. Replaced beats listed under the run row, each with Open. `ScriptEditor.tsx`: situation with a code-point counter, pages, leads (up to 8), location toggles, provider and model (`LlmPicker`, extracted from `ExpandControls`), Generate, a stage row with cancel, Retry, the refused reasons of a repaired run, and a stale run's "Open that result in JSON". Beats as a list or as JSON with Save, Revert and path errors beside Save; Accept at the right of the status line |
 
 Page split eligibility is `beats_status == "accepted"`. Any change to accepted beats, by hand or by
 a new generation, returns them to review; a title-only save changes nothing.
@@ -128,16 +128,28 @@ Found and fixed during the run:
   Retry over the hand-written episode wrote 5 beats in 4.1 s, the two hand-written beats opened
   from the run, and Save brought them back, reading accepted again (the same document).
 
-Tests: `test_comic_script.py` 10 (rules and key mapping, Korean kept with one untranslated call,
+Review round 1 (PR #25):
+- Kept on each run, replaced beats were reachable only through the latest run: hand-written →
+  generated → generated (or any failed or cancelled run between) lost the hand-written ones. They
+  now live in the stage's `replaced` list (the user chose a short history over one slot or a
+  confirmation). Live: hand-written → Gemini → cancel → Gemini listed the draft and the
+  hand-written beat; Open and Save restored it, and the draft it overwrote joined the list.
+- Switching Script → Pages → Script unmounted the script editor and dropped a typed situation or
+  JSON draft; both views now stay mounted. Live: the situation, a JSON draft and an unsaved page
+  edit all survived the switch, and Ctrl+Z in Script left the page edit alone.
+
+Tests: `test_comic_script.py` 11 (rules and key mapping, Korean kept with one untranslated call,
 one repair then the prior beats intact, bad input, provider error without fallback, local error
 releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and
-the replaced beats kept, old scripts loading). Backend 398 passed, frontend 38 passed.
+the replaced beats kept across a failed run, the replaced cap, old scripts loading). Backend 398
+passed, frontend 38 passed.
 
 ### Deliberate cuts
 
 - Beats are edited as JSON, not with per-field inputs in the list; the plan asks for a readable
   list and a JSON editor.
-- A successful generation replaces the beats without a confirmation; Accept is the gate. The run
-  keeps what it replaced (`replaced`), and "Open the beats it replaced in JSON" restores them with
-  one Save.
+- A successful generation replaces the beats without a confirmation; Accept is the gate. What it
+  replaced goes to the replaced list, and Open then Save restores it.
+- A hand save over the user's own beats keeps nothing, so editing never pushes older documents
+  out of the ten.
 - Extras are not written yet; phase 7 writes them with the panel script.

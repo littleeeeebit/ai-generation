@@ -906,7 +906,6 @@ export interface components {
             error: string | null;
             input: components["schemas"]["BeatsInput"];
             result: components["schemas"]["Beats"] | null;
-            replaced: components["schemas"]["Beats"] | null;
             /** Usage */
             usage: {
                 [key: string]: unknown;
@@ -1486,6 +1485,23 @@ export interface components {
             review: string;
         };
         /**
+         * ReplacedBeats
+         * @description Overwritten beats, kept to restore by hand (service._keep_replaced).
+         */
+        ReplacedBeats: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "written" | "generated" | "accepted";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            beats: components["schemas"]["Beats"];
+        };
+        /**
          * Resolved
          * @description A draft panel's render request as a render would send it (service.resolved).
          */
@@ -1562,6 +1578,8 @@ export interface components {
             /** Beats Edited */
             beats_edited: boolean;
             beats_run: components["schemas"]["BeatsRun"] | null;
+            /** Beats Replaced */
+            beats_replaced: components["schemas"]["ReplacedBeats"][];
         };
         /** SettingInfo */
         SettingInfo: {

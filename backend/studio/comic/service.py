@@ -9,15 +9,16 @@ Stage state (`stage_state_json`):
                         steps, attention}}
     requests: {request_id: run_id}          a repeated request returns its run
     panels:   {panel_id: {run_id, accepted}}  the panel's current run, and what was accepted
-    script:   {beats: {run_id, accepted: {hash, revision}}}  the script's current run per stage, and
-              the hash of the document accepted (phase 5)
+    script:   {beats: {run_id, accepted: {hash, revision}, replaced: [...]}}  the script's current
+              run per stage, the hash of the document accepted and the documents overwritten by
+              a generation or, when they were a generated draft, by hand; newest first (phase 5)
     exports:  {export_id: {page_id, page_hash, format, path, revision, width, height, created_at}}
 
 A script run (stage `beats`) has no steps: its job saves no images. It adds `input` (what it was
-asked), `base` (the hash of the beats it would replace), `result`, `usage` and `replaced` (the
-beats its result took the place of). Its result replaces
+asked), `base` (the hash of the beats it would replace), `result` and `usage`. Its result replaces
 the beats only while it is the stage's current run, its input still hashes the same and nobody
-edited the beats since it started; otherwise it stays on the run as a late (`stale`) result.
+edited the beats since it started; otherwise it stays on the run as a late (`stale`) result. The
+beats it replaces go to the stage's `replaced` list, so no later run hides them.
 
 A run's `steps` are planned when it is queued (pipeline, concrete request hash, seed, parents) and
 get their `outputs` when it completes; after a crash or a cancel, what the job saved is matched
@@ -457,10 +458,31 @@ def complete_beats(store: Store, episode_id: str, run_id: str, beats: Beats, usa
     )  # fmt: skip
     run.update(status="review" if current else "stale", result=beats.model_dump(mode="json"), usage=usage)
     if current:
-        # What it replaces stays on the run: hand edits are never lost to a new generation.
-        run["replaced"] = sc.beats.model_dump(mode="json") if sc.beats else None
+        if sc.beats is not None:
+            _keep_replaced(st, sc.beats, run_id)
         sc.beats = beats
     store.update_episode(ep.id, ep.revision, script_json=sc.model_dump_json(), stage_state_json=json.dumps(st))  # the event loop
+
+
+MAX_REPLACED = 10
+
+
+def _generated(st: dict) -> set[str]:
+    """The hashes of every beats run's result."""
+    return {_hash(r["result"]) for r in st["runs"].values() if r.get("stage") == "beats" and r.get("result")}
+
+
+def _keep_replaced(st: dict, beats: Beats, run_id: str | None) -> None:
+    """Keep beats about to be overwritten (by a generation, `run_id`, or by hand), newest first:
+    hand edits, accepted beats and drafts are never lost, whatever runs came between. The same
+    document kept twice moves to the front; the oldest past MAX_REPLACED is dropped."""
+    stage = st["script"].setdefault("beats", {})
+    h = beats_hash(beats)
+    source = ("accepted" if (stage.get("accepted") or {}).get("hash") == h
+              else "generated" if h in _generated(st) else "written")  # fmt: skip
+    kept = [e for e in stage.get("replaced", []) if e["hash"] != h]
+    entry = {"hash": h, "source": source, "by_run": run_id, "at": now().isoformat(), "beats": beats.model_dump(mode="json")}
+    stage["replaced"] = [entry, *kept][:MAX_REPLACED]
 
 
 def fail_run(store: Store, episode_id: str, run_id: str, error: str) -> None:
@@ -479,10 +501,14 @@ def fail_run(store: Store, episode_id: str, run_id: str, error: str) -> None:
 def save_beats(store: Store, ep: Episode, revision: int, raw: dict | None) -> Episode:
     """The beats as edited by hand (pydantic.ValidationError with the field paths), or none. A lead
     they name that the episode holds no copy of is copied now (Invalid when it does not exist)."""
-    sc = script(ep)
-    sc.beats = None if raw is None else Beats.model_validate(raw)
+    sc, st = script(ep), state(ep)
+    old, sc.beats = sc.beats, None if raw is None else Beats.model_validate(raw)
     _hold(store, sc, {i for b in (sc.beats.beats if sc.beats else ()) for i in b.cast_refs}, set())
-    return _write(store, ep, revision, script_json=sc.model_dump_json())
+    # A generated draft overwritten by hand is kept like one a generation overwrote; the user's
+    # own edits are not, so saving them never pushes older documents out.
+    if old is not None and beats_hash(old) != beats_hash(sc.beats) and beats_hash(old) in _generated(st):
+        _keep_replaced(st, old, None)
+    return _write(store, ep, revision, script_json=sc.model_dump_json(), stage_state_json=json.dumps(st))
 
 
 def _accept_beats(store: Store, ep: Episode, revision: int, hash_: str) -> Episode:
@@ -508,7 +534,7 @@ def _accept_beats(store: Store, ep: Episode, revision: int, hash_: str) -> Episo
 
 def _script_view(sc: Script, st: dict) -> dict:
     """The beats, where their stage stands (`empty`, `review` or `accepted`; `edited` once the
-    accepted beats were changed) and their latest run."""
+    accepted beats were changed), their latest run and the overwritten beats kept to restore."""
     stage = st["script"].get("beats", {})
     h, accepted = beats_hash(sc.beats), (stage.get("accepted") or {}).get("hash")
     run = st["runs"].get(stage.get("run_id") or "")
@@ -519,9 +545,9 @@ def _script_view(sc: Script, st: dict) -> dict:
         "beats_edited": accepted is not None and h != accepted,
         "beats_run": None if run is None else {
             **{k: run[k] for k in ("id", "job_id", "status", "error", "input", "result", "usage")},
-            "replaced": run.get("replaced"),
             "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
         },
+        "beats_replaced": [{k: e[k] for k in ("source", "at", "beats")} for e in stage.get("replaced", [])],
     }  # fmt: skip
 
 

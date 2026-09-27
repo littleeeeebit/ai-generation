@@ -20,7 +20,8 @@ const MAX_SITUATION = 2000
 const MAX_CAST = 8
 // What leaves the machine, said where the choice is made. Nothing is translated for the local model.
 const PROVIDERS: Record<Provider, string> = { gemini: 'Gemini (sends the situation to Google)', local: 'Local (stays on this PC)' }
-const TEMPLATE = { beats: [{ summary: '', scene_hint: '', purpose: '', cast_refs: [] }] }
+const SOURCES = { written: 'Written by hand', generated: 'A generated draft', accepted: 'Accepted' } as const
+const TEMPLATE ={ beats: [{ summary: '', scene_hint: '', purpose: '', cast_refs: [] }] }
 const pretty = (v: unknown) => JSON.stringify(v, null, 2)
 const codePoints = (s: string) => [...s.normalize('NFC')].length
 /** A 422's detail as `field.path: message` lines; anything else as one line. */
@@ -195,12 +196,25 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
             {(run.status === 'failed' || run.status === 'cancelled') && (
               <Button type="button" size="sm" variant="secondary" className="self-start text-sm" disabled={busy} onClick={() => void generate(run.input)}>Retry</Button>
             )}
-            {run.replaced && (run.status === 'review' || run.status === 'accepted') && (
-              <Button type="button" size="sm" variant="ghost" className="self-start text-sm" onClick={() => openJson(pretty(run.replaced))}>Open the beats it replaced in JSON</Button>
-            )}
             {run.status === 'stale' && run.result && (
               <Button type="button" size="sm" variant="secondary" className="self-start text-sm" onClick={() => openJson(pretty(run.result))}>Open that result in JSON</Button>
             )}
+          </div>
+        )}
+        {/* Overwritten beats, newest first; opening one and saving it restores it. */}
+        {s.beats_replaced.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">Replaced beats</span>
+            <ul aria-label="Replaced beats" className="flex flex-col">
+              {s.beats_replaced.map((r) => (
+                <li key={r.at} className="flex h-7 items-center gap-2 text-xs text-muted-foreground">
+                  <span className="truncate">{SOURCES[r.source]} · {r.beats.beats.length} beat{r.beats.beats.length === 1 ? '' : 's'} ·{new Date(r.at).toLocaleTimeString()}</span>
+                  <Button type="button" size="sm" variant="ghost" className="ml-auto h-7 text-xs" onClick={() => openJson(pretty(r.beats))}>
+                    <FileJson />Open
+                  </Button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </form>

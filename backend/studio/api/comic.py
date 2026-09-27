@@ -164,9 +164,16 @@ class BeatsRun(BaseModel):
     error: str | None  # a failed run's reason: the provider's error, or the last refused answer's
     input: BeatsInput  # what it was asked; the form opens with it
     result: Beats | None  # what it returned; on a stale run, not applied
-    replaced: Beats | None  # the beats its result replaced, to restore by hand
     usage: dict | None  # provider, model and each answered call's seconds and tokens
     cancelling: bool
+
+
+class ReplacedBeats(BaseModel):
+    """Overwritten beats, kept to restore by hand (service._keep_replaced)."""
+
+    source: Literal["written", "generated", "accepted"]  # what they were when overwritten
+    at: datetime
+    beats: Beats
 
 
 class ScriptView(BaseModel):
@@ -175,6 +182,7 @@ class ScriptView(BaseModel):
     beats_status: Literal["empty", "review", "accepted"]  # accepted: the page split may run from them
     beats_edited: bool  # accepted once, changed since: accept again
     beats_run: BeatsRun | None
+    beats_replaced: list[ReplacedBeats]  # newest first, up to service.MAX_REPLACED
 
 
 class EpisodeDoc(BaseModel):

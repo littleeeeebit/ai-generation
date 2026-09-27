@@ -642,12 +642,18 @@ Success:  the beat list reads "accepted", ready for the page split
 │                │ [Default (model) ▾]               │                                           │
 │                │ [✦ Generate beats] [Write by hand]│ JSON: [Save beats] [Revert] unsaved       │
 │                │ [Writing beats…              ✕]   │       path errors, then the text          │
-│                │ Retry / replaced / stale actions  │                                           │
+│                │ Retry / stale actions             │                                           │
+│                │ Replaced beats                    │                                           │
+│                │ Written by hand · 1 beat · 14:13  [Open]                                      │
 ```
 
 - The script is a second view of the episode, not another screen: `Pages · Script` sits where the
   hand already is, under ← Comics, and an unsaved page draft waits in Pages (the left column says
-  so).
+  so). Both views stay mounted and the switch only hides one, so a typed situation or JSON draft
+  survives it; Ctrl+Z undoes page edits only while Pages is shown.
+- Replaced beats (newest first, up to 10) sit under the run row as 28px rows: what they were
+  (written by hand, a generated draft, accepted), how many beats, when; Open puts them in the JSON
+  editor and Save restores them.
 - The form reads in the order the call is built: what happens, how long, who, where, which model.
   The provider labels say what leaves the machine; the local one no longer mentions translation,
   because a script call never translates.
@@ -663,8 +669,8 @@ chips and buttons 28px, beat cards 10px radius and 12px padding; at 1920px and i
 same-origin iframe (`scrollWidth` 400 in both views) nothing scrolls sideways and the columns
 stack. Every new control fired: Pages / Script, + Character (twice), the location toggle, the
 provider and model selects, Generate beats, Generate again, cancel ✕, Retry, List / JSON, Save
-beats (with an error and without), Revert, Write by hand, Accept, and "Open the beats it
-replaced in JSON". Typography (step 3): no new level; the summary is body, hints and purpose are
+beats (with an error and without), Revert, Write by hand, Accept, and a replaced row's Open (review
+round 1: rows 353px wide in the 400px iframe, `scrollWidth` 400). Typography (step 3): no new level; the summary is body, hints and purpose are
 label, the cast line is note, the JSON is mono at the note size. Colour (step 4): no new hue;
 destructive only for errors and a failed run's reason. Leftover whitespace (step 5): beside a
 short beat list the column is empty; nothing belongs there.
