@@ -728,6 +728,12 @@ def test_panel_budget_is_checked_before_anything_is_sent():
     assert script.tokens(largest) <= script.budget(snap, "gemini", 0)["output"]
     with pytest.raises(ValidationError):  # a longer key is not an answer the budget has to hold
         script.PanelsDraft.model_validate_json(largest.replace(k("p", 0), k("p", 0) + "0"))
+    # Nor is Korean where English is asked: it costs a token a character, not a third of one.
+    for field in ('"action_tags": "x', '"time_tags": "x', '"tags": "x', f'"key": "{k("s", 1)[:-1]}'):
+        korean = largest.replace(field, field[:-1] + "가", 1)
+        assert korean != largest
+        with pytest.raises(ValidationError, match="English only"):
+            script.PanelsDraft.model_validate_json(korean)
 
     # The prompt counted is the repair call's: a repair sends at most 8 reasons of 240 characters.
     sent = script.repair([f"panels.{i}.lines.0.text: " + "가" * 300 for i in range(20)])

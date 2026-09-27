@@ -16,6 +16,7 @@ import uuid
 from typing import Annotated, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -492,7 +493,7 @@ in Korean. A line's length counts every character, spaces and punctuation includ
 
 Rules:
 - Exactly the panels each page lists: never more, never fewer.
-- Korean for names, lines and sound effects; English for every tag field. No quality, rating or \
+- Korean for names, lines and sound effects; English in plain ASCII for every tag field and key. No quality, rating or \
 artist tags, and no names in tags or composition: each listed character's tags are added for you.
 - A speaker is always in the panel's cast. A page holds at most {MAX_SFX} sound effects.
 - Follow each page's beats, summary and emphasis; the last panel before a page turn sets up its hook.
@@ -529,21 +530,33 @@ def panel_messages(snap: dict) -> list[dict]:
     ]
 
 
-Key = Annotated[str, Field(max_length=12)]  # s1, x1, c1, l1, p1…: bounded, so budget() bounds an answer
-Closed = Annotated[str, Field(max_length=12)]  # a shot, angle or emotion, checked against its Literal later
+def _ascii(v: str) -> str:
+    if not v.isascii():
+        raise ValueError("English only (ASCII): Korean belongs in names, lines and sounds")
+    return v
+
+
+# What the model writes in English is ASCII, as Danbooru tags are, so budget() prices it at the ASCII
+# rate; Korean goes only where it is priced per character (names, lines, sounds).
+def English(n: int):
+    return Annotated[str, Field(max_length=n), AfterValidator(_ascii)]
+
+
+Key = English(12)  # s1, x1, c1, l1, p1…: bounded, so budget() bounds an answer
+Closed = English(12)  # a shot, angle or emotion, checked against its Literal later
 
 
 class DraftScene(BaseModel):
     key: Key
     location: Key | None = None
-    lighting_tags: str = Field("", max_length=200)
-    time_tags: str = Field("", max_length=200)
+    lighting_tags: English(200) = ""
+    time_tags: English(200) = ""
 
 
 class DraftExtra(BaseModel):
     key: Key
     name: str = Field(max_length=64)
-    tags: str = Field(max_length=300)
+    tags: English(300)
 
 
 class DraftLine(BaseModel):
@@ -564,9 +577,9 @@ class DraftPanel(BaseModel):
     cast: list[Key] = Field([], max_length=MAX_LEADS + MAX_PANEL_EXTRAS)
     shot: Closed
     angle: Closed
-    action_tags: str = Field("", max_length=200)
-    composition: str = Field("", max_length=200)
-    visual_tags: str = Field("", max_length=300)
+    action_tags: English(200) = ""
+    composition: English(200) = ""
+    visual_tags: English(300) = ""
     emphasis: float = 0.5
     continues_from: Key | None = None
     lines: list[DraftLine] = []

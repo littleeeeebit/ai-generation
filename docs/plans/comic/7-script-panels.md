@@ -192,6 +192,16 @@ Review round 2:
   again in 7.6 s, first answer valid, "Budget: 3,877 prompt + 13,013 answer tokens at worst".
 Each fix, taken out, fails its test.
 
+Review round 3: the English fields accepted Hangul, which costs a token a character where the
+budget prices English at a third of one. Chosen by the user (2026-09-27) over pricing all text as
+Hangul, which would have pushed the default 4-page script past a 32k local context: in a model
+answer, the tag fields, composition, keys and closed fields are plain ASCII, as Danbooru tags are;
+anything else is refused and repaired ("English only (ASCII): Korean belongs in names, lines and
+sounds"), and the prompt says so. Hand edits in JSON are not restricted. A test puts one Hangul
+character into a tag field, a scene's time, an extra's tags and a key of the largest valid answer;
+each is refused, and nothing is refused with the check taken out. Live: the 15-panel episode
+generated again in 8.3 s, one call, nothing refused, no non-ASCII in any English field.
+
 ### Deliberate cuts
 
 - On an accepted page the sounds are the script's: a sound added in Pages and not in the script
@@ -206,6 +216,8 @@ Each fix, taken out, fails its test.
   line and sound texts.
 - Lowering the limits under the lines already on the pages is refused by Pages (phase 3), so a
   tighter limit needs the long lines shortened first.
+- A model answer's English fields and keys are ASCII only, so an accented tag ("pokémon") is
+  written "pokemon"; hand edits are not restricted.
 - No local-model panel run was made: the VRAM of `num_ctx` 32768 was measured for this default
   (6.05 GiB Gemma-4-E4B, 8.49 GiB Qwen3.5-9B, 1.1 GiB desktop), and the context reaching Ollama is
   under test.
