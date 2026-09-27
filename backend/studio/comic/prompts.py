@@ -52,13 +52,19 @@ def sheet(row) -> Sheet:
     return Sheet(id=row.id, name=row.name, tags=t, loras=loras, hash=digest({"tags": t, "loras": loras}))
 
 
+def _escapes(text: str, i: int) -> bool:
+    """Whether text[i] escapes the next character. As the engine's parser, only `\\(` and
+    `\\)` are escapes; any other backslash is text (engine/prompt.parse)."""
+    return text[i] == "\\" and text[i + 1 : i + 2] in ("(", ")")
+
+
 def split(text: str) -> list[str]:
     """The comma-separated tags of `text` at the top level: `(a, b:1.2)` and `\\(` stay whole."""
     out, cur, depth, escaped = [], "", 0, False
-    for ch in text:
+    for i, ch in enumerate(text):
         if escaped:
             escaped = False
-        elif ch == "\\":
+        elif _escapes(text, i):
             escaped = True
         elif ch == "(":
             depth += 1
@@ -190,7 +196,7 @@ def _pieces(text: str) -> list[list[str]]:
     for i, ch in enumerate(text):
         if escaped:
             escaped = False
-        elif ch == "\\":
+        elif _escapes(text, i):
             escaped = True
         elif ch == "(":
             depth += 1
@@ -218,7 +224,7 @@ def _group(piece: str) -> tuple[str, str] | None:
     for i, ch in enumerate(piece):
         if escaped:
             escaped = False
-        elif ch == "\\":
+        elif _escapes(piece, i):
             escaped = True
         elif ch == "(":
             depth += 1

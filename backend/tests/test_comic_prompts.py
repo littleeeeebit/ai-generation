@@ -382,6 +382,10 @@ def leaf_weights(text: str) -> dict[str, set[float]]:
     ("ＢＬＵＥ　ＨＡＩＲ, Red Eyes, cafe", f"{MONO}, cafe", ["ＢＬＵＥ　ＨＡＩＲ", "Red Eyes"]),
     # escaped parentheses are text
     (r"orange \(fruit\), rem \(re:zero\)", rf"{MONO}, rem \(re:zero\)", [r"orange \(fruit\)"]),
+    # as the engine, a backslash escapes only a parenthesis: `\,` is still a comma, `\\(` a literal (
+    (r"1girl, smile\, blue hair, cafe", rf"{MONO}, 1girl, smile\, cafe", ["blue hair"]),
+    (r"a \\(b, blue hair", rf"{MONO}, a \\(b", ["blue hair"]),
+    (r"(a\\), blue hair), cafe", rf"{MONO}, (a\\)), cafe", ["blue hair"]),
     # an expansion's caption: a clause naming a colour goes, its sentence end stays
     ("1girl, cafe. A girl with red hair sits, smiling.", f"{MONO}, 1girl, cafe. smiling.", ["A girl with red hair sits"]),
     ("1girl, blue sky. A girl sits.", f"{MONO}, 1girl. A girl sits.", ["blue sky"]),
@@ -397,6 +401,10 @@ def test_monochrome_removes_every_colour_tag_and_keeps_the_syntax(given, positiv
     assert prompts.finalise(given, "colour", "render").positive == given  # colour sends it as given
     left = prompts.split(fin.positive)
     assert not any(prompts.names_colour(t) for t in left if "(" not in t)
+
+
+def test_split_escapes_only_parentheses_as_the_engine_does():
+    assert prompts.split(r"a\, b, c \(d, e\), (f, g)") == ["a\\", "b", r"c \(d", r"e\)", "(f, g)"]
 
 
 @pytest.mark.parametrize("purpose", get_args(prompts.Purpose))
