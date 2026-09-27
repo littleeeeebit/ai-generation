@@ -216,6 +216,10 @@ generated again in 8.3 s, one call, nothing refused, no non-ASCII in any English
   line and sound texts.
 - Lowering the limits under the lines already on the pages is refused by Pages (phase 3), so a
   tighter limit needs the long lines shortened first.
+- The budget bounds an answer's content, not its formatting: it assumes JSON indented by at most
+  2 spaces a level and numbers of at most 20 characters, and its token rate (a Hangul character
+  a token, three ASCII characters a token) is an aggregate estimate, not a tokenizer; a real
+  tokenizer spends more on digits and less on English words.
 - A model answer's English fields and keys are ASCII only, so an accented tag ("pokémon") is
   written "pokemon"; hand edits are not restricted.
 - No local-model panel run was made: the VRAM of `num_ctx` 32768 was measured for this default
