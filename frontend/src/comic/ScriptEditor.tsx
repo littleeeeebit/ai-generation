@@ -84,9 +84,10 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
   })
 
   const saveJson = () => act(async () => {
+    const sent = shownText
     let beats: unknown
     try {
-      beats = JSON.parse(shownText)
+      beats = JSON.parse(sent)
     } catch (e) {
       return fail('beats', [`JSON: ${(e as Error).message}`])
     }
@@ -95,7 +96,7 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
       body: { expected_revision: episode.revision, beats: beats as Record<string, unknown> },
     })
     if (error || !data) return fail('beats', pathErrors(detail(error)))
-    setText(null)
+    setText((t) => (t === sent ? null : t)) // text typed while saving stays a draft
     onServer(data as Episode)
   })
 

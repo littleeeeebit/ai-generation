@@ -148,6 +148,10 @@ the request was pending and a draft typed before Retry (which sends the last run
 draft is now dropped only while it is the object that was sent. Live: A sent, B typed during the
 POST: the run held A, the field kept B; after a cancel, draft D typed then Retry: D stayed.
 
+Review round 4: Save beats had the same flaw with the JSON text; it now clears the text only while
+it is what was sent. Live: A saved, B typed during the PUT: A stored, B shown as unsaved; saving B
+then read "saved · rev 19". Generate and Save are the only responses that clear a draft.
+
 Tests: `test_comic_script.py` 11 (rules and key mapping, Korean kept with one untranslated call,
 one repair then the prior beats intact, bad input, provider error without fallback, local error
 releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and
