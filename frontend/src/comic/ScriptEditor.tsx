@@ -43,16 +43,19 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
   const { data: locations = [] } = useQuery(locationsQuery)
   const s = episode.script
   const run = s.beats_run
-  const [form, setForm] = useState<BeatsInput>(() => run?.input ?? {
+  // Untouched, the form follows the latest run's input (a run from another tab included); typing
+  // makes it the user's draft until a generation starts from it.
+  const [draft, setDraft] = useState<BeatsInput | null>(null)
+  const form: BeatsInput = draft ?? run?.input ?? {
     situation: '', page_count: episode.pages.length, lead_ids: [], location_ids: [], provider: 'gemini', model: null,
-  })
+  }
   const [mode, setMode] = useState<'list' | 'json'>('list')
   const [text, setText] = useState<string | null>(null) // the JSON being edited; null: the stored beats
   // Shown beside what raised them: the form's under Generate, the beats' under Save or Accept.
   const [errors, setErrors] = useState<{ at: 'form' | 'beats'; lines: string[] } | null>(null)
   const fail = (at: 'form' | 'beats', lines: string[]) => setErrors({ at, lines })
   const [busy, setBusy] = useState(false)
-  const set = (patch: Partial<BeatsInput>) => setForm((f) => ({ ...f, ...patch }))
+  const set = (patch: Partial<BeatsInput>) => setDraft((f) => ({ ...(f ?? form), ...patch }))
   const stored = s.beats ? pretty(s.beats) : ''
   const shownText = text ?? (stored || pretty(TEMPLATE))
   const edited = text !== null && text !== stored
@@ -69,6 +72,7 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
       body: { expected_revision: episode.revision, request_id: crypto.randomUUID(), stage: 'beats', input },
     })
     if (error || !data) return fail('form', pathErrors(detail(error)))
+    setDraft(null) // the new run holds this input now
     await onReload()
   })
 

@@ -138,6 +138,11 @@ Review round 1 (PR #25):
   JSON draft; both views now stay mounted. Live: the situation, a JSON draft and an unsaved page
   edit all survived the switch, and Ctrl+Z in Script left the page edit alone.
 
+Review round 2: kept mounted, the situation form no longer re-read a newer run (one started from
+another tab while Pages was shown). The form now holds a draft only once typed in and otherwise
+shows the latest run's input. Live: a run posted by another client while the episode sat on Pages
+showed its situation and 3 pages on switching to Script; a typed draft still survived the switch.
+
 Tests: `test_comic_script.py` 11 (rules and key mapping, Korean kept with one untranslated call,
 one repair then the prior beats intact, bad input, provider error without fallback, local error
 releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and
