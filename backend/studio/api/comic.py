@@ -28,10 +28,11 @@ from studio.comic.models import (
     Beats,
     EpisodeSettings,
     Page,
+    PageSplit,
     Scene,
     Script,
 )
-from studio.comic.script import BeatsInput
+from studio.comic.script import BeatsInput, PagesInput
 from studio.jobs.store import Artifact, Episode, Location, Store, now
 from studio.pipelines import cast
 from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
@@ -156,7 +157,7 @@ class BoundSheet(BaseModel):
 
 
 class BeatsRun(BaseModel):
-    """The beats stage's latest run (service.start_beats)."""
+    """The beats stage's latest run (service.start_script)."""
 
     id: str
     job_id: int
@@ -177,6 +178,47 @@ class ReplacedBeats(BaseModel):
     beats: Beats
 
 
+class SplitRun(BeatsRun):
+    """The page split stage's latest run."""
+
+    input: PagesInput
+    result: PageSplit | None
+
+
+class ReplacedSplit(BaseModel):
+    source: Literal["written", "generated", "accepted"]
+    at: datetime
+    split: PageSplit
+
+
+class RemovedPage(BaseModel):
+    page: int  # its number when it was removed
+    panels: int
+    images: int
+
+
+class RemovedPages(BaseModel):
+    """Edited pages an accepted split removed, kept to put back (service._accept_split)."""
+
+    id: str
+    at: datetime
+    pages: list[RemovedPage]
+
+
+class PlanRemoved(BaseModel):
+    page_id: str
+    page: int
+    edited: bool  # holds work: Accept must name it in `replace`
+
+
+class SplitPlan(BaseModel):
+    """What accepting the split does to the pages (service.split_plan); page numbers 1-based."""
+
+    added: list[int]  # new scaffolds
+    rebuilt: list[int]  # pages with no work, remade with the split's panel count
+    removed: list[PlanRemoved]
+
+
 class ScriptView(BaseModel):
     beats: Beats | None
     beats_hash: str | None  # what Accept sends back
@@ -184,6 +226,15 @@ class ScriptView(BaseModel):
     beats_edited: bool  # accepted once, changed since: accept again
     beats_run: BeatsRun | None
     beats_replaced: list[ReplacedBeats]  # newest first, up to service.MAX_REPLACED
+    split: PageSplit | None
+    split_hash: str | None
+    split_status: Literal["empty", "review", "accepted"]  # accepted: the panel script may run from it
+    split_edited: bool  # accepted once; it or the beats changed since: accept again
+    split_run: SplitRun | None
+    split_replaced: list[ReplacedSplit]
+    split_errors: list[str]  # why it does not place the beats as they are now (`path: message`)
+    split_plan: SplitPlan | None  # None while there is no valid split
+    split_removed: list[RemovedPages]  # newest first, up to service.MAX_REMOVED
 
 
 class EpisodeDoc(BaseModel):
@@ -206,14 +257,15 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats"]
+    stage: Literal["render", "beats", "pages"]
     panel_ids: list[str] | None = Field(None, min_length=1, max_length=1)  # render: one panel per run
-    input: dict[str, Any] | None = None  # beats: studio.comic.script.BeatsInput
+    input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput
 
     @model_validator(mode="after")
     def _stage(self):
-        if (self.stage == "render") != (self.panel_ids is not None) or (self.stage == "beats") != (self.input is not None):
-            raise ValueError("a render run names panel_ids, a beats run its input, and neither the other")
+        render = self.stage == "render"
+        if render != (self.panel_ids is not None) or render == (self.input is not None):
+            raise ValueError("a render run names panel_ids, a script run its input, and neither the other")
         return self
 
 
@@ -221,6 +273,17 @@ class BeatsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     beats: dict[str, Any] | None  # studio.comic.models.Beats; null removes them
+
+
+class SplitIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    split: dict[str, Any] | None  # studio.comic.models.PageSplit; null removes it
+
+
+class RestoreIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
 
 
 class RunOut(BaseModel):
@@ -232,8 +295,9 @@ class RunOut(BaseModel):
 class AcceptIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
-    run_id: str | None = None  # render: the run; beats: unused
-    input_hash: str  # render: the run's input hash; beats: the beats_hash the client read
+    run_id: str | None = None  # render: the run; beats, pages: unused
+    input_hash: str  # render: the run's input hash; beats, pages: the beats_hash or split_hash read
+    replace: list[str] = Field([], max_length=MAX_PAGES)  # pages: the edited pages it may remove (split_plan)
 
 
 class PreviewIn(BaseModel):
@@ -341,7 +405,7 @@ def router(settings: Settings) -> APIRouter:
         except service.Conflict as e:
             raise HTTPException(409, str(e))
         except service.Invalid as e:
-            raise HTTPException(422, str(e))
+            raise HTTPException(422, e.args[0])  # a message, or field errors (service._paths)
         except ValidationError as e:
             raise _422(e)
 
@@ -378,9 +442,9 @@ def router(settings: Settings) -> APIRouter:
     @r.post("/{id}/runs", response_model=RunOut, status_code=202)
     async def start_run(id: str, body: RunIn, request: Request):
         submit = request.app.state.queue.submit
-        if body.stage == "beats":
-            return call(service.start_beats, store(request), submit, episode(request, id), body.expected_revision,
-                        body.request_id, body.input)  # fmt: skip
+        if body.stage != "render":
+            return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
+                        body.request_id, body.stage, body.input)  # fmt: skip
         return call(service.start_render, store(request), submit, episode(request, id), body.expected_revision,
                     body.request_id, body.panel_ids[0])  # fmt: skip
 
@@ -392,14 +456,30 @@ def router(settings: Settings) -> APIRouter:
         return service.view(store(request), ep)
 
     @r.post("/{id}/stages/{stage}/accept", response_model=EpisodeDoc)
-    async def accept_stage(id: str, stage: Literal["render", "beats"], body: AcceptIn, request: Request):
-        ep = call(service.accept, store(request), episode(request, id), body.expected_revision, stage, body.run_id, body.input_hash)
+    async def accept_stage(id: str, stage: Literal["render", "beats", "pages"], body: AcceptIn, request: Request):
+        """Accepting the page split also makes its pages; 409 when it would remove edited pages
+        other than `replace` names."""
+        ep = call(service.accept, store(request), episode(request, id), body.expected_revision, stage, body.run_id,
+                  body.input_hash, body.replace)  # fmt: skip
         return service.view(store(request), ep)
 
     @r.put("/{id}/beats", response_model=EpisodeDoc)
     async def put_beats(id: str, body: BeatsIn, request: Request):
         """The beats as edited or written by hand; 422 names the field path of each error."""
-        ep = call(service.save_beats, store(request), episode(request, id), body.expected_revision, body.beats)
+        ep = call(service.save_script, store(request), episode(request, id), body.expected_revision, "beats", body.beats)
+        return service.view(store(request), ep)
+
+    @r.put("/{id}/page-split", response_model=EpisodeDoc)
+    async def put_split(id: str, body: SplitIn, request: Request):
+        """The page split as edited or written by hand, checked whole against the beats; 422 names
+        the field path of each error."""
+        ep = call(service.save_script, store(request), episode(request, id), body.expected_revision, "pages", body.split)
+        return service.view(store(request), ep)
+
+    @r.post("/{id}/removed-pages/{removed_id}/restore", response_model=EpisodeDoc)
+    async def restore_pages(id: str, removed_id: str, body: RestoreIn, request: Request):
+        """Pages an accepted split removed, put back after the last page."""
+        ep = call(service.restore_pages, store(request), episode(request, id), body.expected_revision, removed_id)
         return service.view(store(request), ep)
 
     @r.get("/{id}/assets", response_model=list[Artifact])

@@ -44,7 +44,12 @@ test('a clean draft simply becomes the server document', () => {
 
 test('text another window saved is a conflict, not an overwrite', () => {
   assert.equal(rebase(doc('hi', null), doc('mine', null), doc('theirs', null, 2)), null)
-  assert.equal(rebase(doc('hi', null), doc('hi', null), doc('hi', null, 2, 'rain')), null)
+  assert.equal(rebase(doc('hi', null), doc('mine', null), doc('hi', null, 2, 'rain')), null)
+})
+
+test('a draft with no edits takes pages the server rewrote (an accepted page split)', () => {
+  const server = doc('hi', null, 2, 'rain')
+  assert.deepEqual(rebase(doc('hi', null), doc('hi', null), server), server)
 })
 
 test('a save landing keeps what was typed while it was pending', () => {

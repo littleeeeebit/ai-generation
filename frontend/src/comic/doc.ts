@@ -72,9 +72,11 @@ export const dirty = (base: Doc, draft: Doc) => editable(base) !== editable(draf
  * Move a local draft (edited from `base`) onto a newer `server` document. When the server changed
  * only what it owns (a render or import set a panel's image), the draft keeps its edits on the new
  * revision with the server's images; when something a client edits changed too (another window
- * saved), null: the caller reports the conflict instead of overwriting it.
+ * saved, a page split accepted), null: the caller reports the conflict instead of overwriting it.
+ * A draft with no edits of its own has nothing to lose: it is the server's document.
  */
 export function rebase<D extends Doc>(base: Doc, draft: D, server: D): D | null {
+  if (editable(draft) === editable(base)) return server
   return editable(server) === editable(base) ? withOwned(draft, server) : null
 }
 

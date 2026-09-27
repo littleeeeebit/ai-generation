@@ -260,6 +260,24 @@ def blank_page(index: int) -> Page:
     )
 
 
+GUTTER = 0.02  # between scaffold frames, of the page
+
+
+def scaffold(id: uuid.UUID, index: int, count: int) -> Page:
+    """A page an accepted split makes (phase 6): `count` empty frames in rows of two, read right
+    to left and top to bottom, an odd one last across the row. Phase 10 lays pages out properly."""
+    x, y, w, h = PANEL_BOX
+    rows = [2] * (count // 2) + [1] * (count % 2)
+    rh = (h - GUTTER * (len(rows) - 1)) / len(rows)
+    panels = []
+    for r, cols in enumerate(rows):
+        cw = (w - GUTTER * (cols - 1)) / cols
+        for c in range(cols):  # the first of a row on the right
+            px, py = round(x + w - (c + 1) * cw - c * GUTTER, 4), round(y + r * (rh + GUTTER), 4)
+            panels.append(Panel(order=len(panels), polygon=rect(px, py, round(cw, 4), round(rh, 4))))
+    return Page(id=id, index=index, side=side(index), panels=panels)
+
+
 Tags = Annotated[Text, Field(max_length=500)]
 
 
@@ -329,13 +347,69 @@ class Beats(Doc):
         return self
 
 
+def turns(index: int, count: int) -> bool:
+    """Whether page `index` of `count` ends before a page turn: a left page that is not the last."""
+    return side(index) == "left" and index < count - 1
+
+
+class SplitPage(Doc):
+    """One page of the split (phase 6). Its id is the page document's: accepting the split keeps
+    the document with this id, or makes a scaffold with it. `beat_ids` are the beats on the page,
+    in beat order; `continued_beat_ids` those of them carried over from the page before."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    index: int = Field(ge=0, lt=MAX_PAGES)
+    side: Literal["left", "right"]
+    beat_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_BEATS)
+    continued_beat_ids: list[uuid.UUID] = Field([], max_length=1)  # only the page before's last beat can carry over
+    summary: Annotated[Text, Field(max_length=500), AfterValidator(_written)]
+    target_panel_count: int = Field(ge=1, le=MAX_PANELS)
+    emphasis_hint: Annotated[Text, Field(max_length=200)] = ""  # the moment the page gives the most room
+    turn_hook: Annotated[Text, Field(max_length=200)] | None = None  # what pulls the reader over the turn
+
+    @model_validator(mode="after")
+    def _beats(self):
+        if len(set(self.beat_ids)) != len(self.beat_ids):
+            raise ValueError("a page names a beat twice")
+        if not set(self.continued_beat_ids) <= set(self.beat_ids):
+            raise ValueError("a continued beat must be one of the page's beat_ids")
+        if self.turn_hook is not None and not self.turn_hook.strip():
+            self.turn_hook = None
+        return self
+
+
+class PageSplit(Doc):
+    """The second script call's result (phase 6), editable: the episode's pages in reading order,
+    page 1 a left page. A turn hook belongs only to a page that ends before a turn. The beats it
+    names are checked against the episode's beats where it is saved (studio.comic.script.check)."""
+
+    version: Literal[1] = 1
+    pages: list[SplitPage] = Field(min_length=1, max_length=MAX_PAGES)
+    source_snapshot_hash: str | None = None
+
+    @model_validator(mode="after")
+    def _order(self):
+        n = len(self.pages)
+        for i, p in enumerate(self.pages):
+            if p.index != i:
+                raise ValueError(f"page {i + 1} has index {p.index}; pages are in reading order")
+            if p.side != side(i):
+                raise ValueError(f"page {i + 1} is a {side(i)} page")
+            if p.turn_hook is not None and not turns(i, n):
+                raise ValueError(f"page {i + 1} ends before no page turn; only a left page before the last has a turn_hook")
+        if len({p.id for p in self.pages}) != n:
+            raise ValueError("a page id is used twice")
+        return self
+
+
 class Script(Doc):
-    """`Episode.script_json`: the scenes and sheet copies (phase 4), the beats (phase 5); phases 6
-    and 7 add the page split and the panel scripts."""
+    """`Episode.script_json`: the scenes and sheet copies (phase 4), the beats (phase 5), the page
+    split (phase 6); phase 7 adds the panel scripts."""
 
     scenes: list[Scene] = Field([], max_length=MAX_SCENES)
     sheets: Sheets = Sheets()
     beats: Beats | None = None
+    page_split: PageSplit | None = None
 
     @model_validator(mode="after")
     def _unique(self):

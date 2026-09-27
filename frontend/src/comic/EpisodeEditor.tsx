@@ -239,7 +239,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     if (revision === null) return
     const { data, error } = await api.POST('/comics/{id}/stages/{stage}/accept', {
       params: { path: { id, stage: 'render' } },
-      body: { expected_revision: revision, run_id: stage.run_id, input_hash: stage.input_hash },
+      body: { expected_revision: revision, run_id: stage.run_id, input_hash: stage.input_hash, replace: [] },
     })
     if (error || !data) return setNote({ text: detail(error), error: true })
     absorb(data as Episode)

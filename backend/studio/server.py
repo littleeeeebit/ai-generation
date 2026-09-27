@@ -36,7 +36,7 @@ from studio.pipelines.t2i_anima import T2IAnima
 from studio.pipelines.tag_backfill import TagBackfill
 from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
-from studio.recipes.comic import ComicBeats, ComicRender
+from studio.recipes.comic import ComicBeats, ComicPages, ComicRender
 from studio.recipes.t2v_anima_h3 import T2VAnimaH3
 from studio.recipes.t2v_anima_wan import T2VAnimaWan
 
@@ -103,6 +103,7 @@ def main() -> None:
             T2VAnimaH3(),
             ComicRender(),
             ComicBeats(expander),
+            ComicPages(expander),
             TagBackfill(tagger, settings.data_dir),
         ),
         default_registry(settings, before_gpu=expander.free_gpu, smalls={TAGGER: tagger}),
