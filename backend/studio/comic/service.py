@@ -37,6 +37,7 @@ from studio.comic.models import (
     Pages,
     Panel,
     blank_page,
+    length,
 )
 from studio.engine.registry import ANIMA
 from studio.jobs.store import Artifact, Episode, Job, Store, now
@@ -501,8 +502,14 @@ def _upgrade(store: Store, ep: Episode) -> Episode:
         _v2_pages(raw)
     _v3_pages(raw)
     ps = Pages.model_validate({"pages": raw}).pages
+    # A line past its tenth break gains joining spaces (_v3_text): the limit rises to the longest
+    # line (at most 79, by the user's choice), so the upgraded episode still saves.
+    limits = settings(ep)
+    longest = max((length(line.text) for p in ps for q in p.panels for line in q.lines), default=0)
+    limits = limits.model_copy(update={"max_chars": max(limits.max_chars, longest)})
+    done = {"pages_json": _dump(ps), "settings_json": limits.model_dump_json(), "schema_version": SCHEMA_VERSION}
     if ep.schema_version >= 2:
-        return _write(store, ep, ep.revision, pages_json=_dump(ps), schema_version=SCHEMA_VERSION)
+        return _write(store, ep, ep.revision, **done)
     old = json.loads(ep.stage_state_json)
     run_request = {r["run_id"]: rid for rid, r in old.get("runs", {}).items()}
     st = {"runs": {}, "requests": {}, "panels": {}, "exports": old.get("exports", {})}
@@ -525,7 +532,7 @@ def _upgrade(store: Store, ep: Episode) -> Episode:
         if rid is not None:
             st["requests"][rid] = s["run_id"]
         st["panels"][pid] = {"run_id": s["run_id"]}
-    return _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st), schema_version=SCHEMA_VERSION)
+    return _write(store, ep, ep.revision, stage_state_json=json.dumps(st), **done)
 
 
 def recover(store: Store) -> None:

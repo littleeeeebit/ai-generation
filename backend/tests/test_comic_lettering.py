@@ -193,6 +193,10 @@ def test_bubbles_must_draw_a_line_of_their_page_once():
     raw["bubbles"] = [page.bubbles[0].model_dump(mode="json"), {**page.bubbles[0].model_dump(mode="json"), "id": str(uuid.uuid4())}]
     with pytest.raises(ValueError, match="two bubbles"):
         models.Page.model_validate(raw)
+    # A line no bubble draws would be left out of the export (review round 3).
+    raw["bubbles"] = []
+    with pytest.raises(ValueError, match="no bubble draws"):
+        models.Page.model_validate(raw)
 
 
 def test_the_export_draws_every_line_inside_its_balloon():

@@ -730,7 +730,7 @@ def test_a_phase_2_episode_is_upgraded_at_startup(settings, t2i, fake):
             {"id": bottom, "order": 1, "polygon": models.rect(0.05, 0.5, 0.9, 0.4), "prompt": "", "image_id": None, "seed": None},
         ],
         # Phase 2 limited characters, not breaks: eleven breaks, and a break in an SFX, were valid.
-        "bubbles": [{"id": str(uuid.uuid4()), "text": t, "box": box, "tail": None} for t in ("하나", "둘", "셋", "넷", "\n".join("가" * 12))],
+        "bubbles": [{"id": str(uuid.uuid4()), "text": t, "box": box, "tail": None} for t in ("하나", "둘", "셋", "넷", "\n".join("가" * 12), "\n".join("가" * 40))],
         "sfx": [
             {"id": str(uuid.uuid4()), "text": "쾅", "x": 0.3, "y": 0.8, "size": 100, "rotation": -12},
             {"id": str(uuid.uuid4()), "text": "쾅\n쾅!", "x": 0.6, "y": 0.8, "size": 400, "rotation": 0},
@@ -743,9 +743,14 @@ def test_a_phase_2_episode_is_upgraded_at_startup(settings, t2i, fake):
     panels = {p["id"]: p for p in ep["pages"][0]["panels"]}
     assert [ln["text"] for ln in panels[top]["lines"]] == ["하나", "둘", "셋"]
     # Breaks past MAX_BREAKS become spaces: every character kept.
-    assert [ln["text"] for ln in panels[bottom]["lines"]] == ["넷", "\n".join("가" * 10) + "\n가 가"]
+    forty = "\n".join("가" * 10) + "\n" + " ".join("가" * 30)
+    assert [ln["text"] for ln in panels[bottom]["lines"]] == ["넷", "\n".join("가" * 10) + "\n가 가", forty]
+    # Its joining spaces make it 69 characters: the limit rises with it, so the episode still saves.
+    assert ep["settings"]["max_chars"] == models.length(forty) == 69
     lines = [ln["id"] for p in (panels[top], panels[bottom]) for ln in p["lines"]]
     assert [b["line_id"] for b in ep["pages"][0]["bubbles"]] == lines
     sfx, big = ep["pages"][0]["sfx"]
     assert (sfx["font_px"], sfx["stroke_px"], sfx["font_id"]) == (100, 14, "black-han-sans")
     assert (big["text"], big["font_px"], big["stroke_px"]) == ("쾅 쾅!", 400, 56)
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        assert save(c, ep, title="Phase 2, saved").status_code == 200

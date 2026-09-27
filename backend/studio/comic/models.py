@@ -199,6 +199,8 @@ class Page(Doc):
             raise ValueError(f"page {self.index + 1}: a bubble draws a line no panel of the page has")
         if len(drawn) != len(set(drawn)):
             raise ValueError(f"page {self.index + 1}: a line is drawn by two bubbles")
+        if lines - set(drawn):  # the export would leave it out
+            raise ValueError(f"page {self.index + 1}: a line no bubble draws")
         return self
 
     def in_order(self) -> list[Panel]:
