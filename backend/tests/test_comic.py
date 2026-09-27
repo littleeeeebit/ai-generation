@@ -101,14 +101,14 @@ def test_create_reopen_and_page_limits(client):
 
 def test_stale_revision_is_409_and_text_is_validated(client):
     ep = new_episode(client)
-    ep["pages"][0]["bubbles"][0]["text"] = "커피 한 잔\n주세요!"
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "커피 한 잔\n주세요!"
     saved = save(client, ep)
     assert saved.status_code == 200 and saved.json()["revision"] == 2
     assert save(client, ep).status_code == 409  # still names revision 1
     ep = saved.json()
-    ep["pages"][0]["bubbles"][0]["text"] = "가" * 41
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "가" * 41
     assert save(client, ep).status_code == 422
-    ep["pages"][0]["bubbles"][0]["text"] = "ok"
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "ok"
     ep["pages"][1]["id"] = ep["pages"][0]["id"]
     assert save(client, ep).status_code == 422  # an id used twice
 
@@ -192,7 +192,7 @@ def test_imports_stay_in_the_episode(client):
 
 def test_export_png_size_and_unfinished_pages(client, settings):
     ep = with_prompt(client, new_episode(client, page_count=2))
-    ep["pages"][0]["bubbles"][0]["text"] = "안녕"
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "안녕"
     ep = save(client, ep).json()
     pages = [p["id"] for p in ep["pages"]]
     r = client.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "format": "png", "page_ids": pages})
@@ -240,7 +240,7 @@ def test_an_export_keeps_a_run_started_while_it_rendered(client, monkeypatch):
 def coloured_page():
     page = models.blank_page(0)
     page.panels[0].image_id = 1
-    page.bubbles[0].text = "커피 한 잔\n주세요! <&>"
+    page.panels[0].lines[0].text = "커피 한 잔\n주세요! <&>"
     page.sfx[0].text = "쾅"
     buf = io.BytesIO()
     Image.new("RGB", (64, 90), (200, 30, 30)).save(buf, "PNG")
@@ -276,8 +276,10 @@ def test_bundled_fonts_match_their_pinned_manifest():
     import hashlib
 
     manifest = json.loads((render.FONTS_DIR / "manifest.json").read_text(encoding="utf-8"))
-    for name, entry in manifest["files"].items():
-        assert hashlib.sha256((render.FONTS_DIR / name).read_bytes()).hexdigest() == entry["sha256"], name
+    assert set(manifest["fonts"]) == {"noto-sans-kr", "black-han-sans", "gaegu", "gowun-dodum"}
+    for entry in manifest["fonts"].values():
+        for name, sha in ((entry["file"], entry["sha256"]), (entry["licence_file"], entry["licence_sha256"])):
+            assert hashlib.sha256((render.FONTS_DIR / name).read_bytes()).hexdigest() == sha, name
 
 
 def test_blank_bubbles_and_sfx_draw_nothing():
@@ -331,8 +333,10 @@ def test_page_documents_reject_degenerate_frames_orders_and_extra_lines(client):
     assert save(client, ep).status_code == 422
     panel["order"] = 0
     box = {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.1}
-    ep["pages"][0]["bubbles"] = [{"id": str(uuid.uuid4()), "text": "", "box": box} for _ in range(4)]
+    panel["lines"] = [{"id": str(uuid.uuid4()), "text": ""} for _ in range(4)]
+    ep["pages"][0]["bubbles"] = [{"id": str(uuid.uuid4()), "line_id": ln["id"], "box": box} for ln in panel["lines"]]
     assert save(client, ep).status_code == 422  # 3 lines per panel
+    panel["lines"] = panel["lines"][:3]
     ep["pages"][0]["bubbles"] = ep["pages"][0]["bubbles"][:3]
     ep["pages"][0]["bubbles"][0]["tail"] = [0.2, 1.5]  # off the page
     assert save(client, ep).status_code == 422
@@ -362,7 +366,7 @@ def test_an_unrelated_edit_during_a_render_keeps_the_image(client, t2i):
     t2i.gate.clear()
     run = render_panel(client, ep).json()
     ep = get(client, ep)
-    ep["pages"][0]["bubbles"][0]["text"] = "어서 오세요"
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "어서 오세요"
     ep["pages"][0]["panels"][0]["crop"] = {"mode": "contain", "focal": [0.2, 0.8]}  # composition only
     ep["pages"][0]["panels"][1]["prompt"] = "1boy, rain"  # the other panel's inputs
     ep = save(client, ep).json()
@@ -371,7 +375,7 @@ def test_an_unrelated_edit_during_a_render_keeps_the_image(client, t2i):
     ep = get(client, ep)
     first = ep["pages"][0]["panels"][0]
     assert first["image_id"] is not None and ep["panels"][first["id"]]["status"] == "review"
-    assert ep["pages"][0]["bubbles"][0]["text"] == "어서 오세요"
+    assert ep["pages"][0]["panels"][0]["lines"][0]["text"] == "어서 오세요"
 
 
 def test_a_late_result_stays_available_without_replacing_the_edit(client, t2i):
@@ -576,6 +580,8 @@ def test_a_phase_1_episode_is_upgraded_at_startup(settings, t2i, fake):
         ep = c.get("/comics/old").json()
     panel = ep["pages"][0]["panels"][0]
     assert panel["order"] == 0 and panel["crop"]["mode"] == "cover"
+    assert [(ln["text"], ln["emotion"]) for ln in panel["lines"]] == [("안녕", "normal")]
+    assert ep["pages"][0]["bubbles"][0]["line_id"] == panel["lines"][0]["id"]
     assert models.Panel.model_validate(panel).bounds == pytest.approx((0.06, 0.05, 0.88, 0.9))
 
 
@@ -638,12 +644,87 @@ def test_crop_placement_keeps_the_frame_covered():
 
 def test_a_tail_joins_the_bubble_outline_and_panels_draw_in_reading_order():
     page = models.blank_page(0)
-    page.bubbles[0].text = "여기!"
+    page.panels[0].lines[0].text = "여기!"
     page.bubbles[0].tail = (0.5, 0.4)
-    top = models.Panel(order=0, polygon=models.rect(0.1, 0.05, 0.8, 0.4))
+    top = models.Panel(order=0, polygon=models.rect(0.1, 0.05, 0.8, 0.4), lines=page.panels[0].lines)
     page.panels = [models.Panel(order=1, polygon=models.rect(0.1, 0.5, 0.8, 0.4)), top]
     svg = render.page_svg(page, lambda id: None)
-    assert "<path d=\"M" in svg and "<ellipse" not in svg
+    assert " L851 960 Z" in svg  # the outline runs out to the tip and closes
     assert svg.index(f"clip-{top.id}") < svg.index(f"clip-{page.panels[0].id}")
-    page.bubbles[0].tail = (0.73, 0.15)  # inside the ellipse: no tail
-    assert "<ellipse" in render.page_svg(page, lambda id: None)
+    page.bubbles[0].tail = (0.73, 0.15)  # inside the ellipse: no tail, the outline is the ellipse alone
+    assert render.page_svg(page, lambda id: None).count(" L") == 95
+
+
+# --- phase 3: lettering ----------------------------------------------------------------------------
+
+
+def test_line_limits_are_the_episodes_settings(client):
+    ep = new_episode(client, page_count=1)
+    assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3}
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "가" * 41
+    r = save(client, ep)
+    assert r.status_code == 422 and "the limit is 40" in r.json()["detail"]
+    r = save(client, ep, settings={"max_chars": 41, "bubbles_per_panel": 3})
+    assert r.status_code == 200 and r.json()["settings"]["max_chars"] == 41
+    ep = r.json()
+    assert save(client, ep, settings={"max_chars": 40, "bubbles_per_panel": 3}).status_code == 422  # the line would break it
+    assert get(client, ep)["settings"]["max_chars"] == 41
+    assert save(client, ep, settings={"max_chars": 201, "bubbles_per_panel": 3}).status_code == 422
+
+
+def test_preview_letters_the_draft_as_the_export_will(client):
+    ep = new_episode(client, page_count=1)
+    page = ep["pages"][0]
+    page["panels"][0]["lines"][0].update(text="정말? 믿을 수 없어!", emotion="shout")
+    page["sfx"][0]["text"] = "쾅"
+    body = client.post(f"/comics/{ep['id']}/preview", json={"page": page}).json()
+    objects = {o["kind"]: o for o in body["objects"]}
+    bubble, sfx = objects["bubble"], objects["sfx"]
+    assert bubble["id"] == page["bubbles"][0]["id"] and bubble["font_id"] == "black-han-sans"
+    assert not bubble["overflow"] and 24 <= bubble["font_px"] <= 38 and bubble["line_boxes"]
+    x, y, w, h = bubble["interior"]
+    assert all(x <= lx and lx + lw <= x + w and y <= ly and ly + lh <= y + h for lx, ly, lw, lh in bubble["line_boxes"])
+    assert sfx["id"] == page["sfx"][0]["id"] and sfx["font_px"] == 120
+    assert len(body["font_manifest_hash"]) == 64
+    assert get(client, ep)["revision"] == ep["revision"]  # nothing stored
+
+
+def test_an_overflowing_line_blocks_the_export(client):
+    ep = with_prompt(client, new_episode(client, page_count=1))
+    wait_for(client, render_panel(client, ep).json()["job_id"], "done")
+    ep = get(client, ep)
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "가" * 40  # one eojeol
+    ep["pages"][0]["bubbles"][0]["box"] = {"x": 0.5, "y": 0.1, "w": 0.05, "h": 0.03}
+    ep["pages"][0]["panels"][0]["polygon"] = models.rect(0.45, 0.05, 0.2, 0.1)
+    ep = save(client, ep).json()  # an overflow is saved (it is the user's to fix), never exported
+    body = {"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]}
+    r = client.post(f"/comics/{ep['id']}/exports", json=body)
+    assert r.status_code == 422 and "does not fit its balloon" in r.json()["detail"]
+
+
+def test_a_phase_2_episode_is_upgraded_at_startup(settings, t2i, fake):
+    from studio.jobs.store import Store
+
+    store = Store(settings.db_path)
+    top, bottom = str(uuid.uuid4()), str(uuid.uuid4())
+    box = {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.1}  # all four in the top panel, which takes three
+    page = {
+        "id": str(uuid.uuid4()), "index": 0, "side": "left",
+        "panels": [
+            {"id": top, "order": 0, "polygon": models.rect(0.05, 0.05, 0.9, 0.4), "prompt": "", "image_id": None, "seed": None},
+            {"id": bottom, "order": 1, "polygon": models.rect(0.05, 0.5, 0.9, 0.4), "prompt": "", "image_id": None, "seed": None},
+        ],
+        "bubbles": [{"id": str(uuid.uuid4()), "text": t, "box": box, "tail": None} for t in ("하나", "둘", "셋", "넷")],
+        "sfx": [{"id": str(uuid.uuid4()), "text": "쾅", "x": 0.3, "y": 0.8, "size": 100, "rotation": -12}],
+    }  # fmt: skip
+    store.add(Episode(id="old", title="Phase 2", pages_json=json.dumps([page]), schema_version=2))
+    store.close()
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ep = c.get("/comics/old").json()
+    panels = {p["id"]: p for p in ep["pages"][0]["panels"]}
+    assert [ln["text"] for ln in panels[top]["lines"]] == ["하나", "둘", "셋"]
+    assert [ln["text"] for ln in panels[bottom]["lines"]] == ["넷"]
+    lines = [ln["id"] for p in (panels[top], panels[bottom]) for ln in p["lines"]]
+    assert [b["line_id"] for b in ep["pages"][0]["bubbles"]] == lines
+    sfx = ep["pages"][0]["sfx"][0]
+    assert (sfx["font_px"], sfx["stroke_px"], sfx["font_id"]) == (100, 14, "black-han-sans")

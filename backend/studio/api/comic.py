@@ -11,8 +11,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from studio import storage
-from studio.comic import render, service
-from studio.comic.models import DEFAULT_PAGES, MAX_PAGES, Page
+from studio.comic import lettering, render, service
+from studio.comic.models import DEFAULT_PAGES, MAX_PAGES, EpisodeSettings, Page
 from studio.jobs.store import Artifact, Episode, Store
 from studio.pipelines.base import Output
 from studio.settings import Settings
@@ -31,6 +31,7 @@ class EpisodePatch(BaseModel):
     expected_revision: int
     pages: list[dict[str, Any]]
     title: Title | None = None
+    settings: EpisodeSettings | None = None  # the lettering limits; the pages are checked against these
 
 
 class EpisodeSummary(BaseModel):
@@ -75,6 +76,7 @@ class EpisodeDoc(BaseModel):
     revision: int
     created_at: datetime
     updated_at: datetime
+    settings: EpisodeSettings
     pages: list[dict[str, Any]]  # studio.comic.models.Page
     panels: dict[str, PanelStage]  # panel id -> its current render run
     attention: list[Attention]  # what reconciling found that the user should decide or know
@@ -107,9 +109,27 @@ class PreviewIn(BaseModel):
     page: dict[str, Any]  # a draft page; its panels' images are the stored ones
 
 
+class Lettered(BaseModel):
+    """How a bubble or an SFX of the preview is lettered, in page pixels. Bubble geometry is in
+    its unrotated frame; `rotation` turns it about the centre of `box`."""
+
+    id: str
+    kind: Literal["bubble", "sfx"]
+    box: tuple[float, float, float, float]  # x, y, w, h as drawn: a bubble may have grown to fit
+    rotation: float
+    interior: tuple[float, float, float, float] | None  # where a bubble's text may go
+    line_boxes: list[tuple[float, float, float, float]]  # each line's 1 em box
+    font_id: str
+    font_px: float
+    overflow: bool  # fits at no size down to lettering.MIN_PX: an export refuses the page
+    grown: bool  # drawn larger than its stored box, within its panel, to fit
+
+
 class PreviewOut(BaseModel):
     svg: str
     input_hashes: dict[str, str]  # panel id -> the draft panel's input hash, as service.input_hash
+    objects: list[Lettered]  # every bubble and SFX that draws text
+    font_manifest_hash: str  # the bundled fonts the SVG was lettered with
 
 
 class ExportIn(BaseModel):
@@ -171,7 +191,8 @@ def router(settings: Settings) -> APIRouter:
 
     @r.patch("/{id}", response_model=EpisodeDoc)
     async def patch_episode(id: str, body: EpisodePatch, request: Request):
-        ep = call(service.save, store(request), episode(request, id), body.expected_revision, body.pages, body.title)
+        ep = call(service.save, store(request), episode(request, id), body.expected_revision, body.pages, body.title,
+                  body.settings)  # fmt: skip
         return service.view(store(request), ep)
 
     @r.delete("/{id}", status_code=204)
@@ -240,7 +261,8 @@ def router(settings: Settings) -> APIRouter:
     @r.post("/{id}/preview", response_model=PreviewOut)
     async def preview(id: str, body: PreviewIn, request: Request):
         """A draft page as the SVG a save and export would give, with each panel's input hash so
-        the editor shows what an unsaved edit makes stale; nothing is stored."""
+        the editor shows what an unsaved edit makes stale, and how each line and sound is lettered
+        (the same layout the export draws); nothing is stored. Limits are checked on save, not here."""
         ep = episode(request, id)
         page = call(service.page_of, ep, str(body.page.get("id")))
         try:
@@ -252,9 +274,23 @@ def router(settings: Settings) -> APIRouter:
             kept = stored.get(str(p.id))
             p.image_id = kept.image_id if kept else None
         read = service.artifact_bytes(store(request), settings.data_dir, draft)
+
+        def make():
+            layouts = lettering.page(draft)
+            return render.page_svg(draft, read, layouts), layouts
+
+        svg, layouts = await asyncio.to_thread(make)
+        kinds = {str(b.id): "bubble" for b in draft.bubbles}
         return {
-            "svg": await asyncio.to_thread(render.page_svg, draft, read),
+            "svg": svg,
             "input_hashes": {str(p.id): service.input_hash(p) for p in draft.panels},
+            "objects": [
+                {"id": k, "kind": kinds.get(k, "sfx"), "box": v.box, "rotation": v.rotation, "interior": v.interior,
+                 "line_boxes": v.line_boxes, "font_id": v.font_id, "font_px": v.font_px, "overflow": v.overflow,
+                 "grown": v.grown}
+                for k, v in layouts.items()
+            ],
+            "font_manifest_hash": lettering.manifest_hash(),
         }
 
     @r.post("/{id}/exports", response_model=list[ExportOut])

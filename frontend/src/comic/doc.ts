@@ -2,23 +2,43 @@
  * fractions of the page; the page is W × H output pixels. */
 export const W = 1702
 export const H = 2400
-export const MAX_LINE = 40
 export const MAX_PAGES = 16
 export const MAX_PANELS = 8
-export const LINES_PER_PANEL = 3
 export const MAX_SFX = 8
 export const MIN_SIDE = 0.02 // of the page, a frame's narrowest side
 
+export const EMOTIONS = ['normal', 'shout', 'thought', 'whisper', 'narration'] as const
+export type Emotion = (typeof EMOTIONS)[number]
+/** The bundled fonts (assets/comic/fonts/manifest.json), by id. */
+export const FONTS = { 'noto-sans-kr': 'Noto Sans KR', 'black-han-sans': 'Black Han Sans', gaegu: 'Gaegu', 'gowun-dodum': 'Gowun Dodum' } as const
+export type FontId = keyof typeof FONTS
+/** Each emotion's font, as lettering.EMOTION_FONT; a bubble's style override replaces it. */
+export const EMOTION_FONT: Record<Emotion, FontId> = {
+  normal: 'noto-sans-kr', narration: 'noto-sans-kr', shout: 'black-han-sans', thought: 'gaegu', whisper: 'gowun-dodum',
+}
+
 export type Point = [number, number]
 export type Box = { x: number; y: number; w: number; h: number }
-export type Bubble = { id: string; text: string; box: Box; tail: Point | null }
-export type Sfx = { id: string; text: string; x: number; y: number; size: number; rotation: number }
+/** What is said. A panel owns its lines, in reading order. */
+export type Line = { id: string; speaker_ref?: string | null; emotion: Emotion; text: string }
+/** Where and how a line is drawn; `rotation` in degrees about the box centre. */
+export type Bubble = {
+  id: string; line_id: string; mode: 'vector'; box: Box; tail: Point | null; rotation: number; style_overrides: { font_id: FontId | null }
+}
+export type Sfx = {
+  id: string; text: string; x: number; y: number; rotation: number; font_id: FontId; font_px: number
+  fill: string; stroke: string; stroke_px: number; behind_bubbles: boolean
+}
 export type Crop = { mode: 'cover' | 'contain'; focal: Point }
 /** `polygon` is a rectangle until phase 10, corners clockwise from the top left; `order` is the
  * reading order. `image_id` and `seed` are the server's: a render or an import sets them. */
-export type Panel = { id: string; order: number; polygon: Point[]; crop: Crop; prompt: string; image_id: number | null; seed: number | null }
+export type Panel = {
+  id: string; order: number; polygon: Point[]; crop: Crop; prompt: string; lines: Line[]; image_id: number | null; seed: number | null
+}
 export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[] }
-export type Doc = { title: string; revision: number; pages: Page[] }
+/** The episode's lettering limits (checked on save). */
+export type Settings = { max_chars: number; bubbles_per_panel: number }
+export type Doc = { title: string; revision: number; settings: Settings; pages: Page[] }
 
 /** JSON with sorted keys: objects the client makes and the server's dumps compare equal. */
 function canonical(v: unknown): string {
@@ -31,9 +51,10 @@ function canonical(v: unknown): string {
 }
 
 /** What a client may change, as one comparable string. */
-function editable(d: Pick<Doc, 'title' | 'pages'>): string {
+function editable(d: Snapshot): string {
   return canonical({
     title: d.title,
+    settings: d.settings,
     pages: d.pages.map((p) => ({ ...p, panels: p.panels.map(({ image_id: _i, seed: _s, ...rest }) => rest) })),
   })
 }
@@ -58,7 +79,7 @@ export function land<D extends Doc>(sent: Doc, current: D, server: D): D {
   return editable(current) === editable(sent) ? server : rebase(server, current, server)!
 }
 
-/** Characters a bubble counts against MAX_LINE: NFC code points, line breaks aside. */
+/** Characters a line counts against its limit: NFC code points, line breaks aside. */
 export const lineLength = (text: string) => [...text.normalize('NFC').replace(/\n/g, '')].length
 
 // --- geometry ---------------------------------------------------------------------------------
@@ -111,20 +132,79 @@ export function grid(n: number): Box[] {
 
 const uuid = () => crypto.randomUUID()
 
-export const newBubble = (): Bubble => ({ id: uuid(), text: '', box: { x: 0.58, y: 0.08, w: 0.3, h: 0.14 }, tail: null })
-export const newSfx = (): Sfx => ({ id: uuid(), text: '', x: 0.3, y: 0.82, size: 120, rotation: -12 })
+const bubbleFor = (line: Line, box: Box): Bubble =>
+  ({ id: uuid(), line_id: line.id, mode: 'vector', box, tail: null, rotation: 0, style_overrides: { font_id: null } })
+export const newSfx = (): Sfx => ({
+  id: uuid(), text: '', x: 0.3, y: 0.82, rotation: -12, font_id: 'black-han-sans', font_px: 120,
+  fill: '#ffffff', stroke: '#000000', stroke_px: 17, behind_bubbles: false,
+})
 
-/** A new page as the backend makes one (models.blank_page): one frame, an empty line and SFX. */
+/** A new page as the backend makes one (models.blank_page): one frame with an empty line, its
+ *  bubble at the top right (read first), and an SFX. */
 export function blankPage(index: number): Page {
+  const line: Line = { id: uuid(), emotion: 'normal', text: '' }
   return {
     id: uuid(),
     index,
     side: index % 2 === 0 ? 'left' : 'right',
-    panels: [{ id: uuid(), order: 0, polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.9 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', image_id: null, seed: null }],
-    bubbles: [newBubble()],
+    panels: [{ id: uuid(), order: 0, polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.9 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [line], image_id: null, seed: null }],
+    bubbles: [bubbleFor(line, { x: 0.58, y: 0.08, w: 0.3, h: 0.14 })],
     sfx: [newSfx()],
   }
 }
+
+// --- lines ---------------------------------------------------------------------------------------
+
+/** Line id -> the panel that owns it and the line. */
+export function owners(page: Page): Map<string, { panel: Panel; line: Line }> {
+  return new Map(page.panels.flatMap((panel) => panel.lines.map((line) => [line.id, { panel, line }] as const)))
+}
+
+/** A new empty line, read last in its panel, with a balloon in the panel's top right, each
+ *  further one lower. Returns the page and the new bubble's id. */
+export function addLine(page: Page, panelId: string): [Page, string] {
+  const panel = page.panels.find((p) => p.id === panelId)!
+  const f = bounds(panel.polygon)
+  const w = Math.min(0.3, f.w * 0.9)
+  const h = Math.min(0.14, f.h * 0.5)
+  const line: Line = { id: uuid(), emotion: 'normal', text: '' }
+  const n = panel.lines.length
+  // Stacked down the panel's right side; a line past its bottom sits on the bottom edge.
+  const y = Math.max(f.y, Math.min(f.y + 0.02 + n * (h + 0.01), f.y + f.h - h - 0.01))
+  const bubble = bubbleFor(line, clampBox({ x: f.x + f.w - w - 0.02, y, w, h }))
+  return [{
+    ...page,
+    panels: page.panels.map((p) => (p.id === panelId ? { ...p, lines: [...p.lines, line] } : p)),
+    bubbles: [...page.bubbles, bubble],
+  }, bubble.id]
+}
+
+/** A line and the bubbles drawing it, gone. */
+export function removeLine(page: Page, lineId: string): Page {
+  return {
+    ...page,
+    panels: page.panels.map((p) => ({ ...p, lines: p.lines.filter((l) => l.id !== lineId) })),
+    bubbles: page.bubbles.filter((b) => b.line_id !== lineId),
+  }
+}
+
+/** A line moved to another panel, read last there; its balloon stays where it is. */
+export function moveLine(page: Page, lineId: string, panelId: string): Page {
+  const line = owners(page).get(lineId)?.line
+  if (!line) return page
+  return {
+    ...page,
+    panels: page.panels.map((p) => ({
+      ...p, lines: p.id === panelId ? [...p.lines.filter((l) => l.id !== lineId), line] : p.lines.filter((l) => l.id !== lineId),
+    })),
+  }
+}
+
+/** One line's fields changed. */
+export const editLine = (page: Page, lineId: string, patch: Partial<Line>): Page => ({
+  ...page,
+  panels: page.panels.map((p) => ({ ...p, lines: p.lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)) })),
+})
 
 /** Reading order after pages were added, moved or deleted: the first page is a left page. */
 export const renumber = (pages: Page[]): Page[] =>
@@ -132,28 +212,21 @@ export const renumber = (pages: Page[]): Page[] =>
 
 /** Add a panel: the page becomes the equal-row grid with the new panel read last. */
 export function addPanel(page: Page, id = uuid()): Page {
-  const panels = [...inOrder(page.panels), { id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', image_id: null, seed: null } satisfies Panel]
+  const panels = [...inOrder(page.panels), { id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], image_id: null, seed: null } satisfies Panel]
   const cells = grid(panels.length)
   return { ...page, panels: panels.map((p, i) => ({ ...p, order: i, polygon: rectangle(cells[i]) })) }
 }
 
-/** Remove a panel; the others keep their frames and close up their reading order. A page holds
- * LINES_PER_PANEL lines per panel: empty lines past that go with it, last first. Written lines
- * never do (linesToRemoveFirst blocks the delete instead). */
+/** Remove a panel; the others keep their frames and close up their reading order. Its lines go
+ * with it, and their balloons; written ones never do (linesToRemoveFirst blocks the delete). */
 export function removePanel(page: Page, id: string): Page {
+  const gone = new Set(page.panels.find((p) => p.id === id)?.lines.map((l) => l.id))
   const panels = inOrder(page.panels.filter((p) => p.id !== id)).map((p, i) => ({ ...p, order: i }))
-  const over = page.bubbles.length - LINES_PER_PANEL * panels.length
-  const drop = new Set<string>()
-  for (const b of [...page.bubbles].reverse()) {
-    if (drop.size >= over) break
-    if (!b.text.trim()) drop.add(b.id)
-  }
-  return { ...page, panels, bubbles: page.bubbles.filter((b) => !drop.has(b.id)) }
+  return { ...page, panels, bubbles: page.bubbles.filter((b) => !gone.has(b.line_id)) }
 }
 
-/** Written lines to delete before a panel of `page` can go (0: it can). */
-export const linesToRemoveFirst = (page: Page) =>
-  Math.max(0, page.bubbles.filter((b) => b.text.trim()).length - LINES_PER_PANEL * (page.panels.length - 1))
+/** Written lines to delete or move before a panel can go (0: it can). */
+export const linesToRemoveFirst = (panel: Panel) => panel.lines.filter((l) => l.text.trim()).length
 
 /** Swap a panel's reading order with its neighbour's (`by` -1: read earlier). */
 export function reorderPanel(page: Page, id: string, by: -1 | 1): Page {
@@ -169,7 +242,7 @@ export function reorderPanel(page: Page, id: string, by: -1 | 1): Page {
 
 export const HISTORY = 50
 /** What undo restores: the parts of the document a client edits. */
-export type Snapshot = Pick<Doc, 'title' | 'pages'>
+export type Snapshot = Pick<Doc, 'title' | 'settings' | 'pages'>
 export type History = { past: Snapshot[]; future: Snapshot[]; key: string | null; at: number }
 export const emptyHistory: History = { past: [], future: [], key: null, at: 0 }
 
@@ -197,6 +270,7 @@ export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
   return {
     ...current,
     title: snapshot.title,
+    settings: snapshot.settings,
     pages: snapshot.pages.map((page) => ({
       ...page,
       panels: page.panels.map((p) => {
@@ -255,19 +329,33 @@ export type Difference = { label: string; mine: string; theirs: string }
 function entries(d: Snapshot): Map<string, [string, string]> {
   const out = new Map<string, [string, string]>([['title', ['Title', d.title]]])
   const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v))
+  out.set('settings:max_chars', ['Characters per line', show(d.settings.max_chars)])
+  out.set('settings:bubbles_per_panel', ['Lines per panel', show(d.settings.bubbles_per_panel)])
   d.pages.forEach((page, i) => {
     const at = `Page ${i + 1}`
     out.set(`page:${page.id}`, [`${at} · position`, `page ${i + 1}`])
+    const lines = owners(page)
     for (const p of page.panels) {
       for (const f of ['order', 'polygon', 'crop', 'prompt'] as const) {
         out.set(`panel:${p.id}:${f}`, [`${at} · panel ${p.order + 1} · ${f === 'polygon' ? 'frame' : f}`, show(p[f])])
       }
+      p.lines.forEach((l, n) => {
+        const label = `${at} · panel ${p.order + 1} · line ${n + 1}`
+        out.set(`line:${l.id}:panel`, [`${label} · position`, `panel ${p.order + 1}, line ${n + 1}`])
+        for (const f of ['text', 'emotion'] as const) out.set(`line:${l.id}:${f}`, [`${label} · ${f}`, show(l[f])])
+      })
     }
-    page.bubbles.forEach((b, n) => {
-      for (const f of ['text', 'box', 'tail'] as const) out.set(`bubble:${b.id}:${f}`, [`${at} · line ${n + 1} · ${f}`, show(b[f])])
-    })
+    for (const b of page.bubbles) {
+      const o = lines.get(b.line_id)
+      const label = o ? `${at} · panel ${o.panel.order + 1} · line ${o.panel.lines.indexOf(o.line) + 1}` : `${at} · balloon`
+      for (const f of ['box', 'tail', 'rotation', 'style_overrides'] as const) {
+        out.set(`bubble:${b.id}:${f}`, [`${label} · ${f === 'style_overrides' ? 'style' : f}`, show(b[f])])
+      }
+    }
     page.sfx.forEach((s, n) => {
-      for (const f of ['text', 'x', 'y', 'size', 'rotation'] as const) out.set(`sfx:${s.id}:${f}`, [`${at} · sound ${n + 1} · ${f}`, show(s[f])])
+      for (const f of ['text', 'x', 'y', 'rotation', 'font_id', 'font_px', 'fill', 'stroke', 'stroke_px', 'behind_bubbles'] as const) {
+        out.set(`sfx:${s.id}:${f}`, [`${at} · sound ${n + 1} · ${f}`, show(s[f])])
+      }
     })
   })
   return out

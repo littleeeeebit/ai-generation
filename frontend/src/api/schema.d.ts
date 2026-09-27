@@ -175,7 +175,8 @@ export interface paths {
         /**
          * Preview
          * @description A draft page as the SVG a save and export would give, with each panel's input hash so
-         *     the editor shows what an unsaved edit makes stale; nothing is stored.
+         *     the editor shows what an unsaved edit makes stale, and how each line and sound is lettered
+         *     (the same layout the export draws); nothing is stored. Limits are checked on save, not here.
          */
         post: operations["preview_comics__id__preview_post"];
         delete?: never;
@@ -787,6 +788,7 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            settings: components["schemas"]["EpisodeSettings"];
             /** Pages */
             pages: {
                 [key: string]: unknown;
@@ -820,6 +822,23 @@ export interface components {
             }[];
             /** Title */
             title?: string | null;
+            settings?: components["schemas"]["EpisodeSettings"] | null;
+        };
+        /**
+         * EpisodeSettings
+         * @description The episode's lettering limits (decision log: 40 and 3, both the user's to change).
+         */
+        EpisodeSettings: {
+            /**
+             * Max Chars
+             * @default 40
+             */
+            max_chars: number;
+            /**
+             * Bubbles Per Panel
+             * @default 3
+             */
+            bubbles_per_panel: number;
         };
         /** EpisodeSummary */
         EpisodeSummary: {
@@ -944,6 +963,51 @@ export interface components {
             request: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * Lettered
+         * @description How a bubble or an SFX of the preview is lettered, in page pixels. Bubble geometry is in
+         *     its unrotated frame; `rotation` turns it about the centre of `box`.
+         */
+        Lettered: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bubble" | "sfx";
+            /** Box */
+            box: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Rotation */
+            rotation: number;
+            /** Interior */
+            interior: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /** Line Boxes */
+            line_boxes: [
+                number,
+                number,
+                number,
+                number
+            ][];
+            /** Font Id */
+            font_id: string;
+            /** Font Px */
+            font_px: number;
+            /** Overflow */
+            overflow: boolean;
+            /** Grown */
+            grown: boolean;
         };
         /** LlmInfo */
         LlmInfo: {
@@ -1110,6 +1174,10 @@ export interface components {
             input_hashes: {
                 [key: string]: string;
             };
+            /** Objects */
+            objects: components["schemas"]["Lettered"][];
+            /** Font Manifest Hash */
+            font_manifest_hash: string;
         };
         /** RunIn */
         RunIn: {

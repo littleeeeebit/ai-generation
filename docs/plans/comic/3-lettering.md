@@ -82,3 +82,58 @@ Korean wrapping, emotion defaults and manual overrides survive saves. Preview an
 ## Risks
 
 Pillow/browser/resvg shaping may differ. Explicit lines, fixed fonts and measured placement are mandatory; if tolerance fails, correct canonical positioning before shipping rather than maintaining separate layout algorithms.
+
+## Outcome (2026-09-27)
+
+### As built
+
+| Item | What it is |
+| --- | --- |
+| Fonts | `assets/comic/fonts/manifest.json` pins four OFL-1.1 files by source repository, commit, path and SHA-256, each with its own licence text (`OFL-<Family>.txt`, also hashed): Noto Sans KR Regular (notofonts/noto-cjk@165c01b), Black Han Sans, Gaegu and Gowun Dodum Regular (google/fonts@23e54b5). Noto Sans KR Bold is gone: no style uses it. `lettering.manifest_hash()` is returned with every preview |
+| Schema | `schema_version` 3. A panel owns its `lines` (`{id, speaker_ref?, emotion, text}`, at most 8); a bubble draws one line (`line_id`, `mode: vector`, `box`, `tail?`, `rotation`, `style_overrides: {font_id}`), and a page's bubbles must draw lines of its own panels, each once. An SFX is `{text ≤ 12, one line, x, y (its centre), rotation, font_id, font_px 24–400, fill, stroke (#rrggbb), stroke_px 0–60, behind_bubbles}`. Episode `settings {max_chars 40 (1–200), bubbles_per_panel 3 (1–8)}`. Phase 2 episodes are upgraded at startup: each old bubble becomes a normal line of the panel holding its centre (the first panel with room when that one is full); SFX `size` becomes `font_px` with a proportional outline |
+| Counting | `models.length`: code points after NFC, spaces and punctuation included, explicit breaks not counted. Checked on save (422 naming page, panel and line), never while typing |
+| Measuring | fontTools advances from the pinned files, not Pillow/RAQM: every character gets an explicit x in its own `<tspan>`, so no shaper decides a position and the browser and resvg draw the same glyph places. Characters a style's font lacks (Black Han Sans and Gaegu have no `…`) fall back to Noto Sans KR in their own run; a character no font has is refused on save |
+| Wrapping and fit | Greedy at whitespace eojeol boundaries, explicit breaks kept, Hangul never split. Integer binary search from 38 px down to 24; when nothing fits, the box is scaled up (binary search, 12 steps) within its panel's bounds and its own box; when that fails too, the line is drawn at 24 px on its own lines, visibly past the balloon, and flagged `overflow` |
+| Interior | The body outline (tail excluded) is filled into a mask of at most 512 px on its long side, padded by one empty sample so an edge-touching shape still has an edge; `cv2.distanceTransform`, then the largest rectangle containing its maximum, inset by 8 % of the shorter side |
+| Shapes | normal: ellipse, tail as a wedge of the outline to the tip; shout: a deterministic spiked outline; thought: a scalloped cloud, the tail as three shrinking circles; whisper: the ellipse dashed (`14 10`); narration: rounded rectangle, never a tail. A tip inside the balloon draws no tail |
+| SVG | `render.page_svg` draws panels, then the SFX marked `behind_bubbles`, the bubbles, the other SFX in list order. Fonts are subset per page with fontTools into `@font-face` data URIs for the browser; resvg gets the full files (`font_files`, `skip_system_fonts`, `geometric_precision`). All text and attributes are escaped; colours are validated `#rrggbb` |
+| Preview | The existing `POST /comics/{id}/preview {page}` (not a separate `/lettering-preview`) now also returns `objects: [{id, kind, box, rotation, interior, line_boxes, font_id, font_px, overflow, grown}]` and `font_manifest_hash`; the SVG is drawn from the same layouts. Export refuses a page with an overflowing line (the unfinished message says which and how to fix it); saving it is allowed |
+| Frontend | Object list: lines grouped by panel (`p.n · text`, the emotion or `overflow` at the right end); an add button per panel with room. Line inspector: text with count/limit, fit status (`Fits at N px · balloon grown to fit` or the overflow alert), emotion segments, panel (moves the line), font override with the emotion's font as default, box, rotation, tail (none for narration), Reset style, Delete line. SFX inspector: text, font, X/Y/size/rotation, fill and outline colours, outline px, Behind the balloons. Canvas hit regions follow the preview's boxes and rotation; bubbles and SFX drag, resize and rotate; an overflowing balloon has a destructive ring. Episode limits sit under the page list |
+
+Style overrides hold the font only: the plan names no other override, and shape follows emotion.
+Z-order is list order plus `behind_bubbles`, not a free index.
+
+### Measured in the app
+
+Scratch data dir under the session scratchpad, backend on 8766, Vite on 5173, a synthetic panel
+image imported per panel; every line and sound typed by the agent.
+
+| Item | Value |
+| --- | --- |
+| Preview (layout, shapes, interiors, font subsets, SVG), 5 lines + 1 SFX | 145–157 ms per call, 6 calls |
+| Export PNG, 1702 × 2400 | 1.7–1.9 s per page, 3 calls |
+| Browser SVG vs exported PNG, ink bounds per line box at output scale | 8 lines in both; worst difference 1 px (three lines off by 1, five exact), rotated normal balloon (14°) and SFX (−20°) included |
+
+Flow in Chrome: five lines on a two-panel page, one per emotion (normal, shout, thought with its
+tail, whisper, narration): each drew its shape and font at 38 px. The sound `쾅!` at −20° with a
+yellow fill and red outline, then resized on the canvas (120 → 280 px). The normal balloon
+dragged (X 58 → 43.9 %, Y 8 → 11.4 %) and rotated 14° by its handle; the text turned with it. A
+39-character eojeol in the shout balloon fit at 24 px by growing the balloon; at 69 characters
+(limit raised to 80) it overflowed: red ring, `overflow` in the list, "Does not fit even at 24 px
+… Export is blocked" in the inspector. Save with the limit back at 40 was refused ("page 1,
+panel 1: line 2 has 69 characters; the limit is 40"); at 80 it saved, and Export PNG was
+refused with the overflow message. Shortened to `으아아악! 거기 서!`: saved (rev 6), exported.
+After a reload the lines, emotions, rotations, the SFX colours and the limit were as saved. The
+export, looked at crop by crop: every Hangul glyph drawn, nothing clipped.
+
+Found and fixed during the run: the save/export note under the toolbar was squeezed to one line
+over the next heading when its text wrapped (a `min-h-4` flex child of the scrolling inspector
+shrank); it no longer shrinks. A line added to a full panel was placed below the panel; it now
+stops at the panel's bottom edge.
+
+Tests: backend 371 passed (`test_comic.py` 37, `test_comic_lettering.py` 20: NFC counting, 40/41
+limits and the settings bounds, emoji refused, mixed-script and long-eojeol wrapping, fallback
+runs, line boxes inside the interior for every emotion, the ellipse interior against its axes/√2,
+shapes and tails, shrink → grow → overflow, overflow blocking export, rotation, SFX attribute
+validation, markup escaping, behind-bubbles order, and the export's ink inside its line boxes
+±2 px for every emotion); frontend 37 passed.

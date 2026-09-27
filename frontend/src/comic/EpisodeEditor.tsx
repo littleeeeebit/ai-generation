@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, Plus, Redo2, RotateCcw, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, onEvent, posterUrl } from '../api'
 import type { components } from '../api/schema'
@@ -8,19 +8,22 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { advance, type JobState } from '../jobState'
 import {
-  addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, draftHash, emptyHistory, renderInputs, H, inOrder, land, lineLength,
-  LINES_PER_PANEL, linesToRemoveFirst, MAX_LINE, MAX_PAGES, MAX_PANELS, MAX_SFX, newBubble, newSfx, panelState, rebase, rectangle,
-  remember, removePanel, renumber, reorderPanel, step, W, withOwned, type Box, type Doc, type History, type Page,
-  type PanelState, type Snapshot,
+  addLine, addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
+  FONTS, H, inOrder, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SFX, moveLine, newSfx, owners, panelState, rebase,
+  rectangle, remember, removeLine, removePanel, renderInputs, renumber, reorderPanel, step, W, withOwned, type Box, type Bubble, type Doc,
+  type FontId, type History, type Line, type Page, type Panel, type PanelState, type Sfx, type Snapshot,
 } from './doc'
-import { PageCanvas, type Change, type Target } from './PageCanvas'
+import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
 
 type Stage = components['schemas']['PanelStage']
 /** The episode as GET /comics/{id} returns it, its pages typed. */
-export type Episode = Omit<components['schemas']['EpisodeDoc'], 'pages'> & Doc
+export type Episode = Omit<components['schemas']['EpisodeDoc'], 'pages' | 'settings'> & Doc
 
 const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
-const snapshot = (d: Doc): Snapshot => ({ title: d.title, pages: d.pages })
+const snapshot = (d: Doc): Snapshot => ({ title: d.title, settings: d.settings, pages: d.pages })
+/** Native selects, sized as the inspector's inputs. */
+const SELECT = 'h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+const EMOTION_LABEL: Record<Line['emotion'], string> = { normal: 'Normal', shout: 'Shout', thought: 'Thought', whisper: 'Whisper', narration: 'Narration' }
 
 /** What a panel's stage reads as, on its frame and in the object list. */
 const BADGE: Record<string, string> = {
@@ -59,7 +62,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [selected, setSelected] = useState<Target | null>(null)
   // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale)
   // and the render inputs they were made from (a hash counts only while those still hold).
-  const [preview, setPreview] = useState<{ page: string; svg: string; hashes: Record<string, string>; inputs: Record<string, string> } | null>(null)
+  const [preview, setPreview] = useState<{
+    page: string; svg: string; hashes: Record<string, string>; inputs: Record<string, string>; lettered: Record<string, Lettered>
+  } | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [jobs, setJobs] = useState<Map<number, JobState>>(new Map())
   const [busy, setBusy] = useState(false)
@@ -120,7 +125,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         if (r.ok) {
           const sent: Page = JSON.parse(pageKey)
           const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p)]))
-          setPreview({ page: sent.id, svg: body.svg, hashes: body.input_hashes, inputs })
+          const lettered = Object.fromEntries((body.objects as Lettered[]).map((o) => [o.id, o]))
+          setPreview({ page: sent.id, svg: body.svg, hashes: body.input_hashes, inputs, lettered })
           setPreviewError(null)
         } else {
           setPreviewError(detail(body))
@@ -172,7 +178,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     sending.current = draft
     const { data, error, response } = await api.PATCH('/comics/{id}', {
       params: { path: { id } },
-      body: { expected_revision: base.revision, pages: draft.pages, title: draft.title },
+      body: { expected_revision: base.revision, pages: draft.pages, title: draft.title, settings: draft.settings },
     }).finally(() => (sending.current = null))
     if (response.status === 409) {
       await reload() // shows what the other window saved, next to this draft
@@ -291,10 +297,17 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // --- objects on the page ---
   const onCanvas = (c: Change) => {
     if (c.kind === 'panel') editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === c.id ? { ...q, polygon: rectangle(c.box) } : q)) }))
-    else if (c.kind === 'bubble') editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === c.id ? { ...q, ...(c.box && { box: c.box }), ...(c.tail && { tail: c.tail }) } : q)) }))
-    else editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === c.id ? { ...q, x: c.x, y: c.y, ...(c.size && { size: c.size }), ...(c.rotation !== undefined && { rotation: c.rotation }) } : q)) }))
+    else if (c.kind === 'bubble') {
+      editPage((p) => ({
+        ...p,
+        bubbles: p.bubbles.map((q) => (q.id === c.id ? { ...q, ...(c.box && { box: c.box }), ...(c.tail && { tail: c.tail }), ...(c.rotation !== undefined && { rotation: c.rotation }) } : q)),
+      }))
+    } else editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === c.id ? { ...q, x: c.x, y: c.y, ...(c.font_px && { font_px: c.font_px }), ...(c.rotation !== undefined && { rotation: c.rotation }) } : q)) }))
   }
-  const addLine = () => { const b = newBubble(); editPage((p) => ({ ...p, bubbles: [...p.bubbles, b] })); setSelected({ kind: 'bubble', id: b.id }) }
+  const editBubble = (id: string, patch: Partial<Bubble>, key: string | null = null) =>
+    editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === id ? { ...q, ...patch } : q)) }), key)
+  const editSfx = (id: string, patch: Partial<Sfx>, key: string | null = null) =>
+    editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === id ? { ...q, ...patch } : q)) }), key)
   const addSound = () => { const s = newSfx(); editPage((p) => ({ ...p, sfx: [...p.sfx, s] })); setSelected({ kind: 'sfx', id: s.id }) }
   const newPanel = () => {
     const pid = crypto.randomUUID()
@@ -315,6 +328,22 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     : page.sfx.find((s) => s.id === selected.id))
   const exports = [...base.exports].reverse()
   const diff = conflict ? differences(snapshot(draft), snapshot(conflict)) : []
+  const lettered = shownPreview?.lettered ?? {}
+  const lineOf = owners(page)
+  const limits = draft.settings
+  // Add a line goes to the selected panel (or the selected line's) while it has room, else to the
+  // first panel with room, in reading order.
+  const hasRoom = (p: Panel) => p.lines.length < limits.bubbles_per_panel
+  const near = selected?.kind === 'panel' ? selected.id
+    : selected?.kind === 'bubble' ? lineOf.get(page.bubbles.find((b) => b.id === selected.id)?.line_id ?? '')?.panel.id : undefined
+  const lineTarget = [page.panels.find((p) => p.id === near), ...panels].find((p) => p && hasRoom(p))
+  const newLine = () => {
+    if (!lineTarget) return
+    const [next, bubbleId] = addLine(page, lineTarget.id)
+    editPage(() => next)
+    setSelected({ kind: 'bubble', id: bubbleId })
+  }
+  const chosenLine = chosen && selected?.kind === 'bubble' ? lineOf.get((chosen as Bubble).line_id) : undefined
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden">
@@ -353,11 +382,18 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           <Button size="icon" variant="ghost" className="size-7" aria-label="Move this page later" title="Move this page later" disabled={pageIx === draft.pages.length - 1} onClick={() => movePage(1)}><ArrowDown /></Button>
           <Button size="icon" variant="ghost" className="size-7" aria-label="Delete this page" title="Delete this page (undo brings it back)" disabled={draft.pages.length === 1} onClick={deletePage}><Trash2 /></Button>
         </div>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Episode limits (checked on save)</legend>
+          <Num label="Characters per line" value={limits.max_chars} min={1} max={200}
+            onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, max_chars: Math.round(v) } }), 'max_chars')} />
+          <Num label="Lines per panel" value={limits.bubbles_per_panel} min={1} max={8}
+            onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, bubbles_per_panel: Math.round(v) } }), 'bubbles_per_panel')} />
+        </fieldset>
       </aside>
 
       <div ref={canvasRef} className="flex min-w-0 flex-1 flex-col items-center gap-2">
         {width > 0 && (
-          <PageCanvas key={page.id} svg={preview?.page === page.id ? preview.svg : null} page={page} width={width}
+          <PageCanvas key={page.id} svg={preview?.page === page.id ? preview.svg : null} page={page} lettered={lettered} width={width}
             selected={selected} badges={badges} onSelect={setSelected} onChange={onCanvas} />
         )}
         {previewError && <p role="alert" className="text-xs font-medium text-destructive">Preview: {previewError}</p>}
@@ -404,7 +440,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           </ul>
         )}
         {/* Always in the layout, so a note coming or going never moves the fields below it. */}
-        <p role={note?.error ? 'alert' : 'status'} className={`-mt-2 min-h-4 text-xs font-medium ${note?.error ? 'text-destructive' : 'text-muted-foreground'}`}>{note?.text}</p>
+        <p role={note?.error ? 'alert' : 'status'} className={`-mt-2 min-h-4 shrink-0 text-xs font-medium ${note?.error ? 'text-destructive' : 'text-muted-foreground'}`}>{note?.text}</p>
 
         <ObjectList
           page={page}
@@ -412,8 +448,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           selected={selected}
           badges={badges}
           onSelect={setSelected}
+          lettered={lettered}
           onAddPanel={page.panels.length < MAX_PANELS ? newPanel : undefined}
-          onAddLine={page.bubbles.length < LINES_PER_PANEL * page.panels.length ? addLine : undefined}
+          onAddLine={lineTarget ? newLine : undefined}
+          addLineLabel={lineTarget ? `Add a line to panel ${lineTarget.order + 1}` : `Every panel holds ${limits.bubbles_per_panel} lines`}
           onAddSound={page.sfx.length < MAX_SFX ? addSound : undefined}
         />
 
@@ -423,7 +461,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             key={chosen.id}
             panel={chosen}
             count={page.panels.length}
-            linesFirst={linesToRemoveFirst(page)}
+            linesFirst={linesToRemoveFirst(chosen as Panel)}
             stage={base.panels[chosen.id]}
             state={states[chosen.id]}
             job={base.panels[chosen.id] ? jobs.get(base.panels[chosen.id].job_id) : undefined}
@@ -437,49 +475,28 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onImport={(f) => void importImage(chosen.id, f)}
           />
         )}
-        {chosen && selected?.kind === 'bubble' && 'tail' in chosen && (
-          <fieldset key={chosen.id} className="flex flex-col gap-3">
-            <legend className="sr-only">Line</legend>
-            <label className="flex flex-col gap-1.5">
-              <span className="flex text-xs font-medium text-muted-foreground">
-                Line (Enter breaks the line)
-                <span className={`ml-auto tabular-nums ${lineLength(chosen.text) > MAX_LINE ? 'text-destructive' : ''}`}>{lineLength(chosen.text)}/{MAX_LINE}</span>
-              </span>
-              <Textarea id={`field-${chosen.id}`} rows={3} value={chosen.text} placeholder="대사를 입력하세요" className="min-h-16 resize-none text-sm"
-                onChange={(e) => editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === chosen.id ? { ...q, text: e.target.value } : q)) }), `${chosen.id}:text`)} />
-            </label>
-            <BoxFields label="Balloon" box={chosen.box} onChange={(box, key) => editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === chosen.id ? { ...q, box } : q)) }), `${chosen.id}:${key}`)} />
-            <div className="flex flex-col gap-1.5">
-              <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <input type="checkbox" className="size-4 accent-primary" checked={chosen.tail !== null}
-                  onChange={(e) => editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === chosen.id ? { ...q, tail: e.target.checked ? clampPoint([q.box.x + q.box.w / 2, q.box.y + q.box.h + 0.06]) : null } : q)) }))} />
-                Tail (drag its tip on the page)
-              </label>
-              {chosen.tail && (
-                <div className="grid grid-cols-2 gap-2">
-                  {(['x', 'y'] as const).map((axis, i) => (
-                    <Num key={axis} label={`Tip ${axis.toUpperCase()} (%)`} value={pct(chosen.tail![i])} min={0} max={100} step={0.5}
-                      onChange={(v) => editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => { if (q.id !== chosen.id) return q; const t = [...q.tail!] as [number, number]; t[i] = v / 100; return { ...q, tail: clampPoint(t) } }) }), `${chosen.id}:tail-${axis}`)} />
-                  ))}
-                </div>
-              )}
-            </div>
-            <Button size="sm" variant="ghost" className="self-start text-sm" onClick={() => { editPage((p) => ({ ...p, bubbles: p.bubbles.filter((q) => q.id !== chosen.id) })); setSelected(null) }}><Trash2 />Delete line</Button>
-          </fieldset>
+        {chosen && chosenLine && selected?.kind === 'bubble' && (
+          <LineInspector
+            key={chosen.id}
+            bubble={chosen as Bubble}
+            line={chosenLine.line}
+            owner={chosenLine.panel}
+            panels={panels}
+            limits={limits}
+            lettered={lettered[chosen.id]}
+            onLine={(patch, key) => editPage((p) => editLine(p, chosenLine.line.id, patch), key)}
+            onBubble={(patch, key) => editBubble(chosen.id, patch, key)}
+            onMove={(panelId) => editPage((p) => moveLine(p, chosenLine.line.id, panelId))}
+            onDelete={() => { editPage((p) => removeLine(p, chosenLine.line.id)); setSelected(null) }}
+          />
         )}
-        {chosen && selected?.kind === 'sfx' && 'rotation' in chosen && (
-          <fieldset key={chosen.id} className="flex flex-col gap-3">
-            <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Sound effect (bold, outlined)</legend>
-            <Input id={`field-${chosen.id}`} aria-label="Sound effect text" value={chosen.text} maxLength={12} placeholder="쾅!" className="h-8 text-sm"
-              onChange={(e) => editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === chosen.id ? { ...q, text: e.target.value } : q)) }), `${chosen.id}:text`)} />
-            <div className="grid grid-cols-2 gap-2">
-              {([['x', 'X (%)', 0, 100, 0.5], ['y', 'Y (%)', 0, 100, 0.5], ['size', 'Size (px)', 24, 400, 1], ['rotation', 'Rotation (°)', -180, 180, 1]] as const).map(([f, label, min, max, st]) => (
-                <Num key={f} label={label} value={f === 'x' || f === 'y' ? pct(chosen[f]) : chosen[f]} min={min} max={max} step={st}
-                  onChange={(v) => editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === chosen.id ? { ...q, [f]: f === 'x' || f === 'y' ? v / 100 : Math.round(v) } : q)) }), `${chosen.id}:${f}`)} />
-              ))}
-            </div>
-            <Button size="sm" variant="ghost" className="self-start text-sm" onClick={() => { editPage((p) => ({ ...p, sfx: p.sfx.filter((q) => q.id !== chosen.id) })); setSelected(null) }}><Trash2 />Delete sound</Button>
-          </fieldset>
+        {chosen && selected?.kind === 'sfx' && 'font_px' in chosen && (
+          <SfxInspector
+            key={chosen.id}
+            sfx={chosen}
+            onChange={(patch, key) => editSfx(chosen.id, patch, key)}
+            onDelete={() => { editPage((p) => ({ ...p, sfx: p.sfx.filter((q) => q.id !== chosen.id) })); setSelected(null) }}
+          />
         )}
 
         {exports.length > 0 && (
@@ -538,26 +555,36 @@ function BoxFields({ label, box, onChange }: { label: string; box: Box; onChange
   )
 }
 
-function ObjectList({ page, panels, selected, badges, onSelect, onAddPanel, onAddLine, onAddSound }: {
+function ObjectList({ page, panels, selected, badges, lettered, onSelect, onAddPanel, onAddLine, addLineLabel, onAddSound }: {
   page: Page
   panels: Page['panels']
   selected: Target | null
   badges: Record<string, string>
+  lettered: Record<string, Lettered>
   onSelect: (t: Target) => void
   onAddPanel?: () => void
   onAddLine?: () => void
+  addLineLabel: string
   onAddSound?: () => void
 }) {
-  const item = (t: Target, label: string, hint?: string) => (
+  const item = (t: Target, label: string, hint?: string, error = false) => (
     <li key={t.id}>
       <button type="button" aria-pressed={selected?.id === t.id}
         className="flex h-7 w-full items-center gap-2 rounded-[6px] px-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:text-foreground"
         onClick={() => onSelect(t)}>
         <span className="truncate">{label}</span>
-        {hint && <span className="ml-auto shrink-0">{hint}</span>}
+        {hint && <span className={`ml-auto shrink-0 ${error ? 'text-destructive' : ''}`}>{hint}</span>}
       </button>
     </li>
   )
+  const drawn = new Map(page.bubbles.map((b) => [b.line_id, b]))
+  const lines = panels.flatMap((p) => p.lines.flatMap((l, n) => {
+    const b = drawn.get(l.id)
+    if (!b) return []
+    const over = lettered[b.id]?.overflow
+    const label = `${p.order + 1}.${n + 1} · ${l.text.trim().replace(/\n/g, ' ') || 'empty'}`
+    return [item({ kind: 'bubble', id: b.id }, label, over ? 'overflow' : l.emotion === 'normal' ? undefined : l.emotion, over)]
+  }))
   const group = (title: string, add: (() => void) | undefined, addLabel: string, items: ReactNode) => (
     <div className="flex flex-col gap-1">
       <div className="flex items-center">
@@ -570,7 +597,7 @@ function ObjectList({ page, panels, selected, badges, onSelect, onAddPanel, onAd
   return (
     <nav aria-label={`Objects on page ${page.index + 1}`} className="flex flex-col gap-2">
       {group('Panels, in reading order', onAddPanel, 'Add a panel (the page becomes equal rows)', panels.map((p) => item({ kind: 'panel', id: p.id }, `${p.order + 1} · ${p.prompt.trim() || 'no prompt'}`, badges[p.id])))}
-      {group('Lines', onAddLine, 'Add a line', page.bubbles.map((b, n) => item({ kind: 'bubble', id: b.id }, `${n + 1} · ${b.text.trim().replace(/\n/g, ' ') || 'empty'}`)))}
+      {group('Lines, by panel', onAddLine, addLineLabel, lines)}
       {group('Sounds', onAddSound, 'Add a sound effect', page.sfx.map((s, n) => item({ kind: 'sfx', id: s.id }, `${n + 1} · ${s.text.trim() || 'empty'}`)))}
     </nav>
   )
@@ -674,9 +701,133 @@ function PanelInspector({ panel, count, linesFirst, stage, state, job, busy, onC
       <Button size="sm" variant="ghost" className="self-start text-sm" disabled={count === 1 || linesFirst > 0} onClick={onDelete}><Trash2 />Delete panel</Button>
       {count > 1 && linesFirst > 0 && (
         <p className="-mt-2 text-xs font-medium text-muted-foreground">
-          Delete {linesFirst} written line{linesFirst === 1 ? '' : 's'} first: a page holds {LINES_PER_PANEL} lines per panel.
+          Its {linesFirst} written line{linesFirst === 1 ? '' : 's'} would go with it: delete {linesFirst === 1 ? 'it' : 'them'} or move {linesFirst === 1 ? 'it' : 'them'} to another panel first.
         </p>
       )}
     </div>
+  )
+}
+
+/** The selected line: what it says (text, emotion, panel) and how its balloon draws it (font
+ *  override, box, rotation, tail). The status row under the text is the preview's lettering:
+ *  the size it fits at, a balloon grown to fit, or an overflow that blocks the export. */
+function LineInspector({ bubble, line, owner, panels, limits, lettered, onLine, onBubble, onMove, onDelete }: {
+  bubble: Bubble
+  line: Line
+  owner: Panel
+  panels: Panel[]
+  limits: Doc['settings']
+  lettered?: Lettered
+  onLine: (patch: Partial<Line>, key: string | null) => void
+  onBubble: (patch: Partial<Bubble>, key: string | null) => void
+  onMove: (panelId: string) => void
+  onDelete: () => void
+}) {
+  const count = lineLength(line.text)
+  const font = bubble.style_overrides.font_id
+  const status = !line.text.trim() || !lettered ? null
+    : lettered.overflow ? { error: true, text: 'Does not fit even at 24 px: shorten it, add a break or enlarge the balloon. Export is blocked.' }
+    : { error: false, text: `Fits at ${Math.round(lettered.font_px)} px${lettered.grown ? ' · balloon grown to fit' : ''}` }
+  const key = (f: string) => `${bubble.id}:${f}`
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="sr-only">Line</legend>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`field-${bubble.id}`} className="flex text-xs font-medium text-muted-foreground">
+          Line (Enter breaks the line)
+          <span className={`ml-auto tabular-nums ${count > limits.max_chars ? 'text-destructive' : ''}`}>{count}/{limits.max_chars}</span>
+        </label>
+        <Textarea id={`field-${bubble.id}`} rows={3} value={line.text} placeholder="대사를 입력하세요" className="min-h-16 resize-none text-sm"
+          onChange={(e) => onLine({ text: e.target.value }, key('text'))} />
+        {/* Always in the layout: the fields below never move as the status comes and goes. */}
+        <p role={status?.error ? 'alert' : 'status'} className={`min-h-4 text-xs font-medium ${status?.error ? 'text-destructive' : 'text-muted-foreground'}`}>{status?.text}</p>
+      </div>
+      <div role="group" aria-label="Emotion" className="flex flex-wrap gap-0.5 rounded-[6px] bg-muted p-0.5">
+        {EMOTIONS.map((e) => (
+          <button key={e} type="button" aria-pressed={line.emotion === e}
+            className="h-6 flex-1 rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            onClick={() => onLine({ emotion: e }, null)}>
+            {EMOTION_LABEL[e]}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Panel</span>
+          <select className={SELECT} value={owner.id} onChange={(e) => onMove(e.target.value)}>
+            {panels.map((p) => (
+              <option key={p.id} value={p.id} disabled={p.id !== owner.id && p.lines.length >= limits.bubbles_per_panel}>Panel {p.order + 1}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Font</span>
+          <select className={SELECT} value={font ?? ''}
+            onChange={(e) => onBubble({ style_overrides: { font_id: (e.target.value || null) as FontId | null } }, null)}>
+            <option value="">{FONTS[EMOTION_FONT[line.emotion]]} (emotion)</option>
+            {(Object.keys(FONTS) as FontId[]).map((f) => <option key={f} value={f}>{FONTS[f]}</option>)}
+          </select>
+        </label>
+      </div>
+      <BoxFields label="Balloon" box={bubble.box} onChange={(box, f) => onBubble({ box }, key(f))} />
+      <Num label="Rotation (°)" value={bubble.rotation} min={-180} max={180} onChange={(v) => onBubble({ rotation: Math.round(v) }, key('rotation'))} />
+      <div className="flex flex-col gap-1.5">
+        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <input type="checkbox" className="size-4 accent-primary" checked={bubble.tail !== null} disabled={line.emotion === 'narration'}
+            onChange={(e) => onBubble({ tail: e.target.checked ? clampPoint([bubble.box.x + bubble.box.w / 2, bubble.box.y + bubble.box.h + 0.06]) : null }, null)} />
+          {line.emotion === 'narration' ? 'Narration has no tail' : line.emotion === 'thought' ? 'Tail, as bubbles (drag its tip on the page)' : 'Tail (drag its tip on the page)'}
+        </label>
+        {bubble.tail && line.emotion !== 'narration' && (
+          <div className="grid grid-cols-2 gap-2">
+            {(['x', 'y'] as const).map((axis, i) => (
+              <Num key={axis} label={`Tip ${axis.toUpperCase()} (%)`} value={pct(bubble.tail![i])} min={0} max={100} step={0.5}
+                onChange={(v) => { const t = [...bubble.tail!] as [number, number]; t[i] = v / 100; onBubble({ tail: clampPoint(t) }, key(`tail-${axis}`)) }} />
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="ghost" className="text-sm" disabled={font === null && bubble.rotation === 0}
+          onClick={() => onBubble({ style_overrides: { font_id: null }, rotation: 0 }, null)}><RotateCcw />Reset style</Button>
+        <Button size="sm" variant="ghost" className="text-sm" onClick={onDelete}><Trash2 />Delete line</Button>
+      </div>
+    </fieldset>
+  )
+}
+
+function SfxInspector({ sfx, onChange, onDelete }: {
+  sfx: Sfx; onChange: (patch: Partial<Sfx>, key: string | null) => void; onDelete: () => void
+}) {
+  const key = (f: string) => `${sfx.id}:${f}`
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Sound effect</legend>
+      <div className="grid grid-cols-2 gap-2">
+        <Input id={`field-${sfx.id}`} aria-label="Sound effect text" value={sfx.text} maxLength={12} placeholder="쾅!" className="h-8 text-sm"
+          onChange={(e) => onChange({ text: e.target.value }, key('text'))} />
+        <select aria-label="Font" className={SELECT} value={sfx.font_id} onChange={(e) => onChange({ font_id: e.target.value as FontId }, null)}>
+          {(Object.keys(FONTS) as FontId[]).map((f) => <option key={f} value={f}>{FONTS[f]}</option>)}
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {([['x', 'X (%)', 0, 100, 0.5], ['y', 'Y (%)', 0, 100, 0.5], ['font_px', 'Size (px)', 24, 400, 1], ['rotation', 'Rotation (°)', -180, 180, 1]] as const).map(([f, label, min, max, st]) => (
+          <Num key={f} label={label} value={f === 'x' || f === 'y' ? pct(sfx[f]) : sfx[f]} min={min} max={max} step={st}
+            onChange={(v) => onChange({ [f]: f === 'x' || f === 'y' ? v / 100 : Math.round(v) }, key(f))} />
+        ))}
+        {(['fill', 'stroke'] as const).map((f) => (
+          <label key={f} className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">{f === 'fill' ? 'Fill' : 'Outline'}</span>
+            <input type="color" value={sfx[f]} className="h-8 w-full cursor-pointer rounded-lg border border-input bg-background p-0.5"
+              onChange={(e) => onChange({ [f]: e.target.value }, key(f))} />
+          </label>
+        ))}
+        <Num label="Outline (px)" value={sfx.stroke_px} min={0} max={60} onChange={(v) => onChange({ stroke_px: Math.round(v) }, key('stroke_px'))} />
+      </div>
+      <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+        <input type="checkbox" className="size-4 accent-primary" checked={sfx.behind_bubbles} onChange={(e) => onChange({ behind_bubbles: e.target.checked }, null)} />
+        Behind the balloons
+      </label>
+      <Button size="sm" variant="ghost" className="self-start text-sm" onClick={onDelete}><Trash2 />Delete sound</Button>
+    </fieldset>
   )
 }

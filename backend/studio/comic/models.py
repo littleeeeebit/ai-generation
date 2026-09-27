@@ -8,6 +8,11 @@ import sets them, and a save keeps the stored ones whatever the client sends.
 A panel's frame is a polygon; until phase 10 edits vertices it is an axis-aligned rectangle, its
 corners clockwise from the top left. Its `order` is the reading order, kept as written, never
 re-derived from where the panel sits.
+
+A panel owns its lines (what is said: speaker, emotion, text); a bubble on the page draws one
+line (where and how: box, tail, rotation, style overrides). The episode's limits (characters per
+line, lines per panel) are settings, checked when a document is saved (lettering.check); the
+models hold only the widest limits any setting allows.
 """
 
 import re
@@ -15,18 +20,31 @@ import unicodedata
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 MAX_PAGES = 16
 DEFAULT_PAGES = 4
 MAX_PANELS = 8
-MAX_LINE = 40  # characters per bubble (decision log); phase 3 makes it a setting
-BUBBLES_PER_PANEL = 3  # the decision log's limit; phase 3 makes it a setting
+MAX_CHARS = 200  # the most characters per line a setting allows
+MAX_LINES = 8  # the most lines per panel a setting allows
+MAX_BREAKS = 10  # explicit line breaks in one line
+MAX_SFX = 8
 MIN_SIDE = 0.02  # of the page: a narrower frame is degenerate (34 px wide)
 # The one panel a new page starts with.
 PANEL_BOX = (0.06, 0.05, 0.88, 0.9)
 SERVER_FIELDS = ("image_id", "seed")
-SCHEMA_VERSION = 2  # 1: phase 1, where a panel's frame was a `box`
+SCHEMA_VERSION = 3  # 1: phase 1, a panel's frame was a `box`; 2: phase 2, a bubble held its text
+
+Emotion = Literal["normal", "shout", "thought", "whisper", "narration"]
+FontId = Literal["noto-sans-kr", "black-han-sans", "gaegu", "gowun-dodum"]
+Colour = Annotated[str, StringConstraints(pattern=r"^#[0-9a-f]{6}$")]  # nothing else reaches an attribute
 
 # Anything XML 1.0 cannot carry, and every other control character; a line break is layout.
 _BAD = re.compile(r"[\x00-\x09\x0b-\x1f\x7f￾￿]")
@@ -39,9 +57,21 @@ def _text(v: str) -> str:
     return v
 
 
-def _line(v: str) -> str:
-    if len(v.replace("\n", "")) > MAX_LINE:
-        raise ValueError(f"a bubble holds at most {MAX_LINE} characters")
+def length(text: str) -> int:
+    """What a line counts against its limit: NFC code points, spaces and punctuation included,
+    explicit line breaks aside (they are layout)."""
+    return len(unicodedata.normalize("NFC", text).replace("\n", ""))
+
+
+def _bounded(v: str) -> str:
+    if length(v) > MAX_CHARS or v.count("\n") > MAX_BREAKS:
+        raise ValueError(f"a line holds at most {MAX_CHARS} characters and {MAX_BREAKS} line breaks")
+    return v
+
+
+def _one_line(v: str) -> str:
+    if "\n" in v:
+        raise ValueError("a sound effect is one line")
     return v
 
 
@@ -67,21 +97,48 @@ class Box(Doc):
         return self
 
 
+class EpisodeSettings(Doc):
+    """The episode's lettering limits (decision log: 40 and 3, both the user's to change)."""
+
+    max_chars: int = Field(40, ge=1, le=MAX_CHARS)
+    bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
+
+
+class Line(Doc):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    speaker_ref: Annotated[Text, Field(max_length=64), AfterValidator(_one_line)] | None = None
+    emotion: Emotion = "normal"
+    text: Annotated[Text, AfterValidator(_bounded)] = ""  # explicit breaks kept; wrapped at eojeol
+
+
+class Style(Doc):
+    """What a bubble changes from its line's emotion default; None keeps the default."""
+
+    font_id: FontId | None = None
+
+
 class Bubble(Doc):
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
-    # Manual line breaks until phase 3 wraps at eojeol boundaries.
-    text: Annotated[Text, AfterValidator(_line)] = ""
+    line_id: uuid.UUID  # a line of a panel on the same page
+    mode: Literal["vector"] = "vector"
     box: Box
-    tail: Point | None = None  # the tip; none, or a tip inside the ellipse, draws no tail
+    tail: Point | None = None  # the tip; none, or a tip inside the balloon, draws no tail
+    rotation: float = Field(0, ge=-180, le=180)  # degrees, clockwise, about the box centre
+    style_overrides: Style = Style()
 
 
 class Sfx(Doc):
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
-    text: Annotated[Text, Field(max_length=12)] = ""
+    text: Annotated[Text, Field(max_length=12), AfterValidator(_one_line)] = ""
     x: Frac  # the text's centre
     y: Frac
-    size: int = Field(120, ge=24, le=400)  # output pixels
     rotation: float = Field(-12, ge=-180, le=180)  # degrees, clockwise
+    font_id: FontId = "black-han-sans"
+    font_px: int = Field(120, ge=24, le=400)  # output pixels
+    fill: Colour = "#ffffff"
+    stroke: Colour = "#000000"
+    stroke_px: float = Field(17, ge=0, le=60)
+    behind_bubbles: bool = False  # drawn under the balloons instead of over them; list order otherwise
 
 
 class Crop(Doc):
@@ -102,6 +159,7 @@ class Panel(Doc):
     polygon: list[Point] = Field(min_length=4, max_length=4)
     crop: Crop = Crop()
     prompt: Annotated[Text, Field(max_length=2000)] = ""
+    lines: list[Line] = Field([], max_length=MAX_LINES)  # in the order they are read
     image_id: int | None = None
     seed: int | None = None
 
@@ -128,19 +186,27 @@ class Page(Doc):
     index: int = Field(ge=0, lt=MAX_PAGES)
     side: Literal["left", "right"]
     panels: list[Panel] = Field(min_length=1, max_length=MAX_PANELS)
-    bubbles: list[Bubble] = Field([], max_length=BUBBLES_PER_PANEL * MAX_PANELS)
-    sfx: list[Sfx] = Field([], max_length=8)
+    bubbles: list[Bubble] = Field([], max_length=MAX_LINES * MAX_PANELS)
+    sfx: list[Sfx] = Field([], max_length=MAX_SFX)  # in drawing order
 
     @model_validator(mode="after")
     def _panels(self):
         if sorted(p.order for p in self.panels) != list(range(len(self.panels))):
             raise ValueError(f"page {self.index + 1}: the panels' reading orders must be 1–{len(self.panels)}, each once")
-        if len(self.bubbles) > BUBBLES_PER_PANEL * len(self.panels):
-            raise ValueError(f"page {self.index + 1}: at most {BUBBLES_PER_PANEL} lines per panel")
+        lines = {line.id for p in self.panels for line in p.lines}
+        drawn = [b.line_id for b in self.bubbles]
+        if not set(drawn) <= lines:
+            raise ValueError(f"page {self.index + 1}: a bubble draws a line no panel of the page has")
+        if len(drawn) != len(set(drawn)):
+            raise ValueError(f"page {self.index + 1}: a line is drawn by two bubbles")
         return self
 
     def in_order(self) -> list[Panel]:
         return sorted(self.panels, key=lambda p: p.order)
+
+    def owners(self) -> dict[uuid.UUID, tuple[Panel, Line]]:
+        """Line id -> the panel that owns it and the line."""
+        return {line.id: (p, line) for p in self.panels for line in p.lines}
 
 
 def side(index: int) -> Literal["left", "right"]:
@@ -159,19 +225,23 @@ class Pages(Doc):
                 raise ValueError(f"page {i + 1} has index {p.index}; pages are in reading order")
             if p.side != side(i):
                 raise ValueError(f"page {i + 1} is a {side(i)} page")
-        ids = [o.id for p in self.pages for o in (p, *p.panels, *p.bubbles, *p.sfx)]
+        ids = [
+            o.id for p in self.pages
+            for o in (p, *p.panels, *(line for q in p.panels for line in q.lines), *p.bubbles, *p.sfx)
+        ]  # fmt: skip
         if len(ids) != len(set(ids)):
             raise ValueError("an id is used twice")
         return self
 
 
 def blank_page(index: int) -> Page:
-    """One panel, one empty bubble at the top right (read first) and one SFX."""
+    """One panel with one empty line, its bubble at the top right (read first), and one SFX."""
     x, y, w, h = PANEL_BOX
+    line = Line()
     return Page(
         index=index,
         side=side(index),
-        panels=[Panel(polygon=rect(x, y, w, h))],
-        bubbles=[Bubble(box=Box(x=0.58, y=0.08, w=0.3, h=0.14))],
+        panels=[Panel(polygon=rect(x, y, w, h), lines=[line])],
+        bubbles=[Bubble(line_id=line.id, box=Box(x=0.58, y=0.08, w=0.3, h=0.14))],
         sfx=[Sfx(x=0.3, y=0.82)],
     )

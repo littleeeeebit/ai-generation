@@ -2,22 +2,27 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, emptyHistory, grid, HISTORY, inOrder, land, lineLength, renderInputs,
-  linesToRemoveFirst, newBubble, panelState, rebase, rectangle, remember, removePanel, renumber, reorderPanel, step,
-  withOwned, type Doc,
-  type StageView,
+  addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, HISTORY, inOrder, land, lineLength,
+  linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, renderInputs, renumber, reorderPanel,
+  step, withOwned, type Doc, type StageView,
 } from './doc.ts'
 
+const settings = { max_chars: 40, bubbles_per_panel: 3 }
 const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'): Doc => ({
   title: 'Scratch',
   revision,
+  settings,
   pages: [{
     id: 'p1', index: 0, side: 'left',
-    panels: [{ id: 'a', order: 0, polygon: rectangle({ x: 0, y: 0, w: 1, h: 1 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt, image_id: image, seed: image && 7 }],
-    bubbles: [{ id: 'b', text, box: { x: 0, y: 0, w: 0.3, h: 0.1 }, tail: null }],
+    panels: [{
+      id: 'a', order: 0, polygon: rectangle({ x: 0, y: 0, w: 1, h: 1 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt,
+      lines: [{ id: 'l', emotion: 'normal', text }], image_id: image, seed: image && 7,
+    }],
+    bubbles: [{ id: 'b', line_id: 'l', mode: 'vector', box: { x: 0, y: 0, w: 0.3, h: 0.1 }, tail: null, rotation: 0, style_overrides: { font_id: null } }],
     sfx: [],
   }],
 })
+const text = (d: Doc) => d.pages[0].panels[0].lines[0].text
 
 test('a finished render joins an edited draft on the new revision', () => {
   const base = doc('hi', null)
@@ -25,7 +30,7 @@ test('a finished render joins an edited draft on the new revision', () => {
   const server = doc('hi', 12, 2)
   const next = rebase(base, draft, server)!
   assert.equal(next.revision, 2)
-  assert.equal(next.pages[0].bubbles[0].text, '안녕')
+  assert.equal(text(next), '안녕')
   assert.equal(next.pages[0].panels[0].image_id, 12)
   assert.equal(dirty(server, next), true)
 })
@@ -47,7 +52,7 @@ test('a save landing keeps what was typed while it was pending', () => {
   const server = doc('hi', null, 2)
   const next = land(sent, typed, server)
   assert.equal(next.revision, 2)
-  assert.equal(next.pages[0].bubbles[0].text, 'hi there')
+  assert.equal(text(next), 'hi there')
   assert.equal(dirty(server, next), true)
   assert.deepEqual(land(sent, sent, server), server)
 })
@@ -60,7 +65,7 @@ test('key order never makes a draft dirty', () => {
   const server = doc('hi', null)
   const reordered = structuredClone(server)
   const b = reordered.pages[0].bubbles[0]
-  reordered.pages[0].bubbles[0] = { tail: b.tail, box: b.box, text: b.text, id: b.id }
+  reordered.pages[0].bubbles[0] = { style_overrides: b.style_overrides, tail: b.tail, rotation: b.rotation, mode: b.mode, box: b.box, line_id: b.line_id, id: b.id }
   assert.equal(dirty(server, reordered), false)
 })
 
@@ -94,17 +99,29 @@ test('panels are added as a grid, removed and reordered without touching the oth
   assert.deepEqual(bounds(inOrder(page.panels)[0].polygon), kept)
 })
 
-test('deleting a panel takes empty lines past the limit with it, never written ones', () => {
-  // Two panels, four lines (review round 1): one panel may hold three.
-  const two = addPanel(blankPage(0))
-  const line = (text: string) => ({ ...newBubble(), text })
-  let page = { ...two, bubbles: [line('a'), line(''), line('b'), line('')] }
-  const [first] = inOrder(page.panels)
-  assert.equal(linesToRemoveFirst(page), 0)
-  const left = removePanel(page, first.id)
-  assert.deepEqual(left.bubbles.map((b) => b.text), ['a', '', 'b']) // the last empty line went
-  page = { ...two, bubbles: [line('a'), line('b'), line('c'), line('d')] }
-  assert.equal(linesToRemoveFirst(page), 1) // four written lines: one must go first
+test('a panel owns its lines: added, moved, deleted with their balloons', () => {
+  let page = addPanel(blankPage(0))
+  const [first, second] = inOrder(page.panels)
+  let bubble: string
+  ;[page, bubble] = addLine(page, second.id)
+  const line = page.bubbles.find((b) => b.id === bubble)!.line_id
+  assert.equal(owners(page).get(line)!.panel.id, second.id)
+  const f = bounds(second.polygon)
+  const box = page.bubbles.find((b) => b.id === bubble)!.box
+  assert.ok(box.x >= f.x && box.x + box.w <= f.x + f.w && box.y >= f.y) // placed in its panel
+  let crowded = page
+  for (let i = 0; i < 4; i++) crowded = addLine(crowded, second.id)[0]
+  assert.ok(crowded.bubbles.every((b) => owners(crowded).get(b.line_id)!.panel.id !== second.id || b.box.y + b.box.h <= f.y + f.h))
+  page = moveLine(editLine(page, line, { text: '안녕', emotion: 'shout' }), line, first.id)
+  assert.equal(owners(page).get(line)!.panel.id, first.id)
+  assert.deepEqual(owners(page).get(line)!.line, { id: line, emotion: 'shout', text: '안녕' })
+  assert.equal(linesToRemoveFirst(inOrder(page.panels)[0]), 1) // a written line blocks deleting its panel
+  assert.equal(linesToRemoveFirst(inOrder(page.panels)[1]), 0)
+  const firstLine = inOrder(page.panels)[0].lines[0].id // blank_page's empty line
+  const gone = removePanel(page, first.id)
+  assert.ok(!gone.bubbles.some((b) => b.line_id === firstLine || b.line_id === line)) // its balloons went with it
+  page = removeLine(page, line)
+  assert.ok(!owners(page).has(line) && !page.bubbles.some((b) => b.line_id === line))
 })
 
 test('renumbering after a move keeps ids and alternates sides from a left page', () => {
@@ -114,13 +131,13 @@ test('renumbering after a move keeps ids and alternates sides from a left page',
 })
 
 test('typing coalesces into one command, a new field starts another, and history is bounded', () => {
-  const a = { title: 'a', pages: [] }
+  const a = { title: 'a', settings, pages: [] }
   let h = remember(emptyHistory, a, 'field-1', 0)
-  h = remember(h, { title: 'ab', pages: [] }, 'field-1', 500)
+  h = remember(h, { ...a, title: 'ab' }, 'field-1', 500)
   assert.equal(h.past.length, 1)
-  h = remember(h, { title: 'abc', pages: [] }, 'field-2', 600)
+  h = remember(h, { ...a, title: 'abc' }, 'field-2', 600)
   assert.equal(h.past.length, 2)
-  const [back, shown] = step(h, { title: 'abcd', pages: [] }, 'past')!
+  const [back, shown] = step(h, { ...a, title: 'abcd' }, 'past')!
   assert.equal(shown.title, 'abc')
   assert.equal(step(back, shown, 'future')![1].title, 'abcd')
   for (let i = 0; i < 70; i++) h = remember(h, a, null, i)
@@ -131,15 +148,18 @@ test('undo keeps the image a render set meanwhile', () => {
   const before = doc('hi', null)
   const current = doc('hi there', 12, 2)
   const shown = withOwned(before, current)
-  assert.equal(shown.pages[0].bubbles[0].text, 'hi')
+  assert.equal(text(shown), 'hi')
   assert.equal(shown.pages[0].panels[0].image_id, 12)
   assert.equal(shown.revision, 2)
 })
 
 test('a conflict lists what differs, field by field', () => {
-  const diff = differences(doc('mine', null), doc('theirs', null, 2, 'rain'))
-  assert.deepEqual(diff.map((d) => d.label), ['Page 1 · panel 1 · prompt', 'Page 1 · line 1 · text'])
-  assert.deepEqual([diff[1].mine, diff[1].theirs], ['mine', 'theirs'])
+  const theirs = doc('theirs', null, 2, 'rain')
+  theirs.settings = { ...settings, max_chars: 50 }
+  const diff = differences(doc('mine', null), theirs)
+  assert.deepEqual(diff.map((d) => d.label), ['Characters per line', 'Page 1 · panel 1 · prompt', 'Page 1 · panel 1 · line 1 · text'])
+  assert.deepEqual([diff[2].mine, diff[2].theirs], ['mine', 'theirs'])
+  assert.equal(dirty(doc('x', null), { ...doc('x', null), settings: { ...settings, bubbles_per_panel: 4 } }), true)
 })
 
 test('a panel state follows the draft hash, not only the saved one', () => {

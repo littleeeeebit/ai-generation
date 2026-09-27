@@ -61,6 +61,10 @@ components:
   comic-object-list: { row-height: 28px, label: 'n · prompt or text, one line', state: 'label at the right end', add: '+ icon button per group' }
   comic-conflict: { border: destructive, diff: 'label, yours · theirs per field', actions: 'Keep mine (secondary) · Load theirs (ghost)' }
   comic-zoom: { steps: '100 150 200 300 400 %', buttons: '28px icons above the canvas, right-aligned' }
+  comic-emotion-switch: { height: 28px, segment-height: 24px, selected: 'card fill on muted track, as mode-switch', words: 'Normal Shout Thought Whisper Narration' }
+  comic-field: { height: 32px, radius: 10px, padding-x: 10px, label-gap: 6px, pairs: 'two columns in the 320px inspector', applies: 'inputs, native selects, colour inputs' }
+  comic-fit-status: { level: label, text: 'Fits at N px · balloon grown to fit / overflow sentence in destructive', place: 'under the line text, 16px always reserved' }
+  comic-overflow-ring: { stroke: 'destructive, 2px at screen size', on: 'a balloon whose line fits at no size, unless selected' }
 ---
 
 # Studio design
@@ -498,6 +502,50 @@ destructive red on failed, cancelled and stale badges (6.9:1 with dark text; tro
 but a hue sits on the art) and a hue per state (amber stale 11:1, red failed; recognisable
 without reading, but two hues over the art, and amber melts into warm, sunlit panels).
 Leftover whitespace (step 5): as phase 1.
+
+## Comic phase 3: lettering
+
+```
+Who:      the same creator, lettering a page in Korean
+To do:    write each panel's lines with an emotion, place their balloons and the sound effects
+Success:  every line reads in its balloon, and one that cannot fit is flagged before it ships
+```
+
+```
+│ Episode limits      │  canvas: balloons per     │ Lines, by panel                 [+]  │
+│ Characters per line │  emotion, drawn by the    │   1.1 · 어서 오세요! …                │
+│ [40]                │  backend; a red ring on   │   1.2 · 잠깐! 거기 서!        shout   │
+│ Lines per panel [3] │  a line that fits at no   │   2.1 · 조용히 해, …        whisper   │
+│                     │  size                     │ Line (Enter breaks the line)  20/40  │
+│                     │                           │ [textarea]                           │
+│                     │                           │ Fits at 38 px · balloon grown to fit │
+│                     │                           │ [Normal|Shout|Thought|Whisper|Narr.] │
+│                     │                           │ Panel [▾]        Font [▾ (emotion)]  │
+│                     │                           │ X · Y · Width · Height · Rotation    │
+│                     │                           │ ☐ Tail   ↺ Reset style   🗑 Delete   │
+```
+
+- Lines belong to panels, so the list groups them as `panel.line`; the + adds to the selected
+  panel (or the first with room) and its label says which, or that every panel is full.
+- The fit status is always in the layout, like the toolbar note: a line going from fitting to
+  overflowing never moves the emotion buttons under the pointer.
+- The font select's first option is the emotion's own font, labelled `<font> (emotion)`, so the
+  default is visible without a separate "reset" state; Reset style returns to it.
+- Limits are episode settings, checked on save with the page, panel and line in the message; the
+  counter under the textarea turns destructive past the limit while typing, nothing else blocks.
+
+Measured in the browser (design pass step 2): native selects and colour inputs had a 6px radius
+and 8px padding beside 10px/10px inputs in the same rows; aligned to the input (10px, 10px, input
+border). All fields 32px high, 6px from their labels; emotion segments 24px on a 28px track, as
+the Fit switch. At 400px (a same-origin iframe) the editor stacks, the inspector's two-column
+rows hold (149px fields at 1702-wide pages), nothing scrolls sideways (canvas 353px). Every new
+control fired: the five emotions, Panel (moved a line), Font, box and rotation fields, the tail,
+Reset style, Delete line, the SFX text, font, size, rotation, both colours, outline, Behind the
+balloons, the per-panel +, and canvas drag, resize and rotate of balloons and SFX. Typography
+(step 3): no new level; the lettering is content. Colour (step 4): one hue added on the canvas,
+destructive for the overflow ring only: it marks an error that blocks export, as the failed run's
+error line does in the inspector, and a 2px stroke does not tint the art. Leftover whitespace
+(step 5): as phase 1.
 
 ## Colour
 
