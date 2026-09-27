@@ -151,3 +151,17 @@ draft preview, scene staling, id reuse and the table rebuild); frontend 38 passe
 - Expansion is not in the comic render path yet, so it gets no locked tags.
 - Sheet copies are never pruned when the last scene or lead stops using them. Refresh needs them,
   and a copy is a few hundred bytes.
+
+### Review (PR #24, two rounds)
+
+- Round 1: the AUTOINCREMENT rebuild ran rename, create and copy as separately committed
+  steps (pysqlite commits each DDL on its own), so a start stopped between them would hide the
+  sheets in `<name>_old`. It is now one explicit transaction on a plain sqlite3 connection; a
+  copy that fails leaves the old table whole. And a sheet edited between the refresh review and
+  apply was written unseen: the review now returns a digest of the copies it would write, and
+  apply must send it back (409 otherwise). Live: an edit from another client during the review
+  made apply say "a sheet changed after the review; review the refresh again"; a second review
+  applied it.
+- Round 2: no new findings, merge allowed.
+
+Final: backend 388 passed (`test_comic_prompts.py` 16), frontend 38 passed.
