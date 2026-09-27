@@ -134,6 +134,12 @@ def test_a_box_left_with_no_area_once_clipped_to_the_page_is_off_the_page(box, o
     assert {k: v for k, v in counts["dropped"].items() if v} in ({"out_of_width": 1}, {"out_of_width": 1, "empty": 1})
 
 
+@pytest.mark.parametrize("box", [(-10, 10, 690, 1100), (710, 10, 1405, 1100), (10, -5, 690, 1100)])
+def test_only_the_split_is_clipped_a_box_past_an_outer_edge_is_off_the_page(box):
+    _, counts = build(row([(710, 10, 1390, 1100), (10, 10, 690, 1100), box]))
+    assert counts["dropped"]["out_of_width"] == 1 and counts["retained_halves"] == 1
+
+
 def test_rows_drawn_at_the_edges_never_crash_and_place_inside_the_inset():
     # Seeded rows with boxes at 0, the split and the far edge, a slack's width either side
     rnd = random.Random(9)
