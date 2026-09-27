@@ -169,9 +169,10 @@ export function addLine(page: Page, panelId: string): [Page, string] {
   const h = Math.min(0.14, f.h * 0.5)
   const line: Line = { id: uuid(), emotion: 'normal', text: '' }
   const n = panel.lines.length
-  // Stacked down the panel's right side; a line past its bottom sits on the bottom edge.
+  // Stacked down the panel's right side, never past its edges (a narrow panel has no room to inset).
+  const x = Math.max(f.x, f.x + f.w - w - 0.02)
   const y = Math.max(f.y, Math.min(f.y + 0.02 + n * (h + 0.01), f.y + f.h - h - 0.01))
-  const bubble = bubbleFor(line, clampBox({ x: f.x + f.w - w - 0.02, y, w, h }))
+  const bubble = bubbleFor(line, clampBox({ x, y, w, h }))
   return [{
     ...page,
     panels: page.panels.map((p) => (p.id === panelId ? { ...p, lines: [...p.lines, line] } : p)),

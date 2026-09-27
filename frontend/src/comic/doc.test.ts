@@ -112,6 +112,11 @@ test('a panel owns its lines: added, moved, deleted with their balloons', () => 
   let crowded = page
   for (let i = 0; i < 4; i++) crowded = addLine(crowded, second.id)[0]
   assert.ok(crowded.bubbles.every((b) => owners(crowded).get(b.line_id)!.panel.id !== second.id || b.box.y + b.box.h <= f.y + f.h))
+  // A panel narrower than the inset allows (review round 2): still inside it.
+  const narrow = { ...page, panels: page.panels.map((p) => (p.id === second.id ? { ...p, polygon: rectangle({ x: 0.3, y: 0.1, w: 0.1, h: 0.3 }) } : p)) }
+  const [slim, id] = addLine(narrow, second.id)
+  const sb = slim.bubbles.find((b) => b.id === id)!.box
+  assert.ok(sb.x >= 0.3 && sb.x + sb.w <= 0.4 + 1e-9, JSON.stringify(sb))
   page = moveLine(editLine(page, line, { text: '안녕', emotion: 'shout' }), line, first.id)
   assert.equal(owners(page).get(line)!.panel.id, first.id)
   assert.deepEqual(owners(page).get(line)!.line, { id: line, emotion: 'shout', text: '안녕' })

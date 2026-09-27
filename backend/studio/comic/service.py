@@ -457,6 +457,17 @@ def _holds(panel: dict, x: float, y: float) -> bool:
     return min(xs) <= x <= max(xs) and min(ys) <= y <= max(ys)
 
 
+def _v3_text(text: str) -> str:
+    """A phase 2 bubble's text as a valid line. Phase 2 held at most 40 characters besides its
+    breaks, and any number of breaks: past the MAX_BREAKS-th, the parts holding something are
+    joined by spaces and blank ones (layout only) dropped, so at most 40 + 39 characters result."""
+    parts = text.split("\n")
+    if len(parts) <= MAX_BREAKS + 1:
+        return text
+    rest = [p for p in parts[MAX_BREAKS:] if p.strip()]
+    return "\n".join(parts[:MAX_BREAKS] + ([" ".join(rest)] if rest else []))
+
+
 def _v3_pages(raw: list) -> None:
     """Phase 2 pages as phase 3's. A bubble's text becomes a normal line of the panel its centre
     is in, first in reading order, while that panel has fewer than the default three; otherwise
@@ -472,11 +483,7 @@ def _v3_pages(raw: list) -> None:
             cx, cy = b["box"]["x"] + b["box"]["w"] / 2, b["box"]["y"] + b["box"]["h"] / 2
             room = [p for p in panels if len(p["lines"]) < per_panel] or panels
             owner = next((p for p in room if _holds(p, cx, cy)), room[0])
-            # Phase 2 counted characters, not breaks: past MAX_BREAKS they become spaces.
-            parts = b.pop("text").split("\n")
-            if len(parts) > MAX_BREAKS + 1:
-                parts = [*parts[:MAX_BREAKS], " ".join(parts[MAX_BREAKS:])]
-            line = {"id": str(uuid.uuid4()), "emotion": "normal", "text": "\n".join(parts)}
+            line = {"id": str(uuid.uuid4()), "emotion": "normal", "text": _v3_text(b.pop("text"))}
             owner["lines"].append(line)
             b["line_id"] = line["id"]
         for sfx in page["sfx"]:

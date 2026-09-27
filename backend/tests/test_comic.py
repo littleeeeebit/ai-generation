@@ -702,6 +702,21 @@ def test_an_overflowing_line_blocks_the_export(client):
     assert r.status_code == 422 and "does not fit its balloon" in r.json()["detail"]
 
 
+def test_every_phase_2_bubble_text_becomes_a_valid_line():
+    # Phase 2: at most 40 characters besides breaks, breaks unbounded (review rounds 1 and 2).
+    from studio.comic.service import _v3_text
+
+    exactly_ten = "\n".join("가" * 11)
+    texts = [
+        "가" + "\n" * 210, "\n" * 500, "가" * 40 + "\n" * 300, "\n".join("가" * 40), " \n" * 40,
+        "\n\n".join(["가나 다"] * 10), "\n" * 5 + "가" + "\n" * 5 + "나" + "\n" * 100 + "다", exactly_ten,
+    ]  # fmt: skip
+    for text in texts:
+        line = models.Line(text=_v3_text(text))
+        assert "".join(line.text.split()) == "".join(text.split())  # no dialogue lost
+    assert _v3_text(exactly_ten) == exactly_ten
+
+
 def test_a_phase_2_episode_is_upgraded_at_startup(settings, t2i, fake):
     from studio.jobs.store import Store
 
