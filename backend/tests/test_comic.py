@@ -1,4 +1,5 @@
-"""Phase 1 of the comic: episode store, render runs, gallery exclusion and the page PNG."""
+"""The comic: episode store, render runs, gallery exclusion and the page PNG (phase 1); multi-panel
+pages, stage acceptance, reconciliation and restart recovery (phase 2)."""
 
 import io
 import json
@@ -11,6 +12,7 @@ from conftest import wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
+
 from studio.api.app import create_app
 from studio.comic import models, render
 from studio.engine.registry import ModelRegistry
@@ -26,21 +28,25 @@ class FakeT2IRequest(BaseModel):
 
 
 class FakeT2I:
-    """Stands in for t2i.anima: one flat blue image. Clear `gate` to hold it."""
+    """Stands in for t2i.anima: one flat blue image. Clear `gate` to hold it before the image,
+    `after` to hold it once the image is saved (a step with work left, as a face detail)."""
 
     name = "t2i.anima"
     Request = FakeT2IRequest
 
     def __init__(self):
-        self.gate = threading.Event()
+        self.gate, self.after = threading.Event(), threading.Event()
         self.gate.set()
+        self.after.set()
         self.requests = []
 
     def run(self, req, ctx):
         self.requests.append(req.model_dump())
         self.gate.wait(10)
         ctx.check_cancel()
-        return [Output(image=Image.new("RGB", (64, 90), (30, 90, 220)), seed=req.seed, params=req.model_dump())]
+        yield Output(image=Image.new("RGB", (64, 90), (30, 90, 220)), seed=req.seed, params=req.model_dump())
+        self.after.wait(10)
+        ctx.check_cancel()
 
 
 @pytest.fixture
@@ -65,10 +71,14 @@ def save(client, ep, **extra):
     return client.patch(f"/comics/{ep['id']}", json={"expected_revision": ep["revision"], "pages": ep["pages"], **extra})
 
 
-def render_panel(client, ep, request_id=None):
-    panel = ep["pages"][0]["panels"][0]["id"]
+def render_panel(client, ep, request_id=None, panel=None):
+    panel = panel or ep["pages"][0]["panels"][0]["id"]
     body = {"expected_revision": ep["revision"], "request_id": request_id or str(uuid.uuid4()), "stage": "render", "panel_ids": [panel]}
     return client.post(f"/comics/{ep['id']}/runs", json=body)
+
+
+def get(client, ep):
+    return client.get(f"/comics/{ep['id']}").json()
 
 
 def with_prompt(client, ep, prompt="1girl, cafe, holding cup"):
@@ -250,9 +260,9 @@ def test_page_png_size_clipping_and_korean_text():
     page, png = coloured_page()
     im = Image.open(io.BytesIO(render.page_png(render.page_svg(page, lambda id: png)))).convert("RGB")
     assert im.size == (render.W, render.H)
-    box = page.panels[0].box
-    x0, y0 = round(box.x * render.W), round(box.y * render.H)
-    x1, y1 = round((box.x + box.w) * render.W), round((box.y + box.h) * render.H)
+    x, y, w, h = page.panels[0].bounds
+    x0, y0 = round(x * render.W), round(y * render.H)
+    x1, y1 = round((x + w) * render.W), round((y + h) * render.H)
     assert im.getpixel((x0 + 40, y1 - 40)) == (200, 30, 30)  # art inside the frame
     assert im.getpixel((x0 - 20, y0 + 200)) == (255, 255, 255)  # clipped at the frame
     assert im.getpixel((x1 + 20, y1 - 200)) == (255, 255, 255)
@@ -285,3 +295,355 @@ def test_pages_reject_bad_order_and_non_finite_numbers():
     with pytest.raises(ValueError):
         models.Pages.model_validate({"pages": [page]})
     assert json.loads(json.dumps(models.blank_page(0).model_dump(mode="json")))["side"] == "left"
+
+
+# --- phase 2: multi-panel pages, stages, recovery ----------------------------------------------------
+
+
+def two_panels(client, ep, prompts=("1girl, cafe", "1boy, window")):
+    """Page 1 as two rows, the top panel read first; both prompted."""
+    page = ep["pages"][0]
+    first = page["panels"][0]
+    first.update(prompt=prompts[0], polygon=models.rect(0.05, 0.05, 0.9, 0.4))
+    page["panels"].append({"id": str(uuid.uuid4()), "order": 1, "polygon": models.rect(0.05, 0.5, 0.9, 0.45), "prompt": prompts[1]})
+    r = save(client, ep)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def accept(client, ep, run_id, input_hash, revision=None):
+    body = {"expected_revision": revision or ep["revision"], "run_id": run_id, "input_hash": input_hash}
+    return client.post(f"/comics/{ep['id']}/stages/render/accept", json=body)
+
+
+def test_page_documents_reject_degenerate_frames_orders_and_extra_lines(client):
+    ep = new_episode(client, page_count=1)
+    panel = ep["pages"][0]["panels"][0]
+    for polygon in (
+        models.rect(0.1, 0.1, 0.01, 0.5),  # a sliver
+        [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.2, 0.9]],  # not a rectangle (phase 10)
+        [[0.1, 0.1], [0.1, 0.9], [0.9, 0.9], [0.9, 0.1]],  # counter-clockwise
+    ):
+        panel["polygon"] = polygon
+        assert save(client, ep).status_code == 422, polygon
+    panel["polygon"] = models.rect(0.1, 0.1, 0.8, 0.8)
+    panel["order"] = 1  # a page's orders are 0..n-1
+    assert save(client, ep).status_code == 422
+    panel["order"] = 0
+    box = {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.1}
+    ep["pages"][0]["bubbles"] = [{"id": str(uuid.uuid4()), "text": "", "box": box} for _ in range(4)]
+    assert save(client, ep).status_code == 422  # 3 lines per panel
+    ep["pages"][0]["bubbles"] = ep["pages"][0]["bubbles"][:3]
+    ep["pages"][0]["bubbles"][0]["tail"] = [0.2, 1.5]  # off the page
+    assert save(client, ep).status_code == 422
+    with pytest.raises(ValueError):
+        models.Crop(focal=(float("nan"), 0.5))
+    ep["pages"][0]["bubbles"][0]["tail"] = [0.2, 0.4]
+    assert save(client, ep).status_code == 200
+    # The narrowest frame the editor makes: 2 %, corners at 4 decimals (0.0203 - 0.0003 < 0.02).
+    panel["polygon"] = [[0.0003, 0.1], [0.0203, 0.1], [0.0203, 0.6], [0.0003, 0.6]]
+    assert save(client, get(client, ep) | {"pages": ep["pages"]}).status_code == 200
+
+
+def test_pages_add_move_and_delete_keep_their_ids(client):
+    ep = new_episode(client, page_count=3)
+    ids = [p["id"] for p in ep["pages"]]
+    moved = [ep["pages"][2], ep["pages"][0]]  # page 2 deleted, page 3 moved first
+    for i, p in enumerate(moved):
+        p.update(index=i, side="left" if i % 2 == 0 else "right")
+    ep["pages"] = moved
+    out = save(client, ep).json()
+    assert [p["id"] for p in out["pages"]] == [ids[2], ids[0]]
+    assert [p["side"] for p in out["pages"]] == ["left", "right"]
+
+
+def test_an_unrelated_edit_during_a_render_keeps_the_image(client, t2i):
+    ep = two_panels(client, new_episode(client, page_count=1))
+    t2i.gate.clear()
+    run = render_panel(client, ep).json()
+    ep = get(client, ep)
+    ep["pages"][0]["bubbles"][0]["text"] = "어서 오세요"
+    ep["pages"][0]["panels"][0]["crop"] = {"mode": "contain", "focal": [0.2, 0.8]}  # composition only
+    ep["pages"][0]["panels"][1]["prompt"] = "1boy, rain"  # the other panel's inputs
+    ep = save(client, ep).json()
+    t2i.gate.set()
+    wait_for(client, run["job_id"], "done")
+    ep = get(client, ep)
+    first = ep["pages"][0]["panels"][0]
+    assert first["image_id"] is not None and ep["panels"][first["id"]]["status"] == "review"
+    assert ep["pages"][0]["bubbles"][0]["text"] == "어서 오세요"
+
+
+def test_a_late_result_stays_available_without_replacing_the_edit(client, t2i):
+    ep = with_prompt(client, new_episode(client))
+    t2i.gate.clear()
+    run = render_panel(client, ep).json()
+    ep = with_prompt(client, get(client, ep), "1boy, rain")
+    t2i.gate.set()
+    wait_for(client, run["job_id"], "done")
+    ep = get(client, ep)
+    panel = ep["pages"][0]["panels"][0]
+    stage = ep["panels"][panel["id"]]
+    assert panel["image_id"] is None and stage["status"] == "stale" and len(stage["outputs"]) == 1
+
+
+def test_a_geometry_edit_stales_only_its_own_panel(client):
+    ep = two_panels(client, new_episode(client, page_count=1))
+    a, b = (p["id"] for p in ep["pages"][0]["panels"])
+    for pid in (a, b):
+        wait_for(client, render_panel(client, get(client, ep), panel=pid).json()["job_id"], "done")
+    ep = get(client, ep)
+    before = {p["id"]: p["image_id"] for p in ep["pages"][0]["panels"]}
+    ep["pages"][0]["panels"][0]["polygon"] = models.rect(0.05, 0.05, 0.6, 0.4)  # another shape
+    ep = save(client, ep).json()
+    assert ep["panels"][a]["status"] == "stale" and ep["panels"][b]["status"] == "review"
+    assert {p["id"]: p["image_id"] for p in ep["pages"][0]["panels"]} == before  # kept, badged
+    ep["pages"][0]["panels"][0]["polygon"] = models.rect(0.05, 0.05, 0.9, 0.4)  # back again
+    assert save(client, ep).json()["panels"][a]["status"] == "review"
+
+
+def test_a_cancelled_rerun_shows_cancelling_then_keeps_the_old_image_stale(client, t2i):
+    ep = with_prompt(client, new_episode(client))
+    first = render_panel(client, ep).json()
+    wait_for(client, first["job_id"], "done")
+    ep = get(client, ep)
+    pid = ep["pages"][0]["panels"][0]["id"]
+    image = ep["pages"][0]["panels"][0]["image_id"]
+    assert ep["panels"][pid]["image_hash"] == ep["panels"][pid]["input_hash"] and not ep["panels"][pid]["image_stale"]
+    ep["pages"][0]["panels"][0]["polygon"] = models.rect(0.06, 0.05, 0.88, 0.4)  # another generated size
+    ep = save(client, ep).json()
+    t2i.gate.clear()
+    run = render_panel(client, ep).json()
+    wait_for(client, run["job_id"], "running")
+    asked = client.post(f"/comics/{ep['id']}/runs/{run['run_id']}/cancel").json()["panels"][pid]
+    assert (asked["status"], asked["cancelling"]) == ("running", True)
+    assert get(client, ep)["panels"][pid]["cancelling"]  # stored: a reload still shows it
+    t2i.gate.set()
+    wait_for(client, run["job_id"], "cancelled")
+    ep = get(client, ep)
+    stage = ep["panels"][pid]
+    assert (stage["status"], stage["cancelling"], stage["image_stale"]) == ("cancelled", False, True)
+    assert ep["pages"][0]["panels"][0]["image_id"] == image  # kept, and badged as stale
+    ep["pages"][0]["panels"][0]["polygon"] = models.rect(0.06, 0.05, 0.88, 0.9)  # back again
+    assert not save(client, ep).json()["panels"][pid]["image_stale"]
+
+
+def test_preview_gives_the_drafts_hashes_and_stores_nothing(client):
+    ep = with_prompt(client, new_episode(client))
+    wait_for(client, render_panel(client, ep).json()["job_id"], "done")
+    ep = get(client, ep)
+    page = json.loads(json.dumps(ep["pages"][0]))  # a draft copy
+    pid = page["panels"][0]["id"]
+    same = client.post(f"/comics/{ep['id']}/preview", json={"page": page}).json()
+    assert same["svg"].startswith("<svg") and same["input_hashes"] == {pid: ep["panels"][pid]["input_hash"]}
+    page["panels"][0]["crop"] = {"mode": "contain", "focal": [0.1, 0.9]}  # composition only
+    assert client.post(f"/comics/{ep['id']}/preview", json={"page": page}).json()["input_hashes"] == same["input_hashes"]
+    page["panels"][0]["prompt"] = "1girl, night"
+    assert client.post(f"/comics/{ep['id']}/preview", json={"page": page}).json()["input_hashes"][pid] != same["input_hashes"][pid]
+    assert get(client, ep) == ep
+
+
+def test_accept_takes_only_the_current_unchanged_review(client, t2i):
+    ep = with_prompt(client, new_episode(client))
+    run = render_panel(client, ep).json()
+    wait_for(client, run["job_id"], "done")
+    ep = get(client, ep)
+    pid = ep["pages"][0]["panels"][0]["id"]
+    h = ep["panels"][pid]["input_hash"]
+    assert accept(client, ep, run["run_id"], "0" * 64).status_code == 409  # not what the client read
+    assert accept(client, ep, run["run_id"], h, revision=ep["revision"] - 1).status_code == 409
+    done = accept(client, ep, run["run_id"], h)
+    assert done.status_code == 200 and done.json()["panels"][pid]["status"] == "accepted"
+    assert accept(client, ep, run["run_id"], h).json()["revision"] == done.json()["revision"]  # idempotent
+    ep = with_prompt(client, done.json(), "1girl, night")
+    assert ep["panels"][pid]["status"] == "stale" and ep["pages"][0]["panels"][0]["image_id"] is not None
+    assert accept(client, ep, run["run_id"], h).status_code == 409  # a stale accept
+    t2i.gate.clear()
+    run2 = render_panel(client, ep).json()
+    client.post(f"/comics/{ep['id']}/runs/{run2['run_id']}/cancel")
+    t2i.gate.set()
+    wait_for(client, run2["job_id"], "cancelled")
+    ep = get(client, ep)
+    assert ep["panels"][pid]["status"] == "cancelled"
+    assert accept(client, ep, run2["run_id"], ep["panels"][pid]["input_hash"]).status_code == 422
+
+
+def test_cancel_is_idempotent(client, t2i):
+    ep = with_prompt(client, new_episode(client))
+    t2i.gate.clear()
+    run = render_panel(client, ep).json()
+    render_panel(client, get(client, ep))  # queued behind it: a cancel removes it at once
+    ep = get(client, ep)
+    pid = ep["pages"][0]["panels"][0]["id"]
+    queued = ep["panels"][pid]
+    first = client.post(f"/comics/{ep['id']}/runs/{queued['run_id']}/cancel")
+    assert first.status_code == 202 and first.json()["panels"][pid]["status"] == "cancelled"
+    again = client.post(f"/comics/{ep['id']}/runs/{queued['run_id']}/cancel")
+    assert again.status_code == 202 and again.json()["revision"] == first.json()["revision"]
+    assert client.post(f"/comics/{ep['id']}/runs/nope/cancel").status_code == 422
+    t2i.gate.set()
+    wait_for(client, run["job_id"], "done")
+
+
+def test_cancel_after_the_saved_output_attaches_it_once(client, t2i):
+    ep = with_prompt(client, new_episode(client))
+    t2i.after.clear()
+    run = render_panel(client, ep).json()
+    wait_for_asset(client, ep)
+    client.delete(f"/jobs/{run['job_id']}")
+    t2i.after.set()
+    wait_for(client, run["job_id"], "cancelled")
+    ep = get(client, ep)
+    panel = ep["pages"][0]["panels"][0]
+    [art] = client.get(f"/comics/{ep['id']}/assets").json()
+    assert panel["image_id"] == art["id"] and ep["panels"][panel["id"]]["status"] == "review"
+    assert "recovered from job" in ep["attention"][0]["message"]
+    assert get(client, ep)["revision"] == ep["revision"]  # attached once, not on every read
+
+
+def test_a_duplicated_completion_changes_nothing(client):
+    from studio.comic import service
+
+    ep = with_prompt(client, new_episode(client))
+    run = render_panel(client, ep).json()
+    wait_for(client, run["job_id"], "done")
+    ep = get(client, ep)
+    store = client.app.state.store
+    service.complete(store, ep["id"], run["run_id"], [999])
+    assert get(client, ep) == ep
+
+
+def wait_for_asset(client, ep):
+    for _ in range(500):
+        if arts := client.get(f"/comics/{ep['id']}/assets").json():
+            return arts
+        threading.Event().wait(0.02)
+    raise AssertionError("the step saved nothing")
+
+
+def test_a_restart_recovers_a_step_saved_before_the_process_stopped(settings, t2i, fake):
+    app = lambda: create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({}))
+    with TestClient(app(), base_url="http://127.0.0.1") as c:
+        ep = with_prompt(c, new_episode(c))
+        t2i.after.clear()  # the step's image is saved, the step is not done
+        run = render_panel(c, ep).json()
+        wait_for_asset(c, ep)
+        threading.Timer(0.5, t2i.after.set).start()  # lets the GPU thread go once the app has stopped
+    # The app stopped with the job running: its row still says so, as after a crash.
+    with TestClient(app(), base_url="http://127.0.0.1") as c:
+        row = c.app.state.store.get(Episode, ep["id"])  # recovered at startup, before any read
+        st = json.loads(row.stage_state_json)
+        assert st["runs"][run["run_id"]]["status"] == "review"
+        panel = json.loads(row.pages_json)[0]["panels"][0]
+        assert panel["image_id"] == c.get(f"/comics/{ep['id']}/assets").json()[0]["id"]
+        assert c.get(f"/jobs/{run['job_id']}").json()["error"] == "interrupted"
+
+
+def test_an_ambiguous_recovery_attaches_nothing(client, t2i):
+    from studio.comic import service
+    from studio.jobs.store import Artifact
+
+    ep = with_prompt(client, new_episode(client))
+    t2i.after.clear()
+    run = render_panel(client, ep).json()
+    arts = wait_for_asset(client, ep)
+    store = client.app.state.store
+    twin = store.get(Artifact, arts[0]["id"]).model_dump(exclude={"id"})
+    store.add(Artifact(**twin))  # a second image the step could have made
+    client.delete(f"/jobs/{run['job_id']}")
+    t2i.after.set()
+    wait_for(client, run["job_id"], "cancelled")
+    ep = get(client, ep)
+    panel = ep["pages"][0]["panels"][0]
+    assert panel["image_id"] is None and ep["panels"][panel["id"]]["status"] == "failed"
+    assert "none was attached" in ep["attention"][0]["message"]
+    assert service.reconcile(store, store.get(Episode, ep["id"])).revision == ep["revision"]
+
+
+def test_a_phase_1_episode_is_upgraded_at_startup(settings, t2i, fake):
+    from studio.jobs.store import Store
+
+    store = Store(settings.db_path)
+    page = {
+        "id": str(uuid.uuid4()), "index": 0, "side": "left",
+        "panels": [{"id": str(uuid.uuid4()), "box": {"x": 0.06, "y": 0.05, "w": 0.88, "h": 0.9}, "prompt": "1girl", "image_id": None, "seed": None}],
+        "bubbles": [{"id": str(uuid.uuid4()), "text": "안녕", "box": {"x": 0.58, "y": 0.08, "w": 0.3, "h": 0.14}}],
+        "sfx": [],
+    }  # fmt: skip
+    store.add(Episode(id="old", title="Phase 1", pages_json=json.dumps([page]), stage_state_json=json.dumps({"exports": {}})))
+    store.close()
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ep = c.get("/comics/old").json()
+    panel = ep["pages"][0]["panels"][0]
+    assert panel["order"] == 0 and panel["crop"]["mode"] == "cover"
+    assert models.Panel.model_validate(panel).bounds == pytest.approx((0.06, 0.05, 0.88, 0.9))
+
+
+def test_an_upgrade_the_new_rules_reject_never_stops_the_backend(settings, t2i, fake):
+    """Phase 1 took a box 0.01 wide at the page's right edge, and a stage entry still running
+    whose job row is gone; neither may abort startup (review round 1)."""
+    from studio.jobs.store import Store
+
+    store = Store(settings.db_path)
+    pid = str(uuid.uuid4())
+    page = {
+        "id": str(uuid.uuid4()), "index": 0, "side": "left",
+        "panels": [{"id": pid, "box": {"x": 0.99, "y": 0.05, "w": 0.01, "h": 0.9}, "prompt": "1girl", "image_id": None, "seed": None}],
+        "bubbles": [], "sfx": [],
+    }  # fmt: skip
+    edge = {  # x + w passes 1 by less than phase 1's 1e-9
+        "id": str(uuid.uuid4()), "index": 1, "side": "right",
+        "panels": [{"id": str(uuid.uuid4()), "box": {"x": 0.3, "y": 0.05, "w": 0.7 + 5e-10, "h": 0.9}, "prompt": "", "image_id": None, "seed": None}],
+        "bubbles": [], "sfx": [],
+    }  # fmt: skip
+    stage = {"panels": {pid: {"run_id": "r1", "job_id": 999, "status": "running", "input_hash": "x", "outputs": [], "error": None}},
+             "runs": {"q1": {"run_id": "r1"}}, "exports": {}}  # fmt: skip
+    store.add(Episode(id="old", title="Phase 1", pages_json=json.dumps([page, edge]), stage_state_json=json.dumps(stage)))
+    store.close()
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ep = c.get("/comics/old").json()
+    x, _, w, _ = models.Panel.model_validate(ep["pages"][0]["panels"][0]).bounds
+    assert w == pytest.approx(models.MIN_SIDE) and x + w <= 1  # widened to the minimum, inside the page
+    x, _, w, _ = models.Panel.model_validate(ep["pages"][1]["panels"][0]).bounds
+    assert x + w <= 1 and w == pytest.approx(0.7)
+    assert (ep["panels"][pid]["status"], ep["panels"][pid]["error"]) == ("failed", "the job is gone")
+
+
+def test_exports_show_stale_once_their_page_changes(client):
+    ep = with_prompt(client, new_episode(client, page_count=1))
+    wait_for(client, render_panel(client, ep).json()["job_id"], "done")
+    ep = get(client, ep)
+    body = {"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]}
+    assert client.post(f"/comics/{ep['id']}/exports", json=body).status_code == 200
+    ep = get(client, ep)
+    assert [e["stale"] for e in ep["exports"]] == [False]
+    ep["pages"][0]["panels"][0]["crop"]["focal"] = [0.5, 0.1]
+    assert [e["stale"] for e in save(client, ep).json()["exports"]] == [True]
+
+
+def test_crop_placement_keeps_the_frame_covered():
+    cover = models.Crop(mode="cover", focal=(0.0, 0.5))
+    # A square image in a wide frame: scaled to the width, the focal row as central as it can be.
+    assert render.placement((0, 0, 200, 100), (50, 50), cover) == (0, -50, 200, 200)
+    assert render.placement((0, 0, 200, 100), (50, 50), models.Crop(focal=(0.5, 0.0))) == (0, 0, 200, 200)
+    right = models.Crop(mode="cover", focal=(1.0, 0.5))  # the right end of a wide image
+    assert render.placement((0, 0, 100, 100), (100, 50), right) == (-100, 0, 200, 100)
+    # Contained: all of it shown; the focal point says where in the spare room it sits, and 0 / 1
+    # move it the same way as for cover (the live run had a focal row of 0 put it at the bottom).
+    assert render.placement((10, 0, 200, 100), (50, 50), models.Crop(mode="contain")) == (60, 0, 100, 100)
+    assert render.placement((10, 0, 200, 100), (50, 50), models.Crop(mode="contain", focal=(1.0, 0.5))) == (110, 0, 100, 100)
+    assert render.placement((0, 20, 100, 300), (50, 50), models.Crop(mode="contain", focal=(0.5, 0.0))) == (0, 20, 100, 100)
+    assert render.placement((0, 20, 100, 300), (50, 50), models.Crop(mode="contain", focal=(0.5, 1.0))) == (0, 220, 100, 100)
+
+
+def test_a_tail_joins_the_bubble_outline_and_panels_draw_in_reading_order():
+    page = models.blank_page(0)
+    page.bubbles[0].text = "여기!"
+    page.bubbles[0].tail = (0.5, 0.4)
+    top = models.Panel(order=0, polygon=models.rect(0.1, 0.05, 0.8, 0.4))
+    page.panels = [models.Panel(order=1, polygon=models.rect(0.1, 0.5, 0.8, 0.4)), top]
+    svg = render.page_svg(page, lambda id: None)
+    assert "<path d=\"M" in svg and "<ellipse" not in svg
+    assert svg.index(f"clip-{top.id}") < svg.index(f"clip-{page.panels[0].id}")
+    page.bubbles[0].tail = (0.73, 0.15)  # inside the ellipse: no tail
+    assert "<ellipse" in render.page_svg(page, lambda id: None)

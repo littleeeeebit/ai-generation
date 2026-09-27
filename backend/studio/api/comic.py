@@ -42,12 +42,31 @@ class EpisodeSummary(BaseModel):
 
 
 class PanelStage(BaseModel):
-    status: str  # pending | running | review | accepted | failed | cancelled | stale
+    status: str  # running | review | accepted | failed | cancelled | stale, as the saved panel reads it
+    run_status: str  # the run's own: review or accepted where `status` says the panel changed since
     run_id: str
     job_id: int
-    input_hash: str
+    input_hash: str  # what the run rendered
     outputs: list[int]
     error: str | None
+    image_hash: str | None  # what the panel's image was rendered from; None for an import
+    image_stale: bool  # the saved panel no longer hashes as its image did
+    cancelling: bool  # cancel asked; the job stops at its next step
+
+
+class Attention(BaseModel):
+    target: str  # a panel id
+    message: str
+
+
+class ExportEntry(BaseModel):
+    id: str
+    page_id: str
+    format: str
+    width: int
+    height: int
+    created_at: datetime
+    stale: bool  # the page changed since
 
 
 class EpisodeDoc(BaseModel):
@@ -57,7 +76,9 @@ class EpisodeDoc(BaseModel):
     created_at: datetime
     updated_at: datetime
     pages: list[dict[str, Any]]  # studio.comic.models.Page
-    panels: dict[str, PanelStage]  # panel id -> its render stage
+    panels: dict[str, PanelStage]  # panel id -> its current render run
+    attention: list[Attention]  # what reconciling found that the user should decide or know
+    exports: list[ExportEntry]
 
 
 class RunIn(BaseModel):
@@ -74,9 +95,21 @@ class RunOut(BaseModel):
     revision: int
 
 
+class AcceptIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    run_id: str
+    input_hash: str
+
+
 class PreviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     page: dict[str, Any]  # a draft page; its panels' images are the stored ones
+
+
+class PreviewOut(BaseModel):
+    svg: str
+    input_hashes: dict[str, str]  # panel id -> the draft panel's input hash, as service.input_hash
 
 
 class ExportIn(BaseModel):
@@ -133,7 +166,8 @@ def router(settings: Settings) -> APIRouter:
 
     @r.get("/{id}", response_model=EpisodeDoc)
     async def get_episode(id: str, request: Request):
-        return service.view(store(request), episode(request, id))
+        """The episode with its ended runs reconciled against their jobs and saved images."""
+        return service.view(store(request), service.reconcile(store(request), episode(request, id)))
 
     @r.patch("/{id}", response_model=EpisodeDoc)
     async def patch_episode(id: str, body: EpisodePatch, request: Request):
@@ -153,6 +187,18 @@ def router(settings: Settings) -> APIRouter:
         submit = request.app.state.queue.submit
         return call(service.start_render, store(request), submit, episode(request, id), body.expected_revision,
                     body.request_id, body.panel_ids[0])  # fmt: skip
+
+    @r.post("/{id}/runs/{run_id}/cancel", response_model=EpisodeDoc, status_code=202)
+    async def cancel_run(id: str, run_id: str, request: Request):
+        """Idempotent: a run that already ended stays as it is. A running job stops at its next
+        step, so the run may still read `running` in this response."""
+        ep = call(service.cancel, store(request), request.app.state.queue.cancel, episode(request, id), run_id)
+        return service.view(store(request), ep)
+
+    @r.post("/{id}/stages/{stage}/accept", response_model=EpisodeDoc)
+    async def accept_stage(id: str, stage: Literal["render"], body: AcceptIn, request: Request):
+        ep = call(service.accept, store(request), episode(request, id), body.expected_revision, stage, body.run_id, body.input_hash)
+        return service.view(store(request), ep)
 
     @r.get("/{id}/assets", response_model=list[Artifact])
     async def episode_assets(id: str, request: Request):
@@ -191,9 +237,10 @@ def router(settings: Settings) -> APIRouter:
         read = service.artifact_bytes(store(request), settings.data_dir, page)
         return Response(await asyncio.to_thread(render.page_svg, page, read), media_type="image/svg+xml")
 
-    @r.post("/{id}/preview")
+    @r.post("/{id}/preview", response_model=PreviewOut)
     async def preview(id: str, body: PreviewIn, request: Request):
-        """A draft page (unsaved text) as the SVG a save and export would give; nothing is stored."""
+        """A draft page as the SVG a save and export would give, with each panel's input hash so
+        the editor shows what an unsaved edit makes stale; nothing is stored."""
         ep = episode(request, id)
         page = call(service.page_of, ep, str(body.page.get("id")))
         try:
@@ -205,7 +252,10 @@ def router(settings: Settings) -> APIRouter:
             kept = stored.get(str(p.id))
             p.image_id = kept.image_id if kept else None
         read = service.artifact_bytes(store(request), settings.data_dir, draft)
-        return Response(await asyncio.to_thread(render.page_svg, draft, read), media_type="image/svg+xml")
+        return {
+            "svg": await asyncio.to_thread(render.page_svg, draft, read),
+            "input_hashes": {str(p.id): service.input_hash(p) for p in draft.panels},
+        }
 
     @r.post("/{id}/exports", response_model=list[ExportOut])
     async def export(id: str, body: ExportIn, request: Request):

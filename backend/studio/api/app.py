@@ -39,6 +39,7 @@ from studio import settings as settings_mod
 from studio import storage
 from studio.api import comic as comic_api
 from studio.api.events import Hub
+from studio.comic import service as comic_service
 from studio.engine import attention, catalogue, lora
 from studio.engine import tagger as tagger_mod
 from studio.engine import tags as tags_mod
@@ -255,6 +256,7 @@ def create_app(
         )
         app.state.gpu = await asyncio.to_thread(gpu_name)
         await queue.start()
+        comic_service.recover(store)  # after the queue marked what the last process lost
         app.state.store, app.state.queue = store, queue
         try:
             yield
