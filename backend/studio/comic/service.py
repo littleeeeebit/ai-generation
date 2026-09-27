@@ -610,16 +610,22 @@ def save_script(store: Store, ep: Episode, revision: int, stage: str, raw: dict 
 
 
 def worked(page: Page) -> bool:
-    """Whether the page holds anything the app did not make: every element is compared with the
-    one a new page or panel gets (blank_page, an empty panel), ids and frames aside. So art, a
-    prompt, a crop, an emotion on an empty line, a moved bubble or a restyled sound all count;
-    frames alone, and deleting what the app made, do not."""
+    """Whether the page holds anything the app did not make. A new page (blank_page) has one empty
+    line in its first panel, that line's bubble and one sound; an added panel or a scaffold has
+    none. So more of any of them than that, the line in another panel, or an element differing
+    from the one the app makes (ids and frames aside) is work: art, a prompt, a crop, an emotion
+    on an empty line, a moved bubble, an added or restyled sound. Frames alone, and deleting what
+    the app made, are not."""
     new = blank_page(0)
     differs = lambda a, b, skip: a.model_dump(exclude=skip) != b.model_dump(exclude=skip)
     empty = Panel(polygon=rect(0, 0, 1, 1))
+    lines = [(p.order, line) for p in page.panels for line in p.lines]
     return (
-        any(differs(p, empty, {"id", "order", "polygon", "lines"}) for p in page.panels)
-        or any(differs(line, new.panels[0].lines[0], {"id"}) for p in page.panels for line in p.lines)
+        len(page.bubbles) > 1  # one per line (Page checks it), so this counts the lines too
+        or len(page.sfx) > 1
+        or any(order != 0 for order, _ in lines)
+        or any(differs(p, empty, {"id", "order", "polygon", "lines"}) for p in page.panels)
+        or any(differs(line, new.panels[0].lines[0], {"id"}) for _, line in lines)
         or any(differs(b, new.bubbles[0], {"id", "line_id"}) for b in page.bubbles)
         or any(differs(s, new.sfx[0], {"id"}) for s in page.sfx)
     )

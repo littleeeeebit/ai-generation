@@ -151,6 +151,14 @@ Review round 1 (PR #26):
   twice the beats needs it, so the rule stays and the wording now says consecutive pages; a test
   holds a three-page run and refuses a gap.
 
+Review round 2: `worked` compared each element with the app's but not how many there were, so a
+second sound left at its defaults was lost to a re-frame. It now also counts: a new page has at
+most one bubble (one per line) and one sound, and its line sits in the first panel. Mutation:
+each of the seven clauses, dropped in turn, fails the test. Live: a fresh page with a second
+sound added through Sounds + and saved (rev 2), then a 1-page split of 4 panels: the note read
+"Accepting keeps every page as it is", and after Accept (rev 6) page 1 still had both sounds and
+its one panel.
+
 ### Deliberate cuts
 
 - Emphasis and the turn hook are read in the list and edited in JSON; the plan asks for summary,

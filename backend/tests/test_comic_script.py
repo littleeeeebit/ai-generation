@@ -14,7 +14,16 @@ from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
 from studio.comic import script, service
-from studio.comic.models import Beats, Script, blank_page, rect, scaffold
+from studio.comic.models import (
+    Beats,
+    Line,
+    Panel,
+    Script,
+    Sfx,
+    blank_page,
+    rect,
+    scaffold,
+)
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
@@ -403,8 +412,22 @@ def test_work_is_anything_the_app_did_not_make():
     framed = fresh.model_copy(deep=True)
     framed.panels[0].polygon = rect(0.1, 0.1, 0.5, 0.5)  # frames alone
     framed.sfx = []  # and deleting what the app made
+    framed.panels.append(Panel(order=1, polygon=rect(0.1, 0.6, 0.5, 0.3)))  # an added empty frame
     assert not service.worked(framed)
+
+    def added_line(p):  # as the app would draw it, but a second one
+        line = Line()
+        p.panels[0].lines.append(line)
+        p.bubbles.append(p.bubbles[0].model_copy(update={"id": uuid.uuid4(), "line_id": line.id}))
+
+    def line_to_second_panel(p):
+        p.panels.append(Panel(order=1, polygon=rect(0.1, 0.6, 0.5, 0.3), lines=p.panels[0].lines))
+        p.panels[0].lines = []
+
     for change in (
+        lambda p: p.sfx.append(Sfx(x=0.3, y=0.82)),  # an added sound, left as the app makes it
+        added_line,
+        line_to_second_panel,
         lambda p: setattr(p.bubbles[0].box, "x", 0.4),  # a blank line's bubble moved
         lambda p: setattr(p.bubbles[0], "rotation", 5),
         lambda p: setattr(p.sfx[0], "y", 0.5),  # a blank sound moved
