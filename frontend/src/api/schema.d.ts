@@ -98,7 +98,8 @@ export interface paths {
         /**
          * Accept Stage
          * @description Accepting the page split also makes its pages; 409 when it would remove edited pages
-         *     other than `replace` names. Accepting the panel script writes it into the pages.
+         *     other than `replace` names. Accepting the panel script writes it into the pages. Accepting
+         *     layouts marks Jev's answers the pages were already laid out and saved with.
          */
         post: operations["accept_stage_comics__id__stages__stage__accept_post"];
         delete?: never;
@@ -282,8 +283,8 @@ export interface paths {
         put?: never;
         /**
          * Layout Candidates
-         * @description The library templates that fit the stored page (its panel count, right-to-left order,
-         *     page shape), ranked against its shots, lines and emphasis; and a generated layout that
+         * @description The library templates that fit the stored page (its panel count, right-to-left order),
+         *     ranked against its shots, lines and emphasis; and a generated layout that
          *     always fits. Nothing is stored: the editor applies a choice and saves.
          */
         post: operations["layout_candidates_comics__id__layout_candidates_post"];
@@ -849,13 +850,21 @@ export interface components {
             expected_revision: number;
             /** Run Id */
             run_id?: string | null;
-            /** Input Hash */
+            /**
+             * Input Hash
+             * @default
+             */
             input_hash: string;
             /**
              * Replace
              * @default []
              */
             replace: string[];
+            /**
+             * Layouts
+             * @default []
+             */
+            layouts: components["schemas"]["LayoutAcceptItem"][];
         };
         /** Affected */
         Affected: {
@@ -1198,6 +1207,11 @@ export interface components {
             attention: components["schemas"]["Attention"][];
             /** Exports */
             exports: components["schemas"]["ExportEntry"][];
+            /** Layouts */
+            layouts: {
+                [key: string]: components["schemas"]["LayoutStage"];
+            };
+            layout_chooser: components["schemas"]["LayoutChooser"];
         };
         /** EpisodeIn */
         EpisodeIn: {
@@ -1412,6 +1426,82 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** LayoutAcceptItem */
+        LayoutAcceptItem: {
+            /** Page Id */
+            page_id: string;
+            /** Question Hash */
+            question_hash: string;
+        };
+        /** LayoutAccepted */
+        LayoutAccepted: {
+            /** Run Id */
+            run_id: string;
+            /** Layout Id */
+            layout_id: string;
+            /** Choice */
+            choice: string;
+            /** Question Hash */
+            question_hash: string;
+            /** Revision */
+            revision: number;
+        };
+        /**
+         * LayoutChoice
+         * @description Jev's answer to a page's layout question (studio.comic.choice): what was asked (its hashes),
+         *     what it chose and how sure it was. Confidence and probabilities are the model's own, not a
+         *     measure of the layout's quality.
+         */
+        LayoutChoice: {
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "jev";
+            /** Question Version */
+            question_version: number;
+            /** Question Hash */
+            question_hash: string;
+            /** Input Hash */
+            input_hash: string;
+            /** Choice */
+            choice: string;
+            /** Layout Id */
+            layout_id: string;
+            /** Frames */
+            frames: [
+                number,
+                number
+            ][][];
+            /** Model Requested */
+            model_requested: string;
+            /** Model */
+            model: string;
+            /** Confidence */
+            confidence: number;
+            /** Probabilities */
+            probabilities: {
+                [key: string]: number;
+            };
+            /** Seconds */
+            seconds: number;
+            /** Tokens */
+            tokens: {
+                [key: string]: number | null;
+            };
+        };
+        /** LayoutChooser */
+        LayoutChooser: {
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "jev";
+            /** Model */
+            model: string;
+            /** Key Set */
+            key_set: boolean;
+        };
         /** LayoutFeatures */
         LayoutFeatures: {
             /** Count */
@@ -1480,6 +1570,26 @@ export interface components {
             row: number;
             /** Half */
             half: number;
+        };
+        /**
+         * LayoutStage
+         * @description A page's layout Choice (service._layouts_view).
+         */
+        LayoutStage: {
+            /** Source */
+            source: ("jev" | "manual") | null;
+            /** Status */
+            status: ("running" | "review" | "accepted" | "failed" | "cancelled" | "stale") | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Job Id */
+            job_id: number | null;
+            result: components["schemas"]["LayoutChoice"] | null;
+            /** Error */
+            error: string | null;
+            /** Cancelling */
+            cancelling: boolean;
+            accepted: components["schemas"]["LayoutAccepted"] | null;
         };
         /**
          * LayoutTemplate
@@ -2149,9 +2259,11 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats" | "pages" | "panels";
+            stage: "render" | "beats" | "pages" | "panels" | "layout";
             /** Panel Ids */
             panel_ids?: string[] | null;
+            /** Page Ids */
+            page_ids?: string[] | null;
             /** Input */
             input?: {
                 [key: string]: unknown;
@@ -2638,7 +2750,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                stage: "render" | "beats" | "pages" | "panels";
+                stage: "render" | "beats" | "pages" | "panels" | "layout";
             };
             cookie?: never;
         };

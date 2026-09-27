@@ -228,6 +228,7 @@ KNOWN = {
         Var("STUDIO_RAM_BUDGET_GB", "float", "System RAM (GiB) models may stay in between jobs", str(Settings.ram_budget_gb)),
         Var("STUDIO_H3_MEMTRACE", "file", "Diagnosis: each H3 job dumps a CUDA memory snapshot here"),
         Var("GEMINI_API_KEY", "secret", "Gemini, for expansion and translating Korean ideas"),
+        Var("TYPESAFE_API_KEY", "secret", "TypeSafe, for Jev's layout choice in comics (studio.comic.choice)"),
         Var("STUDIO_GEMINI_MODEL", "choice", "Default Gemini model", Settings.gemini_model, GEMINI_MODELS),
         Var("STUDIO_LOCAL_MODEL", "choice", "Default local model (Ollama)", Settings.local_model, LOCAL_MODELS),
         Var("STUDIO_LOCAL_LLM_URL", "url", "Ollama base URL", Settings.local_llm_url),

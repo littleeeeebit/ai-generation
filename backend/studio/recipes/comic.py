@@ -12,6 +12,8 @@ comic.beats: the script's first call (phase 5), a JSON-only job. It runs in the 
 model never shares the GPU with Anima, stores its result through ctx.with_store and saves nothing.
 comic.pages, the second call (phase 6), and comic.panels, the third (phase 7), are the same job
 with another prompt and document.
+
+comic.layout (phase 11) asks each named page's layout Choice of hosted Jev and stores the answers.
 """
 
 import logging
@@ -20,7 +22,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationInfo, model_validator
 
-from studio.comic import prompts, script, service
+from studio.comic import choice, prompts, script, service
 from studio.comic.models import ColourMode
 from studio.engine.llm import ExpandError
 from studio.pipelines import anima_base
@@ -161,3 +163,43 @@ class ComicPanels(ComicBeats):
 
     def meta(self, req: ComicPanelsRequest) -> dict:
         return {"budget": req.budget}
+
+
+class ComicLayoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    episode_id: str
+    run_id: str
+    questions: dict[str, dict]  # page id -> choice.question, built at submit (service.layout_questions)
+
+
+class ComicLayout:
+    """comic.layout (phase 11): each page's layout question asked of Jev in turn, each answer (or
+    why there is none) stored as it comes. A network job: it runs in the queue like the script's
+    calls, so phase 12 can send the same run to the local Mica, and holds no GPU."""
+
+    name = "comic.layout"
+    Request = ComicLayoutRequest
+
+    def __init__(self, transport=None):
+        self.transport = transport  # tests: an httpx2.MockTransport in place of the network
+
+    def run(self, req: ComicLayoutRequest, ctx: RunContext) -> list[Output]:
+        try:
+            with choice.connect(self.transport) as client:
+                for i, (page_id, q) in enumerate(req.questions.items()):
+                    ctx.check_cancel()
+                    try:
+                        result = choice.ask(client, q)
+                    except choice.ChoiceError as e:
+                        result = {"error": str(e)}
+                    ctx.check_cancel()  # cancelled while Jev answered: the answer is dropped
+                    ctx.with_store(lambda store, p=page_id, r=result: service.complete_layout(store, req.episode_id, req.run_id, p, r))
+                    ctx.progress((i + 1) / len(req.questions))
+        except choice.ChoiceError as e:  # no key: nothing was asked
+            error = str(e)
+            ctx.with_store(lambda store: service.fail_run(store, req.episode_id, req.run_id, error))
+            raise
+        if not ctx.with_store(lambda store: service.finish_layout(store, req.episode_id, req.run_id)):
+            raise choice.ChoiceError("Jev answered no page")
+        return []

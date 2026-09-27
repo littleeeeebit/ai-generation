@@ -2,11 +2,13 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api, errorText } from '../api'
 import type { components } from '../api/schema'
 import { Button } from '../components/ui/button'
-import { H, MAX_PANELS, W } from './doc'
+import { H, MAX_PANELS, W, type LayoutFrames } from './doc'
 
 export type Template = components['schemas']['LayoutTemplate']
 export type Generated = components['schemas']['GeneratedLayout']
 export type Suggested = components['schemas']['CandidatesOut']
+export type LayoutStage = components['schemas']['LayoutStage']
+export type LayoutChooser = components['schemas']['LayoutChooser']
 type Shape = Template['features']['main_shape']
 type Order = Template['features']['order']
 export type Filters = { count: number | null; shape: Shape | null; order: Order | null }
@@ -19,7 +21,7 @@ const REASONS: Record<string, string> = {
 }
 
 /** A template drawn from its geometry alone: the page, its frames and their reading order. */
-export function LayoutThumb({ layout, className }: { layout: Pick<Template, 'panels'>; className?: string }) {
+export function LayoutThumb({ layout, className }: { layout: Pick<LayoutFrames, 'panels'>; className?: string }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className={className} aria-hidden="true">
       <rect width={W} height={H} className="fill-muted" />
@@ -47,12 +49,85 @@ const PART = {
   dominant: 'lead panel',
 } as Record<string, string>
 
+const JEV_STATUS: Record<NonNullable<LayoutStage['status']>, string> = {
+  running: 'Asking…', review: 'To review', accepted: 'Accepted', failed: 'Failed', cancelled: 'Cancelled', stale: 'Stale: the page changed since',
+}
+
+export type JevActions = {
+  onAsk: (everyPage: boolean) => void
+  onAccept: (everyAnswered: boolean) => void
+  onCancel: (runId: string) => void
+  answered: number // pages whose answer waits for review, this one included
+  busy: boolean
+}
+
+/**
+ * Jev's typed Choice for the page (phase 11): asked with the shortlist below, answered with one of
+ * its cards or NONE (the generated layout). Its confidence is how sure Jev is of its pick, not how
+ * good the layout is. Accept applies the answer's frames, saves and marks it; a card picked by
+ * hand instead reads as a manual layout.
+ */
+function JevChoice({ stage, chooser, source, actions: a }: {
+  stage: LayoutStage | undefined; chooser: LayoutChooser; source: 'jev' | 'manual' | null; actions: JevActions
+}) {
+  const r = stage?.result
+  const status = stage?.status
+  const ask = !chooser.key_set || a.busy || status === 'running'
+  return (
+    <div aria-label="Jev's choice" role="group" className="flex flex-col gap-2 rounded-[6px] border p-2">
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Jev · {chooser.model} · hosted</span>
+        {status && (
+          <span role="status" className={`ml-auto text-xs font-medium ${status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {stage?.cancelling ? 'Cancelling…' : JEV_STATUS[status]}
+          </span>
+        )}
+      </div>
+      {!chooser.key_set && (
+        <p className="text-xs text-muted-foreground">TYPESAFE_API_KEY is not set: enter it in Settings and restart the backend. Picking a card by hand works without it.</p>
+      )}
+      {r && (
+        <div className="flex gap-2">
+          <LayoutThumb layout={{ panels: r.frames.map((polygon, order) => ({ order, polygon })) }} className="aspect-[1702/2400] w-12 shrink-0 rounded-[4px]" />
+          <div className="flex min-w-0 flex-col gap-0.5 text-xs tabular-nums">
+            <span className="font-medium break-words">{r.choice === 'NONE' ? 'NONE · no library layout fits: the generated one' : `${r.choice} · ${r.layout_id}`}</span>
+            <span className="text-muted-foreground">Jev's confidence in its pick {Math.round(r.confidence * 100)}%</span>
+            <span className="text-muted-foreground break-all">{r.model} · {r.seconds.toFixed(1)} s · {r.tokens.input ?? '?'} tokens in</span>
+            {stage?.accepted && source === 'jev' && (
+              <span className="text-muted-foreground">
+                {stage.status === 'accepted' ? `Accepted at rev ${stage.accepted.revision}` : `Laid out as an earlier answer (${stage.accepted.choice}), accepted at rev ${stage.accepted.revision}`}
+              </span>
+            )}
+            {stage?.accepted && source === 'manual' && <span className="text-muted-foreground">Laid out by hand since; Jev's answer stays on record</span>}
+          </div>
+        </div>
+      )}
+      {stage?.error && <p role="alert" className="text-xs font-medium text-destructive break-words">{stage.error}</p>}
+      <div className="flex flex-wrap gap-2">
+        {status === 'running' && stage?.run_id ? (
+          <Button size="sm" variant="secondary" className="text-sm" disabled={stage.cancelling} onClick={() => a.onCancel(stage.run_id!)}>Cancel</Button>
+        ) : status === 'review' ? (
+          <Button size="sm" className="text-sm" disabled={a.busy} onClick={() => a.onAccept(false)}>Accept</Button>
+        ) : null}
+        <Button size="sm" variant={status === 'review' ? 'ghost' : 'secondary'} className="text-sm" disabled={ask} onClick={() => a.onAsk(false)}>
+          {stage ? 'Ask again' : 'Ask Jev'}
+        </Button>
+        <Button size="sm" variant="ghost" className="text-sm" disabled={ask} onClick={() => a.onAsk(true)}>Ask for every page</Button>
+        {a.answered > 1 && (
+          <Button size="sm" variant="ghost" className="text-sm" disabled={a.busy} onClick={() => a.onAccept(true)}>Accept all {a.answered} answered pages</Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /**
  * The layouts ranked for the stored page (POST /comics/{id}/layout-candidates): the library's best
  * fits, then the one generated from the page's intent, which always fits. Ranked for a revision;
- * while the draft differs the last ranking stays, marked, with Save to rank again.
+ * while the draft differs the last ranking stays, marked, with Save to rank again. Above them,
+ * Jev's Choice among the same cards; its pick is marked on its card.
  */
-export function Suggestions({ episodeId, pageId, revision, unsaved, onSave, onChoose, blocked }: {
+export function Suggestions({ episodeId, pageId, revision, unsaved, onSave, onChoose, blocked, jev }: {
   episodeId: string
   pageId: string
   revision: number
@@ -60,6 +135,7 @@ export function Suggestions({ episodeId, pageId, revision, unsaved, onSave, onCh
   onSave: () => void
   onChoose: (t: Template | Generated) => void
   blocked: (count: number) => string | null
+  jev: { stage: LayoutStage | undefined; chooser: LayoutChooser; source: 'jev' | 'manual' | null; actions: JevActions }
 }) {
   const q = useQuery({
     queryKey: ['layout-candidates', episodeId, pageId, revision],
@@ -73,15 +149,19 @@ export function Suggestions({ episodeId, pageId, revision, unsaved, onSave, onCh
       return data as Suggested
     },
   })
+  // Jev's pick, while its answer holds for the page as it is.
+  const picked = jev.stage?.status === 'review' || jev.stage?.status === 'accepted' ? jev.stage.result?.layout_id : undefined
   const card = (key: string, layout: Pick<Template, 'panels'>, label: string, title: string, choose: () => void, count: number) => {
     const why = blocked(count)
+    const pick = key === picked
     return (
       <li key={key}>
-        <button type="button" disabled={!!why} title={title} aria-label={`Use ${title}`}
-          className="flex size-full flex-col gap-1.5 rounded-[10px] border bg-card p-1.5 text-left hover:bg-muted disabled:opacity-60 disabled:hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <button type="button" disabled={!!why} title={title} aria-label={`Use ${title}${pick ? ", Jev's pick" : ''}`}
+          className={`flex size-full flex-col gap-1.5 rounded-[10px] border bg-card p-1.5 text-left hover:bg-muted disabled:opacity-60 disabled:hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${pick ? 'border-foreground' : ''}`}
           onClick={choose}>
           <LayoutThumb layout={layout} className="aspect-[1702/2400] w-full rounded-[6px]" />
           <span className="text-xs font-medium text-muted-foreground tabular-nums">{label}</span>
+          {pick && <span className="text-xs font-medium">Jev's pick</span>}
           {why && <span className="text-xs text-destructive">{why}</span>}
         </button>
       </li>
@@ -94,6 +174,7 @@ export function Suggestions({ episodeId, pageId, revision, unsaved, onSave, onCh
         <span className="text-xs font-medium text-muted-foreground">Suggested for this page</span>
         {unsaved && <Button size="sm" variant="ghost" className="ml-auto text-sm" onClick={onSave}>Save and rank</Button>}
       </div>
+      <JevChoice {...jev} />
       {unsaved && !d && <p className="text-xs text-muted-foreground">Ranked from the saved page: save to rank layouts for its panels, shots and lines.</p>}
       {q.isFetching && <p role="status" className="text-xs text-muted-foreground">Ranking…</p>}
       {q.isError && <p role="alert" className="text-xs font-medium text-destructive">Could not rank layouts: {q.error.message}</p>}

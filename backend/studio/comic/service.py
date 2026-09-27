@@ -18,6 +18,8 @@ Stage state (`stage_state_json`):
               generated draft, by hand; newest first (phase 5). `removed`: the edited page
               documents accepting a split removed (phase 6)
     exports:  {export_id: {page_id, page_hash, format, path, revision, width, height, created_at}}
+    layouts:  {page_id: {run_id, accepted: {run_id, layout_id, choice, question_hash, revision}}}
+              the page's current layout run and the Choice answer accepted for it (phase 11)
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
@@ -25,6 +27,13 @@ when the local model still held the GPU as it ended, `warning`. Its result repla
 only while it is the stage's current run, its input still hashes the same and nobody edited the
 document since it started; otherwise it stays on the run as a late (`stale`) result. The document
 it replaces goes to the stage's `replaced` list, so no later run hides it.
+
+A layout run (stage `layout`, phase 11) targets pages and saves nothing either. It adds `questions`
+(page id -> choice.question, built at submit) and `results` (page id -> the stored LayoutChoice, or
+`{error}`), each written as its page is answered. An answer is the page's while its run is the
+page's current one; it reads stale once the page's question inputs hash otherwise. Accepting marks
+it; the client applies its frames and saves first, so a page whose layout_id is not the accepted
+one was laid out by hand (`source` manual).
 
 A run's `steps` are planned when it is queued (pipeline, concrete request hash, seed, parents) and
 get their `outputs` when it completes; after a crash or a cancel, what the job saved is matched
@@ -41,7 +50,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from studio.comic import lettering, prompts, render
+from studio.comic import choice, layouts, lettering, prompts, render
 from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
@@ -109,7 +118,7 @@ def settings(ep: Episode) -> EpisodeSettings:
 
 
 def state(ep: Episode) -> dict:
-    return {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, **json.loads(ep.stage_state_json)}
+    return {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, "layouts": {}, **json.loads(ep.stage_state_json)}
 
 
 def script(ep: Episode) -> Script:
@@ -453,12 +462,15 @@ def cancel(store: Store, cancel_job: Callable[[int], object], ep: Episode, run_i
 
 
 def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | None, input_hash_: str,
-           replace: list[str] = ()) -> Episode:
+           replace: list[str] = (), layouts_: list[dict] = ()) -> Episode:
     """Accept a run's output for its panel. Only the panel's current run, in review, whose inputs
     still hash as the client and the server both read them; a failed or cancelled run never is.
     Accepting an accepted run again changes nothing. A script stage accepts the document itself,
     as the client read it (`input_hash_`: its beats_hash or split_hash), generated or written by
-    hand; the split's `replace` names the edited pages it may remove (_accept_split)."""
+    hand; the split's `replace` names the edited pages it may remove (_accept_split). The layout
+    stage accepts the answers `layouts_` names ({page_id, question_hash}; accept_layouts)."""
+    if stage == "layout":
+        return accept_layouts(store, ep, revision, list(layouts_))
     if stage in DOCS:
         return _accept_script(store, ep, revision, stage, input_hash_, list(replace))
     st, ps = state(ep), pages(ep)
@@ -946,6 +958,175 @@ def restore_pages(store: Store, ep: Episode, revision: int, removed_id: str) -> 
     return _write(store, ep, revision, pages_json=_dump(new), stage_state_json=json.dumps(st))
 
 
+# --- the layout Choice (phase 11)
+
+
+def layout_questions(ep: Episode, page_ids: list[str], lib: layouts.Library) -> dict[str, dict]:
+    """Each named page's question (choice.question) from its shortlist, or {error} when there is
+    nothing to ask; Invalid for a page the episode does not have. Off the event loop: a shortlist
+    ranks the whole library."""
+    sc, out = script(ep), {}
+    for pid in dict.fromkeys(page_ids):
+        page = page_of(ep, pid)
+        want, intent = layouts.intent(page, sc), choice.page_intent(page, sc)
+        found, _ = layouts.shortlist(lib, want)
+        if not found:
+            n = want["count"]
+            out[pid] = {"error": f"no library layout fits {n} panel{'s' if n > 1 else ''}: nothing to ask; use the generated layout"}
+            continue
+        try:
+            out[pid] = choice.question(intent, found, layouts.fallback(want), choice.input_hash(want, intent, lib.manifest_hash))
+        except choice.ChoiceError as e:
+            out[pid] = {"error": str(e)}
+    return out
+
+
+def _layout_run(st: dict, page_id: str) -> dict | None:
+    return st["runs"].get(st["layouts"].get(page_id, {}).get("run_id") or "")
+
+
+def start_layout(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
+                 request_id: str, asked: dict[str, dict]) -> dict:
+    """Queue comic.layout for the pages `asked` holds (layout_questions). A page with nothing to
+    ask is recorded failed with the reason; Invalid when no page has a question, or one is already
+    being asked. Submit and the stage write happen with no await between them."""
+    st = state(ep)
+    if request_id in st["requests"]:
+        run = st["runs"][st["requests"][request_id]]
+        return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    index = {str(p.id): p.index + 1 for p in pages(ep)}
+    busy = [index[pid] for pid in asked if (run := _layout_run(st, pid)) is not None and run["status"] == "running"]
+    if busy:
+        raise Invalid(f"page {', '.join(map(str, busy))} is being laid out; cancel that run first")
+    questions = {pid: q for pid, q in asked.items() if "error" not in q}
+    if not questions:
+        raise Invalid("; ".join(f"page {index[pid]}: {q['error']}" for pid, q in asked.items()))
+    run_id = str(uuid.uuid4())
+    job = submit("comic.layout", {"episode_id": ep.id, "run_id": run_id, "questions": questions})
+    st["runs"][run_id] = {
+        "id": run_id, "stage": "layout", "targets": list(asked), "request_id": request_id,
+        "input_hash": _hash({pid: q["input_hash"] for pid, q in questions.items()}), "job_id": job.id,
+        "status": "running", "outputs": [], "error": None, "steps": [], "attention": None,
+        "questions": questions, "results": {pid: q for pid, q in asked.items() if "error" in q},
+    }  # fmt: skip
+    st["requests"][request_id] = run_id
+    for pid in asked:
+        st["layouts"][pid] = {**st["layouts"].get(pid, {}), "run_id": run_id}
+    ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
+    return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
+
+
+def complete_layout(store: Store, episode_id: str, run_id: str, page_id: str, result: dict) -> None:
+    """One page's answer (or {error}), from the job as it comes; only a running run takes it."""
+    ep = store.get(Episode, episode_id)
+    if ep is None:
+        return
+    st = state(ep)
+    run = st["runs"].get(run_id)
+    if run is None or run["status"] != "running":
+        return
+    run["results"][page_id] = result
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+
+
+def finish_layout(store: Store, episode_id: str, run_id: str) -> bool:
+    """The run ended with every page asked: `review` when a page was answered, else `failed` with
+    the first reason. Whether a page was answered."""
+    ep = store.get(Episode, episode_id)
+    if ep is None:
+        return True
+    st = state(ep)
+    run = st["runs"].get(run_id)
+    if run is None or run["status"] != "running":
+        return True
+    errors = [r["error"] for r in run["results"].values() if "error" in r]
+    answered = len(errors) < len(run["results"])
+    run.update(status="review" if answered else "failed", error=None if answered else errors[0])
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    return answered
+
+
+def _layout_hashes(ep: Episode, ps: list[Page]) -> dict[str, str]:
+    """Each page's question inputs as they are now (choice.input_hash). Loads the library the first
+    time in a process (under a second)."""
+    # ponytail: the first view after a restart loads it on the event loop; warm it at startup if that shows
+    manifest, sc = layouts.library().manifest_hash, script(ep)
+    return {str(p.id): choice.input_hash(layouts.intent(p, sc), choice.page_intent(p, sc), manifest) for p in ps}
+
+
+def accept_layouts(store: Store, ep: Episode, revision: int, wanted: list[dict]) -> Episode:
+    """Accept Jev's answers for pages, each named with the question_hash the client read. Each must
+    be its page's current answer from a finished run (Conflict: a newer one came; Invalid: the run
+    is still asking, was cancelled or failed), still current for the page (Conflict:
+    the page changed; ask again), and already applied: the page's layout_id is the answer's
+    (Invalid; the client applies the frames and saves first). Accepting again changes nothing."""
+    if not wanted:
+        raise Invalid("name the pages whose layout to accept")
+    st, ps = state(ep), pages(ep)
+    by_id, now_ = {str(p.id): p for p in ps}, _layout_hashes(ep, ps)
+    marks = {}
+    for w in wanted:
+        pid = w["page_id"]
+        page = by_id.get(pid)
+        if page is None:
+            raise Invalid(f"no page {pid} in this episode")
+        run = _layout_run(st, pid)
+        res = (run or {}).get("results", {}).get(pid)
+        if res is None or "error" in res:
+            raise Invalid(f"page {page.index + 1} has no layout answer to accept")
+        if run["status"] != "review":  # as for renders: a running, cancelled or failed run never is
+            raise Invalid(f"page {page.index + 1}'s layout run is {run['status']}: accept once it has finished, or ask again")
+        if res["question_hash"] != w["question_hash"]:
+            raise Conflict(f"page {page.index + 1} has a newer layout answer; reload it")
+        if res["input_hash"] != now_[pid]:
+            raise Conflict(f"page {page.index + 1} changed since Jev chose its layout; ask again")
+        if page.layout_id != res["layout_id"]:
+            raise Invalid(f"page {page.index + 1} is not laid out as {res['layout_id']}: apply the answer, save, then accept")
+        marks[pid] = {"run_id": run["id"], "layout_id": res["layout_id"], "choice": res["choice"], "question_hash": res["question_hash"]}
+    held = {pid: {k: v for k, v in (st["layouts"][pid].get("accepted") or {}).items() if k != "revision"} for pid in marks}
+    if held == marks:
+        return ep
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    for pid, m in marks.items():
+        st["layouts"][pid]["accepted"] = {**m, "revision": revision + 1}
+    return _write(store, ep, revision, stage_state_json=json.dumps(st))
+
+
+def _layouts_view(ep: Episode, ps: list[Page], st: dict) -> dict:
+    """Per page with a layout run or a layout: its answer's stage (`running`, `review`, `accepted`,
+    `failed`, `cancelled`, `stale`, or None with no run), the answer, and `source`: `jev` while the
+    page is laid out as the accepted answer, `manual` for any other layout, None for none."""
+    out, now_ = {}, None
+    for page in ps:
+        pid = str(page.id)
+        entry, run = st["layouts"].get(pid, {}), _layout_run(st, pid)
+        acc = entry.get("accepted")
+        if run is None and page.layout_id is None and acc is None:
+            continue
+        res = (run or {}).get("results", {}).get(pid)
+        status = error = None
+        failed_here = res is not None and "error" in res
+        if run is not None:
+            if run["status"] != "review":  # still asking, or ended unfinished: nothing in it is accepted
+                status, error = run["status"], res["error"] if failed_here else run["error"]
+            elif res is None or failed_here:
+                status, error = "failed", res["error"] if failed_here else run["error"]
+            else:
+                now_ = now_ or _layout_hashes(ep, ps)
+                status = ("stale" if res["input_hash"] != now_[pid]
+                          else "accepted" if acc and acc["run_id"] == run["id"] else "review")  # fmt: skip
+        out[pid] = {
+            "source": "jev" if acc and page.layout_id == acc["layout_id"] else "manual" if page.layout_id else None,
+            "status": status, "run_id": run and run["id"], "job_id": run and run["job_id"], "result": None if failed_here else res, "error": error,
+            "cancelling": bool(run) and run["status"] == "running" and run.get("cancel_requested", False),
+            "accepted": acc,
+        }  # fmt: skip
+    return out
+
+
 def _run_view(run: dict | None) -> dict | None:
     return None if run is None else {
         **{k: run[k] for k in ("id", "job_id", "status", "error", "input", "result", "usage")},
@@ -1050,6 +1231,8 @@ def view(store: Store, ep: Episode) -> dict:
         "script": _script_view(sc, st, ps, es),
         "attention": attention,
         "exports": exports,
+        "layouts": _layouts_view(ep, ps, st),
+        "layout_chooser": {"provider": choice.PROVIDER, "model": choice.MODEL, "key_set": choice.key_set()},
     }
 
 
