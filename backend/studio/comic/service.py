@@ -56,6 +56,7 @@ from studio.comic.models import (
     Script,
     blank_page,
     length,
+    rect,
     scaffold,
     side,
 )
@@ -609,12 +610,19 @@ def save_script(store: Store, ep: Episode, revision: int, stage: str, raw: dict 
 
 
 def worked(page: Page) -> bool:
-    """Whether the page holds the user's work: art, a prompt, leads, a scene, a line or a sound.
-    Frames alone are not: a page without any is rebuilt freely."""
-    return any(s.text.strip() for s in page.sfx) or any(
-        p.image_id is not None or p.prompt.strip() or p.leads or p.scene_id is not None or any(line.text.strip() for line in p.lines)
-        for p in page.panels
-    )  # fmt: skip
+    """Whether the page holds anything the app did not make: every element is compared with the
+    one a new page or panel gets (blank_page, an empty panel), ids and frames aside. So art, a
+    prompt, a crop, an emotion on an empty line, a moved bubble or a restyled sound all count;
+    frames alone, and deleting what the app made, do not."""
+    new = blank_page(0)
+    differs = lambda a, b, skip: a.model_dump(exclude=skip) != b.model_dump(exclude=skip)
+    empty = Panel(polygon=rect(0, 0, 1, 1))
+    return (
+        any(differs(p, empty, {"id", "order", "polygon", "lines"}) for p in page.panels)
+        or any(differs(line, new.panels[0].lines[0], {"id"}) for p in page.panels for line in p.lines)
+        or any(differs(b, new.bubbles[0], {"id", "line_id"}) for b in page.bubbles)
+        or any(differs(s, new.sfx[0], {"id"}) for s in page.sfx)
+    )
 
 
 def split_plan(ps: list[Page], split: PageSplit) -> tuple[list[Page], list[Page], dict]:

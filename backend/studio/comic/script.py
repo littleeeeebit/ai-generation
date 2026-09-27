@@ -271,7 +271,8 @@ be a cliffhanger). null on every other page.
 Rules:
 - Exactly the page count given: never more pages, never fewer.
 - Every beat on at least one page, in order: the pages take the beats first to last, and a beat \
-is on two pages only when it carries over to the very next page.
+is on a later page only when it carries over from the page right before (a big moment may run \
+over several pages).
 - Write every text field in Korean. No dialogue yet: the lines are written later.
 - Pace by the beats: quiet beats may share a page, a big moment may take a page of its own.
 """
@@ -323,9 +324,9 @@ class SplitDraft(BaseModel):
 
 def check(split: PageSplit, order: list[uuid.UUID], label=lambda i: f"beat {i + 1}") -> list[str]:
     """Why `split` does not place the beats in `order`, or []: every beat on a page, the pages
-    taking them first to last, and a beat on two pages only when the later one, the very next,
-    marks it continued (it then ends the page before and starts this one). `label` names a beat
-    by its position."""
+    taking them first to last, and a beat on more than one page only across consecutive pages,
+    each after the first marking it continued (it then ends the page before and starts this one;
+    a big moment may run over several pages). `label` names a beat by its position."""
     pos = {id: i for i, id in enumerate(order)}
     errors = [
         f"pages.{i}.beat_ids: {id} is not one of the episode's beats"
@@ -350,8 +351,8 @@ def check(split: PageSplit, order: list[uuid.UUID], label=lambda i: f"beat {i + 
         if not on:
             errors.append(f"pages: {label(b)} is on no page")
         elif len(on) > 1:
-            errors.append(f"pages: {label(b)} is on pages {' and '.join(str(i + 1) for i in on)}; a beat is on a second page "
-                          "only when it carries over to the very next one (continued_beat_ids)")  # fmt: skip
+            errors.append(f"pages: {label(b)} is on pages {' and '.join(str(i + 1) for i in on)}; a beat is on a later page "
+                          "only when it carries over from the page right before (continued_beat_ids)")  # fmt: skip
     for a, b in itertools.pairwise(taken):
         if b < a:
             errors.append(f"pages: {label(b)} comes after {label(a)}; the pages take the beats in story order")

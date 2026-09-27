@@ -11,14 +11,13 @@ import { LlmPicker } from '../ExpandControls'
 import type { JobState } from '../jobState'
 import { MAX_PAGES, MAX_PANELS } from './doc'
 import type { Episode } from './EpisodeEditor'
+import { carried, handSplit, sideOf, turns, type Split, type SplitPage } from './split'
 
 type BeatsInput = components['schemas']['BeatsInput']
 type Beats = components['schemas']['Beats']
 type Beat = components['schemas']['Beat']
 type Run = components['schemas']['BeatsRun'] | components['schemas']['SplitRun']
 type PagesInput = components['schemas']['PagesInput']
-type Split = components['schemas']['PageSplit']
-type SplitPage = components['schemas']['SplitPage']
 type StageProps = {
   episode: Episode
   jobs: Map<number, JobState>
@@ -375,33 +374,8 @@ function SaveBar({ doc, label, disabled, saved, revision }: { doc: Stage; label:
   )
 }
 
-// Reading runs right to left and page 1 is a left page; a left page before the last ends before a turn.
-const sideOf = (i: number) => (i % 2 === 0 ? 'left' : 'right')
-const turns = (i: number, n: number) => i % 2 === 0 && i < n - 1
 const pageList = (ns: number[]) => `page${ns.length === 1 ? '' : 's'} ${ns.join(', ')}`
 const span = (a: number, b: number) => (a === b ? `page ${a}` : `pages ${a}–${b}`)
-
-/** A split to start from by hand: `n` pages taking the beats in order, as evenly as they go, page
- *  i keeping the id of the episode's page i; a page past the beats carries the last one over. */
-function handSplit(beats: Beat[], n: number, pageIds: string[]): Split {
-  const pages: SplitPage[] = []
-  for (let i = 0; i < n; i++) {
-    const own = beats.slice(Math.floor((i * beats.length) / n), Math.floor(((i + 1) * beats.length) / n)).map((b) => b.id!)
-    const last = pages.at(-1)?.beat_ids.at(-1)
-    const beat_ids = own.length || last === undefined ? own : [last]
-    pages.push({
-      ...(pageIds[i] ? { id: pageIds[i] } : {}), index: i, side: sideOf(i), beat_ids, continued_beat_ids: own.length ? [] : beat_ids,
-      summary: '', target_panel_count: 4, emphasis_hint: '', turn_hook: null,
-    })
-  }
-  return { version: 1, pages }
-}
-
-/** Each page's continued beat, derived: its first beat when that is the page before's last. */
-const carried = (pages: SplitPage[]) => pages.map((p, i) => {
-  const prev = pages[i - 1]?.beat_ids.at(-1)
-  return { ...p, continued_beat_ids: prev !== undefined && p.beat_ids[0] === prev ? [prev] : [] }
-})
 
 const parseSplit = (text: string): Split | null => {
   try {
@@ -415,7 +389,7 @@ const parseSplit = (text: string): Split | null => {
 function planText(p: components['schemas']['SplitPlan']) {
   const parts = [
     p.added.length > 0 && `adds ${pageList(p.added)} as empty frames`,
-    p.rebuilt.length > 0 && `re-frames ${pageList(p.rebuilt)}, which hold no work yet`,
+    p.rebuilt.length > 0 && `re-frames ${pageList(p.rebuilt)}, which hold${p.rebuilt.length === 1 ? 's' : ''} no work yet`,
     p.removed.length > 0 && `removes ${pageList(p.removed.map((r) => r.page))}${p.removed.some((r) => r.edited) ? '; edited ones are kept to put back' : ''}`,
   ].filter(Boolean)
   return parts.length ? `Accepting ${parts.join('; ')}. Pages with work stay as they are.` : 'Accepting keeps every page as it is.'
@@ -571,7 +545,7 @@ function PagesStage({ episode, jobs, onServer, onReload, className }: StageProps
 }
 
 /** The pages in reading order, each editable: summary, panel count and which beats it takes (a
- *  beat on two pages in a row carries over). Emphasis and the turn hook are shown; JSON edits them. */
+ *  beat on consecutive pages carries over). Emphasis and the turn hook are shown; JSON edits them. */
 function SplitCards({ pages, beats, onBeat, onPage }: {
   pages: SplitPage[]; beats: Beat[]; onBeat: (page: number, beat: string) => void; onPage: (page: number, patch: Partial<SplitPage>) => void
 }) {

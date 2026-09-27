@@ -14,7 +14,7 @@ from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
 from studio.comic import script, service
-from studio.comic.models import Beats, Script
+from studio.comic.models import Beats, Script, blank_page, rect, scaffold
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
@@ -376,6 +376,10 @@ def test_split_places_every_beat_once_in_order():
     assert one.pages[0].turn_hook is None
     sixteen = build_split(snap_of(15, 16), *(page(i, [f"b{min(i, 15)}"], continued=["b15"] if i == 16 else []) for i in range(1, 17)))
     assert len(sixteen.pages) == 16 and sixteen.pages[15].side == "right"
+    # A big moment over three pages: each page after the first marks it continued.
+    run = build_split(snap_of(2, 4), page(1, ["b1"]), page(2, ["b1"], continued=["b1"]), page(3, ["b1"], continued=["b1"]), page(4, ["b2"]))
+    assert [bool(p.continued_beat_ids) for p in run.pages] == [False, True, True, False]
+    assert "b1 is on pages 1 and 3" in refused(snap_of(2, 3), page(1, ["b1"]), page(2, ["b1"], continued=["b1"]), page(3, ["b1", "b2"]))
 
     snap = snap_of(5, 4)
     assert "pages: 3 pages; write exactly 4" in refused(snap, *FOUR[:3])
@@ -391,6 +395,27 @@ def test_split_places_every_beat_once_in_order():
     assert "target_panel_count" in refused(snap, {**FOUR[0], "target_panel_count": 0}, *FOUR[1:])
     assert "ends before no page turn" in refused(snap, FOUR[0], {**FOUR[1], "turn_hook": "넘겨!"}, *FOUR[2:])
     assert "ends before no page turn" in refused(snap, *FOUR[:3], {**FOUR[3], "turn_hook": "끝?"})
+
+
+def test_work_is_anything_the_app_did_not_make():
+    fresh = blank_page(0)
+    assert not service.worked(fresh) and not service.worked(scaffold(uuid.uuid4(), 0, 3))
+    framed = fresh.model_copy(deep=True)
+    framed.panels[0].polygon = rect(0.1, 0.1, 0.5, 0.5)  # frames alone
+    framed.sfx = []  # and deleting what the app made
+    assert not service.worked(framed)
+    for change in (
+        lambda p: setattr(p.bubbles[0].box, "x", 0.4),  # a blank line's bubble moved
+        lambda p: setattr(p.bubbles[0], "rotation", 5),
+        lambda p: setattr(p.sfx[0], "y", 0.5),  # a blank sound moved
+        lambda p: setattr(p.panels[0].lines[0], "emotion", "shout"),
+        lambda p: setattr(p.panels[0].crop, "mode", "contain"),
+        lambda p: setattr(p.panels[0], "seed", 7),
+        lambda p: setattr(p.panels[0], "prompt", "1girl"),
+    ):
+        page = fresh.model_copy(deep=True)
+        change(page)
+        assert service.worked(page)
 
 
 def accept_beats(w, ep, beats=None):

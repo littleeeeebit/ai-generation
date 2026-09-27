@@ -86,11 +86,11 @@ Narrative pacing remains subjective; the editable gate owns that judgment. Parit
 | Item | What it is |
 | --- | --- |
 | Split schema | `models.SplitPage {id, index, side, beat_ids (1–15, unique), continued_beat_ids (at most one, within beat_ids), summary, target_panel_count (1–8), emphasis_hint, turn_hook}` and `PageSplit {version: 1, pages (1–16), source_snapshot_hash}` on `Script.page_split`. `PageSplit` checks index = position, side = parity (index 0 left), a hook only where `models.turns(i, n)` (a left page before the last), unique ids. A blank hook is `null` |
-| Partition check | `script.check(split, beat order)`: every beat on a page, in order, on two pages only when it ends page i, starts page i+1 and page i+1 marks it continued; unknown ids refused. Reasons are field paths (`pages.3.beat_ids: …`, `pages: beat 6 is on no page`) |
+| Partition check | `script.check(split, beat order)`: every beat on a page, in order, on more pages only across consecutive ones, each later page starting with it and marking it continued, the one before ending with it (a big moment may run over several pages); unknown ids refused. Reasons are field paths (`pages.3.beat_ids: …`, `pages: beat 6 is on no page`) |
 | Model call | `script.generate` is the shared one-repair runner for beats and the split. `page_messages` sends the accepted beats (`b1`… with scene hint, purpose, cast names), the leads from the beats' cast, the bound locations and a page list ("Page 1: left, ends before a page turn", "Page 2: right, turn_hook null", "Page 4: right, the last page, turn_hook null"). `build_split` refuses a wrong page count, numbering or side and unknown keys, never adds or drops a page, gives page i the episode's page i id and new ids past them |
 | `comic.pages` | `ComicPages(ComicBeats)` in `recipes/comic.py`: the same queued JSON-only job, local offload and `free_gpu`, repair and usage record, stage `pages` |
 | Stage state | `script.pages {run_id, accepted {hash, beats, revision}, replaced, removed}`. The split is accepted only while its hash and the beats' hash at acceptance both still match, so a beats edit sends it back to review. A result after the beats changed is `stale`. `replaced` works as for beats (up to 10) |
-| Accept | `service.split_plan`: a page the split keeps stays as it is when it holds work (art, a prompt, leads, a scene, line or SFX text) or already has the target panel count; otherwise it becomes `models.scaffold` (rows of two, right to left, an odd last panel spanning the row). New pages are scaffolds. Removing a page with work needs its id in `replace` (409 otherwise); removed edited pages go to `removed` (up to 5) |
+| Accept | `service.split_plan`: a page the split keeps stays as it is when it holds work (`service.worked`: anything that differs from what a new page or panel gets, ids and frames aside, so a crop, an emotion on an empty line, a moved bubble or a restyled sound count) or already has the target panel count; otherwise it becomes `models.scaffold` (rows of two, right to left, an odd last panel spanning the row). New pages are scaffolds. Removing a page with work needs its id in `replace` (409 otherwise); removed edited pages go to `removed` (up to 5) |
 | API | `POST /comics/{id}/runs` `stage: pages, input {page_count, provider, model}` (422 without accepted beats); `PUT /comics/{id}/page-split` (422 with field paths); `POST /comics/{id}/stages/pages/accept {…, replace}`; `POST /comics/{id}/removed-pages/{removed_id}/restore` appends the page and renumbers index and side. `EpisodeDoc.script` gains `split`, `split_hash`, `split_status`, `split_edited`, `split_run`, `split_replaced`, `split_errors`, `split_plan`, `split_removed` |
 | Frontend | `ScriptEditor.tsx`: `Beats · Page split` stage switch, both mounted; the shared `useStage` hook and `RunRow`, `ReplacedList`, `DocHeader`, `SaveBar` serve both stages. `PagesStage`: page count with the affected-page note, `LlmPicker`, Generate, Write by hand (every beat placed, in order, on the episode's page ids), the run row, replaced splits, removed pages with Put back, and `SplitCards` (panel count, summary, beat chips with automatic carry-over, beat summaries, emphasis and hook lines) or JSON |
 | Rebase | `doc.rebase` takes the server document when the draft has no edits of its own, so an accepted split rewriting the pages no longer reports a false conflict in an untouched Pages view |
@@ -136,6 +136,20 @@ review with field paths while title, settings, pages and scenes stay; edited pag
 when named and put back; a split result after a beats change stale). Backend 406 passed; frontend
 `tsc -b` clean, `npm test` 39 passed. Ruff: the touched files pass (the 43 findings elsewhere are
 on main unchanged).
+
+Review round 1 (PR #26):
+- `worked` listed kinds of work and missed some: a page whose only change was a moved bubble on a
+  blank line lost it to a re-frame without confirmation. It now compares every element with
+  what the app makes (`blank_page`, an empty panel). Live: a fresh 1-page episode read "re-frames
+  page 1"; after dragging its bubble and saving, "adds pages 2, 3 as empty frames" only, and after
+  Accept page 1 kept the bubble at 28.9 / 33.9 while page 3 had its 2 frames.
+- Write by hand left page 1 empty with more pages than beats. `handSplit` (now in `split.ts`,
+  tested over 1–15 beats × 1–16 pages) gives each page one beat then, carrying it over. Live: 2
+  beats over 3 pages saved at once with summaries filled.
+- A beat on more than two consecutive pages was accepted while the docstring, the prompt and the
+  error said two pages at most. The plan allows a beat to span adjacent pages, and a count above
+  twice the beats needs it, so the rule stays and the wording now says consecutive pages; a test
+  holds a three-page run and refuses a gap.
 
 ### Deliberate cuts
 
