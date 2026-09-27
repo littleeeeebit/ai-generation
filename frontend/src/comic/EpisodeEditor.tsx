@@ -10,7 +10,7 @@ import { Textarea } from '../components/ui/textarea'
 import { LlmPicker } from '../ExpandControls'
 import { advance, type JobState } from '../jobState'
 import {
-  addLine, addPanel, applyLayout, blankPage, linesBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
+  addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
   FONTS, H, inOrder, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, moveLine, newSfx, owners, panelState, rebase,
   rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, step, W, withOwned, type Box, type Bubble,
   type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel, type PanelState, type Scene, type Settings, type Sfx,
@@ -617,8 +617,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             </p>
             <LayoutPicker compact filters={picking} onFilters={setPicking} onChoose={chooseLayout}
               blocked={(t) => {
-                const n = linesBeyond(page, t.features.count)
-                return n ? `${n} written line${n === 1 ? '' : 's'} past panel ${t.features.count}` : null
+                const n = panelsBeyond(page, t.features.count)
+                return n ? `${n} panel${n === 1 ? '' : 's'} with content past panel ${t.features.count}` : null
               }} />
           </section>
         )}

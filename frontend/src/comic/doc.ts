@@ -262,14 +262,18 @@ export function removePanel(page: Page, id: string): Page {
 /** Frames in reading order, as a library template gives them (GET /comic-layouts). */
 export type LayoutFrames = { id: string; panels: { order: number; polygon: Point[] }[] }
 
-/** Written lines on the panels a layout with `count` frames leaves no frame for (0: it fits). */
-export const linesBeyond = (page: Page, count: number) =>
-  inOrder(page.panels).slice(count).reduce((n, p) => n + linesToRemoveFirst(p), 0)
+/** Anything put in a panel besides its frame: a written line, prompt, render, scene, cast or camera. */
+const holdsWork = (p: Panel) =>
+  linesToRemoveFirst(p) > 0 || !!p.prompt.trim() || p.image_id !== null || p.scene_id !== null || p.leads.length > 0 ||
+  p.extras.length > 0 || p.shot !== null || p.angle !== null || p.colour_mode !== null
+
+/** Panels holding work that a layout with `count` frames leaves no frame for (0: it fits). */
+export const panelsBeyond = (page: Page, count: number) => inOrder(page.panels).slice(count).filter(holdsWork).length
 
 /**
  * The page on a library layout: its panels take the frames in reading order (story order is the
  * page's, never the layout's). Frames beyond the panels become empty panels; panels beyond the
- * frames go, with their unwritten lines (the caller checks linesBeyond first). A balloon and its
+ * frames go, with their unwritten lines (the caller checks panelsBeyond first). A balloon and its
  * tail keep their place relative to their panel's frame, and their size.
  */
 export function applyLayout(page: Page, layout: LayoutFrames): Page {

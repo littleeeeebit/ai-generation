@@ -93,7 +93,7 @@ Bounding boxes omit margins and irregular borders. Conservative rejection can sh
 | API | `GET /comic-layouts?panel_count&main_shape&order&offset&limit` → `{items, total, manifest_hash, import_counts, source}`; `GET /comic-layouts/{id}`. No library: an empty answer with an empty hash |
 | Order | Browse order (`browse_order`): panel count, then one template per family (rows pattern and largest panel) in turn, the most seen family first |
 | Page | `Page.layout_id` (optional; no schema bump, old documents load as `null`): the template the frames were last set from |
-| Frontend | Comics → Layouts (filters, thumbnails drawn from geometry, import report, Show more); the editor's ▦ opens the same picker in the inspector, preset to the page's panel count. `doc.applyLayout` keeps panel ids and reading order, adds or drops trailing empty panels, carries balloons with their panel (inside the frame when they fit); `linesBeyond` disables layouts that would drop a written line |
+| Frontend | Comics → Layouts (filters, thumbnails drawn from geometry, import report, Show more); the editor's ▦ opens the same picker in the inspector, preset to the page's panel count. `doc.applyLayout` keeps panel ids and reading order, adds or drops trailing empty panels, carries balloons with their panel (inside the frame when they fit); `panelsBeyond` disables layouts that would drop a panel holding content (a written line, prompt, render, scene, cast or camera) |
 
 ### Counts of the pinned import
 
@@ -122,6 +122,9 @@ requested were `localhost:5173` and `127.0.0.1:8765`. After the re-import below,
 "· not in the library"; the picker opened preset to 4 panels, `mz-00dec08f47c9` applied and saved
 at rev 4, reopened with its id. With a written line in panel 4, 1-panel cards were disabled with
 "1 written line past panel 1" and 4-panel cards stayed enabled. At 400 px nothing scrolls sideways.
+After review round 1 the block covers any content: with only a prompt in panel 3 of 4, every
+1- and 2-panel card was disabled ("1 panel with content past panel 2") and 3-panel cards enabled;
+Undo left the stored episode at rev 4 with the prompt empty.
 
 Found and fixed during the run, after the user asked whether the misaligned layout was intended:
 the boxes kept the annotators' hand-drawn jitter, so edges meant to line up missed by a few pixels,

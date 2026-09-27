@@ -847,7 +847,8 @@ Editor, page group: [+][↑][↓][🗑][▦]  →  inspector: "Layouts for page 
   another screen; it replaces the object list (the task is the whole page, not one object) and
   stays open across pages, since laying out page after page is one task.
 - Applying keeps story order: panels take the frames in reading order, extra frames become empty
-  panels, and a layout that would drop a written line is disabled with the count as its reason.
+  panels, and a layout that would drop a panel holding content (a written line, prompt, render,
+  scene, cast or camera) is disabled with the count as its reason.
   Undo takes an application back; nothing is saved until Save.
 - The Layouts tab states what the geometry is and is not (frame boxes, this page's margins, no
   bleed or slanted borders) and folds the import report away under "Pages left out".
@@ -860,8 +861,8 @@ are different roles: icon vs text button, page row vs card). In a 400px same-ori
 `scrollWidth` is 400 in the tab (2 card columns, 171px) and the editor (inspector 353px, cards
 112px), and no element passes the right edge. Every new control fired: the Layouts tab, each filter
 value, Pages left out, Show 48 more, ▦ open and close, the ✕, a card applying a layout, a card
-disabled by a written line, Undo of an application, Save and reopen. Typography (step 3): no new
-level; descriptions are note, ids, counts and the page line label. Colour (step 4): no new hue; the
+disabled by a written line (and, after review, by a panel holding only a prompt), Undo of an
+application, Save and reopen. Typography (step 3): no new level; descriptions are note, ids, counts and the page line label. Colour (step 4): no new hue; the
 thumbnails are drawn in the existing tokens (muted page, card frames, foreground stroke).
 Leftover whitespace (step 5): with a narrow filter the grid is short; nothing belongs there.
 

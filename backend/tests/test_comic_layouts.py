@@ -111,6 +111,14 @@ def test_each_rejection_is_counted(r, reason, count):
     assert counts["retained_halves"] + sum(counts["dropped"].values()) == counts["halves"]
 
 
+@pytest.mark.parametrize("box", [(1410, 10, 1500, 400), (-200, 10, -100, 400)])
+def test_a_box_off_the_joined_page_rejects_the_half_it_lies_beside(box):
+    _, counts = build(row(RIGHT + [box] + LEFT))
+    assert counts["dropped"]["out_of_width"] == 1 and counts["retained_halves"] == 1
+    kept, _ = L.halves(row(RIGHT + [box] + LEFT))
+    assert [h for h, _, _ in kept] == [0 if box[0] > 0 else 1]
+
+
 def test_border_noise_is_split_so_no_frames_overlap():
     # 6 px across the split (clipped), frames overlapping by 4 px (under OVERLAP): kept.
     items, counts = build(row([(694, 10, 1390, 700), (1050, 704, 1390, 1380), (710, 704, 1054, 1380)] + LEFT))

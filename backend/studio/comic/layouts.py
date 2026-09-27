@@ -97,7 +97,7 @@ def halves(row: dict) -> tuple[list[tuple[int, int, list[list[float]]]], dict[st
     bad: dict[int, str] = {}
     for x1, y1, x2, y2 in boxes:
         inside = [max(0, min(x2, b) - max(x1, a)) for a, b in spans]
-        h = 0 if inside[0] >= inside[1] else 1  # the half holding most of it
+        h = 0 if x1 + x2 < 2 * w1 else 1  # the half holding most of it, or beside it when off the page
         if x2 <= x1 or y2 <= y1:
             bad.setdefault(h, "degenerate")
         elif x1 < -slack or x2 > w1 + w2 + slack or y1 < -slack:

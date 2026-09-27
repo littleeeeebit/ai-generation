@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import {
   addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
-  step, withOwned, applyLayout, linesBeyond, type Doc, type StageView,
+  step, withOwned, applyLayout, panelsBeyond, type Doc, type Panel, type StageView,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null }
@@ -48,16 +48,23 @@ test('a library layout takes the panels in reading order and carries their ballo
   assert.ok(after.x >= now.x && after.x + after.w <= now.x + now.w + 1e-9, 'and stays inside the frame it fits in')
 })
 
-test('a layout with fewer frames drops trailing empty panels, and counts written lines it would drop', () => {
+test('a layout with fewer frames drops trailing empty panels, and counts panels holding work it would drop', () => {
   let page = addPanel(addPanel(blankPage(0)))
   const last = inOrder(page.panels)[2]
   const one = { id: 'mz-000000000002', panels: [{ order: 0, polygon: rectangle({ x: 0.1, y: 0.1, w: 0.8, h: 0.8 }) }] }
-  assert.equal(linesBeyond(page, 1), 0)
+  assert.equal(panelsBeyond(page, 1), 0)
   assert.equal(applyLayout(page, one).panels.length, 1)
   ;[page] = addLine(page, last.id)
   page = editLine(page, inOrder(page.panels)[2].lines[0].id, { text: '안녕' })
-  assert.equal(linesBeyond(page, 1), 1)
-  assert.equal(linesBeyond(page, 3), 0)
+  assert.equal(panelsBeyond(page, 1), 1)
+  assert.equal(panelsBeyond(page, 3), 0)
+  const work: Partial<Panel>[] = [{ prompt: 'rain' }, { image_id: 4 }, { scene_id: 's' }, { leads: [3] }, { extras: ['e'] }, { shot: 'close-up' },
+    { angle: 'low' }, { colour_mode: 'monochrome' }]
+  for (const w of work) {
+    const two = addPanel(blankPage(0))
+    const held = { ...two, panels: two.panels.map((p) => (p.order === 1 ? { ...p, ...w } : p)) }
+    assert.equal(panelsBeyond(held, 1), 1, `a panel with ${Object.keys(w)[0]} is not dropped`)
+  }
 })
 
 test('a finished render joins an edited draft on the new revision', () => {
