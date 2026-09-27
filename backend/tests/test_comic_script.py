@@ -625,8 +625,8 @@ def psnap(counts=(2, 2), max_chars=40, bubbles=3, extras=()):
             "limits": {"max_chars": max_chars, "bubbles_per_panel": bubbles}}  # fmt: skip
 
 
-def build_panels(snap, *panels, extras=(CLERK,), layout=()):
-    draft = script.PanelsDraft.model_validate_json(panels_answer(*panels, extras=extras))
+def build_panels(snap, *panels, extras=(CLERK,), layout=(), scenes=SCENES):
+    draft = script.PanelsDraft.model_validate_json(panels_answer(*panels, extras=extras, scenes=scenes))
     return script.build_panels(draft, snap, list(layout), [])
 
 
@@ -672,6 +672,9 @@ def test_panel_script_rules():
     assert "page 2 has 1 panel; its split asks for 2" in panels_refused(snap, *TWO[:3])
     assert "page 1 has 3 panels; its split asks for 2" in panels_refused(snap, *TWO[:2], pnl("p5", 1), *TWO[2:])
     assert "shot" in panels_refused(snap, pnl("p1", 1, shot="extreme_close_up"), *TWO[1:])
+    # An answer lists only the scenes its panels are in, so it holds no more scenes than the budget counts.
+    spare = [*SCENES, {"key": "s3", "location": None, "lighting_tags": "neon", "time_tags": "night"}]
+    assert "scenes.2: 's3' is in no panel" in panels_refused(snap, *TWO, scenes=spare)
     with pytest.raises(ValueError, match="at most 3 leads"):
         PanelScript(page_id=uuid.uuid4(), order=0, scene_id=uuid.uuid4(), shot="bust", angle="above",
                     cast_refs=[f"lead:{i}" for i in range(4)])  # fmt: skip
@@ -833,6 +836,32 @@ def test_hand_edits_are_checked_whole(world):
     assert "at most 5 characters a line" in world.gemini.calls[-1][1]["messages"][1]["content"]
     assert "a line holds at most 5" in world.gemini.calls[-1][1]["messages"][-1]["content"]  # the repair names the limit
     assert ep["script"]["panels_errors"] == [] and ep["script"]["panels"]["panels"][0]["lines"][0]["text"] == "응."
+
+
+def test_a_page_whose_frames_no_longer_read_as_the_script_is_not_written(world):
+    c = world.c
+    ep, _ = ready(world)
+    world.gemini_answers.append((200, panels_answer()))
+    ep = finished(world, ep, run_panels(c, ep))
+    assert ep["script"]["panels_errors"] == []
+    original = ep["pages"]
+
+    def swap(panels):
+        panels[0]["order"], panels[1]["order"] = panels[1]["order"], panels[0]["order"]
+
+    def third(panels):
+        panels.append({**panels[1], "id": str(uuid.uuid4()), "order": 2, "lines": []})
+
+    for change in (swap, third):
+        pages = json.loads(json.dumps(original))
+        change(pages[0]["panels"])
+        ep = c.patch(f"/comics/{ep['id']}", json={"expected_revision": ep["revision"], "pages": pages}).json()
+        [why] = ep["script"]["panels_errors"]
+        assert why.startswith("panels: page 1 has") and "do not read as its 2 script panels" in why, why
+        assert accept_panels(c, ep).status_code == 422
+        assert get(c, ep)["script"]["panels_status"] == "review"  # nothing written
+    ep = c.patch(f"/comics/{ep['id']}", json={"expected_revision": ep["revision"], "pages": original}).json()
+    assert ep["script"]["panels_errors"] == [] and accept_panels(c, ep).status_code == 200
 
 
 def test_two_invalid_panel_answers_keep_the_accepted_script(world):

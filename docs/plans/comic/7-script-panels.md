@@ -160,6 +160,18 @@ two invalid answers keeping the accepted script; an oversized local request refu
 Backend 414 passed; frontend `tsc -b` clean, `npm test` 40 passed, oxlint has no finding in the
 touched files. Ruff: the touched files pass.
 
+Review round 1 (PR #27):
+- `panels_plan` refused a page only when a script panel's frame was missing, so a frame added in
+  Pages, or two frames swapped, after generation left an accepted page that no longer read as its
+  script. It now writes a page only when its frames, in reading order, are the script's panels.
+  Live: on "Scratch hand panels" a third frame added and saved; Panels read "page 1 has 3 frames
+  that do not read as its 2 script panels; …", and after a line edit (rev 9) "It cannot be
+  accepted as it stands" with Accept hidden. A test covers a swap and an added frame, and fails
+  with the old check.
+- The budget counts a scene per panel, but an answer could list up to 32 scenes whatever the
+  panel count. `build_panels` now refuses a scene no panel is in, so an answer never holds more
+  scenes than the budget counts; hand edits may still keep spare scenes, as Pages may.
+
 ### Deliberate cuts
 
 - On an accepted page the sounds are the script's: a sound added in Pages and not in the script

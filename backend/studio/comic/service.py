@@ -792,11 +792,12 @@ def panels_plan(ps: list[Page], sc: Script) -> tuple[list[Page], Script, dict]:
             problems.append(f"panels: page {split.get(page_id, -1) + 1} of the split is not in the episode; accept the page split first")
             continue
         frames = {q.id: q for q in page.panels}
-        if missing := [p for p in mine if p.id not in frames]:
+        # The page reads as the script does only when its frames, in reading order, are the script's panels.
+        if [q.id for q in page.in_order()] != [p.id for p in mine]:
             problems.append(
-                f"panels: page {page.index + 1} has {len(page.panels)} frame{'' if len(page.panels) == 1 else 's'} and none for "
-                f"script panel {', '.join(str(p.order + 1) for p in missing)}; add or remove frames in Pages to match its "
-                f"{len(mine)} panels, then generate the script again (a panel keeps the id of the frame it is written into)"
+                f"panels: page {page.index + 1} has {len(page.panels)} frame{'' if len(page.panels) == 1 else 's'} that do not "
+                f"read as its {len(mine)} script panels; add, remove or reorder frames in Pages to match, then generate the "
+                f"script again (a panel is written into the frame with its id, in the same reading order)"
             )
             continue
         sounds = {x.id: x for x in page.sfx}

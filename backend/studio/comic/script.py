@@ -656,9 +656,12 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
     cast_of |= {k: f"extra:{v}" for k, v in new_ids.items()}
     if len(fixed) + len(new_keys) > MAX_EXTRAS:
         errors.append(f"extras: {len(new_keys)} new extras; the episode holds at most {MAX_EXTRAS}")
+    used = {p.scene.strip() for p in draft.panels}
     for i, s in enumerate(draft.scenes):
         if s.location is not None and s.location.strip() not in locs:
             errors.append(f"scenes.{i}.location: {s.location!r} is not a listed location key ({', '.join(locs) or 'none listed'})")
+        if s.key.strip() not in used:  # so an answer holds no more scenes than panels, as budget() counts
+            errors.append(f"scenes.{i}: {s.key.strip()!r} is in no panel; list only the scenes panels happen in")
     for i, p in enumerate(draft.panels):
         cast = [r.strip() for r in p.cast]
         if not 1 <= p.page <= len(pages):
@@ -744,7 +747,8 @@ def tokens(text: str) -> int:
 def budget(snap: dict, provider: str, local_context: int) -> dict:
     """The tokens a panel call may need at worst, checked before anything is sent: the prompt as
     counted, and an answer in which every panel fills its tag fields, its lines and its sounds to
-    their bounds, with a scene per panel (up to MAX_SCENES) and every extra still free. Raises
+    their bounds, with a scene per panel (up to MAX_SCENES; build_panels refuses a scene no panel
+    is in) and every extra still free. Raises
     ValueError when the provider cannot hold it (16 × 8 panels is a schema ceiling, not a promise
     that any model writes them in one answer)."""
     lim, n = snap["limits"], sum(p["panels"] for p in snap["pages"])
