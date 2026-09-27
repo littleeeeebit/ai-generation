@@ -109,7 +109,8 @@ class Panel(Doc):
     def _rectangle(self):
         xs, ys = [p[0] for p in self.polygon], [p[1] for p in self.polygon]
         x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
-        if x1 - x0 < MIN_SIDE or y1 - y0 < MIN_SIDE:
+        # 1e-9: corners at 4 decimals, as the editor sends them, differ by 0.02 minus an ulp.
+        if x1 - x0 < MIN_SIDE - 1e-9 or y1 - y0 < MIN_SIDE - 1e-9:
             raise ValueError(f"a panel frame is at least {MIN_SIDE} of the page on each side")
         if self.polygon != [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]:
             raise ValueError("a panel frame is a rectangle, its corners clockwise from the top left")

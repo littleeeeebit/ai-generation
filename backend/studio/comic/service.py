@@ -27,7 +27,15 @@ from collections.abc import Callable
 from pathlib import Path
 
 from studio.comic import render
-from studio.comic.models import SCHEMA_VERSION, SERVER_FIELDS, Page, Pages, Panel, blank_page, rect
+from studio.comic.models import (
+    MIN_SIDE,
+    SCHEMA_VERSION,
+    SERVER_FIELDS,
+    Page,
+    Pages,
+    Panel,
+    blank_page,
+)
 from studio.engine.registry import ANIMA
 from studio.jobs.store import Artifact, Episode, Job, Store, now
 from studio.pipelines.t2i_anima import size as t2i_size
@@ -184,6 +192,9 @@ def _recover(store: Store, ps: list[Page], run: dict, job: Job | None, st: dict)
     (its pipeline, seed and parents). A step found exactly is taken, once; a step with nothing
     saved leaves the run failed or cancelled, to be run again; more than one candidate is
     ambiguous and waits for the user. Nothing is ever submitted again from here."""
+    if not run["steps"]:  # nothing was planned (a phase 1 run whose job row is gone): nothing to match
+        run.update(status="failed", error=(job.error or job.status) if job is not None else "the job is gone")
+        return
     saved = store.job_artifacts(job.id) if job is not None else []
     taken = {i for s in run["steps"] for i in s["outputs"] or ()}
     for step in run["steps"]:
@@ -413,7 +424,12 @@ def _upgrade(store: Store, ep: Episode) -> Episode:
     for page in raw:
         for i, p in enumerate(page["panels"]):
             b = p.pop("box")
-            p.update(order=i, polygon=rect(b["x"], b["y"], b["w"], b["h"]))
+            # Phase 1 took any positive size and let x + w pass 1 by 1e-9: a frame narrower than
+            # MIN_SIDE is widened in place, and no corner lands past the page.
+            w, h = max(b["w"], MIN_SIDE), max(b["h"], MIN_SIDE)
+            x, y = min(b["x"], 1 - w), min(b["y"], 1 - h)
+            x1, y1 = min(x + w, 1.0), min(y + h, 1.0)
+            p.update(order=i, polygon=[(x, y), (x1, y), (x1, y1), (x, y1)])
     ps = Pages.model_validate({"pages": raw}).pages
     old = json.loads(ep.stage_state_json)
     run_request = {r["run_id"]: rid for rid, r in old.get("runs", {}).items()}

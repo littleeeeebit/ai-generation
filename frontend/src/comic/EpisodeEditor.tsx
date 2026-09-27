@@ -9,7 +9,7 @@ import { Textarea } from '../components/ui/textarea'
 import { advance, type JobState } from '../jobState'
 import {
   addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, emptyHistory, H, inOrder, land, lineLength,
-  LINES_PER_PANEL, MAX_LINE, MAX_PAGES, MAX_PANELS, MAX_SFX, newBubble, newSfx, panelState, rebase, rectangle,
+  LINES_PER_PANEL, linesToRemoveFirst, MAX_LINE, MAX_PAGES, MAX_PANELS, MAX_SFX, newBubble, newSfx, panelState, rebase, rectangle,
   remember, removePanel, renumber, reorderPanel, step, W, withOwned, type Box, type Doc, type History, type Page,
   type PanelState, type Snapshot,
 } from './doc'
@@ -419,6 +419,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             key={chosen.id}
             panel={chosen}
             count={page.panels.length}
+            linesFirst={linesToRemoveFirst(page)}
             stage={base.panels[chosen.id]}
             state={states[chosen.id]}
             job={base.panels[chosen.id] ? jobs.get(base.panels[chosen.id].job_id) : undefined}
@@ -571,9 +572,10 @@ function ObjectList({ page, panels, selected, badges, onSelect, onAddPanel, onAd
   )
 }
 
-function PanelInspector({ panel, count, stage, state, job, busy, onChange, onReorder, onDelete, onRender, onAccept, onCancel, onImport }: {
+function PanelInspector({ panel, count, linesFirst, stage, state, job, busy, onChange, onReorder, onDelete, onRender, onAccept, onCancel, onImport }: {
   panel: Page['panels'][number]
   count: number
+  linesFirst: number // written lines to delete before a panel can go
   stage?: Stage
   state?: PanelState // the stage read against the draft
   job?: JobState
@@ -665,7 +667,12 @@ function PanelInspector({ panel, count, stage, state, job, busy, onChange, onReo
           ))}
         </div>
       </fieldset>
-      <Button size="sm" variant="ghost" className="self-start text-sm" disabled={count === 1} onClick={onDelete}><Trash2 />Delete panel</Button>
+      <Button size="sm" variant="ghost" className="self-start text-sm" disabled={count === 1 || linesFirst > 0} onClick={onDelete}><Trash2 />Delete panel</Button>
+      {count > 1 && linesFirst > 0 && (
+        <p className="-mt-2 text-xs font-medium text-muted-foreground">
+          Delete {linesFirst} written line{linesFirst === 1 ? '' : 's'} first: a page holds {LINES_PER_PANEL} lines per panel.
+        </p>
+      )}
     </div>
   )
 }

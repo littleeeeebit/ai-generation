@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   addPanel, blankPage, bounds, clampBox, differences, dirty, emptyHistory, grid, HISTORY, inOrder, land, lineLength,
-  panelState, rebase, rectangle, remember, removePanel, renumber, reorderPanel, step, withOwned, type Doc,
+  linesToRemoveFirst, newBubble, panelState, rebase, rectangle, remember, removePanel, renumber, reorderPanel, step,
+  withOwned, type Doc,
   type StageView,
 } from './doc.ts'
 
@@ -91,6 +92,19 @@ test('panels are added as a grid, removed and reordered without touching the oth
   page = removePanel(page, first.id)
   assert.deepEqual(inOrder(page.panels).map((p) => [p.id, p.order]), [[third.id, 0], [second.id, 1]])
   assert.deepEqual(bounds(inOrder(page.panels)[0].polygon), kept)
+})
+
+test('deleting a panel takes empty lines past the limit with it, never written ones', () => {
+  // Two panels, four lines (review round 1): one panel may hold three.
+  const two = addPanel(blankPage(0))
+  const line = (text: string) => ({ ...newBubble(), text })
+  let page = { ...two, bubbles: [line('a'), line(''), line('b'), line('')] }
+  const [first] = inOrder(page.panels)
+  assert.equal(linesToRemoveFirst(page), 0)
+  const left = removePanel(page, first.id)
+  assert.deepEqual(left.bubbles.map((b) => b.text), ['a', '', 'b']) // the last empty line went
+  page = { ...two, bubbles: [line('a'), line('b'), line('c'), line('d')] }
+  assert.equal(linesToRemoveFirst(page), 1) // four written lines: one must go first
 })
 
 test('renumbering after a move keeps ids and alternates sides from a left page', () => {

@@ -137,10 +137,23 @@ export function addPanel(page: Page, id = uuid()): Page {
   return { ...page, panels: panels.map((p, i) => ({ ...p, order: i, polygon: rectangle(cells[i]) })) }
 }
 
-/** Remove a panel; the others keep their frames and close up their reading order. */
+/** Remove a panel; the others keep their frames and close up their reading order. A page holds
+ * LINES_PER_PANEL lines per panel: empty lines past that go with it, last first. Written lines
+ * never do (linesToRemoveFirst blocks the delete instead). */
 export function removePanel(page: Page, id: string): Page {
-  return { ...page, panels: inOrder(page.panels.filter((p) => p.id !== id)).map((p, i) => ({ ...p, order: i })) }
+  const panels = inOrder(page.panels.filter((p) => p.id !== id)).map((p, i) => ({ ...p, order: i }))
+  const over = page.bubbles.length - LINES_PER_PANEL * panels.length
+  const drop = new Set<string>()
+  for (const b of [...page.bubbles].reverse()) {
+    if (drop.size >= over) break
+    if (!b.text.trim()) drop.add(b.id)
+  }
+  return { ...page, panels, bubbles: page.bubbles.filter((b) => !drop.has(b.id)) }
 }
+
+/** Written lines to delete before a panel of `page` can go (0: it can). */
+export const linesToRemoveFirst = (page: Page) =>
+  Math.max(0, page.bubbles.filter((b) => b.text.trim()).length - LINES_PER_PANEL * (page.panels.length - 1))
 
 /** Swap a panel's reading order with its neighbour's (`by` -1: read earlier). */
 export function reorderPanel(page: Page, id: string, by: -1 | 1): Page {

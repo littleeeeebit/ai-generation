@@ -12,6 +12,7 @@ from conftest import wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
+
 from studio.api.app import create_app
 from studio.comic import models, render
 from studio.engine.registry import ModelRegistry
@@ -339,6 +340,9 @@ def test_page_documents_reject_degenerate_frames_orders_and_extra_lines(client):
         models.Crop(focal=(float("nan"), 0.5))
     ep["pages"][0]["bubbles"][0]["tail"] = [0.2, 0.4]
     assert save(client, ep).status_code == 200
+    # The narrowest frame the editor makes: 2 %, corners at 4 decimals (0.0203 - 0.0003 < 0.02).
+    panel["polygon"] = [[0.0003, 0.1], [0.0203, 0.1], [0.0203, 0.6], [0.0003, 0.6]]
+    assert save(client, get(client, ep) | {"pages": ep["pages"]}).status_code == 200
 
 
 def test_pages_add_move_and_delete_keep_their_ids(client):
@@ -518,7 +522,7 @@ def wait_for_asset(client, ep):
 
 
 def test_a_restart_recovers_a_step_saved_before_the_process_stopped(settings, t2i, fake):
-    app = lambda: create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({}))  # noqa: E731
+    app = lambda: create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({}))
     with TestClient(app(), base_url="http://127.0.0.1") as c:
         ep = with_prompt(c, new_episode(c))
         t2i.after.clear()  # the step's image is saved, the step is not done
@@ -573,6 +577,36 @@ def test_a_phase_1_episode_is_upgraded_at_startup(settings, t2i, fake):
     panel = ep["pages"][0]["panels"][0]
     assert panel["order"] == 0 and panel["crop"]["mode"] == "cover"
     assert models.Panel.model_validate(panel).bounds == pytest.approx((0.06, 0.05, 0.88, 0.9))
+
+
+def test_an_upgrade_the_new_rules_reject_never_stops_the_backend(settings, t2i, fake):
+    """Phase 1 took a box 0.01 wide at the page's right edge, and a stage entry still running
+    whose job row is gone; neither may abort startup (review round 1)."""
+    from studio.jobs.store import Store
+
+    store = Store(settings.db_path)
+    pid = str(uuid.uuid4())
+    page = {
+        "id": str(uuid.uuid4()), "index": 0, "side": "left",
+        "panels": [{"id": pid, "box": {"x": 0.99, "y": 0.05, "w": 0.01, "h": 0.9}, "prompt": "1girl", "image_id": None, "seed": None}],
+        "bubbles": [], "sfx": [],
+    }  # fmt: skip
+    edge = {  # x + w passes 1 by less than phase 1's 1e-9
+        "id": str(uuid.uuid4()), "index": 1, "side": "right",
+        "panels": [{"id": str(uuid.uuid4()), "box": {"x": 0.3, "y": 0.05, "w": 0.7 + 5e-10, "h": 0.9}, "prompt": "", "image_id": None, "seed": None}],
+        "bubbles": [], "sfx": [],
+    }  # fmt: skip
+    stage = {"panels": {pid: {"run_id": "r1", "job_id": 999, "status": "running", "input_hash": "x", "outputs": [], "error": None}},
+             "runs": {"q1": {"run_id": "r1"}}, "exports": {}}  # fmt: skip
+    store.add(Episode(id="old", title="Phase 1", pages_json=json.dumps([page, edge]), stage_state_json=json.dumps(stage)))
+    store.close()
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ep = c.get("/comics/old").json()
+    x, _, w, _ = models.Panel.model_validate(ep["pages"][0]["panels"][0]).bounds
+    assert w == pytest.approx(models.MIN_SIDE) and x + w <= 1  # widened to the minimum, inside the page
+    x, _, w, _ = models.Panel.model_validate(ep["pages"][1]["panels"][0]).bounds
+    assert x + w <= 1 and w == pytest.approx(0.7)
+    assert (ep["panels"][pid]["status"], ep["panels"][pid]["error"]) == ("failed", "the job is gone")
 
 
 def test_exports_show_stale_once_their_page_changes(client):
