@@ -200,7 +200,10 @@ anything else is refused and repaired ("English only (ASCII): Korean belongs in 
 sounds"), and the prompt says so. Hand edits in JSON are not restricted. A test puts one Hangul
 character into a tag field, a scene's time, an extra's tags and a key of the largest valid answer;
 each is refused, and nothing is refused with the check taken out. Live: the 15-panel episode
-generated again in 8.3 s, one call, nothing refused, no non-ASCII in any English field.
+generated again in 8.3 s, one call, nothing refused, no non-ASCII in any English field. The last
+free text followed, a line's: its explicit breaks (up to 10) are not counted characters, so the
+line frame is now measured with them (39 → 46 tokens); the largest-answer test runs at 8 lines a
+panel with 10 breaks each, where the old frame falls short (7,478 against 7,528; now 7,702).
 
 ### Deliberate cuts
 
@@ -217,7 +220,8 @@ generated again in 8.3 s, one call, nothing refused, no non-ASCII in any English
 - Lowering the limits under the lines already on the pages is refused by Pages (phase 3), so a
   tighter limit needs the long lines shortened first.
 - The budget bounds an answer's content, not its formatting: it assumes JSON indented by at most
-  2 spaces a level and numbers of at most 20 characters, and its token rate (a Hangul character
+  2 spaces a level, numbers of at most 20 characters and Hangul written precomposed (NFC, as a
+  line's length counts it), and its token rate (a Hangul character
   a token, three ASCII characters a token) is an aggregate estimate, not a tokenizer; a real
   tokenizer spends more on digits and less on English words.
 - A model answer's English fields and keys are ASCII only, so an accented tag ("pokémon") is

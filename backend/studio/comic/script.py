@@ -29,6 +29,7 @@ from studio.comic import prompts
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_BEATS,
+    MAX_BREAKS,
     MAX_CAST,
     MAX_EXTRAS,
     MAX_LEADS,
@@ -779,7 +780,7 @@ def _frame(draft: BaseModel, depth: int) -> int:
 _K, _NUM = "k" * 12, -0.12345678901234567  # the longest key; a float as long as JSON writes one
 PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_K, angle=_K,
                                 emphasis=_NUM, continues_from=_K), 2)  # fmt: skip
-LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_K, text=""), 4)
+LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_K, text="\n" * MAX_BREAKS), 4)  # breaks are not counted characters
 SFX_FRAME = _frame(DraftSfx(text="", rotation=_NUM), 4)
 SCENE_FRAME = _frame(DraftScene(key=_K, location=_K), 2)
 EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
