@@ -9,17 +9,20 @@ Stage state (`stage_state_json`):
                         steps, attention}}
     requests: {request_id: run_id}          a repeated request returns its run
     panels:   {panel_id: {run_id, accepted}}  the panel's current run, and what was accepted
-    script:   {beats: {run_id, accepted: {hash, revision}, replaced: [...]}}  the script's current
-              run per stage, the hash of the document accepted and the documents overwritten by
-              a generation or, when they were a generated draft, by hand; newest first (phase 5)
+    script:   {beats: {run_id, accepted: {hash, revision}, replaced: [...]},
+               pages: {run_id, accepted: {hash, revision, beats}, replaced: [...], removed: [...]}}
+              the script's current run per stage, the hash of the document accepted (for the
+              split, also the beats it was accepted from) and the documents overwritten by a
+              generation or, when they were a generated draft, by hand; newest first (phase 5).
+              `removed`: the edited page documents accepting a split removed (phase 6)
     exports:  {export_id: {page_id, page_hash, format, path, revision, width, height, created_at}}
 
-A script run (stage `beats`) has no steps: its job saves no images. It adds `input` (what it was
-asked), `base` (the hash of the beats it would replace), `result`, `usage` and, when the local
-model still held the GPU as it ended, `warning`. Its result replaces
-the beats only while it is the stage's current run, its input still hashes the same and nobody
-edited the beats since it started; otherwise it stays on the run as a late (`stale`) result. The
-beats it replaces go to the stage's `replaced` list, so no later run hides them.
+A script run (stage `beats` or `pages`) has no steps: its job saves no images. It adds `input`
+(what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
+when the local model still held the GPU as it ended, `warning`. Its result replaces the document
+only while it is the stage's current run, its input still hashes the same and nobody edited the
+document since it started; otherwise it stays on the run as a late (`stale`) result. The document
+it replaces goes to the stage's `replaced` list, so no later run hides it.
 
 A run's `steps` are planned when it is queued (pipeline, concrete request hash, seed, parents) and
 get their `outputs` when it completes; after a crash or a cancel, what the job saved is matched
@@ -40,6 +43,7 @@ from studio.comic import lettering, prompts, render
 from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
+    MAX_PAGES,
     MIN_SIDE,
     SCHEMA_VERSION,
     SERVER_FIELDS,
@@ -47,10 +51,14 @@ from studio.comic.models import (
     EpisodeSettings,
     Page,
     Pages,
+    PageSplit,
     Panel,
     Script,
     blank_page,
     length,
+    rect,
+    scaffold,
+    side,
 )
 from studio.engine.registry import ANIMA
 from studio.jobs.store import Artifact, Character, Episode, Job, Location, Store, now
@@ -361,13 +369,15 @@ def cancel(store: Store, cancel_job: Callable[[int], object], ep: Episode, run_i
     return reconcile(store, store.get(Episode, ep.id))
 
 
-def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | None, input_hash_: str) -> Episode:
+def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | None, input_hash_: str,
+           replace: list[str] = ()) -> Episode:
     """Accept a run's output for its panel. Only the panel's current run, in review, whose inputs
     still hash as the client and the server both read them; a failed or cancelled run never is.
-    Accepting an accepted run again changes nothing. The beats stage accepts the document itself,
-    as the client read it (`input_hash_`: its beats_hash), generated or written by hand."""
-    if stage == "beats":
-        return _accept_beats(store, ep, revision, input_hash_)
+    Accepting an accepted run again changes nothing. A script stage accepts the document itself,
+    as the client read it (`input_hash_`: its beats_hash or split_hash), generated or written by
+    hand; the split's `replace` names the edited pages it may remove (_accept_split)."""
+    if stage in DOCS:
+        return _accept_script(store, ep, revision, stage, input_hash_, list(replace))
     st, ps = state(ep), pages(ep)
     run = st["runs"].get(run_id or "")
     if run is None or run["stage"] != stage:
@@ -405,46 +415,92 @@ def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
-# --- the script (phase 5: beats)
+# --- the script (phase 5: beats; phase 6: the page split)
+
+# Each script stage: the Script field its document lives in, and the key its replaced entries
+# keep that document under (the name the API returns them by).
+DOCS = {"beats": ("beats", "beats"), "pages": ("page_split", "split")}
+WHAT = {"beats": "beats", "pages": "page split"}
 
 
-def beats_hash(beats: Beats | None) -> str | None:
-    return None if beats is None else _hash(beats.model_dump(mode="json"))
+def doc_hash(doc) -> str | None:
+    return None if doc is None else _hash(doc.model_dump(mode="json"))
 
 
-def start_beats(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
-                request_id: str, raw: dict) -> dict:
-    """Queue comic.beats. The sheets it names are bound to the episode now, and the prompt is made
-    from those copies. Submit and the stage write happen with no await between them."""
+beats_hash = doc_hash
+
+
+def _doc(sc: Script, stage: str):
+    return getattr(sc, DOCS[stage][0])
+
+
+def _stage(st: dict, stage: str) -> dict:
+    return st["script"].get(stage, {})
+
+
+def _snapshot_of(ep: Episode, sc: Script, stage: str, raw: dict) -> dict | None:
+    """What a run of `stage` with input `raw` would be shown now; None when it could not run."""
+    if stage == "beats":
+        return script_mod.snapshot(sc, script_mod.BeatsInput.model_validate(raw), settings(ep))
+    if sc.beats is None:
+        return None
+    return script_mod.pages_snapshot(sc, script_mod.PagesInput.model_validate(raw))
+
+
+def status(st: dict, sc: Script, stage: str) -> str:
+    """`empty`, `review` or `accepted`. The split is accepted only while the beats it was accepted
+    from are still the accepted beats: an edit to them sends it back to review."""
+    h, acc = doc_hash(_doc(sc, stage)), _stage(st, stage).get("accepted") or {}
+    if h is None:
+        return "empty"
+    if h != acc.get("hash"):
+        return "review"
+    if stage == "pages" and (acc.get("beats") != doc_hash(sc.beats) or status(st, sc, "beats") != "accepted"):
+        return "review"
+    return "accepted"
+
+
+def start_script(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
+                 request_id: str, stage: str, raw: dict) -> dict:
+    """Queue comic.beats or comic.pages. A beats run binds the sheets it names now, and its prompt
+    is made from those copies; a split run needs accepted beats. Submit and the stage write happen
+    with no await between them."""
     st = state(ep)
     if request_id in st["requests"]:
         run = st["runs"][st["requests"][request_id]]
         return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
-    running = st["runs"].get(st["script"].get("beats", {}).get("run_id") or "")
+    running = st["runs"].get(_stage(st, stage).get("run_id") or "")
     if running is not None and running["status"] == "running":
-        raise Invalid("beats are being generated; cancel that run first")
-    sc, inp = script(ep), script_mod.BeatsInput.model_validate(raw)
-    _hold(store, sc, set(inp.lead_ids), set(inp.location_ids))
-    snap = script_mod.snapshot(sc, inp, settings(ep))
+        raise Invalid(f"the {WHAT[stage]} is being generated; cancel that run first")
+    sc, extra = script(ep), {}
+    if stage == "beats":
+        inp = script_mod.BeatsInput.model_validate(raw)
+        _hold(store, sc, set(inp.lead_ids), set(inp.location_ids))
+    else:
+        inp = script_mod.PagesInput.model_validate(raw)
+        if status(st, sc, "beats") != "accepted":
+            raise Invalid("accept the beats first: the page split is made from the accepted beats")
+        extra = {"page_ids": [str(p.id) for p in pages(ep)]}
+    snap = _snapshot_of(ep, sc, stage, inp.model_dump())
     run_id, h = str(uuid.uuid4()), _hash(snap)
-    job = submit("comic.beats", {"episode_id": ep.id, "run_id": run_id, "input_hash": h, "provider": inp.provider,
-                                 "model": inp.model, "snapshot": snap})  # fmt: skip
+    job = submit(f"comic.{stage}", {"episode_id": ep.id, "run_id": run_id, "input_hash": h, "provider": inp.provider,
+                                    "model": inp.model, "snapshot": snap, **extra})  # fmt: skip
     st["runs"][run_id] = {
-        "id": run_id, "stage": "beats", "targets": ["beats"], "request_id": request_id, "input_hash": h,
+        "id": run_id, "stage": stage, "targets": [stage], "request_id": request_id, "input_hash": h,
         "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": [], "attention": None,
-        "input": inp.model_dump(), "base": beats_hash(sc.beats), "result": None, "usage": None,
+        "input": inp.model_dump(), "base": doc_hash(_doc(sc, stage)), "result": None, "usage": None,
     }  # fmt: skip
     st["requests"][request_id] = run_id
-    st["script"]["beats"] = {**st["script"].get("beats", {}), "run_id": run_id}
+    st["script"][stage] = {**_stage(st, stage), "run_id": run_id}
     ep = _write(store, ep, revision, script_json=sc.model_dump_json(), stage_state_json=json.dumps(st))
     return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
 
 
-def complete_beats(store: Store, episode_id: str, run_id: str, beats: Beats, usage: dict) -> None:
-    """A beats run's result, from its job (see the module docstring for when it replaces the
-    beats). Only a run still running takes it; nothing is written for a deleted episode."""
+def complete_script(store: Store, stage: str, episode_id: str, run_id: str, doc, usage: dict) -> None:
+    """A script run's result, from its job (see the module docstring for when it replaces the
+    document). Only a run still running takes it; nothing is written for a deleted episode."""
     ep = store.get(Episode, episode_id)
     if ep is None:
         return
@@ -452,38 +508,39 @@ def complete_beats(store: Store, episode_id: str, run_id: str, beats: Beats, usa
     run = st["runs"].get(run_id)
     if run is None or run["status"] != "running":
         return
+    snap = _snapshot_of(ep, sc, stage, run["input"])
     current = (
-        st["script"].get("beats", {}).get("run_id") == run_id
-        and _hash(script_mod.snapshot(sc, script_mod.BeatsInput.model_validate(run["input"]), settings(ep))) == run["input_hash"]
-        and beats_hash(sc.beats) == run["base"]
+        _stage(st, stage).get("run_id") == run_id
+        and snap is not None and _hash(snap) == run["input_hash"]
+        and doc_hash(_doc(sc, stage)) == run["base"]
     )  # fmt: skip
-    run.update(status="review" if current else "stale", result=beats.model_dump(mode="json"), usage=usage)
+    run.update(status="review" if current else "stale", result=doc.model_dump(mode="json"), usage=usage)
     if current:
-        if sc.beats is not None:
-            _keep_replaced(st, sc.beats, run_id)
-        sc.beats = beats
+        if (old := _doc(sc, stage)) is not None:
+            _keep_replaced(st, stage, old, run_id)
+        setattr(sc, DOCS[stage][0], doc)
     store.update_episode(ep.id, ep.revision, script_json=sc.model_dump_json(), stage_state_json=json.dumps(st))  # the event loop
 
 
 MAX_REPLACED = 10
 
 
-def _generated(st: dict) -> set[str]:
-    """The hashes of every beats run's result."""
-    return {_hash(r["result"]) for r in st["runs"].values() if r.get("stage") == "beats" and r.get("result")}
+def _generated(st: dict, stage: str) -> set[str]:
+    """The hashes of every result of the stage's runs."""
+    return {_hash(r["result"]) for r in st["runs"].values() if r.get("stage") == stage and r.get("result")}
 
 
-def _keep_replaced(st: dict, beats: Beats, run_id: str | None) -> None:
-    """Keep beats about to be overwritten (by a generation, `run_id`, or by hand), newest first:
-    hand edits, accepted beats and drafts are never lost, whatever runs came between. The same
-    document kept twice moves to the front; the oldest past MAX_REPLACED is dropped."""
-    stage = st["script"].setdefault("beats", {})
-    h = beats_hash(beats)
-    source = ("accepted" if (stage.get("accepted") or {}).get("hash") == h
-              else "generated" if h in _generated(st) else "written")  # fmt: skip
-    kept = [e for e in stage.get("replaced", []) if e["hash"] != h]
-    entry = {"hash": h, "source": source, "by_run": run_id, "at": now().isoformat(), "beats": beats.model_dump(mode="json")}
-    stage["replaced"] = [entry, *kept][:MAX_REPLACED]
+def _keep_replaced(st: dict, stage: str, doc, run_id: str | None) -> None:
+    """Keep a document about to be overwritten (by a generation, `run_id`, or by hand), newest
+    first: hand edits, accepted documents and drafts are never lost, whatever runs came between.
+    The same document kept twice moves to the front; the oldest past MAX_REPLACED is dropped."""
+    entry_of = st["script"].setdefault(stage, {})
+    h = doc_hash(doc)
+    source = ("accepted" if (entry_of.get("accepted") or {}).get("hash") == h
+              else "generated" if h in _generated(st, stage) else "written")  # fmt: skip
+    kept = [e for e in entry_of.get("replaced", []) if e["hash"] != h]
+    entry = {"hash": h, "source": source, "by_run": run_id, "at": now().isoformat(), DOCS[stage][1]: doc.model_dump(mode="json")}
+    entry_of["replaced"] = [entry, *kept][:MAX_REPLACED]
 
 
 def fail_run(store: Store, episode_id: str, run_id: str, error: str) -> None:
@@ -513,58 +570,191 @@ def warn_run(store: Store, episode_id: str, run_id: str, warning: str) -> None:
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
-def save_beats(store: Store, ep: Episode, revision: int, raw: dict | None) -> Episode:
-    """The beats as edited by hand (pydantic.ValidationError with the field paths), or none. A lead
-    they name that the episode holds no copy of is copied now (Invalid when it does not exist)."""
+def _paths(lines: list[str]) -> list[dict]:
+    """`path: message` lines (script.check) as a 422's detail, as pydantic reports field errors."""
+    out = []
+    for line in lines:
+        path, _, msg = line.partition(": ")
+        out.append({"loc": [int(x) if x.isdigit() else x for x in path.split(".")], "msg": msg, "type": "value_error"})
+    return out
+
+
+def split_errors(sc: Script) -> list[str]:
+    """Why the stored split does not place the stored beats (script.check), or []."""
+    if sc.page_split is None:
+        return []
+    if sc.beats is None:
+        return ["pages: there are no beats to place"]
+    return script_mod.check(sc.page_split, [b.id for b in sc.beats.beats])
+
+
+def save_script(store: Store, ep: Episode, revision: int, stage: str, raw: dict | None) -> Episode:
+    """A script document as edited by hand (pydantic.ValidationError with the field paths), or
+    none. Beats: a lead they name that the episode holds no copy of is copied now (Invalid when it
+    does not exist). A split is checked whole against the beats (Invalid with the field paths)."""
     sc, st = script(ep), state(ep)
-    old, sc.beats = sc.beats, None if raw is None else Beats.model_validate(raw)
-    _hold(store, sc, {i for b in (sc.beats.beats if sc.beats else ()) for i in b.cast_refs}, set())
+    old = _doc(sc, stage)
+    if stage == "beats":
+        sc.beats = None if raw is None else Beats.model_validate(raw)
+        _hold(store, sc, {i for b in (sc.beats.beats if sc.beats else ()) for i in b.cast_refs}, set())
+    else:
+        sc.page_split = None if raw is None else PageSplit.model_validate(raw)
+        if errors := split_errors(sc):
+            raise Invalid(_paths(errors))
+    new = _doc(sc, stage)
     # A generated draft overwritten by hand is kept like one a generation overwrote; the user's
     # own edits are not, so saving them never pushes older documents out.
-    if old is not None and beats_hash(old) != beats_hash(sc.beats) and beats_hash(old) in _generated(st):
-        _keep_replaced(st, old, None)
+    if old is not None and doc_hash(old) != doc_hash(new) and doc_hash(old) in _generated(st, stage):
+        _keep_replaced(st, stage, old, None)
     return _write(store, ep, revision, script_json=sc.model_dump_json(), stage_state_json=json.dumps(st))
 
 
-def _accept_beats(store: Store, ep: Episode, revision: int, hash_: str) -> Episode:
-    """Accept the beats as the client read them; the page split (phase 6) may then run from them.
-    An edit afterwards leaves them to accept again."""
+def worked(page: Page) -> bool:
+    """Whether the page holds anything the app did not make. A new page (blank_page) has one empty
+    line in its first panel, that line's bubble and one sound; an added panel or a scaffold has
+    none. So more of any of them than that, the line in another panel, or an element differing
+    from the one the app makes (ids and frames aside) is work: art, a prompt, a crop, an emotion
+    on an empty line, a moved bubble, an added or restyled sound. Frames alone, and deleting what
+    the app made, are not."""
+    new = blank_page(0)
+    differs = lambda a, b, skip: a.model_dump(exclude=skip) != b.model_dump(exclude=skip)
+    empty = Panel(polygon=rect(0, 0, 1, 1))
+    lines = [(p.order, line) for p in page.panels for line in p.lines]
+    return (
+        len(page.bubbles) > 1  # one per line (Page checks it), so this counts the lines too
+        or len(page.sfx) > 1
+        or any(order != 0 for order, _ in lines)
+        or any(differs(p, empty, {"id", "order", "polygon", "lines"}) for p in page.panels)
+        or any(differs(line, new.panels[0].lines[0], {"id"}) for _, line in lines)
+        or any(differs(b, new.bubbles[0], {"id", "line_id"}) for b in page.bubbles)
+        or any(differs(s, new.sfx[0], {"id"}) for s in page.sfx)
+    )
+
+
+def split_plan(ps: list[Page], split: PageSplit) -> tuple[list[Page], list[Page], dict]:
+    """The pages accepting `split` gives: a page whose id the split keeps stays as it is, moved
+    to its place, unless it holds no work and has another panel count than the split asks for;
+    that one, and each page the split adds, is a scaffold with the split's panel count. The pages
+    the split leaves out are removed. Returns (new pages, removed pages, what changes, 1-based)."""
+    by_id = {p.id: p for p in ps}
+    new, notes = [], {"added": [], "rebuilt": [], "removed": []}
+    for sp in split.pages:
+        old = by_id.get(sp.id)
+        if old is not None and (worked(old) or len(old.panels) == sp.target_panel_count):
+            new.append(old.model_copy(update={"index": sp.index, "side": sp.side}))
+        else:
+            new.append(scaffold(sp.id, sp.index, sp.target_panel_count))
+            notes["added" if old is None else "rebuilt"].append(sp.index + 1)
+    kept = {sp.id for sp in split.pages}
+    removed = [p for p in ps if p.id not in kept]
+    notes["removed"] = [{"page_id": str(p.id), "page": p.index + 1, "edited": worked(p)} for p in removed]
+    return new, removed, notes
+
+
+MAX_REMOVED = 5
+
+
+def _accept_split(store: Store, ep: Episode, revision: int, st: dict, sc: Script, replace: list[str]) -> Episode:
+    """The split's pages made (split_plan). A page holding work is removed only when `replace`
+    names it, exactly the ones the client was shown (Conflict otherwise); its document is kept in
+    the stage's `removed` list (newest first, up to MAX_REMOVED) to put back."""
+    if status(st, sc, "beats") != "accepted":
+        raise Invalid("accept the beats first: the page split is checked against the accepted beats")
+    if errors := split_errors(sc):
+        raise Invalid(_paths(errors))
+    new, removed, _ = split_plan(pages(ep), sc.page_split)
+    edited = [p for p in removed if worked(p)]
+    if sorted(replace) != sorted(str(p.id) for p in edited):
+        which = ", ".join(str(p.index + 1) for p in edited) or "none"
+        raise Conflict(f"accepting removes the edited pages {which}; review what it replaces and accept again")
+    Pages(pages=new)  # the same checks a save gets
+    if edited:
+        entry = st["script"]["pages"]
+        kept = {"id": str(uuid.uuid4()), "at": now().isoformat(), "pages": [p.model_dump(mode="json") for p in edited]}
+        entry["removed"] = [kept, *entry.get("removed", [])][:MAX_REMOVED]
+    return _write(store, ep, revision, pages_json=_dump(new), stage_state_json=json.dumps(st))
+
+
+def _accept_script(store: Store, ep: Episode, revision: int, stage: str, hash_: str, replace: list[str]) -> Episode:
+    """Accept a script document as the client read it (`hash_`); the next stage may then run from
+    it. An edit afterwards leaves it to accept again. Accepting the split also makes its pages."""
     sc, st = script(ep), state(ep)
-    h = beats_hash(sc.beats)
+    h = doc_hash(_doc(sc, stage))
     if h is None:
-        raise Invalid("there are no beats to accept; generate or write them first")
+        raise Invalid(f"there is no {WHAT[stage]} to accept; generate or write it first")
     if hash_ != h:
-        raise Conflict("the beats changed since you read them; reload them")
-    stage = st["script"].get("beats", {})
-    if (stage.get("accepted") or {}).get("hash") == h:
+        raise Conflict(f"the {WHAT[stage]} changed since you read it; reload it")
+    if status(st, sc, stage) == "accepted":
         return ep
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
-    st["script"]["beats"] = {**stage, "accepted": {"hash": h, "revision": revision + 1}}
-    run = st["runs"].get(stage.get("run_id") or "")
+    entry = _stage(st, stage)
+    basis = {"beats": doc_hash(sc.beats)} if stage == "pages" else {}
+    st["script"][stage] = {**entry, "accepted": {"hash": h, "revision": revision + 1, **basis}}
+    run = st["runs"].get(entry.get("run_id") or "")
     if run is not None and run["status"] == "review":
         run["status"] = "accepted"
+    if stage == "pages":
+        return _accept_split(store, ep, revision, st, sc, replace)
     return _write(store, ep, revision, stage_state_json=json.dumps(st))
 
 
-def _script_view(sc: Script, st: dict) -> dict:
-    """The beats, where their stage stands (`empty`, `review` or `accepted`; `edited` once the
-    accepted beats were changed), their latest run and the overwritten beats kept to restore."""
-    stage = st["script"].get("beats", {})
-    h, accepted = beats_hash(sc.beats), (stage.get("accepted") or {}).get("hash")
-    run = st["runs"].get(stage.get("run_id") or "")
-    return {
-        "beats": sc.beats.model_dump(mode="json") if sc.beats else None,
-        "beats_hash": h,
-        "beats_status": "empty" if h is None else "accepted" if h == accepted else "review",
-        "beats_edited": accepted is not None and h != accepted,
-        "beats_run": None if run is None else {
-            **{k: run[k] for k in ("id", "job_id", "status", "error", "input", "result", "usage")},
-            "warning": run.get("warning"),
-            "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
-        },
-        "beats_replaced": [{k: e[k] for k in ("source", "at", "beats")} for e in stage.get("replaced", [])],
+def restore_pages(store: Store, ep: Episode, revision: int, removed_id: str) -> Episode:
+    """Put back pages an accepted split removed, after the last page, as they were. Checked as a
+    save is (Invalid past MAX_PAGES or over the limits; an id in use again fails validation)."""
+    st, ps = state(ep), pages(ep)
+    entry = _stage(st, "pages")
+    kept = next((e for e in entry.get("removed", []) if e["id"] == removed_id), None)
+    if kept is None:
+        raise Invalid(f"no removed pages {removed_id} in this episode")
+    back = [Page.model_validate(p) for p in kept["pages"]]
+    if len(ps) + len(back) > MAX_PAGES:
+        raise Invalid(f"an episode holds at most {MAX_PAGES} pages; delete {len(ps) + len(back) - MAX_PAGES} first")
+    for i, p in enumerate(back, len(ps)):
+        p.index, p.side = i, side(i)
+    new = Pages.model_validate({"pages": [p.model_dump(mode="json") for p in (*ps, *back)]}).pages
+    if (why := lettering.check(new, settings(ep))) is not None:
+        raise Invalid(why)
+    entry["removed"] = [e for e in entry["removed"] if e["id"] != removed_id]
+    return _write(store, ep, revision, pages_json=_dump(new), stage_state_json=json.dumps(st))
+
+
+def _run_view(run: dict | None) -> dict | None:
+    return None if run is None else {
+        **{k: run[k] for k in ("id", "job_id", "status", "error", "input", "result", "usage")},
+        "warning": run.get("warning"),
+        "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
     }  # fmt: skip
+
+
+def _script_view(sc: Script, st: dict, ps: list[Page]) -> dict:
+    """Each script document (beats_*, split_*), where its stage stands (`empty`, `review` or
+    `accepted`; `edited` once the accepted document, or for the split the beats it was accepted
+    from, changed), its latest run and the overwritten documents kept to restore. For the split
+    also: why it does not place the beats, what accepting it does to the pages, and the pages
+    earlier accepts removed."""
+    out = {}
+    for stage, (attr, key) in DOCS.items():
+        entry, doc, s = _stage(st, stage), getattr(sc, attr), status(st, sc, stage)
+        prefix = key
+        out |= {
+            prefix: doc.model_dump(mode="json") if doc else None,
+            f"{prefix}_hash": doc_hash(doc),
+            f"{prefix}_status": s,
+            f"{prefix}_edited": entry.get("accepted") is not None and doc is not None and s != "accepted",
+            f"{prefix}_run": _run_view(st["runs"].get(entry.get("run_id") or "")),
+            f"{prefix}_replaced": [{"source": e["source"], "at": e["at"], key: e[key]} for e in entry.get("replaced", [])],
+        }
+    errors = split_errors(sc)
+    out["split_errors"] = errors
+    out["split_plan"] = split_plan(ps, sc.page_split)[2] if sc.page_split and not errors else None
+    out["split_removed"] = [
+        {"id": e["id"], "at": e["at"],
+         "pages": [{"page": p["index"] + 1, "panels": len(p["panels"]),
+                    "images": sum(q.get("image_id") is not None for q in p["panels"])} for p in e["pages"]]}
+        for e in _stage(st, "pages").get("removed", [])
+    ]  # fmt: skip
+    return out
 
 
 def page_hash(page: Page) -> str:
@@ -620,7 +810,7 @@ def view(store: Store, ep: Episode) -> dict:
             for s in held.values()
         ],
         "panels": stages,
-        "script": _script_view(sc, st),
+        "script": _script_view(sc, st, ps),
         "attention": attention,
         "exports": exports,
     }

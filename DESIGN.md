@@ -676,6 +676,56 @@ label, the cast line is note, the JSON is mono at the note size. Colour (step 4)
 destructive only for errors and a failed run's reason. Leftover whitespace (step 5): beside a
 short beat list the column is empty; nothing belongs there.
 
+## Comic phase 6: page split
+
+```
+Who:      the solo creator with accepted beats
+To do:    place the beats on the pages, fix the pacing, and accept the split
+Success:  the split reads "accepted" and Pages holds one framed page per split page
+```
+
+```
+│ ← Comics       │ [Beats · accepted|Page split · review]│ [List|JSON] To review: …   [Accept]  │
+│ [Pages|Script] │ Pages (1–16) [3]                  │ Accepting re-frames pages 1, 2, 3, …  │
+│ title          │ …a 3-page split leaves out page 4 │ [Save page split] [Revert] saved · rev │
+│                │ [Gemini (sends … to Google) ▾]    │ ┌ Page 1  left · page turn after  Panels [3] ┐
+│                │ [Default (model) ▾]               │ │ [summary textarea]                        │
+│                │ [✦ Generate page split] [Write by hand] │ [1][2][3][4][5][6]  beat chips     │
+│                │ Written by … in 2.8 s             │ │ 1 beat summary (carried over from page 1) │
+│                │ Replaced page splits  … [Open]    │ │ Emphasis: …   Turn hook: …                │
+│                │ Pages a split removed … [Put back]│ └───────────────────────────────────────────┘
+```
+
+- The script now has two stages, switched like `Pages · Script`: `Beats · status` and
+  `Page split · status`. Both stay mounted, so a draft in one survives the switch.
+- The split is edited in the list, not only in JSON, because what is edited is an assignment:
+  each card has the panel count (32px number, 64px wide), the summary (a 2-row textarea) and a
+  row of 28px beat chips, pressed when the beat is on the page. Pressing a beat that ends the
+  page before marks it carried over; the card lists the beats' summaries under the chips with
+  "(carried over from page N)". Emphasis and the turn hook are read-only lines, edited in JSON.
+- The side label says what the reader does: "left · page turn after" on a turn page, "right",
+  "· last page". Page 1 is left; the order is read right to left.
+- Save and Revert sit above the cards whenever a split exists, not only once edited, so the first
+  edit moves nothing under the pointer.
+- Accept states its consequence: "Accepting re-frames pages 1, 2, 3, which hold no work yet.
+  Pages with work stay as they are." When it removes a page that holds work, the button itself
+  reads "Accept, removing page 4" and sends that page; the removed page goes to "Pages a split
+  removed" with Put back. The page-count field warns before any run: "The episode has 4 pages:
+  accepting a 3-page split leaves out page 4. A page with work goes only when you confirm it."
+- Write by hand opens JSON with every beat already placed in order across the chosen page count
+  and the episode's page ids, so a hand split starts valid.
+- Errors are the server's field paths (`pages.3.beat_ids: …`, `beat 6 is on no page`) under
+  Save, and Accept is hidden while any stand.
+
+Measured in the browser: cards 10px radius, 12px padding, 12px apart; beat chips 28px square at
+6px radius; fields 32px at 10px radius. In a 400px same-origin iframe the columns stack and
+`scrollWidth` is 396 (the iframe's width) in both List and JSON; the JSON textarea is 349px. Every new control fired:
+the stage switch, page count, provider, Generate page split / again, Write by hand, the panel
+count, the summary, the beat chips (assigning and carrying over), List / JSON, Save page split
+(with errors and without), Revert, Accept, Accept removing a page, a replaced split's Open and
+Put back. Typography: no new level; "Page N" is body medium, the side label and hints are label,
+beat lines note. Colour: no new hue; the pressed chip is primary, errors destructive.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

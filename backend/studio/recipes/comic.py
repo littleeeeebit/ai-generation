@@ -7,6 +7,7 @@ under (api/comic.py), so imports never pass through the gallery's uploads.
 
 comic.beats: the script's first call (phase 5), a JSON-only job. It runs in the queue so a local
 model never shares the GPU with Anima, stores its result through ctx.with_store and saves nothing.
+comic.pages, the second call (phase 6), is the same job with another prompt and document.
 """
 
 import logging
@@ -63,9 +64,13 @@ class ComicBeatsRequest(BaseModel):
 class ComicBeats:
     name = "comic.beats"
     Request = ComicBeatsRequest
+    stage = "beats"
 
     def __init__(self, expander):
         self.expander = expander
+
+    def generate(self, req, model: str, ctx: RunContext):
+        return script.generate_beats(self.expander, req.snapshot, req.provider, model, ctx.check_cancel)
 
     def run(self, req: ComicBeatsRequest, ctx: RunContext) -> list[Output]:
         model = req.model or self.expander.default_model(req.provider)
@@ -73,7 +78,7 @@ class ComicBeats:
         try:
             if local:
                 ctx.engine.offload()  # Anima waits in system RAM while the local model has the GPU
-            beats, usage = script.generate(self.expander, req.snapshot, req.provider, model, ctx.check_cancel)
+            doc, usage = self.generate(req, model, ctx)
         except ExpandError as e:
             # A transport failure or a refused answer: the run keeps the reason, the stored beats
             # stay; the user retries. Never another provider.
@@ -92,5 +97,21 @@ class ComicBeats:
                     ctx.with_store(lambda store: service.warn_run(store, req.episode_id, req.run_id, warning))
         ctx.check_cancel()
         meta = {"provider": req.provider, "model": model, "calls": usage}
-        ctx.with_store(lambda store: service.complete_beats(store, req.episode_id, req.run_id, beats, meta))
+        ctx.with_store(lambda store: service.complete_script(store, self.stage, req.episode_id, req.run_id, doc, meta))
         return []
+
+
+class ComicPagesRequest(ComicBeatsRequest):
+    page_ids: list[str]  # the episode's pages when it was queued: split page i keeps page i's id
+
+
+class ComicPages(ComicBeats):
+    """comic.pages: the script's second call (phase 6), accepted beats to a page split; run and
+    stored exactly as comic.beats is."""
+
+    name = "comic.pages"
+    Request = ComicPagesRequest
+    stage = "pages"
+
+    def generate(self, req: ComicPagesRequest, model: str, ctx: RunContext):
+        return script.generate_split(self.expander, req.snapshot, req.page_ids, req.provider, model, ctx.check_cancel)

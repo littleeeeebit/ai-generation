@@ -95,7 +95,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accept Stage */
+        /**
+         * Accept Stage
+         * @description Accepting the page split also makes its pages; 409 when it would remove edited pages
+         *     other than `replace` names.
+         */
         post: operations["accept_stage_comics__id__stages__stage__accept_post"];
         delete?: never;
         options?: never;
@@ -117,6 +121,47 @@ export interface paths {
          */
         put: operations["put_beats_comics__id__beats_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/page-split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Split
+         * @description The page split as edited or written by hand, checked whole against the beats; 422 names
+         *     the field path of each error.
+         */
+        put: operations["put_split_comics__id__page_split_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/removed-pages/{removed_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Pages
+         * @description Pages an accepted split removed, put back after the last page.
+         */
+        post: operations["restore_pages_comics__id__removed_pages__removed_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -725,6 +770,11 @@ export interface components {
             run_id?: string | null;
             /** Input Hash */
             input_hash: string;
+            /**
+             * Replace
+             * @default []
+             */
+            replace: string[];
         };
         /** Affected */
         Affected: {
@@ -893,7 +943,7 @@ export interface components {
         };
         /**
          * BeatsRun
-         * @description The beats stage's latest run (service.start_beats).
+         * @description The beats stage's latest run (service.start_script).
          */
         BeatsRun: {
             /** Id */
@@ -1393,6 +1443,43 @@ export interface components {
             /** Fetch */
             fetch: string | null;
         };
+        /**
+         * PageSplit
+         * @description The second script call's result (phase 6), editable: the episode's pages in reading order,
+         *     page 1 a left page. A turn hook belongs only to a page that ends before a turn. The beats it
+         *     names are checked against the episode's beats where it is saved (studio.comic.script.check).
+         */
+        PageSplit: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Pages */
+            pages: components["schemas"]["SplitPage"][];
+            /** Source Snapshot Hash */
+            source_snapshot_hash?: string | null;
+        };
+        /**
+         * PagesInput
+         * @description What a page split run is asked for; the beats are the episode's accepted ones.
+         */
+        PagesInput: {
+            /**
+             * Page Count
+             * @default 4
+             */
+            page_count: number;
+            /**
+             * Provider
+             * @default gemini
+             * @enum {string}
+             */
+            provider: "gemini" | "local";
+            /** Model */
+            model?: string | null;
+        };
         /** PanelStage */
         PanelStage: {
             /** Status */
@@ -1428,6 +1515,15 @@ export interface components {
             schema: {
                 [key: string]: unknown;
             };
+        };
+        /** PlanRemoved */
+        PlanRemoved: {
+            /** Page Id */
+            page_id: string;
+            /** Page */
+            page: number;
+            /** Edited */
+            edited: boolean;
         };
         /** PreviewIn */
         PreviewIn: {
@@ -1486,6 +1582,30 @@ export interface components {
             /** Review */
             review: string;
         };
+        /** RemovedPage */
+        RemovedPage: {
+            /** Page */
+            page: number;
+            /** Panels */
+            panels: number;
+            /** Images */
+            images: number;
+        };
+        /**
+         * RemovedPages
+         * @description Edited pages an accepted split removed, kept to put back (service._accept_split).
+         */
+        RemovedPages: {
+            /** Id */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Pages */
+            pages: components["schemas"]["RemovedPage"][];
+        };
         /**
          * ReplacedBeats
          * @description Overwritten beats, kept to restore by hand (service._keep_replaced).
@@ -1503,6 +1623,20 @@ export interface components {
             at: string;
             beats: components["schemas"]["Beats"];
         };
+        /** ReplacedSplit */
+        ReplacedSplit: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "written" | "generated" | "accepted";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            split: components["schemas"]["PageSplit"];
+        };
         /**
          * Resolved
          * @description A draft panel's render request as a render would send it (service.resolved).
@@ -1517,6 +1651,11 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** RestoreIn */
+        RestoreIn: {
+            /** Expected Revision */
+            expected_revision: number;
+        };
         /** RunIn */
         RunIn: {
             /** Expected Revision */
@@ -1527,7 +1666,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats";
+            stage: "render" | "beats" | "pages";
             /** Panel Ids */
             panel_ids?: string[] | null;
             /** Input */
@@ -1582,6 +1721,24 @@ export interface components {
             beats_run: components["schemas"]["BeatsRun"] | null;
             /** Beats Replaced */
             beats_replaced: components["schemas"]["ReplacedBeats"][];
+            split: components["schemas"]["PageSplit"] | null;
+            /** Split Hash */
+            split_hash: string | null;
+            /**
+             * Split Status
+             * @enum {string}
+             */
+            split_status: "empty" | "review" | "accepted";
+            /** Split Edited */
+            split_edited: boolean;
+            split_run: components["schemas"]["SplitRun"] | null;
+            /** Split Replaced */
+            split_replaced: components["schemas"]["ReplacedSplit"][];
+            /** Split Errors */
+            split_errors: string[];
+            split_plan: components["schemas"]["SplitPlan"] | null;
+            /** Split Removed */
+            split_removed: components["schemas"]["RemovedPages"][];
         };
         /** SettingInfo */
         SettingInfo: {
@@ -1624,6 +1781,89 @@ export interface components {
             name: string;
             /** Renders */
             renders: boolean;
+        };
+        /** SplitIn */
+        SplitIn: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Split */
+            split: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * SplitPage
+         * @description One page of the split (phase 6). Its id is the page document's: accepting the split keeps
+         *     the document with this id, or makes a scaffold with it. `beat_ids` are the beats on the page,
+         *     in beat order; `continued_beat_ids` those of them carried over from the page before.
+         */
+        SplitPage: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Index */
+            index: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "left" | "right";
+            /** Beat Ids */
+            beat_ids: string[];
+            /**
+             * Continued Beat Ids
+             * @default []
+             */
+            continued_beat_ids: string[];
+            /** Summary */
+            summary: string;
+            /** Target Panel Count */
+            target_panel_count: number;
+            /**
+             * Emphasis Hint
+             * @default
+             */
+            emphasis_hint: string;
+            /** Turn Hook */
+            turn_hook?: string | null;
+        };
+        /**
+         * SplitPlan
+         * @description What accepting the split does to the pages (service.split_plan); page numbers 1-based.
+         */
+        SplitPlan: {
+            /** Added */
+            added: number[];
+            /** Rebuilt */
+            rebuilt: number[];
+            /** Removed */
+            removed: components["schemas"]["PlanRemoved"][];
+        };
+        /**
+         * SplitRun
+         * @description The page split stage's latest run.
+         */
+        SplitRun: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            input: components["schemas"]["PagesInput"];
+            result: components["schemas"]["PageSplit"] | null;
+            /** Usage */
+            usage: {
+                [key: string]: unknown;
+            } | null;
+            /** Warning */
+            warning: string | null;
+            /** Cancelling */
+            cancelling: boolean;
         };
         /** TagSuggestion */
         TagSuggestion: {
@@ -1883,7 +2123,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                stage: "render" | "beats";
+                stage: "render" | "beats" | "pages";
             };
             cookie?: never;
         };
@@ -1925,6 +2165,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BeatsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_split_comics__id__page_split_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_pages_comics__id__removed_pages__removed_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                removed_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreIn"];
             };
         };
         responses: {

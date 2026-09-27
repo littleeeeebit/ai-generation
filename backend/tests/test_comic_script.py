@@ -14,12 +14,21 @@ from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
 from studio.comic import script, service
-from studio.comic.models import Beats, Script
+from studio.comic.models import (
+    Beats,
+    Line,
+    Panel,
+    Script,
+    Sfx,
+    blank_page,
+    rect,
+    scaffold,
+)
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
 from studio.pipelines.base import registry
-from studio.recipes.comic import ComicBeats, ComicRender
+from studio.recipes.comic import ComicBeats, ComicPages, ComicRender
 from studio.settings import LOCAL_MODELS, Settings
 
 SITUATION = "비 오는 카페에서 두 친구가 오랜만에 만난다."
@@ -72,7 +81,8 @@ def world(tmp_path, monkeypatch, servers):
     settings = Settings(data_dir=tmp_path / "data", local_llm_url=w.ollama.url)
     expander = Expander(settings, gemini_url=w.gemini.url + "/")
     expander.unload_timeout = 1.0
-    app = create_app(settings, registry(ComicRender(), ComicBeats(expander), FakeT2I()), ModelRegistry({}), expander)
+    pipelines = registry(ComicRender(), ComicBeats(expander), ComicPages(expander), FakeT2I())
+    app = create_app(settings, pipelines, ModelRegistry({}), expander)
     with TestClient(app, base_url="http://127.0.0.1") as c:
         w.c = c
         yield w
@@ -255,7 +265,7 @@ def test_repeated_request_and_late_result(world):
     st["runs"][run_id]["base"] = "an older document"
     store.update(Episode, ep["id"], stage_state_json=json.dumps(st))
     beats = script.build(script.Draft.model_validate_json(answer(7, cast=())), {"leads": [], "locations": []})
-    service.complete_beats(store, ep["id"], run_id, beats, {})
+    service.complete_script(store, "beats", ep["id"], run_id, beats, {})
     ep = get(c, ep)
     assert ep["script"]["beats_run"]["status"] == "stale" and len(ep["script"]["beats_run"]["result"]["beats"]) == 7
     assert len(ep["script"]["beats"]["beats"]) == 5
@@ -325,11 +335,260 @@ def test_replaced_beats_are_capped():
     st = {"script": {}, "runs": {}}
     docs = [Beats.model_validate({"beats": [{"summary": f"비트 {i}"}]}) for i in range(service.MAX_REPLACED + 2)]
     for i, b in enumerate(docs):
-        service._keep_replaced(st, b, f"run-{i}")
+        service._keep_replaced(st, "beats", b, f"run-{i}")
     kept = st["script"]["beats"]["replaced"]
     assert len(kept) == service.MAX_REPLACED and kept[0]["beats"]["beats"][0]["summary"] == f"비트 {service.MAX_REPLACED + 1}"
     assert all(k["source"] == "written" for k in kept)
 
 
 def test_scripts_without_beats_still_load():
-    assert Script.model_validate_json('{"scenes": [], "sheets": {"characters": {}, "locations": {}}}').beats is None
+    sc = Script.model_validate_json('{"scenes": [], "sheets": {"characters": {}, "locations": {}}}')
+    assert sc.beats is None and sc.page_split is None
+
+
+# --- the page split (phase 6)
+
+
+def page(n, beats, continued=(), panels=4, hook=None):
+    return {"page": n, "side": "left" if n % 2 else "right", "beat_ids": list(beats),
+            "continued_beat_ids": list(continued), "summary": f"{n}쪽: 수아가 민호를 기다린다.",
+            "target_panel_count": panels, "emphasis_hint": "창밖의 비", "turn_hook": hook}  # fmt: skip
+
+
+def split_answer(*pages):
+    return json.dumps({"pages": list(pages)}, ensure_ascii=False)
+
+
+FOUR = (page(1, ["b1", "b2"], hook="문이 열린다."), page(2, ["b2", "b3"], continued=["b2"], panels=5),
+        page(3, ["b4"], hook="민호가 무언가를 꺼낸다."), page(4, ["b5"], panels=3))  # fmt: skip
+
+
+def snap_of(n_beats, page_count):
+    return {"page_count": page_count, "beats": [{"id": str(uuid.uuid4())} for _ in range(n_beats)], "leads": [], "locations": []}
+
+
+def build_split(snap, *pages):
+    return script.build_split(script.SplitDraft.model_validate_json(split_answer(*pages)), snap, [])
+
+
+def refused(snap, *pages) -> str:
+    with pytest.raises(ValueError) as e:
+        build_split(snap, *pages)
+    return "\n".join(e.value.args[0])
+
+
+def test_split_places_every_beat_once_in_order():
+    s = build_split(snap_of(5, 4), *FOUR)
+    assert [(p.index, p.side, p.target_panel_count) for p in s.pages] == [(0, "left", 4), (1, "right", 5), (2, "left", 4), (3, "right", 3)]
+    assert s.pages[1].beat_ids[0] == s.pages[0].beat_ids[-1] == s.pages[1].continued_beat_ids[0]
+    one = build_split(snap_of(1, 1), page(1, ["b1"]))  # the final page asks no turn hook
+    assert one.pages[0].turn_hook is None
+    sixteen = build_split(snap_of(15, 16), *(page(i, [f"b{min(i, 15)}"], continued=["b15"] if i == 16 else []) for i in range(1, 17)))
+    assert len(sixteen.pages) == 16 and sixteen.pages[15].side == "right"
+    # A big moment over three pages: each page after the first marks it continued.
+    run = build_split(snap_of(2, 4), page(1, ["b1"]), page(2, ["b1"], continued=["b1"]), page(3, ["b1"], continued=["b1"]), page(4, ["b2"]))
+    assert [bool(p.continued_beat_ids) for p in run.pages] == [False, True, True, False]
+    assert "b1 is on pages 1 and 3" in refused(snap_of(2, 3), page(1, ["b1"]), page(2, ["b1"], continued=["b1"]), page(3, ["b1", "b2"]))
+
+    snap = snap_of(5, 4)
+    assert "pages: 3 pages; write exactly 4" in refused(snap, *FOUR[:3])
+    assert "pages: 5 pages; write exactly 4" in refused(snap, *FOUR, page(5, ["b5"]))
+    assert "page 2 is a right page" in refused(snap, FOUR[0], {**FOUR[1], "side": "left"}, *FOUR[2:])
+    assert "'b9' is not a listed beat key" in refused(snap, FOUR[0], FOUR[1], page(3, ["b4", "b9"]), FOUR[3])
+    assert "b5 is on no page" in refused(snap, *FOUR[:3], page(4, ["b4"], continued=["b4"]))
+    assert "b2 is on pages 1 and 2" in refused(snap, FOUR[0], page(2, ["b2", "b3"]), *FOUR[2:])  # not marked continued
+    nonadjacent = refused(snap, page(1, ["b1", "b2"]), page(2, ["b3"]), page(3, ["b2", "b4"], continued=["b2"]), FOUR[3])
+    assert "b2 does not end page 2 and start page 3" in nonadjacent
+    assert "b2 comes after b3" in refused(snap, page(1, ["b1", "b3"]), page(2, ["b2"]), *FOUR[2:])
+    assert "target_panel_count" in refused(snap, FOUR[0], {**FOUR[1], "target_panel_count": 9}, *FOUR[2:])
+    assert "target_panel_count" in refused(snap, {**FOUR[0], "target_panel_count": 0}, *FOUR[1:])
+    assert "ends before no page turn" in refused(snap, FOUR[0], {**FOUR[1], "turn_hook": "넘겨!"}, *FOUR[2:])
+    assert "ends before no page turn" in refused(snap, *FOUR[:3], {**FOUR[3], "turn_hook": "끝?"})
+
+
+def test_work_is_anything_the_app_did_not_make():
+    fresh = blank_page(0)
+    assert not service.worked(fresh) and not service.worked(scaffold(uuid.uuid4(), 0, 3))
+    framed = fresh.model_copy(deep=True)
+    framed.panels[0].polygon = rect(0.1, 0.1, 0.5, 0.5)  # frames alone
+    framed.sfx = []  # and deleting what the app made
+    framed.panels.append(Panel(order=1, polygon=rect(0.1, 0.6, 0.5, 0.3)))  # an added empty frame
+    assert not service.worked(framed)
+
+    def added_line(p):  # as the app would draw it, but a second one
+        line = Line()
+        p.panels[0].lines.append(line)
+        p.bubbles.append(p.bubbles[0].model_copy(update={"id": uuid.uuid4(), "line_id": line.id}))
+
+    def line_to_second_panel(p):
+        p.panels.append(Panel(order=1, polygon=rect(0.1, 0.6, 0.5, 0.3), lines=p.panels[0].lines))
+        p.panels[0].lines = []
+
+    for change in (
+        lambda p: p.sfx.append(Sfx(x=0.3, y=0.82)),  # an added sound, left as the app makes it
+        added_line,
+        line_to_second_panel,
+        lambda p: setattr(p.bubbles[0].box, "x", 0.4),  # a blank line's bubble moved
+        lambda p: setattr(p.bubbles[0], "rotation", 5),
+        lambda p: setattr(p.sfx[0], "y", 0.5),  # a blank sound moved
+        lambda p: setattr(p.panels[0].lines[0], "emotion", "shout"),
+        lambda p: setattr(p.panels[0].crop, "mode", "contain"),
+        lambda p: setattr(p.panels[0], "seed", 7),
+        lambda p: setattr(p.panels[0], "prompt", "1girl"),
+    ):
+        page = fresh.model_copy(deep=True)
+        change(page)
+        assert service.worked(page)
+
+
+def accept_beats(w, ep, beats=None):
+    c = w.c
+    beats = beats or {"beats": [{"summary": f"비트 {i}"} for i in range(1, 6)]}
+    ep = c.put(f"/comics/{ep['id']}/beats", json={"expected_revision": ep["revision"], "beats": beats}).json()
+    return c.post(f"/comics/{ep['id']}/stages/beats/accept",
+                  json={"expected_revision": ep["revision"], "input_hash": ep["script"]["beats_hash"]}).json()  # fmt: skip
+
+
+def run_pages(c, ep, **inp):
+    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "stage": "pages", "input": {"page_count": 4, **inp}}
+    return c.post(f"/comics/{ep['id']}/runs", json=body)
+
+
+def accept_split(c, ep, replace=()):
+    body = {"expected_revision": ep["revision"], "input_hash": ep["script"]["split_hash"], "replace": list(replace)}
+    return c.post(f"/comics/{ep['id']}/stages/pages/accept", json=body)
+
+
+def test_gemini_split_keeps_page_ids_and_accept_makes_scaffolds(world):
+    c = world.c
+    ep = new_episode(c)
+    assert run_pages(c, ep).status_code == 422  # no accepted beats yet
+    ep = accept_beats(world, ep)
+    ids = [p["id"] for p in ep["pages"]]
+    world.gemini_answers.append((200, split_answer(*FOUR)))
+    ep = finished(world, ep, run_pages(c, ep))
+    s = ep["script"]
+    assert s["split_status"] == "review" and s["split_run"]["status"] == "review" and s["split_errors"] == []
+    assert [p["id"] for p in s["split"]["pages"]] == ids  # page i keeps page i's document
+    assert s["split"]["pages"][2]["turn_hook"] == "민호가 무언가를 꺼낸다."
+    [(_, body)] = world.gemini.calls
+    sent = body["messages"][1]["content"]
+    assert "b1: 비트 1" in sent and "Page 1: left, ends before a page turn" in sent and "Page 4: right, the last page" in sent
+    assert "Page 2: right, turn_hook null" in sent  # a small local model hooked page 2 when this was left unsaid
+    assert s["split_plan"] == {"added": [], "rebuilt": [1, 2, 3, 4], "removed": []}
+
+    ep = accept_split(c, ep).json()
+    assert ep["script"]["split_status"] == "accepted" and ep["script"]["split_run"]["status"] == "accepted"
+    assert [p["id"] for p in ep["pages"]] == ids and [len(p["panels"]) for p in ep["pages"]] == [4, 5, 4, 3]
+    assert [p["side"] for p in ep["pages"]] == ["left", "right", "left", "right"]
+    first = ep["pages"][0]["panels"]
+    assert first[0]["polygon"][1][0] > first[1]["polygon"][1][0]  # panel 1 on the right: read right to left
+    assert get(c, ep)["script"]["split_status"] == "accepted"  # reload
+
+
+def test_repair_keeps_the_requested_length(world):
+    c = world.c
+    ep = accept_beats(world, new_episode(c))
+    world.gemini_answers += [(200, split_answer(*FOUR, page(5, ["b5"]))), (200, split_answer(*FOUR))]
+    ep = finished(world, ep, run_pages(c, ep))
+    assert len(world.gemini.calls) == 2 and "write exactly 4" in world.gemini.calls[1][1]["messages"][-1]["content"]
+    assert len(ep["script"]["split"]["pages"]) == 4
+    ep = accept_split(c, ep).json()
+    accepted = ep["script"]["split"]
+    world.gemini_answers += [(200, split_answer(*FOUR[:3]))] * 2
+    ep = finished(world, ep, run_pages(c, ep))
+    run = ep["script"]["split_run"]
+    assert run["status"] == "failed" and "gave no valid page split after one repair" in run["error"]
+    assert ep["script"]["split"] == accepted and ep["script"]["split_status"] == "accepted"
+
+
+def test_split_edits_and_beats_edits_send_it_back_to_review(world):
+    c = world.c
+    ep = accept_beats(world, new_episode(c, page_count=1))
+    beats = [b["id"] for b in ep["script"]["beats"]["beats"]]
+
+    def put(ep, split):
+        return c.put(f"/comics/{ep['id']}/page-split", json={"expected_revision": ep["revision"], "split": split})
+
+    one = {"pages": [{"index": 0, "side": "left", "beat_ids": beats[:4], "summary": "한 쪽", "target_panel_count": 3}]}
+    r = put(ep, one)  # beat 5 is on no page
+    assert r.status_code == 422 and r.json()["detail"] == [
+        {"loc": ["pages"], "msg": "beat 5 is on no page", "type": "value_error"}]
+    r = put(ep, {"pages": [{**one["pages"][0], "side": "right"}]})
+    assert r.status_code == 422 and "page 1 is a left page" in r.text
+    r = put(ep, {"pages": [{**one["pages"][0], "beat_ids": [*beats[:4], str(uuid.uuid4())]}]})
+    assert r.status_code == 422 and r.json()["detail"][0]["loc"] == ["pages", 0, "beat_ids"]
+    ep = put(ep, {"pages": [{**one["pages"][0], "beat_ids": beats}]}).json()
+    assert ep["script"]["split_status"] == "review" and ep["script"]["split"]["pages"][0]["turn_hook"] is None
+    ep = accept_split(c, ep).json()
+    assert ep["script"]["split_status"] == "accepted" and len(ep["pages"][0]["panels"]) == 3
+
+    before = {k: ep[k] for k in ("settings", "pages", "scenes", "title")}
+    split = ep["script"]["split"]
+    split["pages"][0]["summary"] = "고친 요약"
+    ep = put(ep, split).json()
+    assert ep["script"]["split_status"] == "review" and ep["script"]["split_edited"]
+    assert {k: ep[k] for k in before} == before and ep["script"]["beats_status"] == "accepted"
+    ep = accept_split(c, ep).json()
+    assert ep["script"]["split_status"] == "accepted"
+    # An edit to the accepted beats sends the split back too; one that drops a beat it names
+    # leaves it unable to accept until it is fixed.
+    b = ep["script"]["beats"]
+    ep = c.put(f"/comics/{ep['id']}/beats", json={"expected_revision": ep["revision"], "beats": {**b, "beats": b["beats"][:4]}}).json()
+    s = ep["script"]
+    assert s["split_status"] == "review" and s["split_edited"] and s["split_plan"] is None
+    assert any("is not one of the episode's beats" in e for e in s["split_errors"])
+    assert accept_split(c, ep).status_code == 422  # and the beats are not accepted either
+
+
+def test_accept_removes_edited_pages_only_when_named_and_puts_them_back(world):
+    c = world.c
+    ep = accept_beats(world, new_episode(c))
+    ep["pages"][3]["panels"][0]["prompt"] = "1girl, rain"
+    ep = c.patch(f"/comics/{ep['id']}", json={"expected_revision": ep["revision"], "pages": ep["pages"]}).json()
+    fourth = ep["pages"][3]
+    world.gemini_answers.append((200, split_answer(FOUR[0], FOUR[1], page(3, ["b4", "b5"]))))
+    ep = finished(world, ep, run_pages(c, ep, page_count=3))
+    assert ep["script"]["split_plan"]["removed"] == [{"page_id": fourth["id"], "page": 4, "edited": True}]
+    assert accept_split(c, ep).status_code == 409  # not named: nothing changes
+    assert get(c, ep)["pages"] == ep["pages"]
+    ep = accept_split(c, ep, [fourth["id"]]).json()
+    assert len(ep["pages"]) == 3
+    [removed] = ep["script"]["split_removed"]
+    assert removed["pages"] == [{"page": 4, "panels": 1, "images": 0}]
+    r = c.post(f"/comics/{ep['id']}/removed-pages/{removed['id']}/restore", json={"expected_revision": ep["revision"]})
+    ep = r.json()
+    assert r.status_code == 200 and ep["pages"][3]["id"] == fourth["id"] and ep["pages"][3]["panels"][0]["prompt"] == "1girl, rain"
+    assert ep["script"]["split_removed"] == []
+
+    # A page count of 5: the new page gets a new id; a page with work keeps its panels.
+    ep["pages"][0]["panels"][0]["prompt"] = "1boy, umbrella"
+    ep = c.patch(f"/comics/{ep['id']}", json={"expected_revision": ep["revision"], "pages": ep["pages"]}).json()
+    five = (FOUR[0], FOUR[1], FOUR[2], page(4, ["b5"]), page(5, ["b5"], continued=["b5"], panels=2))
+    world.gemini_answers.append((200, split_answer(*five)))
+    ep = finished(world, ep, run_pages(c, ep, page_count=5))
+    ids = [p["id"] for p in ep["script"]["split"]["pages"]]
+    assert ids[:4] == [p["id"] for p in ep["pages"]] and ids[4] not in ids[:4]
+    assert ep["script"]["split_plan"]["added"] == [5]
+    kept = ep["pages"][0]
+    ep = accept_split(c, ep).json()
+    assert ep["pages"][0] == kept and len(ep["pages"]) == 5 and len(ep["pages"][4]["panels"]) == 2
+
+
+def test_a_split_result_after_the_beats_changed_is_stale(world):
+    c = world.c
+    ep = accept_beats(world, new_episode(c))
+    world.gate.clear()
+    world.gemini_answers.append((200, split_answer(*FOUR)))
+    r = run_pages(c, ep)
+    wait_for(c, r.json()["job_id"], "running")
+    while not world.gemini.calls:
+        time.sleep(0.02)
+    ep = get(c, ep)
+    b = ep["script"]["beats"]
+    b["beats"][0]["summary"] = "바뀐 첫 비트"
+    ep = accept_beats(world, ep, b)
+    world.gate.set()
+    ep = finished(world, ep, r)
+    assert ep["script"]["split_run"]["status"] == "stale" and ep["script"]["split"] is None
+    assert len(ep["script"]["split_run"]["result"]["pages"]) == 4
