@@ -12,6 +12,7 @@ Shape follows script emotion; placement uses lowest-cost cells avoiding faces an
 
 - [detect.py](../../../backend/studio/engine/detect.py) returns face boxes only, without speaker identity or body boxes.
 - Phase 15 measures person/pose detection on anime. Its selected body detector and phase-16 keypoints can supply body occupancy, with manual masks for misses. Face area is not a speaker identifier.
+- Until this phase, nothing places balloons. `doc.applyLayout` (phase 9) keeps each balloon's size and moves its centre to the same relative point of the new frame. In phase 10's live check a tall close-up became a wide frame; after re-rendering, its two balloons sat on the eye (scratch episode, rev 38). Placement must run after a layout change and after a re-render, not only when a line is written. The spec for order and position is `docs/knowledge/manga-craft.md` §6.
 
 ## Scope
 
