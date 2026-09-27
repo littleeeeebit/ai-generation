@@ -15,7 +15,8 @@ Stage state (`stage_state_json`):
     exports:  {export_id: {page_id, page_hash, format, path, revision, width, height, created_at}}
 
 A script run (stage `beats`) has no steps: its job saves no images. It adds `input` (what it was
-asked), `base` (the hash of the beats it would replace), `result` and `usage`. Its result replaces
+asked), `base` (the hash of the beats it would replace), `result`, `usage` and, when the local
+model still held the GPU as it ended, `warning`. Its result replaces
 the beats only while it is the stage's current run, its input still hashes the same and nobody
 edited the beats since it started; otherwise it stays on the run as a late (`stale`) result. The
 beats it replaces go to the stage's `replaced` list, so no later run hides them.
@@ -498,6 +499,20 @@ def fail_run(store: Store, episode_id: str, run_id: str, error: str) -> None:
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
+def warn_run(store: Store, episode_id: str, run_id: str, warning: str) -> None:
+    """Something the user should know about a script run whatever it ended as (the local model
+    still holding the GPU); its status and result are left as they are."""
+    ep = store.get(Episode, episode_id)
+    if ep is None:
+        return
+    st = state(ep)
+    run = st["runs"].get(run_id)
+    if run is None:
+        return
+    run["warning"] = warning
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
 def save_beats(store: Store, ep: Episode, revision: int, raw: dict | None) -> Episode:
     """The beats as edited by hand (pydantic.ValidationError with the field paths), or none. A lead
     they name that the episode holds no copy of is copied now (Invalid when it does not exist)."""
@@ -545,6 +560,7 @@ def _script_view(sc: Script, st: dict) -> dict:
         "beats_edited": accepted is not None and h != accepted,
         "beats_run": None if run is None else {
             **{k: run[k] for k in ("id", "job_id", "status", "error", "input", "result", "usage")},
+            "warning": run.get("warning"),
             "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
         },
         "beats_replaced": [{k: e[k] for k in ("source", "at", "beats")} for e in stage.get("replaced", [])],

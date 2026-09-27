@@ -48,6 +48,7 @@ def world(tmp_path, monkeypatch, servers):
     monkeypatch.setenv("GEMINI_API_KEY", "sk-test-secret-123")
     w = type("World", (), {})()
     w.gemini_answers, w.local_answers = [], []
+    w.loaded = []  # what Ollama's /api/ps reports, whatever it is asked to unload
 
     w.gate = threading.Event()
     w.gate.set()
@@ -61,7 +62,9 @@ def world(tmp_path, monkeypatch, servers):
         if path == "/api/tags":
             return 200, {"models": [{"name": LOCAL_MODELS[0]}]}
         if path == "/api/ps":
-            return 200, {"models": []}
+            return 200, {"models": w.loaded}
+        if path == "/api/generate":  # an unload request
+            return 200, {}
         status, content = w.local_answers.pop(0)
         return status, {"message": {"content": content}, "prompt_eval_count": 1, "eval_count": 2}
 
@@ -196,6 +199,24 @@ def test_local_run_stays_local_and_releases_the_gpu_even_on_error(world):
     ep = finished(world, ep, run_beats(c, ep, provider="local"))
     assert ep["script"]["beats_status"] == "review"
     assert ep["script"]["beats_run"]["usage"]["model"] == LOCAL_MODELS[0]
+    assert ep["script"]["beats_run"]["warning"] is None
+
+
+def test_a_local_model_that_keeps_the_gpu_warns_but_keeps_the_beats(world):
+    c = world.c
+    ep = new_episode(c)
+    world.loaded = [{"name": LOCAL_MODELS[0], "size_vram": 1}]
+    world.local_answers.append((200, answer(5, cast=())))
+    ep = finished(world, ep, run_beats(c, ep, provider="local"))
+    run = ep["script"]["beats_run"]
+    assert run["status"] == "review" and ep["script"]["beats_status"] == "review"
+    assert "still holds the GPU" in run["warning"] and "after its last answer" in run["warning"]
+    assert ("/api/generate", {"model": LOCAL_MODELS[0], "keep_alive": 0}) in world.ollama.calls  # asked to unload
+    # A failed run warns the same way; its reason stays the provider's.
+    world.local_answers.append((500, "out of memory"))
+    ep = finished(world, ep, run_beats(c, ep, provider="local"))
+    run = ep["script"]["beats_run"]
+    assert run["status"] == "failed" and "HTTP 500" in run["error"] and "still holds the GPU" in run["warning"]
 
 
 def test_a_cancelled_run_applies_nothing(world):

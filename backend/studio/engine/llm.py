@@ -409,7 +409,7 @@ class Expander:
             if time.monotonic() >= deadline:
                 raise ExpandError(
                     f"local model {', '.join(loaded or ['(unconfirmed)'])} still holds the GPU "
-                    f"{self.unload_timeout:.0f} s after expansion; Anima stays in system RAM "
+                    f"{self.unload_timeout:.0f} s after its last answer; Anima stays in system RAM "
                     "until the next job"
                 )
             time.sleep(0.2)

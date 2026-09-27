@@ -910,6 +910,8 @@ export interface components {
             usage: {
                 [key: string]: unknown;
             } | null;
+            /** Warning */
+            warning: string | null;
             /** Cancelling */
             cancelling: boolean;
         };

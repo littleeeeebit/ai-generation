@@ -198,6 +198,8 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
               )}
             </div>
             {run.status === 'failed' && run.error && <p className="text-xs font-medium break-words text-destructive">{run.error}</p>}
+            {/* The beats stand; the next render asks again and fails with the same reason until it is freed. */}
+            {run.warning && <p className="text-xs font-medium break-words text-muted-foreground">GPU not released yet: {run.warning}</p>}
             {refused(run).length > 0 && run.status !== 'failed' && (
               <p className="text-xs break-words text-muted-foreground">The first answer was sent back once: {refused(run).join('; ')}</p>
             )}
@@ -217,7 +219,7 @@ export function ScriptEditor({ episode, jobs, onServer, onReload }: {
             <ul aria-label="Replaced beats" className="flex flex-col">
               {s.beats_replaced.map((r) => (
                 <li key={r.at} className="flex h-7 items-center gap-2 text-xs text-muted-foreground">
-                  <span className="truncate">{SOURCES[r.source]} · {r.beats.beats.length} beat{r.beats.beats.length === 1 ? '' : 's'} ·{new Date(r.at).toLocaleTimeString()}</span>
+                  <span className="truncate">{SOURCES[r.source]} · {r.beats.beats.length} beat{r.beats.beats.length === 1 ? '' : 's'} · {new Date(r.at).toLocaleTimeString()}</span>
                   <Button type="button" size="sm" variant="ghost" className="ml-auto h-7 text-xs" onClick={() => openJson(pretty(r.beats))}>
                     <FileJson />Open
                   </Button>

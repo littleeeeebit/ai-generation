@@ -161,6 +161,16 @@ request; a press while a local run was writing sent none; with the guard removed
 presses sent two and showed the 409. The cancelled local run released the GPU (Ollama empty,
 1.2 GiB).
 
+After round 6 (merge allowed), the round 1 point left open was closed too, at the user's call:
+a local model still holding the GPU when a beats run ends was only logged. The run now keeps it
+as `warning` (`service.warn_run`, written from the recipe's `finally`, so on success, failure and
+cancel alike); the beats stand and the Script view says "GPU not released yet: …". The gate's
+message no longer says "after expansion" for a script call. Live: the real Ollama cannot be made
+to refuse an unload on demand (re-loading the model in a loop leaves a gap that `/api/ps`
+catches), so a scratch stand-in Ollama that always lists the model was used. The run went to
+review with its 5 beats, and the warning showed in full after the 15 s timeout. Against the real
+Ollama, a local run (10 beats, 26 s) showed no warning and left Ollama empty at 1.3 GiB.
+
 Tests: `test_comic_script.py` 11 (rules and key mapping, Korean kept with one untranslated call,
 one repair then the prior beats intact, bad input, provider error without fallback, local error
 releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and

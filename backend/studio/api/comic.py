@@ -165,6 +165,7 @@ class BeatsRun(BaseModel):
     input: BeatsInput  # what it was asked; the form opens with it
     result: Beats | None  # what it returned; on a stale run, not applied
     usage: dict | None  # provider, model and each answered call's seconds and tokens
+    warning: str | None  # the local model still held the GPU when the run ended
     cancelling: bool
 
 

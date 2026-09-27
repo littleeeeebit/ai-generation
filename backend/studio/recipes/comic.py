@@ -84,8 +84,12 @@ class ComicBeats:
             if local:
                 try:
                     self.expander.free_gpu()
-                except ExpandError as e:  # the next GPU job asks again (ModelRegistry's before_gpu)
+                except ExpandError as e:
+                    # The beats stand; the run says the GPU is still held, and the next GPU job
+                    # asks again (ModelRegistry's before_gpu) and fails with the same reason.
                     log.warning("comic.beats: %s", e)
+                    warning = str(e)
+                    ctx.with_store(lambda store: service.warn_run(store, req.episode_id, req.run_id, warning))
         ctx.check_cancel()
         meta = {"provider": req.provider, "model": model, "calls": usage}
         ctx.with_store(lambda store: service.complete_beats(store, req.episode_id, req.run_id, beats, meta))

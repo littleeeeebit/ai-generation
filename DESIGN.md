@@ -660,7 +660,8 @@ Success:  the beat list reads "accepted", ready for the page split
 - The list is for reading, the JSON for editing; a beat's cast shows the episode's copy names.
 - Errors stand beside what raised them: form errors under Generate, JSON errors under Save beats.
   Save sits above the 24-row text so a long document never pushes it or its errors out of view.
-  A failed run's full reason wraps under the 28px row, which keeps its one-line status.
+  A failed run's full reason wraps under the 28px row, which keeps its one-line status; a local
+  model still holding the GPU wraps there too, muted, since the beats themselves stand.
 - Accept is the last item of the status line, as in the panel inspector, so it leaving moves
   nothing under the pointer.
 
