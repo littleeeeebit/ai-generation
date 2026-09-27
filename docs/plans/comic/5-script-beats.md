@@ -175,7 +175,7 @@ Tests: `test_comic_script.py` 11 (rules and key mapping, Korean kept with one un
 one repair then the prior beats intact, bad input, provider error without fallback, local error
 releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and
 the replaced beats kept across a failed run, the replaced cap, old scripts loading). After review
-round 6 (no findings, merge allowed): backend 399 passed, frontend 38 passed.
+round 7 (no findings, merge allowed): backend 400 passed, frontend 38 passed.
 
 ### Deliberate cuts
 
