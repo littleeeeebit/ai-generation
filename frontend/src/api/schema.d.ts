@@ -271,6 +271,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comics/{id}/layout-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Layout Candidates
+         * @description The library templates that fit the stored page (its panel count, right-to-left order,
+         *     page shape), ranked against its shots, lines and emphasis; and a generated layout that
+         *     always fits. Nothing is stored: the editor applies a choice and saves.
+         */
+        post: operations["layout_candidates_comics__id__layout_candidates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}/refresh-sheets": {
         parameters: {
             query?: never;
@@ -377,8 +399,8 @@ export interface paths {
         };
         /**
          * List Layouts
-         * @description The imported templates matching the filters, smallest panel count first, then the most
-         *     seen; geometry only. Empty with no manifest when nothing was imported.
+         * @description The imported templates matching the filters in the library's browse order (layouts.
+         *     browse_order); geometry only. Empty with no manifest when nothing was imported.
          */
         get: operations["list_layouts_comic_layouts_get"];
         put?: never;
@@ -1074,6 +1096,41 @@ export interface components {
              */
             live: "same" | "changed" | "deleted";
         };
+        /** Candidate */
+        Candidate: {
+            /** Layout Id */
+            layout_id: string;
+            /** Score */
+            score: number;
+            /** Parts */
+            parts: {
+                [key: string]: number;
+            };
+            template: components["schemas"]["LayoutTemplate"];
+        };
+        /** CandidatesIn */
+        CandidatesIn: {
+            /** Page Id */
+            page_id: string;
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /** CandidatesOut */
+        CandidatesOut: {
+            /** Question Hash */
+            question_hash: string;
+            /** Manifest Hash */
+            manifest_hash: string;
+            /** Intent */
+            intent: {
+                [key: string]: unknown;
+            };
+            /** Matching */
+            matching: number;
+            /** Candidates */
+            candidates: components["schemas"]["Candidate"][];
+            fallback: components["schemas"]["GeneratedLayout"];
+        };
         /** CharacterInfo */
         CharacterInfo: {
             /** Id */
@@ -1269,6 +1326,28 @@ export interface components {
             name: string;
             /** Tags */
             tags: string;
+        };
+        /**
+         * GeneratedLayout
+         * @description A layout made for the page from its intent (layouts.fallback), never a library id.
+         */
+        GeneratedLayout: {
+            /** Id */
+            id: string;
+            /**
+             * Provenance
+             * @constant
+             */
+            provenance: "generated";
+            /** Border */
+            border: boolean;
+            /** Bleed */
+            bleed: boolean;
+            /** Panels */
+            panels: components["schemas"]["LayoutPanel"][];
+            features: components["schemas"]["LayoutFeatures"];
+            /** Description */
+            description: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1909,6 +1988,8 @@ export interface components {
             objects: components["schemas"]["Lettered"][];
             /** Font Manifest Hash */
             font_manifest_hash: string;
+            /** Problems */
+            problems: string[];
         };
         /** RefreshIn */
         RefreshIn: {
@@ -2045,6 +2126,13 @@ export interface components {
             removed_tags: string[];
             /** Expand */
             expand: boolean;
+            /** Render Size */
+            render_size: [
+                number,
+                number
+            ];
+            /** Ratio Clamped */
+            ratio_clamped: boolean;
         };
         /** RestoreIn */
         RestoreIn: {
@@ -2841,6 +2929,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    layout_candidates_comics__id__layout_candidates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidatesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatesOut"];
                 };
             };
             /** @description Validation Error */

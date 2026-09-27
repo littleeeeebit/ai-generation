@@ -11,12 +11,12 @@ import { LlmPicker } from '../ExpandControls'
 import { advance, type JobState } from '../jobState'
 import {
   addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
-  FONTS, H, inOrder, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, moveLine, newSfx, owners, panelState, rebase,
-  rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, step, W, withOwned, type Box, type Bubble,
-  type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel, type PanelState, type Scene, type Settings, type Sfx,
-  type Snapshot,
+  fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
+  moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
+  step, W, withFrame, withOwned, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot,
 } from './doc'
-import { LayoutPicker, type Filters, type Template } from './LayoutPicker'
+import { LayoutPicker, Suggestions, type Filters, type Generated, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
 import { ScriptEditor } from './ScriptEditor'
@@ -84,7 +84,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // panel's request as a render would send it.
   const [preview, setPreview] = useState<{
     page: string; sheets: string; svg: string; hashes: Record<string, string>; inputs: Record<string, string>; lettered: Record<string, Lettered>
-    resolved: Record<string, Resolved>
+    resolved: Record<string, Resolved>; problems: string[]
   } | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [jobs, setJobs] = useState<Map<number, JobState>>(new Map())
@@ -149,7 +149,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           const { page: sent, scenes, settings }: { page: Page; scenes: Scene[]; settings: Settings } = JSON.parse(pageKey)
           const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings)]))
           const lettered = Object.fromEntries((body.objects as Lettered[]).map((o) => [o.id, o]))
-          setPreview({ page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved })
+          setPreview({ page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved, problems: body.problems })
           setPreviewError(null)
         } else {
           setPreviewError(detail(body))
@@ -357,14 +357,18 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     setSelected(null)
     setPicking({ count: page.panels.length, shape: null, order: null })
   }
-  const chooseLayout = (t: Template) => {
+  const chooseLayout = (t: Template | Generated) => {
     editPage((p) => applyLayout(p, t))
     setNote({ text: `Page ${pageIx + 1} laid out as ${t.id} (${t.features.count} panels). Undo takes it back.`, error: false })
+  }
+  const beyond = (count: number) => {
+    const n = panelsBeyond(page, count)
+    return n ? `${n} panel${n === 1 ? '' : 's'} with content past panel ${count}` : null
   }
 
   // --- objects on the page ---
   const onCanvas = (c: Change) => {
-    if (c.kind === 'panel') editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === c.id ? { ...q, polygon: rectangle(c.box) } : q)) }))
+    if (c.kind === 'panel') editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === c.id ? withFrame(q, c.polygon) : q)) }))
     else if (c.kind === 'bubble') {
       editPage((p) => ({
         ...p,
@@ -561,6 +565,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             selected={selected} badges={badges} onSelect={setSelected} onChange={onCanvas} />
         )}
         {previewError && <p role="alert" className="text-xs font-medium text-destructive">Preview: {previewError}</p>}
+        {!previewError && shownPreview?.problems.map((p) => <p key={p} role="alert" className="text-xs font-medium text-destructive">{p}; Save refuses it.</p>)}
       </div>
 
       <section aria-label="Inspector" className="flex shrink-0 flex-col gap-4 lg:w-80 lg:overflow-y-auto">
@@ -615,11 +620,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             <p className="text-xs text-muted-foreground">
               The panels keep their reading order and content and take the frames in order; balloons move with their panel. Undo takes it back.
             </p>
-            <LayoutPicker compact filters={picking} onFilters={setPicking} onChoose={chooseLayout}
-              blocked={(t) => {
-                const n = panelsBeyond(page, t.features.count)
-                return n ? `${n} panel${n === 1 ? '' : 's'} with content past panel ${t.features.count}` : null
-              }} />
+            <Suggestions episodeId={id} pageId={page.id} revision={base.revision} unsaved={changed} blocked={beyond} onChoose={chooseLayout}
+              onSave={() => void act(async () => { await save() })} />
+            <span className="pt-2 text-xs font-medium text-muted-foreground">The whole library</span>
+            <LayoutPicker compact filters={picking} onFilters={setPicking} onChoose={chooseLayout} blocked={(t) => beyond(t.features.count)} />
           </section>
         )}
         {!picking && <>
@@ -728,13 +732,15 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
 /** The library template the page's frames came from, and whether they were changed since. */
 function LayoutLine({ page }: { page: Page }) {
   const id = page.layout_id
+  const generated = !!id?.startsWith('gen-') // made for the page (layouts.fallback), never in the library
   const { data: t, isError } = useQuery({
     queryKey: ['comic-layout', id],
     queryFn: async () => ((await api.GET('/comic-layouts/{layout_id}', { params: { path: { layout_id: id! } } })).data ?? null) as Template | null,
-    enabled: !!id,
+    enabled: !!id && !generated,
     staleTime: Infinity,
   })
   if (!id) return null
+  if (generated) return <p className="text-xs font-medium text-muted-foreground tabular-nums break-words">Layout {id} · generated</p>
   const frames = inOrder(page.panels).map((p) => JSON.stringify(p.polygon))
   const edited = t && (t.panels.length !== frames.length || t.panels.some((p, i) => JSON.stringify(p.polygon) !== frames[i]))
   return (
@@ -748,14 +754,14 @@ const pct =(v: number) => Math.round(v * 1000) / 10
 
 /** A number field that lets a value be typed through invalid middles ("", "0.") and passes on only
  *  valid numbers within its range. The stepper arrows are the keyboard's resize and move. */
-function Num({ label, value, min, max, step = 1, onChange }: {
-  label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void
+function Num({ label, value, min, max, step = 1, hideLabel = false, onChange }: {
+  label: string; value: number; min: number; max: number; step?: number; hideLabel?: boolean; onChange: (v: number) => void
 }) {
   const [text, setText] = useState(String(value))
   const [focused, setFocused] = useState(false)
   return (
     <label className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <span className={hideLabel ? 'sr-only' : 'text-xs font-medium text-muted-foreground'}>{label}</span>
       <Input type="number" value={focused ? text : String(value)} min={min} max={max} step={step} className="h-8 text-sm tabular-nums"
         onFocus={() => { setText(String(value)); setFocused(true) }} onBlur={() => setFocused(false)}
         onChange={(e) => {
@@ -764,6 +770,32 @@ function Num({ label, value, min, max, step = 1, onChange }: {
           if (e.target.value.trim() !== '' && Number.isFinite(v)) onChange(Math.min(Math.max(v, min), max))
         }} />
     </label>
+  )
+}
+
+/** The frame's vertices in percent of the page, clockwise: the keyboard's way to shape it. A vertex
+ *  is added in the middle of the edge after it; a frame keeps MIN_VERTICES to MAX_VERTICES. */
+function Vertices({ polygon, onChange }: { polygon: Point[]; onChange: (p: Point[], key: string | null) => void }) {
+  const n = polygon.length
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Corners (% of the page, clockwise)</legend>
+      <ol className="flex flex-col gap-1.5">
+        {polygon.map(([x, y], i) => (
+          <li key={i} className="grid grid-cols-[1.25rem_1fr_1fr_auto_auto] items-center gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground tabular-nums">{i + 1}</span>
+            {([0, 1] as const).map((a) => (
+              <Num key={a} label={`Corner ${i + 1} ${a ? 'Y' : 'X'} (%)`} hideLabel value={pct(a ? y : x)} min={0} max={100} step={0.5}
+                onChange={(v) => onChange(polygon.map((q, j) => (j === i ? (a ? [q[0], v / 100] : [v / 100, q[1]]) as Point : q)), `v${i}${a}`)} />
+            ))}
+            <Button size="icon" variant="ghost" className="size-7" aria-label={`Add a corner after corner ${i + 1}`} title="Add a corner in the middle of the next edge"
+              disabled={n >= MAX_VERTICES} onClick={() => onChange(insertVertex(polygon, i), null)}><Plus /></Button>
+            <Button size="icon" variant="ghost" className="size-7" aria-label={`Remove corner ${i + 1}`} title="Remove this corner"
+              disabled={n <= MIN_VERTICES} onClick={() => onChange(polygon.filter((_, j) => j !== i), null)}><X /></Button>
+          </li>
+        ))}
+      </ol>
+    </fieldset>
   )
 }
 
@@ -912,6 +944,11 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
               </span>
             )}
           </>}
+        {resolved && (
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">
+            {resolved.render_size.join(' × ')} px{resolved.ratio_clamped ? ': the frame is past 4:1, so it shows a crop of this' : ''}
+          </span>
+        )}
       </div>
       {sent && (
         <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="What the last render sent">
@@ -960,7 +997,38 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
         <Button size="sm" variant="ghost" className="ml-auto text-sm" disabled={panel.order === 0} onClick={() => onReorder(-1)}>Earlier</Button>
         <Button size="sm" variant="ghost" className="text-sm" disabled={panel.order === count - 1} onClick={() => onReorder(1)}>Later</Button>
       </div>
-      <BoxFields label="Frame" box={b} onChange={(box, f) => onChange({ polygon: rectangle(box) }, key(f))} />
+      <BoxFields label="Frame" box={b} onChange={(box, f) => onChange(withFrame(panel, fitPolygon(panel.polygon, box)), key(f))} />
+      <Vertices polygon={panel.polygon} onChange={(polygon, k) => onChange(withFrame(panel, polygon), k && key(k))} />
+      <fieldset className="flex flex-col gap-2">
+        <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Border and bleed (recompose, no new render)</legend>
+        <div className="flex items-end gap-2">
+          <div role="group" aria-label="Border" className="flex h-8 w-fit shrink-0 rounded-[6px] bg-muted p-0.5">
+            {([true, false] as const).map((on) => (
+              <button key={String(on)} type="button" aria-pressed={panel.border.enabled === on}
+                className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => onChange({ border: { ...panel.border, enabled: on } }, null)}>
+                {on ? 'Bordered' : 'Borderless'}
+              </button>
+            ))}
+          </div>
+          {panel.border.enabled && (
+            <Num label="Line (px)" value={panel.border.width} min={1} max={40} step={1}
+              onChange={(v) => onChange({ border: { ...panel.border, width: Math.round(v) } }, key('border-width'))} />
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Bleed to the page edge (its nearest edge moves there)</span>
+          <div role="group" aria-label="Bleed" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
+            {SIDES.map((s) => (
+              <button key={s} type="button" aria-pressed={panel.bleed_edges.includes(s)}
+                className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground capitalize aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => onChange(setBleed(panel, s, !panel.bleed_edges.includes(s)), null)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      </fieldset>
       <fieldset className="flex flex-col gap-2">
         <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Crop (recomposes, no new render)</legend>
         <div role="group" aria-label="Fit" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">

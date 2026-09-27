@@ -64,6 +64,7 @@ from studio.comic.models import (
     Sfx,
     blank_page,
     length,
+    overlaps,
     rect,
     scaffold,
     side,
@@ -71,6 +72,8 @@ from studio.comic.models import (
 from studio.engine.registry import ANIMA
 from studio.jobs.store import Artifact, Character, Episode, Job, Location, Store, now
 from studio.pipelines import cast
+from studio.pipelines.anima_base import MAX_SIDE as MAX_PX
+from studio.pipelines.anima_base import MIN_SIDE as MIN_PX
 from studio.pipelines.anima_base import AnimaRequest
 from studio.pipelines.t2i_anima import size as t2i_size
 from studio.settings import Settings
@@ -81,8 +84,8 @@ RENDER = {"engine": 2, "megapixels": 1.0, "steps": 30, "batch": 1}
 HASH_VERSION = 2
 MAX_LORAS = cast.max_length(AnimaRequest, "loras")
 # What a run stores of what it rendered: the sheets and scene it resolved, and the request.
-# 2: phase 8, its colour mode, the monochrome record and the expansion.
-SNAPSHOT_VERSION = 2
+# 2: phase 8, its colour mode, the monochrome record and the expansion. 3: phase 10, the geometry.
+SNAPSHOT_VERSION = 3
 
 
 class Conflict(Exception):
@@ -162,10 +165,13 @@ def _hold(store: Store, sc: Script, characters: set[int], locations: set[int]) -
 def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str | None,
          new_settings: EpisodeSettings | None = None, raw_scenes: list | None = None) -> Episode:
     """The whole page list, validated as one (pydantic.ValidationError) and against the episode's
-    limits, the new ones when they change with it (Invalid), and the scenes when they come too. A
-    panel's image and seed stay what the store holds: only a render or an import sets them."""
+    limits, the new ones when they change with it, and overlapping frames (Invalid), and the scenes
+    when they come too. A panel's image, seed and render size stay what the store holds: only a
+    render or an import sets them."""
     new = Pages.model_validate({"pages": raw_pages}).pages
     if (why := lettering.check(new, new_settings or settings(ep))) is not None:
+        raise Invalid(why)
+    if why := next(filter(None, map(overlaps, new)), None):
         raise Invalid(why)
     sc = script(ep)
     if raw_scenes is not None:
@@ -186,9 +192,25 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
 
 
 def _ratio(p: Panel) -> str:
-    """The panel's shape as t2i's ratio: the art is generated in the frame's aspect."""
+    """The panel's shape as t2i's ratio: the art is generated in the aspect of the frame's bounding
+    box, at RENDER's megapixels. A box t2i cannot make (a side past 256–2048 px) is clamped to the
+    most extreme ratio it can, 4:1 or 1:4 at 1 MP (2048 × 512), and the frame shows a crop of it."""
     _, _, w, h = p.bounds
-    return f"{round(w * render.W)}:{round(h * render.H)}"
+    ratio = f"{round(w * render.W)}:{round(h * render.H)}"
+    if all(MIN_PX <= s <= MAX_PX for s in t2i_size(ratio, RENDER["megapixels"])):
+        return ratio
+    return "4:1" if w * render.W > h * render.H else "1:4"
+
+
+def render_size(p: Panel) -> tuple[int, int]:
+    """The pixels a render of the panel makes (what the input hash covers)."""
+    return t2i_size(_ratio(p), RENDER["megapixels"])
+
+
+def clamped(p: Panel) -> bool:
+    """Whether the frame is too narrow for t2i, so its render is a crop of a 4:1 (1:4) image."""
+    _, _, w, h = p.bounds
+    return _ratio(p) != f"{round(w * render.W)}:{round(h * render.H)}"
 
 
 def input_hash(p: Panel, sc: Script, es: EpisodeSettings) -> str:
@@ -196,8 +218,8 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings) -> str:
     (the panel's own prompt, its leads, its scene and location, as the episode holds them), the
     size t2i will generate at (a resize that keeps it keeps the image), the settings and the
     model, and (phase 8) monochrome with its dictionary's version and the expansion, when on. The
-    crop, the lettering and the other panels are left out: changing them recomposes the page, no
-    render. A panel without LoRAs hashes as it did before phase 4, a colour one without expansion
+    crop, the border and bleed, the frame's exact vertices (its box's ratio is the size), the
+    lettering and the other panels are left out: changing them recomposes the page, no render. A panel without LoRAs hashes as it did before phase 4, a colour one without expansion
     as before phase 8."""
     r = prompts.resolve(p, sc)
     return _hash({
@@ -205,7 +227,7 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings) -> str:
         "pipeline": "t2i.anima",
         "model": ANIMA,
         "prompt": r.prompt,
-        "size": t2i_size(_ratio(p), RENDER["megapixels"]),
+        "size": render_size(p),
         "settings": RENDER,
         **({"loras": r.loras} if r.loras else {}),
         **({"mono": prompts.colour_words()[0]} if prompts.colour_mode(p, es) == "monochrome" else {}),
@@ -237,11 +259,18 @@ def _idea(p: Panel, r: prompts.Resolved) -> str:
     return (p.prompt.strip() or r.prompt.strip())[:2000]
 
 
-def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: dict | None) -> dict:
-    """What a run rendered: the sheet copies and scene it resolved, the concrete request, and
-    (phase 8) its colour mode, what monochrome removed and the expansion. An expanding run's
-    prompt is the locked tags until its job has expanded them (record_expansion)."""
+def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: dict | None, p: Panel) -> dict:
+    """What a run rendered: the sheet copies and scene it resolved, the concrete request, (phase 8)
+    its colour mode, what monochrome removed and the expansion, and (phase 10) the frame it was
+    requested for, the size it renders at, whether that ratio was clamped, and the crop then. An
+    expanding run's prompt is the locked tags until its job has expanded them (record_expansion)."""
     snap = {
+        "geometry": {
+            "polygon": [list(v) for v in p.polygon],
+            "render_size": list(render_size(p)),
+            "clamped": clamped(p),
+            "crop": p.crop.model_dump(mode="json"),
+        },
         "version": SNAPSHOT_VERSION,
         "leads": [s.model_dump() for s in r.leads],
         "location": r.location.model_dump() if r.location else None,
@@ -307,7 +336,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     st["runs"][run_id] = {
         "id": run_id, "stage": "render", "targets": [panel_id], "request_id": request_id, "input_hash": h,
         "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": [step], "attention": None,
-        "snapshot": _snapshot(r, fin, concrete, expand),
+        "snapshot": _snapshot(r, fin, concrete, expand, p),
     }  # fmt: skip
     st["requests"][request_id] = run_id
     st["panels"][panel_id] = {**st["panels"].get(panel_id, {}), "run_id": run_id}
@@ -328,7 +357,8 @@ def _settle(ps: list[Page], sc: Script, es: EpisodeSettings, st: dict, run: dict
     )  # fmt: skip
     run.update(status="review" if current else "stale", outputs=ids)
     if current:
-        p.image_id, p.seed = ids[-1], last["seed"]
+        size = (run.get("snapshot") or {}).get("geometry", {}).get("render_size")  # none before phase 10
+        p.image_id, p.seed, p.render_size = ids[-1], last["seed"], tuple(size) if size else None
 
 
 def complete(store: Store, episode_id: str, run_id: str, ids: list[int]) -> None:
@@ -456,13 +486,14 @@ def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | N
 
 def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_id: int) -> Episode:
     """An imported image as the panel's. Only an asset of this episode may be used."""
-    if artifact_id not in {a.id for a in store.episode_artifacts(ep.id)}:
+    art = next((a for a in store.episode_artifacts(ep.id) if a.id == artifact_id), None)
+    if art is None:
         raise Invalid(f"image #{artifact_id} does not belong to this episode")
     ps = pages(ep)
     p = panel(ps, panel_id)
     if p is None:
         raise Invalid(f"no panel {panel_id} in this episode")
-    p.image_id, p.seed = artifact_id, None
+    p.image_id, p.seed, p.render_size = artifact_id, None, (art.width, art.height)
     st = state(ep)
     st["panels"].pop(panel_id, None)  # no render owns it now
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
@@ -718,8 +749,8 @@ def worked(page: Page) -> bool:
     line in its first panel, that line's bubble and one sound; an added panel or a scaffold has
     none. So more of any of them than that, the line in another panel, or an element differing
     from the one the app makes (ids and frames aside) is work: art, a prompt, a crop, an emotion
-    on an empty line, a moved bubble, an added or restyled sound. Frames alone, and deleting what
-    the app made, are not."""
+    on an empty line, a moved bubble, an added or restyled sound. Frames alone (their borders and
+    bleed too), and deleting what the app made, are not."""
     new = blank_page(0)
     differs = lambda a, b, skip: a.model_dump(exclude=skip) != b.model_dump(exclude=skip)
     empty = Panel(polygon=rect(0, 0, 1, 1))
@@ -728,7 +759,7 @@ def worked(page: Page) -> bool:
         len(page.bubbles) > 1  # one per line (Page checks it), so this counts the lines too
         or len(page.sfx) > 1
         or any(order != 0 for order, _ in lines)
-        or any(differs(p, empty, {"id", "order", "polygon", "lines"}) for p in page.panels)
+        or any(differs(p, empty, {"id", "order", "polygon", "border", "bleed_edges", "lines"}) for p in page.panels)
         or any(differs(line, new.panels[0].lines[0], {"id"}) for _, line in lines)
         or any(differs(b, new.bubbles[0], {"id", "line_id"}) for b in page.bubbles)
         or any(differs(s, new.sfx[0], {"id"}) for s in page.sfx)

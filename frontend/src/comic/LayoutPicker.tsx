@@ -1,10 +1,12 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { api } from '../api'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { api, errorText } from '../api'
 import type { components } from '../api/schema'
 import { Button } from '../components/ui/button'
 import { H, MAX_PANELS, W } from './doc'
 
 export type Template = components['schemas']['LayoutTemplate']
+export type Generated = components['schemas']['GeneratedLayout']
+export type Suggested = components['schemas']['CandidatesOut']
 type Shape = Template['features']['main_shape']
 type Order = Template['features']['order']
 export type Filters = { count: number | null; shape: Shape | null; order: Order | null }
@@ -33,6 +35,87 @@ export function LayoutThumb({ layout, className }: { layout: Pick<Template, 'pan
         )
       })}
     </svg>
+  )
+}
+
+const PART = {
+  shot: 'shot',
+  text: 'text',
+  emphasis: 'emphasis',
+  tiers: 'tier lines',
+  order: 'reading order',
+  dominant: 'lead panel',
+} as Record<string, string>
+
+/**
+ * The layouts ranked for the stored page (POST /comics/{id}/layout-candidates): the library's best
+ * fits, then the one generated from the page's intent, which always fits. Ranked for a revision;
+ * while the draft differs the last ranking stays, marked, with Save to rank again.
+ */
+export function Suggestions({ episodeId, pageId, revision, unsaved, onSave, onChoose, blocked }: {
+  episodeId: string
+  pageId: string
+  revision: number
+  unsaved: boolean
+  onSave: () => void
+  onChoose: (t: Template | Generated) => void
+  blocked: (count: number) => string | null
+}) {
+  const q = useQuery({
+    queryKey: ['layout-candidates', episodeId, pageId, revision],
+    enabled: !unsaved,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, error } = await api.POST('/comics/{id}/layout-candidates', {
+        params: { path: { id: episodeId } }, body: { page_id: pageId, expected_revision: revision },
+      })
+      if (error || !data) throw new Error(errorText((error as { detail?: unknown } | undefined)?.detail))
+      return data as Suggested
+    },
+  })
+  const card = (key: string, layout: Pick<Template, 'panels'>, label: string, title: string, choose: () => void, count: number) => {
+    const why = blocked(count)
+    return (
+      <li key={key}>
+        <button type="button" disabled={!!why} title={title} aria-label={`Use ${title}`}
+          className="flex size-full flex-col gap-1.5 rounded-[10px] border bg-card p-1.5 text-left hover:bg-muted disabled:opacity-60 disabled:hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          onClick={choose}>
+          <LayoutThumb layout={layout} className="aspect-[1702/2400] w-full rounded-[6px]" />
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">{label}</span>
+          {why && <span className="text-xs text-destructive">{why}</span>}
+        </button>
+      </li>
+    )
+  }
+  const d = q.data
+  return (
+    <section aria-label="Suggested for this page" className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Suggested for this page</span>
+        {unsaved && <Button size="sm" variant="ghost" className="ml-auto text-sm" onClick={onSave}>Save and rank</Button>}
+      </div>
+      {unsaved && !d && <p className="text-xs text-muted-foreground">Ranked from the saved page: save to rank layouts for its panels, shots and lines.</p>}
+      {q.isFetching && <p role="status" className="text-xs text-muted-foreground">Ranking…</p>}
+      {q.isError && <p role="alert" className="text-xs font-medium text-destructive">Could not rank layouts: {q.error.message}</p>}
+      {d && (
+        <>
+          <p role="status" className="text-xs text-muted-foreground tabular-nums">
+            {d.candidates.length
+              ? `Best ${d.candidates.length} of ${d.matching.toLocaleString()} library layouts with ${d.intent.count} panels, read right to left`
+              : `No library layout fits ${d.intent.count} panel${d.intent.count === 1 ? '' : 's'}${d.manifest_hash ? '' : ' (no library imported)'}: use the generated one`}
+            {unsaved ? ` · ranked at rev ${revision}` : ''}
+          </p>
+          <ul className="grid grid-cols-3 gap-2">
+            {d.candidates.map((c, i) => card(
+              c.layout_id, c.template, `${i + 1} · ${c.score.toFixed(2)}`,
+              `layout ${c.layout_id}, rank ${i + 1}, score ${c.score.toFixed(3)} (${Object.entries(c.parts).map(([k, v]) => `${PART[k] ?? k} ${v.toFixed(2)}`).join(', ')}; lower fits better): ${c.template.description}`,
+              () => onChoose(c.template), c.template.features.count,
+            ))}
+            {card(d.fallback.id, d.fallback, 'Generated', `the generated layout ${d.fallback.id}: ${d.fallback.description}`, () => onChoose(d.fallback), d.fallback.features.count)}
+          </ul>
+        </>
+      )}
+    </section>
   )
 }
 

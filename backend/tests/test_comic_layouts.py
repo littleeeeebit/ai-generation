@@ -1,20 +1,28 @@
 """The page layout library (phase 9): MangaZero rows split, filtered, normalized by their frame
-envelope, deduplicated and served; synthetic rows only, no network."""
+envelope, deduplicated and served; synthetic rows only, no network. Phase 10: the shortlist for a
+scripted page, the generated fallback, polygon frames, bleed, borders and render sizes."""
 
 import hashlib
 import importlib.util
+import io
 import itertools
 import json
 import math
 import random
+import uuid
 
 import pytest
+from conftest import wait_for
 from fastapi.testclient import TestClient
+from PIL import Image
+from test_comic import FakeT2I, get, new_episode, render_panel, save
+
 from studio.api.app import create_app
 from studio.comic import layouts as L
-from studio.comic import models
+from studio.comic import models, render, service
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.base import registry
+from studio.recipes.comic import ComicRender
 from studio.settings import REPO_ROOT
 
 spec = importlib.util.spec_from_file_location("fetch_comic_layouts", REPO_ROOT / "tools" / "fetch_comic_layouts.py")
@@ -73,11 +81,34 @@ def test_normalization_fits_the_envelope_into_the_default_inset_keeping_relative
         ys = [v for b in boxes for v in (b[1], b[3])]
         assert ix - 1e-4 <= min(xs) and max(xs) <= ix + iw + 1e-4
         assert iy - 1e-4 <= min(ys) and max(ys) <= iy + ih + 1e-4
-        # The envelope touches the inset on one axis (a uniform fit), centred on the other.
-        assert math.isclose(max(xs) - min(xs), iw, abs_tol=2e-4) or math.isclose(max(ys) - min(ys), ih, abs_tol=2e-4)
-    # Relative boxes survive: half 0's two frames keep their source height ratio 590:780.
+        # Uniformly fitted, then the outer sides squared: the outline is the inset on both axes.
+        assert math.isclose(max(xs) - min(xs), iw, abs_tol=2e-4) and math.isclose(max(ys) - min(ys), ih, abs_tol=2e-4)
+    # Relative boxes survive along the fitted axis: half 0's gutter (widened about its middle) stays
+    # where it was drawn, 595 of the envelope's 1380.
     left = next(r for r in items if r["half"] == 0)["boxes"]
-    assert math.isclose((left[0][3] - left[0][1]) / (left[1][3] - left[1][1]), 590 / 780, rel_tol=2e-3)
+    mid = (left[0][3] + left[1][1]) / 2
+    assert math.isclose((mid - left[0][1]) / (left[1][3] - left[0][1]), 595 / 1380, rel_tol=2e-3)
+
+
+def test_ragged_outer_sides_square_to_the_inset_and_inner_gutters_stay():
+    # Hand-drawn: the top frame stops short of the right margin, the lower left frame of the bottom
+    # one, and the left column starts further in than the top frame.
+    boxes = [[100, 50, 5000, 1500], [3000, 1600, 5600, 6000], [400, 1600, 2800, 3600], [400, 3700, 2800, 5200]]
+    L.square(boxes)
+    ix, iy, iw, ih = (round(v * L.UNIT) for v in (models.PANEL_BOX[0], models.PANEL_BOX[1],
+                                                   models.PANEL_BOX[0] + models.PANEL_BOX[2], models.PANEL_BOX[1] + models.PANEL_BOX[3]))
+    assert boxes[0] == [ix, iy, iw, 1500]  # nothing above, left or right of it
+    assert boxes[1] == [3000, 1600, iw, ih]  # its left faces the column: kept
+    assert boxes[2] == [ix, 1600, 2800, 3600]  # below it lies the next frame: kept
+    assert boxes[3] == [ix, 3700, 2800, ih]
+    # A frame beside a gap with a frame further along that row keeps its side: no overlap is made.
+    pair = [[5000, 1000, 9000, 3000], [1000, 1000, 3000, 3000]]
+    L.square(pair)
+    assert pair[0][0] == 5000 and pair[1][2] == 3000
+    # Two frames that met only at a corner face each other once widened: the gutter comes back.
+    items, _ = build(row([(360, 10, 690, 480), (10, 485, 340, 990)]))
+    a, b = items[0]["boxes"]
+    assert a[0] == ix and b[2] == iw and b[1] - a[3] >= round(models.TIER_GUTTER * L.UNIT) - 1
 
 
 def test_every_template_is_a_valid_page_of_rectangles():
@@ -183,10 +214,11 @@ def test_frames_drawn_edge_to_edge_get_a_gutter_and_stay_aligned():
     # A tall frame on the right touching two stacked frames on the left, which touch each other.
     items, _ = build(row(RIGHT + [(400, 10, 690, 1390), (10, 10, 400, 700), (10, 700, 400, 1390)]))
     tall, top, bottom = next(r for r in items if r["half"] == 0)["boxes"]
-    gx, gy = L.MIN_GUTTER * L.UNIT, L.MIN_GUTTER * L.UNIT * L.W / L.H
+    gx, gy = models.GUTTER * L.UNIT, models.TIER_GUTTER * L.UNIT
     assert tall[0] - top[2] >= gx - 1 and tall[0] - bottom[2] >= gx - 1
     assert top[2] == bottom[2], "the stacked frames' right edges stay one line"
     assert bottom[1] - top[3] >= gy - 1
+    assert abs(gy * L.H / (gx * L.W) - 2) < 0.01, "a tier gutter is twice an in-tier one in pixels"
 
 
 def test_column_reading_is_tagged_for_review_not_reordered():
@@ -234,7 +266,7 @@ def test_assets_hold_no_caption_or_url_and_rewrite_byte_for_byte(tmp_path):
         assert a == (tmp_path / "b" / name).read_bytes()
         assert not a.startswith(b"\xef\xbb\xbf") and b"\r\n" not in a
     text = (tmp_path / "a" / "layouts.json").read_text(encoding="utf-8")
-    assert CAPTION not in text and "http" not in text and "c1" not in text and "scratch/000" not in text
+    assert CAPTION not in text and "http" not in text and '"c1"' not in text and "scratch/000" not in text
     manifest = json.loads((tmp_path / "a" / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["counts"]["dropped"]["nonfinite"] == 2 and manifest["import"]["normalization"] == "frame-envelope"
 
@@ -286,3 +318,291 @@ def test_the_shipped_library_is_nonempty_and_matches_its_manifest():
     raw = (L.LAYOUTS_DIR / "layouts.json").read_bytes()
     assert hashlib.sha256(raw).hexdigest() == lib.manifest["layouts_sha256"]
     assert all(1 <= len(r["boxes"]) <= models.MAX_PANELS for r in lib.records)
+
+
+# --- phase 10: shortlist, generated fallback, polygons, bleed and render sizes ----------------------
+
+
+def want(count, shots=None, lines=None, emphasis=None):
+    return {"count": count, "shots": shots or [None] * count, "lines": lines or [0] * count, "emphasis": emphasis or [0.5] * count}
+
+
+def page_of(polygons, **panel):
+    return models.Page(index=0, side="left", panels=[models.Panel(order=i, polygon=p, **panel) for i, p in enumerate(polygons)])
+
+
+def test_the_fallback_lays_out_every_count_right_to_left_without_overlap():
+    for n in range(1, models.MAX_PANELS + 1):
+        for main in (None, *range(n)):
+            e = [0.5] * n if main is None else [0.9 if i == main else 0.3 for i in range(n)]
+            t = L.fallback(want(n, emphasis=e))
+            assert t["id"].startswith("gen-") and t["provenance"] == "generated" and t["id"] == L.fallback(want(n, emphasis=e))["id"]
+            boxes = [[round(v * L.UNIT) for v in (*p["polygon"][0], *p["polygon"][2])] for p in t["panels"]]
+            assert [p["order"] for p in t["panels"]] == list(range(n)) and L.order_check(boxes) == "rtl", (n, main)
+            assert all(b[2] - b[0] >= L.MIN_LEAF * L.UNIT - 1 and b[3] - b[1] >= L.MIN_LEAF * L.UNIT - 1 for b in boxes)
+            assert models.overlaps(page_of([p["polygon"] for p in t["panels"]])) is None
+            if main is not None and n > 1:
+                assert t["features"]["main"] == main  # the emphasized panel has the most room
+            s = L.structure(boxes)
+            assert s["tiers"] == 0.0 and s["order"] == 0.0, (n, main)
+            # Tier gutters twice the in-tier ones; in-tier gutters of consecutive tiers never line up.
+            tiers = [[b for b in boxes if b[1] == top] for top in sorted({b[1] for b in boxes})]
+            for upper, lower in itertools.pairwise(tiers):
+                assert lower[0][1] - upper[0][3] >= round(models.TIER_GUTTER * L.UNIT) - 1
+                assert not {b[0] for b in upper[:-1]} & {b[0] for b in lower[:-1]}, (n, main)
+            for tier in tiers:
+                for a, b in itertools.pairwise(tier):
+                    assert abs(a[0] - b[2] - models.GUTTER * L.UNIT) <= 1
+
+
+def test_a_fallback_under_the_minimum_becomes_equal_rows(monkeypatch):
+    monkeypatch.setattr(L, "MIN_LEAF", 0.2)  # 8 panels with one emphasized need five rows: too thin now
+    t = L.fallback(want(8, emphasis=[0.9] + [0.1] * 7))
+    assert t["features"]["rows"] == [2, 2, 2, 2] and t["features"]["emphasis_index"] == 0.15  # 3:2 cells
+    assert L.fallback(want(7))["features"]["rows"] == [2, 2, 2, 1]  # an odd last panel across its row
+
+
+def test_the_score_weighs_shot_text_and_emphasis():
+    wide = {"ratio": 1.8, "text_capacity": 1, "area": 0.75}
+    tall = {"ratio": 0.6, "text_capacity": 1, "area": 0.25}
+    tiers = [[600, 500, 9400, 7000], [600, 7300, 9400, 9500]]  # two tiers, the first leads: structure 0
+    clean = {"tiers": 0.0, "order": 0.0, "dominant": 0.0}
+    s, parts = L.score([wide, tall], want(2, ["wide", "full_body"], [3, 1], [1.0, 0.0]), tiers)
+    assert parts == {"shot": 0.0, "text": 0.5, "emphasis": 0.0, **clean}  # 2 of 4 balloons have no room
+    assert s == 0.25 * 0.5
+    s, parts = L.score([tall, wide], want(2, ["wide", "full_body"], [0, 0], [0.5, 0.5]), tiers)
+    assert parts == {"shot": 1.0, "text": 0.0, "emphasis": 0.25, **clean} and s == 0.30 + 0.10 * 0.25
+    one = L.score([wide | {"area": 1.0}], want(1), [[600, 500, 9400, 9500]])
+    assert one == (0.0, {"shot": 0.0, "text": 0.0, "emphasis": 0.0, **clean})  # nothing scripted
+    assert sum(L.WEIGHTS.values()) == 1
+
+
+def test_structure_reads_tiers_blockage_and_a_lead_panel():
+    # Tall on the left beside a stack on the right: the stack is read first, so that order is clean.
+    stack_first = [[5100, 500, 9400, 4900], [5100, 5200, 9400, 9500], [600, 500, 4800, 9500]]
+    assert L.reading(stack_first) == [0, 1, 2]
+    s = L.structure(stack_first)
+    assert s["order"] == 0.0 and s["tiers"] == 1.0  # the stack's gutter is its only one, not a tier line
+    # The story wanting the tall panel between the stacked two reads against the geometry.
+    assert L.structure([stack_first[0], stack_first[2], stack_first[1]])["order"] == 1.0
+    # Two columns with stepped horizontal gutters: no straight tier line, read down the columns.
+    stepped = [[5100, 500, 9400, 4000], [600, 500, 4800, 5000], [5100, 4300, 9400, 9500], [600, 5300, 4800, 9500]]
+    s = L.structure(stepped)
+    assert s["tiers"] == 1.0 and s["order"] == 1.0 and L.reading(stepped) == [0, 2, 1, 3]
+    # A grid of equals has no lead; one frame half again the next is the lead.
+    grid = [[5100, 500, 9400, 4900], [600, 500, 4900, 4900], [5100, 5200, 9400, 9500], [600, 5200, 4900, 9500]]
+    assert L.structure(grid) == {"tiers": 0.0, "order": 0.0, "dominant": 1.0}
+    assert L.structure([[600, 500, 9400, 5900], [600, 6200, 9400, 9500]])["dominant"] == 0.0  # 5400 over 3300
+    # A pinwheel has no straight cut at all.
+    pinwheel = [[3000, 500, 9400, 3000], [6500, 3300, 9400, 9500], [600, 7000, 6200, 9500], [600, 500, 2700, 6700], [3000, 3300, 6200, 6700]]
+    assert L.reading(pinwheel) is None and L.structure(pinwheel)["order"] == 1.0
+
+
+# Half 0 only (half 1 empty), envelopes of the inset's shape (680 × 980) unless said: side by side,
+# stacked, a narrow strip of the page (squared, the stack again), column reading, three rows.
+SIDE = [(360, 10, 690, 990), (10, 10, 340, 990)]
+STACK = [(10, 10, 690, 490), (10, 510, 690, 990)]
+NARROW = [(300, 10, 400, 490), (300, 510, 400, 990)]
+COLUMN = [(360, 510, 690, 990), (10, 10, 340, 490)]
+THREE = [(10, 10, 690, 320), (10, 340, 690, 660), (10, 680, 690, 990)]
+
+
+def small_library(tmp_path, *frames):
+    tool.write_assets([row(f, path=f"scratch/{i}.jpg") for i, f in enumerate(frames)], tmp_path / "lib", {"revision": "rev"})
+    return L.Library(tmp_path / "lib")
+
+
+def test_the_shortlist_keeps_the_count_and_rtl_order_and_ranks_by_shot(tmp_path):
+    lib = small_library(tmp_path, SIDE, STACK, NARROW, COLUMN, THREE)
+    ids = {r["row"]: r["id"] for r in lib.records}
+    assert len(ids) == 4 and lib.by_id[ids[3]]["order"] == "review"
+    assert lib.by_id[ids[1]]["duplicates"] == [[2, 0]]  # the narrow strip squares out to the stack
+    found, matching = L.shortlist(lib, want(2, ["wide", "wide"]))
+    assert matching == 2 and [c["layout_id"] for c in found] == [ids[1], ids[0]]  # stacked wide frames first
+    assert [c["layout_id"] for c in L.shortlist(lib, want(2, ["full_body", "full_body"]))[0]] == [ids[0], ids[1]]
+    assert L.shortlist(lib, want(3))[1] == 1 and L.shortlist(lib, want(5)) == ([], 0)  # none fit: the fallback only
+
+
+def test_the_shortlist_takes_each_familys_best_before_a_near_copy(tmp_path):
+    # Two of one family (1-1-1, the first leads) and a 1-2 page whose tall frames fit wide shots worse.
+    lead = [(10, 10, 690, 500), (10, 520, 690, 750), (10, 770, 690, 990)]
+    copy = [(10, 10, 690, 530), (10, 550, 690, 770), (10, 790, 690, 990)]
+    split = [(10, 10, 690, 490), (360, 510, 690, 990), (10, 510, 340, 990)]
+    lib = small_library(tmp_path, lead, copy, split)
+    ids = {r["row"]: r["id"] for r in lib.records}
+    found = L.shortlist(lib, want(3, ["wide"] * 3))[0]
+    assert found[0]["score"] < found[2]["score"] < found[1]["score"]  # both copies outscore the 1-2 page
+    assert found[1]["layout_id"] == ids[2] and {found[0]["layout_id"], found[2]["layout_id"]} == {ids[0], ids[1]}
+
+
+def test_equal_scores_keep_the_id_order_up_to_the_shortlist(tmp_path, monkeypatch):
+    lib = small_library(tmp_path, SIDE, STACK)
+    assert [c["score"] for c in L.shortlist(lib, want(2))[0]] == [0.1, 0.1]  # nothing scripted, no lead panel
+    monkeypatch.setattr(L, "SHORTLIST", 1)
+    assert [c["layout_id"] for c in L.shortlist(lib, want(2))[0]] == [min(r["id"] for r in lib.records)]
+
+
+def scripted(client, ep, shots, lines):
+    """Page 1 as `len(shots)` stacked frames with these shots and written lines."""
+    page = ep["pages"][0]
+    n = len(shots)
+    h = (0.9 - 0.02 * (n - 1)) / n
+    page["panels"] = [
+        {"id": str(uuid.uuid4()), "order": i, "polygon": models.rect(0.06, round(0.05 + i * (h + 0.02), 4), 0.88, round(h, 4)),
+         "shot": s, "lines": [{"id": str(uuid.uuid4()), "text": f"대사 {k}"} for k in range(k_)]}
+        for i, (s, k_) in enumerate(zip(shots, lines))
+    ]  # fmt: skip
+    page["bubbles"] = [{"id": str(uuid.uuid4()), "line_id": ln["id"], "box": {"x": 0.1, "y": 0.1, "w": 0.05, "h": 0.03}}
+                       for p in page["panels"] for ln in p["lines"]]  # fmt: skip
+    r = save(client, ep)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_the_api_ranks_the_stored_page_and_always_offers_a_fallback(client, tmp_path, monkeypatch):
+    lib = small_library(tmp_path, SIDE, STACK, THREE)
+    monkeypatch.setattr(L, "library", lambda: lib)
+    ep = scripted(client, new_episode(client, page_count=1), ["wide", "wide"], [1, 0])
+    body = {"page_id": ep["pages"][0]["id"], "expected_revision": ep["revision"]}
+    out = client.post(f"/comics/{ep['id']}/layout-candidates", json=body).json()
+    assert out["intent"] == {"count": 2, "shots": ["wide", "wide"], "lines": [1, 0], "emphasis": [0.5, 0.5]}
+    assert out["matching"] == 2 and len(out["candidates"]) == 2 and out["manifest_hash"] == lib.manifest_hash
+    assert out["fallback"]["provenance"] == "generated" and len(out["fallback"]["panels"]) == 2
+    assert client.post(f"/comics/{ep['id']}/layout-candidates", json=body).json()["question_hash"] == out["question_hash"]
+    assert client.post(f"/comics/{ep['id']}/layout-candidates", json=body | {"expected_revision": 0}).status_code == 409
+    assert client.post(f"/comics/{ep['id']}/layout-candidates", json=body | {"page_id": "nope"}).status_code == 422
+    # The generated layout applied and saved, under its own id.
+    ep["pages"][0]["layout_id"] = out["fallback"]["id"]
+    for p, f in zip(ep["pages"][0]["panels"], out["fallback"]["panels"]):
+        p["polygon"] = f["polygon"]
+    assert save(client, ep).json()["pages"][0]["layout_id"].startswith("gen-")
+
+
+def test_without_a_library_only_the_fallback_is_offered(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "library", lambda: L.Library(tmp_path / "missing"))
+    ep = scripted(client, new_episode(client, page_count=1), ["close_up"] * 8, [3] + [0] * 7)
+    out = client.post(f"/comics/{ep['id']}/layout-candidates", json={"page_id": ep["pages"][0]["id"], "expected_revision": ep["revision"]}).json()
+    assert out["candidates"] == [] and out["matching"] == 0 and out["manifest_hash"] == ""
+    assert out["fallback"]["features"]["count"] == 8
+
+
+def test_polygons_take_3_to_8_clockwise_simple_vertices_inside_the_page():
+    assert models.Panel(polygon=[[0.1, 0.1], [0.9, 0.1], [0.5, 0.9]]).bounds == (0.1, 0.1, 0.8, 0.8)
+    models.Panel(polygon=[[0.1, 0.1], [0.9, 0.1], [0.9, 0.5], [0.7, 0.9], [0.1, 0.9]])  # a slanted corner
+    models.Panel(polygon=[[0.1, 0.1], [0.5, 0.3], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]])  # concave, still simple
+    bad = [
+        [[0.1, 0.1], [0.9, 0.1]],  # 2 vertices
+        [[0.1 + 0.1 * i, 0.1] for i in range(5)] + [[0.9, 0.9], [0.5, 0.9], [0.3, 0.9], [0.1, 0.9]],  # 9
+        [[0.1, 0.1], [0.5, 0.9], [0.9, 0.1]],  # counter-clockwise
+        [[0.1, 0.1], [0.9, 0.9], [0.9, 0.1], [0.1, 0.9]],  # a bow tie
+        [[0.1, 0.1], [0.9, 0.1], [0.5, 0.1], [0.5, 0.9]],  # folds back along an edge
+        [[0.1, 0.1], [0.9, 0.1], [0.9, 0.1], [0.1, 0.9]],  # a vertex twice
+        [[0.1, 0.1], [1.2, 0.1], [0.5, 0.9]],  # off the page
+        [[0.1, 0.1], [float("nan"), 0.1], [0.5, 0.9]],
+        [[0.1, 0.1], [0.5, 0.1], [0.9, 0.1]],  # no area
+    ]
+    for polygon in bad:
+        with pytest.raises(ValueError):
+            models.Panel(polygon=polygon)
+
+
+def test_bleed_needs_an_edge_on_that_page_side_and_is_kept_in_side_order():
+    top_left = models.rect(0.0, 0.0, 0.5, 0.4)
+    assert models.Panel(polygon=top_left, bleed_edges=["left", "top"]).bleed_edges == ["top", "left"]
+    for sides in (["right"], ["top", "top"]):
+        with pytest.raises(ValueError):
+            models.Panel(polygon=top_left, bleed_edges=sides)
+    with pytest.raises(ValueError):  # a vertex on the edge is not an edge on it
+        models.Panel(polygon=[[0.2, 0.0], [0.5, 0.3], [0.1, 0.3]], bleed_edges=["top"])
+
+
+def test_frames_may_share_a_border_but_not_overlap(client):
+    assert models.overlaps(page_of([models.rect(0.1, 0.1, 0.4, 0.8), models.rect(0.5, 0.1, 0.4, 0.8)])) is None
+    diagonal = [[[0.1, 0.1], [0.6, 0.1], [0.4, 0.9], [0.1, 0.9]], [[0.6, 0.1], [0.9, 0.1], [0.9, 0.9], [0.4, 0.9]]]
+    assert models.overlaps(page_of(diagonal)) is None  # a slanted shared border
+    assert "panels 1 and 2 overlap" in models.overlaps(page_of([models.rect(0.1, 0.1, 0.45, 0.8), models.rect(0.5, 0.1, 0.4, 0.8)]))
+    ep = new_episode(client, page_count=1)
+    page = ep["pages"][0]
+    page["panels"][0]["polygon"] = models.rect(0.06, 0.05, 0.5, 0.9)
+    page["panels"].append({"id": str(uuid.uuid4()), "order": 1, "polygon": models.rect(0.5, 0.05, 0.44, 0.9)})
+    r = save(client, ep)
+    assert r.status_code == 422 and "overlap" in r.text
+    preview = client.post(f"/comics/{ep['id']}/preview", json={"page": page}).json()
+    assert preview["problems"] == ["page 1: panels 1 and 2 overlap; frames may share a border, not cover each other"]
+
+
+def red_png(size=(64, 90)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, (200, 30, 30)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_bleed_runs_the_art_off_the_page_and_borderless_draws_no_line():
+    page = models.Page(index=0, side="left", panels=[
+        models.Panel(order=0, polygon=models.rect(0.0, 0.0, 1.0, 0.45), bleed_edges=["top", "right", "left"], image_id=1),
+        models.Panel(order=1, polygon=[[0.3, 0.5], [0.94, 0.5], [0.94, 0.95], [0.4, 0.95]], border=models.Border(enabled=False), image_id=1),
+        models.Panel(order=2, polygon=[[0.06, 0.55], [0.25, 0.95], [0.06, 0.95]], border=models.Border(width=12), image_id=1),
+    ])  # fmt: skip
+    svg = render.page_svg(page, lambda id: red_png())
+    assert svg.count('stroke-width="6"') == 1 and svg.count('stroke-width="12"') == 1  # the bleed path, the triangle
+    assert '<path d="M1702,1080 L0,1080"' in svg  # only the bleeding panel's bottom edge is stroked
+    im = Image.open(io.BytesIO(render.page_png(svg))).convert("RGB")
+    assert im.getpixel((2, 2)) == im.getpixel((1699, 2)) == (200, 30, 30)  # art to the page's corners
+    assert im.getpixel((851, 1080))[0] < 60  # its one stroke
+    x1 = round(0.94 * render.W)
+    assert im.getpixel((x1 - 2, 1500)) == (200, 30, 30) and im.getpixel((x1 + 3, 1500)) == (255, 255, 255)  # borderless edge
+    assert im.getpixel((round(0.4 * render.W) - 40, round(0.95 * render.H) - 5)) == (255, 255, 255)  # clipped to its slant
+
+
+def test_extreme_frames_render_clamped_and_every_size_is_one_t2i_makes():
+    strip = models.Panel(polygon=models.rect(0.06, 0.4, 0.88, 0.03))
+    assert service._ratio(strip) == "4:1" and service.render_size(strip) == (2048, 512) and service.clamped(strip)
+    pole = models.Panel(polygon=models.rect(0.4, 0.05, 0.03, 0.9))
+    assert service._ratio(pole) == "1:4" and service.render_size(pole) == (512, 2048)
+    assert not service.clamped(models.Panel(polygon=models.rect(0.06, 0.05, 0.88, 0.44)))
+    for w in (0.02, 0.05, 0.1, 0.3, 0.6, 1.0):
+        for h in (0.02, 0.05, 0.1, 0.3, 0.6, 1.0):
+            size = service.render_size(models.Panel(polygon=models.rect(0, 0, w, h)))
+            assert all(256 <= s <= 2048 and s % 16 == 0 for s in size) and 0.9e6 < size[0] * size[1] < 1.2e6, (w, h, size)
+
+
+@pytest.fixture
+def comic(settings, fake):
+    t2i = FakeT2I()
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        c.t2i = t2i
+        yield c
+
+
+def test_a_strip_renders_at_4_to_1_and_records_its_geometry(comic):
+    ep = new_episode(comic, page_count=1)
+    ep["pages"][0]["panels"][0].update(prompt="1girl, running", polygon=models.rect(0.06, 0.4, 0.88, 0.03))
+    ep = save(comic, ep).json()
+    run = render_panel(comic, ep)
+    assert run.status_code == 202, run.text
+    wait_for(comic, run.json()["job_id"], "done")
+    assert comic.t2i.requests[-1]["ratios"] == ["4:1"]
+    ep = get(comic, ep)
+    panel = ep["pages"][0]["panels"][0]
+    geometry = ep["panels"][panel["id"]]["snapshot"]["geometry"]
+    assert geometry["render_size"] == [2048, 512] and geometry["clamped"] and geometry["polygon"] == panel["polygon"]
+    assert panel["render_size"] == [2048, 512]
+
+
+def test_stroke_text_and_crop_edits_keep_the_render_and_a_ratio_change_stales_it(comic):
+    ep = new_episode(comic, page_count=1)
+    ep["pages"][0]["panels"][0]["prompt"] = "1girl, cafe"
+    ep = save(comic, ep).json()
+    wait_for(comic, render_panel(comic, ep).json()["job_id"], "done")
+    ep = get(comic, ep)
+    pid = ep["pages"][0]["panels"][0]["id"]
+    assert ep["panels"][pid]["status"] == "review"
+    p = ep["pages"][0]["panels"][0]
+    x, y, w, h = 0.06, 0.05, 0.88, 0.9
+    p.update(border={"enabled": False, "width": 6}, crop={"mode": "contain", "focal": [0.2, 0.3]},
+             polygon=[[x, y], [x + w, y], [x + w, y + h], [x + 0.2, y + h]])  # a slant within the same box
+    p["lines"][0]["text"] = "안녕"
+    ep = save(comic, ep).json()
+    assert ep["panels"][pid]["status"] == "review" and ep["pages"][0]["panels"][0]["image_id"] is not None
+    ep["pages"][0]["panels"][0].update(polygon=models.rect(0.0, 0.0, 0.94, 0.95), bleed_edges=["top", "left"])  # another box
+    assert save(comic, ep).json()["panels"][pid]["status"] == "stale"

@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import {
   addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
-  step, withOwned, applyLayout, panelsBeyond, type Doc, type Panel, type StageView,
+  step, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
+  type StageView,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null }
@@ -18,6 +19,7 @@ const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'):
     panels: [{
       id: 'a', order: 0, polygon: rectangle({ x: 0, y: 0, w: 1, h: 1 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt,
       lines: [{ id: 'l', emotion: 'normal', text }], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, image_id: image, seed: image && 7,
+      border: { enabled: true, width: 6 }, bleed_edges: [], render_size: null,
     }],
     bubbles: [{ id: 'b', line_id: 'l', mode: 'vector', box: { x: 0, y: 0, w: 0.3, h: 0.1 }, tail: null, rotation: 0, style_overrides: { font_id: null } }],
     sfx: [],
@@ -284,6 +286,36 @@ test('a failed or cancelling rerun keeps saying the old image is stale', () => {
   assert.equal(panelState(cancelling, 'b').status, 'cancelling')
   const imported = { ...failed, image_hash: null, image_stale: false }
   assert.equal(panelState(imported, 'z').imageStale, false) // an import is never stale
+})
+
+// --- phase 10: frames as polygons, border and bleed ----------------------------------------------
+
+test('a new frame runs clockwise inside the page and keeps only the bleed sides it still touches', () => {
+  const p = blankPage(0).panels[0]
+  const ccw: Point[] = [[0.1, 0.1], [0.1, 0.9], [0.9, 0.9], [1.2, 0.1]]
+  assert.deepEqual(withFrame(p, ccw).polygon, [[1, 0.1], [0.9, 0.9], [0.1, 0.9], [0.1, 0.1]])
+  const top = setBleed(p, 'top', true)
+  assert.deepEqual(top.bleed_edges, ['top'])
+  assert.deepEqual(top.polygon, [[0.06, 0], [0.94, 0], [0.94, 0.95], [0.06, 0.95]]) // the top edge went to the page's top
+  assert.deepEqual(setBleed(setBleed(top, 'left', true), 'top', true).bleed_edges, ['top', 'left']) // in side order, once
+  assert.deepEqual(withFrame(top, movePolygon(top.polygon, 0, 0.02)).bleed_edges, [], 'moved off the edge: no longer bleeds')
+  assert.deepEqual(setBleed(top, 'top', false).polygon, top.polygon, 'bleed off keeps the frame')
+})
+
+test('a frame moves whole within the page, scales into a box and gains corners mid-edge', () => {
+  const tri: Point[] = [[0.2, 0.2], [0.6, 0.2], [0.4, 0.6]]
+  assert.deepEqual(bounds(movePolygon(tri, 0.9, -0.5)), { x: 0.6, y: 0, w: 0.4, h: 0.4 }) // stopped at the edges, shape kept
+  assert.deepEqual(fitPolygon(tri, { x: 0, y: 0, w: 0.2, h: 0.2 }), [[0, 0], [0.2, 0], [0.1, 0.2]])
+  assert.deepEqual(insertVertex(tri, 2), [[0.2, 0.2], [0.6, 0.2], [0.4, 0.6], [0.3, 0.4]])
+})
+
+test('a layout clears bleed, and border or bleed alone is frame, not work a layout must keep', () => {
+  const two = addPanel(blankPage(0))
+  const styled = { ...two, panels: two.panels.map((p) => (p.order === 1 ? { ...setBleed(p, 'bottom', true), border: { enabled: false, width: 6 } } : p)) }
+  assert.equal(panelsBeyond(styled, 1), 0)
+  const laid = applyLayout(styled, { id: 'gen-000000000001', panels: [0, 1].map((i) => ({ order: i, polygon: rectangle({ x: 0.06, y: 0.05 + i * 0.46, w: 0.88, h: 0.44 }) })) })
+  assert.ok(laid.panels.every((p) => p.bleed_edges.length === 0) && laid.layout_id === 'gen-000000000001')
+  assert.equal(inOrder(laid.panels)[1].border.enabled, false, 'the border choice stays with the panel')
 })
 
 test('line length counts composed syllables and skips line breaks', () => {

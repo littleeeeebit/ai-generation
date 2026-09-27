@@ -104,6 +104,7 @@ Bounding boxes omit margins and irregular borders. Conservative rejection can sh
 | Dropped | overlap 19,242 · crossing 1,674 · too_many 1,665 · missing_width 954 · spread 759 · order 100 · empty 91 · small 12 · out_of_width 2 · nonfinite 0 · degenerate 0 |
 | Templates | 37,472 (1: 37, 2: 1,765, 3: 4,035, 4: 7,197, 5: 9,516, 6: 8,145, 7: 4,666, 8: 2,111); 60 tagged `review` |
 | Rerun | Byte-identical on the pinned file (rerun into a second directory, compared byte for byte); about 8 s for the whole import |
+| Superseded | Phase 10 squares every outline to the inset (import version 2) and widens the gutters to 34 px in a tier and 68 px between tiers (version 3): 34,853 templates from 40,912 halves; see [phase 10's outcome](10-layout-geometry.md#outcome-2026-09-27) |
 
 Overlap is the dominant loss: about a third of the halves have boxes overlapping by more than 2%,
 mostly slanted borders whose bounding boxes collide. Dedup at 0.01 merges little (the pages are

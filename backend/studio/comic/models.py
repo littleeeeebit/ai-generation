@@ -5,9 +5,12 @@ render.W × render.H pixels. Reading runs right to left and the first page is a 
 i is on the left when i is even. `image_id` and `seed` on a panel are the server's: a render or an
 import sets them, and a save keeps the stored ones whatever the client sends.
 
-A panel's frame is a polygon; until phase 10 edits vertices it is an axis-aligned rectangle, its
-corners clockwise from the top left. Its `order` is the reading order, kept as written, never
-re-derived from where the panel sits.
+A panel's frame is a simple polygon of 3–8 vertices, clockwise on the page (phase 10: a new frame is
+still a rectangle, its corners clockwise from the top left). Its `order` is the reading order, kept
+as written, never re-derived from where the panel sits. Its border is a stroke only; a bleed side
+is a page edge one of its edges lies on, drawn without the stroke there and clipped by the page
+(the trim: no extra print area). Frames on a page may share borders but not overlap (`overlaps`,
+checked on save, not on load: a page saved before phase 10 still opens).
 
 A panel owns its lines (what is said: speaker, emotion, text); exactly one bubble on the page
 draws each line (where and how: box, tail, rotation, style overrides). The episode's limits (characters per
@@ -49,9 +52,10 @@ MAX_SCENES = 32
 MAX_EXTRAS = 12  # the episode's extras (phase 7)
 MAX_PANEL_EXTRAS = 3  # extras one panel draws, beside its leads
 MIN_SIDE = 0.02  # of the page: a narrower frame is degenerate (34 px wide)
+MAX_VERTICES = 8
 # The one panel a new page starts with.
 PANEL_BOX = (0.06, 0.05, 0.88, 0.9)
-SERVER_FIELDS = ("image_id", "seed")
+SERVER_FIELDS = ("image_id", "seed", "render_size")
 SCHEMA_VERSION = 3  # 1: phase 1, a panel's frame was a `box`; 2: phase 2, a bubble held its text
 
 Emotion = Literal["normal", "shout", "thought", "whisper", "narration"]
@@ -188,10 +192,74 @@ def rect(x: float, y: float, w: float, h: float) -> list[tuple[float, float]]:
     return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
 
 
+class Border(Doc):
+    """The frame's stroke; off draws the art to the frame's edge with no line (borderless)."""
+
+    enabled: bool = True
+    width: float = Field(6, ge=1, le=40)  # output pixels
+
+
+Side = Literal["top", "right", "bottom", "left"]
+# Each page side as (axis, coordinate): the line a bleeding edge lies on.
+SIDES: dict[str, tuple[int, float]] = {"top": (1, 0.0), "right": (0, 1.0), "bottom": (1, 1.0), "left": (0, 0.0)}
+
+
+def edges(polygon) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    return list(zip(polygon, [*polygon[1:], polygon[0]]))
+
+
+def on_side(a, b, side: str) -> bool:
+    axis, v = SIDES[side]
+    return abs(a[axis] - v) < 1e-9 and abs(b[axis] - v) < 1e-9
+
+
+def _cross(o, a, b) -> float:
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+
+def _touch(p, q, r, s) -> bool:
+    """Whether segments pq and rs share any point."""
+    d1, d2, d3, d4 = _cross(r, s, p), _cross(r, s, q), _cross(p, q, r), _cross(p, q, s)
+    if ((d1 > 0) != (d2 > 0) and d1 * d2 != 0) and ((d3 > 0) != (d4 > 0) and d3 * d4 != 0):
+        return True
+
+    def on(a, b, c, d):  # c on segment ab, given collinear
+        return d == 0 and min(a[0], b[0]) <= c[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= c[1] <= max(a[1], b[1])
+
+    return on(r, s, p, d1) or on(r, s, q, d2) or on(p, q, r, d3) or on(p, q, s, d4)
+
+
+def area(polygon) -> float:
+    """Signed area in page fractions; positive when the vertices run clockwise on the page (y down)."""
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in edges(polygon)) / 2
+
+
+def simple(polygon) -> bool:
+    """No edge crosses or touches another, except adjacent edges at their shared vertex, and no
+    edge folds back along the one before."""
+    es = edges(polygon)
+    n = len(es)
+    for i, (p, q) in enumerate(es):
+        if p == q:
+            return False
+        for j in range(i + 1, n):
+            r, s = es[j]
+            if j == i + 1 or (i == 0 and j == n - 1):  # adjacent: they share one vertex
+                a, b, c = (p, q, s) if j == i + 1 else (r, p, q)  # b is the shared vertex
+                if _cross(a, b, c) == 0 and (c[0] - b[0]) * (a[0] - b[0]) + (c[1] - b[1]) * (a[1] - b[1]) > 0:
+                    return False  # a spike back along the edge
+                continue
+            if _touch(p, q, r, s):
+                return False
+    return True
+
+
 class Panel(Doc):
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
     order: int = Field(0, ge=0, lt=MAX_PANELS)
-    polygon: list[Point] = Field(min_length=4, max_length=4)
+    polygon: list[Point] = Field(min_length=3, max_length=MAX_VERTICES)
+    border: Border = Border()
+    bleed_edges: list[Side] = Field([], max_length=4)  # page sides it bleeds to, in SIDES order
     crop: Crop = Crop()
     prompt: Annotated[Text, Field(max_length=2000)] = ""
     lines: list[Line] = Field([], max_length=MAX_LINES)  # in the order they are read
@@ -203,16 +271,25 @@ class Panel(Doc):
     colour_mode: ColourMode | None = None  # phase 8: set only by the user; None follows the episode
     image_id: int | None = None
     seed: int | None = None
+    render_size: tuple[int, int] | None = None  # the server's: the art's pixels, set with image_id
 
     @model_validator(mode="after")
-    def _rectangle(self):
+    def _frame(self):
         xs, ys = [p[0] for p in self.polygon], [p[1] for p in self.polygon]
         x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
         # 1e-9: corners at 4 decimals, as the editor sends them, differ by 0.02 minus an ulp.
         if x1 - x0 < MIN_SIDE - 1e-9 or y1 - y0 < MIN_SIDE - 1e-9:
             raise ValueError(f"a panel frame is at least {MIN_SIDE} of the page on each side")
-        if self.polygon != [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]:
-            raise ValueError("a panel frame is a rectangle, its corners clockwise from the top left")
+        if not simple(self.polygon):
+            raise ValueError("a panel frame must not cross or touch itself")
+        if area(self.polygon) <= 0:
+            raise ValueError("a panel frame's corners run clockwise")
+        if len(set(self.bleed_edges)) != len(self.bleed_edges):
+            raise ValueError("a panel bleeds to a side twice")
+        for side in self.bleed_edges:
+            if not any(on_side(a, b, side) for a, b in edges(self.polygon)):
+                raise ValueError(f"a panel bleeding {side} has an edge on the page's {side} edge")
+        self.bleed_edges = [s for s in SIDES if s in self.bleed_edges]
         if len(set(self.leads)) != len(self.leads) or len(set(self.extras)) != len(self.extras):
             raise ValueError("a panel names a lead or an extra twice")
         return self
@@ -261,6 +338,33 @@ def side(index: int) -> Literal["left", "right"]:
     return "left" if index % 2 == 0 else "right"
 
 
+OVERLAP_PX = 4  # output pixels each frame may reach into another: a shared border drawn by hand
+
+
+def overlaps(page: Page) -> str | None:
+    """Why two frames of the page overlap beyond a shared border, or None. Each frame is filled at
+    half the output size and shrunk by OVERLAP_PX; any pixel two shrunk frames share is an overlap."""
+    # ponytail: raster test, blind to overlaps under about 2 × OVERLAP_PX wide; exact polygon clipping if that ever matters.
+    import cv2
+    import numpy as np
+
+    from studio.comic.render import H, W
+
+    k = 0.5
+    size = (round(H * k), round(W * k))
+    masks = []
+    for p in page.in_order():
+        m = np.zeros(size, np.uint8)
+        pts = np.array([[round(x * W * k * 16), round(y * H * k * 16)] for x, y in p.polygon], np.int32)
+        cv2.fillPoly(m, [pts], 1, shift=4)
+        masks.append(cv2.erode(m, np.ones((3, 3), np.uint8), iterations=round(OVERLAP_PX * k)))
+    for i, a in enumerate(masks):
+        for j in range(i + 1, len(masks)):
+            if (a & masks[j]).any():
+                return f"page {page.index + 1}: panels {i + 1} and {j + 1} overlap; frames may share a border, not cover each other"
+    return None
+
+
 class Pages(Doc):
     """The whole page list, checked as one: reading order, sides and unique ids."""
 
@@ -295,7 +399,11 @@ def blank_page(index: int) -> Page:
     )
 
 
-GUTTER = 0.02  # between scaffold frames, of the page
+# Gutters (docs/knowledge/manga-craft.md §2): narrow between panels in a tier, twice that in
+# pixels between tiers, so a tier reads as one line. Shogakukan's 4–6 mm and 8–10 mm on a B4
+# manuscript's 220 × 310 mm page come to about 2% of its width and 3% of its height.
+GUTTER = 0.02  # between panels in a tier, of the page's width (34 px)
+TIER_GUTTER = 0.0284  # between tiers, of the page's height: 2 × GUTTER in pixels at 1702 × 2400
 
 
 def scaffold(id: uuid.UUID, index: int, count: int) -> Page:
@@ -303,12 +411,12 @@ def scaffold(id: uuid.UUID, index: int, count: int) -> Page:
     to left and top to bottom, an odd one last across the row. Phase 10 lays pages out properly."""
     x, y, w, h = PANEL_BOX
     rows = [2] * (count // 2) + [1] * (count % 2)
-    rh = (h - GUTTER * (len(rows) - 1)) / len(rows)
+    rh = (h - TIER_GUTTER * (len(rows) - 1)) / len(rows)
     panels = []
     for r, cols in enumerate(rows):
         cw = (w - GUTTER * (cols - 1)) / cols
         for c in range(cols):  # the first of a row on the right
-            px, py = round(x + w - (c + 1) * cw - c * GUTTER, 4), round(y + r * (rh + GUTTER), 4)
+            px, py = round(x + w - (c + 1) * cw - c * GUTTER, 4), round(y + r * (rh + TIER_GUTTER), 4)
             panels.append(Panel(order=len(panels), polygon=rect(px, py, round(cw, 4), round(rh, 4))))
     return Page(id=id, index=index, side=side(index), panels=panels)
 
