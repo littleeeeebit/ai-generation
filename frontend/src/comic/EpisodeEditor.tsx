@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, Plus, Redo2, RefreshCw, RotateCcw, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, LayoutGrid, Plus, Redo2, RefreshCw, RotateCcw, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, locationsQuery, loraLabel, onEvent, posterUrl, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
@@ -10,12 +10,13 @@ import { Textarea } from '../components/ui/textarea'
 import { LlmPicker } from '../ExpandControls'
 import { advance, type JobState } from '../jobState'
 import {
-  addLine, addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
+  addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
   FONTS, H, inOrder, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, moveLine, newSfx, owners, panelState, rebase,
   rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, step, W, withOwned, type Box, type Bubble,
   type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel, type PanelState, type Scene, type Settings, type Sfx,
   type Snapshot,
 } from './doc'
+import { LayoutPicker, type Filters, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
 import { ScriptEditor } from './ScriptEditor'
@@ -74,8 +75,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // The inspector shows the selected object, or a scene, or a sheet refresh to confirm: one at a time.
   const [sceneId, setSceneId] = useState<string | null>(null)
   const [refresh, setRefresh] = useState<Refresh | null>(null)
-  const setSelected = useCallback((t: Target | null) => { setSelectedObject(t); setSceneId(null); setRefresh(null) }, [])
-  const showScene = (sid: string) => { setSelectedObject(null); setRefresh(null); setSceneId(sid) }
+  const [picking, setPicking] = useState<Filters | null>(null) // the layout library replaces the inspector
+  const setSelected = useCallback((t: Target | null) => { setSelectedObject(t); setSceneId(null); setRefresh(null); setPicking(null) }, [])
+  const showScene = (sid: string) => { setSelectedObject(null); setRefresh(null); setPicking(null); setSceneId(sid) }
   const { data: locations = [] } = useQuery(locationsQuery)
   // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale),
   // the render inputs they were made from (a hash counts only while those still hold) and each
@@ -296,6 +298,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     if (error || !data) return setNote({ text: detail(error), error: true })
     setSelectedObject(null)
     setSceneId(null)
+    setPicking(null)
     setRefresh(data)
   })
   const applyRefresh = (r: Refresh) => act(async () => {
@@ -348,7 +351,16 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     showPage(pageIx + by)
   }
   const deletePage = () => { setPages((ps) => ps.filter((_, i) => i !== pageIx)); showPage(Math.max(0, pageIx - 1)) }
-  const showPage = (i: number) => { setPageIx(i); setSelected(null) }
+  // The layout library stays open across pages: choosing layouts page after page is one task.
+  const showPage = (i: number) => { setPageIx(i); setSelectedObject(null); setSceneId(null); setRefresh(null) }
+  const pickLayout = () => {
+    setSelected(null)
+    setPicking({ count: page.panels.length, shape: null, order: null })
+  }
+  const chooseLayout = (t: Template) => {
+    editPage((p) => applyLayout(p, t))
+    setNote({ text: `Page ${pageIx + 1} laid out as ${t.id} (${t.features.count} panels). Undo takes it back.`, error: false })
+  }
 
   // --- objects on the page ---
   const onCanvas = (c: Change) => {
@@ -474,7 +486,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           <Button size="icon" variant="ghost" className="size-7" aria-label="Move this page earlier" title="Move this page earlier" disabled={pageIx === 0} onClick={() => movePage(-1)}><ArrowUp /></Button>
           <Button size="icon" variant="ghost" className="size-7" aria-label="Move this page later" title="Move this page later" disabled={pageIx === draft.pages.length - 1} onClick={() => movePage(1)}><ArrowDown /></Button>
           <Button size="icon" variant="ghost" className="size-7" aria-label="Delete this page" title="Delete this page (undo brings it back)" disabled={draft.pages.length === 1} onClick={deletePage}><Trash2 /></Button>
+          <Button size="icon" variant={picking ? 'secondary' : 'ghost'} className="size-7" aria-label="Choose a layout for this page" title="Choose a layout for this page"
+            aria-pressed={!!picking} onClick={() => (picking ? setPicking(null) : pickLayout())}><LayoutGrid /></Button>
         </div>
+        <LayoutLine page={page} />
         <fieldset className="flex flex-col gap-2">
           <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Episode limits (checked on save)</legend>
           <Num label="Characters per line" value={limits.max_chars} min={1} max={200}
@@ -591,6 +606,23 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         {/* Always in the layout, so a note coming or going never moves the fields below it. */}
         <p role={note?.error ? 'alert' : 'status'} className={`-mt-2 min-h-4 shrink-0 text-xs font-medium ${note?.error ? 'text-destructive' : 'text-muted-foreground'}`}>{note?.text}</p>
 
+        {picking && (
+          <section aria-label={`Layouts for page ${pageIx + 1}`} className="flex flex-col gap-2">
+            <div className="flex items-center">
+              <span className="text-xs font-medium text-muted-foreground">Layouts for page {pageIx + 1}</span>
+              <Button size="icon" variant="ghost" className="ml-auto size-7" aria-label="Close the layouts" title="Close the layouts" onClick={() => setPicking(null)}><X /></Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The panels keep their reading order and content and take the frames in order; balloons move with their panel. Undo takes it back.
+            </p>
+            <LayoutPicker compact filters={picking} onFilters={setPicking} onChoose={chooseLayout}
+              blocked={(t) => {
+                const n = panelsBeyond(page, t.features.count)
+                return n ? `${n} panel${n === 1 ? '' : 's'} with content past panel ${t.features.count}` : null
+              }} />
+          </section>
+        )}
+        {!picking && <>
         <ObjectList
           page={page}
           panels={panels}
@@ -604,7 +636,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           onAddSound={page.sfx.length < MAX_SFX ? addSound : undefined}
         />
 
-        {!chosen && !chosenScene && !refresh && <p className="text-xs font-medium text-muted-foreground">Select a panel, line or sound on the page or in the list above.</p>}
+        {!chosen && !chosenScene && !refresh && !picking && <p className="text-xs font-medium text-muted-foreground">Select a panel, line or sound on the page or in the list above.</p>}
         {refresh && (
           <RefreshReview refresh={refresh} busy={busy} onApply={() => void applyRefresh(refresh)} onCancel={() => setRefresh(null)}
             onShow={(pid) => {
@@ -670,6 +702,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onDelete={() => { editPage((p) => ({ ...p, sfx: p.sfx.filter((q) => q.id !== chosen.id) })); setSelected(null) }}
           />
         )}
+        </>}
 
         {exports.length > 0 && (
           <ul aria-label="Exports" className="space-y-1 text-xs font-medium">
@@ -689,6 +722,25 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       </section>
     </div>
     </>
+  )
+}
+
+/** The library template the page's frames came from, and whether they were changed since. */
+function LayoutLine({ page }: { page: Page }) {
+  const id = page.layout_id
+  const { data: t, isError } = useQuery({
+    queryKey: ['comic-layout', id],
+    queryFn: async () => ((await api.GET('/comic-layouts/{layout_id}', { params: { path: { layout_id: id! } } })).data ?? null) as Template | null,
+    enabled: !!id,
+    staleTime: Infinity,
+  })
+  if (!id) return null
+  const frames = inOrder(page.panels).map((p) => JSON.stringify(p.polygon))
+  const edited = t && (t.panels.length !== frames.length || t.panels.some((p, i) => JSON.stringify(p.polygon) !== frames[i]))
+  return (
+    <p className="text-xs font-medium text-muted-foreground tabular-nums break-words" title={t ? `${t.description} MangaZero row ${t.source.row}, half ${t.source.half}` : undefined}>
+      Layout {id}{edited ? ' · frames edited' : ''}{isError || t === null ? ' · not in the library' : ''}
+    </p>
   )
 }
 

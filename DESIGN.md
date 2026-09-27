@@ -80,6 +80,9 @@ components:
   comic-panel-card: { radius: 10px, padding: 12px, fill: card, gap: '8px, 16px between pages', text: 'Panel n (body medium) · camera, scene, emphasis (label) · cast · tags (note)', edits: 'line text 32px with n/limit, sounds 32 × 112px' }
   comic-render-defaults: { place: 'left column, fieldset "Renders" under Episode limits', mode: 'Colour · Monochrome, 28px, full column width, as mode-switch', overrides: 'n panels keep their own mode (note)', expand: 'Expand prompts, sm button, secondary + aria-pressed when on, then provider and model selects at full width' }
   comic-panel-mode: { place: 'panel inspector, under the scene', field: 'comic-field select: As the episode (X) · Colour · Monochrome', label: 'Colour mode · this panel only, when overridden', badge: 'canvas badge and page list append mono / colour for an override' }
+  comic-layout-filters: { look: 'mode-switch groups with a label above: Panels Any 1–8 · Largest panel Any Wide Square Tall · Reading order Any, Right to left, To review', segment-height: 24px }
+  comic-layout-card: { radius: 10px, padding: 6px, thumb: 'B5, drawn from geometry: muted page, card frames, foreground stroke, reading order numbers in muted', text: 'description (note) · id, row, half, seen n× (label)', grid: 'min 136px in the Layouts tab, 3 columns in the inspector with the rows pattern only', blocked: 'disabled, reason in destructive note' }
+  comic-layout-picker: { place: 'inspector, replacing the object list; the ▦ icon in the page group toggles it (secondary + aria-pressed while open)', page-line: 'Layout id · frames edited / not in the library, label, under the page group' }
 ---
 
 # Studio design
@@ -819,6 +822,49 @@ same-origin iframe the fieldset is 353px and the page `scrollWidth` is 400. Ever
 fired: Colour / Monochrome, Expand prompts on and off, provider and model, the panel's Colour
 mode select, Save, Render and Export PNG. Typography: no new level; the override count and
 removed tags are note. Colour: no new hue.
+
+## Comic phase 9: layout library
+
+```
+Who:      the solo creator laying out a comic page
+To do:    find a page template with the right panel count and put it on the page
+Success:  the page's frames take the template's geometry, saved, with its provenance visible
+```
+
+```
+Comics: [Episodes|Locations|Layouts]
+│ 37,472 page layouts from 40,931 of 65,430 MangaZero pages (rev f76afc5, MIT). Frame boxes only… │
+│ ▸ Pages left out: 24,499                                                                      │
+│ Panels [Any|1|…|8]   Largest panel [Any|Wide|Square|Tall]   Reading order [Any|Right to left|To review] │
+│ 7,197 layouts, 48 shown                                                                       │
+│ ┌────┐ ┌────┐ ┌────┐   thumbnail · description (note) · id · row n · half h · seen n× (label) │
+│ [Show 48 more]                                                                                │
+Editor, page group: [+][↑][↓][🗑][▦]  →  inspector: "Layouts for page 1  ✕", one note, the filters
+(Panels preset to the page's count), 3 columns of cards; the page column reads "Layout mz-…".
+```
+
+- A layout is chosen while looking at the page, so the picker opens in the inspector, not on
+  another screen; it replaces the object list (the task is the whole page, not one object) and
+  stays open across pages, since laying out page after page is one task.
+- Applying keeps story order: panels take the frames in reading order, extra frames become empty
+  panels, and a layout that would drop a panel holding content (a written line, prompt, render,
+  scene, cast or camera) is disabled with the count as its reason.
+  Undo takes an application back; nothing is saved until Save.
+- The Layouts tab states what the geometry is and is not (frame boxes, this page's margins, no
+  bleed or slanted borders) and folds the import report away under "Pages left out".
+- Templates are listed one structure at a time (frames per row, largest panel), most seen
+  first: the first 48 show 48 different structures rather than one stack's near copies.
+
+Measured in the browser (design pass step 2): segments 24px on the 28px track, as mode-switch;
+the three filter groups fit the 305px inspector; same-role elements agree (the two differing keys
+are different roles: icon vs text button, page row vs card). In a 400px same-origin iframe
+`scrollWidth` is 400 in the tab (2 card columns, 171px) and the editor (inspector 353px, cards
+112px), and no element passes the right edge. Every new control fired: the Layouts tab, each filter
+value, Pages left out, Show 48 more, ▦ open and close, the ✕, a card applying a layout, a card
+disabled by a written line (and, after review, by a panel holding only a prompt), Undo of an
+application, Save and reopen. Typography (step 3): no new level; descriptions are note, ids, counts and the page line label. Colour (step 4): no new hue; the
+thumbnails are drawn in the existing tokens (muted page, card frames, foreground stroke).
+Leftover whitespace (step 5): with a narrow filter the grid is short; nothing belongs there.
 
 ## Colour
 

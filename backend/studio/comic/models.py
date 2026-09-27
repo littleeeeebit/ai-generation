@@ -231,6 +231,9 @@ class Page(Doc):
     panels: list[Panel] = Field(min_length=1, max_length=MAX_PANELS)
     bubbles: list[Bubble] = Field([], max_length=MAX_LINES * MAX_PANELS)
     sfx: list[Sfx] = Field([], max_length=MAX_SFX)  # in drawing order
+    # The library template (studio.comic.layouts) its frames were last set from; the frames may
+    # have been edited since. None: laid out by hand or by a split.
+    layout_id: Annotated[str, Field(max_length=64)] | None = None
 
     @model_validator(mode="after")
     def _panels(self):

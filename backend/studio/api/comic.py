@@ -1,5 +1,6 @@
 """/comics: episodes, their render runs, imports, preview SVGs and PNG exports (studio.comic);
-/locations: the location sheets their scenes bind (phase 4)."""
+/locations: the location sheets their scenes bind (phase 4); /comic-layouts: the page layout
+library (phase 9)."""
 
 import asyncio
 import json
@@ -7,7 +8,7 @@ import shutil
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import (
     BaseModel,
@@ -21,10 +22,11 @@ from pydantic import (
 from sqlalchemy.exc import IntegrityError
 
 from studio import storage
-from studio.comic import lettering, prompts, render, service
+from studio.comic import layouts, lettering, prompts, render, service
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_PAGES,
+    MAX_PANELS,
     Beats,
     EpisodeSettings,
     Page,
@@ -416,6 +418,56 @@ class ExportOut(BaseModel):
     height: int
 
 
+class LayoutSource(BaseModel):
+    dataset: str
+    revision: str
+    row: int  # in the pinned annotations.json
+    half: int  # 0: the row's first width1 pixels, 1: the rest
+
+
+class LayoutPanel(BaseModel):
+    order: int  # reading order, as the dataset lists the frames
+    polygon: list[tuple[float, float]]  # a rectangle, clockwise from the top left, page fractions
+    area_rank: int  # 1: the largest
+    area: float  # share of the panels' area
+    ratio: float  # w/h in page pixels
+    text_capacity: int  # default balloons it holds (layouts.BALLOON, TEXT_SHARE)
+
+
+class LayoutFeatures(BaseModel):
+    count: int
+    rows: list[int]  # frames per row, in reading order
+    emphasis_index: float  # the largest panel's share of the panels' area
+    main: int  # the largest panel's order
+    main_shape: Literal["wide", "square", "tall"]
+    text_capacity: int
+    order: Literal["rtl", "review"]  # review: only column reading explains the dataset's order
+
+
+class LayoutTemplate(BaseModel):
+    """A page layout of the library (studio.comic.layouts): geometry derived from MangaZero's
+    frame boxes by their envelope, never the source page's own margins."""
+
+    id: str
+    version: int
+    source: LayoutSource
+    duplicates: list[tuple[int, int]]  # [row, half] of every other half with this geometry
+    normalization: Literal["frame-envelope"]
+    border: bool
+    bleed: bool
+    panels: list[LayoutPanel]
+    features: LayoutFeatures
+    description: str
+
+
+class LayoutPage(BaseModel):
+    items: list[LayoutTemplate]
+    total: int  # matching the filters
+    manifest_hash: str  # "" when nothing was imported
+    import_counts: dict[str, Any] | None  # rows, halves, retained, dropped by reason, layouts
+    source: dict[str, Any] | None  # the pinned file: dataset, revision, sha256, licence
+
+
 def _422(e: ValidationError) -> HTTPException:
     return HTTPException(422, json.loads(e.json(include_url=False)))
 
@@ -699,7 +751,34 @@ def router(settings: Settings) -> APIRouter:
         if not store(request).delete(Location, lid):
             raise HTTPException(404, "location not found")
 
+    lay = APIRouter(prefix="/comic-layouts", tags=["comics"])
+
+    @lay.get("", response_model=LayoutPage)
+    async def list_layouts(panel_count: Annotated[int | None, Query(ge=1, le=MAX_PANELS)] = None,
+                           main_shape: Literal["wide", "square", "tall"] | None = None,
+                           order: Literal["rtl", "review"] | None = None,
+                           offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=200)] = 48):  # fmt: skip
+        """The imported templates matching the filters in the library's browse order (layouts.
+        browse_order); geometry only. Empty with no manifest when nothing was imported."""
+        lib = await asyncio.to_thread(layouts.library)
+        found = lib.select(panel_count, main_shape, order)
+        return {
+            "items": [lib.template(t) for t in found[offset : offset + limit]],
+            "total": len(found),
+            "manifest_hash": lib.manifest_hash,
+            "import_counts": lib.manifest.get("counts"),
+            "source": lib.manifest.get("source"),
+        }
+
+    @lay.get("/{layout_id}", response_model=LayoutTemplate)
+    async def get_layout(layout_id: str):
+        lib = await asyncio.to_thread(layouts.library)
+        if (t := lib.by_id.get(layout_id)) is None:
+            raise HTTPException(404, "layout not found")
+        return lib.template(t)
+
     both = APIRouter()
     both.include_router(r)
     both.include_router(loc)
+    both.include_router(lay)
     return both

@@ -40,7 +40,8 @@ export type Panel = {
   colour_mode: ColourMode | null // set only by the user; null follows the episode
   image_id: number | null; seed: number | null
 }
-export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[] }
+/** `layout_id`: the library template the frames were last set from (they may be edited since). */
+export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[]; layout_id?: string | null }
 /** Where and when panels happen: a location sheet and the scene's own tags. */
 export type Scene = { id: string; location_id: number | null; lighting_tags: string; time_tags: string }
 /** The episode's lettering limits (checked on save). */
@@ -241,11 +242,13 @@ export const renumber = (pages: Page[]): Page[] =>
   pages.map((p, i) => ({ ...p, index: i, side: i % 2 === 0 ? 'left' : 'right' }))
 
 /** Add a panel: the page becomes the equal-row grid with the new panel read last. */
+const blankPanel = (id: string, order: number): Panel => ({
+  id, order, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null,
+  shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null,
+})
+
 export function addPanel(page: Page, id = uuid()): Page {
-  const panels = [...inOrder(page.panels), {
-    id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null,
-    shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null,
-  } satisfies Panel]
+  const panels = [...inOrder(page.panels), blankPanel(id, page.panels.length)]
   const cells = grid(panels.length)
   return { ...page, panels: panels.map((p, i) => ({ ...p, order: i, polygon: rectangle(cells[i]) })) }
 }
@@ -256,6 +259,49 @@ export function removePanel(page: Page, id: string): Page {
   const gone = new Set(page.panels.find((p) => p.id === id)?.lines.map((l) => l.id))
   const panels = inOrder(page.panels.filter((p) => p.id !== id)).map((p, i) => ({ ...p, order: i }))
   return { ...page, panels, bubbles: page.bubbles.filter((b) => !gone.has(b.line_id)) }
+}
+
+/** Frames in reading order, as a library template gives them (GET /comic-layouts). */
+export type LayoutFrames = { id: string; panels: { order: number; polygon: Point[] }[] }
+
+/** Anything changed in a panel since addPanel made it, frame and place aside: a line (written or
+ *  not, so its balloon too), prompt, crop, render, scene, cast, camera or colour mode. */
+const holdsWork = (p: Panel) => canonical({ ...p, id: '', order: 0, polygon: [] }) !== canonical(blankPanel('', 0))
+
+/** Panels holding work that a layout with `count` frames leaves no frame for (0: it fits). */
+export const panelsBeyond = (page: Page, count: number) => inOrder(page.panels).slice(count).filter(holdsWork).length
+
+/**
+ * The page on a library layout: its panels take the frames in reading order (story order is the
+ * page's, never the layout's). Frames beyond the panels become empty panels; panels beyond the
+ * frames go, only as addPanel made them (the caller checks panelsBeyond first). A balloon and its
+ * tail keep their place relative to their panel's frame, and their size.
+ */
+export function applyLayout(page: Page, layout: LayoutFrames): Page {
+  const frames = [...layout.panels].sort((a, b) => a.order - b.order)
+  const was = new Map(page.panels.map((p) => [p.id, bounds(p.polygon)])) // before addPanel re-grids
+  let next = page
+  while (next.panels.length < frames.length) next = addPanel(next)
+  for (const p of inOrder(next.panels).slice(frames.length)) next = removePanel(next, p.id)
+  const panels = inOrder(next.panels)
+  const moved = new Map<string, [Box, Box]>() // line id -> the owner's frame before and after
+  panels.forEach((p, i) => p.lines.forEach((l) => moved.set(l.id, [was.get(p.id)!, bounds(frames[i].polygon)])))
+  const map = ([x, y]: Point, [a, b]: [Box, Box]): Point =>
+    clampPoint([b.x + ((x - a.x) / a.w) * b.w, b.y + ((y - a.y) / a.h) * b.h])
+  return {
+    ...next,
+    layout_id: layout.id,
+    panels: panels.map((p, i) => ({ ...p, order: i, polygon: frames[i].polygon.map(([x, y]) => [x, y] as Point) })),
+    bubbles: next.bubbles.map((b) => {
+      const m = moved.get(b.line_id)
+      if (!m) return b
+      const [x, y] = map([b.box.x + b.box.w / 2, b.box.y + b.box.h / 2], m)
+      const f = m[1] // inside the new frame where the balloon fits in it
+      const inside = (v: number, lo: number, span: number, size: number) => (size <= span ? clamp(v, lo, lo + span - size) : v)
+      const box = { ...b.box, x: inside(x - b.box.w / 2, f.x, f.w, b.box.w), y: inside(y - b.box.h / 2, f.y, f.h, b.box.h) }
+      return { ...b, box: clampBox(box), tail: b.tail && map(b.tail, m) }
+    }),
+  }
 }
 
 /** Written lines to delete or move before a panel can go (0: it can). */
@@ -377,6 +423,7 @@ function entries(d: Snapshot): Map<string, [string, string]> {
   d.pages.forEach((page, i) => {
     const at = `Page ${i + 1}`
     out.set(`page:${page.id}`, [`${at} · position`, `page ${i + 1}`])
+    out.set(`page:${page.id}:layout`, [`${at} · layout`, page.layout_id ?? 'none'])
     const lines = owners(page)
     for (const p of page.panels) {
       for (const f of ['order', 'polygon', 'crop', 'prompt', 'leads', 'scene_id', 'colour_mode'] as const) {
