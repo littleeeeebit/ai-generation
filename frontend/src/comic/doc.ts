@@ -194,19 +194,24 @@ export function setBleed(p: Panel, side: Side, on: boolean): Panel {
 
 export const inOrder = (panels: Panel[]) => [...panels].sort((a, b) => a.order - b.order)
 
+// The page's gutters (models.GUTTER / TIER_GUTTER): 34 px between panels in a tier, twice that in
+// pixels between tiers.
+export const GUTTER = 0.02 // of the page's width
+export const TIER_GUTTER = 0.0284 // of the page's height
+
 /** `n` frames as equal rows, read right to left and top to bottom: the frames in reading order.
  * One or two panels get a row each; from three, two cells a row, the last alone when `n` is odd. */
 export function grid(n: number): Box[] {
-  const [left, top, width, height, gutter] = [0.06, 0.05, 0.88, 0.9, 0.02]
+  const [left, top, width, height, gutter] = [0.06, 0.05, 0.88, 0.9, GUTTER]
   const perRow = n <= 2 ? 1 : 2
   const rows = Math.ceil(n / perRow)
-  const rowH = (height - gutter * (rows - 1)) / rows
+  const rowH = (height - TIER_GUTTER * (rows - 1)) / rows
   const out: Box[] = []
   for (let r = 0; r < rows; r++) {
     const cells = r === rows - 1 && n % perRow === 1 && perRow === 2 ? 1 : perRow
     const cellW = (width - gutter * (cells - 1)) / cells
     for (let c = 0; c < cells; c++) {
-      out.push({ x: r4(left + width - (c + 1) * cellW - c * gutter), y: r4(top + r * (rowH + gutter)), w: r4(cellW), h: r4(rowH) })
+      out.push({ x: r4(left + width - (c + 1) * cellW - c * gutter), y: r4(top + r * (rowH + TIER_GUTTER)), w: r4(cellW), h: r4(rowH) })
     }
   }
   return out

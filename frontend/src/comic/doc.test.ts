@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, HISTORY, inOrder, land, lineLength,
+  addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
-  step, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
+  step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
   type StageView,
 } from './doc.ts'
 
@@ -135,6 +135,10 @@ test('the grid reads right to left, top to bottom, and stays on the page', () =>
   for (let n = 1; n <= 8; n++) {
     for (const c of grid(n)) for (const [x, y] of rectangle(c)) assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1)
   }
+  // The page's gutters: TIER_GUTTER between rows, GUTTER between the cells of a row (2:1 in pixels).
+  const four = grid(4)
+  assert.ok(Math.abs(four[2].y - (four[0].y + four[0].h) - TIER_GUTTER) < 2e-4)
+  assert.ok(Math.abs(four[0].x - (four[1].x + four[1].w) - GUTTER) < 2e-4)
 })
 
 test('boxes are clamped into the page with their corners at most 1', () => {
