@@ -196,13 +196,14 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const { base, draft, history } = doc
   const changed = dirty(base, draft)
 
-  /** Save when there is something to save; the revision to act on next. */
-  async function save(): Promise<number | null> {
-    if (!changed) return base.revision
-    sending.current = draft
+  /** Save when there is something to save (`next`: a draft an action just made, not rendered yet);
+   *  the revision to act on next. */
+  async function save(next: Episode = draft): Promise<number | null> {
+    if (!dirty(base, next)) return base.revision
+    sending.current = next
     const { data, error, response } = await api.PATCH('/comics/{id}', {
       params: { path: { id } },
-      body: { expected_revision: base.revision, pages: draft.pages, title: draft.title, settings: draft.settings, scenes: draft.scenes },
+      body: { expected_revision: base.revision, pages: next.pages, title: next.title, settings: next.settings, scenes: next.scenes },
     }).finally(() => (sending.current = null))
     if (response.status === 409) {
       await reload() // shows what the other window saved, next to this draft
@@ -213,7 +214,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       return null
     }
     const server = data as Episode
-    setDoc((d) => d && { ...d, base: server, draft: land(draft, d.draft, server) }) // typing went on meanwhile
+    setDoc((d) => d && { ...d, base: server, draft: land(next, d.draft, server) }) // typing went on meanwhile
     qc.invalidateQueries({ queryKey: ['comics'] }) // the episode list (Comics.tsx)
     return data.revision
   }
@@ -246,17 +247,56 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     if (revision === null) return
     const { data, error } = await api.POST('/comics/{id}/stages/{stage}/accept', {
       params: { path: { id, stage: 'render' } },
-      body: { expected_revision: revision, run_id: stage.run_id, input_hash: stage.input_hash, replace: [] },
+      body: { expected_revision: revision, run_id: stage.run_id, input_hash: stage.input_hash, replace: [], layouts: [] },
     })
     if (error || !data) return setNote({ text: detail(error), error: true })
     absorb(data as Episode)
   })
 
-  const cancelRun = (stage: Stage) => act(async () => {
-    const { data, error } = await api.POST('/comics/{id}/runs/{run_id}/cancel', { params: { path: { id, run_id: stage.run_id } } })
+  const cancelRun = (runId: string) => act(async () => {
+    const { data, error } = await api.POST('/comics/{id}/runs/{run_id}/cancel', { params: { path: { id, run_id: runId } } })
     if (error || !data) return setNote({ text: detail(error), error: true })
     absorb(data as Episode)
   })
+
+  // --- Jev's layout Choice (phase 11) ---
+  const askJev = (pageIds: string[]) => act(async () => {
+    const revision = await save() // the question is made from the stored pages
+    if (revision === null) return
+    const { data, error } = await api.POST('/comics/{id}/runs', {
+      params: { path: { id } },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'layout', page_ids: pageIds },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    setJobs((prev) => (prev.has(data.job_id) ? prev : new Map(prev).set(data.job_id, { status: 'queued', progress: 0 })))
+    await reload()
+  })
+  /** Apply each answer's frames to its page (undoable), save, then mark the answers accepted. */
+  const acceptJev = (pageIds: string[]) => act(async () => {
+    const picks = new Map(pageIds.flatMap((pid) => {
+      const s = base.layouts[pid]
+      return s?.status === 'review' && s.result ? [[pid, s.result] as const] : []
+    }))
+    const apply = (p: Page) => {
+      const r = picks.get(p.id)
+      return r ? applyLayout(p, { id: r.layout_id, panels: r.frames.map((polygon, order) => ({ order, polygon: polygon as Point[] })) }) : p
+    }
+    const next = { ...draft, pages: draft.pages.map(apply) }
+    change((d) => ({ ...d, pages: d.pages.map(apply) }))
+    const revision = await save(next)
+    if (revision === null) return
+    const { data, error } = await api.POST('/comics/{id}/stages/{stage}/accept', {
+      params: { path: { id, stage: 'layout' } },
+      body: { expected_revision: revision, input_hash: '', replace: [], layouts: [...picks].map(([page_id, r]) => ({ page_id, question_hash: r.question_hash })) },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    absorb(data as Episode)
+    const nums = draft.pages.filter((p) => picks.has(p.id)).map((p) => p.index + 1)
+    setNote({ text: `Page ${nums.join(', ')} laid out as Jev chose, saved and accepted. Undo takes the frames back.`, error: false })
+  })
+  const answered = draft.pages.filter((p) => base.layouts[p.id]?.status === 'review').map((p) => p.id)
+  const accepted = base.layouts[page.id]?.accepted
+  const layoutSource = accepted && page.layout_id === accepted.layout_id ? 'jev' as const : page.layout_id ? 'manual' as const : null
 
   const importImage = (panelId: string, file: File) => act(async () => {
     const revision = await save()
@@ -493,7 +533,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           <Button size="icon" variant={picking ? 'secondary' : 'ghost'} className="size-7" aria-label="Choose a layout for this page" title="Choose a layout for this page"
             aria-pressed={!!picking} onClick={() => (picking ? setPicking(null) : pickLayout())}><LayoutGrid /></Button>
         </div>
-        <LayoutLine page={page} />
+        <LayoutLine page={page} source={layoutSource} choice={accepted?.choice} />
         <fieldset className="flex flex-col gap-2">
           <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Episode limits (checked on save)</legend>
           <Num label="Characters per line" value={limits.max_chars} min={1} max={200}
@@ -621,7 +661,17 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               The panels keep their reading order and content and take the frames in order; balloons move with their panel. Undo takes it back.
             </p>
             <Suggestions episodeId={id} pageId={page.id} revision={base.revision} unsaved={changed} blocked={beyond} onChoose={chooseLayout}
-              onSave={() => void act(async () => { await save() })} />
+              onSave={() => void act(async () => { await save() })}
+              jev={{
+                stage: base.layouts[page.id], chooser: base.layout_chooser, source: layoutSource,
+                actions: {
+                  onAsk: (every) => void askJev(every ? draft.pages.map((p) => p.id) : [page.id]),
+                  onAccept: (every) => void acceptJev(every ? answered : [page.id]),
+                  onCancel: (runId) => void cancelRun(runId),
+                  answered: answered.length,
+                  busy,
+                },
+              }} />
             <span className="pt-2 text-xs font-medium text-muted-foreground">The whole library</span>
             <LayoutPicker compact filters={picking} onFilters={setPicking} onChoose={chooseLayout} blocked={(t) => beyond(t.features.count)} />
           </section>
@@ -679,7 +729,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onDelete={() => { editPage((p) => removePanel(p, chosen.id)); setSelected(null) }}
             onRender={() => void renderPanel(chosen.id)}
             onAccept={(s) => void acceptPanel(s)}
-            onCancel={(s) => void cancelRun(s)}
+            onCancel={(s) => void cancelRun(s.run_id)}
             onImport={(f) => void importImage(chosen.id, f)}
           />
         )}
@@ -730,7 +780,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
 }
 
 /** The library template the page's frames came from, and whether they were changed since. */
-function LayoutLine({ page }: { page: Page }) {
+function LayoutLine({ page, source, choice }: { page: Page; source: 'jev' | 'manual' | null; choice?: string }) {
   const id = page.layout_id
   const generated = !!id?.startsWith('gen-') // made for the page (layouts.fallback), never in the library
   const { data: t, isError } = useQuery({
@@ -740,12 +790,13 @@ function LayoutLine({ page }: { page: Page }) {
     staleTime: Infinity,
   })
   if (!id) return null
-  if (generated) return <p className="text-xs font-medium text-muted-foreground tabular-nums break-words">Layout {id} · generated</p>
+  const by = source === 'jev' ? ` · chosen by Jev (${choice})` : ' · picked by hand'
+  if (generated) return <p className="text-xs font-medium text-muted-foreground tabular-nums break-words">Layout {id} · generated{by}</p>
   const frames = inOrder(page.panels).map((p) => JSON.stringify(p.polygon))
   const edited = t && (t.panels.length !== frames.length || t.panels.some((p, i) => JSON.stringify(p.polygon) !== frames[i]))
   return (
     <p className="text-xs font-medium text-muted-foreground tabular-nums break-words" title={t ? `${t.description} MangaZero row ${t.source.row}, half ${t.source.half}` : undefined}>
-      Layout {id}{edited ? ' · frames edited' : ''}{isError || t === null ? ' · not in the library' : ''}
+      Layout {id}{by}{edited ? ' · frames edited' : ''}{isError || t === null ? ' · not in the library' : ''}
     </p>
   )
 }

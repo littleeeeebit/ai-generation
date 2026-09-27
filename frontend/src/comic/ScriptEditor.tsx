@@ -275,7 +275,7 @@ function useStage(episode: Episode, onServer: (e: Episode) => void, stage: 'beat
   const accept = (hash: string, replace: string[] = []) => act(async () => {
     land('doc', await api.POST('/comics/{id}/stages/{stage}/accept', {
       params: { path: { id: episode.id, stage } },
-      body: { expected_revision: episode.revision, input_hash: hash, replace },
+      body: { expected_revision: episode.revision, input_hash: hash, replace, layouts: [] },
     }))
   })
   const openJson = (content: string | null) => { setMode('json'); setText(content); setErrors(null) }

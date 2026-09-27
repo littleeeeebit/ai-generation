@@ -22,7 +22,7 @@ from pydantic import (
 from sqlalchemy.exc import IntegrityError
 
 from studio import storage
-from studio.comic import layouts, lettering, prompts, render, service
+from studio.comic import choice, layouts, lettering, prompts, render, service
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_PAGES,
@@ -263,6 +263,53 @@ class ScriptView(BaseModel):
     panels_plan: list[int] | None  # the pages (1-based) accepting it writes; None while it cannot be
 
 
+class LayoutChoice(BaseModel):
+    """Jev's answer to a page's layout question (studio.comic.choice): what was asked (its hashes),
+    what it chose and how sure it was. Confidence and probabilities are the model's own, not a
+    measure of the layout's quality."""
+
+    provider: Literal["jev"]
+    question_version: int
+    question_hash: str  # of what was sent and the label mapping
+    input_hash: str  # of what the question was made from: the page stales the answer when it changes
+    choice: str  # L01…L12 or NONE
+    layout_id: str  # the library template the label stood for; NONE: the generated layout (gen-…)
+    frames: list[list[tuple[float, float]]]  # its frames' polygons in reading order, to apply
+    model_requested: str  # the alias asked
+    model: str  # the concrete model that answered
+    confidence: float
+    probabilities: dict[str, float]
+    seconds: float
+    tokens: dict[str, int | None]
+
+
+class LayoutAccepted(BaseModel):
+    run_id: str
+    layout_id: str
+    choice: str
+    question_hash: str
+    revision: int
+
+
+class LayoutStage(BaseModel):
+    """A page's layout Choice (service._layouts_view)."""
+
+    source: Literal["jev", "manual"] | None  # jev: laid out as the accepted answer; manual: any other layout
+    status: Literal["running", "review", "accepted", "failed", "cancelled", "stale"] | None  # None: never asked
+    run_id: str | None
+    job_id: int | None
+    result: LayoutChoice | None
+    error: str | None  # why the page has no answer: no key, the provider's failure, nothing to ask
+    cancelling: bool
+    accepted: LayoutAccepted | None
+
+
+class LayoutChooser(BaseModel):
+    provider: Literal["jev"]
+    model: str  # the alias asked
+    key_set: bool  # the running backend has TYPESAFE_API_KEY
+
+
 class EpisodeDoc(BaseModel):
     id: str
     title: str
@@ -277,21 +324,24 @@ class EpisodeDoc(BaseModel):
     script: ScriptView
     attention: list[Attention]  # what reconciling found that the user should decide or know
     exports: list[ExportEntry]
+    layouts: dict[str, LayoutStage]  # page id -> its layout Choice and provenance; pages with neither left out
+    layout_chooser: LayoutChooser
 
 
 class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats", "pages", "panels"]
+    stage: Literal["render", "beats", "pages", "panels", "layout"]
     panel_ids: list[str] | None = Field(None, min_length=1, max_length=1)  # render: one panel per run
+    page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about
     input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput; panels: script.PanelsInput
 
     @model_validator(mode="after")
     def _stage(self):
-        render = self.stage == "render"
-        if render != (self.panel_ids is not None) or render == (self.input is not None):
-            raise ValueError("a render run names panel_ids, a script run its input, and neither the other")
+        kind = {"render": "panel_ids", "layout": "page_ids"}.get(self.stage, "input")
+        if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "input")):
+            raise ValueError("a render run names panel_ids, a layout run page_ids, a script run its input, and none the others")
         return self
 
 
@@ -324,12 +374,19 @@ class RunOut(BaseModel):
     revision: int
 
 
+class LayoutAcceptItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    page_id: str
+    question_hash: str  # the answer's, as read: a newer answer is not accepted unseen
+
+
 class AcceptIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
-    run_id: str | None = None  # render: the run; beats, pages, panels: unused
-    input_hash: str  # render: the run's input hash; a script stage: the beats_hash, split_hash or panels_hash read
+    run_id: str | None = None  # render: the run; beats, pages, panels, layout: unused
+    input_hash: str = ""  # render: the run's input hash; a script stage: the beats_hash, split_hash or panels_hash read; layout: unused
     replace: list[str] = Field([], max_length=MAX_PAGES)  # pages: the edited pages it may remove (split_plan)
+    layouts: list[LayoutAcceptItem] = Field([], max_length=MAX_PAGES)  # layout: the answers to accept, already applied and saved
 
 
 class PreviewIn(BaseModel):
@@ -565,6 +622,13 @@ def router(settings: Settings) -> APIRouter:
     @r.post("/{id}/runs", response_model=RunOut, status_code=202)
     async def start_run(id: str, body: RunIn, request: Request):
         submit = request.app.state.queue.submit
+        if body.stage == "layout":
+            if not choice.key_set():
+                raise HTTPException(422, f"{choice.KEY} is not set: enter it in Settings and restart the backend")
+            lib = await asyncio.to_thread(layouts.library)
+            asked = await asyncio.to_thread(call, service.layout_questions, episode(request, id), body.page_ids, lib)
+            return call(service.start_layout, store(request), submit, episode(request, id), body.expected_revision,
+                        body.request_id, asked)  # fmt: skip
         if body.stage != "render":
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip
@@ -579,11 +643,12 @@ def router(settings: Settings) -> APIRouter:
         return service.view(store(request), ep)
 
     @r.post("/{id}/stages/{stage}/accept", response_model=EpisodeDoc)
-    async def accept_stage(id: str, stage: Literal["render", "beats", "pages", "panels"], body: AcceptIn, request: Request):
+    async def accept_stage(id: str, stage: Literal["render", "beats", "pages", "panels", "layout"], body: AcceptIn, request: Request):
         """Accepting the page split also makes its pages; 409 when it would remove edited pages
-        other than `replace` names. Accepting the panel script writes it into the pages."""
+        other than `replace` names. Accepting the panel script writes it into the pages. Accepting
+        layouts marks Jev's answers the pages were already laid out and saved with."""
         ep = call(service.accept, store(request), episode(request, id), body.expected_revision, stage, body.run_id,
-                  body.input_hash, body.replace)  # fmt: skip
+                  body.input_hash, body.replace, [x.model_dump() for x in body.layouts])  # fmt: skip
         return service.view(store(request), ep)
 
     @r.put("/{id}/beats", response_model=EpisodeDoc)

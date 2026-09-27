@@ -866,6 +866,47 @@ application, Save and reopen. Typography (step 3): no new level; descriptions ar
 thumbnails are drawn in the existing tokens (muted page, card frames, foreground stroke).
 Leftover whitespace (step 5): with a narrow filter the grid is short; nothing belongs there.
 
+## Comic phase 11: Jev's layout choice
+
+```
+Who:      the solo creator laying out a comic page
+To do:    have Jev pick one of the page's suggested layouts, check it against the others, accept or pick by hand
+Success:  the page carries a layout whose provenance reads "chosen by Jev (Lxx)" or "picked by hand"
+```
+
+```
+Inspector: Layouts for page 1  ✕
+│ Suggested for this page                                   │
+│ ┌ Jev · jev-latest · hosted                    To review ┐ │
+│ │ [thumb] NONE · no library layout fits: the generated one│ │
+│ │         Jev's confidence in its pick 21%              │ │
+│ │         jev-1.13.0 · 0.3 s · 2292 tokens in           │ │
+│ │ [Accept] [Ask again] Ask for every page  Accept all 2 answered pages │
+│ └───────────────────────────────────────────────────────┘ │
+│ Best 12 of 7,003 library layouts with 4 panels…           │
+│ ┌────┐ ┌────┐ ┌────┐  the card Jev picked: outlined, "Jev's pick" │
+Page column: "Layout gen-… · generated · chosen by Jev (NONE)" | "… · picked by hand"
+```
+
+- The choice sits on top of the cards it chose from, not in its own panel, so the answer is
+  always read beside the alternatives; the picked card is outlined in the grid too.
+- Probability is labelled as Jev's confidence in its pick, never as a score or quality. The
+  cards keep their own rank score from phase 10, which is a different number.
+- Accept is one step: it applies the frames (undoable), saves and accepts. A separate apply
+  step would only add a state in which the page and the answer disagree.
+- A hand pick needs no gesture of its own: picking a card and saving reads as manual, and the
+  card says Jev's answer stays on record.
+- Without a key the card says where to set it and what still works; Ask is disabled, not hidden.
+
+Measured in the browser (design pass step 2): the card's buttons are 28 px, like the other
+inspector buttons, and its text is 12 px, like the card notes. It fits the 305 px inspector with
+nothing past its edge. In a 400 px same-origin iframe, `scrollWidth` is 400, the card is 353 px,
+and no element passes the right edge. Every new control fired: Ask Jev, Ask again, Ask for every
+page, Accept, Accept all 2 answered pages, a hand pick and Save; Cancel was covered by a test,
+since Jev answers in a third of a second. Typography (step 3): no new level; the answer's label
+is the foreground note, the rest muted notes. Colour (step 4): no new hue; the picked card uses
+the foreground border. Leftover whitespace (step 5): none added.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;
