@@ -220,7 +220,7 @@ export function MakeCharacter({ artifact, loras, onDone }: { artifact: number; l
   )
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
@@ -229,8 +229,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   )
 }
 
-/** Ordered reference thumbnails: drag, or arrow keys on a focused one, to reorder. */
-function References({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
+/** Ordered reference thumbnails (at most MAX_REFERENCES): drag, or arrow keys on a focused one, to reorder. */
+export function References({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
   const [dragged, setDragged] = useState<number | null>(null)
   const move = (from: number, to: number) => {
     if (to < 0 || to >= value.length || from === to) return

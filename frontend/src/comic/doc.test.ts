@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, HISTORY, inOrder, land, lineLength,
-  linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, renderInputs, renumber, reorderPanel,
+  linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, withOwned, type Doc, type StageView,
 } from './doc.ts'
 
@@ -12,11 +12,12 @@ const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'):
   title: 'Scratch',
   revision,
   settings,
+  scenes: [],
   pages: [{
     id: 'p1', index: 0, side: 'left',
     panels: [{
       id: 'a', order: 0, polygon: rectangle({ x: 0, y: 0, w: 1, h: 1 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt,
-      lines: [{ id: 'l', emotion: 'normal', text }], image_id: image, seed: image && 7,
+      lines: [{ id: 'l', emotion: 'normal', text }], leads: [], scene_id: null, image_id: image, seed: image && 7,
     }],
     bubbles: [{ id: 'b', line_id: 'l', mode: 'vector', box: { x: 0, y: 0, w: 0.3, h: 0.1 }, tail: null, rotation: 0, style_overrides: { font_id: null } }],
     sfx: [],
@@ -188,6 +189,23 @@ test('a preview hash counts only for the inputs it was made from', () => {
   assert.notEqual(h, 'h1')
   assert.deepEqual(panelState(accepted, h), { status: 'stale', imageStale: true })
   assert.equal(draftHash(edited, saved, undefined), h) // a failed preview keeps it unconfirmed
+})
+
+test('a scene or lead edit makes the preview hash stop counting; removing a scene unbinds its panels', () => {
+  const scene = { id: 's', location_id: 3, lighting_tags: 'dusk', time_tags: '' }
+  const saved = { ...blankPage(0).panels[0], scene_id: 's' }
+  const preview = { inputs: { [saved.id]: renderInputs(saved, [scene]) }, hashes: { [saved.id]: 'h1' } }
+  assert.equal(draftHash(saved, saved, preview, [scene], [scene]), 'h1')
+  const relit = [{ ...scene, lighting_tags: 'noon' }]
+  assert.equal(draftHash(saved, saved, preview, relit, [scene]), '') // the scene changed, not yet hashed
+  assert.equal(draftHash({ ...saved, leads: [4] }, saved, undefined, [scene], [scene]), '')
+  assert.equal(draftHash(saved, saved, undefined, [scene], [scene]), undefined)
+  const d = { ...doc('hi', null), scenes: [scene] }
+  d.pages[0].panels[0].scene_id = 's'
+  const gone = removeScene(d, 's')
+  assert.deepEqual(gone.scenes, [])
+  assert.equal(gone.pages[0].panels[0].scene_id, null)
+  assert.ok(dirty(d, gone))
 })
 
 test('a failed or cancelling rerun keeps saying the old image is stale', () => {

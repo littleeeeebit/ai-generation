@@ -31,14 +31,20 @@ export type Sfx = {
 }
 export type Crop = { mode: 'cover' | 'contain'; focal: Point }
 /** `polygon` is a rectangle until phase 10, corners clockwise from the top left; `order` is the
- * reading order. `image_id` and `seed` are the server's: a render or an import sets them. */
+ * reading order; `leads` are character sheet ids (at most MAX_LEADS), `scene_id` one of the
+ * episode's scenes. `image_id` and `seed` are the server's: a render or an import sets them. */
 export type Panel = {
-  id: string; order: number; polygon: Point[]; crop: Crop; prompt: string; lines: Line[]; image_id: number | null; seed: number | null
+  id: string; order: number; polygon: Point[]; crop: Crop; prompt: string; lines: Line[]
+  leads: number[]; scene_id: string | null; image_id: number | null; seed: number | null
 }
 export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[] }
+/** Where and when panels happen: a location sheet and the scene's own tags. */
+export type Scene = { id: string; location_id: number | null; lighting_tags: string; time_tags: string }
 /** The episode's lettering limits (checked on save). */
 export type Settings = { max_chars: number; bubbles_per_panel: number }
-export type Doc = { title: string; revision: number; settings: Settings; pages: Page[] }
+export type Doc = { title: string; revision: number; settings: Settings; pages: Page[]; scenes: Scene[] }
+export const MAX_LEADS = 3
+export const MAX_SCENES = 32
 
 /** JSON with sorted keys: objects the client makes and the server's dumps compare equal. */
 function canonical(v: unknown): string {
@@ -55,6 +61,7 @@ function editable(d: Snapshot): string {
   return canonical({
     title: d.title,
     settings: d.settings,
+    scenes: d.scenes,
     pages: d.pages.map((p) => ({ ...p, panels: p.panels.map(({ image_id: _i, seed: _s, ...rest }) => rest) })),
   })
 }
@@ -147,7 +154,10 @@ export function blankPage(index: number): Page {
     id: uuid(),
     index,
     side: index % 2 === 0 ? 'left' : 'right',
-    panels: [{ id: uuid(), order: 0, polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.9 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [line], image_id: null, seed: null }],
+    panels: [{
+      id: uuid(), order: 0, polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.9 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [line],
+      leads: [], scene_id: null, image_id: null, seed: null,
+    }],
     bubbles: [bubbleFor(line, { x: 0.58, y: 0.08, w: 0.3, h: 0.14 })],
     sfx: [newSfx()],
   }
@@ -207,13 +217,22 @@ export const editLine = (page: Page, lineId: string, patch: Partial<Line>): Page
   panels: page.panels.map((p) => ({ ...p, lines: p.lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)) })),
 })
 
+/** A scene gone, and every panel that was in it now in none. */
+export const removeScene = <D extends Doc>(d: D, id: string): D => ({
+  ...d,
+  scenes: d.scenes.filter((s) => s.id !== id),
+  pages: d.pages.map((p) => ({ ...p, panels: p.panels.map((q) => (q.scene_id === id ? { ...q, scene_id: null } : q)) })),
+})
+
 /** Reading order after pages were added, moved or deleted: the first page is a left page. */
 export const renumber = (pages: Page[]): Page[] =>
   pages.map((p, i) => ({ ...p, index: i, side: i % 2 === 0 ? 'left' : 'right' }))
 
 /** Add a panel: the page becomes the equal-row grid with the new panel read last. */
 export function addPanel(page: Page, id = uuid()): Page {
-  const panels = [...inOrder(page.panels), { id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], image_id: null, seed: null } satisfies Panel]
+  const panels = [...inOrder(page.panels), {
+    id, order: page.panels.length, polygon: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '', lines: [], leads: [], scene_id: null, image_id: null, seed: null,
+  } satisfies Panel]
   const cells = grid(panels.length)
   return { ...page, panels: panels.map((p, i) => ({ ...p, order: i, polygon: rectangle(cells[i]) })) }
 }
@@ -243,7 +262,7 @@ export function reorderPanel(page: Page, id: string, by: -1 | 1): Page {
 
 export const HISTORY = 50
 /** What undo restores: the parts of the document a client edits. */
-export type Snapshot = Pick<Doc, 'title' | 'settings' | 'pages'>
+export type Snapshot = Pick<Doc, 'title' | 'settings' | 'pages' | 'scenes'>
 export type History = { past: Snapshot[]; future: Snapshot[]; key: string | null; at: number }
 export const emptyHistory: History = { past: [], future: [], key: null, at: 0 }
 
@@ -272,6 +291,7 @@ export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
     ...current,
     title: snapshot.title,
     settings: snapshot.settings,
+    scenes: snapshot.scenes,
     pages: snapshot.pages.map((page) => ({
       ...page,
       panels: page.panels.map((p) => {
@@ -290,22 +310,26 @@ export type StageView = {
 }
 export type PanelState = { status: string; imageStale: boolean }
 
-/** What a panel's render depends on in the draft: its prompt and its frame (the size t2i makes).
- *  The backend hashes these with its own settings; this only says whether they changed. */
-export const renderInputs = (p: Panel) => JSON.stringify([p.prompt, p.polygon])
+/** What a panel's render depends on in the draft: its prompt, its frame (the size t2i makes), its
+ *  leads and its scene as `scenes` has it. The backend hashes these with its own settings and the
+ *  episode's sheet copies; this only says whether they changed. */
+export const renderInputs = (p: Panel, scenes: Scene[] = []) =>
+  JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null])
 
 /**
  * The hash to read a panel's stage against. The preview's, when it was made from exactly these
  * inputs; none when the panel is as saved (the server's view holds); otherwise '' — changed and
  * not yet hashed (the preview is pending or failed), which no run matches, so an edited panel is
- * never shown current before the backend has hashed what it now is.
+ * never shown current before the backend has hashed what it now is. `scenes` and `savedScenes`
+ * are the draft's and the saved document's.
  */
 export function draftHash(
   panel: Panel, saved: Panel | undefined, preview: { inputs: Record<string, string>; hashes: Record<string, string> } | undefined,
+  scenes: Scene[] = [], savedScenes: Scene[] = [],
 ): string | undefined {
-  const now = renderInputs(panel)
+  const now = renderInputs(panel, scenes)
   if (preview && preview.inputs[panel.id] === now) return preview.hashes[panel.id]
-  return saved && renderInputs(saved) === now ? undefined : ''
+  return saved && renderInputs(saved, savedScenes) === now ? undefined : ''
 }
 
 /**
@@ -332,13 +356,15 @@ function entries(d: Snapshot): Map<string, [string, string]> {
   const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v))
   out.set('settings:max_chars', ['Characters per line', show(d.settings.max_chars)])
   out.set('settings:bubbles_per_panel', ['Lines per panel', show(d.settings.bubbles_per_panel)])
+  d.scenes.forEach((s, i) => out.set(`scene:${s.id}`, [`Scene ${i + 1}`, show({ ...s, id: undefined })]))
   d.pages.forEach((page, i) => {
     const at = `Page ${i + 1}`
     out.set(`page:${page.id}`, [`${at} · position`, `page ${i + 1}`])
     const lines = owners(page)
     for (const p of page.panels) {
-      for (const f of ['order', 'polygon', 'crop', 'prompt'] as const) {
-        out.set(`panel:${p.id}:${f}`, [`${at} · panel ${p.order + 1} · ${f === 'polygon' ? 'frame' : f}`, show(p[f])])
+      for (const f of ['order', 'polygon', 'crop', 'prompt', 'leads', 'scene_id'] as const) {
+        const label = { polygon: 'frame', scene_id: 'scene' }[f as string] ?? f
+        out.set(`panel:${p.id}:${f}`, [`${at} · panel ${p.order + 1} · ${label}`, show(p[f])])
       }
       p.lines.forEach((l, n) => {
         const label = `${at} · panel ${p.order + 1} · line ${n + 1}`

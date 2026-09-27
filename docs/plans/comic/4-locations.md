@@ -82,3 +82,72 @@ Location sheets are usable through the frontend and render requests are determin
 ## Risks
 
 Existing cast resolution at both submit and execution can duplicate tags unless comic requests clear character IDs after snapshotting. Missing external LoRA files can still block replay and must report the exact missing reference.
+
+## Outcome (2026-09-27)
+
+### As built
+
+| Item | What it is |
+| --- | --- |
+| Location sheet | `location` table beside `character`, `/locations` GET/POST/PATCH/DELETE in `api/comic.py`: unique trimmed name (409), tags, `loras: {anima: [LoraRef]}` validated as a request's, up to 9 references (each must exist and be an image), note. Deleting removes only the row. The list and the editor carry warnings: a removed LoRA file, a deleted reference |
+| Sheet ids | Both sheet tables are `AUTOINCREMENT`, so a deleted sheet's id is never handed to a new one (an episode's copies are keyed by id). A table from before this phase is rebuilt in place at startup, rows kept |
+| Scenes and leads | `Script {scenes ≤ 32, sheets}` in the episode's `script_json`. `Scene {id, location_id?, lighting_tags, time_tags}`; a panel has `leads` (≤ 3 character ids, no repeats) and `scene_id?` |
+| Sheet copies | The first save that names a sheet copies it into the episode (`Sheet {id, name, tags, loras, hash}`); the copy changes only through `POST /comics/{id}/refresh-sheets`. Opening, previewing or saving never re-reads a sheet it already holds. A missing sheet at binding is refused (`character #N does not exist`) |
+| Resolution | `comic/prompts.py`: panel prompt → lead tags in lead order → location tags → scene lighting → time of day; a top-level comma split keeps weighted groups and escapes whole, `tags.normalise` removes repeats. A panel with nothing bound keeps its prompt verbatim, so its input hash is unchanged from phase 3. LoRAs: leads in order, then the location; the first of a name wins; more than 8 merged is refused before the queue, naming the sheets |
+| Run snapshot | `start_render` resolves once and stores `run.snapshot {version, leads, location, scene, extras: [], prompt, negative_prompt, loras, seed, controls: [], source_id: null, hash}`; the queued `t2i.anima` request is that prompt and those LoRAs with `characters: []` and no references. Replay reads the stored request, so deleting a sheet does not touch it |
+| Input hash | Covers the resolved prompt, plus the LoRAs when any; a sheet or scene edit that reaches a panel's request stales it, any other does not |
+| Refresh | `refresh-sheets {expected_revision, scene_ids?, lead_ids?, apply}`: without `apply` it returns the changes (`tags or LoRAs` vs `name only`), warnings and affected panels and writes nothing; with it, a revision check (409) and one write. A deleted sheet warns and keeps its copy |
+| Preview | `/comics/{id}/preview` takes the draft's `scenes` and returns `resolved` per panel (prompt and LoRAs, or the error), bound into a copy that is never stored |
+| Frontend | Comics gets `Episodes · Locations`. `Locations.tsx`: the card grid and a sheet editor mirroring Characters. Episode editor: Scenes and "Sheets, as the episode keeps them" (live state `changed` / `deleted`) in the left column; a scene inspector (location, reference thumbs for the person, the tags the render gets, lighting, time, Delete scene); in the panel inspector a Scene select, lead chips and "Renders with"; the refresh review in the inspector |
+
+`recipes/comic.py` did not change: it runs the `image` request `start_render` hands it, which is now
+the resolved one.
+
+### Measured in the app
+
+Scratch data dir under the session scratchpad, backend on 8766, Vite on 5173. The two LoRAs were
+synthetic zero-delta files at Anima's real layer shapes (`cafe_light`, `aoi_style`); every tag and
+prompt written by the agent.
+
+| Item | Value |
+| --- | --- |
+| Panel render, 1 lead + location, 2 LoRAs | 48 s first (model load), then 29–37 s; 6 renders |
+| Peak VRAM during a render | 9133 / 10240 MiB |
+
+Flow in Chrome: "Scratch café" (tags, one reference, `cafe_light`) and the character "Scratch Aoi"
+(`aoi_style`) made in the UI. An episode with one scene at the café (`window light, soft
+lighting`, `afternoon`) and two panels, panel 1 with Aoi as lead, panel 2 `no humans`. "Renders
+with" showed the layered prompt and both LoRAs before the first save; both panels rendered
+("to review"). The café's tags gained `rain, rain on window, night`; after reopening, both panels
+stayed "to review" and the sheet read `changed`. The review listed page 1 panels 1 and 2; Refresh
+staled both; both rerendered as a rainy night café. Then Aoi gained `round glasses`: the review
+listed panel 1 only, panel 2 stayed "to review", and only panel 1 rerendered (glasses drawn). A
+rename was `name only` with no panel to render again. Deleting the café in Locations turned it
+`deleted`; the review warned the episode keeps its copy, and panel 2 rerendered from it. Scene
+edits staled their panels while unsaved, and undo restored them. Parameters were checked through
+"Renders with" and the stored snapshot, never through LoRA metadata.
+
+Found and fixed during the run:
+- After an applied refresh the editor kept "to review" because the draft hash of an unchanged draft
+  was reused. The preview is now keyed on the sheet copies' hashes too.
+- SQLite handed a deleted location's id to the next new one, so the scene showed "Scratch park" and a
+  refresh would have swapped a different place in. Fixed with `AUTOINCREMENT` (and the
+  migration), and a scene now shows its copy's name first.
+- The synthetic LoRAs first had toy shapes and failed the load. They were rebuilt at real shapes
+  (a test-data problem, not a product one).
+
+Tests: backend 387 passed (`test_comic_prompts.py` 15: layer order and single tags with weights
+kept, verbatim prompts, LoRA precedence, location CRUD and warnings, the request having no characters
+or references, refresh waiting and staling, refresh by scene, replay after deleting sheets, missing
+sheets and scenes, a fourth or repeated lead, more than 8 LoRAs, a missing family and a removed file,
+draft preview, scene staling, id reuse and the table rebuild); frontend 38 passed.
+
+### Deliberate cuts
+
+- Panels have no explicit LoRAs yet, so precedence is lead > location. The panel prompt is both
+  the explicit tags and the shot/action, and it leads the prompt.
+- `extras` is always `[]` until phase 7. Continuation descendants arrive with continuity in
+  phase 14, so a refresh stales only the panels themselves.
+- Expansion is not in the comic render path yet, so it gets no locked tags.
+- Sheet copies are never pruned when the last scene or lead stops using them. Refresh needs them,
+  and a copy is a few hundred bytes.

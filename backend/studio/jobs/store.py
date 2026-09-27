@@ -68,11 +68,30 @@ class Character(SQLModel, table=True):
     """A character sheet (phase 11): what a request's `characters` resolve into at run time."""
 
     __tablename__ = "character"
+    # Ids are never reused: an episode keeps a copy of a sheet by its id (comic phase 4), and a new
+    # sheet taking a deleted one's id would pass for it.
+    __table_args__ = {"sqlite_autoincrement": True}
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(unique=True)
     tags: str = ""  # the user's own syntax, weights allowed
     # family -> the refs a request of that family takes: {"anima": [LoraRef], "wan": [...], "h3": [...]}
     loras: dict[str, list[dict]] = Field(default_factory=dict, sa_column=Column(JSON))
+    references: list[int] = Field(default_factory=list, sa_column=Column(JSON))  # image artifacts, in order
+    note: str = ""
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
+class Location(SQLModel, table=True):
+    """A location sheet (comic phase 4): tags and Anima LoRAs a scene's panels render with. The
+    references are for the person; no render reads them."""
+
+    __tablename__ = "location"
+    __table_args__ = {"sqlite_autoincrement": True}  # as Character's
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(unique=True)
+    tags: str = ""
+    loras: dict[str, list[dict]] = Field(default_factory=dict, sa_column=Column(JSON))  # {"anima": [LoraRef]}
     references: list[int] = Field(default_factory=list, sa_column=Column(JSON))  # image artifacts, in order
     note: str = ""
     created_at: datetime = Field(default_factory=now)
@@ -107,7 +126,22 @@ class Store:
         self._engine = create_engine(
             f"sqlite:///{db_path}", connect_args={"check_same_thread": False}
         )
+        # Sheet tables made before their ids were AUTOINCREMENT: renamed aside, made again by
+        # create_all, their rows copied over (ids kept; from here on none is reused).
+        rebuilt = []
+        with self._engine.begin() as c:
+            for Model in (Character, Location):
+                name = Model.__tablename__
+                sql = c.execute(text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :n"), {"n": name}).scalar()
+                if sql is not None and "AUTOINCREMENT" not in sql:
+                    c.execute(text(f'ALTER TABLE "{name}" RENAME TO "{name}_old"'))
+                    rebuilt.append(Model)
         SQLModel.metadata.create_all(self._engine)
+        with self._engine.begin() as c:
+            for Model in rebuilt:
+                name, cols = Model.__tablename__, ", ".join(f'"{col.name}"' for col in Model.__table__.columns)
+                c.execute(text(f'INSERT INTO "{name}" ({cols}) SELECT {cols} FROM "{name}_old"'))
+                c.execute(text(f'DROP TABLE "{name}_old"'))
         with self._engine.begin() as c:  # create_all adds no index to a table that exists
             c.execute(text("CREATE INDEX IF NOT EXISTS ix_artifact_tag_search ON artifact_tag (tag, artifact_id)"))
 
@@ -155,6 +189,10 @@ class Store:
     def characters(self) -> list[Character]:
         with Session(self._engine) as s:
             return list(s.exec(select(Character).order_by(Character.name)))
+
+    def locations(self) -> list[Location]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(Location).order_by(Location.name)))
 
     def jobs(self, *statuses: str) -> list[Job]:
         """In submission order, which is the order the worker runs them."""
