@@ -13,6 +13,11 @@ A panel owns its lines (what is said: speaker, emotion, text); exactly one bubbl
 draws each line (where and how: box, tail, rotation, style overrides). The episode's limits (characters per
 line, lines per panel) are settings, checked when a document is saved (lettering.check); the
 models hold only the widest limits any setting allows.
+
+A panel names up to three leads (character sheets) and a scene of the episode; a scene names a
+location sheet and its lighting and time-of-day tags (phase 4). The episode keeps a copy of every
+sheet it binds (`Script.sheets`), taken when a save first names it and replaced only by an explicit
+refresh: renders resolve from that copy, never from the live sheet (studio.comic.prompts).
 """
 
 import re
@@ -36,6 +41,8 @@ MAX_CHARS = 200  # the most characters per line a setting allows
 MAX_LINES = 8  # the most lines per panel a setting allows
 MAX_BREAKS = 10  # explicit line breaks in one line
 MAX_SFX = 8
+MAX_LEADS = 3  # pipelines.cast.MAX_CHARACTERS: the lead sheets one panel draws
+MAX_SCENES = 32
 MIN_SIDE = 0.02  # of the page: a narrower frame is degenerate (34 px wide)
 # The one panel a new page starts with.
 PANEL_BOX = (0.06, 0.05, 0.88, 0.9)
@@ -160,6 +167,8 @@ class Panel(Doc):
     crop: Crop = Crop()
     prompt: Annotated[Text, Field(max_length=2000)] = ""
     lines: list[Line] = Field([], max_length=MAX_LINES)  # in the order they are read
+    leads: list[int] = Field([], max_length=MAX_LEADS)  # character sheet ids, in the order their tags join
+    scene_id: uuid.UUID | None = None  # a scene of the episode (Script.scenes)
     image_id: int | None = None
     seed: int | None = None
 
@@ -172,6 +181,8 @@ class Panel(Doc):
             raise ValueError(f"a panel frame is at least {MIN_SIDE} of the page on each side")
         if self.polygon != [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]:
             raise ValueError("a panel frame is a rectangle, its corners clockwise from the top left")
+        if len(set(self.leads)) != len(self.leads):
+            raise ValueError("a panel names a lead twice")
         return self
 
     @property
@@ -247,3 +258,44 @@ def blank_page(index: int) -> Page:
         bubbles=[Bubble(line_id=line.id, box=Box(x=0.58, y=0.08, w=0.3, h=0.14))],
         sfx=[Sfx(x=0.3, y=0.82)],
     )
+
+
+Tags = Annotated[Text, Field(max_length=500)]
+
+
+class Scene(Doc):
+    """Where and when panels happen: a location sheet (optional) and the scene's own tags."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    location_id: int | None = None
+    lighting_tags: Tags = ""
+    time_tags: Tags = ""
+
+
+class Sheet(Doc):
+    """A character or location sheet as the episode renders it: its content when it was bound or
+    last refreshed. `hash` covers what a render reads (tags and Anima LoRAs), not the name."""
+
+    id: int
+    name: str
+    tags: str
+    loras: list[dict]  # its Anima LoRA refs, as the sheet stores them
+    hash: str
+
+
+class Sheets(Doc):
+    characters: dict[int, Sheet] = {}
+    locations: dict[int, Sheet] = {}
+
+
+class Script(Doc):
+    """`Episode.script_json`. Phase 7 adds the script itself (beats, page split, panel scripts)."""
+
+    scenes: list[Scene] = Field([], max_length=MAX_SCENES)
+    sheets: Sheets = Sheets()
+
+    @model_validator(mode="after")
+    def _unique(self):
+        if len({s.id for s in self.scenes}) != len(self.scenes):
+            raise ValueError("a scene id is used twice")
+        return self

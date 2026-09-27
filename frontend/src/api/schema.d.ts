@@ -185,6 +185,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comics/{id}/refresh-sheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Sheets
+         * @description Replace the episode's sheet copies with the sheets as they are now; without `apply`,
+         *     only what would change and which panels would read stale. Never done on open.
+         */
+        post: operations["refresh_sheets_comics__id__refresh_sheets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}/exports": {
         parameters: {
             query?: never;
@@ -220,6 +241,45 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Locations */
+        get: operations["list_locations_locations_get"];
+        put?: never;
+        /** Create Location */
+        post: operations["create_location_locations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/locations/{lid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Location
+         * @description The sheet only: its references, and every episode's copy of it, stay.
+         */
+        delete: operations["delete_location_locations__lid__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Location */
+        patch: operations["patch_location_locations__lid__patch"];
         trace?: never;
     };
     "/health": {
@@ -646,6 +706,15 @@ export interface components {
             /** Input Hash */
             input_hash: string;
         };
+        /** Affected */
+        Affected: {
+            /** Panel Id */
+            panel_id: string;
+            /** Page */
+            page: number;
+            /** Panel */
+            panel: number;
+        };
         /** Appearance */
         Appearance: {
             /** Tags */
@@ -739,6 +808,34 @@ export interface components {
             /** Parent */
             parent?: number | null;
         };
+        /**
+         * BoundSheet
+         * @description The episode's copy of a sheet, which its renders resolve from.
+         */
+        BoundSheet: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "character" | "location";
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Tags */
+            tags: string;
+            /** Loras */
+            loras: {
+                [key: string]: unknown;
+            }[];
+            /** Hash */
+            hash: string;
+            /**
+             * Live
+             * @enum {string}
+             */
+            live: "same" | "changed" | "deleted";
+        };
         /** CharacterInfo */
         CharacterInfo: {
             /** Id */
@@ -793,6 +890,10 @@ export interface components {
             pages: {
                 [key: string]: unknown;
             }[];
+            /** Scenes */
+            scenes: components["schemas"]["Scene"][];
+            /** Sheets */
+            sheets: components["schemas"]["BoundSheet"][];
             /** Panels */
             panels: {
                 [key: string]: components["schemas"]["PanelStage"];
@@ -823,6 +924,10 @@ export interface components {
             /** Title */
             title?: string | null;
             settings?: components["schemas"]["EpisodeSettings"] | null;
+            /** Scenes */
+            scenes?: {
+                [key: string]: unknown;
+            }[] | null;
         };
         /**
          * EpisodeSettings
@@ -1025,6 +1130,37 @@ export interface components {
             /** Reason */
             reason: string | null;
         };
+        /** LocationInfo */
+        LocationInfo: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Tags */
+            tags: string;
+            /** Loras */
+            loras: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
+            /** References */
+            references: number[];
+            /** Note */
+            note: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Warnings */
+            warnings: string[];
+        };
         /** LoraInfo */
         LoraInfo: {
             /** Name */
@@ -1149,6 +1285,10 @@ export interface components {
             image_stale: boolean;
             /** Cancelling */
             cancelling: boolean;
+            /** Snapshot */
+            snapshot: {
+                [key: string]: unknown;
+            } | null;
         };
         /** PipelineInfo */
         PipelineInfo: {
@@ -1165,6 +1305,10 @@ export interface components {
             page: {
                 [key: string]: unknown;
             };
+            /** Scenes */
+            scenes?: {
+                [key: string]: unknown;
+            }[] | null;
         };
         /** PreviewOut */
         PreviewOut: {
@@ -1174,10 +1318,57 @@ export interface components {
             input_hashes: {
                 [key: string]: string;
             };
+            /** Resolved */
+            resolved: {
+                [key: string]: components["schemas"]["Resolved"];
+            };
             /** Objects */
             objects: components["schemas"]["Lettered"][];
             /** Font Manifest Hash */
             font_manifest_hash: string;
+        };
+        /** RefreshIn */
+        RefreshIn: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Scene Ids */
+            scene_ids?: string[] | null;
+            /** Lead Ids */
+            lead_ids?: number[] | null;
+            /**
+             * Apply
+             * @default false
+             */
+            apply: boolean;
+            /** Review */
+            review?: string | null;
+        };
+        /** RefreshOut */
+        RefreshOut: {
+            /** Changes */
+            changes: components["schemas"]["SheetChange"][];
+            /** Warnings */
+            warnings: string[];
+            /** Affected */
+            affected: components["schemas"]["Affected"][];
+            /** Revision */
+            revision: number;
+            /** Review */
+            review: string;
+        };
+        /**
+         * Resolved
+         * @description A draft panel's render request as a render would send it (service.resolved).
+         */
+        Resolved: {
+            /** Prompt */
+            prompt: string | null;
+            /** Loras */
+            loras: {
+                [key: string]: unknown;
+            }[];
+            /** Error */
+            error: string | null;
         };
         /** RunIn */
         RunIn: {
@@ -1201,6 +1392,29 @@ export interface components {
             job_id: number;
             /** Revision */
             revision: number;
+        };
+        /**
+         * Scene
+         * @description Where and when panels happen: a location sheet (optional) and the scene's own tags.
+         */
+        Scene: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Location Id */
+            location_id?: number | null;
+            /**
+             * Lighting Tags
+             * @default
+             */
+            lighting_tags: string;
+            /**
+             * Time Tags
+             * @default
+             */
+            time_tags: string;
         };
         /** SettingInfo */
         SettingInfo: {
@@ -1229,6 +1443,20 @@ export interface components {
             running: string | null;
             /** Pending */
             pending: boolean;
+        };
+        /** SheetChange */
+        SheetChange: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "character" | "location";
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Renders */
+            renders: boolean;
         };
         /** TagSuggestion */
         TagSuggestion: {
@@ -1651,6 +1879,41 @@ export interface operations {
             };
         };
     };
+    refresh_sheets_comics__id__refresh_sheets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_comics__id__exports_post: {
         parameters: {
             query?: never;
@@ -1705,6 +1968,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_locations_locations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationInfo"][];
+                };
+            };
+        };
+    };
+    create_location_locations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_location_locations__lid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_location_locations__lid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationInfo"];
                 };
             };
             /** @description Validation Error */

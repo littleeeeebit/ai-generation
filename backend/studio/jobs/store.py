@@ -4,11 +4,14 @@ Lifecycle: one Store per running app, created and closed by the app lifespan. On
 thread touches it (the GPU thread reports progress through call_soon_threadsafe).
 """
 
+import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import JSON, Column, func, text, update
+from sqlalchemy.dialects import sqlite
+from sqlalchemy.schema import CreateTable
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 
@@ -68,11 +71,30 @@ class Character(SQLModel, table=True):
     """A character sheet (phase 11): what a request's `characters` resolve into at run time."""
 
     __tablename__ = "character"
+    # Ids are never reused: an episode keeps a copy of a sheet by its id (comic phase 4), and a new
+    # sheet taking a deleted one's id would pass for it.
+    __table_args__ = {"sqlite_autoincrement": True}
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(unique=True)
     tags: str = ""  # the user's own syntax, weights allowed
     # family -> the refs a request of that family takes: {"anima": [LoraRef], "wan": [...], "h3": [...]}
     loras: dict[str, list[dict]] = Field(default_factory=dict, sa_column=Column(JSON))
+    references: list[int] = Field(default_factory=list, sa_column=Column(JSON))  # image artifacts, in order
+    note: str = ""
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
+class Location(SQLModel, table=True):
+    """A location sheet (comic phase 4): tags and Anima LoRAs a scene's panels render with. The
+    references are for the person; no render reads them."""
+
+    __tablename__ = "location"
+    __table_args__ = {"sqlite_autoincrement": True}  # as Character's
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(unique=True)
+    tags: str = ""
+    loras: dict[str, list[dict]] = Field(default_factory=dict, sa_column=Column(JSON))  # {"anima": [LoraRef]}
     references: list[int] = Field(default_factory=list, sa_column=Column(JSON))  # image artifacts, in order
     note: str = ""
     created_at: datetime = Field(default_factory=now)
@@ -101,12 +123,40 @@ class Episode(SQLModel, table=True):
 NOT_COMIC = "artifacts.job_id NOT IN (SELECT id FROM jobs WHERE pipeline LIKE 'comic.%')"
 
 
+def _rebuild_sheet_tables(db_path: Path) -> None:
+    """Sheet tables made before their ids were AUTOINCREMENT, made again with their rows (ids
+    kept; from here on none is reused). One explicit transaction on a plain connection — pysqlite
+    would commit each DDL statement on its own — so a failure anywhere leaves the old tables as
+    they were, and the next start tries again."""
+    con = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        for Model in (Character, Location):
+            name = Model.__tablename__
+            sql = con.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone()
+            if sql is None or "AUTOINCREMENT" in sql[0]:
+                continue
+            cols = ", ".join(f'"{col.name}"' for col in Model.__table__.columns)
+            con.execute(f'ALTER TABLE "{name}" RENAME TO "{name}_old"')
+            con.execute(str(CreateTable(Model.__table__).compile(dialect=sqlite.dialect())))
+            con.execute(f'INSERT INTO "{name}" ({cols}) SELECT {cols} FROM "{name}_old"')
+            con.execute(f'DROP TABLE "{name}_old"')
+        con.execute("COMMIT")
+    except BaseException:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        raise
+    finally:
+        con.close()
+
+
 class Store:
     def __init__(self, db_path: Path):
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._engine = create_engine(
             f"sqlite:///{db_path}", connect_args={"check_same_thread": False}
         )
+        _rebuild_sheet_tables(db_path)
         SQLModel.metadata.create_all(self._engine)
         with self._engine.begin() as c:  # create_all adds no index to a table that exists
             c.execute(text("CREATE INDEX IF NOT EXISTS ix_artifact_tag_search ON artifact_tag (tag, artifact_id)"))
@@ -155,6 +205,10 @@ class Store:
     def characters(self) -> list[Character]:
         with Session(self._engine) as s:
             return list(s.exec(select(Character).order_by(Character.name)))
+
+    def locations(self) -> list[Location]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(Location).order_by(Location.name)))
 
     def jobs(self, *statuses: str) -> list[Job]:
         """In submission order, which is the order the worker runs them."""

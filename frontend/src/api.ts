@@ -252,6 +252,13 @@ export const charactersQuery = {
   queryFn: async () => (await api.GET('/characters')).data!,
 }
 
+export type Location = components['schemas']['LocationInfo']
+/** Shared by the Locations screen and the scene inspector; every write invalidates it. */
+export const locationsQuery = {
+  queryKey: ['locations'],
+  queryFn: async () => (await api.GET('/locations')).data!,
+}
+
 /** Selectable files, favourites first, then by name. */
 export const pickable = (loras: Lora[]) =>
   loras.filter((l) => l.selectable).sort((a, b) => Number(b.favourite) - Number(a.favourite) || a.name.localeCompare(b.name))

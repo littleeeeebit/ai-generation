@@ -1,4 +1,5 @@
-"""/comics: episodes, their render runs, imports, preview SVGs and PNG exports (studio.comic)."""
+"""/comics: episodes, their render runs, imports, preview SVGs and PNG exports (studio.comic);
+/locations: the location sheets their scenes bind (phase 4)."""
 
 import asyncio
 import json
@@ -8,16 +9,84 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    ValidationInfo,
+    model_validator,
+)
+from sqlalchemy.exc import IntegrityError
 
 from studio import storage
 from studio.comic import lettering, render, service
-from studio.comic.models import DEFAULT_PAGES, MAX_PAGES, EpisodeSettings, Page
-from studio.jobs.store import Artifact, Episode, Store
+from studio.comic.models import (
+    DEFAULT_PAGES,
+    MAX_PAGES,
+    EpisodeSettings,
+    Page,
+    Scene,
+    Script,
+)
+from studio.jobs.store import Artifact, Episode, Location, Store, now
+from studio.pipelines import cast
+from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
 from studio.pipelines.base import Output
 from studio.settings import Settings
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+MAX_LOCATION_REFERENCES = 9
+
+
+class LocationLoras(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    anima: list[LoraRef] = Field([], max_length=cast.max_length(AnimaRequest, "loras"))
+
+
+class LocationPatch(BaseModel):
+    """A location sheet's fields, validated as a character sheet's are (api.app.CharacterPatch)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Title | None = None
+    tags: str | None = Field(None, max_length=2000)
+    loras: LocationLoras | None = None
+    references: list[int] | None = Field(None, max_length=MAX_LOCATION_REFERENCES)  # for the person, never a render
+    note: str | None = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _references(self, info: ValidationInfo):
+        for i, id in enumerate(self.references or ()):
+            artifact(info, id, "image", f"references[{i}]")
+        return self
+
+
+class LocationIn(LocationPatch):
+    name: Title
+
+
+class LocationInfo(BaseModel):
+    id: int
+    name: str
+    tags: str
+    loras: dict[str, list[dict]]
+    references: list[int]
+    note: str
+    created_at: datetime
+    updated_at: datetime
+    warnings: list[str]  # what no longer validates since it was saved: a LoRA file removed, a reference deleted
+
+
+def lora_warnings(loras: dict, context: dict) -> list[str]:
+    """A sheet's Anima LoRAs that no longer validate (a file removed since it was saved)."""
+    out = []
+    for ref in loras.get("anima", []):
+        try:
+            LoraRef.model_validate(ref, context=context)
+        except ValidationError as e:
+            out.append(f"Anima LoRA {ref.get('name')!r}: {e.errors()[0]['msg'].removeprefix('Value error, ')}")
+    return out
 
 
 class EpisodeIn(BaseModel):
@@ -32,6 +101,7 @@ class EpisodePatch(BaseModel):
     pages: list[dict[str, Any]]
     title: Title | None = None
     settings: EpisodeSettings | None = None  # the lettering limits; the pages are checked against these
+    scenes: list[dict[str, Any]] | None = None  # models.Scene; absent keeps the stored ones
 
 
 class EpisodeSummary(BaseModel):
@@ -53,6 +123,7 @@ class PanelStage(BaseModel):
     image_hash: str | None  # what the panel's image was rendered from; None for an import
     image_stale: bool  # the saved panel no longer hashes as its image did
     cancelling: bool  # cancel asked; the job stops at its next step
+    snapshot: dict | None  # what the run rendered: sheet copies, scene, prompt, LoRAs, seed (service._snapshot)
 
 
 class Attention(BaseModel):
@@ -70,6 +141,18 @@ class ExportEntry(BaseModel):
     stale: bool  # the page changed since
 
 
+class BoundSheet(BaseModel):
+    """The episode's copy of a sheet, which its renders resolve from."""
+
+    kind: Literal["character", "location"]
+    id: int
+    name: str
+    tags: str
+    loras: list[dict]
+    hash: str
+    live: Literal["same", "changed", "deleted"]  # the sheet as it is now against the copy
+
+
 class EpisodeDoc(BaseModel):
     id: str
     title: str
@@ -78,6 +161,8 @@ class EpisodeDoc(BaseModel):
     updated_at: datetime
     settings: EpisodeSettings
     pages: list[dict[str, Any]]  # studio.comic.models.Page
+    scenes: list[Scene]
+    sheets: list[BoundSheet]
     panels: dict[str, PanelStage]  # panel id -> its current render run
     attention: list[Attention]  # what reconciling found that the user should decide or know
     exports: list[ExportEntry]
@@ -107,6 +192,45 @@ class AcceptIn(BaseModel):
 class PreviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     page: dict[str, Any]  # a draft page; its panels' images are the stored ones
+    scenes: list[dict[str, Any]] | None = None  # the draft scenes; absent: the stored ones
+
+
+class Resolved(BaseModel):
+    """A draft panel's render request as a render would send it (service.resolved)."""
+
+    prompt: str | None  # None with an error
+    loras: list[dict]
+    error: str | None  # why it cannot render as it stands (no prompt, over the LoRA cap, a missing sheet)
+
+
+class RefreshIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    scene_ids: list[str] | None = None  # the locations of these scenes
+    lead_ids: list[int] | None = None  # these characters; neither given: every sheet the episode holds
+    apply: bool = False  # False: only say what would change
+    review: str | None = None  # with apply: the `review` the preview returned; 409 when a sheet changed since
+
+
+class SheetChange(BaseModel):
+    kind: Literal["character", "location"]
+    id: int
+    name: str
+    renders: bool  # what a render reads changed (not only the name)
+
+
+class Affected(BaseModel):
+    panel_id: str
+    page: int  # 1-based
+    panel: int  # reading order, 1-based
+
+
+class RefreshOut(BaseModel):
+    changes: list[SheetChange]
+    warnings: list[str]
+    affected: list[Affected]  # panels that read stale once the refresh is applied
+    revision: int
+    review: str  # a digest of the copies this refresh writes; apply sends it back
 
 
 class Lettered(BaseModel):
@@ -128,6 +252,7 @@ class Lettered(BaseModel):
 class PreviewOut(BaseModel):
     svg: str
     input_hashes: dict[str, str]  # panel id -> the draft panel's input hash, as service.input_hash
+    resolved: dict[str, Resolved]  # panel id -> its request as a render would send it
     objects: list[Lettered]  # every bubble and SFX that draws text
     font_manifest_hash: str  # the bundled fonts the SVG was lettered with
 
@@ -192,7 +317,7 @@ def router(settings: Settings) -> APIRouter:
     @r.patch("/{id}", response_model=EpisodeDoc)
     async def patch_episode(id: str, body: EpisodePatch, request: Request):
         ep = call(service.save, store(request), episode(request, id), body.expected_revision, body.pages, body.title,
-                  body.settings)  # fmt: skip
+                  body.settings, body.scenes)  # fmt: skip
         return service.view(store(request), ep)
 
     @r.delete("/{id}", status_code=204)
@@ -273,6 +398,19 @@ def router(settings: Settings) -> APIRouter:
         for p in draft.panels:
             kept = stored.get(str(p.id))
             p.image_id = kept.image_id if kept else None
+        # The draft scenes with the episode's sheet copies, and a copy of each sheet a save would
+        # bind now (nothing is stored): the hashes are the ones the save will give.
+        sc = service.script(ep)
+        if body.scenes is not None:
+            sc = call(Script.model_validate, {**sc.model_dump(mode="json"), "scenes": body.scenes})
+        call(service.bind, store(request), sc, [draft])
+        resolved = {}
+        for p in draft.panels:
+            try:
+                r = service.resolved(p, sc)
+                resolved[str(p.id)] = {"prompt": r.prompt, "loras": r.loras, "error": None}
+            except service.Invalid as e:
+                resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e)}
         read = service.artifact_bytes(store(request), settings.data_dir, draft)
 
         def make():
@@ -283,7 +421,8 @@ def router(settings: Settings) -> APIRouter:
         kinds = {str(b.id): "bubble" for b in draft.bubbles}
         return {
             "svg": svg,
-            "input_hashes": {str(p.id): service.input_hash(p) for p in draft.panels},
+            "input_hashes": {str(p.id): service.input_hash(p, sc) for p in draft.panels},
+            "resolved": resolved,
             "objects": [
                 {"id": k, "kind": kinds.get(k, "sfx"), "box": v.box, "rotation": v.rotation, "interior": v.interior,
                  "line_boxes": v.line_boxes, "font_id": v.font_id, "font_px": v.font_px, "overflow": v.overflow,
@@ -292,6 +431,15 @@ def router(settings: Settings) -> APIRouter:
             ],
             "font_manifest_hash": lettering.manifest_hash(),
         }
+
+    @r.post("/{id}/refresh-sheets", response_model=RefreshOut)
+    async def refresh_sheets(id: str, body: RefreshIn, request: Request):
+        """Replace the episode's sheet copies with the sheets as they are now; without `apply`,
+        only what would change and which panels would read stale. Never done on open."""
+        context = request.app.state.queue.context
+        return call(service.refresh_sheets, store(request), episode(request, id), body.expected_revision,
+                    body.scene_ids, body.lead_ids, body.apply, lambda loras: lora_warnings(loras, context),
+                    body.review)  # fmt: skip
 
     @r.post("/{id}/exports", response_model=list[ExportOut])
     async def export(id: str, body: ExportIn, request: Request):
@@ -324,4 +472,52 @@ def router(settings: Settings) -> APIRouter:
         name = f"{ep.title}-p{page.index + 1 if page else 0}.png"
         return FileResponse(settings.data_dir / entry["path"], media_type="image/png", filename=name)
 
-    return r
+    loc = APIRouter(prefix="/locations", tags=["locations"])
+
+    def location_info(row: Location, context: dict) -> dict:
+        warnings = lora_warnings(row.loras, context)
+        warnings += [f"reference #{i} was deleted" for i in row.references if context["artifacts"](i) is None]
+        return {**row.model_dump(), "warnings": warnings}
+
+    def location_values(body: dict, Model: type[LocationPatch], request: Request) -> dict:
+        try:
+            checked = Model.model_validate(body, context=request.app.state.queue.context)
+        except ValidationError as e:
+            raise _422(e)
+        return {k: v for k, v in checked.model_dump().items() if k in checked.model_fields_set and v is not None}
+
+    def save_location(write) -> Location:
+        try:
+            return write()
+        except IntegrityError:
+            raise HTTPException(409, "a location with this name already exists")
+
+    @loc.get("", response_model=list[LocationInfo])
+    async def list_locations(request: Request):
+        context, rows = request.app.state.queue.context, store(request).locations()
+        return await asyncio.to_thread(lambda: [location_info(r, context) for r in rows])
+
+    @loc.post("", response_model=LocationInfo, status_code=201)
+    async def create_location(body: dict[str, Any], request: Request):
+        values = location_values(body, LocationIn, request)
+        row = save_location(lambda: store(request).add(Location(**values)))
+        return location_info(row, request.app.state.queue.context)
+
+    @loc.patch("/{lid}", response_model=LocationInfo)
+    async def patch_location(lid: int, body: dict[str, Any], request: Request):
+        if store(request).get(Location, lid) is None:
+            raise HTTPException(404, "location not found")
+        values = location_values(body, LocationPatch, request)
+        row = save_location(lambda: store(request).update(Location, lid, **values, updated_at=now()))
+        return location_info(row, request.app.state.queue.context)
+
+    @loc.delete("/{lid}", status_code=204)
+    async def delete_location(lid: int, request: Request):
+        """The sheet only: its references, and every episode's copy of it, stay."""
+        if not store(request).delete(Location, lid):
+            raise HTTPException(404, "location not found")
+
+    both = APIRouter()
+    both.include_router(r)
+    both.include_router(loc)
+    return both

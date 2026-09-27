@@ -1,26 +1,30 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, Plus, Redo2, RotateCcw, Trash2, Undo2, X } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, Plus, Redo2, RefreshCw, RotateCcw, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, baseUrl, errorText, onEvent, posterUrl } from '../api'
+import { api, baseUrl, errorText, locationsQuery, loraLabel, onEvent, posterUrl, type Location } from '../api'
 import type { components } from '../api/schema'
+import { CharacterChips } from '../CharacterChips'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { advance, type JobState } from '../jobState'
 import {
   addLine, addPanel, blankPage, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
-  FONTS, H, inOrder, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SFX, moveLine, newSfx, owners, panelState, rebase,
-  rectangle, remember, removeLine, removePanel, renderInputs, renumber, reorderPanel, step, W, withOwned, type Box, type Bubble, type Doc,
-  type FontId, type History, type Line, type Page, type Panel, type PanelState, type Sfx, type Snapshot,
+  FONTS, H, inOrder, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, moveLine, newSfx, owners, panelState, rebase,
+  rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, step, W, withOwned, type Box, type Bubble, type Doc,
+  type FontId, type History, type Line, type Page, type Panel, type PanelState, type Scene, type Sfx, type Snapshot,
 } from './doc'
+import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
 
 type Stage = components['schemas']['PanelStage']
+type Refresh = components['schemas']['RefreshOut']
+type Resolved = components['schemas']['Resolved']
 /** The episode as GET /comics/{id} returns it, its pages typed. */
-export type Episode = Omit<components['schemas']['EpisodeDoc'], 'pages' | 'settings'> & Doc
+export type Episode = Omit<components['schemas']['EpisodeDoc'], 'pages' | 'settings' | 'scenes'> & Doc
 
 const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
-const snapshot = (d: Doc): Snapshot => ({ title: d.title, settings: d.settings, pages: d.pages })
+const snapshot = (d: Doc): Snapshot => ({ title: d.title, settings: d.settings, pages: d.pages, scenes: d.scenes })
 /** Native selects, sized as the inspector's inputs. */
 const SELECT = 'h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 const EMOTION_LABEL: Record<Line['emotion'], string> = { normal: 'Normal', shout: 'Shout', thought: 'Thought', whisper: 'Whisper', narration: 'Narration' }
@@ -59,11 +63,19 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [stash, setStash] = useState<Snapshot | null>(null) // the draft set aside by "Load theirs"
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const [shownPage, setPageIx] = useState(0)
-  const [selected, setSelected] = useState<Target | null>(null)
-  // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale)
-  // and the render inputs they were made from (a hash counts only while those still hold).
+  const [selected, setSelectedObject] = useState<Target | null>(null)
+  // The inspector shows the selected object, or a scene, or a sheet refresh to confirm: one at a time.
+  const [sceneId, setSceneId] = useState<string | null>(null)
+  const [refresh, setRefresh] = useState<Refresh | null>(null)
+  const setSelected = useCallback((t: Target | null) => { setSelectedObject(t); setSceneId(null); setRefresh(null) }, [])
+  const showScene = (sid: string) => { setSelectedObject(null); setRefresh(null); setSceneId(sid) }
+  const { data: locations = [] } = useQuery(locationsQuery)
+  // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale),
+  // the render inputs they were made from (a hash counts only while those still hold) and each
+  // panel's request as a render would send it.
   const [preview, setPreview] = useState<{
-    page: string; svg: string; hashes: Record<string, string>; inputs: Record<string, string>; lettered: Record<string, Lettered>
+    page: string; sheets: string; svg: string; hashes: Record<string, string>; inputs: Record<string, string>; lettered: Record<string, Lettered>
+    resolved: Record<string, Resolved>
   } | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [jobs, setJobs] = useState<Map<number, JobState>>(new Map())
@@ -109,24 +121,26 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // The page shown, kept within the pages there are (an undo or another window can remove one).
   const pageIx = Math.min(shownPage, Math.max(0, (doc?.draft.pages.length ?? 1) - 1))
   const page = doc?.draft.pages[pageIx]
-  // The preview is the backend's SVG of the draft page, the same one an export renders.
-  const pageKey = page ? JSON.stringify(page) : ''
+  // The preview is the backend's SVG of the draft page, the same one an export renders, with the
+  // draft scenes: a scene edit changes what the page's panels render with.
+  const pageKey = page ? JSON.stringify({ page, scenes: doc!.draft.scenes }) : ''
+  // The episode's sheet copies: a refresh changes the hashes with no edit to the draft.
+  const sheetsKey = doc ? doc.base.sheets.map((s) => s.hash).join() : ''
   useEffect(() => {
     if (!pageKey) return
     const aborted = new AbortController() // a newer edit or another page replaces this preview
     const t = setTimeout(async () => {
       try {
         const r = await fetch(`${baseUrl}/comics/${id}/preview`, {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: JSON.parse(pageKey) }),
-          signal: aborted.signal,
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: pageKey, signal: aborted.signal,
         })
         const body = await r.json()
         if (aborted.signal.aborted) return
         if (r.ok) {
-          const sent: Page = JSON.parse(pageKey)
-          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p)]))
+          const { page: sent, scenes }: { page: Page; scenes: Scene[] } = JSON.parse(pageKey)
+          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes)]))
           const lettered = Object.fromEntries((body.objects as Lettered[]).map((o) => [o.id, o]))
-          setPreview({ page: sent.id, svg: body.svg, hashes: body.input_hashes, inputs, lettered })
+          setPreview({ page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved })
           setPreviewError(null)
         } else {
           setPreviewError(detail(body))
@@ -139,7 +153,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       clearTimeout(t)
       aborted.abort()
     }
-  }, [pageKey, id])
+  }, [pageKey, sheetsKey, id])
 
   /** One edit to the draft, remembered for undo; edits sharing `key` within a second are one command. */
   const change = useCallback((fn: (d: Episode) => Episode, key: string | null = null) =>
@@ -178,7 +192,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     sending.current = draft
     const { data, error, response } = await api.PATCH('/comics/{id}', {
       params: { path: { id } },
-      body: { expected_revision: base.revision, pages: draft.pages, title: draft.title, settings: draft.settings },
+      body: { expected_revision: base.revision, pages: draft.pages, title: draft.title, settings: draft.settings, scenes: draft.scenes },
     }).finally(() => (sending.current = null))
     if (response.status === 409) {
       await reload() // shows what the other window saved, next to this draft
@@ -266,6 +280,40 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     setNote({ text: `Exported page ${page.index + 1} · ${W} × ${H}`, error: false })
   })
 
+  // --- the episode's copies of its sheets: replaced only here, after the user saw what goes stale ---
+  const reviewRefresh = () => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const { data, error } = await api.POST('/comics/{id}/refresh-sheets', { params: { path: { id } }, body: { expected_revision: revision, apply: false } })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    setSelectedObject(null)
+    setSceneId(null)
+    setRefresh(data)
+  })
+  const applyRefresh = (r: Refresh) => act(async () => {
+    const { data, error } = await api.POST('/comics/{id}/refresh-sheets', {
+      params: { path: { id } }, body: { expected_revision: r.revision, apply: true, review: r.review },
+    })
+    setRefresh(null)
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    await reload()
+    const n = data.affected.length
+    setNote({ text: `Sheets refreshed${n ? ` · ${n} panel${n === 1 ? '' : 's'} to render again` : ''}`, error: false })
+  })
+
+  // --- scenes ---
+  const addScene = () => {
+    const s: Scene = { id: crypto.randomUUID(), location_id: null, lighting_tags: '', time_tags: '' }
+    change((d) => ({ ...d, scenes: [...d.scenes, s] }))
+    showScene(s.id)
+  }
+  const editScene = (sid: string, patch: Partial<Scene>, key: string | null = null) =>
+    change((d) => ({ ...d, scenes: d.scenes.map((s) => (s.id === sid ? { ...s, ...patch } : s)) }), key)
+  // The episode's copy names what renders; a location not bound yet goes by its sheet.
+  const locationName = (lid: number | null) =>
+    lid === null ? 'no location' : base.sheets.find((s) => s.kind === 'location' && s.id === lid)?.name ?? locations.find((l) => l.id === lid)?.name ?? `location #${lid}`
+  const sceneLabel = (s: Scene) => `${draft.scenes.indexOf(s) + 1} · ${locationName(s.location_id)}`
+
   // --- conflicts: the draft is never dropped without the user choosing it ---
   const keepMine = () => {
     if (!conflict) return
@@ -317,10 +365,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
 
   const panels = inOrder(page.panels)
   // Read against the draft: the preview's hash while it still matches the panel (see draftHash).
-  const shownPreview = preview?.page === page.id ? preview : undefined
+  const shownPreview = preview?.page === page.id && preview.sheets === sheetsKey ? preview : undefined
   const savedPanels = new Map(base.pages.flatMap((p) => p.panels).map((p) => [p.id, p]))
   const states: Record<string, PanelState> = Object.fromEntries(panels.flatMap((p) => (base.panels[p.id]
-    ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview))]] : [])))
+    ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview, draft.scenes, base.scenes))]] : [])))
   const badges = Object.fromEntries(Object.entries(states).map(([pid, s]) => [pid, badge(s)]))
   const chosen = selected && (
     selected.kind === 'panel' ? page.panels.find((p) => p.id === selected.id)
@@ -344,6 +392,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     setSelected({ kind: 'bubble', id: bubbleId })
   }
   const chosenLine = chosen && selected?.kind === 'bubble' ? lineOf.get((chosen as Bubble).line_id) : undefined
+  const chosenScene = draft.scenes.find((s) => s.id === sceneId)
+  // A panel's resolved request, while the preview was made from what the panel now is.
+  const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes) ? shownPreview.resolved[p.id] : undefined)
+  const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden">
@@ -389,6 +441,41 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           <Num label="Lines per panel" value={limits.bubbles_per_panel} min={1} max={8}
             onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, bubbles_per_panel: Math.round(v) } }), 'bubbles_per_panel')} />
         </fieldset>
+        <nav aria-label="Scenes" className="flex flex-col gap-1">
+          <div className="flex items-center">
+            <span className="text-xs font-medium text-muted-foreground">Scenes</span>
+            <Button size="icon" variant="ghost" className="ml-auto size-7" aria-label="Add a scene" title="Add a scene"
+              disabled={draft.scenes.length >= MAX_SCENES} onClick={addScene}><Plus /></Button>
+          </div>
+          <ul className="flex flex-col gap-0.5">
+            {draft.scenes.map((s) => (
+              <li key={s.id}>
+                <button type="button" aria-pressed={sceneId === s.id} title={[s.lighting_tags, s.time_tags].filter(Boolean).join(', ')}
+                  className="flex h-7 w-full items-center rounded-[6px] px-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:text-foreground"
+                  onClick={() => showScene(s.id)}>
+                  <span className="truncate">{sceneLabel(s)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {draft.scenes.length === 0 && <p className="text-xs text-muted-foreground">A scene sets a location and its light for the panels in it.</p>}
+        </nav>
+        {base.sheets.length > 0 && (
+          <nav aria-label="Sheets this episode renders with" className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">Sheets, as the episode keeps them</span>
+            <ul className="flex flex-col gap-0.5">
+              {base.sheets.map((s) => (
+                <li key={`${s.kind}-${s.id}`} className="flex h-7 items-center gap-2 px-2 text-xs font-medium text-muted-foreground" title={s.tags}>
+                  <span className="truncate">{s.name}</span>
+                  {s.live !== 'same' && <span className="ml-auto shrink-0 text-foreground">{s.live}</span>}
+                </li>
+              ))}
+            </ul>
+            <Button size="sm" variant="ghost" className="self-start text-sm" disabled={busy} onClick={() => void reviewRefresh()}>
+              <RefreshCw />Refresh sheets…
+            </Button>
+          </nav>
+        )}
       </aside>
 
       <div ref={canvasRef} className="flex min-w-0 flex-1 flex-col items-center gap-2">
@@ -455,11 +542,33 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           onAddSound={page.sfx.length < MAX_SFX ? addSound : undefined}
         />
 
-        {!chosen && <p className="text-xs font-medium text-muted-foreground">Select a panel, line or sound on the page or in the list above.</p>}
+        {!chosen && !chosenScene && !refresh && <p className="text-xs font-medium text-muted-foreground">Select a panel, line or sound on the page or in the list above.</p>}
+        {refresh && (
+          <RefreshReview refresh={refresh} busy={busy} onApply={() => void applyRefresh(refresh)} onCancel={() => setRefresh(null)}
+            onShow={(pid) => {
+              const at = draft.pages.findIndex((pg) => pg.panels.some((p) => p.id === pid))
+              if (at >= 0) setPageIx(at)
+              setSelected({ kind: 'panel', id: pid })
+            }} />
+        )}
+        {chosenScene && (
+          <SceneInspector
+            key={chosenScene.id}
+            scene={chosenScene}
+            label={sceneLabel(chosenScene)}
+            locations={locations}
+            panels={inScene(chosenScene.id)}
+            onChange={(patch, key) => editScene(chosenScene.id, patch, key)}
+            onDelete={() => { change((d) => removeScene(d, chosenScene.id)); setSceneId(null) }}
+          />
+        )}
         {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
           <PanelInspector
             key={chosen.id}
             panel={chosen}
+            scenes={draft.scenes}
+            sceneLabel={sceneLabel}
+            resolved={resolvedOf(chosen)}
             count={page.panels.length}
             linesFirst={linesToRemoveFirst(chosen as Panel)}
             stage={base.panels[chosen.id]}
@@ -603,8 +712,11 @@ function ObjectList({ page, panels, selected, badges, lettered, onSelect, onAddP
   )
 }
 
-function PanelInspector({ panel, count, linesFirst, stage, state, job, busy, onChange, onReorder, onDelete, onRender, onAccept, onCancel, onImport }: {
+function PanelInspector({ panel, scenes, sceneLabel, resolved, count, linesFirst, stage, state, job, busy, onChange, onReorder, onDelete, onRender, onAccept, onCancel, onImport }: {
   panel: Page['panels'][number]
+  scenes: Scene[]
+  sceneLabel: (s: Scene) => string
+  resolved?: Resolved // undefined while the preview catches up with an edit
   count: number
   linesFirst: number // written lines to delete before a panel can go
   stage?: Stage
@@ -638,11 +750,35 @@ function PanelInspector({ panel, count, linesFirst, stage, state, job, busy, onC
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`field-${panel.id}`} className="text-xs font-medium text-muted-foreground">Panel {panel.order + 1} prompt</label>
-        <Textarea id={`field-${panel.id}`} rows={4} value={panel.prompt} placeholder="1girl, cafe, holding cup, window light, …" className="min-h-20 resize-none text-sm"
+        <Textarea id={`field-${panel.id}`} rows={4} value={panel.prompt} placeholder="1girl, holding cup, smile, … (leads and scene tags join after these)" className="min-h-20 resize-none text-sm"
           onChange={(e) => onChange({ prompt: e.target.value }, key('prompt'))} />
       </div>
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Scene</span>
+        <select className={SELECT} value={panel.scene_id ?? ''} onChange={(e) => onChange({ scene_id: e.target.value || null }, null)}>
+          <option value="">No scene</option>
+          {scenes.map((s) => <option key={s.id} value={s.id}>Scene {sceneLabel(s)}</option>)}
+        </select>
+      </label>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Leads, in the order their tags join</span>
+        <CharacterChips value={panel.leads} onChange={(leads) => onChange({ leads }, null)} />
+      </div>
+      <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="What a render sends">
+        <span className="text-xs font-medium text-muted-foreground">Renders with</span>
+        {!resolved ? <span className="text-xs text-muted-foreground">Resolving…</span>
+          : resolved.error ? <span role="alert" className="text-xs font-medium text-destructive">{resolved.error}</span>
+          : <>
+            <span className="line-clamp-4 text-xs break-words" title={resolved.prompt ?? ''}>{resolved.prompt}</span>
+            {resolved.loras.length > 0 && (
+              <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                {resolved.loras.map((l) => `${loraLabel(String(l.name))} ×${l.strength_model ?? 1}`).join(' · ')}
+              </span>
+            )}
+          </>}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !panel.prompt.trim()} onClick={onRender}>{panel.image_id != null ? 'Render again' : 'Render'}</Button>
+        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || (resolved ? !!resolved.error : !panel.prompt.trim())} onClick={onRender}>{panel.image_id != null ? 'Render again' : 'Render'}</Button>
         <Button size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => file.current?.click()}><ImageUp />Image file</Button>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = '' }} />
         {/* Last, so it going away after a click moves nothing under the pointer. */}
@@ -792,6 +928,99 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, onLine, 
         <Button size="sm" variant="ghost" className="text-sm" onClick={onDelete}><Trash2 />Delete line</Button>
       </div>
     </fieldset>
+  )
+}
+
+/** A scene: its location (whose references show here, for the person only) and its own tags. */
+function SceneInspector({ scene, label, locations, panels, onChange, onDelete }: {
+  scene: Scene
+  label: string
+  locations: Location[]
+  panels: number // how many panels are in it
+  onChange: (patch: Partial<Scene>, key: string | null) => void
+  onDelete: () => void
+}) {
+  const loc = locations.find((l) => l.id === scene.location_id)
+  const key = (f: string) => `${scene.id}:${f}`
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Scene {label}</legend>
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Location (Comics → Locations holds the sheets)</span>
+        <select className={SELECT} value={scene.location_id ?? ''} onChange={(e) => onChange({ location_id: e.target.value ? Number(e.target.value) : null }, null)}>
+          <option value="">No location</option>
+          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          {scene.location_id !== null && !loc && <option value={scene.location_id}>A deleted location (#{scene.location_id})</option>}
+        </select>
+      </label>
+      {loc && (
+        <div className="flex flex-col gap-1.5">
+          {loc.references.length > 0 ? (
+            <ul aria-label={`${loc.name} references`} className="flex flex-wrap gap-1.5">
+              {loc.references.map((r) => <li key={r}><img src={posterUrl(r)} alt="" className="size-12 rounded-[6px] bg-muted object-cover" /></li>)}
+            </ul>
+          ) : <LocationThumb location={loc} className="size-12 rounded-[6px]" />}
+          <span className="text-xs font-medium text-muted-foreground">References are for you; the render gets the tags: {loc.tags || 'none'}</span>
+        </div>
+      )}
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Lighting tags</span>
+        <Input value={scene.lighting_tags} placeholder="window light, soft lighting" className="h-8 text-sm" onChange={(e) => onChange({ lighting_tags: e.target.value }, key('lighting'))} />
+      </label>
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Time of day tags</span>
+        <Input value={scene.time_tags} placeholder="afternoon" className="h-8 text-sm" onChange={(e) => onChange({ time_tags: e.target.value }, key('time'))} />
+      </label>
+      <p className="text-xs font-medium text-muted-foreground tabular-nums">
+        {panels === 0 ? 'No panel is in this scene yet: pick it in a panel\'s Scene field.' : `${panels} panel${panels === 1 ? '' : 's'} in this scene; an edit here makes their renders stale.`}
+      </p>
+      <Button size="sm" variant="ghost" className="self-start text-sm" onClick={onDelete}><Trash2 />Delete scene</Button>
+    </fieldset>
+  )
+}
+
+/** What a sheet refresh would change, before it is applied: the copies it replaces, what is wrong
+ *  with the live sheets, and the panels that would read stale. */
+function RefreshReview({ refresh, busy, onApply, onCancel, onShow }: {
+  refresh: Refresh; busy: boolean; onApply: () => void; onCancel: () => void; onShow: (panelId: string) => void
+}) {
+  const n = refresh.affected.length
+  return (
+    <section aria-label="Refresh sheets" className="flex flex-col gap-3 rounded-[6px] border p-2">
+      <p className="text-xs font-medium">Refresh the episode's sheet copies</p>
+      {refresh.changes.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No sheet changed since the episode copied it. Nothing to refresh.</p>
+      ) : (
+        <ul className="space-y-1 text-xs">
+          {refresh.changes.map((c) => (
+            <li key={`${c.kind}-${c.id}`}>
+              {c.kind === 'character' ? 'Character' : 'Location'} {c.name} <span className="text-muted-foreground">· {c.renders ? 'tags or LoRAs changed' : 'name only'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {refresh.warnings.length > 0 && (
+        <ul className="space-y-1 text-xs font-medium text-destructive">{refresh.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+      )}
+      {n > 0 && (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-muted-foreground">These panels will need rendering again; their images stay until then</span>
+          <ul className="flex flex-wrap gap-1">
+            {refresh.affected.map((a) => (
+              <li key={a.panel_id}>
+                <Button size="sm" variant="ghost" className="h-7 text-xs tabular-nums" onClick={() => onShow(a.panel_id)}>Page {a.page} · panel {a.panel}</Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" className="text-sm" disabled={busy || refresh.changes.length === 0} onClick={onApply}>
+          {n > 0 ? `Refresh · ${n} panel${n === 1 ? '' : 's'} stale` : 'Refresh'}
+        </Button>
+        <Button size="sm" variant="ghost" className="text-sm" onClick={onCancel}>Cancel</Button>
+      </div>
+    </section>
   )
 }
 

@@ -20,6 +20,7 @@ typography:
     body: { size: 14px, line: 20px, weight: 400 }
     control: { size: 14px, line: 20px, weight: 500 }
     label: { size: 12px, line: 16px, weight: 500 }
+    note: { size: 12px, line: 16px, weight: 400 }
   numbers: tabular-nums
 spacing:
   unit: 4px
@@ -65,6 +66,11 @@ components:
   comic-field: { height: 32px, radius: 10px, padding-x: 10px, label-gap: 6px, pairs: 'two columns in the 320px inspector', applies: 'inputs, native selects, colour inputs' }
   comic-fit-status: { level: label, text: 'Fits at N px · balloon grown to fit / overflow sentence in destructive', place: 'under the line text, 16px always reserved' }
   comic-overflow-ring: { stroke: 'destructive, 2px at screen size', on: 'a balloon whose line fits at no size, unless selected' }
+  location-card: { min-column: 200px, thumb: '4:3, first reference', preview: '2 lines of tags', counts: 'Anima n · n refs' }
+  comic-scene-list: { row-height: 28px, label: 'n · location (copy name first)', add: '+ icon button', place: 'left column, under Episode limits' }
+  comic-sheet-list: { row-height: 28px, state: 'changed / deleted at the right end, label', action: 'Refresh sheets… (sm button, full width)' }
+  comic-renders-with: { border: 'border, 6px radius, 8px padding', text: 'resolved prompt, note level, 4 lines', loras: 'name ×strength', error: 'destructive, disables Render' }
+  comic-refresh-review: { place: 'inspector, replaces the selection', changes: 'kind name · tags or LoRAs changed / name only', affected: '28px jump buttons, Page n · panel n', actions: 'Refresh · N panels stale (primary) · Cancel (ghost)' }
 ---
 
 # Studio design
@@ -114,7 +120,7 @@ decides most of what follows.
 
 ## Typography
 
-Four levels, one meaning each, measured in the browser (design pass step 3). Geist is bundled
+Five levels, one meaning each, measured in the browser (design pass step 3). Geist is bundled
 with the app, so nothing is fetched at runtime inside Tauri.
 
 | Level | Use | Never used for |
@@ -123,6 +129,10 @@ with the app, so nothing is fetched at runtime inside Tauri.
 | body 14/20 400 | Prompt text, input and select values, parameter values | Labels |
 | control 14/20 500 | Button labels | Content |
 | label 12/16 500, muted colour | Field labels, parameter keys, chip text, status line | Content the user typed |
+| note 12/16 400 | Empty states, reasons, secondary content shown small (a resolved prompt) | Labels, controls |
+
+The note level was in use (empty picker lists, "No images yet.", an LLM's not-ready reason)
+before it was written down; comic phase 4 recorded it rather than adding a fifth size.
 
 Numbers (steps, cfg, seed, progress) use `tabular-nums` so they do not jitter while updating.
 
@@ -546,6 +556,68 @@ balloons, the per-panel +, and canvas drag, resize and rotate of balloons and SF
 destructive for the overflow ring only: it marks an error that blocks export, as the failed run's
 error line does in the inspector, and a 2px stroke does not tint the art. Leftover whitespace
 (step 5): as phase 1.
+
+## Comic phase 4: locations and scenes
+
+```
+Who:      the same creator, setting several panels in one place with the same cast
+To do:    keep a location and its characters looking the same from panel to panel
+Success:  each panel shows the tags and LoRAs it will render with, and a sheet edit reaches
+          old panels only through a refresh that names them
+```
+
+Comics header: `Episodes · Locations`, a mode-switch. Locations mirrors Characters:
+
+```
+│ A scene set at a location renders with its tags and LoRAs. …        [+ New location] │
+│ ┌──────────┐ ┌──────────┐   cards, min 200px, first reference 4:3 (a place is wide)  │
+│ │ first ref│ │    ⌖     │                                                          │
+│ Scratch café  Scratch park   name (body)                                            │
+│ cafe, indoors, wooden …      tags, two lines (label)                                │
+│ Anima 1 · 1 ref              missing: a removed LoRA or deleted reference           │
+```
+
+The editor is the character sheet's without the Wan and H3 rows: name, tags, references (for
+the creator only; the label says so), Anima LoRAs, note, Save / Delete. Its help sentence says
+when an edit takes effect: an episode keeps a copy, and an edit reaches it only through Refresh.
+
+Episode editor:
+
+```
+│ Episode limits         │ canvas │ Scene (selected in Scenes)          │
+│ Scenes            [+]  │        │ Location [▾ Scratch café]           │
+│   1 · Scratch café     │        │ [ref thumbs] the render gets: cafe… │
+│ Sheets, as the episode │        │ Lighting [window light]  Time [..]  │
+│ keeps them             │        │ 2 panels · Delete scene             │
+│   Scratch Aoi  changed │        ├─────────────────────────────────────┤
+│   Scratch café deleted │        │ Panel: Scene [▾]  Leads [chips] [+] │
+│ [Refresh sheets…]      │        │ ┌ Renders with ───────────────────┐ │
+│                        │        │ │ prompt, leads, location, light… │ │
+│                        │        │ │ aoi_style ×1 · cafe_light ×1    │ │
+│                        │        │ └─────────────────────────────────┘ │
+```
+
+- Scenes and sheets sit in the left column with Episode limits: they belong to the episode, not
+  to a page. A scene row is labelled with its location's copy name, so a deleted or renamed
+  sheet never shows a different place; a gone location is an option of its own, "A deleted
+  location (#id)".
+- "Renders with" is always shown for a panel with art to make: what the backend resolved, in
+  layer order, and the LoRAs with strengths. A resolve error (an unbound sheet, more than 8 LoRAs)
+  takes its place in destructive and disables Render, so a bad request is visible before it runs.
+- Refresh is two steps. "Refresh sheets…" saves, then opens the review in the inspector: each
+  changed sheet (`tags or LoRAs changed` or `name only`), each warning, and the panels that will
+  go stale as jump buttons; "Refresh · N panels stale" applies. Nothing refreshes on open.
+
+Measured in the browser (design pass step 2): scene and panel rows 28px at 6px radius and 12/500,
+as the object list; the + buttons 28px at 10px; fields 32px at 10px radius; every new field has a
+label. At 400px (a same-origin iframe) the Locations grid, its editor sheet (300px, as the
+character sheet), the episode editor, the scene and panel inspectors and the refresh review all
+stay inside the width (`scrollWidth` 400). Every new control fired: New location, card → editor,
+Save, Delete, the Scenes +, scene select, Location, Lighting, Time, Delete scene, panel Scene,
+Leads, Refresh sheets…, the jump buttons, Refresh, Cancel. Typography (step 3): the note level
+(12/400), already in use, is written down; nothing else is new. Colour (step 4): no new hue; the
+sheet states are words in the label level, and only a resolve error is destructive. Leftover
+whitespace (step 5): with one location the grid is mostly empty; it stays empty.
 
 ## Colour
 
