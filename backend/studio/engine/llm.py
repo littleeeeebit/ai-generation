@@ -182,12 +182,11 @@ class Expander:
                 f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
             },
         ]
-        call = self._gemini_parse if provider == "gemini" else self._local_parse
         # Whatever happens here, the GPU goes back to Anima only through ModelRegistry.get,
         # which calls free_gpu first.
         for _ in range(2):  # one retry on a schema mismatch or a wrong count
             try:
-                out = call(messages, model, Variants)
+                out, _ = self.generate_structured(messages, provider, model, Variants)
             except ValidationError:
                 continue
             if out is not None and len(out.variants) == n:
@@ -222,15 +221,21 @@ class Expander:
                 f"Source image tags: {(wd_tags or '').strip() or '(none)'}\n{refs}Idea: {idea}",
             },
         ]
-        call = self._gemini_parse if provider == "gemini" else self._local_parse
         for _ in range(2):  # one retry on a schema mismatch or an empty prompt
             try:
-                out = call(messages, model, VideoPrompt)
+                out, _ = self.generate_structured(messages, provider, model, VideoPrompt)
             except ValidationError:
                 continue
             if out is not None and out.prompt.strip():
                 return out.prompt.strip()
         raise ExpandError(f"{provider} model {model} did not return a video prompt, after one retry")
+
+    def generate_structured(self, messages: list[dict], provider: str, model: str, schema: type[BaseModel]):
+        """One call answering `schema`: (the parsed answer, or None when the model gave none; its
+        usage). A schema mismatch raises pydantic.ValidationError and the caller decides on a
+        retry. Nothing is translated: the messages go out as written."""
+        call = self._gemini_parse if provider == "gemini" else self._local_parse
+        return call(messages, model, schema)
 
     def translate(self, idea: str) -> str:
         """A Korean idea to English for the local model, by the default Gemini model. Text in
@@ -310,7 +315,7 @@ class Expander:
         return self._client
 
     def _gemini_parse(self, messages: list[dict], model: str, schema: type[BaseModel]):
-        """The parsed answer, or None when the model answered without one."""
+        """The parsed answer (None when the model answered without one) and the usage."""
         client = self._gemini()
         start = time.monotonic()
         try:
@@ -327,9 +332,9 @@ class Expander:
         choice = r.choices[0]
         if choice.finish_reason == "content_filter":
             raise self._blocked(choice.finish_reason)
-        self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
-                  r.usage and r.usage.completion_tokens)
-        return choice.message.parsed
+        usage = self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
+                          r.usage and r.usage.completion_tokens)
+        return choice.message.parsed, usage
 
     def _blocked(self, reason, translating: bool = False) -> ExpandError:
         if translating:
@@ -340,7 +345,7 @@ class Expander:
         return ExpandError(f"gemini blocked the idea ({reason}); the other provider is local")
 
     def _gemini_error(self, e: openai.OpenAIError, translating: bool = False) -> ExpandError:
-        what = "translation" if translating else "expansion"
+        what = "translation" if translating else "request"  # expansion, a video prompt or a comic script
         if isinstance(e, openai.APIStatusError):
             msg = f"gemini {what} failed with HTTP {e.status_code}: {e.message}"
         elif isinstance(e, openai.APIConnectionError):
@@ -364,8 +369,8 @@ class Expander:
         }
         start = time.monotonic()
         r = self._local("/api/chat", body)
-        self._log("local", model, start, r.get("prompt_eval_count"), r.get("eval_count"))
-        return schema.model_validate_json(r["message"]["content"])
+        usage = self._log("local", model, start, r.get("prompt_eval_count"), r.get("eval_count"))
+        return schema.model_validate_json(r["message"]["content"]), usage
 
     def free_gpu(self) -> None:
         """ModelRegistry's before_gpu gate: return only once none of LOCAL_MODELS is loaded in
@@ -431,8 +436,8 @@ class Expander:
             raise ExpandError(f"cannot reach Ollama at {base}; is Ollama running? ({e})") from e
 
     @staticmethod
-    def _log(provider, model, start, tokens_in, tokens_out) -> None:
-        log.info(
-            "llm provider=%s model=%s %.1fs tokens in=%s out=%s",
-            provider, model, time.monotonic() - start, tokens_in, tokens_out,
-        )
+    def _log(provider, model, start, tokens_in, tokens_out) -> dict:
+        """Logged, and returned as the call's usage."""
+        seconds = round(time.monotonic() - start, 1)
+        log.info("llm provider=%s model=%s %.1fs tokens in=%s out=%s", provider, model, seconds, tokens_in, tokens_out)
+        return {"provider": provider, "model": model, "seconds": seconds, "tokens_in": tokens_in, "tokens_out": tokens_out}

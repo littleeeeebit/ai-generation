@@ -25,11 +25,13 @@ from studio.comic import lettering, render, service
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_PAGES,
+    Beats,
     EpisodeSettings,
     Page,
     Scene,
     Script,
 )
+from studio.comic.script import BeatsInput
 from studio.jobs.store import Artifact, Episode, Location, Store, now
 from studio.pipelines import cast
 from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
@@ -153,6 +155,28 @@ class BoundSheet(BaseModel):
     live: Literal["same", "changed", "deleted"]  # the sheet as it is now against the copy
 
 
+class BeatsRun(BaseModel):
+    """The beats stage's latest run (service.start_beats)."""
+
+    id: str
+    job_id: int
+    status: str  # running | review | accepted | stale | failed | cancelled
+    error: str | None  # a failed run's reason: the provider's error, or the last refused answer's
+    input: BeatsInput  # what it was asked; the form opens with it
+    result: Beats | None  # what it returned; on a stale run, not applied
+    replaced: Beats | None  # the beats its result replaced, to restore by hand
+    usage: dict | None  # provider, model and each answered call's seconds and tokens
+    cancelling: bool
+
+
+class ScriptView(BaseModel):
+    beats: Beats | None
+    beats_hash: str | None  # what Accept sends back
+    beats_status: Literal["empty", "review", "accepted"]  # accepted: the page split may run from them
+    beats_edited: bool  # accepted once, changed since: accept again
+    beats_run: BeatsRun | None
+
+
 class EpisodeDoc(BaseModel):
     id: str
     title: str
@@ -164,6 +188,7 @@ class EpisodeDoc(BaseModel):
     scenes: list[Scene]
     sheets: list[BoundSheet]
     panels: dict[str, PanelStage]  # panel id -> its current render run
+    script: ScriptView
     attention: list[Attention]  # what reconciling found that the user should decide or know
     exports: list[ExportEntry]
 
@@ -172,8 +197,21 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render"]
-    panel_ids: list[str] = Field(min_length=1, max_length=1)  # one panel per run in phase 1
+    stage: Literal["render", "beats"]
+    panel_ids: list[str] | None = Field(None, min_length=1, max_length=1)  # render: one panel per run
+    input: dict[str, Any] | None = None  # beats: studio.comic.script.BeatsInput
+
+    @model_validator(mode="after")
+    def _stage(self):
+        if (self.stage == "render") != (self.panel_ids is not None) or (self.stage == "beats") != (self.input is not None):
+            raise ValueError("a render run names panel_ids, a beats run its input, and neither the other")
+        return self
+
+
+class BeatsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    beats: dict[str, Any] | None  # studio.comic.models.Beats; null removes them
 
 
 class RunOut(BaseModel):
@@ -185,8 +223,8 @@ class RunOut(BaseModel):
 class AcceptIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
-    run_id: str
-    input_hash: str
+    run_id: str | None = None  # render: the run; beats: unused
+    input_hash: str  # render: the run's input hash; beats: the beats_hash the client read
 
 
 class PreviewIn(BaseModel):
@@ -331,6 +369,9 @@ def router(settings: Settings) -> APIRouter:
     @r.post("/{id}/runs", response_model=RunOut, status_code=202)
     async def start_run(id: str, body: RunIn, request: Request):
         submit = request.app.state.queue.submit
+        if body.stage == "beats":
+            return call(service.start_beats, store(request), submit, episode(request, id), body.expected_revision,
+                        body.request_id, body.input)  # fmt: skip
         return call(service.start_render, store(request), submit, episode(request, id), body.expected_revision,
                     body.request_id, body.panel_ids[0])  # fmt: skip
 
@@ -342,8 +383,14 @@ def router(settings: Settings) -> APIRouter:
         return service.view(store(request), ep)
 
     @r.post("/{id}/stages/{stage}/accept", response_model=EpisodeDoc)
-    async def accept_stage(id: str, stage: Literal["render"], body: AcceptIn, request: Request):
+    async def accept_stage(id: str, stage: Literal["render", "beats"], body: AcceptIn, request: Request):
         ep = call(service.accept, store(request), episode(request, id), body.expected_revision, stage, body.run_id, body.input_hash)
+        return service.view(store(request), ep)
+
+    @r.put("/{id}/beats", response_model=EpisodeDoc)
+    async def put_beats(id: str, body: BeatsIn, request: Request):
+        """The beats as edited or written by hand; 422 names the field path of each error."""
+        ep = call(service.save_beats, store(request), episode(request, id), body.expected_revision, body.beats)
         return service.view(store(request), ep)
 
     @r.get("/{id}/assets", response_model=list[Artifact])

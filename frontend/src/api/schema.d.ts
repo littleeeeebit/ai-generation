@@ -103,6 +103,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comics/{id}/beats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Beats
+         * @description The beats as edited or written by hand; 422 names the field path of each error.
+         */
+        put: operations["put_beats_comics__id__beats_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}/assets": {
         parameters: {
             query?: never;
@@ -702,7 +722,7 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
             /** Run Id */
-            run_id: string;
+            run_id?: string | null;
             /** Input Hash */
             input_hash: string;
         };
@@ -785,6 +805,114 @@ export interface components {
             target: string;
             /** Message */
             message: string;
+        };
+        /**
+         * Beat
+         * @description One story beat, in Korean. `cast_refs`: character sheet ids of the leads in it.
+         */
+        Beat: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Scene Hint
+             * @default
+             */
+            scene_hint: string;
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+            /**
+             * Cast Refs
+             * @default []
+             */
+            cast_refs: number[];
+        };
+        /**
+         * Beats
+         * @description The first script call's result (phase 5), editable. `source_snapshot_hash` is the input of
+         *     the run that generated it; None for beats written by hand.
+         */
+        Beats: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Beats */
+            beats: components["schemas"]["Beat"][];
+            /** Source Snapshot Hash */
+            source_snapshot_hash?: string | null;
+        };
+        /** BeatsIn */
+        BeatsIn: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Beats */
+            beats: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * BeatsInput
+         * @description What a beats run is asked for; stored on the run, so the form opens with it again.
+         */
+        BeatsInput: {
+            /** Situation */
+            situation: string;
+            /**
+             * Page Count
+             * @default 4
+             */
+            page_count: number;
+            /**
+             * Lead Ids
+             * @default []
+             */
+            lead_ids: number[];
+            /**
+             * Location Ids
+             * @default []
+             */
+            location_ids: number[];
+            /**
+             * Provider
+             * @default gemini
+             * @enum {string}
+             */
+            provider: "gemini" | "local";
+            /** Model */
+            model?: string | null;
+        };
+        /**
+         * BeatsRun
+         * @description The beats stage's latest run (service.start_beats).
+         */
+        BeatsRun: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            input: components["schemas"]["BeatsInput"];
+            result: components["schemas"]["Beats"] | null;
+            replaced: components["schemas"]["Beats"] | null;
+            /** Usage */
+            usage: {
+                [key: string]: unknown;
+            } | null;
+            /** Cancelling */
+            cancelling: boolean;
         };
         /** Body_import_image_comics__id__imports_post */
         Body_import_image_comics__id__imports_post: {
@@ -898,6 +1026,7 @@ export interface components {
             panels: {
                 [key: string]: components["schemas"]["PanelStage"];
             };
+            script: components["schemas"]["ScriptView"];
             /** Attention */
             attention: components["schemas"]["Attention"][];
             /** Exports */
@@ -1378,11 +1507,15 @@ export interface components {
             request_id: string;
             /**
              * Stage
-             * @constant
+             * @enum {string}
              */
-            stage: "render";
+            stage: "render" | "beats";
             /** Panel Ids */
-            panel_ids: string[];
+            panel_ids?: string[] | null;
+            /** Input */
+            input?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** RunOut */
         RunOut: {
@@ -1415,6 +1548,20 @@ export interface components {
              * @default
              */
             time_tags: string;
+        };
+        /** ScriptView */
+        ScriptView: {
+            beats: components["schemas"]["Beats"] | null;
+            /** Beats Hash */
+            beats_hash: string | null;
+            /**
+             * Beats Status
+             * @enum {string}
+             */
+            beats_status: "empty" | "review" | "accepted";
+            /** Beats Edited */
+            beats_edited: boolean;
+            beats_run: components["schemas"]["BeatsRun"] | null;
         };
         /** SettingInfo */
         SettingInfo: {
@@ -1716,13 +1863,48 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                stage: "render";
+                stage: "render" | "beats";
             };
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AcceptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_beats_comics__id__beats_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeatsIn"];
             };
         };
         responses: {

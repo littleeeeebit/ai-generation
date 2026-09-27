@@ -288,11 +288,54 @@ class Sheets(Doc):
     locations: dict[int, Sheet] = {}
 
 
+MAX_BEATS = 15
+MAX_CAST = 8  # the leads one script may name; a panel still draws at most MAX_LEADS
+
+
+def _written(v: str) -> str:
+    if not v.strip():
+        raise ValueError("must not be blank")
+    return v
+
+
+class Beat(Doc):
+    """One story beat, in Korean. `cast_refs`: character sheet ids of the leads in it."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    summary: Annotated[Text, Field(max_length=500), AfterValidator(_written)]
+    scene_hint: Annotated[Text, Field(max_length=200)] = ""
+    purpose: Annotated[Text, Field(max_length=200)] = ""
+    cast_refs: list[int] = Field([], max_length=MAX_CAST)
+
+    @model_validator(mode="after")
+    def _cast(self):
+        if len(set(self.cast_refs)) != len(self.cast_refs):
+            raise ValueError("a beat names a lead twice")
+        return self
+
+
+class Beats(Doc):
+    """The first script call's result (phase 5), editable. `source_snapshot_hash` is the input of
+    the run that generated it; None for beats written by hand."""
+
+    version: Literal[1] = 1
+    beats: list[Beat] = Field(min_length=1, max_length=MAX_BEATS)
+    source_snapshot_hash: str | None = None
+
+    @model_validator(mode="after")
+    def _unique(self):
+        if len({b.id for b in self.beats}) != len(self.beats):
+            raise ValueError("a beat id is used twice")
+        return self
+
+
 class Script(Doc):
-    """`Episode.script_json`. Phase 7 adds the script itself (beats, page split, panel scripts)."""
+    """`Episode.script_json`: the scenes and sheet copies (phase 4), the beats (phase 5); phases 6
+    and 7 add the page split and the panel scripts."""
 
     scenes: list[Scene] = Field([], max_length=MAX_SCENES)
     sheets: Sheets = Sheets()
+    beats: Beats | None = None
 
     @model_validator(mode="after")
     def _unique(self):

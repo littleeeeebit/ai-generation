@@ -76,3 +76,68 @@ The first of the three script calls works with a review gate, editable JSON, bou
 ## Risks
 
 Local model schemas vary in reliability. Preserve failed validation messages without replacing accepted work. A source-level adapter review does not verify credentials, provider availability or local memory use.
+
+## Outcome (2026-09-27)
+
+### As built
+
+| Item | What it is |
+| --- | --- |
+| Typed transport | `Expander.generate_structured(messages, provider, model, schema)` returns `(parsed or None, usage)`; `expand` and `video_prompt` call it and behave as before. Usage is `{provider, model, seconds, tokens_in, tokens_out}`, logged without prompts. Nothing in it translates |
+| Beats schema | `models.Beat {id, summary, scene_hint, purpose, cast_refs}` and `Beats {version: 1, beats (1–15), source_snapshot_hash}` on `Script.beats`. Generation asks for 5–15; a hand-written document may hold fewer |
+| Model schema | `script.Draft`: loose strings with short keys the model makes up (`b1`…) and lead keys the prompt gives (`c1`…). `script.build` refuses a wrong count, an empty or repeated key, an unknown lead key and anything `Beats` refuses, all reasons at once; it then assigns UUIDs and maps lead keys to sheet ids |
+| Input and snapshot | `script.BeatsInput {situation (1–2000 NFC code points), page_count, lead_ids (up to 8), location_ids (up to 8), provider, model (allowlist)}`. The named sheets are bound into the episode's copies first; the snapshot holds names and tags from those copies plus the line limits, and its digest is the run's input hash |
+| `comic.beats` | A queued JSON-only job in `recipes/comic.py`. Local: Anima is offloaded before the call and `free_gpu` runs on every exit. One repair message lists the refused reasons; each call's usage and `refused` reasons are kept on the run. A provider error or a second refusal fails the run through `service.fail_run`; the stored beats stay. No provider switch |
+| Stage state | `script.beats {run_id, accepted {hash, revision}}`. A result replaces the beats only while its run is current, its snapshot still hashes the same and nobody changed the beats since it started; otherwise the run is `stale` with its `result` kept. One beats run at a time (422 while one runs) |
+| API | `POST /comics/{id}/runs` with `stage: beats, input`; `PUT /comics/{id}/beats` (422 carries field paths such as `beats.0.summary`); `POST /comics/{id}/stages/beats/accept` with the `beats_hash` read. `EpisodeDoc.script`: beats, `beats_hash`, `beats_status` (`empty` / `review` / `accepted`), `beats_edited`, the latest run |
+| Frontend | Episode editor `Pages · Script` switch. `ScriptEditor.tsx`: situation with a code-point counter, pages, leads (up to 8), location toggles, provider and model (`LlmPicker`, extracted from `ExpandControls`), Generate, a stage row with cancel, Retry, the refused reasons of a repaired run, and a stale run's "Open that result in JSON". Beats as a list or as JSON with Save, Revert and path errors beside Save; Accept at the right of the status line |
+
+Page split eligibility is `beats_status == "accepted"`. Any change to accepted beats, by hand or by
+a new generation, returns them to review; a title-only save changes nothing.
+
+### Measured in the app
+
+Scratch data dir under the session scratchpad with only `anima-2.9b-diffusers` linked into its
+`models/` (never `loras/`), backend on 8765, Vite on 5173. Sheets "Scratch Sua", "Scratch Minho"
+and "Scratch cafe", and every situation, written by the agent.
+
+| Run | Result |
+| --- | --- |
+| Gemini `gemini-3.5-flash-lite`, 2 leads + 1 location, 4 pages | 5 beats in Korean, 4.5 s over 2 calls (the first answer refused and repaired), 401 + 431 tokens in |
+| Local Gemma-4-E4B Q4_K_M (5.9 GiB file) | 10 beats, 38.1 s, 1 call, 1,699 tokens out; peak VRAM 5.87 GiB, back to the 1.2 GiB desktop baseline when the job ended, Ollama `/api/ps` empty |
+| Panel render right after the local run | 61 s including the first Anima load; the image matches its prompt; the manual workflow is unchanged |
+| Local cancel, then Retry | Cancelled after 10 s (before the model call); Retry wrote 9 beats in 16.6 s, peak 6.08 GiB |
+| Gemini with an invalid key (backend restarted with a scratch key) | Run failed with the HTTP 400 text shown in full, Retry offered, the accepted beats untouched, no local call |
+
+Flow in Chrome: Comics → episode → Script; typed the situation, added both leads, toggled the
+location, Generate beats → review. JSON: a blank summary gave `beats.0.summary: must not be
+blank` beside Save; a real edit saved; Accept → accepted. Generate again with Local → "Changed
+since accepted"; Pages → panel prompt → Render; back to Script, cancel ✕, Retry, Accept. A second
+episode with no model: Write by hand, Revert, Save, the list showing lead names from the cast ids,
+Accept.
+
+Found and fixed during the run:
+- Errors showed above a 24-row JSON editor, out of view from Save: Save and its errors now sit
+  above the text.
+- A failed run's reason was cut to the 28px row: the row says "Failed" and the full reason wraps
+  under it.
+- A repaired run kept no trace of why: each call's `refused` reasons are now stored and shown.
+- The model label was a truncated repository path, "Edited since accepted" was wrong after a
+  regeneration, and the transport said "gemini expansion failed" for a script call; all reworded.
+- Generate again silently dropped hand-edited beats. The run now keeps what it replaced; live,
+  Retry over the hand-written episode wrote 5 beats in 4.1 s, the two hand-written beats opened
+  from the run, and Save brought them back, reading accepted again (the same document).
+
+Tests: `test_comic_script.py` 10 (rules and key mapping, Korean kept with one untranslated call,
+one repair then the prior beats intact, bad input, provider error without fallback, local error
+releasing the GPU, cancel, repeated request and late result, manual edit / accept / title and
+the replaced beats kept, old scripts loading). Backend 398 passed, frontend 38 passed.
+
+### Deliberate cuts
+
+- Beats are edited as JSON, not with per-field inputs in the list; the plan asks for a readable
+  list and a JSON editor.
+- A successful generation replaces the beats without a confirmation; Accept is the gate. The run
+  keeps what it replaced (`replaced`), and "Open the beats it replaced in JSON" restores them with
+  one Save.
+- Extras are not written yet; phase 7 writes them with the panel script.
