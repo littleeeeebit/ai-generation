@@ -90,14 +90,14 @@ Pillow/browser/resvg shaping may differ. Explicit lines, fixed fonts and measure
 | Item | What it is |
 | --- | --- |
 | Fonts | `assets/comic/fonts/manifest.json` pins four OFL-1.1 files by source repository, commit, path and SHA-256, each with its own licence text (`OFL-<Family>.txt`, also hashed): Noto Sans KR Regular (notofonts/noto-cjk@165c01b), Black Han Sans, Gaegu and Gowun Dodum Regular (google/fonts@23e54b5). Noto Sans KR Bold is gone: no style uses it. `lettering.manifest_hash()` is returned with every preview |
-| Schema | `schema_version` 3. A panel owns its `lines` (`{id, speaker_ref?, emotion, text}`, at most 8); a bubble draws one line (`line_id`, `mode: vector`, `box`, `tail?`, `rotation`, `style_overrides: {font_id}`), and a page's bubbles must draw lines of its own panels, each once. An SFX is `{text ≤ 12, one line, x, y (its centre), rotation, font_id, font_px 24–400, fill, stroke (#rrggbb), stroke_px 0–60, behind_bubbles}`. Episode `settings {max_chars 40 (1–200), bubbles_per_panel 3 (1–8)}`. Phase 2 episodes are upgraded at startup: each old bubble becomes a normal line of the panel holding its centre (the first panel with room when that one is full); SFX `size` becomes `font_px` with a proportional outline |
+| Schema | `schema_version` 3. A panel owns its `lines` (`{id, speaker_ref?, emotion, text}`, at most 8); a bubble draws one line (`line_id`, `mode: vector`, `box`, `tail?`, `rotation`, `style_overrides: {font_id}`), and lines and bubbles on a page are one to one (a line no bubble draws is refused: the export would leave it out). An SFX is `{text ≤ 12, one line, x, y (its centre), rotation, font_id, font_px 24–400, fill, stroke (#rrggbb), stroke_px 0–60, behind_bubbles}`. Episode `settings {max_chars 40 (1–200), bubbles_per_panel 3 (1–8)}`. Phase 2 episodes are upgraded at startup: each old bubble becomes a normal line of the panel holding its centre (the first panel with room when that one is full); breaks past the tenth are folded (`_v3_text`: blank parts dropped, the rest joined by spaces, at most 79 characters) and the episode's `max_chars` rises to its longest upgraded line; an SFX break becomes a space; SFX `size` becomes `font_px` with a proportional outline. An upgraded episode is always valid and savable |
 | Counting | `models.length`: code points after NFC, spaces and punctuation included, explicit breaks not counted. Checked on save (422 naming page, panel and line), never while typing |
-| Measuring | fontTools advances from the pinned files, not Pillow/RAQM: every character gets an explicit x in its own `<tspan>`, so no shaper decides a position and the browser and resvg draw the same glyph places. Characters a style's font lacks (Black Han Sans and Gaegu have no `…`) fall back to Noto Sans KR in their own run; a character no font has is refused on save |
+| Measuring | fontTools advances from the pinned files, not Pillow/RAQM: every character gets an explicit x in its own `<tspan>`, so no shaper decides a position and the browser and resvg draw the same glyph places. Characters a style's font lacks (Black Han Sans and Gaegu have no `…`) fall back to Noto Sans KR in their own run; a character no font has is saved but refused at export (`lettering.undrawn`) |
 | Wrapping and fit | Greedy at whitespace eojeol boundaries, explicit breaks kept, Hangul never split. Integer binary search from 38 px down to 24; when nothing fits, the box is scaled up (binary search, 12 steps) within its panel's bounds and its own box; when that fails too, the line is drawn at 24 px on its own lines, visibly past the balloon, and flagged `overflow` |
 | Interior | The body outline (tail excluded) is filled into a mask of at most 512 px on its long side, padded by one empty sample so an edge-touching shape still has an edge; `cv2.distanceTransform`, then the largest rectangle containing its maximum, inset by 8 % of the shorter side |
 | Shapes | normal: ellipse, tail as a wedge of the outline to the tip; shout: a deterministic spiked outline; thought: a scalloped cloud, the tail as three shrinking circles; whisper: the ellipse dashed (`14 10`); narration: rounded rectangle, never a tail. A tip inside the balloon draws no tail |
 | SVG | `render.page_svg` draws panels, then the SFX marked `behind_bubbles`, the bubbles, the other SFX in list order. Fonts are subset per page with fontTools into `@font-face` data URIs for the browser; resvg gets the full files (`font_files`, `skip_system_fonts`, `geometric_precision`). All text and attributes are escaped; colours are validated `#rrggbb` |
-| Preview | The existing `POST /comics/{id}/preview {page}` (not a separate `/lettering-preview`) now also returns `objects: [{id, kind, box, rotation, interior, line_boxes, font_id, font_px, overflow, grown}]` and `font_manifest_hash`; the SVG is drawn from the same layouts. Export refuses a page with an overflowing line (the unfinished message says which and how to fix it); saving it is allowed |
+| Preview | The existing `POST /comics/{id}/preview {page}` (not a separate `/lettering-preview`) now also returns `objects: [{id, kind, box, rotation, interior, line_boxes, font_id, font_px, overflow, grown}]` and `font_manifest_hash`; the SVG is drawn from the same layouts. Export refuses a page with an overflowing line or a character no font draws (the unfinished message says which and how to fix it); saving it is allowed |
 | Frontend | Object list: lines grouped by panel (`p.n · text`, the emotion or `overflow` at the right end); an add button per panel with room. Line inspector: text with count/limit, fit status (`Fits at N px · balloon grown to fit` or the overflow alert), emotion segments, panel (moves the line), font override with the emotion's font as default, box, rotation, tail (none for narration), Reset style, Delete line. SFX inspector: text, font, X/Y/size/rotation, fill and outline colours, outline px, Behind the balloons. Canvas hit regions follow the preview's boxes and rotation; bubbles and SFX drag, resize and rotate; an overflowing balloon has a destructive ring. Episode limits sit under the page list |
 
 Style overrides hold the font only: the plan names no other override, and shape follows emotion.
@@ -132,8 +132,29 @@ shrank); it no longer shrinks. A line added to a full panel was placed below the
 stops at the panel's bottom edge.
 
 Tests: backend 371 passed (`test_comic.py` 37, `test_comic_lettering.py` 20: NFC counting, 40/41
-limits and the settings bounds, emoji refused, mixed-script and long-eojeol wrapping, fallback
+limits and the settings bounds, emoji refused (at export since review round 3), mixed-script and long-eojeol wrapping, fallback
 runs, line boxes inside the interior for every emotion, the ellipse interior against its axes/√2,
 shapes and tails, shrink → grow → overflow, overflow blocking export, rotation, SFX attribute
 validation, markup escaping, behind-bubbles order, and the export's ink inside its line boxes
 ±2 px for every emotion); frontend 37 passed.
+
+### Review (PR #23, four rounds)
+
+- Round 1: a valid phase 2 bubble with more than ten breaks, or an SFX with a break, stopped
+  startup in `recover` (the v3 validators refuse both). Breaks past the tenth became spaces.
+- Round 2: that let `가` + 210 breaks become 201 characters, still stopping startup. `_v3_text`
+  drops the blank parts past the tenth break and joins the rest (at most 79). Also: `addLine` put
+  a balloon left of a panel narrower than balloon plus inset; the inset stops at the panel edge.
+- Round 3: an upgraded line past the default 40 refused every later save; by the user's choice
+  the upgrade raises the episode's `max_chars` to its longest line. A line no bubble drew passed
+  validation and was left out of the export; lines and bubbles are now one to one.
+- The three upgrade findings were one family: an upgraded episode must be valid and savable.
+  Every save rule was checked against phase 2; the glyph check (phase 2 had none) would have
+  refused saves of an upgraded line with an emoji, so it moved to the export gate before the
+  next round.
+- Round 4: no new findings.
+
+Final: backend 372 passed, frontend 37 passed. Live, on a scratch data dir with seeded schema-2
+episodes: the backend started with each case; `가` + 210 breaks opened as `가` and nine breaks;
+40 one-character lines upgraded to a limit of 69 and saved; a line without a bubble got 422; a
+line with 😀 saved and its export was refused naming the character.
