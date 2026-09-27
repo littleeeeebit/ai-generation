@@ -4,11 +4,14 @@ Lifecycle: one Store per running app, created and closed by the app lifespan. On
 thread touches it (the GPU thread reports progress through call_soon_threadsafe).
 """
 
+import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import JSON, Column, func, text, update
+from sqlalchemy.dialects import sqlite
+from sqlalchemy.schema import CreateTable
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 
@@ -120,28 +123,41 @@ class Episode(SQLModel, table=True):
 NOT_COMIC = "artifacts.job_id NOT IN (SELECT id FROM jobs WHERE pipeline LIKE 'comic.%')"
 
 
+def _rebuild_sheet_tables(db_path: Path) -> None:
+    """Sheet tables made before their ids were AUTOINCREMENT, made again with their rows (ids
+    kept; from here on none is reused). One explicit transaction on a plain connection — pysqlite
+    would commit each DDL statement on its own — so a failure anywhere leaves the old tables as
+    they were, and the next start tries again."""
+    con = sqlite3.connect(db_path, isolation_level=None)
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        for Model in (Character, Location):
+            name = Model.__tablename__
+            sql = con.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone()
+            if sql is None or "AUTOINCREMENT" in sql[0]:
+                continue
+            cols = ", ".join(f'"{col.name}"' for col in Model.__table__.columns)
+            con.execute(f'ALTER TABLE "{name}" RENAME TO "{name}_old"')
+            con.execute(str(CreateTable(Model.__table__).compile(dialect=sqlite.dialect())))
+            con.execute(f'INSERT INTO "{name}" ({cols}) SELECT {cols} FROM "{name}_old"')
+            con.execute(f'DROP TABLE "{name}_old"')
+        con.execute("COMMIT")
+    except BaseException:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        raise
+    finally:
+        con.close()
+
+
 class Store:
     def __init__(self, db_path: Path):
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._engine = create_engine(
             f"sqlite:///{db_path}", connect_args={"check_same_thread": False}
         )
-        # Sheet tables made before their ids were AUTOINCREMENT: renamed aside, made again by
-        # create_all, their rows copied over (ids kept; from here on none is reused).
-        rebuilt = []
-        with self._engine.begin() as c:
-            for Model in (Character, Location):
-                name = Model.__tablename__
-                sql = c.execute(text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :n"), {"n": name}).scalar()
-                if sql is not None and "AUTOINCREMENT" not in sql:
-                    c.execute(text(f'ALTER TABLE "{name}" RENAME TO "{name}_old"'))
-                    rebuilt.append(Model)
+        _rebuild_sheet_tables(db_path)
         SQLModel.metadata.create_all(self._engine)
-        with self._engine.begin() as c:
-            for Model in rebuilt:
-                name, cols = Model.__tablename__, ", ".join(f'"{col.name}"' for col in Model.__table__.columns)
-                c.execute(text(f'INSERT INTO "{name}" ({cols}) SELECT {cols} FROM "{name}_old"'))
-                c.execute(text(f'DROP TABLE "{name}_old"'))
         with self._engine.begin() as c:  # create_all adds no index to a table that exists
             c.execute(text("CREATE INDEX IF NOT EXISTS ix_artifact_tag_search ON artifact_tag (tag, artifact_id)"))
 

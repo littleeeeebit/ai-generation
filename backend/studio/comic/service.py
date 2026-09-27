@@ -450,13 +450,16 @@ def _live(store: Store, Model, copy) -> str:
 
 
 def refresh_sheets(store: Store, ep: Episode, revision: int, scene_ids: list[str] | None,
-                   lead_ids: list[int] | None, apply: bool, warn: Callable[[dict], list[str]]) -> dict:
+                   lead_ids: list[int] | None, apply: bool, warn: Callable[[dict], list[str]],
+                   review: str | None = None) -> dict:
     """The episode's copies of its sheets replaced by the sheets as they are now: the named leads
     and the locations of the named scenes, or every copy when neither is named. Without `apply`
     nothing is written: the answer says which copies would change, what is wrong with the live
-    sheets (`warn`: a LoRA file gone), and which panels would go stale. A deleted sheet keeps its
-    copy. With `apply`, the copies are replaced at `revision` (Conflict otherwise); the panels
-    named read stale, their images kept, until they render again."""
+    sheets (`warn`: a LoRA file gone), which panels would go stale, and `review`, a digest of the
+    copies it would write. A deleted sheet keeps its copy. With `apply`, the copies are replaced
+    at `revision` and only if they are still the ones reviewed (`review`; Conflict otherwise: a
+    sheet edited after the review is never applied unseen); the panels named read stale, their
+    images kept, until they render again."""
     ps, old = pages(ep), script(ep)
     everything = scene_ids is None and lead_ids is None
     chars = set(old.sheets.characters) if everything else set(lead_ids or ())
@@ -464,7 +467,7 @@ def refresh_sheets(store: Store, ep: Episode, revision: int, scene_ids: list[str
         s.location_id for s in old.scenes if str(s.id) in set(scene_ids or ()) and s.location_id is not None
     }
     new = old.model_copy(deep=True)
-    changes, warnings = [], []
+    changes, warnings, written = [], [], []
     for kind, Model, ids, held in (("character", Character, chars, new.sheets.characters),
                                    ("location", Location, locs, new.sheets.locations)):
         for id in sorted(ids):
@@ -478,17 +481,21 @@ def refresh_sheets(store: Store, ep: Episode, revision: int, scene_ids: list[str
             copy = prompts.sheet(row)
             if (copy.hash, copy.name) != (held[id].hash, held[id].name):
                 changes.append({"kind": kind, "id": id, "name": copy.name, "renders": copy.hash != held[id].hash})
+                written.append([kind, id, copy.name, copy.hash])
                 held[id] = copy
     affected = [
         {"panel_id": str(p.id), "page": page.index + 1, "panel": p.order + 1}
         for page in ps for p in page.in_order() if input_hash(p, old) != input_hash(p, new)
     ]  # fmt: skip
+    digest = prompts.digest(written)
     if apply:
         if ep.revision != revision:
             raise Conflict(f"the episode changed since revision {revision}; reload it")
+        if review != digest:
+            raise Conflict("a sheet changed after the review; review the refresh again")
         if changes:
             ep = _write(store, ep, revision, script_json=new.model_dump_json())
-    return {"changes": changes, "warnings": warnings, "affected": affected, "revision": ep.revision}
+    return {"changes": changes, "warnings": warnings, "affected": affected, "revision": ep.revision, "review": digest}
 
 
 def artifact_bytes(store: Store, data_dir: Path, *ps: Page) -> Callable[[int], bytes | None]:

@@ -1340,6 +1340,8 @@ export interface components {
              * @default false
              */
             apply: boolean;
+            /** Review */
+            review?: string | null;
         };
         /** RefreshOut */
         RefreshOut: {
@@ -1351,6 +1353,8 @@ export interface components {
             affected: components["schemas"]["Affected"][];
             /** Revision */
             revision: number;
+            /** Review */
+            review: string;
         };
         /**
          * Resolved

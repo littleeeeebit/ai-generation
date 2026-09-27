@@ -209,6 +209,7 @@ class RefreshIn(BaseModel):
     scene_ids: list[str] | None = None  # the locations of these scenes
     lead_ids: list[int] | None = None  # these characters; neither given: every sheet the episode holds
     apply: bool = False  # False: only say what would change
+    review: str | None = None  # with apply: the `review` the preview returned; 409 when a sheet changed since
 
 
 class SheetChange(BaseModel):
@@ -229,6 +230,7 @@ class RefreshOut(BaseModel):
     warnings: list[str]
     affected: list[Affected]  # panels that read stale once the refresh is applied
     revision: int
+    review: str  # a digest of the copies this refresh writes; apply sends it back
 
 
 class Lettered(BaseModel):
@@ -436,7 +438,8 @@ def router(settings: Settings) -> APIRouter:
         only what would change and which panels would read stale. Never done on open."""
         context = request.app.state.queue.context
         return call(service.refresh_sheets, store(request), episode(request, id), body.expected_revision,
-                    body.scene_ids, body.lead_ids, body.apply, lambda loras: lora_warnings(loras, context))  # fmt: skip
+                    body.scene_ids, body.lead_ids, body.apply, lambda loras: lora_warnings(loras, context),
+                    body.review)  # fmt: skip
 
     @r.post("/{id}/exports", response_model=list[ExportOut])
     async def export(id: str, body: ExportIn, request: Request):

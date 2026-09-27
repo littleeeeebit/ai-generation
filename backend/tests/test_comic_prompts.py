@@ -170,14 +170,21 @@ def test_a_sheet_edit_waits_for_an_explicit_refresh(c, t2i):
     assert {(x["kind"], x["renders"]) for x in preview["changes"]} == {("character", False), ("location", True)}
     assert [a["panel_id"] for a in preview["affected"]] == [pid] and preview["revision"] == doc["revision"]
     assert get(c, ep)["revision"] == doc["revision"]  # a preview writes nothing
-    assert c.post(f"/comics/{ep['id']}/refresh-sheets", json={**body, "apply": True, "expected_revision": 1}).status_code == 409
-    done = c.post(f"/comics/{ep['id']}/refresh-sheets", json={**body, "apply": True}).json()
+    reviewed = {**body, "apply": True, "review": preview["review"]}
+    assert c.post(f"/comics/{ep['id']}/refresh-sheets", json={**reviewed, "expected_revision": 1}).status_code == 409
+    assert c.post(f"/comics/{ep['id']}/refresh-sheets", json={**body, "apply": True}).status_code == 409  # unreviewed
+    c.patch(f"/locations/{loc}", json={"tags": "cafe, rain, neon, crowd"})  # edited after the review
+    stale = c.post(f"/comics/{ep['id']}/refresh-sheets", json=reviewed)
+    assert stale.status_code == 409 and "review the refresh again" in stale.json()["detail"]
+    assert get(c, ep)["revision"] == doc["revision"]  # nothing applied unseen
+    again = c.post(f"/comics/{ep['id']}/refresh-sheets", json=body).json()
+    done = c.post(f"/comics/{ep['id']}/refresh-sheets", json={**reviewed, "review": again["review"]}).json()
     doc = get(c, ep)
     assert done["revision"] == doc["revision"] == body["expected_revision"] + 1
     assert doc["panels"][pid]["status"] == "stale" and doc["pages"][0]["panels"][0]["image_id"] is not None
     ep = doc
     _, second = rendered(c, t2i, ep)
-    assert "rain, neon" in second["prompt"] and "rain" not in first["prompt"]
+    assert "rain, neon, crowd" in second["prompt"] and "rain" not in first["prompt"]
 
 
 def test_a_refresh_by_scene_leaves_the_other_sheets(c, t2i):
@@ -186,7 +193,9 @@ def test_a_refresh_by_scene_leaves_the_other_sheets(c, t2i):
     c.patch(f"/characters/{aoi}", json={"tags": "aoi, red eyes"})
     c.patch(f"/locations/{loc}", json={"tags": "park"})
     scene = ep["scenes"][0]["id"]
-    r = c.post(f"/comics/{ep['id']}/refresh-sheets", json={"expected_revision": ep["revision"], "scene_ids": [scene], "apply": True}).json()
+    body = {"expected_revision": ep["revision"], "scene_ids": [scene]}
+    review = c.post(f"/comics/{ep['id']}/refresh-sheets", json=body).json()["review"]
+    r = c.post(f"/comics/{ep['id']}/refresh-sheets", json={**body, "apply": True, "review": review}).json()
     assert [x["kind"] for x in r["changes"]] == ["location"]
     lives = {s["kind"]: s["live"] for s in get(c, ep)["sheets"]}
     assert lives == {"character": "changed", "location": "same"}
@@ -295,6 +304,32 @@ def test_an_old_sheet_table_is_rebuilt_with_its_rows(tmp_path):
     assert store.add(Character(name="Mio")).id == 3
     store.close()
     Store(db).close()  # a second start finds nothing to rebuild
+
+
+def test_a_rebuild_that_fails_leaves_the_old_table_whole(tmp_path):
+    """Rename, create, copy and drop are one transaction: a copy that fails renames nothing."""
+    import sqlite3
+
+    import pytest
+
+    from studio.jobs.store import Store
+
+    db = tmp_path / "old.db"
+    con = sqlite3.connect(db)  # tags may be NULL here and not in the new table: the copy fails after the rename
+    con.execute(
+        "CREATE TABLE character (id INTEGER NOT NULL, name VARCHAR NOT NULL, tags VARCHAR, loras JSON, "
+        "\"references\" JSON, note VARCHAR NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, "
+        "PRIMARY KEY (id), UNIQUE (name))"
+    )
+    con.execute("INSERT INTO character VALUES (1, 'Aoi', NULL, '{}', '[]', '', '2026-01-01', '2026-01-01')")
+    con.commit()
+    con.close()
+    with pytest.raises(sqlite3.IntegrityError):
+        Store(db)
+    con = sqlite3.connect(db)
+    tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    assert "character_old" not in tables and con.execute("SELECT id, name FROM character").fetchall() == [(1, "Aoi")]
+    con.close()
 
 
 def test_a_scene_edit_stales_its_panels_and_nothing_else(c, t2i):

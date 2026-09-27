@@ -292,7 +292,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   })
   const applyRefresh = (r: Refresh) => act(async () => {
     const { data, error } = await api.POST('/comics/{id}/refresh-sheets', {
-      params: { path: { id } }, body: { expected_revision: r.revision, apply: true },
+      params: { path: { id } }, body: { expected_revision: r.revision, apply: true, review: r.review },
     })
     setRefresh(null)
     if (error || !data) return setNote({ text: detail(error), error: true })
