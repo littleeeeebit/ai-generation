@@ -71,6 +71,11 @@ components:
   comic-sheet-list: { row-height: 28px, state: 'changed / deleted at the right end, label', action: 'Refresh sheets… (sm button, full width)' }
   comic-renders-with: { border: 'border, 6px radius, 8px padding', text: 'resolved prompt, note level, 4 lines', loras: 'name ×strength', error: 'destructive, disables Render' }
   comic-refresh-review: { place: 'inspector, replaces the selection', changes: 'kind name · tags or LoRAs changed / name only', affected: '28px jump buttons, Page n · panel n', actions: 'Refresh · N panels stale (primary) · Cancel (ghost)' }
+  comic-view-switch: { place: 'left column under ← Comics', words: 'Pages · Script', look: 'as mode-switch' }
+  comic-script-form: { width: '400px, stacked below 1024px', order: 'situation · pages · leads · locations · provider/model · Generate · stage row' }
+  comic-location-toggle: { height: 28px, radius: 6px, on: 'primary border, foreground text, aria-pressed' }
+  comic-beat-card: { radius: 10px, padding: 12px, fill: card, text: 'number (label) · summary (body) · hint · purpose (label) · cast (note)' }
+  comic-beats-json: { font: 'mono 12px', rows: 24, actions: 'Save beats · Revert · status, above the text with their errors' }
 ---
 
 # Studio design
@@ -618,6 +623,58 @@ Leads, Refresh sheets…, the jump buttons, Refresh, Cancel. Typography (step 3)
 (12/400), already in use, is written down; nothing else is new. Colour (step 4): no new hue; the
 sheet states are words in the label level, and only a resolve error is destructive. Leftover
 whitespace (step 5): with one location the grid is mostly empty; it stays empty.
+
+## Comic phase 5: script beats
+
+```
+Who:      the solo creator with a situation in mind and character sheets already made
+To do:    turn a situation into story beats, fix them, and accept them
+Success:  the beat list reads "accepted", ready for the page split
+```
+
+```
+│ ← Comics       │ Situation                 80/2000 │ [List|JSON] To review: …         [Accept] │
+│ [Pages|Script] │ [textarea]                        │ ┌ 1  summary (body)                    ┐ │
+│ title          │ Pages (1–16) [4]                  │ │    scene hint · purpose (label)       │ │
+│                │ Leads (up to 8) [chips] [+]       │ │    Scratch Sua · Scratch Minho (note) │ │
+│                │ Locations [toggle] [toggle]       │ └───────────────────────────────────────┘ │
+│                │ [Gemini (sends … to Google) ▾]    │ ┌ 2  …                                  ┐ │
+│                │ [Default (model) ▾]               │                                           │
+│                │ [✦ Generate beats] [Write by hand]│ JSON: [Save beats] [Revert] unsaved       │
+│                │ [Writing beats…              ✕]   │       path errors, then the text          │
+│                │ Retry / stale actions             │                                           │
+│                │ Replaced beats                    │                                           │
+│                │ Written by hand · 1 beat · 14:13  [Open]                                      │
+```
+
+- The script is a second view of the episode, not another screen: `Pages · Script` sits where the
+  hand already is, under ← Comics, and an unsaved page draft waits in Pages (the left column says
+  so). Both views stay mounted and the switch only hides one, so a typed situation or JSON draft
+  survives it; Ctrl+Z undoes page edits only while Pages is shown.
+- Replaced beats (newest first, up to 10) sit under the run row as 28px rows: what they were
+  (written by hand, a generated draft, accepted), how many beats, when; Open puts them in the JSON
+  editor and Save restores them.
+- The form reads in the order the call is built: what happens, how long, who, where, which model.
+  The provider labels say what leaves the machine; the local one no longer mentions translation,
+  because a script call never translates.
+- The list is for reading, the JSON for editing; a beat's cast shows the episode's copy names.
+- Errors stand beside what raised them: form errors under Generate, JSON errors under Save beats.
+  Save sits above the 24-row text so a long document never pushes it or its errors out of view.
+  A failed run's full reason wraps under the 28px row, which keeps its one-line status; a local
+  model still holding the GPU wraps there too, muted, since the beats themselves stand.
+- Accept is the last item of the status line, as in the panel inspector, so it leaving moves
+  nothing under the pointer.
+
+Measured in the browser (design pass step 2): fields 32px at 10px radius with 6px label gaps,
+chips and buttons 28px, beat cards 10px radius and 12px padding; at 1920px and in a 400px
+same-origin iframe (`scrollWidth` 400 in both views) nothing scrolls sideways and the columns
+stack. Every new control fired: Pages / Script, + Character (twice), the location toggle, the
+provider and model selects, Generate beats, Generate again, cancel ✕, Retry, List / JSON, Save
+beats (with an error and without), Revert, Write by hand, Accept, and a replaced row's Open (review
+round 1: rows 353px wide in the 400px iframe, `scrollWidth` 400). Typography (step 3): no new level; the summary is body, hints and purpose are
+label, the cast line is note, the JSON is mono at the note size. Colour (step 4): no new hue;
+destructive only for errors and a failed run's reason. Leftover whitespace (step 5): beside a
+short beat list the column is empty; nothing belongs there.
 
 ## Colour
 

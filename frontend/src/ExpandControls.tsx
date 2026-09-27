@@ -19,9 +19,7 @@ export function ExpandControls({ value, onChange, onSubmit, placeholder = 'Idea,
   onSubmit: () => void
   placeholder?: string
 }) {
-  const { data: llm, refetch } = useQuery(llmQuery)
   const set = (patch: Partial<ExpandValue>) => onChange({ ...value, ...patch })
-  const current = llm?.[value.provider]
   return (
     <div className="space-y-3">
       <Textarea
@@ -33,36 +31,52 @@ export function ExpandControls({ value, onChange, onSubmit, placeholder = 'Idea,
         onChange={(e) => set({ idea: e.target.value })}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSubmit() } }}
       />
-      <div className="flex flex-wrap items-center gap-3">
-        <Select
-          value={value.provider}
-          onOpenChange={(open) => open && refetch()} // Ollama may have started since
-          onValueChange={(v) => set({ provider: v as Provider, model: null })}
-        >
-          <SelectTrigger aria-label="Expand with" className="w-80"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {(Object.keys(PROVIDERS) as Provider[]).map((p) => (
-              <SelectItem key={p} value={p} disabled={llm !== undefined && !llm[p].ready}>
-                {PROVIDERS[p]}
-                {llm && !llm[p].ready && <span className="text-xs text-muted-foreground">{llm[p].reason}</span>}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={value.model ?? DEFAULT} onValueChange={(v) => set({ model: v === DEFAULT ? null : v })}>
-          <SelectTrigger aria-label="Model" className="w-64"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={DEFAULT}>Default{current ? ` (${modelLabel(current.default_model)})` : ''}</SelectItem>
-            {/* A restored model that is no longer listed still shows as the value. */}
-            {[...new Set([...(current?.models ?? []), ...(value.model ? [value.model] : [])])].map((m) => (
-              <SelectItem key={m} value={m} title={m}>{modelLabel(m)}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {current && !current.ready && (
-          <p role="status" className="text-xs font-medium text-destructive">{current.reason}</p>
-        )}
-      </div>
+      <LlmPicker value={value} onChange={set} labels={PROVIDERS} label="Expand with" />
+    </div>
+  )
+}
+
+/** Which LLM writes: the provider (labelled with what leaves the machine) and its model. A provider
+ *  that is not ready is disabled with its reason, which also shows beside the selects while chosen. */
+export function LlmPicker({ value, onChange, labels, label, className = 'w-80' }: {
+  value: { provider: Provider; model?: string | null }
+  onChange: (v: { provider: Provider; model: string | null }) => void
+  labels: Record<Provider, string>
+  label: string
+  className?: string
+}) {
+  const { data: llm, refetch } = useQuery(llmQuery)
+  const current = llm?.[value.provider]
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Select
+        value={value.provider}
+        onOpenChange={(open) => open && refetch()} // Ollama may have started since
+        onValueChange={(v) => onChange({ provider: v as Provider, model: null })}
+      >
+        <SelectTrigger aria-label={label} className={className}><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {(Object.keys(labels) as Provider[]).map((p) => (
+            <SelectItem key={p} value={p} disabled={llm !== undefined && !llm[p].ready}>
+              {labels[p]}
+              {llm && !llm[p].ready && <span className="text-xs text-muted-foreground">{llm[p].reason}</span>}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={value.model ?? DEFAULT} onValueChange={(v) => onChange({ provider: value.provider, model: v === DEFAULT ? null : v })}>
+        <SelectTrigger aria-label="Model" className="w-64"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value={DEFAULT}>Default{current ? ` (${modelLabel(current.default_model)})` : ''}</SelectItem>
+          {/* A restored model that is no longer listed still shows as the value. */}
+          {[...new Set([...(current?.models ?? []), ...(value.model ? [value.model] : [])])].map((m) => (
+            <SelectItem key={m} value={m} title={m}>{modelLabel(m)}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {current && !current.ready && (
+        <p role="status" className="text-xs font-medium text-destructive">{current.reason}</p>
+      )}
     </div>
   )
 }

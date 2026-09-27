@@ -17,7 +17,7 @@ export function CharacterThumb({ character, className }: { character?: Character
 
 /** The request's characters, in order: their tags join the prompt, their LoRAs the request's, at
  *  run time. Added from a searchable list of the sheets. */
-export function CharacterChips({ value, onChange }: { value: number[]; onChange: (ids: number[]) => void }) {
+export function CharacterChips({ value, onChange, max = MAX_CHARACTERS }: { value: number[]; onChange: (ids: number[]) => void; max?: number }) {
   const { data: all = [] } = useQuery(charactersQuery)
   const byId = new Map(all.map((c) => [c.id, c]))
   return (
@@ -40,7 +40,7 @@ export function CharacterChips({ value, onChange }: { value: number[]; onChange:
           </li>
         )
       })}
-      {value.length < MAX_CHARACTERS && (
+      {value.length < max && (
         <li><AddCharacter characters={all.filter((c) => !value.includes(c.id))} onPick={(id) => onChange([...value, id])} /></li>
       )}
     </ul>

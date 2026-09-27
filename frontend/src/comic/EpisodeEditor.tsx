@@ -16,6 +16,7 @@ import {
 } from './doc'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
+import { ScriptEditor } from './ScriptEditor'
 
 type Stage = components['schemas']['PanelStage']
 type Refresh = components['schemas']['RefreshOut']
@@ -63,6 +64,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [stash, setStash] = useState<Snapshot | null>(null) // the draft set aside by "Load theirs"
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const [shownPage, setPageIx] = useState(0)
+  const [view, setView] = useState<'pages' | 'script'>('pages')
   const [selected, setSelectedObject] = useState<Target | null>(null)
   // The inspector shows the selected object, or a scene, or a sheet refresh to confirm: one at a time.
   const [sceneId, setSceneId] = useState<string | null>(null)
@@ -167,11 +169,12 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     return { ...d, history: moved[0], draft: withOwned(moved[1], d.draft) }
   }), [])
 
-  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y outside text fields (they keep their own undo).
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y outside text fields (they keep their own undo), while the pages
+  // are what is shown: the script view never undoes a page edit it cannot show.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (!(e.ctrlKey || e.metaKey) || t.closest('input, textarea, [contenteditable]')) return
+      if (view !== 'pages' || !(e.ctrlKey || e.metaKey) || t.closest('input, textarea, [contenteditable]')) return
       const k = e.key.toLowerCase()
       if (k === 'z' || k === 'y') {
         e.preventDefault()
@@ -180,7 +183,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [travel])
+  }, [travel, view])
 
   if (!doc || !page) return <p className="p-4 text-sm text-muted-foreground">Opening the episode…</p>
   const { base, draft, history } = doc
@@ -396,11 +399,37 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // A panel's resolved request, while the preview was made from what the panel now is.
   const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes) ? shownPreview.resolved[p.id] : undefined)
   const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
+  // The script and the pages are two views of one episode; an unsaved page draft waits in this one.
+  const views = (
+    <div role="group" aria-label="Episode view" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
+      {(['pages', 'script'] as const).map((v) => (
+        <button key={v} type="button" aria-pressed={view === v}
+          className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          onClick={() => setView(v)}>
+          {v === 'pages' ? 'Pages' : 'Script'}
+        </button>
+      ))}
+    </div>
+  )
+
+  // Both views stay mounted: switching hides one, so neither loses what is typed but unsaved.
+  const shown = (v: typeof view) => (view === v ? 'flex' : 'hidden')
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden">
+    <>
+    <div className={`${shown('script')} h-full flex-col gap-3 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden`}>
+      <aside className="flex shrink-0 flex-col gap-2 lg:w-40">
+        <Button variant="ghost" size="sm" className="self-start text-sm" onClick={onBack}><ArrowLeft />Comics</Button>
+        {views}
+        <p className="text-sm break-words">{base.title}</p>
+        {changed && <p className="text-xs font-medium text-muted-foreground">Unsaved page edits wait in Pages.</p>}
+      </aside>
+      <ScriptEditor episode={base} jobs={jobs} onServer={absorb} onReload={reload} />
+    </div>
+    <div className={`${shown('pages')} h-full flex-col gap-3 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden`}>
       <aside className="flex shrink-0 flex-col gap-2 lg:w-40 lg:overflow-y-auto">
         <Button variant="ghost" size="sm" className="self-start text-sm" onClick={onBack}><ArrowLeft />Comics</Button>
+        {views}
         <Input
           aria-label="Title"
           value={draft.title}
@@ -625,10 +654,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         )}
       </section>
     </div>
+    </>
   )
 }
 
-const pct = (v: number) => Math.round(v * 1000) / 10
+const pct =(v: number) => Math.round(v * 1000) / 10
 
 /** A number field that lets a value be typed through invalid middles ("", "0.") and passes on only
  *  valid numbers within its range. The stepper arrows are the keyboard's resize and move. */

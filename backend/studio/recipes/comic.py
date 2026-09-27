@@ -4,13 +4,22 @@ The image is saved as the step's artifact under this outer job, which is what ke
 gallery and ties it to the episode (`episode_id` in the job's request). The recipe returns no
 outputs of its own. comic.import is not a pipeline: it names the job an imported file is stored
 under (api/comic.py), so imports never pass through the gallery's uploads.
+
+comic.beats: the script's first call (phase 5), a JSON-only job. It runs in the queue so a local
+model never shares the GPU with Anima, stores its result through ctx.with_store and saves nothing.
 """
+
+import logging
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationInfo, model_validator
 
-from studio.comic import service
+from studio.comic import script, service
+from studio.engine.llm import ExpandError
 from studio.pipelines.base import Output, RunContext
 from studio.recipes.base import check_step
+
+log = logging.getLogger(__name__)
 
 
 class ComicRenderRequest(BaseModel):
@@ -37,4 +46,51 @@ class ComicRender:
         # ends between this step's save and the completion is recovered from them.
         ids = ctx.step("t2i.anima", req.image)
         ctx.with_store(lambda store: service.complete(store, req.episode_id, req.run_id, ids))
+        return []
+
+
+class ComicBeatsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    episode_id: str
+    run_id: str
+    input_hash: str
+    provider: Literal["gemini", "local"]
+    model: str | None  # checked against the allowlist at submit (script.BeatsInput)
+    snapshot: dict  # script.snapshot: all the prompt is made from
+
+
+class ComicBeats:
+    name = "comic.beats"
+    Request = ComicBeatsRequest
+
+    def __init__(self, expander):
+        self.expander = expander
+
+    def run(self, req: ComicBeatsRequest, ctx: RunContext) -> list[Output]:
+        model = req.model or self.expander.default_model(req.provider)
+        local = req.provider == "local"
+        try:
+            if local:
+                ctx.engine.offload()  # Anima waits in system RAM while the local model has the GPU
+            beats, usage = script.generate(self.expander, req.snapshot, req.provider, model, ctx.check_cancel)
+        except ExpandError as e:
+            # A transport failure or a refused answer: the run keeps the reason, the stored beats
+            # stay; the user retries. Never another provider.
+            error = str(e)
+            ctx.with_store(lambda store: service.fail_run(store, req.episode_id, req.run_id, error))
+            raise
+        finally:
+            if local:
+                try:
+                    self.expander.free_gpu()
+                except ExpandError as e:
+                    # The beats stand; the run says the GPU is still held, and the next GPU job
+                    # asks again (ModelRegistry's before_gpu) and fails with the same reason.
+                    log.warning("comic.beats: %s", e)
+                    warning = str(e)
+                    ctx.with_store(lambda store: service.warn_run(store, req.episode_id, req.run_id, warning))
+        ctx.check_cancel()
+        meta = {"provider": req.provider, "model": model, "calls": usage}
+        ctx.with_store(lambda store: service.complete_beats(store, req.episode_id, req.run_id, beats, meta))
         return []
