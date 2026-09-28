@@ -807,7 +807,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             state={states[chosen.id]}
             job={base.panels[chosen.id] ? jobs.get(base.panels[chosen.id].job_id) : undefined}
             busy={busy}
-            onChange={(patch, key) => editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === chosen.id ? { ...q, ...patch } : q)) }), key)}
+            onChange={(patch, key) => editPage((p) => ({
+              ...p, panels: p.panels.map((q) => (q.id === chosen.id ? { ...q, ...(typeof patch === 'function' ? patch(q) : patch) } : q)),
+            }), key)}
             onReorder={(by) => editPage((p) => reorderPanel(p, chosen.id, by))}
             onDelete={() => { editPage((p) => removePanel(p, chosen.id)); setSelected(null) }}
             candidates={candidates}
@@ -1003,6 +1005,10 @@ function ObjectList({ page, panels, selected, badges, lettered, onSelect, onAddP
   )
 }
 
+/** A panel edit: the fields to set, or, for a result that lands later, the fields computed from
+ *  what the panel is when it lands. */
+type PanelPatch = Partial<Panel> | ((now: Panel) => Partial<Panel>)
+
 function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, count, linesFirst, stage, state, job, busy, candidates, estimate, blocked,
   sources, detailFaces, episodeId, poses, onChange, onReorder, onDelete, onRender, onResume, onKeep, onAccept, onCancel, onImport }: {
   panel: Page['panels'][number]
@@ -1023,7 +1029,7 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   detailFaces: boolean // the episode's setting: a stale detail is redone, or the raw image used
   episodeId: string
   poses: Entry[] // the pose library
-  onChange: (patch: Partial<Page['panels'][number]>, key: string | null) => void
+  onChange: (patch: PanelPatch, key: string | null) => void
   onReorder: (by: -1 | 1) => void
   onDelete: () => void
   onRender: () => void
@@ -1345,7 +1351,7 @@ function PoseFields({ panel, poses, resolved, stage, episodeId, onChange }: {
   resolved?: Resolved
   stage?: Stage
   episodeId: string
-  onChange: (patch: Partial<Panel>, key: string | null) => void
+  onChange: (patch: PanelPatch, key: string | null) => void
 }) {
   const pose = panel.pose ?? DEFAULT_POSE
   const controls = panel.controls ?? []
@@ -1361,7 +1367,8 @@ function PoseFields({ panel, poses, resolved, stage, episodeId, onChange }: {
     setExtracting({ busy: `Extracting ${type === 'grey' ? 'lines' : 'depth'}…`, error: null })
     try {
       const map = await runJob('control.extract', { source: panel.image_id, type })
-      onChange({ controls: [...controls, { type: type === 'grey' ? 'any' : 'depth', map, strength: 1, start: 0, end: 1 }] }, null)
+      // Onto the controls the panel has now: chips edited or removed while this ran stay as they are.
+      onChange((now) => ({ controls: [...(now.controls ?? []), { type: type === 'grey' ? 'any' : 'depth', map, strength: 1, start: 0, end: 1 }] }), null)
       setExtracting({ busy: null, error: null })
     } catch (e) {
       setExtracting({ busy: null, error: `extract ${type === 'grey' ? 'lines' : 'depth'}: ${(e as Error).message}` })

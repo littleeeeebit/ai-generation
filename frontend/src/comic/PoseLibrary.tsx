@@ -195,14 +195,18 @@ function EntryCard({ entry: e }: { entry: Entry }) {
   const [tags, setTags] = useState<Tags>({ shot: e.shot as Shot, action_tags: e.action_tags, head_count: e.head_count })
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The revision an open editor or delete question started from: a refetch that brings a newer
+  // one must make the save a 409, not overwrite it.
+  const [base, setBase] = useState(e.revision)
+  const open = (what: 'joints' | 'tags') => { setBase(e.revision); setEditing(what) }
   const people = e.keypoints as unknown as Person[]
   async function put(body: { keypoints?: ReturnType<typeof toMap>; tags?: Tags }) {
-    const { error: err } = await api.PUT('/comic-poses/{pid}', { params: { path: { pid: e.id } }, body: { expected_revision: e.revision, ...body } })
+    const { error: err } = await api.PUT('/comic-poses/{pid}', { params: { path: { pid: e.id } }, body: { expected_revision: base, ...body } })
     if (err) throw new Error(detail(err))
     await qc.invalidateQueries({ queryKey: posesQuery.queryKey })
   }
   async function remove() {
-    const { error: err } = await api.DELETE('/comic-poses/{pid}', { params: { path: { pid: e.id }, query: { expected_revision: e.revision } } })
+    const { error: err } = await api.DELETE('/comic-poses/{pid}', { params: { path: { pid: e.id }, query: { expected_revision: base } } })
     if (err) return setError(detail(err))
     await qc.invalidateQueries({ queryKey: posesQuery.queryKey })
   }
@@ -230,15 +234,15 @@ function EntryCard({ entry: e }: { entry: Entry }) {
         </form>
       ) : (
         <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant="ghost" className="text-sm" onClick={() => setEditing('joints')}><PenLine />Joints</Button>
+          <Button size="sm" variant="ghost" className="text-sm" onClick={() => open('joints')}><PenLine />Joints</Button>
           <Button size="sm" variant="ghost" className="text-sm"
-            onClick={() => { setTags({ shot: e.shot as Shot, action_tags: e.action_tags, head_count: e.head_count }); setEditing('tags') }}>Tags</Button>
+            onClick={() => { setTags({ shot: e.shot as Shot, action_tags: e.action_tags, head_count: e.head_count }); open('tags') }}>Tags</Button>
           {deleting ? (
             <>
               <Button size="sm" variant="destructive" className="text-sm" onClick={() => void remove()}>Delete it</Button>
               <Button size="sm" variant="ghost" className="text-sm" onClick={() => setDeleting(false)}>Keep</Button>
             </>
-          ) : <Button size="sm" variant="ghost" className="ml-auto text-sm" aria-label={`Delete pose ${e.id.slice(0, 8)}`} onClick={() => setDeleting(true)}><Trash2 /></Button>}
+          ) : <Button size="sm" variant="ghost" className="ml-auto text-sm" aria-label={`Delete pose ${e.id.slice(0, 8)}`} onClick={() => { setBase(e.revision); setDeleting(true) }}><Trash2 /></Button>}
         </div>
       )}
       {deleting && <p className="text-xs text-muted-foreground">Panels pinned to it will ask for another. Renders that used it keep their maps.</p>}
@@ -249,7 +253,7 @@ function EntryCard({ entry: e }: { entry: Entry }) {
           width={e.width}
           height={e.height}
           initial={people}
-          title={`Pose ${e.id.slice(0, 8)} · revision ${e.revision}`}
+          title={`Pose ${e.id.slice(0, 8)} · revision ${base}`}
           note="Saved as a new revision with a new map. Panels pinned to this revision ask to be pinned again."
           saveLabel="Save revision"
           inspector

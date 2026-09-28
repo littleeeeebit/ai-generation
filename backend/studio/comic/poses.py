@@ -144,10 +144,15 @@ def store_map(store: Store, data_dir: Path, job_request: dict, pipeline: str, pa
     return store.add_artifact(row, lambda id: storage.write_png(data_dir, id, data)).id
 
 
+# The steps of comic.render that draw a panel's artwork. Not comic.import, and not comic.crop: a
+# continuation's crop only rescales its source, which may be an import.
+RENDERED = ("t2i.anima", "i2i.anima", "detail.face")
+
+
 def source_of(store: Store, episode_id: str, artifact_id: int) -> Artifact:
-    """The capture source: an image an episode's render made (never an import)."""
+    """The capture source: an image an episode's render drew."""
     art = next((a for a in store.episode_artifacts(episode_id) if a.id == artifact_id), None)
-    if art is None or art.kind != "image" or art.pipeline == "comic.import":
+    if art is None or art.kind != "image" or art.pipeline not in RENDERED:
         raise Invalid(f"image #{artifact_id} is not an image this episode's renders made; a pose is captured only from those")
     return art
 

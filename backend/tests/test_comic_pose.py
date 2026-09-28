@@ -22,11 +22,12 @@ from test_comic import (
     save,
 )
 
+from studio import storage
 from studio.api.app import create_app
 from studio.comic import models, poses, service
 from studio.comic import pose_benchmark as pb
 from studio.engine.registry import ModelRegistry
-from studio.jobs.store import PoseEntry, PoseRun
+from studio.jobs.store import Artifact, Job, PoseEntry, PoseRun
 from studio.pipelines.base import registry
 from studio.pipelines.control_extract import ControlExtract
 from studio.pipelines.i2i_anima import I2IAnimaRequest
@@ -589,7 +590,7 @@ def test_invalid_keypoints_and_a_wrong_head_count_are_refused(lib_app):
     assert c.get("/comic-poses").json() == []
 
 
-def test_only_the_episodes_rendered_images_are_captured(lib_app):
+def test_only_the_episodes_rendered_images_are_captured(lib_app, settings):
     c = lib_app.c
     ep, pid, image = rendered_panel(c)
     other = new_episode(c)
@@ -603,6 +604,14 @@ def test_only_the_episodes_rendered_images_are_captured(lib_app):
     r = capture(c, ep, imported, [pose_person()])
     assert r.status_code == 422 and "renders made" in r.json()["detail"]
     assert c.post("/comic-poses/extract", json={"episode_id": ep["id"], "source_artifact_id": imported}).status_code == 422
+    # A continuation's crop only rescales its source (an import's, possibly): not a render either.
+    store = c.app.state.store
+    job = store.add(Job(pipeline="comic.render", request_json=json.dumps({"episode_id": ep["id"]}), status="done"))
+    png = storage.encode_png(Image.new("RGB", (200, 280)), {})
+    crop = store.add_artifact(Artifact(job_id=job.id, kind="image", pipeline="comic.crop", request_json="{}", width=200, height=280),
+                              lambda id: storage.write_png(settings.data_dir, id, png))
+    assert capture(c, ep, crop.id, [pose_person()]).status_code == 422
+    assert c.post("/comic-poses/extract", json={"episode_id": ep["id"], "source_artifact_id": crop.id}).status_code == 422
 
 
 def saved_pose(c, ep, image, **kw):
