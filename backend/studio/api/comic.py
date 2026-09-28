@@ -22,15 +22,26 @@ from pydantic import (
 from sqlalchemy.exc import IntegrityError
 
 from studio import storage
-from studio.comic import choice, layouts, lettering, mica, prompts, render, service
+from studio.comic import (
+    choice,
+    layouts,
+    lettering,
+    mica,
+    prompts,
+    render,
+    scoring,
+    service,
+)
 from studio.comic.models import (
     DEFAULT_PAGES,
+    MAX_CANDIDATES,
     MAX_PAGES,
     MAX_PANELS,
     Beats,
     EpisodeSettings,
     Page,
     PageSplit,
+    PanelCandidates,
     PanelsScript,
     Scene,
     Script,
@@ -131,6 +142,22 @@ class PanelStage(BaseModel):
     image_stale: bool  # the saved panel no longer hashes as its image did
     cancelling: bool  # cancel asked; the job stops at its next step
     snapshot: dict | None  # what the run rendered: sheet copies, scene, prompt, LoRAs, seed (service._snapshot)
+    candidates: PanelCandidates | None  # phase 13: the run's candidates, scores and the kept one; None before
+    resume: list[int] | None  # an interrupted group still current: the candidate indices a resume renders ([]: only scoring)
+
+
+class RenderEstimate(BaseModel):
+    """What one candidate's render took in this episode, over its latest `samples` (seconds)."""
+
+    low: float
+    high: float
+    samples: int
+
+
+class KeepIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    candidate_index: int = Field(ge=0, lt=MAX_CANDIDATES)
 
 
 class Attention(BaseModel):
@@ -338,6 +365,8 @@ class EpisodeDoc(BaseModel):
     exports: list[ExportEntry]
     layouts: dict[str, LayoutStage]  # page id -> its layout Choice and provenance; pages with neither left out
     layout_chooser: LayoutChooser
+    render_estimate: RenderEstimate | None  # one candidate's render time so far; None before any
+    scorer_missing: str | None  # why more than one candidate cannot be rendered (no scorer), or None
 
 
 class ComparisonIn(BaseModel):
@@ -438,12 +467,18 @@ class RunIn(BaseModel):
     page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about
     provider: Literal["jev", "mica"] | None = None  # layout: who to ask; None: the current one (LayoutChooser.provider)
     input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput; panels: script.PanelsInput
+    candidate_count: int | None = Field(None, ge=1, le=MAX_CANDIDATES)  # render: None takes the episode's setting
+    resume: bool | None = None  # render: true finishes the panel's interrupted candidates instead of starting new ones
 
     @model_validator(mode="after")
     def _stage(self):
         kind = {"render": "panel_ids", "layout": "page_ids"}.get(self.stage, "input")
         if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "input")):
             raise ValueError("a render run names panel_ids, a layout run page_ids, a script run its input, and none the others")
+        if self.stage != "render" and (self.candidate_count is not None or self.resume):
+            raise ValueError("only a render run takes candidate_count or resume")
+        if self.resume and self.candidate_count is not None:
+            raise ValueError("a resume renders the interrupted group's own candidates: no candidate_count")
         return self
 
 
@@ -682,7 +717,7 @@ def router(settings: Settings) -> APIRouter:
         return ep
 
     def view(request: Request, ep: Episode) -> dict:
-        return service.view(store(request), ep, mica.missing(settings))
+        return service.view(store(request), ep, mica.missing(settings), scoring.missing(settings))
 
     def call(fn, *a):
         try:
@@ -741,7 +776,13 @@ def router(settings: Settings) -> APIRouter:
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip
         return call(service.start_render, store(request), submit, episode(request, id), body.expected_revision,
-                    body.request_id, body.panel_ids[0])  # fmt: skip
+                    body.request_id, body.panel_ids[0], body.candidate_count, bool(body.resume), scoring.missing(settings))  # fmt: skip
+
+    @r.post("/{id}/panels/{panel_id}/keep", response_model=EpisodeDoc)
+    async def keep_candidate(id: str, panel_id: str, body: KeepIn, request: Request):
+        """Keep another of the panel's current candidates as its image (a manual selection)."""
+        ep = call(service.keep, store(request), episode(request, id), body.expected_revision, panel_id, body.candidate_index)
+        return view(request, ep)
 
     @r.post("/{id}/runs/{run_id}/cancel", response_model=EpisodeDoc, status_code=202)
     async def cancel_run(id: str, run_id: str, request: Request):

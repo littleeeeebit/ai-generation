@@ -5,10 +5,10 @@ import {
   addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView,
+  type StageView, estimateText, seconds,
 } from './doc.ts'
 
-const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null }
+const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2 }
 const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'): Doc => ({
   title: 'Scratch',
   revision,
@@ -320,6 +320,13 @@ test('a layout clears bleed, and border or bleed alone is frame, not work a layo
   const laid = applyLayout(styled, { id: 'gen-000000000001', panels: [0, 1].map((i) => ({ order: i, polygon: rectangle({ x: 0.06, y: 0.05 + i * 0.46, w: 0.88, h: 0.44 }) })) })
   assert.ok(laid.panels.every((p) => p.bleed_edges.length === 0) && laid.layout_id === 'gen-000000000001')
   assert.equal(inOrder(laid.panels)[1].border.enabled, false, 'the border choice stays with the panel')
+})
+
+test('a render estimate multiplies the measured range by the candidates', () => {
+  assert.equal(estimateText(2, null), null) // nothing measured yet
+  assert.equal(estimateText(2, { low: 20, high: 50, samples: 3 }), 'about 40 s–1 min 40 s (from 3 renders)')
+  assert.equal(estimateText(1, { low: 30, high: 30.2, samples: 1 }), 'about 30 s (from 1 render)') // no range when it rounds the same
+  assert.equal(seconds(120), '2 min')
 })
 
 test('line length counts composed syllables and skips line breaks', () => {

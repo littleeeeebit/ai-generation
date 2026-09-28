@@ -65,6 +65,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comics/{id}/panels/{panel_id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep Candidate
+         * @description Keep another of the panel's current candidates as its image (a manual selection).
+         */
+        post: operations["keep_candidate_comics__id__panels__panel_id__keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}/runs/{run_id}/cancel": {
         parameters: {
             query?: never;
@@ -1464,6 +1484,9 @@ export interface components {
                 [key: string]: components["schemas"]["LayoutStage"];
             };
             layout_chooser: components["schemas"]["LayoutChooser"];
+            render_estimate: components["schemas"]["RenderEstimate"] | null;
+            /** Scorer Missing */
+            scorer_missing: string | null;
         };
         /** EpisodeIn */
         EpisodeIn: {
@@ -1494,7 +1517,8 @@ export interface components {
         /**
          * EpisodeSettings
          * @description The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
-         *     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion.
+         *     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
+         *     (phase 13) how many candidates a render makes, 1 meaning unscored.
          */
         EpisodeSettings: {
             /**
@@ -1514,6 +1538,11 @@ export interface components {
              */
             colour_mode: "colour" | "monochrome";
             expand?: components["schemas"]["RenderExpand"] | null;
+            /**
+             * Candidates
+             * @default 2
+             */
+            candidates: number;
         };
         /** EpisodeSummary */
         EpisodeSummary: {
@@ -1692,6 +1721,13 @@ export interface components {
         JudgmentsIn: {
             /** Items */
             items: components["schemas"]["JudgmentIn"][];
+        };
+        /** KeepIn */
+        KeepIn: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Candidate Index */
+            candidate_index: number;
         };
         /** LayoutAcceptItem */
         LayoutAcceptItem: {
@@ -2156,6 +2192,64 @@ export interface components {
             page_count: number;
         };
         /**
+         * PanelCandidate
+         * @description One image of a panel's candidate group: its render seed, the raw image it made (before any
+         *     later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
+         *     render failed (`error`); both are what a resume renders.
+         */
+        PanelCandidate: {
+            /** Index */
+            index: number;
+            /** Seed */
+            seed: number;
+            /** Raw Artifact Id */
+            raw_artifact_id?: number | null;
+            score?: components["schemas"]["Score"] | null;
+            /**
+             * Status
+             * @default pending
+             * @enum {string}
+             */
+            status: "pending" | "rendered" | "scored" | "failed";
+            /** Error */
+            error?: string | null;
+            /** Seconds */
+            seconds?: number | null;
+        };
+        /**
+         * PanelCandidates
+         * @description A render run's candidates (phase 13), kept on the run: `count` images from seeds base_seed +
+         *     index, each saved as it comes. The kept one is `selected_index`, by the highest score (lower
+         *     index on a tie), by the user, or the only one; None when no candidate could be scored (the user
+         *     keeps one). `selections`: every choice, oldest first. `score_error`: why none was scored.
+         */
+        PanelCandidates: {
+            /** Count */
+            count: number;
+            /** Base Seed */
+            base_seed: number;
+            /** Items */
+            items: components["schemas"]["PanelCandidate"][];
+            /** Selected Index */
+            selected_index?: number | null;
+            /** Selected By */
+            selected_by?: ("score" | "manual" | "single") | null;
+            /**
+             * Selections
+             * @default []
+             */
+            selections: components["schemas"]["Selection"][];
+            /** Score Error */
+            score_error?: string | null;
+            /**
+             * Timing
+             * @default {}
+             */
+            timing: {
+                [key: string]: number;
+            };
+        };
+        /**
          * PanelScript
          * @description One panel of the panel script (phase 7). Its id is the page panel's: accepting writes it
          *     into the panel with this id on page `page_id`. `cast_refs`: `lead:<sheet id>` (at most
@@ -2255,6 +2349,9 @@ export interface components {
             snapshot: {
                 [key: string]: unknown;
             } | null;
+            candidates: components["schemas"]["PanelCandidates"] | null;
+            /** Resume */
+            resume: number[] | null;
         };
         /** PanelsIn */
         PanelsIn: {
@@ -2436,6 +2533,18 @@ export interface components {
             pages: components["schemas"]["RemovedPage"][];
         };
         /**
+         * RenderEstimate
+         * @description What one candidate's render took in this episode, over its latest `samples` (seconds).
+         */
+        RenderEstimate: {
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
+            /** Samples */
+            samples: number;
+        };
+        /**
          * RenderExpand
          * @description An LLM expanding each panel's prompt as it renders (phase 8): the panel's own prompt is the
          *     idea, the resolved tags are locked; None in the request picks the provider's default model.
@@ -2551,6 +2660,10 @@ export interface components {
             input?: {
                 [key: string]: unknown;
             } | null;
+            /** Candidate Count */
+            candidate_count?: number | null;
+            /** Resume */
+            resume?: boolean | null;
         };
         /** RunOut */
         RunOut: {
@@ -2583,6 +2696,20 @@ export interface components {
              * @default
              */
             time_tags: string;
+        };
+        /**
+         * Score
+         * @description A candidate's provisional score (studio.comic.scoring): not a calibrated quality claim.
+         */
+        Score: {
+            /** Value */
+            value: number;
+            /** Scorer */
+            scorer: string;
+            /** Version */
+            version: string;
+            /** Preprocess */
+            preprocess: string;
         };
         /**
          * ScriptSfx
@@ -2649,6 +2776,18 @@ export interface components {
             panels_errors: string[];
             /** Panels Plan */
             panels_plan: number[] | null;
+        };
+        /** Selection */
+        Selection: {
+            /** Index */
+            index: number;
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "score" | "manual" | "single";
+            /** At */
+            at: string;
         };
         /** SettingInfo */
         SettingInfo: {
@@ -2982,6 +3121,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_candidate_comics__id__panels__panel_id__keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                panel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
                 };
             };
             /** @description Validation Error */

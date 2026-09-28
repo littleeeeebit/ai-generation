@@ -71,9 +71,11 @@ def save(client, ep, **extra):
     return client.patch(f"/comics/{ep['id']}", json={"expected_revision": ep["revision"], "pages": ep["pages"], **extra})
 
 
-def render_panel(client, ep, request_id=None, panel=None):
+def render_panel(client, ep, request_id=None, panel=None, count=1, **more):
+    """One candidate unless `count` says otherwise (None: the episode's setting)."""
     panel = panel or ep["pages"][0]["panels"][0]["id"]
-    body = {"expected_revision": ep["revision"], "request_id": request_id or str(uuid.uuid4()), "stage": "render", "panel_ids": [panel]}
+    body = {"expected_revision": ep["revision"], "request_id": request_id or str(uuid.uuid4()), "stage": "render", "panel_ids": [panel],
+            "candidate_count": count, **more}  # fmt: skip
     return client.post(f"/comics/{ep['id']}/runs", json=body)
 
 
@@ -130,7 +132,8 @@ def test_render_commits_the_image_and_keeps_it_out_of_the_gallery(client, t2i, f
     panel = ep["pages"][0]["panels"][0]
     assets = client.get(f"/comics/{ep['id']}/assets").json()
     assert [a["id"] for a in assets] == [panel["image_id"]] and assets[0]["pipeline"] == "t2i.anima"
-    assert panel["seed"] == 1234 and ep["panels"][panel["id"]]["status"] == "review"
+    stage = ep["panels"][panel["id"]]
+    assert panel["seed"] == t2i.requests[0]["seed"] == stage["candidates"]["base_seed"] and stage["status"] == "review"
     # An ordinary job whose artifact has the same pipeline name stays in the gallery.
     plain = client.post("/jobs", json={"pipeline": "fake", "request": {"prompt": "x"}}).json()
     wait_for(client, plain["id"], "done")
@@ -513,7 +516,7 @@ def test_a_duplicated_completion_changes_nothing(client):
     wait_for(client, run["job_id"], "done")
     ep = get(client, ep)
     store = client.app.state.store
-    service.complete(store, ep["id"], run["run_id"], [999])
+    service.complete(store, ep["id"], run["run_id"], {0: {"value": 0.1, "scorer": "x", "version": "x", "preprocess": "x"}})
     assert get(client, ep) == ep
 
 
@@ -660,7 +663,7 @@ def test_a_tail_joins_the_bubble_outline_and_panels_draw_in_reading_order():
 
 def test_line_limits_are_the_episodes_settings(client):
     ep = new_episode(client, page_count=1)
-    assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour", "expand": None}
+    assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour", "expand": None, "candidates": 2}
     ep["pages"][0]["panels"][0]["lines"][0]["text"] = "가" * 41
     r = save(client, ep)
     assert r.status_code == 422 and "the limit is 40" in r.json()["detail"]

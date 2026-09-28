@@ -813,7 +813,8 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     prompt = r.json()["resolved"][second["id"]]["prompt"]
     for tag in ("cowboy shot", "1girl, short hair", "1boy, apron", "window light", "afternoon"):
         assert tag in prompt, prompt
-    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "stage": "render", "panel_ids": [second["id"]]}
+    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "stage": "render", "panel_ids": [second["id"]],
+            "candidate_count": 1}  # fmt: skip
     job = c.post(f"/comics/{ep['id']}/runs", json=body).json()
     wait_for(c, job["job_id"], "done")
     ep = get(c, ep)

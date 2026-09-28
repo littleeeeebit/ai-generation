@@ -163,6 +163,7 @@ class Spec:
 
 
 def specs(s: Settings) -> list[Spec]:
+    from studio.comic import scoring
     from studio.engine import h3, wan
     from studio.engine.registry import ANIMA, ANIMA_FOLDER, BLOCK_MAP
     from studio.pipelines.upscale_seedvr2 import DIT, VAE
@@ -206,6 +207,9 @@ def specs(s: Settings) -> list[Spec]:
         Spec("seedvr2-code", "SeedVR2 CLI code", "upscale", (s.seedvr2_code_dir / STAMP,), ("upscale.seedvr2",),
              "python tools/fetch_models.py seedvr2-code"),
         Spec("gelbooru-tags", "Gelbooru tag dictionary", "llm", (s.tags_path,), (), "python tools/fetch_gelbooru_tags.py"),
+        # AGPL-3.0. Comic phase 13: scores more than one candidate per panel; one needs nothing.
+        Spec("cafe-aesthetic", "Comic candidate scorer (cafe_aesthetic, provisional)", "image",
+             tuple(scoring.model_dir(s) / f for f in (scoring.WEIGHTS, scoring.MANIFEST)), (), scoring.FETCH),
     ]
 
 

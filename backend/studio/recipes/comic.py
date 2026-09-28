@@ -1,12 +1,18 @@
-"""comic.render: one panel's art, t2i.anima run as a step, committed to its episode.
+"""comic.render: one panel's art, t2i.anima run as a step per candidate, committed to its episode.
 
-The image is saved as the step's artifact under this outer job, which is what keeps it out of the
+Each image is saved as its step's artifact under this outer job, which is what keeps it out of the
 gallery and ties it to the episode (`episode_id` in the job's request). The recipe returns no
 outputs of its own. With the episode's expansion on (phase 8) it expands the prompt once, as t2i
 would, finalises the result in the panel's colour mode again (monochrome filters the expansion's
 tags too) and sends t2i the final prompt with no `expand`. comic.import is not a pipeline: it
 names the job an imported file is stored under (api/comic.py), so imports never pass through the
 gallery's uploads.
+
+Candidates (phase 13): the candidates still to render, one after another at batch 1, each from its
+own seed and recorded as soon as it is saved. A group of more than one needs the scorer's files
+before anything runs, then scores every rendered candidate on the CPU (`score`: scoring.score_images
+or a replacement) once the last is rendered, the raw images before any later pass; Anima stays
+where it is and nothing else runs on the card meanwhile. A scorer failure leaves them unscored.
 
 comic.beats: the script's first call (phase 5), a JSON-only job. It runs in the queue so a local
 model never shares the GPU with Anima, stores its result through ctx.with_store and saves nothing.
@@ -19,13 +25,15 @@ comic.layout (phase 11) asks each named page's layout Choice of hosted Jev, or o
 
 import contextlib
 import logging
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationInfo, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
-from studio.comic import choice, mica, prompts, script, service
-from studio.comic.models import ColourMode
+from studio.comic import choice, mica, prompts, scoring, script, service
+from studio.comic.models import MAX_CANDIDATES, ColourMode
 from studio.engine.llm import ExpandError
 from studio.pipelines import anima_base
 from studio.pipelines.anima_base import Expand
@@ -36,6 +44,13 @@ from studio.settings import Settings
 log = logging.getLogger(__name__)
 
 
+class ToRender(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    index: int = Field(ge=0, lt=MAX_CANDIDATES)
+    seed: int = Field(ge=0, lt=2**32)
+
+
 class ComicRenderRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -43,9 +58,11 @@ class ComicRenderRequest(BaseModel):
     panel_id: str
     run_id: str
     input_hash: str
-    image: dict  # a t2i.anima request, checked and stored with its drawn seed; its prompt final unless expanding
+    image: dict  # a t2i.anima request, checked and stored with the base seed; its prompt final unless expanding
     expand: Expand | None = None  # the episode's expansion with the panel's idea; the image's prompt is locked
     colour_mode: ColourMode = "colour"  # what the expanded prompt is finalised in
+    count: int = Field(1, ge=1, le=MAX_CANDIDATES)  # the group's candidates; more than one are scored
+    candidates: list[ToRender] = Field(max_length=MAX_CANDIDATES)  # those still to render, in order
 
     @model_validator(mode="after")
     def _step(self, info: ValidationInfo):
@@ -57,22 +74,64 @@ class ComicRender:
     name = "comic.render"
     Request = ComicRenderRequest
 
-    def __init__(self, expander=None, tags_path: Path | None = None):
-        self.expander, self.tags_path = expander, tags_path
+    def __init__(self, expander=None, tags_path: Path | None = None, settings: Settings | None = None,
+                 score: Callable[[list[Path], dict], list] = scoring.score_images):
+        self.expander, self.tags_path, self.settings, self.score = expander, tags_path, settings, score
 
     def run(self, req: ComicRenderRequest, ctx: RunContext) -> list[Output]:
+        start = time.monotonic()
+        # More than one candidate is scored: the scorer's files are checked before any GPU work.
+        model = self._scorer(req, ctx) if req.count > 1 else None
         image = req.image
         if req.expand is not None:
             [expanded], [origin] = anima_base.expand(self.expander, self.tags_path, image["prompt"], req.expand, 1, True, ctx)
             fin = prompts.finalise(expanded, req.colour_mode, "render")  # locked tags that balanced, escaped tags
             image = {**image, "prompt": fin.positive, "origin": origin.model_dump()}
-            request_hash = service._hash(image)
-            ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, request_hash))
-        # The run and its planned step were stored at submit (service.start_render); a job that
-        # ends between this step's save and the completion is recovered from them.
-        ids = ctx.step("t2i.anima", image)
-        ctx.with_store(lambda store: service.complete(store, req.episode_id, req.run_id, ids))
+            hashes = {c.index: service._hash({**image, "seed": c.seed}) for c in req.candidates}
+            ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, hashes))
+        # The run and its planned steps were stored at submit (service.start_render); a job that
+        # ends between a step's save and its record is recovered from them.
+        rendered, n = 0.0, len(req.candidates)
+        for k, c in enumerate(req.candidates):
+            began = time.monotonic()
+            try:
+                ids = ctx.step("t2i.anima", {**image, "seed": c.seed}, (k / n, (k + 1) / n))
+            except Cancelled:
+                raise
+            except Exception as e:
+                why = str(e) or type(e).__name__
+                ctx.with_store(lambda store, c=c, why=why: service.candidate_failed(store, req.episode_id, req.run_id, c.index, why))
+                raise
+            took = time.monotonic() - began
+            rendered += took
+            ctx.with_store(lambda store, c=c, ids=ids, took=took: service.candidate_rendered(store, req.episode_id, req.run_id, c.index, ids, took))
+        timing = {"render": round(rendered, 2)}
+        scores = error = None
+        if model is not None:
+            ctx.check_cancel()
+            files = ctx.with_store(lambda store: service.candidate_files(store, req.episode_id, req.run_id))
+            began = time.monotonic()
+            try:
+                got = self.score([self.settings.data_dir / f for f in files.values()], model)
+                scores = {i: s.model_dump() for i, s in zip(files, got, strict=True)}
+            except scoring.ScoreError as e:
+                error = str(e)
+            timing["score"] = round(time.monotonic() - began, 2)
+            ctx.check_cancel()
+        timing["total"] = round(time.monotonic() - start, 2)
+        ctx.with_store(lambda store: service.complete(store, req.episode_id, req.run_id, scores, error, timing))
         return []
+
+    def _scorer(self, req: ComicRenderRequest, ctx: RunContext) -> dict:
+        """The scorer's manifest (scoring.manifest); without it the run fails before any render."""
+        try:
+            if self.settings is None:
+                raise scoring.ScoreError("this server has no data dir to find the scorer in")
+            return scoring.manifest(self.settings)
+        except scoring.ScoreError as e:
+            error = str(e)
+            ctx.with_store(lambda store: service.fail_run(store, req.episode_id, req.run_id, error))
+            raise
 
 
 class ComicBeatsRequest(BaseModel):
