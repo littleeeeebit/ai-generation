@@ -18,6 +18,7 @@ from pydantic import (
     ValidationInfo,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from studio.engine import tagger as tagger_mod
 from studio.engine.detect import MIN_CONFIDENCE, Box, FaceDetector
@@ -199,6 +200,9 @@ class DetailFaceRequest(base.AnimaRequest, FaceKnobs):
 
     source: int = Field(title="Source")
     steps: int = Field(20, ge=1, le=100)
+    # A recipe's (the comic's kept candidate, phase 14): no face found saves nothing instead of
+    # failing the job. Not a form field.
+    none_ok: SkipJsonSchema[bool] = False
     _source: ArtifactRef = PrivateAttr()
 
     @model_validator(mode="after")
@@ -225,6 +229,8 @@ class DetailFace(base.AnimaPipeline):
         image = base.source_image(req)
         # Before any model moves: an image without a face costs a detection, nothing more.
         boxes = self.detailer.boxes(image, req.max_faces)
+        if not boxes and req.none_ok:
+            return []
         if not boxes:
             raise ValueError(f"no face found in #{req.source} at confidence {MIN_CONFIDENCE} or more")
         if not req.prompt.strip() and req.expand is None:

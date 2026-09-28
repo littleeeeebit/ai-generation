@@ -38,13 +38,17 @@ export const MAX_VERTICES = 8
  * rectangle, corners clockwise from the top left); `border` its stroke only; `bleed_edges` the page
  * sides one of its edges lies on, drawn without the stroke. `order` is the reading order; `leads`
  * are character sheet ids (at most MAX_LEADS), `scene_id` one of the episode's scenes; `shot`,
- * `angle` and `extras` (the episode's extras) come from an accepted panel script. `image_id`,
- * `seed` and `render_size` are the server's: a render or an import sets them. */
+ * `angle` and `extras` (the episode's extras) come from an accepted panel script. `continues_from`
+ * (phase 14) names an earlier panel whose kept image this one is redrawn from, at
+ * `continuation_strength`, its crop centred on `continuation_focus` (a fraction of the source) or,
+ * null, placed around the source's faces. `image_id`, `seed` and `render_size` are the server's: a
+ * render or an import sets them. */
 export type Panel = {
   id: string; order: number; polygon: Point[]; border: { enabled: boolean; width: number }; bleed_edges: Side[]
   crop: Crop; prompt: string; lines: Line[]
   leads: number[]; scene_id: string | null; shot: string | null; angle: string | null; extras: string[]
   colour_mode: ColourMode | null // set only by the user; null follows the episode
+  continues_from: string | null; continuation_strength: number; continuation_focus: Point | null
   image_id: number | null; seed: number | null; render_size: [number, number] | null
 }
 /** `layout_id`: the library template the frames were last set from (they may be edited since). */
@@ -58,6 +62,8 @@ export type Settings = {
   max_chars: number; bubbles_per_panel: number; colour_mode: ColourMode
   expand?: { provider: 'gemini' | 'local'; model?: string | null } | null
   candidates: number // phase 13: images a render makes, 1 unscored (default 2)
+  detail_faces: boolean // phase 14: the kept candidate's faces redrawn (default on)
+  detail_strength: number // its denoise, 0.05–1 (default 0.4)
 }
 /** The panel's own colour mode when the user set one, else the episode's (prompts.colour_mode). */
 export const colourMode = (p: Panel, settings?: Settings): ColourMode => p.colour_mode ?? settings?.colour_mode ?? 'colour'
@@ -310,8 +316,17 @@ export const renumber = (pages: Page[]): Page[] =>
 function blankPanel(id: string, order: number): Panel {
   return {
     id, order, polygon: [], border: { enabled: true, width: 6 }, bleed_edges: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '',
-    lines: [], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, image_id: null, seed: null, render_size: null,
+    lines: [], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, continues_from: null, continuation_strength: 0.45, continuation_focus: null,
+    image_id: null, seed: null, render_size: null,
   }
+}
+
+/** The pages without a continuation to a panel they no longer hold (a deleted panel or page). */
+export function unlink(pages: Page[]): Page[] {
+  const ids = new Set(pages.flatMap((p) => p.panels.map((q) => q.id)))
+  const gone = (q: Panel) => q.continues_from != null && !ids.has(q.continues_from)
+  if (!pages.some((p) => p.panels.some(gone))) return pages
+  return pages.map((p) => (p.panels.some(gone) ? { ...p, panels: p.panels.map((q) => (gone(q) ? { ...q, continues_from: null } : q)) } : p))
 }
 
 /** Add a panel: the page becomes the equal-row grid with the new panel read last. */
@@ -438,16 +453,18 @@ export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
 /** The server's view of a panel's current run (EpisodeDoc.panels), as far as the editor reads it. */
 export type StageView = {
   status: string; run_status: string; input_hash: string; image_hash: string | null; image_stale: boolean; cancelling: boolean
+  source_stale?: boolean // the panel it continues from is to be detailed again: stale whatever the draft hashes
 }
 export type PanelState = { status: string; imageStale: boolean }
 
 /** What a panel's render depends on in the draft: its prompt, its frame (the size t2i makes), its
  *  leads and its scene as `scenes` has it, its colour mode and the episode's expansion as
- *  `settings` has them. The backend hashes these with the episode's sheet copies; this only says
- *  whether they changed. */
+ *  `settings` has them, and the panel it continues from with the strength. The backend hashes
+ *  these with the episode's sheet copies (and the source panel's image); this only says whether
+ *  they changed. */
 export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings) =>
   JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras,
-    colourMode(p, settings), settings?.expand ?? null])
+    colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null])
 
 /**
  * The hash to read a panel's stage against. The preview's, when it was made from exactly these
@@ -475,7 +492,7 @@ export function panelState(s: StageView, draftHash?: string): PanelState {
   if (draftHash === undefined) return { status: s.cancelling ? 'cancelling' : s.status, imageStale: s.image_stale }
   const settled = s.run_status === 'review' || s.run_status === 'accepted'
   return {
-    status: s.cancelling ? 'cancelling' : settled ? (draftHash === s.input_hash ? s.run_status : 'stale') : s.status,
+    status: s.cancelling ? 'cancelling' : settled ? (draftHash === s.input_hash && !s.source_stale ? s.run_status : 'stale') : s.status,
     imageStale: s.image_hash !== null && s.image_hash !== draftHash,
   }
 }

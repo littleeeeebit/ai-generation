@@ -39,6 +39,7 @@ from studio.pipelines.video_retime import VideoRetime
 from studio.recipes.comic import (
     ComicBeats,
     ComicCompare,
+    ComicCrop,
     ComicLayout,
     ComicPages,
     ComicPanels,
@@ -109,6 +110,7 @@ def main() -> None:
             Ref2VAH3(expander),
             T2VAnimaH3(),
             ComicRender(expander, settings.tags_path, settings),
+            ComicCrop(detailer.detector),
             ComicBeats(expander),
             ComicPages(expander),
             ComicPanels(expander),

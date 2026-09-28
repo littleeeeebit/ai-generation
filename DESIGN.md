@@ -1002,6 +1002,62 @@ the scorer's manifest moved aside. Typography (step 3): no new level; index and 
 uses the foreground border and a mono panel's candidates are grayscale like the canvas. Leftover
 whitespace (step 5): none added.
 
+## Comic phase 14: face detail and continuity
+
+```
+Who:      the solo creator keeping a character's face and a scene's look from panel to panel
+To do:    link a panel to the one before it, see what it was drawn from, compare raw and detailed
+Success:  the kept image is the detailed one, the link is checked before any GPU work, and a
+          change upstream shows downstream as stale
+```
+
+```
+Episode settings → Renders: … [Detail faces] (toggle)  Face detail strength [0.4]
+  "The kept image's faces are redrawn; a panel with none keeps its image."  (off: "Kept images are used as rendered.")
+Panel inspector:
+│ Continues from [Page 1, panel 1 · 1girl, school …  v]  Strength [0.45] │
+│ Crop of the source, when its shape differs                             │
+│ [Around its faces | Centre on a point]   (point: Source X (%) [50]  Source Y (%) [50]) │
+│ Renders with … 1232 × 848 px                                           │
+│   Redrawn from image #2 at 0.45; if its shape differs, cropped around its faces │  (or the source error, red)
+│ [thumb] Last render drawn from #2, cropped around its faces to 1232 × 848 px (#15) at 0.45 │
+│ [Render again] …                                                           │
+│ Kept image                                    [Face detail | Raw]          │
+│ ┌ image ───────────────────────────────┐                                   │
+│ #9 · faces detailed in 39 s        (no face found, so the raw image is used / face detail was off) │
+│ [Detail again]   only when the detail is not the setting now (off: [Use the raw image]) │
+```
+
+- "Continues from" lists only panels read earlier with the same scene, shot and angle (the
+  server's rule), plus the current link whatever it is, so a link made invalid by a later edit
+  still shows and the source error explains it. Deleting the linked panel clears the link.
+- A link the server cannot use now (source not rendered, rendering, changed, another shot) is the
+  red line in "Renders with", and Render is disabled with it: never a quiet render from the prompt.
+- "Crop of the source" appears only on a linked panel. It defaults to Around its faces, which
+  keeps the source's head whole. Centre on a point is the override for a subject the face detector
+  misses; its two fields are percentages of the source, like the frame's Focus fields. The
+  last-source row says how the crop was placed: around its faces, on your point, or at the centre
+  (no face found).
+- The raw/detailed toggle is the same segmented control as Colour mode and Fit. It appears only
+  when there is a detailed image; the caption names the artifact id shown.
+- A detail made at another setting is red with its fix ("Detail again" or "Use the raw image"),
+  and Accept is disabled until then. A run made stale by its source shows only its render state:
+  its status names the old and new source ids ("Drawn from #3; its source is now #1").
+- The status row reads "Rendering · 1 of 2 candidates 42%", "Scoring 2 candidates on the CPU",
+  then "Detailing faces"; a Keep that has to detail reads "Detailing faces" from the start.
+
+Measured in the browser (design pass step 2): in the 1920 px editor the inspector is 305 px and
+the continuation select and strength share a row (201 + 96 px; 234 + 96 px at 400). In a 400 px same-origin
+iframe `scrollWidth` is 385 of 400 and nothing passes the right edge; the kept-image section,
+"Renders with" and the last-source row are 338 px; "Crop of the source" is 232 px with its two
+fields at 165 px each, and still `scrollWidth` 385. Every new control fired: Continues from,
+Strength, Around its faces, Centre on a point, Source X/Y, Detail faces, Face detail strength, Face detail / Raw, Detail again, Use the raw image,
+Keep on the predecessor, Accept, Render again. Typography (step 3): no new level; ids and timings
+are the 12 px medium note, notices the 12 px muted note, the stale detail the 12 px destructive
+note. Colour (step 4): no new hue. Leftover whitespace (step 5): none added. The left settings
+column is 2 px wider than its 145 px box because of the earlier "Expand prompts" button, not a
+phase 14 control.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

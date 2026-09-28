@@ -12,6 +12,7 @@ import torch
 from conftest import wait_for
 from fastapi.testclient import TestClient
 from test_comic import (
+    FakeDetail,
     FakeT2I,
     get,
     new_episode,
@@ -76,7 +77,7 @@ def scorer():
 
 
 def app_client(settings, t2i, fake, scorer, expander=None, tags=None):
-    app = create_app(settings, registry(ComicRender(expander, tags, settings, scorer), t2i, fake), ModelRegistry({}))
+    app = create_app(settings, registry(ComicRender(expander, tags, settings, scorer), t2i, fake, FakeDetail()), ModelRegistry({}))
     return TestClient(app, base_url="http://127.0.0.1")
 
 
@@ -105,6 +106,18 @@ def rendered(client, ep, count=None, **more):
     assert r.status_code == 202, r.text
     job = wait_for(client, r.json()["job_id"], "done", "failed", "cancelled")
     return job, *stage_of(client, ep)
+
+
+def keep(client, doc, panel_id, index, revision=None):
+    """Keep a candidate; with face detail on (phase 14) a run details it first: waited for here."""
+    r = client.post(f"/comics/{doc['id']}/panels/{panel_id}/keep",
+                    json={"expected_revision": doc["revision"] if revision is None else revision, "candidate_index": index})
+    assert r.status_code == 200, r.text
+    after = r.json()
+    if after["panels"][panel_id]["status"] == "running":
+        wait_for(client, after["panels"][panel_id]["job_id"], "done")
+        after = get(client, after)
+    return after
 
 
 def test_one_candidate_never_loads_the_scorer(bare, t2i, scorer):
@@ -175,13 +188,11 @@ def test_a_failed_score_invents_nothing_and_the_user_keeps_one(c, scorer, fail):
     accept = {"expected_revision": doc["revision"], "run_id": stage["run_id"], "input_hash": stage["input_hash"]}
     r = c.post(f"/comics/{doc['id']}/stages/render/accept", json=accept)
     assert r.status_code == 422 and "keep one" in r.text
-    r = c.post(f"/comics/{doc['id']}/panels/{panel['id']}/keep", json={"expected_revision": doc["revision"], "candidate_index": 1})
-    assert r.status_code == 200, r.text
-    doc = r.json()
+    doc = keep(c, doc, panel["id"], 1)
     group = doc["panels"][panel["id"]]["candidates"]
     assert doc["pages"][0]["panels"][0]["image_id"] == group["items"][1]["raw_artifact_id"]
     assert group["selected_by"] == "manual" and [s["by"] for s in group["selections"]] == ["manual"]
-    accept["expected_revision"] = doc["revision"]
+    accept |= {"expected_revision": doc["revision"], "run_id": doc["panels"][panel["id"]]["run_id"]}  # the run that detailed it
     assert c.post(f"/comics/{doc['id']}/stages/render/accept", json=accept).status_code == 200
 
 
@@ -196,8 +207,7 @@ def test_keeping_another_candidate_keeps_every_image(c, scorer):
     export = c.post(f"/comics/{doc['id']}/exports", json={"expected_revision": doc["revision"], "format": "png", "page_ids": [doc["pages"][0]["id"]]})
     assert export.status_code == 200, export.text
     assert not get(c, doc)["exports"][0]["stale"]
-    keep = {"expected_revision": doc["revision"], "candidate_index": 1}
-    doc = c.post(f"/comics/{doc['id']}/panels/{panel['id']}/keep", json=keep).json()
+    doc = keep(c, doc, panel["id"], 1)
     stage = doc["panels"][panel["id"]]
     assert doc["pages"][0]["panels"][0]["image_id"] == second and doc["pages"][0]["panels"][0]["seed"] == stage["candidates"]["items"][1]["seed"]
     assert stage["run_status"] == "review"  # another image than the accepted one: to review again
@@ -207,7 +217,7 @@ def test_keeping_another_candidate_keeps_every_image(c, scorer):
     assets = {a["id"] for a in c.get(f"/comics/{doc['id']}/assets").json()}
     assert {first, second} <= assets and c.get(f"/artifacts/{first}").status_code == 200
     assert c.get("/artifacts").json()["items"] == []  # still out of the gallery
-    again = c.post(f"/comics/{doc['id']}/panels/{panel['id']}/keep", json={**keep, "expected_revision": 1})
+    again = c.post(f"/comics/{doc['id']}/panels/{panel['id']}/keep", json={"candidate_index": 1, "expected_revision": 1})
     assert again.status_code == 200 and again.json()["revision"] == doc["revision"]  # the kept one: nothing changes
     reopened = get(c, doc)
     assert reopened["pages"][0]["panels"][0]["image_id"] == second

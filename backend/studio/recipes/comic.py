@@ -14,6 +14,12 @@ before anything runs, then scores every rendered candidate on the CPU (`score`: 
 or a replacement) once the last is rendered, the raw images before any later pass; Anima stays
 where it is and nothing else runs on the card meanwhile. A scorer failure leaves them unscored.
 
+Face detail and continuation (phase 14): once one candidate is kept (service.select), it alone is
+face-detailed by a detail.face step, which saves nothing when it finds no face (the raw image is
+then used); a keep run renders and scores nothing and only details the user's choice. A panel that
+continues from an earlier one renders its candidates by i2i from that panel's image, cut to its
+own render size first by a comic.crop step when the sizes differ.
+
 comic.beats: the script's first call (phase 5), a JSON-only job. It runs in the queue so a local
 model never shares the GPU with Anima, stores its result through ctx.with_store and saves nothing.
 comic.pages, the second call (phase 6), and comic.panels, the third (phase 7), are the same job
@@ -30,18 +36,31 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
+from PIL import Image
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationInfo,
+    model_validator,
+)
 
 from studio.comic import choice, mica, prompts, scoring, script, service
-from studio.comic.models import MAX_CANDIDATES, ColourMode
+from studio.comic.models import MAX_CANDIDATES, ColourMode, Frac
+from studio.engine.detect import FaceDetector
 from studio.engine.llm import ExpandError
 from studio.pipelines import anima_base
 from studio.pipelines.anima_base import Expand
-from studio.pipelines.base import Cancelled, Output, RunContext
+from studio.pipelines.base import ArtifactRef, Cancelled, Output, RunContext
 from studio.recipes.base import check_step
 from studio.settings import Settings
 
 log = logging.getLogger(__name__)
+
+# The candidates' share of a render job's progress when the kept one is face-detailed after them
+# (30 steps each against the detail's 20 on about one face).
+DETAIL_SHARE = 0.85
 
 
 class ToRender(BaseModel):
@@ -49,6 +68,18 @@ class ToRender(BaseModel):
 
     index: int = Field(ge=0, lt=MAX_CANDIDATES)
     seed: int = Field(ge=0, lt=2**32)
+
+
+class Continuation(BaseModel):
+    """Phase 14: the earlier panel's image a continuing panel is drawn from (service.source)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    panel_id: str
+    source: int  # the source panel's kept image, detailed when it was
+    crop: dict | None  # comic.crop's size and focus when the source is not the panel's render size (+ box, placed once made)
+    crop_artifact_id: int | None = None  # that crop, when a carried group was drawn from one already
+    strength: float = Field(ge=0.2, le=0.8)
 
 
 class ComicRenderRequest(BaseModel):
@@ -63,11 +94,83 @@ class ComicRenderRequest(BaseModel):
     colour_mode: ColourMode = "colour"  # what the expanded prompt is finalised in
     count: int = Field(1, ge=1, le=MAX_CANDIDATES)  # the group's candidates; more than one are scored
     candidates: list[ToRender] = Field(max_length=MAX_CANDIDATES)  # those still to render, in order
+    continuation: Continuation | None = None  # phase 14: i2i from an earlier panel instead of t2i
+    detail: dict | None = None  # phase 14: detail.face without source and seed ({prompt: None}: the render's); None: off
+    keep: int | None = Field(None, ge=0, lt=MAX_CANDIDATES)  # phase 14: kept by the user; nothing rendered or scored
 
     @model_validator(mode="after")
     def _step(self, info: ValidationInfo):
         self.image = check_step(info, "t2i.anima", {**self.image, "batch": 1})
+        if (c := self.continuation) is not None:
+            drawn = c.crop_artifact_id or (None if c.crop else c.source)
+            if drawn is None:
+                check_step(info, "comic.crop", {"source": c.source, **c.crop})
+            name, request = service.candidate_step(self.image, c.model_dump(), drawn, self.image["seed"])
+            check_step(info, name, request, ("source",) if drawn is None else ())
+        if self.detail is not None:
+            prompt = self.detail.get("prompt")
+            checked = check_step(info, "detail.face", {**self.detail, "prompt": prompt or self.image["prompt"]}, ("source",))
+            self.detail = {**checked, "prompt": prompt}
         return self
+
+
+class ComicCropRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: int
+    size: tuple[int, int]  # what it is scaled to: the continuing panel's render size
+    focus: tuple[Frac, Frac] | None = None  # the user's point to centre on (fractions of the source); None: its faces
+    # Where it was cut (x0, y0, x1, y1 in the source's pixels) and how it was chosen (service.crop_box):
+    # set on the output's params so they reproduce it; given, the box is used as it is.
+    box: tuple[int, int, int, int] | None = None
+    placed: Literal["focus", "faces", "centre"] | None = None
+    _source: ArtifactRef = PrivateAttr()
+
+    @model_validator(mode="after")
+    def _inside(self, info: ValidationInfo):
+        self._source = anima_base.artifact(info, self.source, "image", "source")
+        if self.box is not None:
+            x0, y0, x1, y1 = self.box
+            if not (0 <= x0 < x1 <= self._source.width and 0 <= y0 < y1 <= self._source.height):
+                raise ValueError(f"the crop box {list(self.box)} is not inside the {self._source.width} × {self._source.height} source")
+        if not all(anima_base.MIN_SIDE <= s <= anima_base.MAX_SIDE for s in self.size):
+            raise ValueError(f"a crop is scaled to {anima_base.MIN_SIDE}–{anima_base.MAX_SIDE} px a side")
+        return self
+
+
+class ComicCrop:
+    """comic.crop (phase 14): a continuation's source cut to the continuing panel's shape and scaled
+    to its render size, so i2i neither stretches it nor takes the source's own ratio. The cut is
+    placed by service.crop_box: on the user's focus, else around the faces the detector finds (the
+    face detail's detector, already on the GPU worker), else centred. A step of comic.render, saved
+    as an episode asset whose parent is the source; its params hold the box it chose."""
+
+    name = "comic.crop"
+    Request = ComicCropRequest
+
+    def __init__(self, detector: FaceDetector | None = None):
+        self.detector = detector
+
+    def run(self, req: ComicCropRequest, ctx: RunContext) -> list[Output]:
+        if not req._source.path.is_file():
+            raise FileNotFoundError(f"source #{req.source} was removed after the job was queued")
+        with Image.open(req._source.path) as im:
+            src = im.convert("RGB")
+        box, placed = (req.box, req.placed) if req.box is not None else \
+            service.crop_box(src.size, req.size, self._faces(src) if req.focus is None else (), req.focus)
+        out = src.crop(box).resize(req.size, Image.Resampling.LANCZOS)
+        params = {**req.model_dump(mode="json"), "box": list(box), "placed": placed}
+        return [Output(image=out, seed=None, params=params, parents=[req.source])]
+
+    def _faces(self, image: Image.Image) -> list:
+        """The source's faces, largest first; none when this server has no face detector fetched
+        (the crop is then centred and says so: `placed` "centre")."""
+        if self.detector is None:
+            return []
+        try:
+            return self.detector.boxes(image)
+        except FileNotFoundError:
+            return []
 
 
 class ComicRender:
@@ -81,21 +184,28 @@ class ComicRender:
     def run(self, req: ComicRenderRequest, ctx: RunContext) -> list[Output]:
         start = time.monotonic()
         # More than one candidate is scored: the scorer's files are checked before any GPU work.
-        model = self._scorer(req, ctx) if req.count > 1 else None
-        image = req.image
-        if req.expand is not None:
+        model = self._scorer(req, ctx) if req.count > 1 and req.keep is None else None
+        image, cont = req.image, req.continuation and req.continuation.model_dump()
+        # A continuation is drawn from its source, or from the source cut to the panel's size.
+        drawn = cont and (cont["crop_artifact_id"] or (None if cont["crop"] else cont["source"]))
+        if cont and drawn is None and req.candidates:
+            [drawn] = ctx.step("comic.crop", {"source": cont["source"], **cont["crop"]}, (0.0, 0.0))
+            hashes = {c.index: service._hash(service.candidate_step(image, cont, drawn, c.seed)[1]) for c in req.candidates}
+            ctx.with_store(lambda store: service.record_crop(store, req.episode_id, req.run_id, drawn, hashes))
+        if req.expand is not None and req.candidates:
             [expanded], [origin] = anima_base.expand(self.expander, self.tags_path, image["prompt"], req.expand, 1, True, ctx)
             fin = prompts.finalise(expanded, req.colour_mode, "render")  # locked tags that balanced, escaped tags
             image = {**image, "prompt": fin.positive, "origin": origin.model_dump()}
-            hashes = {c.index: service._hash({**image, "seed": c.seed}) for c in req.candidates}
+            hashes = {c.index: service._hash(service.candidate_step(image, cont, drawn, c.seed)[1]) for c in req.candidates}
             ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, hashes))
         # The run and its planned steps were stored at submit (service.start_render); a job that
         # ends between a step's save and its record is recovered from them.
         rendered, n = 0.0, len(req.candidates)
+        share = DETAIL_SHARE if req.detail is not None else 1.0  # of the job's progress; the detail has the rest
         for k, c in enumerate(req.candidates):
             began = time.monotonic()
             try:
-                ids = ctx.step("t2i.anima", {**image, "seed": c.seed}, (k / n, (k + 1) / n))
+                ids = ctx.step(*service.candidate_step(image, cont, drawn, c.seed), (share * k / n, share * (k + 1) / n))
             except Cancelled:
                 raise
             except Exception as e:
@@ -109,6 +219,7 @@ class ComicRender:
         scores = error = None
         if model is not None:
             ctx.check_cancel()
+            ctx.with_store(lambda store: service.record_phase(store, req.episode_id, req.run_id, "scoring"))
             files = ctx.with_store(lambda store: service.candidate_files(store, req.episode_id, req.run_id))
             began = time.monotonic()
             try:
@@ -118,8 +229,18 @@ class ComicRender:
                 error = str(e)
             timing["score"] = round(time.monotonic() - began, 2)
             ctx.check_cancel()
+        picked = ctx.with_store(lambda store: service.select(store, req.episode_id, req.run_id, scores, error))
+        # Only the kept candidate pays for a face detail; a panel without a face keeps its raw image.
+        detail = None
+        if picked is not None and req.detail is not None:
+            ctx.with_store(lambda store: service.record_phase(store, req.episode_id, req.run_id, "detailing"))
+            began = time.monotonic()
+            request = {**req.detail, "prompt": req.detail["prompt"] or image["prompt"], "source": picked["raw"], "seed": picked["seed"]}
+            ids = ctx.step("detail.face", request, (share, 1.0))
+            timing["detail"] = round(time.monotonic() - began, 2)
+            detail = {"status": "done" if ids else "no_faces", "artifact_id": ids[0] if ids else None, "seconds": timing["detail"]}
         timing["total"] = round(time.monotonic() - start, 2)
-        ctx.with_store(lambda store: service.complete(store, req.episode_id, req.run_id, scores, error, timing))
+        ctx.with_store(lambda store: service.complete(store, req.episode_id, req.run_id, detail, timing))
         return []
 
     def _scorer(self, req: ComicRenderRequest, ctx: RunContext) -> dict:

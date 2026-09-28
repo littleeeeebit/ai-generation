@@ -76,7 +76,9 @@ export interface paths {
         put?: never;
         /**
          * Keep Candidate
-         * @description Keep another of the panel's current candidates as its image (a manual selection).
+         * @description Keep another of the panel's current candidates as its image (a manual selection). With
+         *     face detail on and that candidate not detailed at the current setting, a run details it
+         *     first (the panel's stage shows it running); keeping the kept one then details it again.
          */
         post: operations["keep_candidate_comics__id__panels__panel_id__keep_post"];
         delete?: never;
@@ -1443,6 +1445,25 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * Detail
+         * @description A kept candidate's face detail (phase 14): `done` made `artifact_id` from the raw image,
+         *     `no_faces` found none to redraw (the raw image is used), `disabled` ran none. `hash`: the
+         *     settings it ran with (service.detail_hash); another value means it is to run again.
+         */
+        Detail: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "no_faces" | "disabled";
+            /** Artifact Id */
+            artifact_id?: number | null;
+            /** Hash */
+            hash: string;
+            /** Seconds */
+            seconds?: number | null;
+        };
         /** EpisodeDoc */
         EpisodeDoc: {
             /** Id */
@@ -1518,7 +1539,8 @@ export interface components {
          * EpisodeSettings
          * @description The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
          *     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
-         *     (phase 13) how many candidates a render makes, 1 meaning unscored.
+         *     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
+         *     candidate's faces are redrawn, and at what denoise (within detail.face's limits).
          */
         EpisodeSettings: {
             /**
@@ -1543,6 +1565,16 @@ export interface components {
              * @default 2
              */
             candidates: number;
+            /**
+             * Detail Faces
+             * @default true
+             */
+            detail_faces: boolean;
+            /**
+             * Detail Strength
+             * @default 0.4
+             */
+            detail_strength: number;
         };
         /** EpisodeSummary */
         EpisodeSummary: {
@@ -2195,7 +2227,8 @@ export interface components {
          * PanelCandidate
          * @description One image of a panel's candidate group: its render seed, the raw image it made (before any
          *     later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
-         *     render failed (`error`); both are what a resume renders.
+         *     render failed (`error`); both are what a resume renders. `detail`: its face detail once it was
+         *     kept (phase 14), an image of its own, never another candidate.
          */
         PanelCandidate: {
             /** Index */
@@ -2215,6 +2248,7 @@ export interface components {
             error?: string | null;
             /** Seconds */
             seconds?: number | null;
+            detail?: components["schemas"]["Detail"] | null;
         };
         /**
          * PanelCandidates
@@ -2248,6 +2282,20 @@ export interface components {
             timing: {
                 [key: string]: number;
             };
+        };
+        /**
+         * PanelImages
+         * @description The kept candidate's images, apart (phase 14).
+         */
+        PanelImages: {
+            /** Selected Raw Id */
+            selected_raw_id: number | null;
+            /** Detailed Id */
+            detailed_id: number | null;
+            /** Detail Status */
+            detail_status: ("done" | "no_faces" | "disabled") | null;
+            /** Detail Seconds */
+            detail_seconds: number | null;
         };
         /**
          * PanelScript
@@ -2352,6 +2400,14 @@ export interface components {
             candidates: components["schemas"]["PanelCandidates"] | null;
             /** Resume */
             resume: number[] | null;
+            images: components["schemas"]["PanelImages"] | null;
+            /** Detail Stale */
+            detail_stale: boolean;
+            /** Source Stale */
+            source_stale: boolean;
+            continuation: components["schemas"]["StageContinuation"] | null;
+            /** Phase */
+            phase: ("rendering" | "scoring" | "detailing") | null;
         };
         /** PanelsIn */
         PanelsIn: {
@@ -2633,6 +2689,10 @@ export interface components {
             ];
             /** Ratio Clamped */
             ratio_clamped: boolean;
+            /** Source Id */
+            source_id: number | null;
+            /** Source Error */
+            source_error: string | null;
         };
         /** RestoreIn */
         RestoreIn: {
@@ -2831,6 +2891,17 @@ export interface components {
             /** Renders */
             renders: boolean;
         };
+        /** SourceCrop */
+        SourceCrop: {
+            /** Size */
+            size: number[];
+            /** Focus */
+            focus?: number[] | null;
+            /** Box */
+            box?: number[] | null;
+            /** Placed */
+            placed?: ("focus" | "faces" | "centre") | null;
+        };
         /** SplitIn */
         SplitIn: {
             /** Expected Revision */
@@ -2913,6 +2984,21 @@ export interface components {
             warning: string | null;
             /** Cancelling */
             cancelling: boolean;
+        };
+        /**
+         * StageContinuation
+         * @description What a continuing run was drawn from (phase 14; the snapshot's `continuation`).
+         */
+        StageContinuation: {
+            /** Panel Id */
+            panel_id: string;
+            /** Source */
+            source: number;
+            crop: components["schemas"]["SourceCrop"] | null;
+            /** Crop Artifact Id */
+            crop_artifact_id: number | null;
+            /** Strength */
+            strength: number;
         };
         /** TagSuggestion */
         TagSuggestion: {

@@ -84,7 +84,11 @@ export function CandidatePicker({ group, stage, current, mono, busy, onKeep, onR
       )}
       {t.total != null && (
         <p className="text-xs text-muted-foreground tabular-nums">
-          This run took {seconds(t.total)}: rendering {seconds(t.render ?? 0)}{t.score != null ? `, scoring ${t.score.toFixed(1)} s on the CPU` : ''}
+          This run took {seconds(t.total)}: {[
+            t.render ? `rendering ${seconds(t.render)}` : null, // a Keep's run only details
+            t.score != null ? `scoring ${t.score.toFixed(1)} s on the CPU` : null,
+            t.detail != null ? `face detail ${seconds(t.detail)}` : null,
+          ].filter(Boolean).join(', ')}
         </p>
       )}
     </section>

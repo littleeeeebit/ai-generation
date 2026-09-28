@@ -11,7 +11,7 @@ import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from test_comic import FakeT2I, get, new_episode
+from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
@@ -31,7 +31,13 @@ from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
 from studio.pipelines.base import registry
-from studio.recipes.comic import ComicBeats, ComicPages, ComicPanels, ComicRender
+from studio.recipes.comic import (
+    ComicBeats,
+    ComicCrop,
+    ComicPages,
+    ComicPanels,
+    ComicRender,
+)
 from studio.settings import LOCAL_MODELS, Settings
 
 SITUATION = "비 오는 카페에서 두 친구가 오랜만에 만난다."
@@ -84,7 +90,8 @@ def world(tmp_path, monkeypatch, servers):
     settings = Settings(data_dir=tmp_path / "data", local_llm_url=w.ollama.url)
     expander = Expander(settings, gemini_url=w.gemini.url + "/")
     expander.unload_timeout = 1.0
-    pipelines = registry(ComicRender(), ComicBeats(expander), ComicPages(expander), ComicPanels(expander), FakeT2I())
+    pipelines = registry(ComicRender(), ComicBeats(expander), ComicPages(expander), ComicPanels(expander), FakeT2I(),
+                         FakeI2I(), FakeDetail(), ComicCrop())  # fmt: skip
     app = create_app(settings, pipelines, ModelRegistry({}), expander)
     with TestClient(app, base_url="http://127.0.0.1") as c:
         w.c = c
@@ -813,14 +820,23 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     prompt = r.json()["resolved"][second["id"]]["prompt"]
     for tag in ("cowboy shot", "1girl, short hair", "1boy, apron", "window light", "afternoon"):
         assert tag in prompt, prompt
-    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "stage": "render", "panel_ids": [second["id"]],
-            "candidate_count": 1}  # fmt: skip
-    job = c.post(f"/comics/{ep['id']}/runs", json=body).json()
-    wait_for(c, job["job_id"], "done")
+    # The script's continues_from reaches the page (phase 14): the second is drawn from the first's image.
+    assert second["continues_from"] == first["id"]
+    assert r.json()["resolved"][second["id"]]["source_error"] == "render page 1, panel 1 first: page 1, panel 2 continues from its image"
+
+    def render(p):
+        body = {"expected_revision": get(c, ep)["revision"], "request_id": str(uuid.uuid4()), "stage": "render", "panel_ids": [p["id"]],
+                "candidate_count": 1}  # fmt: skip
+        job = c.post(f"/comics/{ep['id']}/runs", json=body).json()
+        wait_for(c, job["job_id"], "done")
+
+    render(first)
+    render(second)
     ep = get(c, ep)
     stage = ep["panels"][second["id"]]
     assert stage["status"] == "review" and stage["snapshot"]["extras"][0]["name"] == "점원"
     assert stage["snapshot"]["prompt"] == prompt
+    assert stage["continuation"]["source"] == ep["pages"][0]["panels"][0]["image_id"] == stage["snapshot"]["source_id"]
 
     # A dialogue or sound edit alone leaves the render current; a camera edit makes it stale.
     doc = ep["script"]["panels"]
