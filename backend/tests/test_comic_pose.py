@@ -1,6 +1,7 @@
 """Phase 15: the anime pose benchmark. Metrics on synthetic persons; the app end to end with a fake
 t2i and fake readers standing in for the extractors."""
 
+import json
 import threading
 from typing import ClassVar
 
@@ -12,6 +13,7 @@ from test_comic import FakeT2I
 from studio.api.app import create_app
 from studio.comic import pose_benchmark as pb
 from studio.engine.registry import ModelRegistry
+from studio.jobs.store import PoseRun
 from studio.pipelines.base import registry
 from studio.recipes.comic import ComicPoseBench, ComicPoseSamples
 
@@ -222,6 +224,15 @@ def generated(c):
     return c.get(f"/comic-pose-benchmarks/{b['id']}").json()
 
 
+def test_only_the_benchmarks_own_generation_fills_a_sample(pose_app):
+    c = pose_app
+    b = c.post("/comic-pose-benchmarks", json={}).json()
+    item = {"sample_id": b["samples"][0]["id"], "prompt": "x", "seed": 1, "ratio": "3:4"}
+    job = c.post("/jobs", json={"pipeline": "comic.pose_samples", "request": {"benchmark_id": b["id"], "items": [item]}}).json()
+    wait_for(c, job["id"], "failed", timeout=30)
+    assert c.get(f"/comic-pose-benchmarks/{b['id']}").json()["counts"]["generated"] == 0
+
+
 def test_annotation_round_trip_keeps_invisible_joints_and_coordinates(pose_app):
     c = pose_app
     b = generated(c)
@@ -300,6 +311,13 @@ def test_runs_measure_select_and_record_a_missing_checkpoint_as_excluded(pose_ap
     job = c.post("/jobs", json={"pipeline": "comic.pose_bench", "request": {"benchmark_id": f["id"], "runs": runs}}).json()
     wait_for(c, job["id"], "failed", timeout=30)
     assert c.get(f"/comic-pose-benchmarks/{f['id']}").json()["report"] == rep
+    # nor claim a run still marked running whose own job ended (cancelled while queued, not yet reconciled)
+    store = c.app.state.store
+    orphan = store.add(PoseRun(id="orphan", benchmark_id=f["id"], candidate_id="dwpose", job_id=r.json()["runs_job"]["job_id"],
+                               result_json=json.dumps({"candidate": "dwpose", "status": "running"})))  # fmt: skip
+    job = c.post("/jobs", json={"pipeline": "comic.pose_bench", "request": {"benchmark_id": f["id"], "runs": {"dwpose": orphan.id}}}).json()
+    wait_for(c, job["id"], "failed", timeout=30)
+    assert store.get(PoseRun, "orphan").status == "running"
 
 
 def test_measure_calibrates_on_the_calibration_images_only(settings, monkeypatch):

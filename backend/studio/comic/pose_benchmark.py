@@ -686,10 +686,10 @@ def record_sample(store: Store, bid: str, sid: str, artifact_id: int) -> None:
     d = data(row)
     art = store.get(Artifact, artifact_id)
     s = sample(d, sid)
-    # Generation only fills samples without an image; anything else (a frozen benchmark, a job
-    # posted to /jobs by hand) would replace an image and drop its annotation.
-    if d["frozen"] or s["artifact_id"] is not None:
-        raise Conflict(f"sample {sid} already has its image, or the benchmark is frozen")
+    # Only the benchmark's own running generation fills samples without an image; anything else (a
+    # frozen benchmark, a job posted to /jobs by hand) could replace an image and drop its annotation.
+    if d["frozen"] or s["artifact_id"] is not None or not _live(store, (d["generation"] or {}).get("job_id")):
+        raise Conflict(f"sample {sid} is not one this benchmark's running generation fills")
     s |= {"artifact_id": artifact_id, "width": art.width, "height": art.height, "annotation": None,
           "annotation_version": s["annotation_version"] + 1, "reviewed": False}  # fmt: skip
     _save(store, row, d)
@@ -799,12 +799,20 @@ def start_runs(store: Store, bid: str, submit, candidate_ids: list[str]) -> Pose
     return _save(store, row, d)
 
 
+def _live(store: Store, job_id: int | None) -> bool:
+    """The job is the one running now: the queue runs one job at a time, so a recipe whose owning
+    job is running is that job, and one posted to /jobs by hand never owns anything."""
+    job = store.get(Job, job_id) if job_id is not None else None
+    return job is not None and job.status == "running"
+
+
 def open_runs(store: Store, bid: str, runs: dict[str, str]) -> None:
-    """Each candidate -> run id is a run start_runs queued for this benchmark and candidate and
-    still running: a comic.pose_bench job posted to /jobs by hand cannot replace a measurement."""
+    """Each candidate -> run id is a run start_runs queued for this benchmark and candidate, still
+    running and owned by the running job: a comic.pose_bench job posted to /jobs by hand cannot
+    replace a measurement, nor claim a run whose own job was cancelled before it started."""
     for cid, rid in runs.items():
         r = store.get(PoseRun, rid)
-        if r is None or r.benchmark_id != bid or r.candidate_id != cid or r.status != "running":
+        if r is None or r.benchmark_id != bid or r.candidate_id != cid or r.status != "running" or not _live(store, r.job_id):
             raise Conflict(f"run {rid} is not a running {cid} run of this benchmark")
 
 
