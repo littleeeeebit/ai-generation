@@ -370,6 +370,10 @@ def test_detail_face_action(studio):
     failed = run(s, "detail.face", source=src["id"], prompt="x")
     assert failed["status"] == "failed" and "no face found" in failed["error"]
     assert len(s.pipe.calls) == 1  # the faceless image never reached the model
+    # A comic's kept candidate (phase 14): no face saves nothing and the job succeeds.
+    none = run(s, "detail.face", source=src["id"], prompt="x", none_ok=True)
+    assert none["status"] == "done" and job_artifacts(s, none) == [] and len(s.pipe.calls) == 1
+    assert "none_ok" not in DetailFaceRequest.model_json_schema()["properties"]  # not a form field
 
 
 def test_detail_face_request_accepts_a_blank_prompt(tmp_path):

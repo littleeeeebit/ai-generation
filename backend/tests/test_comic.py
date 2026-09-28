@@ -49,6 +49,48 @@ class FakeT2I:
         ctx.check_cancel()
 
 
+class FakeI2I(FakeT2I):
+    """Stands in for i2i.anima (phase 14): a green image made from its source; `after` as t2i's."""
+
+    name = "i2i.anima"
+
+    def run(self, req, ctx):
+        self.requests.append(req.model_dump())
+        ctx.check_cancel()
+        yield Output(image=Image.new("RGB", (64, 90), (40, 200, 90)), seed=req.seed, params=req.model_dump(), parents=[req.source])
+        self.after.wait(10)
+        ctx.check_cancel()
+
+
+class FakeDetailRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    source: int
+    prompt: str
+    seed: int = 1234
+    none_ok: bool = False
+
+
+class FakeDetail:
+    """Stands in for detail.face (phase 14): `faces` found in every image. None: the step saves
+    nothing (a comic's none_ok) or fails as the real one does; otherwise a red image made from the
+    source."""
+
+    name = "detail.face"
+    Request = FakeDetailRequest
+
+    def __init__(self, faces=0):
+        self.faces, self.requests = faces, []
+
+    def run(self, req, ctx):
+        self.requests.append(req.model_dump())
+        ctx.check_cancel()
+        if not self.faces:
+            if not req.none_ok:
+                raise ValueError(f"no face found in #{req.source}")
+            return
+        yield Output(image=Image.new("RGB", (64, 90), (220, 40, 40)), seed=req.seed, params=req.model_dump(), parents=[req.source])
+
+
 @pytest.fixture
 def t2i():
     return FakeT2I()
@@ -56,7 +98,7 @@ def t2i():
 
 @pytest.fixture
 def client(settings, t2i, fake):
-    app = create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({}))
+    app = create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({}))
     with TestClient(app, base_url="http://127.0.0.1") as c:
         yield c
 
@@ -516,7 +558,8 @@ def test_a_duplicated_completion_changes_nothing(client):
     wait_for(client, run["job_id"], "done")
     ep = get(client, ep)
     store = client.app.state.store
-    service.complete(store, ep["id"], run["run_id"], {0: {"value": 0.1, "scorer": "x", "version": "x", "preprocess": "x"}})
+    service.select(store, ep["id"], run["run_id"], {0: {"value": 0.1, "scorer": "x", "version": "x", "preprocess": "x"}})
+    service.complete(store, ep["id"], run["run_id"], {"status": "done", "artifact_id": 1, "seconds": 1.0})
     assert get(client, ep) == ep
 
 
@@ -529,7 +572,7 @@ def wait_for_asset(client, ep):
 
 
 def test_a_restart_recovers_a_step_saved_before_the_process_stopped(settings, t2i, fake):
-    app = lambda: create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({}))
+    app = lambda: create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({}))
     with TestClient(app(), base_url="http://127.0.0.1") as c:
         ep = with_prompt(c, new_episode(c))
         t2i.after.clear()  # the step's image is saved, the step is not done
@@ -579,7 +622,7 @@ def test_a_phase_1_episode_is_upgraded_at_startup(settings, t2i, fake):
     }  # fmt: skip
     store.add(Episode(id="old", title="Phase 1", pages_json=json.dumps([page]), stage_state_json=json.dumps({"exports": {}})))
     store.close()
-    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         ep = c.get("/comics/old").json()
     panel = ep["pages"][0]["panels"][0]
     assert panel["order"] == 0 and panel["crop"]["mode"] == "cover"
@@ -609,7 +652,7 @@ def test_an_upgrade_the_new_rules_reject_never_stops_the_backend(settings, t2i, 
              "runs": {"q1": {"run_id": "r1"}}, "exports": {}}  # fmt: skip
     store.add(Episode(id="old", title="Phase 1", pages_json=json.dumps([page, edge]), stage_state_json=json.dumps(stage)))
     store.close()
-    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         ep = c.get("/comics/old").json()
     x, _, w, _ = models.Panel.model_validate(ep["pages"][0]["panels"][0]).bounds
     assert w == pytest.approx(models.MIN_SIDE) and x + w <= 1  # widened to the minimum, inside the page
@@ -663,7 +706,8 @@ def test_a_tail_joins_the_bubble_outline_and_panels_draw_in_reading_order():
 
 def test_line_limits_are_the_episodes_settings(client):
     ep = new_episode(client, page_count=1)
-    assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour", "expand": None, "candidates": 2}
+    assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour", "expand": None, "candidates": 2,
+                              "detail_faces": True, "detail_strength": 0.4}  # fmt: skip
     ep["pages"][0]["panels"][0]["lines"][0]["text"] = "가" * 41
     r = save(client, ep)
     assert r.status_code == 422 and "the limit is 40" in r.json()["detail"]
@@ -741,7 +785,7 @@ def test_a_phase_2_episode_is_upgraded_at_startup(settings, t2i, fake):
     }  # fmt: skip
     store.add(Episode(id="old", title="Phase 2", pages_json=json.dumps([page]), schema_version=2))
     store.close()
-    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         ep = c.get("/comics/old").json()
     panels = {p["id"]: p for p in ep["pages"][0]["panels"]}
     assert [ln["text"] for ln in panels[top]["lines"]] == ["하나", "둘", "셋 😀"]  # no font draws 😀: kept, saves
@@ -755,5 +799,5 @@ def test_a_phase_2_episode_is_upgraded_at_startup(settings, t2i, fake):
     sfx, big = ep["pages"][0]["sfx"]
     assert (sfx["font_px"], sfx["stroke_px"], sfx["font_id"]) == (100, 14, "black-han-sans")
     assert (big["text"], big["font_px"], big["stroke_px"]) == ("쾅 쾅!", 400, 56)
-    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         assert save(c, ep, title="Phase 2, saved").status_code == 200

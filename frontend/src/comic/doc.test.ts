@@ -5,10 +5,10 @@ import {
   addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds,
+  type StageView, estimateText, seconds, unlink,
 } from './doc.ts'
 
-const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2 }
+const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
 const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'): Doc => ({
   title: 'Scratch',
   revision,
@@ -18,7 +18,8 @@ const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'):
     id: 'p1', index: 0, side: 'left',
     panels: [{
       id: 'a', order: 0, polygon: rectangle({ x: 0, y: 0, w: 1, h: 1 }), crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt,
-      lines: [{ id: 'l', emotion: 'normal', text }], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, image_id: image, seed: image && 7,
+      lines: [{ id: 'l', emotion: 'normal', text }], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null,
+      continues_from: null, continuation_strength: 0.45, continuation_focus: null, image_id: image, seed: image && 7,
       border: { enabled: true, width: 6 }, bleed_edges: [], render_size: null,
     }],
     bubbles: [{ id: 'b', line_id: 'l', mode: 'vector', box: { x: 0, y: 0, w: 0.3, h: 0.1 }, tail: null, rotation: 0, style_overrides: { font_id: null } }],
@@ -188,6 +189,25 @@ test('a panel owns its lines: added, moved, deleted with their balloons', () => 
   assert.ok(!gone.bubbles.some((b) => b.line_id === firstLine || b.line_id === line)) // its balloons went with it
   page = removeLine(page, line)
   assert.ok(!owners(page).has(line) && !page.bubbles.some((b) => b.line_id === line))
+})
+
+test('a continuation to a deleted panel or page goes with it; the others stay', () => {
+  const one = addPanel(blankPage(0))
+  const [a, b] = inOrder(one.panels)
+  const two = blankPage(1)
+  const linked = [
+    { ...one, panels: one.panels.map((p) => (p.id === b.id ? { ...p, continues_from: a.id } : p)) },
+    { ...two, panels: two.panels.map((p) => ({ ...p, continues_from: b.id })) },
+  ]
+  assert.equal(unlink(linked), linked) // nothing dangles: the same pages
+  const [first, second] = unlink([{ ...linked[0], panels: linked[0].panels.filter((p) => p.id !== a.id) }, linked[1]])
+  assert.equal(first.panels[0].continues_from, null)
+  assert.equal(second.panels[0].continues_from, b.id)
+  assert.equal(unlink([linked[1]])[0].panels[0].continues_from, null) // its page deleted
+  // The link, its strength and its crop's focus are render inputs.
+  assert.notEqual(renderInputs(linked[0].panels[1]), renderInputs(b))
+  assert.notEqual(renderInputs({ ...b, continuation_strength: 0.6 }), renderInputs(b))
+  assert.notEqual(renderInputs({ ...b, continuation_focus: [0.5, 0.2] }), renderInputs(b))
 })
 
 test('renumbering after a move keeps ids and alternates sides from a left page', () => {

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, LayoutGrid, Plus, Redo2, RefreshCw, RotateCcw, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, LayoutGrid, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, locationsQuery, loraLabel, onEvent, posterUrl, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
@@ -14,7 +14,7 @@ import {
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
-  step, W, withFrame, withOwned, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  seconds, step, unlink, W, withFrame, withOwned, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
@@ -37,6 +37,8 @@ const EMOTION_LABEL: Record<Line['emotion'], string> = { normal: 'Normal', shout
 // What leaves the machine, said where the choice is made.
 const EXPAND_WITH: Record<Provider, string> = { gemini: "Gemini (sends each panel's tags to Google)", local: 'Local (stays on this PC)' }
 const MODE_LABEL: Record<ColourMode, string> = { colour: 'Colour', monochrome: 'Monochrome' }
+// How comic.crop placed a continuation's cut (service.crop_box), as the last-source row says it.
+const CROP_PLACED: Record<string, string> = { faces: 'around its faces ', focus: 'on your point ', centre: 'at the centre (no face found) ' }
 const CANDIDATE_READ_MS = 3000 // how often a running render's episode is re-read for its candidates
 
 /** What a panel's stage reads as, on its frame and in the object list. */
@@ -118,24 +120,30 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   useEffect(() => void reload(), [reload])
 
   // Comic jobs' progress from the events; a comic job's end re-reads (and so reconciles) the episode.
-  // A running render is re-read every few seconds too, so its candidates show as they are recorded.
+  // A running render is re-read every few seconds too, so its candidates show as they are recorded;
+  // an event inside that window is read once it ends, so a phase begun after the last event (scoring
+  // on the CPU sends none) still shows.
   const lastRead = useRef(0)
-  useEffect(
-    () =>
-      onEvent((e) => {
-        if (e.type === 'resync') return void reload()
-        if (e.type !== 'job.updated' || !e.pipeline.startsWith('comic.')) return
-        const seen = { status: e.status, progress: e.progress }
-        setJobs((prev) => advance(prev.has(e.id) ? prev : new Map(prev).set(e.id, seen), e.id, seen))
-        if (['done', 'failed', 'cancelled'].includes(e.status)) void reload()
-        // ponytail: a timed re-read, one GET per CANDIDATE_READ_MS while rendering; an event per recorded candidate if that shows
-        else if (e.pipeline === 'comic.render' && Date.now() - lastRead.current > CANDIDATE_READ_MS) {
+  const trailing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => {
+    const off = onEvent((e) => {
+      if (e.type === 'resync') return void reload()
+      if (e.type !== 'job.updated' || !e.pipeline.startsWith('comic.')) return
+      const seen = { status: e.status, progress: e.progress }
+      setJobs((prev) => advance(prev.has(e.id) ? prev : new Map(prev).set(e.id, seen), e.id, seen))
+      if (['done', 'failed', 'cancelled'].includes(e.status)) void reload()
+      // ponytail: a timed re-read, one GET per CANDIDATE_READ_MS while rendering; an event per recorded candidate if that shows
+      else if (e.pipeline === 'comic.render' && !trailing.current) {
+        const wait = Math.max(0, lastRead.current + CANDIDATE_READ_MS - Date.now())
+        trailing.current = setTimeout(() => {
+          trailing.current = undefined
           lastRead.current = Date.now()
           void reload()
-        }
-      }),
-    [reload],
-  )
+        }, wait)
+      }
+    })
+    return () => { off(); clearTimeout(trailing.current); trailing.current = undefined }
+  }, [reload])
 
   // The page shown, kept within the pages there are (an undo or another window can remove one).
   const pageIx = Math.min(shownPage, Math.max(0, (doc?.draft.pages.length ?? 1) - 1))
@@ -174,9 +182,14 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     }
   }, [pageKey, sheetsKey, id])
 
-  /** One edit to the draft, remembered for undo; edits sharing `key` within a second are one command. */
+  /** One edit to the draft, remembered for undo; edits sharing `key` within a second are one command.
+   *  A continuation to a panel the edit deleted goes with it. */
   const change = useCallback((fn: (d: Episode) => Episode, key: string | null = null) =>
-    setDoc((d) => d && { ...d, draft: fn(d.draft), history: remember(d.history, snapshot(d.draft), key, Date.now()) }), [])
+    setDoc((d) => {
+      if (!d) return d
+      const next = fn(d.draft)
+      return { ...d, draft: { ...next, pages: unlink(next.pages) }, history: remember(d.history, snapshot(d.draft), key, Date.now()) }
+    }), [])
   const editPage = useCallback((fn: (p: Page) => Page, key: string | null = null) =>
     change((d) => ({ ...d, pages: d.pages.map((p, i) => (i === pageIx ? fn(p) : p)) }), key), [change, pageIx])
 
@@ -264,7 +277,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     absorb(data as Episode)
   })
 
-  /** Keep another candidate as the panel's image: the server's field, so no save goes first. */
+  /** Keep another candidate as the panel's image: the server's field, so no save goes first. With
+   *  face detail on, a candidate not detailed yet is detailed by a run first; keeping the kept one
+   *  again redoes a stale detail. */
   const keepCandidate = (panelId: string, index: number) => act(async () => {
     const { data, error, response } = await api.POST('/comics/{id}/panels/{panel_id}/keep', {
       params: { path: { id, panel_id: panelId } },
@@ -272,6 +287,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     })
     if (response.status === 409) await reload() // a render or another window wrote meanwhile: shown now
     if (error || !data) return setNote({ text: detail(error), error: true })
+    const s = data.panels[panelId]
+    if (s?.status === 'running') setJobs((prev) => (prev.has(s.job_id) ? prev : new Map(prev).set(s.job_id, { status: 'queued', progress: 0 })))
     absorb(data as Episode)
   })
 
@@ -491,6 +508,17 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const chosenLine = chosen && selected?.kind === 'bubble' ? lineOf.get((chosen as Bubble).line_id) : undefined
   const chosenScene = draft.scenes.find((s) => s.id === sceneId)
   // A panel's resolved request, while the preview was made from what the panel now is.
+  /** The panels p can continue from: read earlier in the episode, of its scene, shot and angle
+   *  (service.source's rule), plus the one it links to now, whatever it is, so the select shows it. */
+  const sourcesFor = (p: Panel) => {
+    const all = draft.pages.flatMap((pg) => pg.panels.map((q) => ({ q, at: [pg.index, q.order] as const, label: `Page ${pg.index + 1}, panel ${q.order + 1}` })))
+    const here = all.find((e) => e.q.id === p.id)?.at
+    return all
+      .filter(({ q, at }) => q.id === p.continues_from || (here && (at[0] < here[0] || (at[0] === here[0] && at[1] < here[1]))
+        && q.scene_id === p.scene_id && q.shot === p.shot && q.angle === p.angle))
+      .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1])
+      .map(({ q, label }) => ({ id: q.id, label: `${label} · ${q.prompt.trim().slice(0, 40) || 'no prompt'}` }))
+  }
   const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes, draft.settings) ? shownPreview.resolved[p.id] : undefined)
   const setSettings = (patch: Partial<Settings>, key: string | null = null) => change((d) => ({ ...d, settings: { ...d.settings, ...patch } }), key)
   const overrides = draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.colour_mode && p.colour_mode !== draft.settings.colour_mode).length, 0)
@@ -595,6 +623,17 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             {candidates === 1 ? 'One image per render, not scored.'
               : base.scorer_missing ? `Can't render ${candidates}: ${base.scorer_missing}.`
               : `The highest provisional score is kept; you can keep another.`}
+          </p>
+          <Button size="sm" variant={draft.settings.detail_faces ? 'secondary' : 'ghost'} aria-pressed={draft.settings.detail_faces} className="self-start text-sm"
+            onClick={() => setSettings({ detail_faces: !draft.settings.detail_faces })}>
+            <ScanFace />Detail faces
+          </Button>
+          {draft.settings.detail_faces && (
+            <Num label="Face detail strength" value={draft.settings.detail_strength} min={0.05} max={1} step={0.05}
+              onChange={(v) => setSettings({ detail_strength: Math.round(v * 100) / 100 }, 'detail_strength')} />
+          )}
+          <p className="text-xs text-muted-foreground">
+            {draft.settings.detail_faces ? "The kept image's faces are redrawn; a panel with none keeps its image." : 'Kept images are used as rendered.'}
           </p>
         </fieldset>
         <nav aria-label="Scenes" className="flex flex-col gap-1">
@@ -768,6 +807,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onRender={() => void renderPanel(chosen.id)}
             onResume={() => void renderPanel(chosen.id, true)}
             onKeep={(i) => void keepCandidate(chosen.id, i)}
+            sources={sourcesFor(chosen as Panel)}
+            detailFaces={draft.settings.detail_faces}
             onAccept={(s) => void acceptPanel(s)}
             onCancel={(s) => void cancelRun(s.run_id)}
             onImport={(f) => void importImage(chosen.id, f)}
@@ -952,7 +993,7 @@ function ObjectList({ page, panels, selected, badges, lettered, onSelect, onAddP
 }
 
 function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, count, linesFirst, stage, state, job, busy, candidates, estimate, blocked,
-  onChange, onReorder, onDelete, onRender, onResume, onKeep, onAccept, onCancel, onImport }: {
+  sources, detailFaces, onChange, onReorder, onDelete, onRender, onResume, onKeep, onAccept, onCancel, onImport }: {
   panel: Page['panels'][number]
   scenes: Scene[]
   sceneLabel: (s: Scene) => string
@@ -967,6 +1008,8 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   candidates: number // what a render makes (the episode's setting)
   estimate?: Estimate | null
   blocked: string | null | undefined // why a render cannot start (no scorer for more than one)
+  sources: { id: string; label: string }[] // the panels it can continue from
+  detailFaces: boolean // the episode's setting: a stale detail is redone, or the raw image used
   onChange: (patch: Partial<Page['panels'][number]>, key: string | null) => void
   onReorder: (by: -1 | 1) => void
   onDelete: () => void
@@ -981,12 +1024,16 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   const shown = state?.status
   const running = shown === 'running' || shown === 'cancelling'
   const group = stage?.candidates
+  const kept = stage?.images
+  const [view, setView] = useState<'detailed' | 'raw'>('detailed')
+  const redetail = !!stage?.detail_stale && (shown === 'review' || shown === 'accepted') // a stale run is rendered again instead
   // Before phase 13 a run's last output was its image; a candidate run shows all of them below.
   const late = stage && !group && stage.outputs.length > 0 && stage.outputs.at(-1) !== panel.image_id ? stage.outputs.at(-1) : undefined
   const older = state?.imageStale && panel.image_id != null ? ' · image stale' : '' // one line: the row keeps its height
   const made = group ? group.items.filter((c) => c.raw_artifact_id != null).length : 0
   const progress = job?.status === 'running'
-    ? group && group.count > 1 && job.progress >= 0.999 ? `Scoring ${group.count} candidates on the CPU`
+    ? stage?.phase === 'detailing' ? 'Detailing faces'
+    : group && group.count > 1 && (stage?.phase === 'scoring' || job.progress >= 0.999) ? `Scoring ${group.count} candidates on the CPU`
     : `Rendering${group && group.count > 1 ? ` · ${made} of ${group.count} candidates` : ''} ${Math.round(job.progress * 100)}%`
     : 'Queued'
   const when = estimateText(candidates, estimate)
@@ -994,8 +1041,11 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
     : running ? progress
     : shown === 'failed' ? `Failed: ${stage?.error ?? 'unknown error'}${older}`
     : shown === 'cancelled' ? `Cancelled${older}`
-    : shown === 'stale' ? late != null ? 'Finished after the panel changed: not used' : 'The panel changed since this image was made'
-    : shown === 'review' ? 'To review: accept it or render again'
+    : shown === 'stale' ? late != null ? 'Finished after the panel changed: not used'
+      : stage?.continuation && resolved?.source_id != null && resolved.source_id !== stage.continuation.source
+        ? `Drawn from #${stage.continuation.source}; its source is now #${resolved.source_id}`
+      : 'The panel changed since this image was made'
+    : shown === 'review' ? stage?.detail_stale ? 'To review: its face detail is not the episode\'s setting now' : 'To review: accept it or render again'
     : shown === 'accepted' ? 'Accepted'
     : panel.image_id != null ? 'Imported image' : 'No image yet'
   const b = bounds(panel.polygon)
@@ -1029,6 +1079,50 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
           <option value="monochrome">Monochrome</option>
         </select>
       </label>
+      <div className="flex items-end gap-2">
+        <label className="flex min-w-0 flex-auto flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Continues from</span>
+          <select className={SELECT} value={panel.continues_from ?? ''} onChange={(e) => onChange({ continues_from: e.target.value || null }, null)}>
+            <option value="">None: drawn from its prompt</option>
+            {sources.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </label>
+        {panel.continues_from && (
+          <div className="w-24 shrink-0">
+            <Num label="Strength" value={panel.continuation_strength} min={0.2} max={0.8} step={0.05}
+              onChange={(v) => onChange({ continuation_strength: Math.min(0.8, Math.max(0.2, Math.round(v * 100) / 100)) }, key('continuation-strength'))} />
+          </div>
+        )}
+      </div>
+      {!panel.continues_from && sources.length === 0 && (
+        <p className="-mt-2 text-xs text-muted-foreground">No earlier panel has this scene, shot and angle to continue from.</p>
+      )}
+      {panel.continues_from && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Crop of the source, when its shape differs</span>
+          <div role="group" aria-label="Crop of the source" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
+            {([null, 'point'] as const).map((m) => (
+              <button key={String(m)} type="button" aria-pressed={(panel.continuation_focus != null) === (m === 'point')}
+                className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => onChange({ continuation_focus: m ? panel.continuation_focus ?? [0.5, 0.5] : null }, null)}>
+                {m ? 'Centre on a point' : 'Around its faces'}
+              </button>
+            ))}
+          </div>
+          {panel.continuation_focus && (
+            <div className="grid grid-cols-2 gap-2">
+              {(['x', 'y'] as const).map((axis, i) => (
+                <Num key={axis} label={`Source ${axis.toUpperCase()} (%)`} value={pct(panel.continuation_focus![i])} min={0} max={100} step={1}
+                  onChange={(v) => {
+                    const f = [...panel.continuation_focus!] as [number, number]
+                    f[i] = Math.min(1, Math.max(0, v / 100))
+                    onChange({ continuation_focus: f }, key(`continuation-focus-${axis}`))
+                  }} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="What a render sends">
         <span className="text-xs font-medium text-muted-foreground">Renders with</span>
         {!resolved ? <span className="text-xs text-muted-foreground">Resolving…</span>
@@ -1054,7 +1148,25 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
             {resolved.render_size.join(' × ')} px{resolved.ratio_clamped ? ': the frame is past 4:1, so it shows a crop of this' : ''}
           </span>
         )}
+        {resolved?.source_error ? <span role="alert" className="text-xs font-medium text-destructive break-words">{resolved.source_error}</span>
+          : resolved?.source_id != null && (
+            <span className="text-xs font-medium text-muted-foreground tabular-nums">
+              Redrawn from image #{resolved.source_id} at {panel.continuation_strength}; if its shape differs, cropped
+              {panel.continuation_focus ? ' on your point' : ' around its faces'}
+            </span>
+          )}
       </div>
+      {stage?.continuation && (
+        <div className="flex items-center gap-2 rounded-[6px] border p-2" aria-label="What the last render was drawn from">
+          <img src={posterUrl(stage.continuation.crop_artifact_id ?? stage.continuation.source)} alt="The last render's source"
+            className={`h-12 w-auto rounded-[4px] object-cover ${mono ? 'grayscale' : ''}`} />
+          <span className="text-xs text-muted-foreground tabular-nums break-words">
+            Last render drawn from #{stage.continuation.source}
+            {stage.continuation.crop ? `, cropped ${CROP_PLACED[stage.continuation.crop.placed ?? ''] ?? ''}to ${stage.continuation.crop.size.join(' × ')} px (#${stage.continuation.crop_artifact_id ?? '…'})` : ''}
+            {` at ${stage.continuation.strength}`}
+          </span>
+        </div>
+      )}
       {sent && (
         <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="What the last render sent">
           <span className="text-xs font-medium text-muted-foreground">Last render sent, expanded</span>
@@ -1065,14 +1177,14 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !!blocked || (resolved ? !!resolved.error : !panel.prompt.trim())} onClick={onRender}
+        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !!blocked || (resolved ? !!resolved.error || !!resolved.source_error : !panel.prompt.trim())} onClick={onRender}
           title={blocked ?? undefined}>
           {panel.image_id != null || group ? 'Render again' : 'Render'}
         </Button>
         <Button size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => file.current?.click()}><ImageUp />Image file</Button>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = '' }} />
         {/* Last, so it going away after a click moves nothing under the pointer. */}
-        {stage && shown === 'review' && <Button size="sm" className="text-sm" disabled={busy} onClick={() => onAccept(stage)}><Check />Accept</Button>}
+        {stage && shown === 'review' && <Button size="sm" className="text-sm" disabled={busy || stage.detail_stale} onClick={() => onAccept(stage)}><Check />Accept</Button>}
       </div>
       <p className={`-mt-1 text-xs tabular-nums ${blocked ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
         {blocked ? `Can't render ${candidates} candidates: set 1 under Renders, or fetch the scorer (Models screen)`
@@ -1088,6 +1200,40 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
           </button>
         )}
       </div>
+      {group && stage && kept?.selected_raw_id != null && (
+        <section aria-label="Kept image" className="flex flex-col gap-1.5">
+          <div className="flex h-7 items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Kept image</span>
+            {kept.detailed_id != null && (
+              <div role="group" aria-label="Kept image view" className="ml-auto flex h-7 rounded-[6px] bg-muted p-0.5">
+                {(['detailed', 'raw'] as const).map((v) => (
+                  <button key={v} type="button" aria-pressed={view === v}
+                    className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    onClick={() => setView(v)}>
+                    {v === 'detailed' ? 'Face detail' : 'Raw'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <img src={posterUrl(view === 'raw' || kept.detailed_id == null ? kept.selected_raw_id : kept.detailed_id)}
+            alt={view === 'raw' || kept.detailed_id == null ? 'The kept image as rendered' : 'The kept image with its faces detailed'}
+            className={`max-h-48 w-full rounded-[6px] bg-muted object-contain ${mono ? 'grayscale' : ''}`} />
+          <p className={`text-xs tabular-nums ${redetail ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+            {running && stage.phase === 'detailing' ? `#${kept.selected_raw_id} · its faces are being detailed`
+              : redetail ? `${detailFaces ? 'The face detail setting changed since: detail it again' : 'Face detail is off now: use the raw image'}${shown === 'review' ? ' before accepting' : ''}`
+              : kept.detail_status === 'done' ? `#${view === 'raw' ? kept.selected_raw_id : kept.detailed_id} · faces detailed in ${seconds(kept.detail_seconds ?? 0)}`
+              : kept.detail_status === 'no_faces' ? `#${kept.selected_raw_id} · no face found, so the raw image is used`
+              : kept.detail_status === 'disabled' ? `#${kept.selected_raw_id} · face detail was off`
+              : `#${kept.selected_raw_id} · made before face detail`}
+          </p>
+          {redetail && group.selected_index != null && (
+            <Button size="sm" variant="secondary" className="self-start text-sm" disabled={busy || running} onClick={() => onKeep(group.selected_index!)}>
+              {detailFaces ? <><ScanFace />Detail again</> : 'Use the raw image'}
+            </Button>
+          )}
+        </section>
+      )}
       {group && stage && (
         <CandidatePicker group={group} stage={stage} current={shown !== 'stale'} mono={mono} busy={busy || running} onKeep={onKeep} onResume={onResume} />
       )}

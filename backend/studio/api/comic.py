@@ -130,6 +130,32 @@ class EpisodeSummary(BaseModel):
     updated_at: datetime
 
 
+class PanelImages(BaseModel):
+    """The kept candidate's images, apart (phase 14)."""
+
+    selected_raw_id: int | None
+    detailed_id: int | None  # the face detail's image; None when none was drawn
+    detail_status: Literal["done", "no_faces", "disabled"] | None  # None: not detailed yet (a run from before phase 14)
+    detail_seconds: float | None
+
+
+class SourceCrop(BaseModel):
+    size: list[int]  # the render size it is scaled to
+    focus: list[float] | None = None  # the user's point it centres on; None: around the faces
+    box: list[int] | None = None  # x0, y0, x1, y1 in the source, once comic.crop chose it
+    placed: Literal["focus", "faces", "centre"] | None = None  # how it was chosen (service.crop_box)
+
+
+class StageContinuation(BaseModel):
+    """What a continuing run was drawn from (phase 14; the snapshot's `continuation`)."""
+
+    panel_id: str
+    source: int  # the source panel's kept image, detailed when it was
+    crop: SourceCrop | None  # None: the source was already the render size
+    crop_artifact_id: int | None  # comic.crop's image, once the job made it
+    strength: float
+
+
 class PanelStage(BaseModel):
     status: str  # running | review | accepted | failed | cancelled | stale, as the saved panel reads it
     run_status: str  # the run's own: review or accepted where `status` says the panel changed since
@@ -144,6 +170,10 @@ class PanelStage(BaseModel):
     snapshot: dict | None  # what the run rendered: sheet copies, scene, prompt, LoRAs, seed (service._snapshot)
     candidates: PanelCandidates | None  # phase 13: the run's candidates, scores and the kept one; None before
     resume: list[int] | None  # an interrupted group still current: the candidate indices a resume renders ([]: only scoring)
+    images: PanelImages | None  # phase 14: the kept candidate's raw and detailed images; None while nothing is kept
+    detail_stale: bool  # the kept image's face detail is not the episode's setting now: Keep it again to redo it
+    continuation: StageContinuation | None  # what the run drew from; None for a render from its prompt
+    phase: Literal["rendering", "scoring", "detailing"] | None  # what a running render is doing
 
 
 class RenderEstimate(BaseModel):
@@ -544,6 +574,8 @@ class Resolved(BaseModel):
     expand: bool  # an LLM expands the prompt as the job runs; monochrome filters that again
     render_size: tuple[int, int]  # the pixels a render makes for the frame's bounding box (service.render_size)
     ratio_clamped: bool  # the box is past 4:1 (1:4): the render is that, and the frame shows a crop of it
+    source_id: int | None  # phase 14: the image a continuation is drawn from (service.source); None renders from the prompt
+    source_error: str | None  # why the panel it continues from cannot be drawn from now (a render refuses it)
 
 
 class RefreshIn(BaseModel):
@@ -780,8 +812,11 @@ def router(settings: Settings) -> APIRouter:
 
     @r.post("/{id}/panels/{panel_id}/keep", response_model=EpisodeDoc)
     async def keep_candidate(id: str, panel_id: str, body: KeepIn, request: Request):
-        """Keep another of the panel's current candidates as its image (a manual selection)."""
-        ep = call(service.keep, store(request), episode(request, id), body.expected_revision, panel_id, body.candidate_index)
+        """Keep another of the panel's current candidates as its image (a manual selection). With
+        face detail on and that candidate not detailed at the current setting, a run details it
+        first (the panel's stage shows it running); keeping the kept one then details it again."""
+        ep = call(service.keep, store(request), request.app.state.queue.submit, episode(request, id), body.expected_revision,
+                  panel_id, body.candidate_index)  # fmt: skip
         return view(request, ep)
 
     @r.post("/{id}/runs/{run_id}/cancel", response_model=EpisodeDoc, status_code=202)
@@ -887,10 +922,18 @@ def router(settings: Settings) -> APIRouter:
         if body.scenes is not None:
             sc = call(Script.model_validate, {**sc.model_dump(mode="json"), "scenes": body.scenes})
         call(service.bind, store(request), sc, [draft])
+        # The episode's pages with this draft page in its place: a continuation reads its source there.
+        ps = [draft if q.id == draft.id else q for q in service.pages(ep)]
+        st = service.state(ep)
         resolved = {}
         for p in draft.panels:
             common = {"colour_mode": prompts.colour_mode(p, es), "expand": es.expand is not None,
                       "render_size": service.render_size(p), "ratio_clamped": service.clamped(p)}
+            try:
+                link = service.source(ps, st, sc, es, p)
+                common |= {"source_id": link and link[1], "source_error": None}
+            except service.Invalid as e:
+                common |= {"source_id": None, "source_error": str(e)}
             try:
                 r, fin = service.resolved(p, sc, es)
                 resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed, **common}
@@ -906,7 +949,7 @@ def router(settings: Settings) -> APIRouter:
         kinds = {str(b.id): "bubble" for b in draft.bubbles}
         return {
             "svg": svg,
-            "input_hashes": {str(p.id): service.input_hash(p, sc, es) for p in draft.panels},
+            "input_hashes": {str(p.id): service.input_hash(p, sc, es, ps) for p in draft.panels},
             "resolved": resolved,
             "objects": [
                 {"id": k, "kind": kinds.get(k, "sfx"), "box": v.box, "rotation": v.rotation, "interior": v.interior,

@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 from test_characters import upload
-from test_comic import FakeT2I, get, new_episode, render_panel, save
+from test_comic import FakeDetail, FakeT2I, get, new_episode, render_panel, save
 from test_lora import kohya, write
 
 from studio.api.app import create_app
@@ -50,7 +50,7 @@ def t2i():
 def c(settings, t2i, fake):
     for n in "abcdefghi":
         write(settings.loras_dir / f"{n}.safetensors", kohya(40))
-    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as client:
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({})), base_url="http://127.0.0.1") as client:
         yield client
 
 
@@ -565,7 +565,7 @@ def cx(settings, t2i, fake, tmp_path):
     csv = tmp_path / "tags.csv"
     csv.write_text("name,type,count\n1girl,0,9\nred_eyes,0,9\nsmile,0,9\nblue_sky,0,9\n", encoding="utf-8")
     expander = ColourExpander()
-    app = create_app(settings, registry(ComicRender(expander, csv), t2i, fake), ModelRegistry({}))
+    app = create_app(settings, registry(ComicRender(expander, csv), t2i, fake, FakeDetail()), ModelRegistry({}))
     with TestClient(app, base_url="http://127.0.0.1") as client:
         client.expander = expander
         yield client

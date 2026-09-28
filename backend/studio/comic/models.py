@@ -139,13 +139,16 @@ MAX_CANDIDATES = 8
 class EpisodeSettings(Doc):
     """The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
-    (phase 13) how many candidates a render makes, 1 meaning unscored."""
+    (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
+    candidate's faces are redrawn, and at what denoise (within detail.face's limits)."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
     colour_mode: ColourMode = "colour"
     expand: RenderExpand | None = None
     candidates: int = Field(2, ge=1, le=MAX_CANDIDATES)
+    detail_faces: bool = True
+    detail_strength: float = Field(0.4, ge=0.05, le=1.0)
 
 
 class Score(Doc):
@@ -157,10 +160,22 @@ class Score(Doc):
     preprocess: str
 
 
+class Detail(Doc):
+    """A kept candidate's face detail (phase 14): `done` made `artifact_id` from the raw image,
+    `no_faces` found none to redraw (the raw image is used), `disabled` ran none. `hash`: the
+    settings it ran with (service.detail_hash); another value means it is to run again."""
+
+    status: Literal["done", "no_faces", "disabled"]
+    artifact_id: int | None = None
+    hash: str
+    seconds: float | None = None
+
+
 class PanelCandidate(Doc):
     """One image of a panel's candidate group: its render seed, the raw image it made (before any
     later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
-    render failed (`error`); both are what a resume renders."""
+    render failed (`error`); both are what a resume renders. `detail`: its face detail once it was
+    kept (phase 14), an image of its own, never another candidate."""
 
     index: int = Field(ge=0, lt=MAX_CANDIDATES)
     seed: int = Field(ge=0, lt=2**32)
@@ -169,6 +184,7 @@ class PanelCandidate(Doc):
     status: Literal["pending", "rendered", "scored", "failed"] = "pending"
     error: str | None = None
     seconds: float | None = None  # its render, as measured in the job
+    detail: Detail | None = None
 
 
 class Selection(Doc):
@@ -190,7 +206,7 @@ class PanelCandidates(Doc):
     selected_by: Literal["score", "manual", "single"] | None = None
     selections: list[Selection] = []
     score_error: str | None = None
-    timing: dict[str, float] = {}  # seconds: render (the candidates this run made), score, total
+    timing: dict[str, float] = {}  # seconds: render (the candidates this run made), score, detail, total
 
     def missing(self) -> list[PanelCandidate]:
         """The candidates a resume renders: pending or failed."""
@@ -328,6 +344,13 @@ class Panel(Doc):
     angle: Angle | None = None
     extras: list[uuid.UUID] = Field([], max_length=MAX_PANEL_EXTRAS)  # extras of the episode (Script.extras)
     colour_mode: ColourMode | None = None  # phase 8: set only by the user; None follows the episode
+    # Phase 14: an earlier panel of the same scene, shot and angle whose kept image this one is
+    # redrawn from (i2i at the strength), checked when it renders; None renders from the prompt.
+    continues_from: uuid.UUID | None = None
+    continuation_strength: float = Field(0.45, ge=0.2, le=0.8)
+    # Where the source is cut when its shape is not this panel's: the point (a fraction of the
+    # source) the crop centres on. None places it around the source's faces (service.crop_box).
+    continuation_focus: Point | None = None
     image_id: int | None = None
     seed: int | None = None
     render_size: tuple[int, int] | None = None  # the server's: the art's pixels, set with image_id
@@ -351,6 +374,8 @@ class Panel(Doc):
         self.bleed_edges = [s for s in SIDES if s in self.bleed_edges]
         if len(set(self.leads)) != len(self.leads) or len(set(self.extras)) != len(self.extras):
             raise ValueError("a panel names a lead or an extra twice")
+        if self.continues_from == self.id:
+            raise ValueError("a panel cannot continue from itself")
         return self
 
     @property

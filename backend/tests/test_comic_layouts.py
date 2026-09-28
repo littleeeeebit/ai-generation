@@ -15,7 +15,7 @@ import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
-from test_comic import FakeT2I, get, new_episode, render_panel, save
+from test_comic import FakeDetail, FakeT2I, get, new_episode, render_panel, save
 
 from studio.api.app import create_app
 from studio.comic import layouts as L
@@ -569,7 +569,7 @@ def test_extreme_frames_render_clamped_and_every_size_is_one_t2i_makes():
 @pytest.fixture
 def comic(settings, fake):
     t2i = FakeT2I()
-    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         c.t2i = t2i
         yield c
 

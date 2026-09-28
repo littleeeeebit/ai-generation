@@ -49,6 +49,17 @@ candidate still to render (`candidate`: its index), each candidate recorded as i
 then scored (more than one) and one selected; the panel's image is the selected candidate's. An
 interrupted group keeps what it rendered: a resume is a new run carrying the group over, which
 renders only the missing candidates and scores them all. `resumed_from` names the run it continues.
+
+Phase 14: the kept candidate alone gets a face detail (detail.face), stored on its candidate
+(models.Detail) apart from its raw image; the panel's image is the detailed one, or the raw one
+when no face was found or detail is off. `detail_hash` is the setting it was made with: another
+setting leaves the image in place and says so (`detail_stale`) until it is detailed again. Keeping
+another candidate reuses its detail when that is current; otherwise a new run carries the group
+over (`keep`: the index) and runs only the detail. A panel that `continues_from` an earlier one is
+drawn by i2i from that panel's image (source), cropped first by a comic.crop step to its own
+render size when the two differ (`continuation` on the snapshot: the concrete ids). Its input hash
+covers that image and the source panel's own hash, so a new image or an edit upstream stales every
+panel down the chain.
 """
 
 import hashlib
@@ -56,7 +67,7 @@ import json
 import os
 import secrets
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from studio.comic import choice, layouts, lettering, mica, prompts, render
@@ -71,6 +82,7 @@ from studio.comic.models import (
     Beats,
     Box,
     Bubble,
+    Detail,
     EpisodeSettings,
     Line,
     Page,
@@ -108,9 +120,15 @@ HASH_VERSION = 2
 MAX_LORAS = cast.max_length(AnimaRequest, "loras")
 # What a run stores of what it rendered: the sheets and scene it resolved, and the request.
 # 2: phase 8, its colour mode, the monochrome record and the expansion. 3: phase 10, the geometry.
-# 4: phase 13, the candidates (count, base seed and each seed; `seed` is the base).
-SNAPSHOT_VERSION = 4
+# 4: phase 13, the candidates (count, base seed and each seed; `seed` is the base). 5: phase 14, the
+# face detail and the continuation (`source_id` is the source panel's image).
+SNAPSHOT_VERSION = 5
 ESTIMATE_SAMPLES = 8  # the latest candidate render times a render's estimate is made from
+# The face detail's knobs besides its strength: detail.face's defaults (phase 14).
+DETAIL = {"crop_factor": 2.5, "steps": 20, "max_faces": 4}
+# What a face is redrawn with in a panel of more than one character: no one's identity tags.
+GENERIC_FACE = "masterpiece, best quality, detailed face, detailed eyes"
+T2I_ONLY = ("ratios", "megapixels", "detail_faces")  # what an i2i request of a t2i one leaves out
 
 
 class Conflict(Exception):
@@ -238,14 +256,16 @@ def clamped(p: Panel) -> bool:
     return _ratio(p) != f"{round(w * render.W)}:{round(h * render.H)}"
 
 
-def input_hash(p: Panel, sc: Script, es: EpisodeSettings) -> str:
+def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str:
     """Everything a panel's render depends on, and nothing else: the resolved prompt and LoRAs
     (the panel's own prompt, its leads, its scene and location, as the episode holds them), the
     size t2i will generate at (a resize that keeps it keeps the image), the settings and the
-    model, and (phase 8) monochrome with its dictionary's version and the expansion, when on. The
-    crop, the border and bleed, the frame's exact vertices (its box's ratio is the size), the
-    lettering and the other panels are left out: changing them recomposes the page, no render. A panel without LoRAs hashes as it did before phase 4, a colour one without expansion
-    as before phase 8."""
+    model, (phase 8) monochrome with its dictionary's version and the expansion, when on, and
+    (phase 14) the panel it continues from (_link). The crop, the border and bleed, the frame's
+    exact vertices (its box's ratio is the size), the lettering and the other panels are left out:
+    changing them recomposes the page, no render. The face detail is not a render input
+    (detail_hash). A panel without LoRAs hashes as it did before phase 4, a colour one without
+    expansion as before phase 8, one that continues from none as before phase 14."""
     r = prompts.resolve(p, sc)
     return _hash({
         "v": HASH_VERSION,
@@ -257,7 +277,141 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings) -> str:
         **({"loras": r.loras} if r.loras else {}),
         **({"mono": prompts.colour_words()[0]} if prompts.colour_mode(p, es) == "monochrome" else {}),
         **({"expand": es.expand.model_dump()} if es.expand else {}),
+        **({"continues": _link(p, sc, es, ps)} if p.continues_from is not None else {}),
     })
+
+
+def _positions(ps: list[Page]) -> dict[str, tuple[tuple[int, int], Panel]]:
+    """Panel id -> (its place in reading order: page index, order) and the panel."""
+    return {str(q.id): ((page.index, q.order), q) for page in ps for q in page.panels}
+
+
+def _link(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> dict:
+    """What a continuing panel's render takes from the panel it continues from: that panel's image
+    and its own input hash (so an edit upstream stales the chain), the strength and where the crop
+    centres. Only an earlier panel is followed, so a link forward or round in a circle never recurses
+    (source refuses it)."""
+    # ponytail: rehashes the chain for each panel of it (quadratic in its length); memoise if chains ever get long
+    at = _positions(ps)
+    here, there = at.get(str(p.id)), at.get(str(p.continues_from))
+    earlier = here is not None and there is not None and there[0] < here[0]
+    return {
+        "from": str(p.continues_from),
+        "image": there[1].image_id if there else None,
+        "of": input_hash(there[1], sc, es, ps) if earlier else None,
+        "strength": p.continuation_strength,
+        "focus": p.continuation_focus and list(p.continuation_focus),
+    }
+
+
+def _where(pos: tuple[int, int]) -> str:
+    return f"page {pos[0] + 1}, panel {pos[1] + 1}"
+
+
+def source(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) -> tuple[Panel, int] | None:
+    """The panel p continues from and the image its render is drawn from, checked as it renders
+    (Invalid, naming what to do): a panel of the episode, read earlier, of the same scene, shot and
+    angle, not rendering now, with an image made for what it now is (its kept image, detailed when
+    it has one). None when p continues from none: a render from its prompt. Never a quiet t2i."""
+    if p.continues_from is None:
+        return None
+    at = _positions(ps)
+    here = at[str(p.id)][0]
+    if (there := at.get(str(p.continues_from))) is None:
+        raise Invalid(f"{_where(here)} continues from a panel the episode no longer has: pick another or none")
+    pos, t = there
+    if pos >= here:
+        raise Invalid(f"{_where(here)} continues from {_where(pos)}, which is not read before it: a panel continues only from an earlier one")
+    if (t.scene_id, t.shot, t.angle) != (p.scene_id, p.shot, p.angle):
+        raise Invalid(f"{_where(here)} continues from {_where(pos)}, which has another scene, shot or angle: "
+                      "a panel continues only from one of the same scene, shot and angle")  # fmt: skip
+    run = _current_run(st, str(t.id))
+    if run is not None and run["status"] == "running":
+        raise Invalid(f"{_where(pos)} is rendering: {_where(here)} continues from its image, so wait for it")
+    if t.image_id is None:
+        raise Invalid(f"render {_where(pos)} first: {_where(here)} continues from its image")
+    made = next((r["input_hash"] for r in st["runs"].values() if t.image_id in r["outputs"]), None)
+    if made is not None and made != input_hash(t, sc, es, ps):
+        raise Invalid(f"{_where(pos)} changed since its image was made: render it again before {_where(here)}, which continues from it")
+    return t, t.image_id
+
+
+def fit_box(size: tuple[int, int], target: tuple[int, int]) -> list[int]:
+    """The largest rectangle of the target's aspect centred in an image of `size` (x0, y0, x1, y1):
+    what a continuation keeps of its source before it is scaled to its own render size."""
+    (sw, sh), (tw, th) = size, target
+    if sw * th > sh * tw:  # the source is wider: its sides go
+        w = min(sw, max(1, round(sh * tw / th)))
+        x0 = (sw - w) // 2
+        return [x0, 0, x0 + w, sh]
+    h = min(sh, max(1, round(sw * th / tw)))
+    y0 = (sh - h) // 2
+    return [0, y0, sw, y0 + h]
+
+
+# Room kept around faces in a continuation's crop, in heights of the largest face: above it for
+# the hair a face box leaves out, below it for the chin and neck.
+HEADROOM, CHINROOM = 0.5, 0.25
+
+
+def crop_box(size: tuple[int, int], target: tuple[int, int], faces: Sequence[Sequence[float]] = (),
+             focus: Sequence[float] | None = None) -> tuple[list[int], str]:
+    """Where a continuation's crop (fit_box's rectangle) sits in its source, and how it was placed:
+    - "focus": centred on the user's point (fractions of the source), as far as the source allows;
+    - "faces": around the faces (detect.FaceDetector's boxes, largest first). The largest and every
+      other that fits with it are kept whole with HEADROOM and CHINROOM, their centre on the upper
+      third line where that room allows (the eye line of a manga panel), centred across;
+    - "centre": neither, as fit_box.
+    A portrait source continued by a wide panel therefore keeps the head, not the middle."""
+    sw, sh = size
+    x0, y0, x1, y1 = fit_box(size, target)
+    w, h = x1 - x0, y1 - y0
+    if focus is not None:
+        left, top, placed = focus[0] * sw - w / 2, focus[1] * sh - h / 2, "focus"
+    elif faces:
+        fh = faces[0][3] - faces[0][1]
+        above, below = HEADROOM * fh, CHINROOM * fh
+
+        def union(bs):
+            return min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)
+
+        group = [faces[0]]
+        for f in faces[1:]:
+            u = union([*group, f])
+            if u[2] - u[0] <= w and u[3] - u[1] + above + below <= h:
+                group.append(f)
+        ux0, uy0, ux1, uy1 = union(group)
+        left = (ux0 + ux1) / 2 - w / 2
+        # The upper third, moved as little as keeps the room: above first, since a cut head reads worse.
+        top = min(max((uy0 + uy1) / 2 - h / 3, uy1 + below - h), uy0 - above)
+        placed = "faces"
+    else:
+        return [x0, y0, x1, y1], "centre"
+    left = min(max(round(left), 0), sw - w)
+    top = min(max(round(top), 0), sh - h)
+    return [left, top, left + w, top + h], placed
+
+
+def detail_hash(es: EpisodeSettings) -> str:
+    """The face detail setting a kept image is detailed with (models.Detail.hash)."""
+    return _hash({"detail": {**DETAIL, "strength": es.detail_strength} if es.detail_faces else None})
+
+
+def _detail(p: Panel, r: prompts.Resolved, mode: str, es: EpisodeSettings) -> dict | None:
+    """The detail.face request a render runs on its kept candidate, without its source and seed;
+    None with detail off. With one character or none, the render's own prompt (`prompt` None: the
+    render's as sent, expanded or not) and LoRAs. With more, a generic face prompt with the scene's
+    tags and only the location's LoRAs: detection finds faces, not whose they are, so no one's
+    identity is drawn onto a face picked by its size (per-character prompts wait for manual face
+    anchors)."""
+    if not es.detail_faces:
+        return None
+    knobs = {"engine": 2, "batch": 1, "strength": es.detail_strength, **DETAIL, "none_ok": True}
+    if len(p.leads) + len(p.extras) <= 1:
+        return {**knobs, "prompt": None, "loras": r.loras}
+    scene = [r.location.tags if r.location else "", *((r.scene.lighting_tags, r.scene.time_tags) if r.scene else ())]
+    face = prompts.finalise(prompts.join(GENERIC_FACE, *scene), mode, "face")
+    return {**knobs, "prompt": face.positive, "loras": r.location.loras if r.location else []}
 
 
 def resolved(p: Panel, sc: Script, es: EpisodeSettings) -> tuple[prompts.Resolved, prompts.Final]:
@@ -285,12 +439,15 @@ def _idea(p: Panel, r: prompts.Resolved) -> str:
 
 
 def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: dict | None, p: Panel,
-              group: PanelCandidates) -> dict:
+              group: PanelCandidates, detail: dict | None, cont: dict | None) -> dict:
     """What a run rendered: the sheet copies and scene it resolved, the concrete request, (phase 8)
     its colour mode, what monochrome removed and the expansion, (phase 10) the frame it was
-    requested for, the size it renders at, whether that ratio was clamped, and the crop then, and
-    (phase 13) its candidates' seeds. An expanding run's prompt is the locked tags until its job
-    has expanded them (record_expansion)."""
+    requested for, the size it renders at, whether that ratio was clamped, and the crop then,
+    (phase 13) its candidates' seeds and (phase 14) the face detail it runs (its `prompt` None: the
+    render's) and the continuation: the source panel, its image, the crop's size and focus (its box
+    and placement once made), the crop's
+    image once made (record_crop) and the strength. An expanding run's prompt is the locked tags
+    until its job has expanded them (record_expansion)."""
     snap = {
         "geometry": {
             "polygon": [list(v) for v in p.polygon],
@@ -308,7 +465,9 @@ def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: d
         "loras": concrete.get("loras", []),
         "seed": concrete["seed"],
         "controls": [],
-        "source_id": None,
+        "source_id": cont["source"] if cont else None,
+        "continuation": cont,  # its crop id: a resumed group's carried crop, else None until record_crop
+        "detail": detail,
         "characters": concrete.get("characters", []),
         "colour_mode": fin.mode,
         "mono": fin.mono(),
@@ -340,6 +499,33 @@ def record_expansion(store: Store, episode_id: str, run_id: str, prompt: str, re
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
+def record_crop(store: Store, episode_id: str, run_id: str, crop_id: int, request_hashes: dict[int, str]) -> None:
+    """A continuation's crop of its source, from its job before the candidates are drawn from it:
+    the snapshot's crop id with the box comic.crop chose and how (its artifact's request, which
+    reproduces it), and each candidate step's parent and request hash with it."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    made = json.loads(store.get(Artifact, crop_id).request_json)
+    snap = {k: v for k, v in run["snapshot"].items() if k != "hash"}
+    crop = {**snap["continuation"]["crop"], "box": made["box"], "placed": made["placed"]}
+    snap["continuation"] = {**snap["continuation"], "crop": crop, "crop_artifact_id": crop_id}
+    run["snapshot"] = {**snap, "hash": _hash(snap)}
+    for step in run["steps"]:
+        step["parents"] = [crop_id]
+        step["request_hash"] = request_hashes.get(step["candidate"], step["request_hash"])
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+
+
+def record_phase(store: Store, episode_id: str, run_id: str, phase: str) -> None:
+    """What a running render is doing: rendering, scoring or detailing (the editor's status line)."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    run["phase"] = phase
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
 def _current_run(st: dict, panel_id: str) -> dict | None:
     return st["runs"].get(st["panels"].get(panel_id, {}).get("run_id") or "")
 
@@ -353,54 +539,98 @@ def resumable(st: dict, panel_id: str, h: str) -> tuple[dict, PanelCandidates] |
     return run, PanelCandidates.model_validate(run["candidates"])
 
 
+def candidate_step(image: dict, cont: dict | None, source: int | None, seed: int) -> tuple[str, dict]:
+    """The step one candidate renders by: t2i from the prompt, or for a continuation (phase 14)
+    i2i from `source` (the source panel's image, or its crop) at the continuation's strength, at
+    the source's size, which is the panel's render size."""
+    if cont is None:
+        return "t2i.anima", {**image, "seed": seed}
+    i2i = {k: v for k, v in image.items() if k not in T2I_ONLY}
+    return "i2i.anima", {**i2i, "source": source, "strength": cont["strength"], "seed": seed}
+
+
 def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
-                 panel_id: str, count: int | None = None, resume: bool = False, scorer_missing: str | None = None) -> dict:
+                 panel_id: str, count: int | None = None, resume: bool = False, scorer_missing: str | None = None,
+                 keep: int | None = None) -> dict:
     """Queue comic.render for one panel: `count` candidates (None: the episode's setting) from a
     new base seed, or with `resume` the panel's interrupted group, only its missing candidates
-    rendered. More than one needs the scorer (`scorer_missing`: scoring.missing, why it cannot
-    score; Invalid before anything is queued). `submit` is the queue's (pydantic.ValidationError
-    for a request t2i refuses, a removed LoRA among them). The request is resolved here, once, from
-    the episode's sheet copies, and sent with no `characters`. Submit and the stage write happen
-    with no await between them, so the run and its planned steps are stored before the worker can
-    start the job."""
+    rendered, or with `keep` (phase 14, from keep) the current group with that candidate kept,
+    nothing rendered, only its face detail. More than one needs the scorer (`scorer_missing`:
+    scoring.missing, why it cannot score; Invalid before anything is queued) unless nothing is to
+    be scored. A panel that continues from another renders by i2i from that panel's image (source;
+    Invalid when it cannot), cropped first when the sizes differ. `submit` is the queue's
+    (pydantic.ValidationError for a request a step refuses, a removed LoRA among them). The request
+    is resolved here, once, from the episode's sheet copies, and sent with no `characters`. Submit
+    and the stage write happen with no await between them, so the run and its planned steps are
+    stored before the worker can start the job."""
     st = state(ep)
     if request_id in st["requests"]:
         run = st["runs"][st["requests"][request_id]]
         return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
-    p, sc, es = panel(pages(ep), panel_id), script(ep), settings(ep)
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    p = panel(ps, panel_id)
     if p is None:
         raise Invalid(f"no panel {panel_id} in this episode")
     r, fin = resolved(p, sc, es)
-    run_id, h = str(uuid.uuid4()), input_hash(p, sc, es)
+    link = source(ps, st, sc, es, p)
+    run_id, h = str(uuid.uuid4()), input_hash(p, sc, es, ps)
     image = {**RENDER, "prompt": fin.positive, "loras": r.loras, "ratios": [_ratio(p)]}
     expand = {**es.expand.model_dump(), "idea": _idea(p, r)} if es.expand else None
     prev = None
-    if resume:
-        found = resumable(st, panel_id, h)
-        if found is None:
-            raise Invalid("this panel has no interrupted candidates to resume, or it changed since they were made; render it")
-        prev, group = found
-        group = group.model_copy(update={"score_error": None, "timing": {}})
+    if resume or keep is not None:
+        if keep is not None:  # keep checked the run and the candidate
+            prev = _current_run(st, panel_id)
+            group = PanelCandidates.model_validate(prev["candidates"]).model_copy(update={"timing": {}})
+            if group.selected_index != keep:
+                group.selected_index, group.selected_by = keep, "manual"
+                group.selections.append(Selection(index=keep, by="manual", at=now().isoformat()))
+        else:
+            found = resumable(st, panel_id, h)
+            if found is None:
+                raise Invalid("this panel has no interrupted candidates to resume, or it changed since they were made; render it")
+            prev, group = found
+            group = group.model_copy(update={"score_error": None, "timing": {}})
         if prev["snapshot"].get("expanded"):  # the candidates it rendered share one expansion: so do the rest
             image["prompt"], expand = prev["snapshot"]["prompt"], None
     else:
         n = count or es.candidates
         base = secrets.randbelow(2**32)
         group = PanelCandidates(count=n, base_seed=base, items=[PanelCandidate(index=i, seed=s) for i, s in enumerate(seeds(base, n))])
-    if group.count > 1 and scorer_missing:
+    if group.count > 1 and scorer_missing and keep is None:
         raise Invalid(scorer_missing)
-    todo = group.missing()
+    cont = None
+    if link is not None:
+        t, src = link
+        art = store.get(Artifact, src)
+        if art is None:
+            raise Invalid(f"the image #{src} this panel continues from is gone: render the panel it continues from again")
+        size = render_size(p)
+        # The crop is placed by its step (comic.crop runs the face detector); record_crop adds the box.
+        focus = p.continuation_focus and list(p.continuation_focus)
+        crop = None if (art.width, art.height) == size else {"size": list(size), "focus": focus}
+        cont = {"panel_id": str(t.id), "source": src, "crop": crop, "crop_artifact_id": None, "strength": p.continuation_strength}
+        held = (prev or {}).get("snapshot", {}).get("continuation")
+        if crop and held and held["source"] == src and held["crop"] and held["crop_artifact_id"] is not None \
+                and {k: held["crop"].get(k) for k in crop} == crop:  # the crop the carried candidates were drawn from
+            cont["crop"], cont["crop_artifact_id"] = held["crop"], held["crop_artifact_id"]
+    todo = group.missing() if keep is None else []
     job = submit("comic.render", {
         "episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h,
         "image": {**image, "seed": group.base_seed}, "expand": expand, "colour_mode": fin.mode,
         "count": group.count, "candidates": [{"index": c.index, "seed": c.seed} for c in todo],
+        "continuation": cont, "detail": _detail(p, r, fin.mode, es), "keep": keep,
     })  # fmt: skip
-    concrete = json.loads(job.request_json)["image"]  # as t2i stores it, with its defaults
-    steps = [{"target": panel_id, "pipeline": "t2i.anima", "request_hash": _hash({**concrete, "seed": c.seed}), "seed": c.seed,
-              "parents": [], "outputs": None, "candidate": c.index} for c in todo]  # fmt: skip
-    snap = _snapshot(r, fin, concrete, expand, p, group)
+    sent = json.loads(job.request_json)
+    concrete = sent["image"]  # as t2i stores it, with its defaults
+    drawn = cont and (cont["source"] if not cont["crop"] else cont["crop_artifact_id"])  # None: the crop is still to make
+    steps = []
+    for c in todo:
+        name, request = candidate_step(concrete, cont, drawn, c.seed)
+        steps.append({"target": panel_id, "pipeline": name, "request_hash": _hash(request), "seed": c.seed,
+                      "parents": [drawn] if drawn else [], "outputs": None, "candidate": c.index})  # fmt: skip
+    snap = _snapshot(r, fin, concrete, expand, p, group, sent["detail"], cont)
     if prev is not None and expand is None and es.expand:  # the carried expansion, as the run it resumes recorded it
         snap = {k: v for k, v in snap.items() if k != "hash"} | {k: prev["snapshot"][k] for k in ("expand", "expanded", "mono")}
         snap["hash"] = _hash(snap)
@@ -408,6 +638,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         "id": run_id, "stage": "render", "targets": [panel_id], "request_id": request_id, "input_hash": h,
         "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": steps, "attention": None,
         "snapshot": snap, "candidates": group.model_dump(), "resumed_from": prev and prev["id"],
+        "keep": keep, "detail_hash": detail_hash(es), "phase": "rendering" if keep is None else "detailing",
     }  # fmt: skip
     st["requests"][request_id] = run_id
     st["panels"][panel_id] = {**st["panels"].get(panel_id, {}), "run_id": run_id}
@@ -478,14 +709,21 @@ def _select(group: PanelCandidates) -> None:
         group.selections.append(Selection(index=index, by=by, at=now().isoformat()))
 
 
+def image_of(c: PanelCandidate) -> int | None:
+    """What a kept candidate puts on its panel: its face detail when one was drawn, else its raw image."""
+    return c.detail.artifact_id if c.detail and c.detail.status == "done" else c.raw_artifact_id
+
+
 def _chosen(run: dict) -> tuple[int | None, int | None, list[int]]:
     """A finished run's image and seed for its panel, and every image it made: the selected
-    candidate's (none selected: None), or before phase 13 its last step's last output."""
+    candidate's (none selected: None), detailed when it was (phase 14), or before phase 13 its last
+    step's last output. The detailed images are among those it made, after the raw ones."""
     if run.get("candidates"):
         group = PanelCandidates.model_validate(run["candidates"])
         made = [c.raw_artifact_id for c in group.items if c.raw_artifact_id is not None]
+        made += [c.detail.artifact_id for c in group.items if c.detail and c.detail.artifact_id is not None]
         kept = next((c for c in group.items if c.index == group.selected_index), None)
-        return (kept.raw_artifact_id, kept.seed, made) if kept else (None, None, made)
+        return (image_of(kept), kept.seed, made) if kept else (None, None, made)
     last = run["steps"][-1]
     ids = last["outputs"] or []
     return (ids[-1] if ids else None), last["seed"], ids
@@ -506,30 +744,52 @@ def _settle(ps: list[Page], sc: Script, es: EpisodeSettings, st: dict, run: dict
     p = panel(ps, pid)
     current = (
         p is not None and bool(made) and st["panels"].get(pid, {}).get("run_id") == run["id"]
-        and input_hash(p, sc, es) == run["input_hash"]
+        and input_hash(p, sc, es, ps) == run["input_hash"]
     )  # fmt: skip
     run.update(status="review" if current else "stale", outputs=made)
     if current and image is not None:
         p.image_id, p.seed, p.render_size = image, seed, _render_size(run)
 
 
-def complete(store: Store, episode_id: str, run_id: str, scores: dict[int, dict] | None = None,
-             score_error: str | None = None, timing: dict[str, float] | None = None) -> None:
-    """A render's result, from its recipe once every candidate is rendered: their scores (index ->
-    models.Score; none for a single candidate) or why there are none, and what the run took. The
-    group selects one (_select) and settles. Only a run still running takes it: a repeated
-    completion, or one reconcile already recovered, changes nothing. Nothing is written for a
-    deleted episode."""
+def select(store: Store, episode_id: str, run_id: str, scores: dict[int, dict] | None = None,
+           score_error: str | None = None) -> dict | None:
+    """A render's choice, from its recipe once every candidate is rendered: their scores (index ->
+    models.Score; none for a single candidate) or why there are none, then the group selects one
+    (_select). A keep run (start_render's `keep`) was chosen by the user and is scored no more.
+    Returns the kept candidate to detail, {index, raw, seed}, or None: none selected, or the run no
+    longer running (a repeated call, one reconcile recovered, a deleted episode)."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return None
+    ep, st, run = found
+    group = PanelCandidates.model_validate(run["candidates"])
+    if run.get("keep") is None:
+        for c in group.items:
+            if scores and c.index in scores:
+                c.score, c.status = Score.model_validate(scores[c.index]), "scored"
+        group.score_error = score_error
+        _select(group)
+    run["candidates"] = group.model_dump()
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    kept = next((c for c in group.items if c.index == group.selected_index), None)
+    return {"index": kept.index, "raw": kept.raw_artifact_id, "seed": kept.seed} if kept else None
+
+
+def complete(store: Store, episode_id: str, run_id: str, detail: dict | None = None,
+             timing: dict[str, float] | None = None) -> None:
+    """A render's end, from its recipe once its selection (select) was detailed: `detail`
+    ({status done|no_faces, artifact_id, seconds}; None: detail off, or none selected) joins the
+    kept candidate with the setting the run was queued with, and the run settles. Only a run still
+    running takes it: a repeated completion, or one reconcile already recovered, changes nothing.
+    Nothing is written for a deleted episode."""
     if (found := _running(store, episode_id, run_id)) is None:
         return
     ep, st, run = found
     ps = pages(ep)
     group = PanelCandidates.model_validate(run["candidates"])
-    for c in group.items:
-        if scores and c.index in scores:
-            c.score, c.status = Score.model_validate(scores[c.index]), "scored"
-    group.score_error, group.timing = score_error, timing or {}
-    _select(group)
+    group.timing = timing or {}
+    kept = next((c for c in group.items if c.index == group.selected_index), None)
+    if kept is not None and "detail_hash" in run:
+        kept.detail = Detail(hash=run["detail_hash"], **(detail or {"status": "disabled"}))
     run["candidates"] = group.model_dump()
     _settle(ps, script(ep), settings(ep), st, run)
     store.update_episode(ep.id, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))  # the event loop: nothing wrote in between
@@ -599,8 +859,11 @@ def _recover_candidates(store: Store, ps: list[Page], sc: Script, es: EpisodeSet
             ambiguous.append((step["candidate"], found))
     run["candidates"] = group.model_dump()
     how = f"job #{job.id}, which ended {job.status}" + (f" ({job.error})" if job.error else "") if job is not None else "a job that is gone"
-    if group.count == 1 and not group.missing():
-        _select(group)
+    # A single rendered candidate, or a keep run (its choice made at submit): settled without the
+    # face detail it may not have finished, which the panel then offers to run again.
+    if run.get("keep") is not None or (group.count == 1 and not group.missing()):
+        if run.get("keep") is None:
+            _select(group)
         run["candidates"] = group.model_dump()
         _settle(ps, sc, es, st, run)
         run["attention"] = f"recovered from {how}"
@@ -678,7 +941,7 @@ def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | N
         raise Invalid(f"the panel run {run_id} rendered was deleted")
     if st["panels"].get(pid, {}).get("run_id") != run_id:
         raise Conflict("a newer run replaced this one; reload it")
-    if input_hash_ != run["input_hash"] or input_hash(p, script(ep), settings(ep)) != run["input_hash"]:
+    if input_hash_ != run["input_hash"] or input_hash(p, script(ep), settings(ep), ps) != run["input_hash"]:
         raise Conflict("the panel changed since this image was made; render it again")
     if run["status"] == "accepted":
         return ep
@@ -687,6 +950,8 @@ def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | N
     image = _chosen(run)[0]
     if image is None:
         raise Invalid("no candidate could be scored: keep one first")
+    if detail_stale(run, settings(ep)):
+        raise Invalid("the kept image's face detail is not the episode's setting now: detail it again, then accept")
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
     run["status"] = "accepted"
@@ -694,14 +959,30 @@ def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | N
     return _write(store, ep, revision, stage_state_json=json.dumps(st))
 
 
-def keep(store: Store, ep: Episode, revision: int, panel_id: str, index: int) -> Episode:
-    """The user's choice among the panel's current candidates: that candidate's image becomes the
-    panel's, recorded as a manual selection. The run must have finished (review or accepted) and
-    the panel still hash as it did; keeping another one than an accepted run's sends it back to
-    review. What was made from the old choice goes stale with the image (exports; later phases'
-    passes and continuations read the kept image). Every candidate stays an episode asset.
-    Keeping the kept one again changes nothing."""
-    st, ps = state(ep), pages(ep)
+def detail_stale(run: dict, es: EpisodeSettings) -> bool:
+    """Whether the kept candidate's face detail is not what the episode's setting makes now: made
+    at another setting, or never made while detail is on (a run from before phase 14). A running
+    render or detail run is not stale: its detail is still to come. Nor is an image with no face:
+    it is used as rendered at any setting (turning detail on again finds none, off uses it raw)."""
+    if not run.get("candidates") or run["status"] == "running":
+        return False
+    group = PanelCandidates.model_validate(run["candidates"])
+    kept = next((c for c in group.items if c.index == group.selected_index), None)
+    if kept is None or (kept.detail is not None and kept.detail.status == "no_faces"):
+        return False
+    return es.detail_faces if kept.detail is None else kept.detail.hash != detail_hash(es)
+
+
+def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, panel_id: str, index: int) -> Episode:
+    """The user's choice among the panel's current candidates, recorded as a manual selection. The
+    run must have finished (review or accepted) and the panel still hash as it did. With face detail
+    on, a candidate not detailed at the current setting is detailed first: a new run carries the
+    group over (start_render's `keep`) and the panel takes the image when it ends. Otherwise its
+    image (detailed, or raw) is the panel's at once, and keeping another one than an accepted run's
+    sends it back to review. What was made from the old choice goes stale with the image (exports,
+    and the panels continuing from this one). Every candidate stays an episode asset. Keeping the
+    kept one again changes nothing, unless its detail is stale: that details it again."""
+    st, ps, sc, es = state(ep), pages(ep), script(ep), settings(ep)
     p = panel(ps, panel_id)
     if p is None:
         raise Invalid(f"no panel {panel_id} in this episode")
@@ -710,22 +991,29 @@ def keep(store: Store, ep: Episode, revision: int, panel_id: str, index: int) ->
         raise Invalid("this panel has no candidates to keep from")
     if run["status"] not in ("review", "accepted"):
         raise Invalid(f"the render is {run['status']}: resume it or render again before keeping a candidate")
-    if input_hash(p, script(ep), settings(ep)) != run["input_hash"]:
+    if input_hash(p, sc, es, ps) != run["input_hash"]:
         raise Conflict("the panel changed since these candidates were made; render it again")
     group = PanelCandidates.model_validate(run["candidates"])
     item = next((c for c in group.items if c.index == index), None)
     if item is None or item.raw_artifact_id is None:
         raise Invalid(f"candidate {index + 1} has no image")
-    if group.selected_index == index and p.image_id == item.raw_artifact_id:
+    current = item.detail is not None and item.detail.hash == detail_hash(es)
+    if group.selected_index == index and current and p.image_id == image_of(item):
         return ep
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
-    group.selected_index, group.selected_by = index, "manual"
-    group.selections.append(Selection(index=index, by="manual", at=now().isoformat()))
+    if es.detail_faces and not current:
+        start_render(store, submit, ep, revision, str(uuid.uuid4()), panel_id, keep=index)
+        return store.get(Episode, ep.id)
+    if not current:  # detail is off
+        item.detail = Detail(status="disabled", hash=detail_hash(es))
+    if group.selected_index != index:
+        group.selected_index, group.selected_by = index, "manual"
+        group.selections.append(Selection(index=index, by="manual", at=now().isoformat()))
     run["candidates"] = group.model_dump()
     if run["status"] == "accepted":
         run["status"] = "review"
-    p.image_id, p.seed, p.render_size = item.raw_artifact_id, item.seed, _render_size(run)
+    p.image_id, p.seed, p.render_size = image_of(item), item.seed, _render_size(run)
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
@@ -1093,7 +1381,7 @@ def _bubble(p: Panel, k: int, line: Line) -> Bubble:
 def panels_plan(ps: list[Page], sc: Script) -> tuple[list[Page], Script, dict]:
     """The pages and script accepting the panel script gives. Each script panel is written into
     the page panel with its id: its prompt (the action, composition and visual tags), leads,
-    extras, scene, shot, angle and lines. A line keeps the balloon that draws its id; a new line
+    extras, scene, shot, angle, the panel it continues from (phase 14) and lines. A line keeps the balloon that draws its id; a new line
     gets one at the panel's top right; balloons of lines the script dropped go. The sounds of a
     page it writes become the script's, each keeping the place and style of the sound with its id.
     Frames, crops, art and the panels the script does not name stay. The script's scenes and
@@ -1125,7 +1413,7 @@ def panels_plan(ps: list[Page], sc: Script) -> tuple[list[Page], Script, dict]:
             q.prompt = ", ".join(t for t in (sp.action_tags, sp.composition, sp.visual_tags) if t.strip())
             q.leads = [int(r[5:]) for r in sp.cast_refs if r.startswith("lead:")]
             q.extras = [uuid.UUID(r[6:]) for r in sp.cast_refs if r.startswith("extra:")]
-            q.scene_id, q.shot, q.angle = sp.scene_id, sp.shot, sp.angle
+            q.scene_id, q.shot, q.angle, q.continues_from = sp.scene_id, sp.shot, sp.angle, sp.continues_from
             q.lines = [line.model_copy() for line in sp.lines]
             x, y, w, h = q.bounds
             for k, fx in enumerate(sp.sfx):
@@ -1436,9 +1724,11 @@ def mono_panels(page: Page, es: EpisodeSettings) -> set:
 
 def page_hash(page: Page, es: EpisodeSettings) -> str:
     """What an export of the page shows: its art, frames and lettering, and which panels are
-    greyscaled (a page with none hashes as before phase 8)."""
+    greyscaled (a page with none hashes as before phase 8). A panel's continuation is how its art
+    is made, not what the page shows (and an export from before phase 14 stays current)."""
     mono = sorted(str(i) for i in mono_panels(page, es))
-    return _hash({"page": page.model_dump(mode="json"), "mono": mono} if mono else page.model_dump(mode="json"))
+    doc = page.model_dump(mode="json", exclude={"panels": {"__all__": {"continues_from", "continuation_strength", "continuation_focus"}}})
+    return _hash({"page": doc, "mono": mono} if mono else doc)
 
 
 def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files were not checked",
@@ -1450,7 +1740,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     both hashes with the draft's (the preview's `input_hashes`). An export is stale once its page changed.
     A panel's stage also carries its run's candidates and, for an interrupted group still current,
     what a resume renders; `render_estimate` one candidate's time so far; `scorer_missing`
-    (scoring.missing, passed in by the API) why more than one candidate cannot render now."""
+    (scoring.missing, passed in by the API) why more than one candidate cannot render now. Phase
+    14: `images` (the kept candidate's raw and detailed ids and the detail's status), whether that
+    detail is stale, the run's continuation and what a running render is doing (`phase`)."""
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
@@ -1459,7 +1751,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             run = st["runs"].get(st["panels"].get(str(p.id), {}).get("run_id") or "")
             if run is None:
                 continue
-            status, h = run["status"], input_hash(p, sc, es)
+            status, h = run["status"], input_hash(p, sc, es, ps)
             if status in ("review", "accepted") and h != run["input_hash"]:
                 status = "stale"
             image_hash = made.get(p.image_id) if p.image_id is not None else None
@@ -1471,6 +1763,10 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
                 "snapshot": run.get("snapshot"),  # None for a run queued before phase 4
                 "candidates": run.get("candidates"),  # None before phase 13
                 "resume": [c.index for c in found[1].missing()] if (found := resumable(st, str(p.id), h)) else None,
+                "images": _images(run),
+                "detail_stale": detail_stale(run, es),
+                "continuation": (run.get("snapshot") or {}).get("continuation"),
+                "phase": run.get("phase") if run["status"] == "running" else None,
             }  # fmt: skip
             if run["attention"] and status in ("review", "failed"):
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
@@ -1503,6 +1799,20 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "render_estimate": render_estimate(st),
         "scorer_missing": scorer_missing,
     }
+
+
+def _images(run: dict) -> dict | None:
+    """The kept candidate's images, apart (the plan's PanelImages): its raw image, its face detail's
+    image and how that detail went; None while nothing is kept."""
+    if not run.get("candidates"):
+        return None
+    group = PanelCandidates.model_validate(run["candidates"])
+    kept = next((c for c in group.items if c.index == group.selected_index), None)
+    if kept is None:
+        return None
+    d = kept.detail
+    return {"selected_raw_id": kept.raw_artifact_id, "detailed_id": d and d.artifact_id,
+            "detail_status": d and d.status, "detail_seconds": d and d.seconds}  # fmt: skip
 
 
 def render_estimate(st: dict) -> dict | None:
@@ -1561,7 +1871,7 @@ def refresh_sheets(store: Store, ep: Episode, revision: int, scene_ids: list[str
                 held[id] = copy
     affected = [
         {"panel_id": str(p.id), "page": page.index + 1, "panel": p.order + 1}
-        for page in ps for p in page.in_order() if input_hash(p, old, es) != input_hash(p, new, es)
+        for page in ps for p in page.in_order() if input_hash(p, old, es, ps) != input_hash(p, new, es, ps)
     ]  # fmt: skip
     digest = prompts.digest(written)
     if apply:
@@ -1738,7 +2048,7 @@ def _upgrade(store: Store, ep: Episode) -> Episode:
         }]  # fmt: skip
         p, h = panel(ps, pid), s["input_hash"]
         if p is not None and h == hashlib.sha256(json.dumps({"prompt": p.prompt, "ratio": _ratio(p), "settings": RENDER}, sort_keys=True).encode()).hexdigest():
-            h = input_hash(p, Script(), EpisodeSettings())  # phase 1's hash of the same inputs; phase 1 had no scenes
+            h = input_hash(p, Script(), EpisodeSettings(), ps)  # phase 1's hash of the same inputs; phase 1 had no scenes
         rid = run_request.get(s["run_id"])
         st["runs"][s["run_id"]] = {
             "id": s["run_id"], "stage": "render", "targets": [pid], "request_id": rid, "input_hash": h,
