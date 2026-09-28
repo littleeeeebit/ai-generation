@@ -376,7 +376,7 @@ def test_the_comparison_runs_through_the_app_is_judged_blind_then_adopted(app_cl
     assert stage["status"] == "review" and stage["result"]["choice"] == "L01"
 
 
-@pytest.mark.parametrize("when", ["the last answer", "closing the helper"])
+@pytest.mark.parametrize("when", ["Jev's last answer", "the last answer", "closing the helper", "saving Mica's answers"])
 def test_a_cancel_after_the_last_question_still_fails_the_comparison(app_client, monkeypatch, when):
     c = app_client
     job = {}
@@ -384,12 +384,22 @@ def test_a_cancel_after_the_last_question_still_fails_the_comparison(app_client,
     def cancel():
         assert c.delete(f"/jobs/{job['id']}").status_code == 200  # the user presses Cancel now
 
-    if when == "the last answer":
+    if when == "saving Mica's answers":  # on the event loop, as DELETE /jobs/{id} runs: between the save and the report
+        record = choice.record_answers
+
+        def record_then_cancel(store, cid, provider, answers):
+            record(store, cid, provider, answers)
+            if provider == "mica":
+                c.app.state.queue.cancel(job["id"])
+
+        monkeypatch.setattr(choice, "record_answers", record_then_cancel)
+    elif when in ("Jev's last answer", "the last answer"):
         real = comic_recipes._ask
+        asked = "jev" if when == "Jev's last answer" else "mica"
 
         def ask_last(client, q, provider):
             got = real(client, q, provider)
-            if provider == "mica" and q["hash"] == LAST["question"]["hash"]:
+            if provider == asked and q["hash"] == LAST["question"]["hash"]:
                 cancel()
             return got
 
@@ -403,6 +413,7 @@ def test_a_cancel_after_the_last_question_still_fails_the_comparison(app_client,
     view = c.get(f"/comic-choice-comparisons/{got['id']}").json()
     assert view["status"] == "failed" and view["error"] == "cancelled" and not view["adoptable"]
     assert c.post(f"/comic-choice-comparisons/{got['id']}/adopt", json={"report_hash": view["report_hash"]}).status_code == 422
+    assert bool(c.helpers) == (when != "Jev's last answer")  # cancelled during Jev: Mica is never started
 
 
 def test_only_an_adoption_of_the_installed_runtime_makes_mica_current(settings):

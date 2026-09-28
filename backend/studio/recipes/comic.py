@@ -268,11 +268,18 @@ class ComicCompare(Chooser):
                         ctx.check_cancel()
                         answers[it["id"]] = _ask(client, it["question"], provider)
                         ctx.progress((k + (i + 1) / len(items)) / 2)
-                ctx.check_cancel()  # cancelled while the last item answered, or while Mica closed and the card was watched
+                ctx.check_cancel()  # cancelled during the pass's last answer or its close: not saved, no next pass
                 ctx.with_store(lambda store, p=provider, a=answers: choice.record_answers(store, req.comparison_id, p, a))
+
+            def complete(store):
+                # On the event loop, where DELETE /jobs/{id} sets the flag: a cancel accepted
+                # before this write fails the comparison, one after it finds it finished.
+                ctx.check_cancel()
+                choice.end_comparison(store, req.comparison_id, runtime)
+
+            ctx.with_store(complete)
         except BaseException as e:
             why = "cancelled" if isinstance(e, Cancelled) else str(e) or type(e).__name__
             ctx.with_store(lambda store: choice.end_comparison(store, req.comparison_id, runtime, why))
             raise
-        ctx.with_store(lambda store: choice.end_comparison(store, req.comparison_id, runtime))
         return []
