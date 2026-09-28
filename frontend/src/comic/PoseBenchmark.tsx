@@ -62,9 +62,11 @@ function Benchmark({ id }: { id: string }) {
   })
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState('all')
-  const [editing, setEditing] = useState<string | null>(null)
+  // The sample and the annotation version the editor opened on: a save against a newer one is a 409, not an overwrite.
+  const [editing, setEditing] = useState<{ id: string; version: number } | null>(null)
   const [picked, setPicked] = useState<string[]>([])
-  const [failures, setFailures] = useState<string | null>(null) // run id
+  // The report row as it was when opened: a re-run replaces the row, not this run's failures.
+  const [failures, setFailures] = useState<Row | null>(null)
   const d = q.data
   if (!d) return null
 
@@ -83,7 +85,7 @@ function Benchmark({ id }: { id: string }) {
   const label = Object.fromEntries(d.buckets.map((b) => [b.id, b.label]))
   const shown = d.samples.filter((s) =>
     filter === 'all' ? true : filter === 'todo' ? !s.annotation : filter === 'review' ? s.review : s.bucket === filter)
-  const edited = d.samples.find((s) => s.id === editing)
+  const edited = d.samples.find((s) => s.id === editing?.id)
   const report = d.report
 
   return (
@@ -141,7 +143,7 @@ function Benchmark({ id }: { id: string }) {
         </div>
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
           {shown.map((s) => (
-            <SampleCard key={s.id} s={s} bucket={label[s.bucket]} locked={frozen} onOpen={() => setEditing(s.id)}
+            <SampleCard key={s.id} s={s} bucket={label[s.bucket]} locked={frozen} onOpen={() => setEditing({ id: s.id, version: s.annotation_version })}
               onReview={(reviewed) => void call(api.POST('/comic-pose-benchmarks/{bid}/samples/{sid}/review', { params: { path: { bid: id, sid: s.id } }, body: { reviewed } }))} />
           ))}
         </ul>
@@ -184,9 +186,9 @@ function Benchmark({ id }: { id: string }) {
       </section>
 
       {report && <Report report={report} buckets={d.buckets} onFailures={setFailures} />}
-      {failures && report && (
-        <Failures key={failures} bid={id} rid={failures} samples={d.samples} label={label}
-          row={report.candidates.find((c) => c.run_id === failures)!} onClose={() => setFailures(null)} />
+      {failures && (
+        <Failures key={failures.run_id} bid={id} rid={failures.run_id!} samples={d.samples} label={label}
+          row={failures} onClose={() => setFailures(null)} />
       )}
 
       {edited && edited.artifact_id !== null && (
@@ -203,7 +205,7 @@ function Benchmark({ id }: { id: string }) {
           onSave={async (people: Person[]) => {
             const { data, error: e } = await api.PUT('/comic-pose-benchmarks/{bid}/samples/{sid}/annotation', {
               params: { path: { bid: id, sid: edited.id } },
-              body: { expected_version: edited.annotation_version, annotation: { persons: people.map(toGT) } },
+              body: { expected_version: editing!.version, annotation: { persons: people.map(toGT) } },
             })
             if (e || !data) throw new Error(detail(e))
             qc.setQueryData(key, data as Bench)
@@ -286,7 +288,7 @@ function Stat({ label, value, note }: { label: string; value: string; note: stri
   )
 }
 
-function Report({ report, buckets, onFailures }: { report: NonNullable<Bench['report']>; buckets: Bench['buckets']; onFailures: (rid: string) => void }) {
+function Report({ report, buckets, onFailures }: { report: NonNullable<Bench['report']>; buckets: Bench['buckets']; onFailures: (row: Row) => void }) {
   const done = report.candidates.filter((c) => c.status === 'done')
   const sel = report.candidates.find((c) => c.id === report.selected_id)
   const measured = done.length > 0
@@ -333,7 +335,7 @@ function Report({ report, buckets, onFailures }: { report: NonNullable<Bench['re
                 <td className="px-1.5 py-1">{c.peak_ram_mib === null ? '–' : `${c.peak_ram_mib.toLocaleString()} MiB`}</td>
                 <td className="px-1.5 py-1">{c.fits === null ? '–' : c.fits ? 'yes' : 'no'}</td>
                 <td className="px-1.5 py-1">
-                  {c.status === 'done' && c.run_id && <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => onFailures(c.run_id!)}>Failures</Button>}
+                  {c.status === 'done' && c.run_id && <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => onFailures(c)}>Failures</Button>}
                 </td>
               </tr>
             ))}

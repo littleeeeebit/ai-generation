@@ -139,6 +139,11 @@ Backend on 8765 with the scratch data dir `artifacts/live-comic15` (models joine
   - On a narrow screen the editor's image overlapped the joint list. Below `lg` the body is now one scrolling column.
   - The Visible checkboxes had no names ("Nose visible", …).
   - The response data's tuples arrive as arrays in the types (openapi-fetch's `Readable<>`); the page now reads them as the schema's `Bench`.
+- **Fixed in review (round 1):**
+  - Save annotation sent the version of the latest refetch, not the one the editor opened on, so a newer save from another tab could be overwritten. It now sends the opened version and gets a 409.
+  - A generation job posted to `/jobs` by hand could land on a frozen or already drawn sample and drop its annotation. `record_sample` now refuses it, and the job fails.
+  - Re-measuring a candidate whose Failures were open crashed the page: the row's run id changed under the viewer. The viewer now holds the row it was opened from. Checked live: RTMW Measure while its Failures were open, the viewer stayed with its 38 cards, then Cancel (job 12 `cancelled`) returned the row to Measured 66.2%.
+  - Thresholds were rounded to four decimals, which can lift the lowest above the score it came from. They are now unrounded. Re-scoring the stored predictions with exact quantiles moves the thresholds only in the fifth decimal (DWPose 0.54617, RTMW 2.98852, ViTPose 0.62382), with every test metric and the selection unchanged, so the rule-2 runs stand and were not re-measured.
 - **Hidden tab.** A hidden tab stops polling (TanStack Query pauses `refetchInterval` in the background) and catches up on focus or reload. A "Running" row therefore stays until the tab is looked at again. The data is unaffected.
 - **Checks.** The full backend suite passes on the final code (621, including 21 in `test_comic_pose.py`). `ruff check` shows no new findings in the changed files; the one left, `store.py` UP017, predates this phase. Frontend tsc is clean, oxlint shows nothing in the changed files, and 51 tests pass (3 in `comic/pose.test.ts`).
 

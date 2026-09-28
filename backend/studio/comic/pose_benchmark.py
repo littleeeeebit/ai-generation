@@ -324,7 +324,8 @@ def thresholds(items: list[tuple[list, list, tuple[int, int]]]) -> list[float]:
     scores = [q[2] for _, pred, _ in items for p in pred for q in p["body"]]
     if not scores:
         return [0.0]
-    return sorted({round(float(v), 4) for v in np.quantile(scores, [i / LEVELS for i in range(LEVELS)], method="lower")})
+    # Unrounded: a threshold rounded up past its score would no longer draw that score's joints.
+    return sorted({float(v) for v in np.quantile(scores, [i / LEVELS for i in range(LEVELS)], method="lower")})
 
 
 def calibrate(items: list[tuple[list, list, tuple[int, int]]]) -> tuple[float, dict[str, float]]:
@@ -685,6 +686,10 @@ def record_sample(store: Store, bid: str, sid: str, artifact_id: int) -> None:
     d = data(row)
     art = store.get(Artifact, artifact_id)
     s = sample(d, sid)
+    # Generation only fills samples without an image; anything else (a frozen benchmark, a job
+    # posted to /jobs by hand) would replace an image and drop its annotation.
+    if d["frozen"] or s["artifact_id"] is not None:
+        raise Conflict(f"sample {sid} already has its image, or the benchmark is frozen")
     s |= {"artifact_id": artifact_id, "width": art.width, "height": art.height, "annotation": None,
           "annotation_version": s["annotation_version"] + 1, "reviewed": False}  # fmt: skip
     _save(store, row, d)

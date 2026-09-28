@@ -120,6 +120,9 @@ def test_calibration_follows_the_candidates_score_scale():
         p["body"][j][2] = 4.0
     t, table = pb.calibrate([([g], [p], SIZE)])
     assert t == 9.0 and table["9"] == 1.0 and table["4"] < 1.0
+    # the lowest threshold is a score that occurs, unrounded, so it still draws that score's joints
+    t, table = pb.calibrate([([g], [predicted(g, score=0.89996)], SIZE)])
+    assert t == 0.89996 and table["0.89996"] > 0
     assert pb.thresholds([]) == [0.0] and len(pb.thresholds([([g], [predicted(g, score=s / 100) for s in range(100)], SIZE)])) == pb.LEVELS
 
 
@@ -261,7 +264,13 @@ def frozen(c):
     r = c.put(f"/comic-pose-benchmarks/{bid}/samples/{s['id']}/annotation",
               json={"expected_version": s["annotation_version"], "annotation": {"persons": [person()]}})
     assert r.status_code == 409 and "frozen" in r.text
-    return f
+    # a generation posted to /jobs by hand never lands on it: the job fails, the image and annotation stay
+    item = {"sample_id": s["id"], "prompt": "x", "seed": 1, "ratio": "3:4"}
+    job = c.post("/jobs", json={"pipeline": "comic.pose_samples", "request": {"benchmark_id": bid, "items": [item]}}).json()
+    wait_for(c, job["id"], "failed", timeout=30)
+    after = next(x for x in c.get(f"/comic-pose-benchmarks/{bid}").json()["samples"] if x["id"] == s["id"])
+    assert (after["artifact_id"], after["annotation"]) == (s["artifact_id"], s["annotation"])
+    return c.get(f"/comic-pose-benchmarks/{bid}").json()
 
 
 def test_runs_measure_select_and_record_a_missing_checkpoint_as_excluded(pose_app):
