@@ -1136,6 +1136,63 @@ table headers, 12 px regular for notes. Colour (step 4): no new hue; white is th
 the OpenPose limb colours the prediction. Leftover whitespace (step 5): the report's numbers
 already have their tiles and tables; nothing added.
 
+## Comic phase 16: pose library
+
+```
+Who:      the solo creator keeping bodies consistent across panels without drawing poses by hand
+To do:    save a rendered panel's pose, let later panels take it, pin or turn it off per panel
+Success:  what a render will take shows before rendering, with why; a wrong pose is one click
+          from Off; nothing in the library ever changes a render already made
+```
+
+```
+Comics: [Episodes] [Locations] [Layouts] [Layout chooser] [Pose library] [Pose benchmark]
+Pose library: Shot [Any shot v]  People [Any number v]  "Save a pose from a rendered panel …"
+│ ┌ source, dimmed, with the OpenPose skeleton ┐  full body · 1 person · standing, arms up │
+│ 904310b3 · revision 1 · corrected · from #1 · map #4   [Joints] [Tags]           [🗑]   │
+│   (🗑 → [Delete it] [Keep]  "Panels pinned to it will ask for another. …")              │
+Panel inspector, after Continues from:
+│ Pose from the library                                                                   │
+│ [Auto | Pinned | Off]                                                                   │
+│ Pinned pose [740258c1 · full body · 1 person · walking … v]  [Pin revision 3]           │
+│ Strength [0.7]  From [0]  To [0.8]                                                      │
+│ [Whole pose, centred | Fill the render]                                                 │
+│ ┌ skeleton at the render's shape ┐ Auto: 2 of its 3 action tags (…); shot full body (exact) │
+│ [map] Last render (map #5): Auto: …                                                     │
+│ Depth and lines of its image (3 controls with the pose)                                 │
+│ [▪ Depth S 1 from 0 to 1 ×] [▪ Lines …]                                                  │
+│ [Depth] [Lines]                                              [Save pose]                │
+Save pose: the pose editor, "Read by rtmw (assisted): check every joint …", with a
+  "Tags a panel is matched on" block (Shot, People, Action tags) atop the joint list
+```
+
+- The skeleton preview is black like a pose map and drawn at the render's aspect, so contain's
+  side bars show: a portrait pose in a landscape panel is a narrow figure in the middle.
+- The reason line has three weights: muted for an applied pose or Off, 12 px medium for a
+  no-match (it is a notice the render goes on without a pose), destructive for a pose error or too
+  many controls, which also disables Render. The error text names the fix.
+- Pinned is disabled while the library is empty. Choosing it pins the entry Auto shows, else the
+  first. A changed entry offers "Pin revision N" beside the picker. A deleted one stays in the
+  picker as "(deleted)" so the reason makes sense.
+- Save pose is a secondary button at the row's end; it is disabled on an imported image, and its
+  title says why. Depth and Lines are ghost buttons, disabled with three maps picked.
+- Deleting a library entry takes a second click on the card itself (Delete it / Keep), not a
+  browser dialog.
+
+Measured in the browser (design pass step 2): at 1568 px the inspector is 305 px with
+`scrollWidth` 305 (it was 414 before "Needs attention" got `break-words`: an unbroken file path in
+a recovered-job line). In a 400 px same-origin iframe the library is 400 of 400 with a 353 px
+card; the episode editor is 385 of 400 as before, the Pose fieldset 338 px with nothing past its
+edge and a 56 × 80 skeleton for an 864 × 1232 render; the Save pose dialog is 385 of 385, its tags
+aside 370 px (Shot 242 + People 96, Action tags 346). Every new control fired: the tab, both
+filters, Joints (Save revision), Tags (Save tags), delete (Delete it), Save pose and Save to
+library, Auto, Pinned, the pinned picker, Pin revision, Off, Strength, Depth, Lines, a chip's ×,
+Render with each mode, From and To (From 0.5 above To 0.3 lifts To to 0.5), Fill the render (the
+preview's transform turns `cover`: scale 1.019, offset −11.6 px for 848 × 1232 into 864 × 1232). Typography (step 3): no new level; the entry
+label is 14 px regular, ids and revisions the 12 px medium note, reasons the 12 px note. Colour
+(step 4): no new hue; the skeleton's limb colours mean a pose, as in phase 15. Leftover
+whitespace (step 5): library cards now align to the top of their row instead of stretching.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

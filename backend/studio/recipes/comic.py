@@ -32,6 +32,9 @@ comic.pose_samples (phase 15) renders the pose benchmark's images, a t2i.anima s
 lands each on its sample as soon as it is saved. comic.pose_bench measures candidate pose
 extractors on the frozen benchmark, on the CPU, one after another, storing each one's run as it
 ends.
+
+comic.pose_capture (phase 16) extracts a pose from an episode's image for the pose library to
+preview; a render's pose map is drawn at submit (poses.draw) and reaches t2i and i2i as a control.
 """
 
 import contextlib
@@ -500,6 +503,31 @@ class ComicPoseSamples:
             [aid] = ctx.step("t2i.anima", {"prompt": it.prompt, "seed": it.seed, "ratios": [it.ratio], "megapixels": 1.0},
                              (i / n, (i + 1) / n))  # fmt: skip
             ctx.with_store(lambda store, s=it.sample_id, a=aid: pose_benchmark.record_sample(store, req.benchmark_id, s, a))
+        return []
+
+
+class ComicPoseCaptureRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    episode_id: str
+    source: int  # an image the episode's renders made (poses.source_of, checked at submit)
+    extract: dict  # control.extract's request: the benchmark's extractor on the source
+
+    @model_validator(mode="after")
+    def _step(self, info: ValidationInfo):
+        self.extract = check_step(info, "control.extract", self.extract)
+        return self
+
+
+class ComicPoseCapture:
+    """comic.pose_capture (phase 16): the pose library's extraction preview, a control.extract step
+    with the benchmark's extractor, under a comic job (an episode asset, out of the gallery). Nothing
+    is saved to the library here: the user corrects the points and saves them (poses.capture)."""
+
+    name = "comic.pose_capture"
+    Request = ComicPoseCaptureRequest
+
+    def run(self, req: ComicPoseCaptureRequest, ctx: RunContext) -> list[Output]:
+        ctx.step("control.extract", req.extract)
         return []
 
 

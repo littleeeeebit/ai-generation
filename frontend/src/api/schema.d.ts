@@ -694,6 +694,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comic-poses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Poses
+         * @description The library by id, or the entries with exactly this shot and head count.
+         */
+        get: operations["list_poses_comic_poses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-poses/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pose */
+        get: operations["get_pose_comic_poses__pid__get"];
+        /**
+         * Change Pose
+         * @description A correction as a new revision: new points (a new map) and/or new tags. 409 when it changed
+         *     since `expected_revision`; panels pinned to the old revision say so until pinned again.
+         */
+        put: operations["change_pose_comic_poses__pid__put"];
+        post?: never;
+        /**
+         * Delete Pose
+         * @description The entry only: its maps stay, with every render that used one. 409 when it changed since.
+         */
+        delete: operations["delete_pose_comic_poses__pid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-poses/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extract Pose
+         * @description Queue the benchmark's extractor on an image the episode's renders made (comic.pose_capture);
+         *     its map holds the points to preview and correct. Nothing joins the library yet.
+         */
+        post: operations["extract_pose_comic_poses_extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-poses/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Capture Pose
+         * @description Save corrected points with their confirmed tags as a new entry; the map is drawn as
+         *     control.extract draws a pose. 422: no one in it, a person with too few joints, a head
+         *     count the points do not show, or a source that is not the episode's render.
+         */
+        post: operations["capture_pose_comic_poses_capture_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2590,6 +2679,10 @@ export interface components {
             /** Source Stale */
             source_stale: boolean;
             continuation: components["schemas"]["StageContinuation"] | null;
+            /** Pose */
+            pose: {
+                [key: string]: unknown;
+            } | null;
             /** Phase */
             phase: ("rendering" | "scoring" | "detailing") | null;
         };
@@ -2846,6 +2939,30 @@ export interface components {
                 [key: string]: unknown;
             };
             /** Fits */
+        /** PoseCaptureIn */
+        PoseCaptureIn: {
+            /** Episode Id */
+            episode_id: string;
+            /** Source Artifact Id */
+            source_artifact_id: number;
+            /** Extraction Id */
+            extraction_id?: number | null;
+            /** Keypoints */
+            keypoints: {
+                [key: string]: unknown;
+            }[];
+            tags: components["schemas"]["Tags"];
+        };
+        /** PoseChangeIn */
+        PoseChangeIn: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Keypoints */
+            keypoints?: {
+                [key: string]: unknown;
+            }[] | null;
+            tags?: components["schemas"]["Tags"] | null;
+        };
             fits: boolean | null;
         };
         /** PoseCounts */
@@ -2861,6 +2978,71 @@ export interface components {
             /** Reviewed */
             reviewed: number;
             /** Review */
+        /**
+         * PoseEntryOut
+         * @description An entry of the pose library (studio.comic.poses).
+         */
+        PoseEntryOut: {
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Episode Id */
+            episode_id: string;
+            /** Source Artifact Id */
+            source_artifact_id: number;
+            /** Extractor */
+            extractor: {
+                [key: string]: unknown;
+            };
+            /** Keypoints */
+            keypoints: {
+                [key: string]: unknown;
+            }[];
+            /** Shot */
+            shot: string;
+            /** Action Tags */
+            action_tags: string[];
+            /** Head Count */
+            head_count: number;
+            /** Control Artifact Id */
+            control_artifact_id: number;
+            /** Corrected */
+            corrected: boolean;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PoseExtractIn */
+        PoseExtractIn: {
+            /** Episode Id */
+            episode_id: string;
+            /** Source Artifact Id */
+            source_artifact_id: number;
+            /** Panel Id */
+            panel_id?: string | null;
+        };
+        /** PoseExtractOut */
+        PoseExtractOut: {
+            /** Job Id */
+            job_id: number;
+            /** Extractor */
+            extractor: {
+                [key: string]: unknown;
+            };
+            suggested: components["schemas"]["Tags"] | null;
+        };
             review: number;
         };
         /** PoseFreezeIn */
@@ -3167,6 +3349,12 @@ export interface components {
             ratio_clamped: boolean;
             /** Source Id */
             source_id: number | null;
+            /** Pose */
+            pose: {
+                [key: string]: unknown;
+            };
+            /** Pose Error */
+            pose_error: string | null;
             /** Source Error */
             source_error: string | null;
         };
@@ -3483,6 +3671,24 @@ export interface components {
             /** Type */
             type: number;
             /** Count */
+        /**
+         * Tags
+         * @description What a pose is found by: its shot, its action tags and how many people it shows.
+         */
+        Tags: {
+            /**
+             * Shot
+             * @enum {string}
+             */
+            shot: "close_up" | "bust" | "cowboy" | "full_body" | "wide";
+            /**
+             * Action Tags
+             * @default []
+             */
+            action_tags: string[];
+            /** Head Count */
+            head_count: number;
+        };
             count: number;
         };
         /** Uploaded */
@@ -4839,6 +5045,201 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+    list_poses_comic_poses_get: {
+        parameters: {
+            query?: {
+                shot?: ("close_up" | "bust" | "cowboy" | "full_body" | "wide") | null;
+                head_count?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseEntryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pose_comic_poses__pid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_pose_comic_poses__pid__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoseChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_pose_comic_poses__pid__delete: {
+        parameters: {
+            query: {
+                expected_revision: number;
+            };
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_pose_comic_poses_extract_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoseExtractIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseExtractOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_pose_comic_poses_capture_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoseCaptureIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
         };
     };
     health_health_get: {

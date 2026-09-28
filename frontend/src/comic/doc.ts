@@ -41,16 +41,26 @@ export const MAX_VERTICES = 8
  * `angle` and `extras` (the episode's extras) come from an accepted panel script. `continues_from`
  * (phase 14) names an earlier panel whose kept image this one is redrawn from, at
  * `continuation_strength`, its crop centred on `continuation_focus` (a fraction of the source) or,
- * null, placed around the source's faces. `image_id`, `seed` and `render_size` are the server's: a
- * render or an import sets them. */
+ * null, placed around the source's faces. `pose` and `controls` (phase 16): the library pose a
+ * render takes and the depth or line maps picked for it (MAX_CONTROLS in all, the pose included).
+ * `image_id`, `seed` and `render_size` are the server's: a render or an import sets them. */
 export type Panel = {
   id: string; order: number; polygon: Point[]; border: { enabled: boolean; width: number }; bleed_edges: Side[]
   crop: Crop; prompt: string; lines: Line[]
   leads: number[]; scene_id: string | null; shot: string | null; angle: string | null; extras: string[]
   colour_mode: ColourMode | null // set only by the user; null follows the episode
   continues_from: string | null; continuation_strength: number; continuation_focus: Point | null
+  pose?: PanelPose; controls?: PanelControl[] // absent on a panel made here: the server's defaults
   image_id: number | null; seed: number | null; render_size: [number, number] | null
 }
+/** `auto` takes the library's best fit at render time, `pinned` the entry at `pose_revision`, `off`
+ * none. strength/start/end drive the pose control; `fit` places the pose in the render size. */
+export type PanelPose = {
+  mode: 'auto' | 'pinned' | 'off'; pose_id: string | null; pose_revision: number | null
+  strength: number; start: number; end: number; fit: 'contain' | 'cover'
+}
+export const DEFAULT_POSE: PanelPose = { mode: 'auto', pose_id: null, pose_revision: null, strength: 0.7, start: 0, end: 0.8, fit: 'contain' }
+export type PanelControl = { type: 'depth' | 'any'; map: number; strength: number; start: number; end: number }
 /** `layout_id`: the library template the frames were last set from (they may be edited since). */
 export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[]; layout_id?: string | null }
 /** Where and when panels happen: a location sheet and the scene's own tags. */
@@ -69,6 +79,11 @@ export type Settings = {
 export const colourMode = (p: Panel, settings?: Settings): ColourMode => p.colour_mode ?? settings?.colour_mode ?? 'colour'
 export type Doc = { title: string; revision: number; settings: Settings; pages: Page[]; scenes: Scene[] }
 export const MAX_LEADS = 3
+export const SHOTS = { close_up: 'close-up', bust: 'bust', cowboy: 'cowboy', full_body: 'full body', wide: 'wide' } as const
+export type Shot = keyof typeof SHOTS
+/** A pose library entry as a picker lists it: shot, people and action tags. */
+export const entryLabel = (e: { shot: string; head_count: number; action_tags: string[] }) =>
+  `${SHOTS[e.shot as Shot]} · ${e.head_count} ${e.head_count === 1 ? 'person' : 'people'}${e.action_tags.length ? ` · ${e.action_tags.join(', ')}` : ''}`
 export const MAX_SCENES = 32
 
 /** JSON with sorted keys: objects the client makes and the server's dumps compare equal. */
@@ -464,7 +479,8 @@ export type PanelState = { status: string; imageStale: boolean }
  *  they changed. */
 export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings) =>
   JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras,
-    colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null])
+    colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null,
+    p.pose ?? DEFAULT_POSE, p.controls ?? []])
 
 /**
  * The hash to read a panel's stage against. The preview's, when it was made from exactly these

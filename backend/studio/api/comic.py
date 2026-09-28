@@ -1,6 +1,6 @@
 """/comics: episodes, their render runs, imports, preview SVGs and PNG exports (studio.comic);
 /locations: the location sheets their scenes bind (phase 4); /comic-layouts: the page layout
-library (phase 9)."""
+library (phase 9); /comic-poses: the pose library (phase 16)."""
 
 import asyncio
 import json
@@ -28,6 +28,7 @@ from studio.comic import (
     lettering,
     mica,
     pose_benchmark,
+    poses,
     prompts,
     render,
     scoring,
@@ -49,10 +50,11 @@ from studio.comic.models import (
     overlaps,
 )
 from studio.comic.script import BeatsInput, PagesInput, PanelsInput
-from studio.jobs.store import Artifact, Episode, Location, Store, now
+from studio.jobs.store import Artifact, Episode, Job, Location, PoseEntry, Store, now
 from studio.pipelines import cast
 from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
 from studio.pipelines.base import Output
+from studio.pipelines.control_extract import ControlExtractRequest
 from studio.settings import Settings
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -176,6 +178,7 @@ class PanelStage(BaseModel):
     source_stale: bool  # the panel it continues from is to be detailed again (service.source_stale): wait, then render
     continuation: StageContinuation | None  # what the run drew from; None for a render from its prompt
     phase: Literal["rendering", "scoring", "detailing"] | None  # what a running render is doing
+    pose: dict[str, Any] | None  # phase 16: the pose the run took (poses.plan: status, reason, entry, map, transform); None before
 
 
 class RenderEstimate(BaseModel):
@@ -578,6 +581,10 @@ class Resolved(BaseModel):
     ratio_clamped: bool  # the box is past 4:1 (1:4): the render is that, and the frame shows a crop of it
     source_id: int | None  # phase 14: the image a continuation is drawn from (service.source); None renders from the prompt
     source_error: str | None  # why the panel it continues from cannot be drawn from now (a render refuses it)
+    # Phase 16: the pose a render would take now (poses.plan; `keypoints`: each person's body, fitted
+    # to the render size), and why a render refuses it (a pinned entry gone or changed, too many controls).
+    pose: dict[str, Any]
+    pose_error: str | None
 
 
 class RefreshIn(BaseModel):
@@ -893,6 +900,55 @@ class PoseRunDetail(BaseModel):
     samples: dict[str, Any]  # sample id -> {people, given, seconds, eval, eval_given}
 
 
+class PoseExtractIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    episode_id: str
+    source_artifact_id: int
+    panel_id: str | None = None  # the panel the image is of: its tags are suggested
+
+
+class PoseExtractOut(BaseModel):
+    job_id: int  # comic.pose_capture; its control artifact holds the points found
+    extractor: dict[str, Any]  # poses.EXTRACTOR: mode assisted means the points are always previewed and corrected
+    suggested: poses.Tags | None  # the panel's shot, action tags and head count, to confirm
+
+
+class PoseCaptureIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    episode_id: str
+    source_artifact_id: int
+    extraction_id: int | None = None  # the preview's map the points came from; None: placed by hand
+    keypoints: list[dict[str, Any]] = Field(max_length=poses.MAX_PEOPLE)  # control.extract's people
+    tags: poses.Tags
+
+
+class PoseChangeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    keypoints: list[dict[str, Any]] | None = Field(None, max_length=poses.MAX_PEOPLE)  # corrected points: a new map
+    tags: poses.Tags | None = None
+
+
+class PoseEntryOut(BaseModel):
+    """An entry of the pose library (studio.comic.poses)."""
+
+    id: str
+    revision: int  # a change names the one it read (409)
+    episode_id: str
+    source_artifact_id: int
+    extractor: dict[str, Any]  # poses.EXTRACTOR with the extraction's map id, or {id: manual}
+    keypoints: list[dict[str, Any]]  # control.extract's people, fractions of the source
+    shot: str
+    action_tags: list[str]
+    head_count: int
+    control_artifact_id: int  # this revision's map; an older revision's stays with the renders that used it
+    corrected: bool
+    width: int  # the source's pixels
+    height: int
+    created_at: datetime
+    updated_at: datetime
+
+
 def _422(e: ValidationError) -> HTTPException:
     return HTTPException(422, json.loads(e.json(include_url=False)))
 
@@ -968,8 +1024,12 @@ def router(settings: Settings) -> APIRouter:
         if body.stage != "render":
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip
+        def draw(pl: dict) -> int:
+            return poses.draw(store(request), settings.data_dir, id, pl)
+
         return call(service.start_render, store(request), submit, episode(request, id), body.expected_revision,
-                    body.request_id, body.panel_ids[0], body.candidate_count, bool(body.resume), scoring.missing(settings))  # fmt: skip
+                    body.request_id, body.panel_ids[0], body.candidate_count, bool(body.resume), scoring.missing(settings),
+                    None, draw)  # fmt: skip
 
     @r.post("/{id}/panels/{panel_id}/keep", response_model=EpisodeDoc)
     async def keep_candidate(id: str, panel_id: str, body: KeepIn, request: Request):
@@ -1095,6 +1155,10 @@ def router(settings: Settings) -> APIRouter:
                 common |= {"source_id": link and link[1], "source_error": None}
             except service.Invalid as e:
                 common |= {"source_id": None, "source_error": str(e)}
+            pl = poses.plan(store(request), p, service.render_size(p))
+            bodies = [{"body": person["body"]} for person in pl.pop("keypoints", [])]
+            common |= {"pose": {**pl, "keypoints": bodies},
+                       "pose_error": pl["reason"] if pl["status"] == "error" else poses.overflow(pl, p)}
             try:
                 r, fin = service.resolved(p, sc, es)
                 resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed, **common}
@@ -1396,10 +1460,98 @@ def router(settings: Settings) -> APIRouter:
         except KeyError:
             raise HTTPException(404, "run not found") from None
 
+    library = APIRouter(prefix="/comic-poses", tags=["comics"])
+
+    def entry_out(request: Request, e: PoseEntry) -> dict:
+        m = store(request).get(Artifact, e.control_artifact_id)
+        return {**e.model_dump(), "width": m.width, "height": m.height}
+
+    def entry(request: Request, pid: str) -> PoseEntry:
+        e = store(request).get(PoseEntry, pid)
+        if e is None:
+            raise HTTPException(404, "pose not found")
+        return e
+
+    def pose_errors(fn, *a):
+        try:
+            return fn(*a)
+        except poses.Conflict as e:
+            raise HTTPException(409, str(e)) from None
+        except poses.Invalid as e:
+            raise HTTPException(422, str(e)) from None
+        except ValidationError as e:  # without the input: a NaN point would not encode
+            raise HTTPException(422, json.loads(e.json(include_url=False, include_input=False))) from None
+
+    def extract_request(request: Request, source: int, people: list | None) -> dict:
+        """control.extract's request for these points, as the queue validates it (422 names each error)."""
+        body = {"source": source, "type": "pose", "extractor": poses.EXTRACTOR["id"], "keypoints": people}
+        return ControlExtractRequest.model_validate(body, context=request.app.state.queue.context).model_dump(mode="json")
+
+    @library.get("", response_model=list[PoseEntryOut])
+    async def list_poses(request: Request, shot: Literal["close_up", "bust", "cowboy", "full_body", "wide"] | None = None,
+                         head_count: Annotated[int | None, Query(ge=1, le=poses.MAX_PEOPLE)] = None):  # fmt: skip
+        """The library by id, or the entries with exactly this shot and head count."""
+        return [entry_out(request, e) for e in store(request).pose_entries()
+                if shot in (None, e.shot) and head_count in (None, e.head_count)]  # fmt: skip
+
+    @library.get("/{pid}", response_model=PoseEntryOut)
+    async def get_pose(pid: str, request: Request):
+        return entry_out(request, entry(request, pid))
+
+    @library.post("/extract", response_model=PoseExtractOut, status_code=202)
+    async def extract_pose(body: PoseExtractIn, request: Request):
+        """Queue the benchmark's extractor on an image the episode's renders made (comic.pose_capture);
+        its map holds the points to preview and correct. Nothing joins the library yet."""
+        ep = episode(request, body.episode_id)
+        src = pose_errors(poses.source_of, store(request), ep.id, body.source_artifact_id)
+        p = service.panel(service.pages(ep), body.panel_id) if body.panel_id else None
+        if body.panel_id and p is None:
+            raise HTTPException(422, f"no panel {body.panel_id} in this episode")
+        job = pose_errors(request.app.state.queue.submit, "comic.pose_capture",
+                          {"episode_id": ep.id, "source": src.id, "extract": {"source": src.id, "type": "pose", "extractor": poses.EXTRACTOR["id"]}})  # fmt: skip
+        return {"job_id": job.id, "extractor": poses.EXTRACTOR, "suggested": p and poses.suggested(p, service.script(ep))}
+
+    @library.post("/capture", response_model=PoseEntryOut, status_code=201)
+    async def capture_pose(body: PoseCaptureIn, request: Request):
+        """Save corrected points with their confirmed tags as a new entry; the map is drawn as
+        control.extract draws a pose. 422: no one in it, a person with too few joints, a head
+        count the points do not show, or a source that is not the episode's render."""
+        ep = episode(request, body.episode_id)
+        src = pose_errors(poses.source_of, store(request), ep.id, body.source_artifact_id)
+        extraction = None
+        if body.extraction_id is not None:
+            art = store(request).get(Artifact, body.extraction_id)
+            job = art and store(request).get(Job, art.job_id)
+            made = json.loads(art.request_json) if art else {}
+            if job is None or job.pipeline != "comic.pose_capture" or json.loads(job.request_json).get("episode_id") != ep.id \
+                    or made.get("source") != src.id:  # fmt: skip
+                raise HTTPException(422, f"map #{body.extraction_id} is not this image's pose extraction")
+            extraction = {"id": art.id, "keypoints": made.get("keypoints")}
+        e = pose_errors(lambda: poses.capture(store(request), settings.data_dir, ep.id, src,
+                                              extract_request(request, src.id, body.keypoints), body.keypoints, body.tags, extraction))  # fmt: skip
+        return entry_out(request, e)
+
+    @library.put("/{pid}", response_model=PoseEntryOut)
+    async def change_pose(pid: str, body: PoseChangeIn, request: Request):
+        """A correction as a new revision: new points (a new map) and/or new tags. 409 when it changed
+        since `expected_revision`; panels pinned to the old revision say so until pinned again."""
+        e = entry(request, pid)
+        extract = None if body.keypoints is None else pose_errors(extract_request, request, e.source_artifact_id, body.keypoints)
+        return entry_out(request, pose_errors(poses.change, store(request), settings.data_dir, e, body.expected_revision,
+                                              extract, body.keypoints, body.tags))  # fmt: skip
+
+    @library.delete("/{pid}", status_code=204)
+    async def delete_pose(pid: str, request: Request, expected_revision: int):
+        """The entry only: its maps stay, with every render that used one. 409 when it changed since."""
+        entry(request, pid)
+        if not store(request).delete_pose_entry(pid, expected_revision):
+            raise HTTPException(409, f"the pose changed since revision {expected_revision}; reload it")
+
     both = APIRouter()
     both.include_router(r)
     both.include_router(loc)
     both.include_router(lay)
     both.include_router(cmp)
     both.include_router(pose)
+    both.include_router(library)
     return both

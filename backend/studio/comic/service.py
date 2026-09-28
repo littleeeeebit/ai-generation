@@ -70,7 +70,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from studio.comic import choice, layouts, lettering, mica, prompts, render
+from studio.comic import choice, layouts, lettering, mica, poses, prompts, render
 from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
@@ -91,6 +91,7 @@ from studio.comic.models import (
     Panel,
     PanelCandidate,
     PanelCandidates,
+    PanelPose,
     PanelsScript,
     Score,
     Script,
@@ -121,8 +122,9 @@ MAX_LORAS = cast.max_length(AnimaRequest, "loras")
 # What a run stores of what it rendered: the sheets and scene it resolved, and the request.
 # 2: phase 8, its colour mode, the monochrome record and the expansion. 3: phase 10, the geometry.
 # 4: phase 13, the candidates (count, base seed and each seed; `seed` is the base). 5: phase 14, the
-# face detail and the continuation (`source_id` is the source panel's image).
-SNAPSHOT_VERSION = 5
+# face detail and the continuation (`source_id` is the source panel's image). 6: phase 16, the pose
+# (poses.plan without its points: the entry, its map, the transform and why) and the controls sent.
+SNAPSHOT_VERSION = 6
 ESTIMATE_SAMPLES = 8  # the latest candidate render times a render's estimate is made from
 # The face detail's knobs besides its strength: detail.face's defaults (phase 14).
 DETAIL = {"crop_factor": 2.5, "steps": 20, "max_faces": 4}
@@ -260,12 +262,15 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     """Everything a panel's render depends on, and nothing else: the resolved prompt and LoRAs
     (the panel's own prompt, its leads, its scene and location, as the episode holds them), the
     size t2i will generate at (a resize that keeps it keeps the image), the settings and the
-    model, (phase 8) monochrome with its dictionary's version and the expansion, when on, and
-    (phase 14) the panel it continues from (_link). The crop, the border and bleed, the frame's
+    model, (phase 8) monochrome with its dictionary's version and the expansion, when on,
+    (phase 14) the panel it continues from (_link) and (phase 16) its pose setting and picked maps.
+    Which library entry an auto pose takes is not an input: a library change stales no render (the
+    run's snapshot names what it took). The crop, the border and bleed, the frame's
     exact vertices (its box's ratio is the size), the lettering and the other panels are left out:
     changing them recomposes the page, no render. The face detail is not a render input
     (detail_hash). A panel without LoRAs hashes as it did before phase 4, a colour one without
-    expansion as before phase 8, one that continues from none as before phase 14."""
+    expansion as before phase 8, one that continues from none as before phase 14, one with the default pose and no maps as
+    before phase 16."""
     r = prompts.resolve(p, sc)
     return _hash({
         "v": HASH_VERSION,
@@ -278,6 +283,8 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
         **({"mono": prompts.colour_words()[0]} if prompts.colour_mode(p, es) == "monochrome" else {}),
         **({"expand": es.expand.model_dump()} if es.expand else {}),
         **({"continues": _link(p, sc, es, ps)} if p.continues_from is not None else {}),
+        **({"pose": p.pose.model_dump()} if p.pose != PanelPose() else {}),
+        **({"controls": [c.model_dump() for c in p.controls]} if p.controls else {}),
     })
 
 
@@ -483,14 +490,15 @@ def _idea(p: Panel, r: prompts.Resolved) -> str:
 
 
 def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: dict | None, p: Panel,
-              group: PanelCandidates, detail: dict | None, cont: dict | None) -> dict:
+              group: PanelCandidates, detail: dict | None, cont: dict | None, pose: dict | None) -> dict:
     """What a run rendered: the sheet copies and scene it resolved, the concrete request, (phase 8)
     its colour mode, what monochrome removed and the expansion, (phase 10) the frame it was
     requested for, the size it renders at, whether that ratio was clamped, and the crop then,
     (phase 13) its candidates' seeds and (phase 14) the face detail it runs (its `prompt` None: the
     render's) and the continuation: the source panel, its image, the crop's size and focus (its box
     and placement once made), the crop's
-    image once made (record_crop) and the strength. An expanding run's prompt is the locked tags
+    image once made (record_crop) and the strength, and (phase 16) the pose it took (poses.plan,
+    its map drawn, without the points; None for a run carried from before phase 16). An expanding run's prompt is the locked tags
     until its job has expanded them (record_expansion)."""
     snap = {
         "geometry": {
@@ -508,7 +516,8 @@ def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: d
         "negative_prompt": concrete.get("negative_prompt"),
         "loras": concrete.get("loras", []),
         "seed": concrete["seed"],
-        "controls": [],
+        "controls": concrete.get("controls", []),
+        "pose": pose,
         "source_id": cont["source"] if cont else None,
         "continuation": cont,  # its crop id: a resumed group's carried crop, else None until record_crop
         "detail": detail,
@@ -595,14 +604,18 @@ def candidate_step(image: dict, cont: dict | None, source: int | None, seed: int
 
 def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
                  panel_id: str, count: int | None = None, resume: bool = False, scorer_missing: str | None = None,
-                 keep: int | None = None) -> dict:
+                 keep: int | None = None, draw: Callable[[dict], int] | None = None) -> dict:
     """Queue comic.render for one panel: `count` candidates (None: the episode's setting) from a
     new base seed, or with `resume` the panel's interrupted group, only its missing candidates
     rendered, or with `keep` (phase 14, from keep) the current group with that candidate kept,
     nothing rendered, only its face detail. More than one needs the scorer (`scorer_missing`:
     scoring.missing, why it cannot score; Invalid before anything is queued) unless nothing is to
     be scored. A panel that continues from another renders by i2i from that panel's image (source;
-    Invalid when it cannot), cropped first when the sizes differ. `submit` is the queue's
+    Invalid when it cannot), cropped first when the sizes differ. Phase 16: the pose (poses.plan)
+    is drawn at the render size by `draw` (poses.draw) and sent as a control with the panel's picked
+    maps, to t2i and a continuation's i2i alike; a pinned pose gone or changed, or more controls than
+    a render takes, is Invalid before anything is drawn or queued. A resumed or kept group keeps the
+    controls its candidates were drawn with. `submit` is the queue's
     (pydantic.ValidationError for a request a step refuses, a removed LoRA among them). The request
     is resolved here, once, from the episode's sheet copies, and sent with no `characters`. Submit
     and the stage write happen with no await between them, so the run and its planned steps are
@@ -644,6 +657,21 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         group = PanelCandidates(count=n, base_seed=base, items=[PanelCandidate(index=i, seed=s) for i, s in enumerate(seeds(base, n))])
     if group.count > 1 and scorer_missing and keep is None:
         raise Invalid(scorer_missing)
+    if prev is not None:
+        pose, controls = prev["snapshot"].get("pose"), prev["snapshot"].get("controls", [])
+    else:
+        pose = poses.plan(store, p, render_size(p))
+        if pose["status"] == "error":
+            raise Invalid(f"panel {p.order + 1}: {pose['reason']}")
+        if why := poses.overflow(pose, p):
+            raise Invalid(f"panel {p.order + 1}: {why}")
+        if pose["status"] == "applied":
+            pose["control_artifact_id"] = draw(pose)
+        controls = poses.controls(pose, p)
+        pose = {k: v for k, v in pose.items() if k != "keypoints"}
+    image.pop("controls", None)
+    if controls:  # none: the request is as it was before poses
+        image["controls"] = controls
     cont = None
     if link is not None:
         t, src = link
@@ -674,7 +702,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         name, request = candidate_step(concrete, cont, drawn, c.seed)
         steps.append({"target": panel_id, "pipeline": name, "request_hash": _hash(request), "seed": c.seed,
                       "parents": [drawn] if drawn else [], "outputs": None, "candidate": c.index})  # fmt: skip
-    snap = _snapshot(r, fin, concrete, expand, p, group, sent["detail"], cont)
+    snap = _snapshot(r, fin, concrete, expand, p, group, sent["detail"], cont, pose)
     if prev is not None and expand is None and es.expand:  # the carried expansion, as the run it resumes recorded it
         snap = {k: v for k, v in snap.items() if k != "hash"} | {k: prev["snapshot"][k] for k in ("expand", "expanded", "mono")}
         snap["hash"] = _hash(snap)
@@ -1772,9 +1800,11 @@ def mono_panels(page: Page, es: EpisodeSettings) -> set:
 def page_hash(page: Page, es: EpisodeSettings) -> str:
     """What an export of the page shows: its art, frames and lettering, and which panels are
     greyscaled (a page with none hashes as before phase 8). A panel's continuation is how its art
-    is made, not what the page shows (and an export from before phase 14 stays current)."""
+    is made, not what the page shows (and an export from before phase 14 stays current); so are its
+    pose and picked maps (phase 16)."""
     mono = sorted(str(i) for i in mono_panels(page, es))
-    doc = page.model_dump(mode="json", exclude={"panels": {"__all__": {"continues_from", "continuation_strength", "continuation_focus"}}})
+    how = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls"}
+    doc = page.model_dump(mode="json", exclude={"panels": {"__all__": how}})
     return _hash({"page": doc, "mono": mono} if mono else doc)
 
 
@@ -1790,7 +1820,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     (scoring.missing, passed in by the API) why more than one candidate cannot render now. Phase
     14: `images` (the kept candidate's raw and detailed ids and the detail's status), whether that
     detail is stale, whether the panel it continues from is to be detailed again (`source_stale`,
-    which reads as `stale` too), the run's continuation and what a running render is doing (`phase`)."""
+    which reads as `stale` too), the run's continuation and what a running render is doing (`phase`).
+    Phase 16: the pose the run took (`pose`, its snapshot's)."""
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
@@ -1815,6 +1846,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
                 "detail_stale": detail_stale(run, es),
                 "source_stale": waits,
                 "continuation": (run.get("snapshot") or {}).get("continuation"),
+                "pose": (run.get("snapshot") or {}).get("pose"),
                 "phase": run.get("phase") if run["status"] == "running" else None,
             }  # fmt: skip
             if run["attention"] and status in ("review", "failed"):

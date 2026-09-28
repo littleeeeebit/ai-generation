@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import JSON, Column, func, text, update
+from sqlalchemy import JSON, Column, delete, func, text, update
 from sqlalchemy.dialects import sqlite
 from sqlalchemy.schema import CreateTable
 from sqlmodel import Field, Session, SQLModel, create_engine, select
@@ -160,6 +160,28 @@ class PoseRun(SQLModel, table=True):
     result_json: str = "{}"  # the summary the report reads
     samples_json: str = "{}"  # sample id -> predictions and their scoring, read only for one run's failures
     created_at: datetime = Field(default_factory=now)
+
+
+class PoseEntry(SQLModel, table=True):
+    """A reusable pose of the comic's pose library (comic phase 16, studio.comic.poses): the people
+    of a generated comic image as corrected, in control.extract's keypoint form, its tags and the
+    control map drawn from them. A correction is a new revision of the same entry with a new map;
+    the old map stays for the renders that used it."""
+
+    __tablename__ = "pose_entry"
+    id: str = Field(primary_key=True)
+    revision: int = 1  # every stored change adds one; a change names the one it read (409)
+    episode_id: str
+    source_artifact_id: int
+    extractor: dict = Field(default_factory=dict, sa_column=Column(JSON))  # what extracted it (poses.EXTRACTOR), or manual
+    keypoints: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
+    shot: str
+    action_tags: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    head_count: int
+    control_artifact_id: int
+    corrected: bool = False  # the points differ from what the extractor found
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
 
 
 # What the gallery shows: no artifact of a comic job. Recipe steps keep their own pipeline name
@@ -352,6 +374,29 @@ class Store:
         with Session(self._engine) as s:
             q = select(PoseRun).where(PoseRun.benchmark_id == benchmark_id).order_by(PoseRun.created_at, PoseRun.id)
             return list(s.exec(q))
+
+    def pose_entries(self) -> list[PoseEntry]:
+        """By id: the stable order a tie in ranking falls back to."""
+        with Session(self._engine) as s:
+            return list(s.exec(select(PoseEntry).order_by(PoseEntry.id)))
+
+    def update_pose_entry(self, id: str, revision: int, **values) -> PoseEntry | None:
+        """update_episode's rule for a pose entry: None when it moved on or is gone."""
+        with Session(self._engine, expire_on_commit=False) as s:
+            done = s.exec(
+                update(PoseEntry)
+                .where(PoseEntry.id == id, PoseEntry.revision == revision)
+                .values(**values, revision=revision + 1, updated_at=now())
+            )
+            s.commit()
+            return s.get(PoseEntry, id) if done.rowcount == 1 else None
+
+    def delete_pose_entry(self, id: str, revision: int) -> bool:
+        """Only while it is still `revision`."""
+        with Session(self._engine) as s:
+            done = s.exec(delete(PoseEntry).where(PoseEntry.id == id, PoseEntry.revision == revision))
+            s.commit()
+            return done.rowcount == 1
 
     def update_episode(self, id: str, revision: int, **values) -> Episode | None:
         """Write `values` and add one to the revision, only while it is still `revision`; None when

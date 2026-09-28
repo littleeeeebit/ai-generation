@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, LayoutGrid, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, baseUrl, errorText, locationsQuery, loraLabel, onEvent, posterUrl, type Location, type Provider } from '../api'
+import { api, baseUrl, errorText, locationsQuery, loraLabel, MAX_CONTROLS, onEvent, posesQuery, posterUrl, runJob, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
 import { CharacterChips } from '../CharacterChips'
+import { ControlChips } from '../ControlChips'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -14,13 +15,15 @@ import {
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
-  seconds, step, unlink, W, withFrame, withOwned, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, entryLabel, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
 import { LayoutPicker, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
+import { PoseCapture, Skeleton, type Entry, type Plan } from './PoseLibrary'
 import { ScriptEditor } from './ScriptEditor'
 
 type Stage = components['schemas']['PanelStage']
@@ -153,9 +156,12 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const pageKey = page ? JSON.stringify({ page, scenes: doc!.draft.scenes, settings: doc!.draft.settings }) : ''
   // What the preview reads from the server beyond the draft page, which changes its hashes and what a
   // render may draw from with no edit here: the episode's sheet copies (a refresh), and every saved
-  // panel's image and run (a panel continues from one that may sit on another page).
+  // panel's image and run (a panel continues from one that may sit on another page), and the pose
+  // library (an Auto panel takes whatever fits it now).
+  const library = useQuery(posesQuery)
   const sheetsKey = doc ? JSON.stringify([doc.base.sheets.map((s) => s.hash), doc.base.pages.map((pg) => pg.panels.map((q) => q.image_id)),
-    Object.entries(doc.base.panels).map(([k, s]) => [k, s.status, s.input_hash, s.detail_stale, s.source_stale])]) : ''
+    Object.entries(doc.base.panels).map(([k, s]) => [k, s.status, s.input_hash, s.detail_stale, s.source_stale]),
+    library.data?.map((e) => [e.id, e.revision])]) : ''
   useEffect(() => {
     if (!pageKey) return
     const aborted = new AbortController() // a newer edit or another page replaces this preview
@@ -721,7 +727,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           </div>
         )}
         {base.attention.length > 0 && (
-          <ul aria-label="Needs attention" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium text-muted-foreground">
+          <ul aria-label="Needs attention" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium text-muted-foreground break-words">
             {base.attention.map((a) => <li key={a.target + a.message}>{a.message}</li>)}
           </ul>
         )}
@@ -812,6 +818,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onKeep={(i) => void keepCandidate(chosen.id, i)}
             sources={sourcesFor(chosen as Panel)}
             detailFaces={draft.settings.detail_faces}
+            episodeId={id}
+            poses={library.data ?? []}
             onAccept={(s) => void acceptPanel(s)}
             onCancel={(s) => void cancelRun(s.run_id)}
             onImport={(f) => void importImage(chosen.id, f)}
@@ -996,7 +1004,7 @@ function ObjectList({ page, panels, selected, badges, lettered, onSelect, onAddP
 }
 
 function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, count, linesFirst, stage, state, job, busy, candidates, estimate, blocked,
-  sources, detailFaces, onChange, onReorder, onDelete, onRender, onResume, onKeep, onAccept, onCancel, onImport }: {
+  sources, detailFaces, episodeId, poses, onChange, onReorder, onDelete, onRender, onResume, onKeep, onAccept, onCancel, onImport }: {
   panel: Page['panels'][number]
   scenes: Scene[]
   sceneLabel: (s: Scene) => string
@@ -1013,6 +1021,8 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   blocked: string | null | undefined // why a render cannot start (no scorer for more than one)
   sources: { id: string; label: string }[] // the panels it can continue from
   detailFaces: boolean // the episode's setting: a stale detail is redone, or the raw image used
+  episodeId: string
+  poses: Entry[] // the pose library
   onChange: (patch: Partial<Page['panels'][number]>, key: string | null) => void
   onReorder: (by: -1 | 1) => void
   onDelete: () => void
@@ -1127,6 +1137,7 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
           )}
         </div>
       )}
+      <PoseFields panel={panel} poses={poses} resolved={resolved} stage={stage} episodeId={episodeId} onChange={onChange} />
       <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="What a render sends">
         <span className="text-xs font-medium text-muted-foreground">Renders with</span>
         {!resolved ? <span className="text-xs text-muted-foreground">Resolving…</span>
@@ -1181,8 +1192,8 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !!blocked || (resolved ? !!resolved.error || !!resolved.source_error : !panel.prompt.trim())} onClick={onRender}
-          title={blocked ?? undefined}>
+        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !!blocked || (resolved ? !!resolved.error || !!resolved.source_error || !!resolved.pose_error : !panel.prompt.trim())}
+          onClick={onRender} title={blocked ?? resolved?.pose_error ?? undefined}>
           {panel.image_id != null || group ? 'Render again' : 'Render'}
         </Button>
         <Button size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => file.current?.click()}><ImageUp />Image file</Button>
@@ -1319,6 +1330,131 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
         </p>
       )}
     </div>
+  )
+}
+
+const POSE_MODE: Record<PanelPose['mode'], string> = { auto: 'Auto', pinned: 'Pinned', off: 'Off' }
+
+/** The panel's pose (phase 16): Auto takes the library's best fit when it renders, Pinned one entry
+ *  at one revision, Off none. The preview shows the skeleton a render takes now, and why; the last
+ *  render's map and reason sit under it. Depth and line maps of its image join the pose, three
+ *  controls in all. Save pose adds its rendered image to the library. */
+function PoseFields({ panel, poses, resolved, stage, episodeId, onChange }: {
+  panel: Panel
+  poses: Entry[]
+  resolved?: Resolved
+  stage?: Stage
+  episodeId: string
+  onChange: (patch: Partial<Panel>, key: string | null) => void
+}) {
+  const pose = panel.pose ?? DEFAULT_POSE
+  const controls = panel.controls ?? []
+  const [capture, setCapture] = useState(false)
+  const [extracting, setExtracting] = useState<{ busy: string | null; error: string | null }>({ busy: null, error: null })
+  const set = (patch: Partial<PanelPose>, k: string | null = null) => onChange({ pose: { ...pose, ...patch } }, k && `${panel.id}:pose-${k}`)
+  const plan = resolved?.pose as Plan | undefined
+  const last = stage?.pose as Plan | null | undefined
+  const pinned = poses.find((e) => e.id === pose.pose_id)
+  const [w, h] = resolved?.render_size ?? [1, 1]
+  const pick = (e: Entry) => set({ mode: 'pinned', pose_id: e.id, pose_revision: e.revision })
+  async function extract(type: 'depth' | 'grey') {
+    setExtracting({ busy: `Extracting ${type === 'grey' ? 'lines' : 'depth'}…`, error: null })
+    try {
+      const map = await runJob('control.extract', { source: panel.image_id, type })
+      onChange({ controls: [...controls, { type: type === 'grey' ? 'any' : 'depth', map, strength: 1, start: 0, end: 1 }] }, null)
+      setExtracting({ busy: null, error: null })
+    } catch (e) {
+      setExtracting({ busy: null, error: `extract ${type === 'grey' ? 'lines' : 'depth'}: ${(e as Error).message}` })
+    }
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Pose from the library</legend>
+      <div role="group" aria-label="Pose" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
+        {(['auto', 'pinned', 'off'] as const).map((m) => (
+          <button key={m} type="button" aria-pressed={pose.mode === m} disabled={m === 'pinned' && poses.length === 0}
+            title={m === 'pinned' && poses.length === 0 ? 'The library is empty: save a pose first' : undefined}
+            className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            onClick={() => {
+              if (m === pose.mode) return
+              if (m !== 'pinned') return set({ mode: m, pose_id: null, pose_revision: null })
+              pick(poses.find((e) => e.id === plan?.entry_id) ?? poses[0])
+            }}>
+            {POSE_MODE[m]}
+          </button>
+        ))}
+      </div>
+      {pose.mode === 'pinned' && (
+        <div className="flex items-end gap-2">
+          <label className="flex min-w-0 flex-auto flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">Pinned pose</span>
+            <select className={SELECT} value={pose.pose_id ?? ''} onChange={(e) => { const p = poses.find((q) => q.id === e.target.value); if (p) pick(p) }}>
+              {!pinned && <option value={pose.pose_id ?? ''}>{pose.pose_id?.slice(0, 8)} (deleted)</option>}
+              {poses.map((e) => <option key={e.id} value={e.id}>{e.id.slice(0, 8)} · {entryLabel(e)}</option>)}
+            </select>
+          </label>
+          {pinned && pinned.revision !== pose.pose_revision && (
+            <Button size="sm" variant="secondary" className="text-sm" onClick={() => pick(pinned)}>Pin revision {pinned.revision}</Button>
+          )}
+        </div>
+      )}
+      {pose.mode !== 'off' && (
+        <>
+          <div className="grid grid-cols-3 gap-2">
+            <Num label="Strength" value={pose.strength} min={0} max={2} step={0.05} onChange={(v) => set({ strength: v }, 'strength')} />
+            <Num label="From" value={pose.start} min={0} max={1} step={0.05} onChange={(v) => set({ start: v, end: Math.max(v, pose.end) }, 'start')} />
+            <Num label="To" value={pose.end} min={0} max={1} step={0.05} onChange={(v) => set({ end: v, start: Math.min(v, pose.start) }, 'end')} />
+          </div>
+          <div role="group" aria-label="Pose fit" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
+            {(['contain', 'cover'] as const).map((f) => (
+              <button key={f} type="button" aria-pressed={pose.fit === f}
+                className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => set({ fit: f })}>
+                {f === 'contain' ? 'Whole pose, centred' : 'Fill the render'}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="flex gap-2 rounded-[6px] border p-2" aria-label="The pose a render takes">
+        {plan?.status === 'applied' && (
+          <Skeleton people={plan.keypoints ?? []} w={w} h={h} className="h-20 w-auto shrink-0 rounded-[4px] bg-black" />
+        )}
+        <span role={plan?.status === 'error' || resolved?.pose_error ? 'alert' : undefined}
+          className={`text-xs break-words ${plan?.status === 'error' || resolved?.pose_error ? 'font-medium text-destructive' : plan?.status === 'no_match' ? 'font-medium' : 'text-muted-foreground'}`}>
+          {!plan ? 'Resolving…' : resolved?.pose_error && plan.status !== 'error' ? `${plan.reason}. Can't render: ${resolved.pose_error}` : plan.reason}
+        </span>
+      </div>
+      {last && (
+        <div className="flex items-center gap-2" aria-label="The last render's pose">
+          {last.control_artifact_id != null && (
+            <img src={posterUrl(last.control_artifact_id)} alt="The last render's pose map" className="h-12 w-auto rounded-[4px] bg-black object-contain" />
+          )}
+          <span className="text-xs text-muted-foreground tabular-nums break-words">
+            Last render{last.control_artifact_id != null ? ` (map #${last.control_artifact_id})` : ''}: {last.reason}
+          </span>
+        </div>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Depth and lines of its image ({MAX_CONTROLS} controls with the pose)</span>
+        <ControlChips value={controls} busy={extracting.busy} error={extracting.error}
+          onChange={(cs) => onChange({ controls: cs as Panel['controls'] }, null)} onEdit={() => {}} />
+      </div>
+      {panel.image_id != null && (
+        <div className="flex flex-wrap gap-1">
+          <Button size="sm" variant="ghost" className="text-sm" disabled={!!extracting.busy || controls.length >= MAX_CONTROLS} onClick={() => void extract('depth')}>Depth</Button>
+          <Button size="sm" variant="ghost" className="text-sm" disabled={!!extracting.busy || controls.length >= MAX_CONTROLS} onClick={() => void extract('grey')}>Lines</Button>
+          <Button size="sm" variant="secondary" className="ml-auto text-sm" disabled={panel.seed == null}
+            title={panel.seed == null ? 'An imported image cannot join the library: render the panel' : `Add image #${panel.image_id}'s pose to the library`}
+            onClick={() => setCapture(true)}>
+            Save pose
+          </Button>
+        </div>
+      )}
+      {capture && panel.image_id != null && (
+        <PoseCapture episodeId={episodeId} panelId={panel.id} source={panel.image_id} onClose={() => setCapture(false)} />
+      )}
+    </fieldset>
   )
 }
 

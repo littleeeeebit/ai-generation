@@ -108,12 +108,18 @@ export function errorText(detail: unknown): string {
 
 /** Submit a job and wait for the artifact it makes (a mask, a control map). */
 export async function runJob(pipeline: string, request: Record<string, unknown>): Promise<number> {
+  return awaitJob(async () => {
+    const { data, error } = await api.POST('/jobs', { body: { pipeline, request } })
+    if (error || !data?.id) throw new Error(errorText((error as { detail?: unknown })?.detail))
+    return data.id
+  })
+}
+/** Submit a job some other way (`submit` returns its id) and wait for the artifact it makes. */
+export async function awaitJob(submit: () => Promise<number>): Promise<number> {
   const created = new Map<number, number>() // job id -> artifact id; an event can beat the POST's response
   const off = onEvent((e) => { if (e.type === 'artifact.created' && !created.has(e.job_id)) created.set(e.job_id, e.id) })
   try {
-    const { data, error } = await api.POST('/jobs', { body: { pipeline, request } })
-    if (error || !data?.id) throw new Error(errorText((error as { detail?: unknown })?.detail))
-    const job = data.id
+    const job = await submit()
     return await artifactOf({
       fromEvent: () => created.get(job),
       status: async () => (await api.GET('/jobs/{id}', { params: { path: { id: job } } })).data,
@@ -257,6 +263,11 @@ export type Location = components['schemas']['LocationInfo']
 export const locationsQuery = {
   queryKey: ['locations'],
   queryFn: async () => (await api.GET('/locations')).data!,
+}
+/** The comic pose library (phase 16), by entry id. */
+export const posesQuery = {
+  queryKey: ['comic-poses'],
+  queryFn: async () => (await api.GET('/comic-poses')).data!,
 }
 
 /** Selectable files, favourites first, then by name. */
