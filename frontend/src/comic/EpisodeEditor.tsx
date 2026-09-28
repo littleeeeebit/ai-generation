@@ -11,11 +11,13 @@ import { LlmPicker } from '../ExpandControls'
 import { advance, type JobState } from '../jobState'
 import {
   addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
+  estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
   step, W, withFrame, withOwned, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
+import { CandidatePicker } from './CandidatePicker'
 import { LayoutPicker, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
@@ -35,6 +37,7 @@ const EMOTION_LABEL: Record<Line['emotion'], string> = { normal: 'Normal', shout
 // What leaves the machine, said where the choice is made.
 const EXPAND_WITH: Record<Provider, string> = { gemini: "Gemini (sends each panel's tags to Google)", local: 'Local (stays on this PC)' }
 const MODE_LABEL: Record<ColourMode, string> = { colour: 'Colour', monochrome: 'Monochrome' }
+const CANDIDATE_READ_MS = 3000 // how often a running render's episode is re-read for its candidates
 
 /** What a panel's stage reads as, on its frame and in the object list. */
 const BADGE: Record<string, string> = {
@@ -115,6 +118,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   useEffect(() => void reload(), [reload])
 
   // Comic jobs' progress from the events; a comic job's end re-reads (and so reconciles) the episode.
+  // A running render is re-read every few seconds too, so its candidates show as they are recorded.
+  const lastRead = useRef(0)
   useEffect(
     () =>
       onEvent((e) => {
@@ -123,6 +128,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         const seen = { status: e.status, progress: e.progress }
         setJobs((prev) => advance(prev.has(e.id) ? prev : new Map(prev).set(e.id, seen), e.id, seen))
         if (['done', 'failed', 'cancelled'].includes(e.status)) void reload()
+        // ponytail: a timed re-read, one GET per CANDIDATE_READ_MS while rendering; an event per recorded candidate if that shows
+        else if (e.pipeline === 'comic.render' && Date.now() - lastRead.current > CANDIDATE_READ_MS) {
+          lastRead.current = Date.now()
+          void reload()
+        }
       }),
     [reload],
   )
@@ -229,12 +239,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     }
   }
 
-  const renderPanel = (panelId: string) => act(async () => {
+  /** Render the panel's candidates (the episode's count), or with `resume` finish its interrupted ones. */
+  const renderPanel = (panelId: string, resume = false) => act(async () => {
     const revision = await save()
     if (revision === null) return
     const { data, error } = await api.POST('/comics/{id}/runs', {
       params: { path: { id } },
-      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'render', panel_ids: [panelId] },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'render', panel_ids: [panelId], resume },
     })
     if (error || !data) return setNote({ text: detail(error), error: true })
     // Its events can beat this response; never step an entry they already advanced back.
@@ -249,6 +260,17 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       params: { path: { id, stage: 'render' } },
       body: { expected_revision: revision, run_id: stage.run_id, input_hash: stage.input_hash, replace: [], layouts: [] },
     })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    absorb(data as Episode)
+  })
+
+  /** Keep another candidate as the panel's image: the server's field, so no save goes first. */
+  const keepCandidate = (panelId: string, index: number) => act(async () => {
+    const { data, error, response } = await api.POST('/comics/{id}/panels/{panel_id}/keep', {
+      params: { path: { id, panel_id: panelId } },
+      body: { expected_revision: base.revision, candidate_index: index },
+    })
+    if (response.status === 409) await reload() // a render or another window wrote meanwhile: shown now
     if (error || !data) return setNote({ text: detail(error), error: true })
     absorb(data as Episode)
   })
@@ -453,6 +475,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const lettered = shownPreview?.lettered ?? {}
   const lineOf = owners(page)
   const limits = draft.settings
+  const candidates = draft.settings.candidates
   // Add a line goes to the selected panel (or the selected line's) while it has room, else to the
   // first panel with room, in reading order.
   const hasRoom = (p: Panel) => p.lines.length < limits.bubbles_per_panel
@@ -566,6 +589,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             <LlmPicker value={{ provider: draft.settings.expand.provider, model: draft.settings.expand.model }} labels={EXPAND_WITH} label="Expand with"
               className="w-full" modelClassName="w-full" onChange={(v) => setSettings({ expand: v })} />
           )}
+          <Num label="Candidates per render" value={candidates} min={1} max={8}
+            onChange={(v) => setSettings({ candidates: Math.round(v) }, 'candidates')} />
+          <p className={`text-xs ${candidates > 1 && base.scorer_missing ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+            {candidates === 1 ? 'One image per render, not scored.'
+              : base.scorer_missing ? `Can't render ${candidates}: ${base.scorer_missing}.`
+              : `The highest provisional score is kept; you can keep another.`}
+          </p>
         </fieldset>
         <nav aria-label="Scenes" className="flex flex-col gap-1">
           <div className="flex items-center">
@@ -732,7 +762,12 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onChange={(patch, key) => editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === chosen.id ? { ...q, ...patch } : q)) }), key)}
             onReorder={(by) => editPage((p) => reorderPanel(p, chosen.id, by))}
             onDelete={() => { editPage((p) => removePanel(p, chosen.id)); setSelected(null) }}
+            candidates={candidates}
+            estimate={base.render_estimate}
+            blocked={candidates > 1 ? base.scorer_missing : null}
             onRender={() => void renderPanel(chosen.id)}
+            onResume={() => void renderPanel(chosen.id, true)}
+            onKeep={(i) => void keepCandidate(chosen.id, i)}
             onAccept={(s) => void acceptPanel(s)}
             onCancel={(s) => void cancelRun(s.run_id)}
             onImport={(f) => void importImage(chosen.id, f)}
@@ -916,7 +951,8 @@ function ObjectList({ page, panels, selected, badges, lettered, onSelect, onAddP
   )
 }
 
-function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, count, linesFirst, stage, state, job, busy, onChange, onReorder, onDelete, onRender, onAccept, onCancel, onImport }: {
+function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, count, linesFirst, stage, state, job, busy, candidates, estimate, blocked,
+  onChange, onReorder, onDelete, onRender, onResume, onKeep, onAccept, onCancel, onImport }: {
   panel: Page['panels'][number]
   scenes: Scene[]
   sceneLabel: (s: Scene) => string
@@ -928,10 +964,15 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   state?: PanelState // the stage read against the draft
   job?: JobState
   busy: boolean
+  candidates: number // what a render makes (the episode's setting)
+  estimate?: Estimate | null
+  blocked: string | null | undefined // why a render cannot start (no scorer for more than one)
   onChange: (patch: Partial<Page['panels'][number]>, key: string | null) => void
   onReorder: (by: -1 | 1) => void
   onDelete: () => void
   onRender: () => void
+  onResume: () => void
+  onKeep: (index: number) => void
   onAccept: (s: Stage) => void
   onCancel: (s: Stage) => void
   onImport: (f: File) => void
@@ -939,10 +980,18 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   const file = useRef<HTMLInputElement>(null)
   const shown = state?.status
   const running = shown === 'running' || shown === 'cancelling'
-  const late = stage && stage.outputs.length > 0 && stage.outputs.at(-1) !== panel.image_id ? stage.outputs.at(-1) : undefined
+  const group = stage?.candidates
+  // Before phase 13 a run's last output was its image; a candidate run shows all of them below.
+  const late = stage && !group && stage.outputs.length > 0 && stage.outputs.at(-1) !== panel.image_id ? stage.outputs.at(-1) : undefined
   const older = state?.imageStale && panel.image_id != null ? ' · image stale' : '' // one line: the row keeps its height
+  const made = group ? group.items.filter((c) => c.raw_artifact_id != null).length : 0
+  const progress = job?.status === 'running'
+    ? group && group.count > 1 && job.progress >= 0.999 ? `Scoring ${group.count} candidates on the CPU`
+    : `Rendering${group && group.count > 1 ? ` · ${made} of ${group.count} candidates` : ''} ${Math.round(job.progress * 100)}%`
+    : 'Queued'
+  const when = estimateText(candidates, estimate)
   const status = shown === 'cancelling' ? 'Cancelling: the job stops at its next step'
-    : running ? job?.status === 'running' ? `Rendering ${Math.round(job.progress * 100)}%` : 'Queued'
+    : running ? progress
     : shown === 'failed' ? `Failed: ${stage?.error ?? 'unknown error'}${older}`
     : shown === 'cancelled' ? `Cancelled${older}`
     : shown === 'stale' ? late != null ? 'Finished after the panel changed: not used' : 'The panel changed since this image was made'
@@ -1016,12 +1065,19 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || (resolved ? !!resolved.error : !panel.prompt.trim())} onClick={onRender}>{panel.image_id != null ? 'Render again' : 'Render'}</Button>
+        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !!blocked || (resolved ? !!resolved.error : !panel.prompt.trim())} onClick={onRender}
+          title={blocked ?? undefined}>
+          {panel.image_id != null || group ? 'Render again' : 'Render'}
+        </Button>
         <Button size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => file.current?.click()}><ImageUp />Image file</Button>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = '' }} />
         {/* Last, so it going away after a click moves nothing under the pointer. */}
         {stage && shown === 'review' && <Button size="sm" className="text-sm" disabled={busy} onClick={() => onAccept(stage)}><Check />Accept</Button>}
       </div>
+      <p className={`-mt-1 text-xs tabular-nums ${blocked ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+        {blocked ? `Can't render ${candidates} candidates: set 1 under Renders, or fetch the scorer (Models screen)`
+          : `${candidates} candidate${candidates === 1 ? '' : 's'} per render${when ? ` · ${when}` : ''}`}
+      </p>
       <div className={`relative flex h-7 items-center gap-2 overflow-hidden rounded-[6px] border pl-3 text-xs font-medium tabular-nums ${shown === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
         {running && <span aria-hidden className="absolute inset-y-0 left-0 bg-primary/25 transition-[width] duration-300" style={{ width: `${(job?.progress ?? 0) * 100}%` }} />}
         <span role="status" className="relative truncate" title={status}>{status}</span>
@@ -1032,7 +1088,10 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
           </button>
         )}
       </div>
-      {(panel.image_id != null || late != null) && (
+      {group && stage && (
+        <CandidatePicker group={group} stage={stage} current={shown !== 'stale'} mono={mono} busy={busy || running} onKeep={onKeep} onResume={onResume} />
+      )}
+      {!group && (panel.image_id != null || late != null) && (
         <div className="flex gap-2" aria-label="Images">
           {panel.image_id != null && (
             <figure className="flex flex-col gap-1">

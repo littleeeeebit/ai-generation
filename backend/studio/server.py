@@ -108,7 +108,7 @@ def main() -> None:
             T2VAH3(expander),
             Ref2VAH3(expander),
             T2VAnimaH3(),
-            ComicRender(expander, settings.tags_path),
+            ComicRender(expander, settings.tags_path, settings),
             ComicBeats(expander),
             ComicPages(expander),
             ComicPanels(expander),

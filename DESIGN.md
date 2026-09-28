@@ -957,6 +957,51 @@ catches up on return. Typography (step 3): no new level; stat values are the 14 
 value, labels and notes the 12 px notes, the report status the 16 px section heading. Colour (step 4): no new hue; A/B previews
 use the phase 10 thumbnails. Leftover whitespace (step 5): none added.
 
+## Comic phase 13: panel candidates
+
+```
+Who:      the solo creator rendering a panel and wanting the better of a few takes
+To do:    see every candidate with its provisional score and seed, keep any one
+Success:  the kept image is the panel's, the others stay in the group, and the reason is on screen
+```
+
+```
+Episode settings → Renders: … Candidates per render [2]
+  "The highest provisional score is kept; you can keep another."   (1: "One image per render, not scored.")
+Panel inspector:
+│ [Render again]  2 candidates per render · about 1 min 17 s–1 min 49 s (from 2 renders) │
+│ Candidates   scores are provisional                                                   │
+│ ┌ image ────────┐ ┌ image ────────┐                                                   │
+│ │ 1 · 0.989     │ │ 2 · 0.994     │                                                   │
+│ │ seed 38967…76 │ │ seed 38967…77 │                                                   │
+│ │ [Keep]        │ │ ✓ Kept · highest score                                            │
+│ [Resume: render 2 more]  1 of 3 rendered; all are scored once the rest are rendered   │
+│ This run took 1 min 35 s: rendering 1 min 33 s, scoring 1.8 s on the CPU              │
+```
+
+- The contact sheet replaces the single panel image once a render has candidates; the kept one
+  has the foreground border and says why it is kept (highest score, your choice, the only one).
+- Scores carry three decimals: the provisional scorer saturates near 0.99, and two decimals showed
+  0.989 and 0.994 as the same number.
+- "no score" appears only on a finished run whose scoring failed; while a run renders or is
+  interrupted, a card shows only its index and seed.
+- Keep is disabled while a run is going, or when the group was made for an earlier version of the
+  panel; that case says so under the sheet.
+- With the scorer missing and more than one candidate set, Render is disabled and both the setting
+  and the panel say why and name the fetch command; the Models screen is named, not linked,
+  because leaving the editor would drop its unsaved draft.
+- The render status reads "Rendering · 1 of 3 candidates 52%" and then "Scoring 3 candidates on the
+  CPU", so the CPU phase is not mistaken for a stall.
+
+Measured in the browser (design pass step 2): the picker is 305 px wide in the inspector, two
+cards a row. In a 400 px same-origin iframe, `scrollWidth` is 381 of 396, cards are 163 px, and the
+timing line wraps. Every new control fired: Candidates per render (1, 3, back to 2), Render again,
+Cancel after the first candidate, Resume, Keep, Accept, Export PNG, and the disabled Render with
+the scorer's manifest moved aside. Typography (step 3): no new level; index and score are the
+12 px medium note, seed and timing the 12 px muted note. Colour (step 4): no new hue; the kept card
+uses the foreground border and a mono panel's candidates are grayscale like the canvas. Leftover
+whitespace (step 5): none added.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

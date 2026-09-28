@@ -43,11 +43,18 @@ against them (reconcile). A render commits its image only while it is its panel'
 the panel's inputs still hash as they did when it was queued; any other result is kept as a late
 (`stale`) result and stays an episode asset. Acceptance marks a run, never the whole document; an
 edit to what the run depends on shows it `stale` again, its image still in place.
+
+A render run (phase 13) also holds `candidates` (models.PanelCandidates): one planned step per
+candidate still to render (`candidate`: its index), each candidate recorded as its image is saved,
+then scored (more than one) and one selected; the panel's image is the selected candidate's. An
+interrupted group keeps what it rendered: a resume is a new run carrying the group over, which
+renders only the missing candidates and scores them all. `resumed_from` names the run it continues.
 """
 
 import hashlib
 import json
 import os
+import secrets
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -70,14 +77,19 @@ from studio.comic.models import (
     Pages,
     PageSplit,
     Panel,
+    PanelCandidate,
+    PanelCandidates,
     PanelsScript,
+    Score,
     Script,
+    Selection,
     Sfx,
     blank_page,
     length,
     overlaps,
     rect,
     scaffold,
+    seeds,
     side,
 )
 from studio.engine.registry import ANIMA
@@ -89,14 +101,16 @@ from studio.pipelines.anima_base import AnimaRequest
 from studio.pipelines.t2i_anima import size as t2i_size
 from studio.settings import Settings
 
-# One image per panel on Anima (phase 13 makes it candidates): what the plan fixes for phase 1.
+# One image per candidate on Anima (phase 13: a run renders the candidates one by one).
 RENDER = {"engine": 2, "megapixels": 1.0, "steps": 30, "batch": 1}
 # What a render's input hash covers, versioned: a change here marks every image stale.
 HASH_VERSION = 2
 MAX_LORAS = cast.max_length(AnimaRequest, "loras")
 # What a run stores of what it rendered: the sheets and scene it resolved, and the request.
 # 2: phase 8, its colour mode, the monochrome record and the expansion. 3: phase 10, the geometry.
-SNAPSHOT_VERSION = 3
+# 4: phase 13, the candidates (count, base seed and each seed; `seed` is the base).
+SNAPSHOT_VERSION = 4
+ESTIMATE_SAMPLES = 8  # the latest candidate render times a render's estimate is made from
 
 
 class Conflict(Exception):
@@ -270,11 +284,13 @@ def _idea(p: Panel, r: prompts.Resolved) -> str:
     return (p.prompt.strip() or r.prompt.strip())[:2000]
 
 
-def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: dict | None, p: Panel) -> dict:
+def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: dict | None, p: Panel,
+              group: PanelCandidates) -> dict:
     """What a run rendered: the sheet copies and scene it resolved, the concrete request, (phase 8)
-    its colour mode, what monochrome removed and the expansion, and (phase 10) the frame it was
-    requested for, the size it renders at, whether that ratio was clamped, and the crop then. An
-    expanding run's prompt is the locked tags until its job has expanded them (record_expansion)."""
+    its colour mode, what monochrome removed and the expansion, (phase 10) the frame it was
+    requested for, the size it renders at, whether that ratio was clamped, and the crop then, and
+    (phase 13) its candidates' seeds. An expanding run's prompt is the locked tags until its job
+    has expanded them (record_expansion)."""
     snap = {
         "geometry": {
             "polygon": [list(v) for v in p.polygon],
@@ -298,13 +314,16 @@ def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: d
         "mono": fin.mono(),
         "expand": expand,
         "expanded": False,
+        "candidates": {"count": group.count, "base_seed": group.base_seed, "seeds": [c.seed for c in group.items]},
     }
     return {**snap, "hash": _hash(snap)}
 
 
-def record_expansion(store: Store, episode_id: str, run_id: str, prompt: str, removed: list[str], request_hash: str) -> None:
-    """An expanding render's final prompt, from its job before the image step (so a recovered run
-    shows it too): the snapshot's prompt, and what monochrome took out of the expansion."""
+def record_expansion(store: Store, episode_id: str, run_id: str, prompt: str, removed: list[str],
+                     request_hashes: dict[int, str]) -> None:
+    """An expanding render's final prompt, from its job before the image steps (so a recovered run
+    shows it too): the snapshot's prompt, what monochrome took out of the expansion, and each
+    candidate step's request hash (candidate index -> hash) with the expanded prompt."""
     ep = store.get(Episode, episode_id)
     if ep is None:
         return
@@ -316,17 +335,34 @@ def record_expansion(store: Store, episode_id: str, run_id: str, prompt: str, re
     snap["prompt"], snap["expanded"] = prompt, True
     snap["mono"] = {**snap["mono"], "removed_tags": [*snap["mono"]["removed_tags"], *removed]}
     run["snapshot"] = {**snap, "hash": _hash(snap)}
-    run["steps"][-1]["request_hash"] = request_hash
+    for step in run["steps"]:
+        step["request_hash"] = request_hashes.get(step.get("candidate", 0), step["request_hash"])
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
-def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
-                 request_id: str, panel_id: str) -> dict:
-    """Queue comic.render for one panel. `submit` is the queue's (pydantic.ValidationError for a
-    request t2i refuses, a removed LoRA among them). The request is resolved here, once, from the
-    episode's sheet copies, and sent with no `characters`. Submit and the stage write happen with
-    no await between them, so the run and its planned step are stored before the worker can start
-    the job."""
+def _current_run(st: dict, panel_id: str) -> dict | None:
+    return st["runs"].get(st["panels"].get(panel_id, {}).get("run_id") or "")
+
+
+def resumable(st: dict, panel_id: str, h: str) -> tuple[dict, PanelCandidates] | None:
+    """The panel's interrupted candidate group, while the panel still hashes as it was rendered
+    for: its run (cancelled or failed, with candidates) and the group to carry over. None otherwise."""
+    run = _current_run(st, panel_id)
+    if run is None or not run.get("candidates") or run["status"] not in ("cancelled", "failed") or run["input_hash"] != h:
+        return None
+    return run, PanelCandidates.model_validate(run["candidates"])
+
+
+def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
+                 panel_id: str, count: int | None = None, resume: bool = False, scorer_missing: str | None = None) -> dict:
+    """Queue comic.render for one panel: `count` candidates (None: the episode's setting) from a
+    new base seed, or with `resume` the panel's interrupted group, only its missing candidates
+    rendered. More than one needs the scorer (`scorer_missing`: scoring.missing, why it cannot
+    score; Invalid before anything is queued). `submit` is the queue's (pydantic.ValidationError
+    for a request t2i refuses, a removed LoRA among them). The request is resolved here, once, from
+    the episode's sheet copies, and sent with no `characters`. Submit and the stage write happen
+    with no await between them, so the run and its planned steps are stored before the worker can
+    start the job."""
     st = state(ep)
     if request_id in st["requests"]:
         run = st["runs"][st["requests"][request_id]]
@@ -340,14 +376,38 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     run_id, h = str(uuid.uuid4()), input_hash(p, sc, es)
     image = {**RENDER, "prompt": fin.positive, "loras": r.loras, "ratios": [_ratio(p)]}
     expand = {**es.expand.model_dump(), "idea": _idea(p, r)} if es.expand else None
-    job = submit("comic.render", {"episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h, "image": image,
-                                  "expand": expand, "colour_mode": fin.mode})  # fmt: skip
-    concrete = json.loads(job.request_json)["image"]  # as t2i stores it: defaults and the drawn seed
-    step = {"target": panel_id, "pipeline": "t2i.anima", "request_hash": _hash(concrete), "seed": concrete["seed"], "parents": [], "outputs": None}
+    prev = None
+    if resume:
+        found = resumable(st, panel_id, h)
+        if found is None:
+            raise Invalid("this panel has no interrupted candidates to resume, or it changed since they were made; render it")
+        prev, group = found
+        group = group.model_copy(update={"score_error": None, "timing": {}})
+        if prev["snapshot"].get("expanded"):  # the candidates it rendered share one expansion: so do the rest
+            image["prompt"], expand = prev["snapshot"]["prompt"], None
+    else:
+        n = count or es.candidates
+        base = secrets.randbelow(2**32)
+        group = PanelCandidates(count=n, base_seed=base, items=[PanelCandidate(index=i, seed=s) for i, s in enumerate(seeds(base, n))])
+    if group.count > 1 and scorer_missing:
+        raise Invalid(scorer_missing)
+    todo = group.missing()
+    job = submit("comic.render", {
+        "episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h,
+        "image": {**image, "seed": group.base_seed}, "expand": expand, "colour_mode": fin.mode,
+        "count": group.count, "candidates": [{"index": c.index, "seed": c.seed} for c in todo],
+    })  # fmt: skip
+    concrete = json.loads(job.request_json)["image"]  # as t2i stores it, with its defaults
+    steps = [{"target": panel_id, "pipeline": "t2i.anima", "request_hash": _hash({**concrete, "seed": c.seed}), "seed": c.seed,
+              "parents": [], "outputs": None, "candidate": c.index} for c in todo]  # fmt: skip
+    snap = _snapshot(r, fin, concrete, expand, p, group)
+    if prev is not None and expand is None and es.expand:  # the carried expansion, as the run it resumes recorded it
+        snap = {k: v for k, v in snap.items() if k != "hash"} | {k: prev["snapshot"][k] for k in ("expand", "expanded", "mono")}
+        snap["hash"] = _hash(snap)
     st["runs"][run_id] = {
         "id": run_id, "stage": "render", "targets": [panel_id], "request_id": request_id, "input_hash": h,
-        "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": [step], "attention": None,
-        "snapshot": _snapshot(r, fin, concrete, expand, p),
+        "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": steps, "attention": None,
+        "snapshot": snap, "candidates": group.model_dump(), "resumed_from": prev and prev["id"],
     }  # fmt: skip
     st["requests"][request_id] = run_id
     st["panels"][panel_id] = {**st["panels"].get(panel_id, {}), "run_id": run_id}
@@ -355,35 +415,122 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
 
 
-def _settle(ps: list[Page], sc: Script, es: EpisodeSettings, st: dict, run: dict) -> None:
-    """A run whose steps all have their outputs: its last image becomes its panel's while it is the
-    panel's current run and the panel still hashes as it did when queued; otherwise the run keeps
-    it as a late result (`stale`)."""
-    last = run["steps"][-1]
-    ids, pid = last["outputs"], run["targets"][0]
-    p = panel(ps, pid)
-    current = (
-        p is not None and bool(ids) and st["panels"].get(pid, {}).get("run_id") == run["id"]
-        and input_hash(p, sc, es) == run["input_hash"]
-    )  # fmt: skip
-    run.update(status="review" if current else "stale", outputs=ids)
-    if current:
-        size = (run.get("snapshot") or {}).get("geometry", {}).get("render_size")  # none before phase 10
-        p.image_id, p.seed, p.render_size = ids[-1], last["seed"], tuple(size) if size else None
+def _item(run: dict, index: int) -> tuple[PanelCandidates, PanelCandidate]:
+    group = PanelCandidates.model_validate(run["candidates"])
+    return group, next(c for c in group.items if c.index == index)
 
 
-def complete(store: Store, episode_id: str, run_id: str, ids: list[int]) -> None:
-    """A render's result, from its recipe. Only a run still running takes it: a repeated
-    completion, or one reconcile already recovered, changes nothing. Nothing is written for a
-    deleted episode."""
+def _running(store: Store, episode_id: str, run_id: str) -> tuple[Episode, dict, dict] | None:
+    """The episode, its stage state and the run, while the run is still running; else None."""
     ep = store.get(Episode, episode_id)
     if ep is None:
-        return
-    st, ps = state(ep), pages(ep)
+        return None
+    st = state(ep)
     run = st["runs"].get(run_id)
-    if run is None or run["status"] != "running":
+    return None if run is None or run["status"] != "running" else (ep, st, run)
+
+
+def candidate_rendered(store: Store, episode_id: str, run_id: str, index: int, ids: list[int], seconds: float) -> None:
+    """A candidate's images, from its job as soon as its step saved them: the first is the raw
+    candidate. Only a running run takes it."""
+    if (found := _running(store, episode_id, run_id)) is None:
         return
-    run["steps"][-1]["outputs"] = ids
+    ep, st, run = found
+    group, item = _item(run, index)
+    item.raw_artifact_id, item.status, item.error, item.seconds = ids[0], "rendered", None, round(seconds, 2)
+    run["candidates"] = group.model_dump()
+    for step in run["steps"]:
+        if step.get("candidate") == index:
+            step["outputs"] = ids
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+
+
+def candidate_failed(store: Store, episode_id: str, run_id: str, index: int, error: str) -> None:
+    """A candidate whose render raised; the job fails with it and a resume renders it again."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    group, item = _item(run, index)
+    item.status, item.error = "failed", error
+    run["candidates"] = group.model_dump()
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def candidate_files(store: Store, episode_id: str, run_id: str) -> dict[int, str]:
+    """Each rendered candidate's image, index -> its path under the data dir, for scoring."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return {}
+    group = PanelCandidates.model_validate(found[2]["candidates"])
+    return {c.index: store.get(Artifact, c.raw_artifact_id).path for c in group.items if c.raw_artifact_id is not None}
+
+
+def _select(group: PanelCandidates) -> None:
+    """The group's automatic choice: its only candidate, or the highest score (the lower index on
+    a tie); none when nothing was scored. Recorded in its selections."""
+    if group.count == 1:
+        index, by = 0, "single"
+    else:
+        scored = [c for c in group.items if c.score is not None]
+        best = max(scored, key=lambda c: (c.score.value, -c.index), default=None)
+        index, by = (best.index, "score") if best else (None, None)
+    group.selected_index, group.selected_by = index, by
+    if index is not None:
+        group.selections.append(Selection(index=index, by=by, at=now().isoformat()))
+
+
+def _chosen(run: dict) -> tuple[int | None, int | None, list[int]]:
+    """A finished run's image and seed for its panel, and every image it made: the selected
+    candidate's (none selected: None), or before phase 13 its last step's last output."""
+    if run.get("candidates"):
+        group = PanelCandidates.model_validate(run["candidates"])
+        made = [c.raw_artifact_id for c in group.items if c.raw_artifact_id is not None]
+        kept = next((c for c in group.items if c.index == group.selected_index), None)
+        return (kept.raw_artifact_id, kept.seed, made) if kept else (None, None, made)
+    last = run["steps"][-1]
+    ids = last["outputs"] or []
+    return (ids[-1] if ids else None), last["seed"], ids
+
+
+def _render_size(run: dict) -> tuple[int, int] | None:
+    size = (run.get("snapshot") or {}).get("geometry", {}).get("render_size")  # none before phase 10
+    return tuple(size) if size else None
+
+
+def _settle(ps: list[Page], sc: Script, es: EpisodeSettings, st: dict, run: dict) -> None:
+    """A run whose images are all made: its chosen image (_chosen) becomes its panel's while it is
+    the panel's current run and the panel still hashes as it did when queued; otherwise the run
+    keeps its images as late results (`stale`). With no candidate selected the panel keeps the
+    image it had, and the run waits in review for the user to keep one."""
+    image, seed, made = _chosen(run)
+    pid = run["targets"][0]
+    p = panel(ps, pid)
+    current = (
+        p is not None and bool(made) and st["panels"].get(pid, {}).get("run_id") == run["id"]
+        and input_hash(p, sc, es) == run["input_hash"]
+    )  # fmt: skip
+    run.update(status="review" if current else "stale", outputs=made)
+    if current and image is not None:
+        p.image_id, p.seed, p.render_size = image, seed, _render_size(run)
+
+
+def complete(store: Store, episode_id: str, run_id: str, scores: dict[int, dict] | None = None,
+             score_error: str | None = None, timing: dict[str, float] | None = None) -> None:
+    """A render's result, from its recipe once every candidate is rendered: their scores (index ->
+    models.Score; none for a single candidate) or why there are none, and what the run took. The
+    group selects one (_select) and settles. Only a run still running takes it: a repeated
+    completion, or one reconcile already recovered, changes nothing. Nothing is written for a
+    deleted episode."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    ps = pages(ep)
+    group = PanelCandidates.model_validate(run["candidates"])
+    for c in group.items:
+        if scores and c.index in scores:
+            c.score, c.status = Score.model_validate(scores[c.index]), "scored"
+    group.score_error, group.timing = score_error, timing or {}
+    _select(group)
+    run["candidates"] = group.model_dump()
     _settle(ps, script(ep), settings(ep), st, run)
     store.update_episode(ep.id, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))  # the event loop: nothing wrote in between
 
@@ -394,6 +541,8 @@ def _recover(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run:
     (its pipeline, seed and parents). A step found exactly is taken, once; a step with nothing
     saved leaves the run failed or cancelled, to be run again; more than one candidate is
     ambiguous and waits for the user. Nothing is ever submitted again from here."""
+    if run.get("candidates"):
+        return _recover_candidates(store, ps, sc, es, run, job, st)
     if not run["steps"]:  # nothing was planned (a phase 1 run whose job row is gone): nothing to match
         run.update(status="failed", error=(job.error or job.status) if job is not None else "the job is gone")
         return
@@ -421,6 +570,50 @@ def _recover(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run:
         taken.update(found)
     _settle(ps, sc, es, st, run)
     run["attention"] = f"recovered from job #{job.id}, which ended {job.status}" + (f" ({job.error})" if job.error else "")
+
+
+def _recover_candidates(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run: dict, job: Job | None, st: dict) -> None:
+    """_recover for a candidate group: every candidate step with nothing recorded is matched
+    against what the job saved (pipeline, seed and parents; each candidate has its own seed), and
+    one found exactly joins the group. A single candidate, once rendered, settles; a group of more
+    ends as its job did (a crash: failed), keeping what it rendered, to resume: it was never scored.
+    More than one match is ambiguous and attaches nothing for that candidate."""
+    group = PanelCandidates.model_validate(run["candidates"])
+    saved = store.job_artifacts(job.id) if job is not None else []
+    taken = {c.raw_artifact_id for c in group.items}
+    ambiguous = []
+    for step in run["steps"]:
+        if step["outputs"] is not None:
+            continue
+        found = [
+            a.id for a in saved
+            if a.id not in taken and a.pipeline == step["pipeline"] and a.seed == step["seed"]
+            and json.loads(a.parent_ids)[: len(step["parents"])] == step["parents"]
+        ]  # fmt: skip
+        if len(found) == 1:
+            step["outputs"] = found
+            item = next(c for c in group.items if c.index == step["candidate"])
+            item.raw_artifact_id, item.status, item.error = found[0], "rendered", None
+            taken.add(found[0])
+        elif found:
+            ambiguous.append((step["candidate"], found))
+    run["candidates"] = group.model_dump()
+    how = f"job #{job.id}, which ended {job.status}" + (f" ({job.error})" if job.error else "") if job is not None else "a job that is gone"
+    if group.count == 1 and not group.missing():
+        _select(group)
+        run["candidates"] = group.model_dump()
+        _settle(ps, sc, es, st, run)
+        run["attention"] = f"recovered from {how}"
+        return
+    ended = job.status if job is not None and job.status != "done" else "failed"
+    run.update(status="failed" if ambiguous else ended,
+               error=(job.error or ended) if job is not None else "the job is gone",
+               outputs=[c.raw_artifact_id for c in group.items if c.raw_artifact_id is not None])  # fmt: skip
+    if ambiguous:
+        run["attention"] = "; ".join(
+            f"job #{job.id} saved {len(ids)} images that could each be candidate {i + 1} (#{', #'.join(map(str, ids))}); none was attached"
+            for i, ids in ambiguous
+        ) + ". Resume renders it again, or import the one to keep"
 
 
 def reconcile(store: Store, ep: Episode) -> Episode:
@@ -491,11 +684,49 @@ def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | N
         return ep
     if run["status"] != "review":
         raise Invalid(f"a {run['status']} run cannot be accepted")
+    image = _chosen(run)[0]
+    if image is None:
+        raise Invalid("no candidate could be scored: keep one first")
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
     run["status"] = "accepted"
-    st["panels"][pid]["accepted"] = {"run_id": run_id, "image_id": run["outputs"][-1], "revision": revision + 1}
+    st["panels"][pid]["accepted"] = {"run_id": run_id, "image_id": image, "revision": revision + 1}
     return _write(store, ep, revision, stage_state_json=json.dumps(st))
+
+
+def keep(store: Store, ep: Episode, revision: int, panel_id: str, index: int) -> Episode:
+    """The user's choice among the panel's current candidates: that candidate's image becomes the
+    panel's, recorded as a manual selection. The run must have finished (review or accepted) and
+    the panel still hash as it did; keeping another one than an accepted run's sends it back to
+    review. What was made from the old choice goes stale with the image (exports; later phases'
+    passes and continuations read the kept image). Every candidate stays an episode asset.
+    Keeping the kept one again changes nothing."""
+    st, ps = state(ep), pages(ep)
+    p = panel(ps, panel_id)
+    if p is None:
+        raise Invalid(f"no panel {panel_id} in this episode")
+    run = _current_run(st, panel_id)
+    if run is None or not run.get("candidates"):
+        raise Invalid("this panel has no candidates to keep from")
+    if run["status"] not in ("review", "accepted"):
+        raise Invalid(f"the render is {run['status']}: resume it or render again before keeping a candidate")
+    if input_hash(p, script(ep), settings(ep)) != run["input_hash"]:
+        raise Conflict("the panel changed since these candidates were made; render it again")
+    group = PanelCandidates.model_validate(run["candidates"])
+    item = next((c for c in group.items if c.index == index), None)
+    if item is None or item.raw_artifact_id is None:
+        raise Invalid(f"candidate {index + 1} has no image")
+    if group.selected_index == index and p.image_id == item.raw_artifact_id:
+        return ep
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    group.selected_index, group.selected_by = index, "manual"
+    group.selections.append(Selection(index=index, by="manual", at=now().isoformat()))
+    run["candidates"] = group.model_dump()
+    if run["status"] == "accepted":
+        run["status"] = "review"
+    p.image_id, p.seed, p.render_size = item.raw_artifact_id, item.seed, _render_size(run)
+    return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
 def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_id: int) -> Episode:
@@ -1210,12 +1441,16 @@ def page_hash(page: Page, es: EpisodeSettings) -> str:
     return _hash({"page": page.model_dump(mode="json"), "mono": mono} if mono else page.model_dump(mode="json"))
 
 
-def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files were not checked") -> dict:
+def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files were not checked",
+         scorer_missing: str | None = None) -> dict:
     """The document as the API returns it (reconcile it first). A panel's stage is its current
     run's, `stale` once the panel no longer hashes as the run did (`run_status` keeps the run's
     own). `image_hash` is the input hash of the render that made the panel's image (None for an
     import), so the image reads stale after a failed or cancelled rerun too; the editor compares
-    both hashes with the draft's (the preview's `input_hashes`). An export is stale once its page changed."""
+    both hashes with the draft's (the preview's `input_hashes`). An export is stale once its page changed.
+    A panel's stage also carries its run's candidates and, for an interrupted group still current,
+    what a resume renders; `render_estimate` one candidate's time so far; `scorer_missing`
+    (scoring.missing, passed in by the API) why more than one candidate cannot render now."""
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
@@ -1234,6 +1469,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
                 "image_hash": image_hash, "image_stale": image_hash is not None and image_hash != h,
                 "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
                 "snapshot": run.get("snapshot"),  # None for a run queued before phase 4
+                "candidates": run.get("candidates"),  # None before phase 13
+                "resume": [c.index for c in found[1].missing()] if (found := resumable(st, str(p.id), h)) else None,
             }  # fmt: skip
             if run["attention"] and status in ("review", "failed"):
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
@@ -1263,7 +1500,19 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "exports": exports,
         "layouts": _layouts_view(ep, ps, st),
         "layout_chooser": chooser(store, mica_missing),
+        "render_estimate": render_estimate(st),
+        "scorer_missing": scorer_missing,
     }
+
+
+def render_estimate(st: dict) -> dict | None:
+    """What one candidate's render has taken in this episode: the fastest and slowest of the latest
+    ESTIMATE_SAMPLES (a cold start, loading Anima, among them shows as the slow end), or None
+    before any. The editor multiplies it by the candidates a render makes."""
+    times = [c["seconds"] for r in st["runs"].values() if r.get("candidates")
+             for c in r["candidates"]["items"] if c.get("seconds") is not None]  # fmt: skip
+    recent = times[-ESTIMATE_SAMPLES:]
+    return {"low": min(recent), "high": max(recent), "samples": len(recent)} if recent else None
 
 
 def _live(store: Store, Model, copy) -> str:

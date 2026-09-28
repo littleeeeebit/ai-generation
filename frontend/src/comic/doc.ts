@@ -57,6 +57,7 @@ export type ColourMode = 'colour' | 'monochrome'
 export type Settings = {
   max_chars: number; bubbles_per_panel: number; colour_mode: ColourMode
   expand?: { provider: 'gemini' | 'local'; model?: string | null } | null
+  candidates: number // phase 13: images a render makes, 1 unscored (default 2)
 }
 /** The panel's own colour mode when the user set one, else the episode's (prompts.colour_mode). */
 export const colourMode = (p: Panel, settings?: Settings): ColourMode => p.colour_mode ?? settings?.colour_mode ?? 'colour'
@@ -479,6 +480,22 @@ export function panelState(s: StageView, draftHash?: string): PanelState {
   }
 }
 
+/** Seconds as "40 s" or "1 min 12 s". */
+export const seconds = (s: number) => {
+  const r = Math.round(s)
+  return r < 60 ? `${r} s` : `${Math.floor(r / 60)} min${r % 60 ? ` ${r % 60} s` : ''}`
+}
+
+/** One candidate's measured render time in the episode (EpisodeDoc.render_estimate). */
+export type Estimate = { low: number; high: number; samples: number }
+
+/** What `n` candidates should take, as a range from the episode's measured times; null before any. */
+export function estimateText(n: number, e: Estimate | null | undefined): string | null {
+  if (!e) return null
+  const [lo, hi] = [e.low * n, e.high * n]
+  return `about ${seconds(lo)}${Math.round(hi) > Math.round(lo) ? `–${seconds(hi)}` : ''} (from ${e.samples} render${e.samples === 1 ? '' : 's'})`
+}
+
 // --- conflicts -----------------------------------------------------------------------------------
 
 export type Difference = { label: string; mine: string; theirs: string }
@@ -490,6 +507,7 @@ function entries(d: Snapshot): Map<string, [string, string]> {
   out.set('settings:bubbles_per_panel', ['Lines per panel', show(d.settings.bubbles_per_panel)])
   out.set('settings:colour_mode', ['Colour mode', show(d.settings.colour_mode)])
   out.set('settings:expand', ['Expansion', show(d.settings.expand ?? 'off')])
+  out.set('settings:candidates', ['Candidates per render', show(d.settings.candidates)])
   d.scenes.forEach((s, i) => out.set(`scene:${s.id}`, [`Scene ${i + 1}`, show({ ...s, id: undefined })]))
   d.pages.forEach((page, i) => {
     const at = `Page ${i + 1}`

@@ -133,14 +133,73 @@ class RenderExpand(Doc):
         return self
 
 
+MAX_CANDIDATES = 8
+
+
 class EpisodeSettings(Doc):
     """The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
-    render defaults (phase 8): colour or monochrome, which a panel may override, and expansion."""
+    render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
+    (phase 13) how many candidates a render makes, 1 meaning unscored."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
     colour_mode: ColourMode = "colour"
     expand: RenderExpand | None = None
+    candidates: int = Field(2, ge=1, le=MAX_CANDIDATES)
+
+
+class Score(Doc):
+    """A candidate's provisional score (studio.comic.scoring): not a calibrated quality claim."""
+
+    value: float = Field(ge=0, le=1)
+    scorer: str
+    version: str
+    preprocess: str
+
+
+class PanelCandidate(Doc):
+    """One image of a panel's candidate group: its render seed, the raw image it made (before any
+    later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
+    render failed (`error`); both are what a resume renders."""
+
+    index: int = Field(ge=0, lt=MAX_CANDIDATES)
+    seed: int = Field(ge=0, lt=2**32)
+    raw_artifact_id: int | None = None
+    score: Score | None = None
+    status: Literal["pending", "rendered", "scored", "failed"] = "pending"
+    error: str | None = None
+    seconds: float | None = None  # its render, as measured in the job
+
+
+class Selection(Doc):
+    index: int
+    by: Literal["score", "manual", "single"]
+    at: str
+
+
+class PanelCandidates(Doc):
+    """A render run's candidates (phase 13), kept on the run: `count` images from seeds base_seed +
+    index, each saved as it comes. The kept one is `selected_index`, by the highest score (lower
+    index on a tie), by the user, or the only one; None when no candidate could be scored (the user
+    keeps one). `selections`: every choice, oldest first. `score_error`: why none was scored."""
+
+    count: int = Field(ge=1, le=MAX_CANDIDATES)
+    base_seed: int = Field(ge=0, lt=2**32)
+    items: list[PanelCandidate]
+    selected_index: int | None = None
+    selected_by: Literal["score", "manual", "single"] | None = None
+    selections: list[Selection] = []
+    score_error: str | None = None
+    timing: dict[str, float] = {}  # seconds: render (the candidates this run made), score, total
+
+    def missing(self) -> list[PanelCandidate]:
+        """The candidates a resume renders: pending or failed."""
+        return [c for c in self.items if c.raw_artifact_id is None]
+
+
+def seeds(base: int, count: int) -> list[int]:
+    """Each candidate's seed: distinct and reproducible from the base seed and its index."""
+    return [(base + i) % 2**32 for i in range(count)]
 
 
 class Line(Doc):
