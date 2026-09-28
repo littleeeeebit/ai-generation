@@ -2,3 +2,5 @@
 assets/comic/fonts/* -text
 # Pinned by hash (assets/comic/layouts/manifest.json): never convert line endings.
 assets/comic/layouts/* -text
+# Pinned by hash (studio/comic/choice.py CORPORA): never convert line endings.
+assets/comic/choice/* -text

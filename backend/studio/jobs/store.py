@@ -118,6 +118,21 @@ class Episode(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=now)
 
 
+class ChoiceComparison(SQLModel, table=True):
+    """One run of the layout Choice comparison (comic phase 12): the frozen corpus asked of Jev and
+    of local Mica, both raw answers per item, the metrics, the user's blind judgments and, once
+    adopted, the adoption (studio.comic.choice, `report_json`)."""
+
+    __tablename__ = "choice_comparison"
+    id: str = Field(primary_key=True)
+    corpus_id: str
+    job_id: int | None = None
+    status: str = "running"  # running | needs_review | adopted | retained_jev | failed
+    report_json: str = "{}"
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
 # What the gallery shows: no artifact of a comic job. Recipe steps keep their own pipeline name
 # on the artifact (t2i.anima), so the outer job decides, never the artifact's pipeline.
 NOT_COMIC = "artifacts.job_id NOT IN (SELECT id FROM jobs WHERE pipeline LIKE 'comic.%')"
@@ -294,6 +309,10 @@ class Store:
     def episodes(self) -> list[Episode]:
         with Session(self._engine) as s:
             return list(s.exec(select(Episode).order_by(Episode.updated_at.desc())))
+
+    def comparisons(self) -> list[ChoiceComparison]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(ChoiceComparison).order_by(ChoiceComparison.created_at.desc())))
 
     def update_episode(self, id: str, revision: int, **values) -> Episode | None:
         """Write `values` and add one to the revision, only while it is still `revision`; None when

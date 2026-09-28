@@ -907,6 +907,56 @@ since Jev answers in a third of a second. Typography (step 3): no new level; the
 is the foreground note, the rest muted notes. Colour (step 4): no new hue; the picked card uses
 the foreground border. Leftover whitespace (step 5): none added.
 
+## Comic phase 12: Mica and the layout chooser comparison
+
+```
+Who:      the solo creator deciding whether the local Mica may choose layouts instead of Jev
+To do:    run both on the same 200 frozen pages, judge where they disagree without knowing who is who
+Success:  the report reads "Mica adopted" or "Jev retained", with the agreement and the judgments behind it
+```
+
+```
+Comics: [Episodes] [Locations] [Layouts] [Layout chooser]
+│ Layout runs ask Jev unless a page names the other. …                     │
+│ Mica · model · rev · Q5_K_M · runs locally, alone on the GPU             │
+│ [Compare on the v1 corpus (200 pages)]  Both are asked every page, …     │
+│ Comparisons: date · status · "54 of 200 agree"   (one row each)          │
+│ Needs your review   corpus v1 · 200 pages · adopt at 85% · report 860aa8e1│
+│ [agreement] [failed answers] [Jev latency] [Mica latency] [Mica on GPU]  │
+│ [Adopt Mica] Jev stays the default. · why not, one line per reason      │
+│ Where they disagree · 0 of 146 judged                                    │
+│ ┌ c001 · 4 panels · against · left page ┐ ┌ … ┐ ┌ … ┐                    │
+│ │ turn hook, emphasis, one line/panel   │                                 │
+│ │ [A preview] [B preview]  A · NONE  B · L01                              │
+│ │ A is better | B is better | Equal | Neither fits                        │
+Layout card (inspector): Ask [Jev | Mica] · hosted / local · "· default"
+```
+
+- The comparison is its own tab, not a dialog: it is a long, resumable review of 146 cards, and
+  the report must stay reachable after a reload.
+- A and B are drawn per page from the comparison id, so a reload never swaps them; the providers
+  and error texts stay hidden until every card is judged, and a failed side shows only "No answer".
+- Every judgment is saved on click; there is no submit step to lose.
+- Adopt Mica is always shown, disabled with its reasons listed, so the rule (85% agreement, fits,
+  released, same runtime, all judged) is read where the decision is made.
+- The Mica tile shows the memory it took above the pre-launch baseline and whether the card was
+  released, because exclusive GPU use is the risk the user takes on.
+- In the layout card, the provider is a two-way switch next to Ask, defaulting to the current
+  chooser; the default is marked, and "local" / "hosted" says where the page intent goes.
+
+Measured in the browser (design pass step 2): the consistency script reports only content widths
+and different roles (tab vs segmented button, stat tile vs card). Stat tiles are 180 px minimum in
+an auto-fill grid; cards are 3 columns at 960 px. In a 400 px same-origin iframe, `scrollWidth` is
+400, tiles and cards stack in one 333 px column, and no element passes the right edge. Every new
+control fired: the provider switch, Ask Mica, Cancel while Mica loads, Accept of Mica's answer,
+Compare, Cancel of a running comparison (reads "Failed · cancelled"), and switching between
+comparison rows. All four judgment buttons were pressed on the real report, by the agent at the
+user's request; the 146th reveals the providers and settles it to "Jev retained". Adopt stayed
+disabled (54 of 200), its reasons worded ("Jev was retained on this comparison"). While the tab is hidden, polling pauses (TanStack Query's default) and
+catches up on return. Typography (step 3): no new level; stat values are the 14 px medium
+value, labels and notes the 12 px notes, the report status the 16 px section heading. Colour (step 4): no new hue; A/B previews
+use the phase 10 thumbnails. Leftover whitespace (step 5): none added.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

@@ -18,8 +18,9 @@ Stage state (`stage_state_json`):
               generated draft, by hand; newest first (phase 5). `removed`: the edited page
               documents accepting a split removed (phase 6)
     exports:  {export_id: {page_id, page_hash, format, path, revision, width, height, created_at}}
-    layouts:  {page_id: {run_id, accepted: {run_id, layout_id, choice, question_hash, revision}}}
-              the page's current layout run and the Choice answer accepted for it (phase 11)
+    layouts:  {page_id: {run_id, accepted: {run_id, provider, layout_id, choice, question_hash, revision}}}
+              the page's current layout run and the Choice answer accepted for it (phase 11;
+              `provider` from phase 12, absent meaning jev)
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
@@ -28,7 +29,8 @@ only while it is the stage's current run, its input still hashes the same and no
 document since it started; otherwise it stays on the run as a late (`stale`) result. The document
 it replaces goes to the stage's `replaced` list, so no later run hides it.
 
-A layout run (stage `layout`, phase 11) targets pages and saves nothing either. It adds `questions`
+A layout run (stage `layout`, phase 11) targets pages and saves nothing either. It adds `provider`
+(jev or, from phase 12, mica; absent meaning jev), `runtime` (Mica's helper metrics), `questions`
 (page id -> choice.question, built at submit) and `results` (page id -> the stored LayoutChoice, or
 `{error}`), each written as its page is answered. An answer is the page's while its run is the
 page's current one; it reads stale once the page's question inputs hash otherwise. Accepting marks
@@ -986,8 +988,8 @@ def _layout_run(st: dict, page_id: str) -> dict | None:
 
 
 def start_layout(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
-                 request_id: str, asked: dict[str, dict]) -> dict:
-    """Queue comic.layout for the pages `asked` holds (layout_questions). A page with nothing to
+                 request_id: str, asked: dict[str, dict], provider: str = choice.PROVIDER) -> dict:
+    """Queue comic.layout for the pages `asked` holds (layout_questions), asked of `provider`. A page with nothing to
     ask is recorded failed with the reason; Invalid when no page has a question, or one is already
     being asked. Submit and the stage write happen with no await between them."""
     st = state(ep)
@@ -1004,9 +1006,9 @@ def start_layout(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     if not questions:
         raise Invalid("; ".join(f"page {index[pid]}: {q['error']}" for pid, q in asked.items()))
     run_id = str(uuid.uuid4())
-    job = submit("comic.layout", {"episode_id": ep.id, "run_id": run_id, "questions": questions})
+    job = submit("comic.layout", {"episode_id": ep.id, "run_id": run_id, "questions": questions, "provider": provider})
     st["runs"][run_id] = {
-        "id": run_id, "stage": "layout", "targets": list(asked), "request_id": request_id,
+        "id": run_id, "stage": "layout", "provider": provider, "targets": list(asked), "request_id": request_id,
         "input_hash": _hash({pid: q["input_hash"] for pid, q in questions.items()}), "job_id": job.id,
         "status": "running", "outputs": [], "error": None, "steps": [], "attention": None,
         "questions": questions, "results": {pid: q for pid, q in asked.items() if "error" in q},
@@ -1029,6 +1031,17 @@ def complete_layout(store: Store, episode_id: str, run_id: str, page_id: str, re
         return
     run["results"][page_id] = result
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+
+
+def record_runtime(store: Store, episode_id: str, run_id: str, runtime: dict) -> None:
+    """What the Mica helper measured for a layout run (mica.Helper.metrics), whatever its end."""
+    ep = store.get(Episode, episode_id)
+    if ep is None:
+        return
+    st = state(ep)
+    if (run := st["runs"].get(run_id)) is not None:
+        run["runtime"] = runtime
+        store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def finish_layout(store: Store, episode_id: str, run_id: str) -> bool:
@@ -1057,7 +1070,7 @@ def _layout_hashes(ep: Episode, ps: list[Page]) -> dict[str, str]:
 
 
 def accept_layouts(store: Store, ep: Episode, revision: int, wanted: list[dict]) -> Episode:
-    """Accept Jev's answers for pages, each named with the question_hash the client read. Each must
+    """Accept layout answers (Jev's or Mica's) for pages, each named with the question_hash the client read. Each must
     be its page's current answer from a finished run (Conflict: a newer one came; Invalid: the run
     is still asking, was cancelled or failed), still current for the page (Conflict:
     the page changed; ask again), and already applied: the page's layout_id is the answer's
@@ -1081,10 +1094,11 @@ def accept_layouts(store: Store, ep: Episode, revision: int, wanted: list[dict])
         if res["question_hash"] != w["question_hash"]:
             raise Conflict(f"page {page.index + 1} has a newer layout answer; reload it")
         if res["input_hash"] != now_[pid]:
-            raise Conflict(f"page {page.index + 1} changed since Jev chose its layout; ask again")
+            raise Conflict(f"page {page.index + 1} changed since its layout was chosen; ask again")
         if page.layout_id != res["layout_id"]:
             raise Invalid(f"page {page.index + 1} is not laid out as {res['layout_id']}: apply the answer, save, then accept")
-        marks[pid] = {"run_id": run["id"], "layout_id": res["layout_id"], "choice": res["choice"], "question_hash": res["question_hash"]}
+        marks[pid] = {"run_id": run["id"], "provider": res["provider"], "layout_id": res["layout_id"], "choice": res["choice"],
+                      "question_hash": res["question_hash"]}  # fmt: skip
     held = {pid: {k: v for k, v in (st["layouts"][pid].get("accepted") or {}).items() if k != "revision"} for pid in marks}
     if held == marks:
         return ep
@@ -1097,8 +1111,9 @@ def accept_layouts(store: Store, ep: Episode, revision: int, wanted: list[dict])
 
 def _layouts_view(ep: Episode, ps: list[Page], st: dict) -> dict:
     """Per page with a layout run or a layout: its answer's stage (`running`, `review`, `accepted`,
-    `failed`, `cancelled`, `stale`, or None with no run), the answer, and `source`: `jev` while the
-    page is laid out as the accepted answer, `manual` for any other layout, None for none."""
+    `failed`, `cancelled`, `stale`, or None with no run), the answer, and `source`: the provider
+    (`jev`, `mica`) while the page is laid out as the accepted answer, `manual` for any other
+    layout, None for none. `provider` and `runtime` are the current run's (Mica's helper metrics)."""
     out, now_ = {}, None
     for page in ps:
         pid = str(page.id)
@@ -1119,12 +1134,27 @@ def _layouts_view(ep: Episode, ps: list[Page], st: dict) -> dict:
                 status = ("stale" if res["input_hash"] != now_[pid]
                           else "accepted" if acc and acc["run_id"] == run["id"] else "review")  # fmt: skip
         out[pid] = {
-            "source": "jev" if acc and page.layout_id == acc["layout_id"] else "manual" if page.layout_id else None,
+            "source": acc.get("provider", "jev") if acc and page.layout_id == acc["layout_id"] else "manual" if page.layout_id else None,
             "status": status, "run_id": run and run["id"], "job_id": run and run["job_id"], "result": None if failed_here else res, "error": error,
+            "provider": run and run.get("provider", "jev"), "runtime": run and run.get("runtime"),
             "cancelling": bool(run) and run["status"] == "running" and run.get("cancel_requested", False),
             "accepted": acc,
         }  # fmt: skip
     return out
+
+
+def chooser(store: Store, mica_missing: str | None) -> dict:
+    """Who answers a layout Choice: `provider` unless the user names another (choice.current), and
+    whether each can (`ready`, `why` not). `mica_missing`: mica.missing, which needs the data dir,
+    so the API passes it to view."""
+    provider = choice.current(store)
+    jev_why = None if choice.key_set() else f"{choice.KEY} is not set: enter it in Settings and restart the backend"
+    providers = {"jev": jev_why, "mica": mica_missing}
+    return {
+        "provider": provider, "model": choice.PROVIDERS[provider][1], "key_set": choice.key_set(),
+        "providers": [{"id": p, "name": n, "model": m, "ready": providers[p] is None, "why": providers[p]}
+                      for p, (n, m) in choice.PROVIDERS.items()],
+    }  # fmt: skip
 
 
 def _run_view(run: dict | None) -> dict | None:
@@ -1180,7 +1210,7 @@ def page_hash(page: Page, es: EpisodeSettings) -> str:
     return _hash({"page": page.model_dump(mode="json"), "mono": mono} if mono else page.model_dump(mode="json"))
 
 
-def view(store: Store, ep: Episode) -> dict:
+def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files were not checked") -> dict:
     """The document as the API returns it (reconcile it first). A panel's stage is its current
     run's, `stale` once the panel no longer hashes as the run did (`run_status` keeps the run's
     own). `image_hash` is the input hash of the render that made the panel's image (None for an
@@ -1232,7 +1262,7 @@ def view(store: Store, ep: Episode) -> dict:
         "attention": attention,
         "exports": exports,
         "layouts": _layouts_view(ep, ps, st),
-        "layout_chooser": {"provider": choice.PROVIDER, "model": choice.MODEL, "key_set": choice.key_set()},
+        "layout_chooser": chooser(store, mica_missing),
     }
 
 
