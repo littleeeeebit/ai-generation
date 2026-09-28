@@ -363,12 +363,26 @@ def settle(report: dict, runtime_hash: str | None) -> None:
         report["status"] = "retained_jev"
 
 
+def silent(m: dict) -> list[str]:
+    """The providers that answered no item of the corpus."""
+    return [p for p in PROVIDERS if m["failures"][p] == m["count"]]
+
+
+def judgeable(report: dict) -> bool:
+    """Whether its disagreements can be judged blind: a finished review (or its retained result)
+    where both providers answered. When one answered nothing, every "no answer" is that one's."""
+    m = report.get("metrics")
+    return report["status"] in ("needs_review", "retained_jev") and bool(m) and not silent(m)
+
+
 def view(cid: str, report: dict, runtime_hash: str | None) -> dict:
-    """A comparison as the screen shows it. Until every disagreement is judged, an item says only
-    what A and B chose (label and frames), never which provider is which nor a provider's error
-    text; after that `revealed` and each item's providers."""
+    """A comparison as the screen shows it. While it is judged blind, an item says only what A and
+    B chose (label and frames), never which provider is which nor a provider's error text; once
+    every disagreement is judged, or when it cannot be judged at all, `revealed` and each item's
+    providers."""
     m = report.get("metrics") or {}
-    revealed = bool(m) and all(i in report["judgments"] for i in m["disagreements"])
+    can = judgeable(report)
+    revealed = bool(m) and (not can or all(i in report["judgments"] for i in m["disagreements"]))
     items = []
     if m:
         by_id = {it["id"]: it for it in corpus(report["corpus_id"])["items"]}
@@ -395,7 +409,7 @@ def view(cid: str, report: dict, runtime_hash: str | None) -> dict:
                                              "memory", "adoption", "created_at")},
         "threshold": THRESHOLD, "metrics": shown_m or None,
         "judged": sum(1 for i in m.get("disagreements") or [] if i in report["judgments"]),
-        "revealed": revealed, "items": items, "adoptable": not reasons, "why_not": reasons,
+        "revealed": revealed, "judgeable": can, "items": items, "adoptable": not reasons, "why_not": reasons,
         "report_hash": report_hash(report),
     }  # fmt: skip
 
@@ -403,7 +417,7 @@ def view(cid: str, report: dict, runtime_hash: str | None) -> dict:
 def judge(report: dict, items: list[dict], runtime_hash: str | None) -> None:
     """Record blind judgments ({id, judgment}) of disagreeing items; ChoiceError for another item
     or a comparison with nothing to judge. A judgment may be changed until adoption."""
-    if report["status"] not in ("needs_review", "retained_jev") or not report.get("metrics"):
+    if not judgeable(report):
         raise ChoiceError(f"{SETTLED.get(report['status'], 'the comparison has no answers')}: nothing to judge")
     open_ = set(report["metrics"]["disagreements"])
     for x in items:
@@ -430,11 +444,11 @@ def finish(report: dict, memory: dict) -> None:
     ids = [it["id"] for it in corpus(report["corpus_id"])["items"]]
     report["memory"] = memory
     report["metrics"] = metrics(report["answers"], ids)
-    silent = [p for p in PROVIDERS if report["metrics"]["failures"][p] == len(ids)]
+    quiet = silent(report["metrics"])
     if memory.get("fits") is False:
         report["status"], report["error"] = "retained_jev", "Mica does not fit the card with headroom"
-    elif silent:
-        report["status"], report["error"] = "failed", f"{PROVIDERS[silent[0]][0]} answered no item"
+    elif quiet:
+        report["status"], report["error"] = "failed", f"{PROVIDERS[quiet[0]][0]} answered no item"
     else:
         report["status"] = "needs_review"
 

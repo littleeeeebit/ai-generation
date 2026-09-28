@@ -401,9 +401,10 @@ class Comparison(BaseModel):
     adoption: dict[str, Any] | None  # {provider, model, report_hash, runtime_hash, at}
     created_at: str
     threshold: int  # percent
-    metrics: dict[str, Any] | None  # count, needed, agreements, agreement_rate, failures, latency, models
+    metrics: dict[str, Any] | None  # count, needed, agreements, agreement_rate, failed, failures (null until revealed), latency, models
     judged: int
-    revealed: bool
+    revealed: bool  # every disagreement judged, or none can be (choice.judgeable)
+    judgeable: bool
     items: list[ComparisonItem]  # the disagreements
     adoptable: bool
     why_not: list[str]

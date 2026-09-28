@@ -188,13 +188,14 @@ class Helper:
         need = estimate_mib(self.gguf_bytes)
         mem = self.gpu()
         self.metrics = {"estimate_mib": need, "headroom_mib": HEADROOM_MIB, "context": CONTEXT}
-        if mem is not None:
-            used, total = mem
-            self.metrics |= {"baseline_mib": used, "total_mib": total, "peak_mib": used}
-            if need + HEADROOM_MIB > total - used:
-                self.metrics["fits"] = False
-                raise choice.ChoiceError(f"Mica does not fit: it needs about {need} MiB and {HEADROOM_MIB} MiB of headroom, "
-                                         f"and the card has {total - used} MiB free")  # fmt: skip
+        if mem is None:  # an unmeasured card is never assumed to fit
+            raise choice.ChoiceError("could not read the card's memory (nvidia-smi): Mica starts only after its budget is checked")
+        used, total = mem
+        self.metrics |= {"baseline_mib": used, "total_mib": total, "peak_mib": used}
+        if need + HEADROOM_MIB > total - used:
+            self.metrics["fits"] = False
+            raise choice.ChoiceError(f"Mica does not fit: it needs about {need} MiB and {HEADROOM_MIB} MiB of headroom, "
+                                     f"and the card has {total - used} MiB free")  # fmt: skip
         self.metrics["fits"] = True
         if not port_free(self.port):
             raise choice.ChoiceError(f"port {self.port} is in use by another program: free it or set STUDIO_MICA_PORT in Settings")
@@ -206,10 +207,9 @@ class Helper:
             stdin=subprocess.DEVNULL, stdout=self._log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
         )  # fmt: skip
         try:  # from here on the process exists: anything that fails must reap it
-            if mem is not None:
-                sampler = threading.Thread(target=self._sample, daemon=True)
-                sampler.start()
-                self._sampler = sampler  # only a started thread is joined in close
+            sampler = threading.Thread(target=self._sample, daemon=True)
+            sampler.start()
+            self._sampler = sampler  # only a started thread is joined in close
             self._wait_healthy(start)
         except BaseException:
             self.close()
@@ -268,16 +268,15 @@ class Helper:
         self._stop.set()
         if self._sampler is not None:
             self._sampler.join()
-        base = self.metrics.get("baseline_mib")
-        if base is not None:
-            deadline = time.monotonic() + RELEASE_TIMEOUT
-            while (mem := self.gpu()) is not None:
-                self.metrics["after_mib"] = mem[0]
-                if mem[0] <= base + RELEASE_SLACK_MIB or time.monotonic() > deadline:
-                    break
-                time.sleep(SAMPLE_SECONDS)
-            after = self.metrics.get("after_mib")  # absent when the card could not be read after the kill
-            self.metrics["released"] = after is not None and after <= base + RELEASE_SLACK_MIB
+        base = self.metrics["baseline_mib"]  # a helper is only launched on a measured card
+        deadline = time.monotonic() + RELEASE_TIMEOUT
+        while (mem := self.gpu()) is not None:
+            self.metrics["after_mib"] = mem[0]
+            if mem[0] <= base + RELEASE_SLACK_MIB or time.monotonic() > deadline:
+                break
+            time.sleep(SAMPLE_SECONDS)
+        after = self.metrics.get("after_mib")  # absent when the card could not be read after the kill
+        self.metrics["released"] = after is not None and after <= base + RELEASE_SLACK_MIB
         if self._log is not None:
             self._log.close()
             self._log = None

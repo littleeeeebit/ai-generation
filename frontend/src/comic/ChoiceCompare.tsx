@@ -184,14 +184,15 @@ function Report({ id }: { id: string }) {
       {c.items.length > 0 && (
         <section aria-label="Disagreements" className="flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline gap-x-3">
-            <h3 className="text-sm font-medium">Where they disagree · {c.judged} of {c.items.length} judged</h3>
+            <h3 className="text-sm font-medium">Where they disagree{c.judgeable || c.judged > 0 ? ` · ${c.judged} of ${c.items.length} judged` : ''}</h3>
             <span className="text-xs text-muted-foreground">
-              {c.revealed ? 'All judged: each page now says which was Jev and which Mica.'
+              {!c.judgeable && c.judged === 0 ? 'Not judged: this comparison cannot be judged blind, so each page says which was Jev and which Mica.'
+                : c.revealed ? 'All judged: each page now says which was Jev and which Mica.'
                 : `A and B are Jev and Mica in an order drawn per page; which is which shows once all ${c.items.length} are judged (${left} left).`}
             </span>
           </div>
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
-            {c.items.map((it) => <ItemCard key={it.id} item={it} onJudge={(j) => void judge(it.id, j)} locked={c.status === 'adopted'} />)}
+            {c.items.map((it) => <ItemCard key={it.id} item={it} onJudge={(j) => void judge(it.id, j)} locked={!c.judgeable} />)}
           </ul>
         </section>
       )}

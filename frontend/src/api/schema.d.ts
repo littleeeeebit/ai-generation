@@ -1333,6 +1333,8 @@ export interface components {
             judged: number;
             /** Revealed */
             revealed: boolean;
+            /** Judgeable */
+            judgeable: boolean;
             /** Items */
             items: components["schemas"]["ComparisonItem"][];
             /** Adoptable */

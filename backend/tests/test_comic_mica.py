@@ -151,6 +151,15 @@ def test_a_card_not_measured_after_the_helper_is_not_released(settings):
     assert h.metrics["released"] is False and "after_mib" not in h.metrics
 
 
+def test_a_card_that_cannot_be_read_starts_nothing(settings, monkeypatch):
+    monkeypatch.setattr(mica.subprocess, "Popen", lambda *a, **kw: pytest.fail("launched"))
+    h = helper(settings)
+    h.gpu = lambda: None  # nvidia-smi failed or timed out
+    with pytest.raises(choice.ChoiceError, match="could not read the card's memory"):
+        h.__enter__()
+    assert "fits" not in h.metrics
+
+
 def test_cancel_while_loading_kills_the_helper(settings, monkeypatch):
     monkeypatch.setenv("MICA_STUB", "never")
     cancel = threading.Event()
@@ -274,6 +283,17 @@ def test_blind_labels_are_stable_and_nothing_names_a_provider_until_all_are_judg
     assert [it["a_provider"] == "jev" for it in after["items"]] == [sides[it["id"]] for it in after["items"]]
     with pytest.raises(choice.ChoiceError, match="not a disagreement"):
         choice.judge(rep, [{"id": CORPUS[-1], "judgment": "equal"}], mica.runtime_hash())
+
+
+@pytest.mark.parametrize("memory", [{"fits": True, "released": True}, {"fits": False}])
+def test_a_side_that_answered_nothing_cannot_be_judged_blind_so_it_is_shown(memory):
+    rep = report(200, failed=200, memory=memory)  # Mica failed every item: every "no answer" is Mica's
+    assert rep["status"] == ("failed" if memory["fits"] else "retained_jev")
+    v = choice.view("cmp-1", rep, mica.runtime_hash())
+    assert not v["judgeable"] and v["revealed"] and len(v["items"]) == 200
+    assert all(it[("b" if it["a_provider"] == "jev" else "a")]["choice"] is None for it in v["items"])
+    with pytest.raises(choice.ChoiceError, match="nothing to judge"):
+        choice.judge(rep, [{"id": v["items"][0]["id"], "judgment": "equal"}], mica.runtime_hash())
 
 
 # --- through the app
