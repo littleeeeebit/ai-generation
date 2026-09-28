@@ -2,8 +2,10 @@
 label mapping and probability are checked on synthetic tensors and a synthetic config."""
 
 import hashlib
+import importlib.util
 import json
 import math
+from pathlib import Path
 
 import pytest
 import torch
@@ -345,6 +347,36 @@ def test_the_scorer_loads_only_bytes_that_match_their_pins(tmp_path, monkeypatch
     (tmp_path / name).write_bytes(bytes(data))
     with pytest.raises(scoring.ScoreError, match=f"{name} does not match its pin"):
         scoring.score_images([tmp_path / "a.png"], model)
+
+
+def test_the_fetch_tool_refetches_a_same_size_damaged_scorer(settings, monkeypatch, capsys):
+    tools = Path(__file__).resolve().parents[2] / "tools"
+    monkeypatch.syspath_prepend(str(tools))
+    spec = importlib.util.spec_from_file_location("fetch_comic_scorer", tools / "fetch_comic_scorer.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    d = scoring.model_dir(settings)
+    d.mkdir(parents=True)
+    tiny_scorer(d, monkeypatch)
+    (d / "README.md").write_text("card", encoding="utf-8")
+    monkeypatch.setattr(scoring, "SOURCE", {**scoring.SOURCE, "README.md": hashlib.sha256(b"card").hexdigest()})
+    monkeypatch.setattr(scoring, "SIZES", {f: (d / f).stat().st_size for f in SIZES})
+    (d / scoring.MANIFEST).write_text(json.dumps({"pins": scoring.pins()}), encoding="utf-8")
+
+    def download(url, path, want):
+        raise SystemExit(f"downloading {url}")
+
+    monkeypatch.setattr(tool, "download", download)
+    tool.fetch(settings)
+    assert "present" in capsys.readouterr().out and scoring.unpinned(settings) is None
+    data = bytearray((d / scoring.WEIGHTS).read_bytes())
+    data[-2] ^= 1
+    (d / scoring.WEIGHTS).write_bytes(bytes(data))
+    assert scoring.missing(settings) is None  # the size is right: only the hash tells
+    assert "does not match its pin" in scoring.unpinned(settings)
+    with pytest.raises(SystemExit, match="downloading"):
+        tool.fetch(settings)
+    assert "replacing" in capsys.readouterr().out
 
 
 def test_a_synthetic_model_under_the_real_pins_is_refused(tmp_path, monkeypatch):

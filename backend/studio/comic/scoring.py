@@ -98,6 +98,21 @@ def pinned(d: Path, name: str, sha256: str) -> bytes:
     return data
 
 
+def unpinned(settings: Settings) -> str | None:
+    """Why the installed scorer is not the pinned one, or None: missing(), then every file's bytes
+    against its sha256. Reads the whole model, so it is for the fetch tool, not episode reads."""
+    if why := missing(settings):
+        return why
+    d = model_dir(settings)
+    try:
+        for name in KEPT:
+            pinned(d, name, SOURCE[name])
+        pinned(d, WEIGHTS, WEIGHTS_SHA256)
+    except ScoreError as e:
+        return str(e)
+    return None
+
+
 def config(raw: dict):
     """The pinned config with label2id rebuilt from id2label (the stored one is ImageNet's)."""
     from transformers import BeitConfig

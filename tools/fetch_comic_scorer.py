@@ -28,9 +28,11 @@ from studio.comic import scoring
 
 def fetch(settings) -> None:
     dest = scoring.model_dir(settings)
-    if scoring.missing(settings) is None:
+    if (why := scoring.unpinned(settings)) is None:  # hashes, not sizes: same-size damage is refetched
         print(f"scorer: {scoring.REVISION[:8]} present in {dest}")
         return
+    if dest.exists():
+        print(f"scorer: replacing {dest}: {why}")
     print(f"scorer: {scoring.REPO}@{scoring.REVISION[:8]}")
     base = f"https://huggingface.co/{scoring.REPO}/resolve/{scoring.REVISION}"
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -71,5 +73,5 @@ def convert(src: Path) -> None:
 if __name__ == "__main__":
     settings = settings_mod.load()
     fetch(settings)
-    if why := scoring.missing(settings):
+    if why := scoring.unpinned(settings):
         sys.exit(why)
