@@ -104,34 +104,34 @@ Result: the report selects **RTMW-l with rtmlib's HumanArt YOLOX-m, in assisted 
 
 Backend on 8765 with the scratch data dir `artifacts/live-comic15` (models joined to the repo's `models/` by a junction), `STUDIO_COMPILE=0`; frontend on Vite 5173, driven over CDP.
 
-- **Drawing.** Start the v1 benchmark, then Draw the 120 missing images: `comic.pose_samples` ran 16:48–18:13, 84.7 min, about 42 s per image. There are 40 images at each ratio.
-- **Annotation.** 170 persons in 120 images, 2,242 of their 3,060 joints marked visible. The test split holds 139 persons, the calibration split 31. See the first Deliberate cut for how the annotation was made. The editor itself was used on close-01: click-to-place with auto-advance, box fields, a corner drag, and Save annotation through the versioned PUT. The review sample (close-09, cowboy-03, full_action-04, sitting-09, occluded-04, foreshortened-03, back-03, two_contact-03, three-05, stylized-03) was checked against an overlay sheet and marked Checked by eye in the UI. Freeze came at 18:14:47. Uncertain annotations were sitting-04, stylized-10 and occluded-10, where only a right ear shows.
-- **Discarded runs.**
+- Drawing. Start the v1 benchmark, then Draw the 120 missing images: `comic.pose_samples` ran 16:48–18:13, 84.7 min, about 42 s per image. There are 40 images at each ratio.
+- Annotation. 170 persons in 120 images, 2,242 of their 3,060 joints marked visible. The test split holds 139 persons, the calibration split 31. See the first Deliberate cut for how the annotation was made. The editor itself was used on close-01: click-to-place with auto-advance, box fields, a corner drag, and Save annotation through the versioned PUT. The review sample (close-09, cowboy-03, full_action-04, sitting-09, occluded-04, foreshortened-03, back-03, two_contact-03, three-05, stylized-03) was checked against an overlay sheet and marked Checked by eye in the UI. Freeze came at 18:14:47. Uncertain annotations were sitting-04, stylized-10 and occluded-10, where only a right ear shows.
+- Discarded runs.
   - The first rule-1 run overlapped a pytest run, so its latency was contaminated.
   - The second was cut by a power loss at 18:46 with DWPose done. On restart the job read `failed · interrupted`, the unfinished runs were reconciled as failed, and the report fell back to DWPose, assisted. That was recovery working. It also showed that the excluded candidate, queued behind the others, read `failed`; that was fixed.
   - The third, rule 1, selected RTMW automatic at 74.1%. Its calibrated threshold was 0.05 and it drew every invisible joint. Its F1 was flat at 0.6283 across the whole 0.05–1.0 grid, because its scores run 0.92–7.78 (p1–p99). So the threshold never took effect, and usable recall, which does not charge for drawn invisible joints, favoured it. Rule 2 (quantile grid) followed. Before re-measuring, the stored predictions were re-scored under rule 2: RTMW 66.2% at 2.99, DWPose 53.2%, ViTPose 56.8%.
-- **The rule-2 run** (19:14:51–19:25:31, all three from the UI) matched that estimate exactly:
+- The rule-2 run (19:14:51–19:25:31, all three from the UI) matched that estimate exactly:
 
 | Candidate | Threshold | Persons found | PCK | Usable (end to end) | Usable (keypoint-only) | False persons | Invisible drawn | p50 / p95 | Load | Peak RSS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | DWPose | 0.546 | 87.1% | 77.7% | 53.2% (74/139) | 51.1% | 11 | 51.4% | 1.68 / 2.40 s | 2.6 s | 547 MiB |
-| RTMW | 2.989 | 92.1% | 85.0% | **66.2% (92/139)** | 68.3% | 20 | 65.7% | 1.39 / 2.13 s | 0.9 s | 505 MiB |
+| RTMW | 2.989 | 92.1% | 85.0% | 66.2% (92/139) | 68.3% | 20 | 65.7% | 1.39 / 2.13 s | 0.9 s | 505 MiB |
 | ViTPose-B | 0.624 | 82.0% | 81.5% | 56.8% (79/139) | 61.2% | 43 | 59.5% | 0.76 / 1.25 s | 6.9 s | 1060 MiB |
 
-- **Usable poses by bucket** (test persons; DWPose / RTMW / ViTPose): close-up 8/7/3 of 9; cowboy 8/8/7 of 8; full standing 8/8/9 of 9; full action 6/8/6 of 9; sitting 3/3/4 of 8; partly hidden 4/5/3 of 9; foreshortened 2/3/2 of 8; from behind 6/8/7 of 8; two apart 8/13/11 of 17; two touching 8/8/9 of 19; three 11/14/16 of 26; stylized 2/7/2 of 9.
+- Usable poses by bucket (test persons; DWPose / RTMW / ViTPose): close-up 8/7/3 of 9; cowboy 8/8/7 of 8; full standing 8/8/9 of 9; full action 6/8/6 of 9; sitting 3/3/4 of 8; partly hidden 4/5/3 of 9; foreshortened 2/3/2 of 8; from behind 6/8/7 of 8; two apart 8/13/11 of 17; two touching 8/8/9 of 19; three 11/14/16 of 26; stylized 2/7/2 of 9.
   - RTMW's lead comes from stylized proportions (chibi), action and two-apart images.
   - Touching pairs, sitting and foreshortening defeat all three. Those are where assisted mode's preview matters.
   - The keypoint-only numbers are close to end-to-end (RTMW 68.3% against 66.2%), so the misses are mostly keypoints, not the detector. The exception is ViTPose, whose RT-DETR both misses persons (82.0% found) and adds 43 false ones.
-- **Contact sheet.** One test image per bucket shows the annotation and each candidate's prediction at its threshold (`sheet-results.png`, scratch). It agrees with the table.
-- **Resources.** Everything ran on the CPU, with no GPU residency. Peak RSS above baseline was 505–1060 MiB, far under the 4096 MiB limit. p95 was at most 2.4 s against the 10 s limit, so all three fit. Latency moved between runs with machine load: DWPose p95 was 5.39 s in the contaminated run, 3.81 s in the interrupted one, and 2.40 s here. The rule does not turn on it at any of them.
-- **Correction.** RTMW's Failures listed 38 test images with a miss. The thumbnails showed the white annotation and the coloured prediction on the image, and each card has an accessible name ("Correct full_action-04"). full_action-04 (a knight in armour, 0/1 usable) opened in the editor with RTMW's prediction. The editor was used to:
+- Contact sheet. One test image per bucket shows the annotation and each candidate's prediction at its threshold (`sheet-results.png`, scratch). It agrees with the table.
+- Resources. Everything ran on the CPU, with no GPU residency. Peak RSS above baseline was 505–1060 MiB, far under the 4096 MiB limit. p95 was at most 2.4 s against the 10 s limit, so all three fit. Latency moved between runs with machine load: DWPose p95 was 5.39 s in the contaminated run, 3.81 s in the interrupted one, and 2.40 s here. The rule does not turn on it at any of them.
+- Correction. RTMW's Failures listed 38 test images with a miss. The thumbnails showed the white annotation and the coloured prediction on the image, and each card has an accessible name ("Correct full_action-04"). full_action-04 (a knight in armour, 0/1 usable) opened in the editor with RTMW's prediction. The editor was used to:
   - add the missed neck, left shoulder, left wrist and left knee;
   - move the right knee;
   - hide the helmeted eyes and ears.
 
   "Save as pose map" then read "Saved full_action-04 as pose map #121; it is in the gallery for Control". #121 is a `control.extract` artifact whose parent is #34 (the sample's image) and whose request carries the corrected keypoints. Its rendered map shows the corrected skeleton.
-- **Cancel.** Measure (DWPose alone), then Cancel, sent `DELETE /jobs/7`, and the job ended `cancelled` at 5.8%. Before the fix below, that cancelled run would have replaced DWPose's measurement in the report. After it, DWPose still read Measured at 53.2% and the verdict stayed RTMW · assisted.
-- **Fixed during these checks:**
+- Cancel. Measure (DWPose alone), then Cancel, sent `DELETE /jobs/7`, and the job ended `cancelled` at 5.8%. Before the fix below, that cancelled run would have replaced DWPose's measurement in the report. After it, DWPose still read Measured at 53.2% and the verdict stayed RTMW · assisted.
+- Fixed during these checks:
   - An excluded candidate read `failed` or `cancelled` when its queued run ended early.
   - RTMW's threshold did nothing on the fixed grid (rule 2).
   - A cancelled or failed re-run hid a completed measurement.
@@ -139,40 +139,40 @@ Backend on 8765 with the scratch data dir `artifacts/live-comic15` (models joine
   - On a narrow screen the editor's image overlapped the joint list. Below `lg` the body is now one scrolling column.
   - The Visible checkboxes had no names ("Nose visible", …).
   - The response data's tuples arrive as arrays in the types (openapi-fetch's `Readable<>`); the page now reads them as the schema's `Bench`.
-- **Fixed in review (round 1):**
+- Fixed in review (round 1):
   - Save annotation sent the version of the latest refetch, not the one the editor opened on, so a newer save from another tab could be overwritten. It now sends the opened version and gets a 409.
   - A generation job posted to `/jobs` by hand could land on a frozen or already drawn sample and drop its annotation. `record_sample` now refuses it, and the job fails.
   - Re-measuring a candidate whose Failures were open crashed the page: the row's run id changed under the viewer. The viewer now holds the row it was opened from. Checked live: RTMW Measure while its Failures were open, the viewer stayed with its 38 cards, then Cancel (job 12 `cancelled`) returned the row to Measured 66.2%.
   - Thresholds were rounded to four decimals, which can lift the lowest above the score it came from. They are now unrounded. Re-scoring the stored predictions with exact quantiles moves the thresholds only in the fifth decimal (DWPose 0.54617, RTMW 2.98852, ViTPose 0.62382), with every test metric and the selection unchanged, so the rule-2 runs stand and were not re-measured.
-- **Fixed in review (round 2):**
+- Fixed in review (round 2):
   - A `comic.pose_bench` job posted to `/jobs` by hand could name a finished run and replace its measurement. `open_runs` now checks, at job start and again on each write, that every run is a running run of that benchmark and candidate. Checked live: a job naming the finished DWPose run as `bizarre` (job 13) failed with the Conflict before measuring, and the report stayed identical.
   - Checked by eye did not name the annotation it applied to, so a delayed check could land on a newer annotation nobody had looked at. The review request now carries `expected_version`, and a changed annotation gets a 409.
-- **Fixed in review (round 3):** a run cancelled while queued stays `running` until the next read reconciles it, and a job posted by hand could claim it. Both recipe writes now also require the owning job (the run's `job_id`, the benchmark's generation job) to be the one running. The queue runs one job at a time, so that job is the recipe itself. Checked live: t2i job 14 held the queue, RTMW measurement job 15 was cancelled while queued, and job 16, posted by hand onto its run, failed with the Conflict. The report stayed identical.
-- **Hidden tab.** A hidden tab stops polling (TanStack Query pauses `refetchInterval` in the background) and catches up on focus or reload. A "Running" row therefore stays until the tab is looked at again. The data is unaffected.
-- **Checks.** The full backend suite passes on the final code (621, including 21 in `test_comic_pose.py`). `ruff check` shows no new findings in the changed files; the one left, `store.py` UP017, predates this phase. Frontend tsc is clean, oxlint shows nothing in the changed files, and 51 tests pass (3 in `comic/pose.test.ts`).
+- Fixed in review (round 3): a run cancelled while queued stays `running` until the next read reconciles it, and a job posted by hand could claim it. Both recipe writes now also require the owning job (the run's `job_id`, the benchmark's generation job) to be the one running. The queue runs one job at a time, so that job is the recipe itself. Checked live: t2i job 14 held the queue, RTMW measurement job 15 was cancelled while queued, and job 16, posted by hand onto its run, failed with the Conflict. The report stayed identical.
+- Hidden tab. A hidden tab stops polling (TanStack Query pauses `refetchInterval` in the background) and catches up on focus or reload. A "Running" row therefore stays until the tab is looked at again. The data is unaffected.
+- Checks. The full backend suite passed at the end of these checks (621, including 21 in `test_comic_pose.py`); on the merged code it is 624, with 22 there. `ruff check` shows no new findings in the changed files; the one left, `store.py` UP017, predates this phase. Frontend tsc is clean, oxlint shows nothing in the changed files, and 51 tests pass (3 in `comic/pose.test.ts`).
 
 ### RTMW in the studio's extractor
 
 Added after the report, at the user's request: the selection now drives the studio's own pose extraction, not only phase 16's capture.
 
-- **`control.extract`** takes `extractor: "rtmw" | "dwpose"`, default `rtmw`. A redraw that carries keypoints runs neither.
-- **`preprocess.Rtmw`** holds the benchmark's model pair and reading, and the benchmark's `RtmwReader` now wraps it. Its re-read of four stored samples matched the recorded predictions exactly.
-- **Scores.** RTMW's raw SimCC scores (about 1–8) are scaled by `score / 2.9885 × 0.3`. The calibrated threshold therefore lands exactly on the drawing's `MIN_SCORE`, and the neck rule (both shoulders over it) still holds.
-- **Model files.** The files are in `settings.rtmw_dir` (`models/pose/rtmw`), and the Models screen lists them as "RTMW, anime pose extraction" with its fetch command. Without the files, extraction fails and names `python tools/fetch_pose_candidates.py rtmw`.
-- **Assisted mode.** Extract pose opens the pose editor on the new map, with a note that RTMW gets about two in three anime poses right. Cancel keeps the map as extracted, and Save redraws it through `control.extract`.
-- **Live check.** Source #122 is an agent-prompted t2i image of a girl running and looking back.
+- `control.extract` takes `extractor: "rtmw" | "dwpose"`, default `rtmw`. A redraw that carries keypoints runs neither.
+- `preprocess.Rtmw` holds the benchmark's model pair and reading, and the benchmark's `RtmwReader` now wraps it. Its re-read of four stored samples matched the recorded predictions exactly.
+- Scores. RTMW's raw SimCC scores (about 1–8) are scaled by `score / 2.9885 × 0.3`. The calibrated threshold therefore lands exactly on the drawing's `MIN_SCORE`, and the neck rule (both shoulders over it) still holds.
+- Model files. The files are in `settings.rtmw_dir` (`models/pose/rtmw`), and the Models screen lists them as "RTMW, anime pose extraction" with its fetch command. Without the files, extraction fails and names `python tools/fetch_pose_candidates.py rtmw`.
+- Assisted mode. Extract pose opens the pose editor on the new map, with a note that RTMW gets about two in three anime poses right. Cancel keeps the map as extracted, and Save redraws it through `control.extract`.
+- Live check. Source #122 is an agent-prompted t2i image of a girl running and looking back.
   - Extract pose made #123 with RTMW, and the editor opened on it at 13 of 18 joints. The shoulders and hips were missed at scaled 0.26–0.29, just under the line.
   - DWPose on the same image (#124, through `extractor: "dwpose"`) drew the torso but misplaced an arm.
   - In the editor, the neck, both shoulders, the left elbow, the right wrist and the left knee were placed, and the right elbow was hidden. Save pose made #125 (parent #122, 17 of 18, keypoints body/face/hands only), and the Pose chip switched to #125.
   - One grid (`rtmw-extract-grid.png`, scratch) shows #122, #123, #124 and #125 side by side.
-- **Checks.** The full backend suite passes (623, adding tests for the score scaling and the missing-files message). The existing lllite test now asks for `extractor: "dwpose"`, since its fixture fakes DWPose only. `ruff check` shows nothing new; the import-order findings in `test_control_detailer.py` and `tools/smoke_control.py` were there before this change.
-- **Narrow screen.** At 400 px the editor is one column with no horizontal overflow. +Person, Remove, a Visible switch, joint picking, Reset and Cancel each changed the state as expected.
+- Checks. The full backend suite passed at this point (623, adding tests for the score scaling and the missing-files message; 624 on the merged code). The existing lllite test now asks for `extractor: "dwpose"`, since its fixture fakes DWPose only. `ruff check` shows nothing new; the import-order findings in `test_control_detailer.py` and `tools/smoke_control.py` were there before this change.
+- Narrow screen. At 400 px the editor is one column with no horizontal overflow. +Person, Remove, a Visible switch, joint picking, Reset and Cancel each changed the state as expected.
 
 ### Deliberate cuts
 
-- **Who annotated.** The 120 images were annotated by the agent, not by hand in the editor. Each image was read on a 5% grid (with crops where needed), the annotations were saved through the same versioned `PUT …/annotation` the editor uses, and every batch was checked on an overlay sheet. The editor was used on one sample and for the correction. The plan's risk (annotator error) therefore applies with one annotator and no second reader. A person re-checking the three uncertain images, or the 38 RTMW failures, would firm up the numbers; each changed annotation stales the freeze by design.
-- **Sample size.** The corpus is one model's style (Anima) and 120 images. One person in a single-person bucket is 11 points of that bucket, so the bucket rows are indications. The headline gap between RTMW and ViTPose is 13 persons of 139.
-- **Invisible joints.** Usable recall does not charge for drawn invisible joints; the joint F1 that picks the threshold does. RTMW still draws 65.7% of the invisible joints at its threshold, which assisted mode's preview is there to catch.
-- **Detector and keypoint pairs.** Each candidate keeps its own detector: DWPose's YOLOX-L, RTMW's HumanArt YOLOX-m and ViTPose's RT-DETR. Crossing detectors with keypoint models was not measured.
-- **One threshold for all 133 points.** RTMW's threshold was calibrated on the 18 body joints. `control.extract` scales the face and hand scores by the same factor, which was never measured on them.
-- **Draw's Cancel** shares Measure's handler and was not pressed live, because nothing was left to draw.
+- Who annotated. The 120 images were annotated by the agent, not by hand in the editor. Each image was read on a 5% grid (with crops where needed), the annotations were saved through the same versioned `PUT …/annotation` the editor uses, and every batch was checked on an overlay sheet. The editor was used on one sample and for the correction. The plan's risk (annotator error) therefore applies with one annotator and no second reader. A person re-checking the three uncertain images, or the 38 RTMW failures, would firm up the numbers; each changed annotation stales the freeze by design.
+- Sample size. The corpus is one model's style (Anima) and 120 images. One person in a single-person bucket is 11 points of that bucket, so the bucket rows are indications. The headline gap between RTMW and ViTPose is 13 persons of 139.
+- Invisible joints. Usable recall does not charge for drawn invisible joints; the joint F1 that picks the threshold does. RTMW still draws 65.7% of the invisible joints at its threshold, which assisted mode's preview is there to catch.
+- Detector and keypoint pairs. Each candidate keeps its own detector: DWPose's YOLOX-L, RTMW's HumanArt YOLOX-m and ViTPose's RT-DETR. Crossing detectors with keypoint models was not measured.
+- One threshold for all 133 points. RTMW's threshold was calibrated on the 18 body joints. `control.extract` scales the face and hand scores by the same factor, which was never measured on them.
+- Draw's Cancel shares Measure's handler and was not pressed live, because nothing was left to draw.
