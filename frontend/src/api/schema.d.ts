@@ -2922,6 +2922,8 @@ export interface components {
         PoseReviewIn: {
             /** Reviewed */
             reviewed: boolean;
+            /** Expected Version */
+            expected_version: number;
         };
         /**
          * PoseRunDetail

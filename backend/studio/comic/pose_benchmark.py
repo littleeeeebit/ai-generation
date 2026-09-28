@@ -710,7 +710,8 @@ def save_annotation(store: Store, bid: str, sid: str, expected_version: int, ann
     return _save(store, row, d)
 
 
-def set_reviewed(store: Store, bid: str, sid: str, reviewed: bool) -> PoseBenchmark:
+def set_reviewed(store: Store, bid: str, sid: str, reviewed: bool, expected_version: int) -> PoseBenchmark:
+    """Checked by eye applies to the annotation version the reviewer saw; a newer one is a 409."""
     row = benchmark(store, bid)
     d = data(row)
     if d["frozen"]:
@@ -718,6 +719,8 @@ def set_reviewed(store: Store, bid: str, sid: str, reviewed: bool) -> PoseBenchm
     if sid not in review_ids(d["samples"]):
         raise BenchError(f"sample {sid} is not in the review sample")
     s = sample(d, sid)
+    if s["annotation_version"] != expected_version:
+        raise Conflict(f"sample {sid} changed since version {expected_version}; reload it")
     if reviewed and s["annotation"] is None:
         raise BenchError(f"annotate sample {sid} before marking it reviewed")
     s["reviewed"] = reviewed
@@ -796,7 +799,17 @@ def start_runs(store: Store, bid: str, submit, candidate_ids: list[str]) -> Pose
     return _save(store, row, d)
 
 
-def record_run(store: Store, rid: str, summary: dict, samples: dict) -> None:
+def open_runs(store: Store, bid: str, runs: dict[str, str]) -> None:
+    """Each candidate -> run id is a run start_runs queued for this benchmark and candidate and
+    still running: a comic.pose_bench job posted to /jobs by hand cannot replace a measurement."""
+    for cid, rid in runs.items():
+        r = store.get(PoseRun, rid)
+        if r is None or r.benchmark_id != bid or r.candidate_id != cid or r.status != "running":
+            raise Conflict(f"run {rid} is not a running {cid} run of this benchmark")
+
+
+def record_run(store: Store, bid: str, rid: str, summary: dict, samples: dict) -> None:
+    open_runs(store, bid, {summary["candidate"]: rid})
     store.update(PoseRun, rid, status=summary["status"], result_json=json.dumps(summary), samples_json=json.dumps(samples))
 
 

@@ -144,7 +144,7 @@ function Benchmark({ id }: { id: string }) {
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
           {shown.map((s) => (
             <SampleCard key={s.id} s={s} bucket={label[s.bucket]} locked={frozen} onOpen={() => setEditing({ id: s.id, version: s.annotation_version })}
-              onReview={(reviewed) => void call(api.POST('/comic-pose-benchmarks/{bid}/samples/{sid}/review', { params: { path: { bid: id, sid: s.id } }, body: { reviewed } }))} />
+              onReview={(reviewed) => void call(api.POST('/comic-pose-benchmarks/{bid}/samples/{sid}/review', { params: { path: { bid: id, sid: s.id } }, body: { reviewed, expected_version: s.annotation_version } }))} />
           ))}
         </ul>
       </section>

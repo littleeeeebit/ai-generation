@@ -522,6 +522,7 @@ class ComicPoseBench:
         self.readers = readers or pose_benchmark.READERS
 
     def run(self, req: ComicPoseBenchRequest, ctx: RunContext) -> list[Output]:
+        ctx.with_store(lambda store: pose_benchmark.open_runs(store, req.benchmark_id, req.runs))  # refused before measuring
         frozen = ctx.with_store(lambda store: pose_benchmark.frozen_set(store, req.benchmark_id, self.settings.data_dir))
         order = list(req.runs.items())
         on = {"corpus_hash": frozen["corpus_hash"], "annotations_version": frozen["annotations_version"],
@@ -535,10 +536,10 @@ class ComicPoseBench:
             except Cancelled:
                 for c, r in order[k:]:
                     s = {"candidate": c, "status": "cancelled", **on}
-                    ctx.with_store(lambda store, r=r, s=s: pose_benchmark.record_run(store, r, s, {}))
+                    ctx.with_store(lambda store, r=r, s=s: pose_benchmark.record_run(store, req.benchmark_id, r, s, {}))
                 raise
             except Exception as e:  # one candidate's failure is its run's result
                 log.exception("pose benchmark: %s failed", cid)
                 summary, samples = {"candidate": cid, "status": "failed", "error": f"{type(e).__name__}: {e}", **on}, {}
-            ctx.with_store(lambda store, r=rid, s=summary, p=samples: pose_benchmark.record_run(store, r, s, p))
+            ctx.with_store(lambda store, r=rid, s=summary, p=samples: pose_benchmark.record_run(store, req.benchmark_id, r, s, p))
         return []

@@ -870,6 +870,7 @@ class PoseAnnotationIn(BaseModel):
 class PoseReviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reviewed: bool
+    expected_version: int  # the annotation version that was checked; 409 when it changed since
 
 
 class PoseFreezeIn(BaseModel):
@@ -1375,7 +1376,7 @@ def router(settings: Settings) -> APIRouter:
     @pose.post("/{bid}/samples/{sid}/review", response_model=PoseBenchmarkOut)
     async def review_pose_sample(bid: str, sid: str, body: PoseReviewIn, request: Request):
         """Mark a sample of the fixed review sample checked by eye (or not)."""
-        return pose_call(request, bid, pose_benchmark.set_reviewed, sid, body.reviewed)
+        return pose_call(request, bid, pose_benchmark.set_reviewed, sid, body.reviewed, body.expected_version)
 
     @pose.post("/{bid}/freeze", response_model=PoseBenchmarkOut)
     async def freeze_pose_benchmark(bid: str, body: PoseFreezeIn, request: Request):

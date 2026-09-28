@@ -251,9 +251,13 @@ def frozen(c):
     r = c.post(f"/comic-pose-benchmarks/{bid}/freeze", json={"expected_revision": b["revision"]})
     assert r.status_code == 422 and "10 of the 10 review samples" in r.text
     outside = next(s for s in b["samples"] if not s["review"])
-    assert c.post(f"/comic-pose-benchmarks/{bid}/samples/{outside['id']}/review", json={"reviewed": True}).status_code == 422
+    review = lambda s, v: c.post(f"/comic-pose-benchmarks/{bid}/samples/{s['id']}/review", json={"reviewed": True, "expected_version": v})
+    assert review(outside, outside["annotation_version"]).status_code == 422
+    # a check of an annotation that changed since it was seen is refused, not applied to the new one
+    first = next(s for s in b["samples"] if s["review"])
+    assert review(first, first["annotation_version"] - 1).status_code == 409
     for s in [s for s in b["samples"] if s["review"]]:
-        b = c.post(f"/comic-pose-benchmarks/{bid}/samples/{s['id']}/review", json={"reviewed": True}).json()
+        b = review(s, s["annotation_version"]).json()
     assert b["blockers"] == [] and b["report"] is None
     assert c.post(f"/comic-pose-benchmarks/{bid}/runs", json={"candidate_ids": ["dwpose"]}).status_code == 422  # not frozen
     assert c.post(f"/comic-pose-benchmarks/{bid}/freeze", json={"expected_revision": b["revision"] - 1}).status_code == 409
@@ -291,6 +295,11 @@ def test_runs_measure_select_and_record_a_missing_checkpoint_as_excluded(pose_ap
     detail = c.get(f"/comic-pose-benchmarks/{f['id']}/runs/{rows['vitpose']['run_id']}").json()
     one = next(iter(detail["samples"].values()))
     assert one["eval"]["persons"][0]["usable"] is False and len(one["people"][0]["body"]) == 18
+    # a job posted to /jobs by hand onto a finished run fails before measuring and leaves it
+    runs = {"bizarre": rows["dwpose"]["run_id"]}
+    job = c.post("/jobs", json={"pipeline": "comic.pose_bench", "request": {"benchmark_id": f["id"], "runs": runs}}).json()
+    wait_for(c, job["id"], "failed", timeout=30)
+    assert c.get(f"/comic-pose-benchmarks/{f['id']}").json()["report"] == rep
 
 
 def test_measure_calibrates_on_the_calibration_images_only(settings, monkeypatch):
