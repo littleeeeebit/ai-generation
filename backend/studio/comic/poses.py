@@ -73,10 +73,10 @@ def tags(text: str | list[str]) -> list[str]:
 
 def head_count(p: Panel) -> int:
     """The people a panel draws: its leads and extras, or, with neither, its prompt's 1girl-style
-    count tags."""
+    count tags. Not capped: past MAX_PEOPLE no library pose fits."""
     if p.leads or p.extras:
         return len(p.leads) + len(p.extras)
-    return min(MAX_PEOPLE, sum(int(m[1]) for t in tags(p.prompt) if (m := PEOPLE_TAG.match(t))))
+    return sum(int(m[1]) for t in tags(p.prompt) if (m := PEOPLE_TAG.match(t)))
 
 
 def suggested(p: Panel, sc: Script) -> dict:
@@ -84,7 +84,7 @@ def suggested(p: Panel, sc: Script) -> dict:
     script panel wrote (else its own prompt's, count tags aside), its head count. The user confirms."""
     written = next((sp.action_tags for sp in (sc.panels.panels if sc.panels else ()) if sp.id == p.id), None)
     action = [t for t in tags(written if written is not None else p.prompt) if not PEOPLE_TAG.match(t)]
-    return {"shot": p.shot or "full_body", "action_tags": action[:16], "head_count": max(1, head_count(p))}
+    return {"shot": p.shot or "full_body", "action_tags": action[:16], "head_count": min(MAX_PEOPLE, max(1, head_count(p)))}
 
 
 def compatible(entry_shot: str, shot: str | None) -> bool:

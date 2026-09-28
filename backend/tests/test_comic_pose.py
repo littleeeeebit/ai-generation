@@ -460,6 +460,10 @@ def test_tags_count_and_suggestion():
     p = models.Panel(polygon=models.rect(0, 0, 1, 1), prompt="1girl, running, park", leads=[1, 2], shot="cowboy")
     assert poses.head_count(p) == 2
     assert poses.suggested(p, models.Script()) == {"shot": "cowboy", "action_tags": ["running", "park"], "head_count": 2}
+    # Past the library's eight: Auto finds no pose (no eight-person stand-in); a capture suggests eight.
+    crowd = models.Panel(polygon=models.rect(0, 0, 1, 1), prompt="5girls, 4boys, running")
+    assert poses.head_count(crowd) == 9 and poses.select([entry("a", 8)], poses.head_count(crowd), None, set()) is None
+    assert poses.suggested(crowd, models.Script())["head_count"] == poses.MAX_PEOPLE
 
 
 def test_transform_contains_and_centres_keeping_proportions():

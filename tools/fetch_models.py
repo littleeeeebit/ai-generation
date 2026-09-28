@@ -10,7 +10,8 @@ python tools/fetch_models.py --list
 Files already present are skipped (a partial Hugging Face download resumes). The entries are in
 backend/studio/engine/catalogue.py.
 Civitai entries stream through a `.part` file and are kept only when their sha256 matches the pin;
-CIVITAI_TOKEN is sent as a bearer header when set.
+a file already there is hashed too, and fetched again when it does not match. CIVITAI_TOKEN is sent
+as a bearer header when set.
 Code entries unpack a GitHub commit's archive into <data_dir>/vendor instead.
 """
 
@@ -51,14 +52,11 @@ def fetch_code(name: str, c: Code, vendor: Path) -> None:
 
 def fetch_civitai(name: str, c: Civitai, models: Path) -> None:
     dest = models / c.dir / c.file
-    if dest.is_file():
-        print(f"{name}: {c.file} present")
-        return
     req = urllib.request.Request(c.url, headers={"User-Agent": "studio-fetch"})
     if token := os.environ.get("CIVITAI_TOKEN"):
         req.add_header("Authorization", f"Bearer {token}")
-    print(f"{name}: fetching {c.url}")
-    download(req, dest, c.sha256)
+    print(f"{name}: {c.url}")
+    download(req, dest, c.sha256)  # a present file is kept only when its hash is the pin
     print(f"{name}: ready in {dest.parent}")
 
 
