@@ -58,6 +58,8 @@ class Settings:
     # The context (prompt and answer, in tokens) a panel script call asks Ollama for. Measured
     # 2026-09-27 at 32768 with a 1.1 GiB desktop: Gemma-4-E4B 6.05 GiB, Qwen3.5-9B 8.49 GiB of 10.
     local_context: int = 32768
+    # The loopback port of the local Mica helper (comic phase 12), started only while it answers.
+    mica_port: int = 8010
     # temporary: in-place ComfyUI path until models move into <data_dir>/models (decision log)
     comfy_models_dir: Path = Path(r"C:\ComfyUI_windows_portable\ComfyUI\models")
     # System RAM the model registry may fill with resident groups (Anima ≈ 7 GiB, Wan ≈ 34 GiB);
@@ -191,6 +193,7 @@ def load() -> Settings:
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
         local_context=int(os.environ.get("STUDIO_LOCAL_CONTEXT") or Settings.local_context),
+        mica_port=int(os.environ.get("STUDIO_MICA_PORT") or Settings.mica_port),
         comfy_models_dir=Path(os.environ.get("STUDIO_COMFY_MODELS") or Settings.comfy_models_dir),
         ram_budget_gb=float(os.environ.get("STUDIO_RAM_BUDGET_GB") or Settings.ram_budget_gb),
         env_path=env_path,
@@ -233,6 +236,7 @@ KNOWN = {
         Var("STUDIO_LOCAL_MODEL", "choice", "Default local model (Ollama)", Settings.local_model, LOCAL_MODELS),
         Var("STUDIO_LOCAL_LLM_URL", "url", "Ollama base URL", Settings.local_llm_url),
         Var("STUDIO_LOCAL_CONTEXT", "int", "Tokens a local panel-script call may hold (Ollama num_ctx); more takes more VRAM", str(Settings.local_context)),
+        Var("STUDIO_MICA_PORT", "int", "Loopback port of the local Mica helper for comic layouts (only while it answers)", str(Settings.mica_port)),
         # A proxy URL can carry a password.
         Var("HTTPS_PROXY", "secret", "HTTP proxy for the tag dictionary tool; the backend's Gemini calls use it too"),
         Var("GELBOORU_API_KEY", "secret", "Gelbooru, for tools/fetch_gelbooru_tags.py"),

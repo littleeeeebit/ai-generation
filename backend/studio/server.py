@@ -38,6 +38,7 @@ from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
 from studio.recipes.comic import (
     ComicBeats,
+    ComicCompare,
     ComicLayout,
     ComicPages,
     ComicPanels,
@@ -111,7 +112,8 @@ def main() -> None:
             ComicBeats(expander),
             ComicPages(expander),
             ComicPanels(expander),
-            ComicLayout(),
+            ComicLayout(settings=settings),
+            ComicCompare(settings=settings),
             TagBackfill(tagger, settings.data_dir),
         ),
         default_registry(settings, before_gpu=expander.free_gpu, smalls={TAGGER: tagger}),

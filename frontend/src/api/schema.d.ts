@@ -429,6 +429,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comic-choice-comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Comparisons
+         * @description Every comparison, newest first; the provider layout runs use; whether Mica is installed.
+         */
+        get: operations["list_comparisons_comic_choice_comparisons_get"];
+        put?: never;
+        /**
+         * Start Comparison
+         * @description Queue the corpus for both providers (comic.compare). 422 without Jev's key or Mica's
+         *     files, or for a corpus that is not the frozen one; 409 while another runs.
+         */
+        post: operations["start_comparison_comic_choice_comparisons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-choice-comparisons/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Comparison
+         * @description Blind until every disagreement is judged: an item shows A and B, never whose is whose.
+         */
+        get: operations["get_comparison_comic_choice_comparisons__cid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-choice-comparisons/{cid}/judgments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Judge
+         * @description Save blind judgments of disagreeing items (any number at a time; one may be changed).
+         */
+        post: operations["judge_comic_choice_comparisons__cid__judgments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-choice-comparisons/{cid}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adopt
+         * @description Adopt Mica as the layout provider from the report the user read (its report_hash): 409
+         *     when it changed since, 422 while it cannot (choice.why_not).
+         */
+        post: operations["adopt_comic_choice_comparisons__cid__adopt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -866,6 +952,11 @@ export interface components {
              */
             layouts: components["schemas"]["LayoutAcceptItem"][];
         };
+        /** AdoptIn */
+        AdoptIn: {
+            /** Report Hash */
+            report_hash: string;
+        };
         /** Affected */
         Affected: {
             /** Panel Id */
@@ -1171,6 +1262,167 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** ChooserProvider */
+        ChooserProvider: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "jev" | "mica";
+            /** Name */
+            name: string;
+            /** Model */
+            model: string;
+            /** Ready */
+            ready: boolean;
+            /** Why */
+            why: string | null;
+        };
+        /**
+         * Comparison
+         * @description A layout Choice comparison (studio.comic.choice): Jev and local Mica on the same frozen
+         *     corpus. Agreement is exact top-1 equality over all `count` items, failures disagreeing.
+         */
+        Comparison: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number | null;
+            /** Corpus Id */
+            corpus_id: string;
+            /** Corpus Hash */
+            corpus_hash: string;
+            /** Question Version */
+            question_version: number;
+            /** Count */
+            count: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "needs_review" | "adopted" | "retained_jev" | "failed";
+            /** Error */
+            error: string | null;
+            /** Jev Model */
+            jev_model: string;
+            /** Mica Model */
+            mica_model: string;
+            /** Mica Revision */
+            mica_revision: string;
+            /** Quant */
+            quant: string;
+            /** Runtime Hash */
+            runtime_hash: string;
+            /** Memory */
+            memory: {
+                [key: string]: unknown;
+            };
+            /** Adoption */
+            adoption: {
+                [key: string]: unknown;
+            } | null;
+            /** Created At */
+            created_at: string;
+            /** Threshold */
+            threshold: number;
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            } | null;
+            /** Judged */
+            judged: number;
+            /** Revealed */
+            revealed: boolean;
+            /** Judgeable */
+            judgeable: boolean;
+            /** Items */
+            items: components["schemas"]["ComparisonItem"][];
+            /** Adoptable */
+            adoptable: boolean;
+            /** Why Not */
+            why_not: string[];
+            /** Report Hash */
+            report_hash: string;
+        };
+        /** ComparisonIn */
+        ComparisonIn: {
+            /**
+             * Corpus Id
+             * @default v1
+             */
+            corpus_id: string;
+        };
+        /**
+         * ComparisonItem
+         * @description A disagreeing corpus item, blind: A and B are Jev and Mica in an order drawn per item.
+         */
+        ComparisonItem: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Panels */
+            panels: number;
+            /** Page Intent */
+            page_intent: {
+                [key: string]: unknown;
+            };
+            a: components["schemas"]["ComparisonSide"];
+            b: components["schemas"]["ComparisonSide"];
+            /** Judgment */
+            judgment: ("better_a" | "better_b" | "equal" | "neither") | null;
+            /** A Provider */
+            a_provider?: ("jev" | "mica") | null;
+            /** B Provider */
+            b_provider?: ("jev" | "mica") | null;
+        };
+        /** ComparisonSide */
+        ComparisonSide: {
+            /** Choice */
+            choice: string | null;
+            /** Frames */
+            frames: [
+                number,
+                number
+            ][][] | null;
+        };
+        /** ComparisonSummary */
+        ComparisonSummary: {
+            /** Id */
+            id: string;
+            /** Corpus Id */
+            corpus_id: string;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at: string;
+            /** Count */
+            count: number;
+            /** Agreements */
+            agreements: number | null;
+            /** Error */
+            error: string | null;
+        };
+        /** ComparisonsOut */
+        ComparisonsOut: {
+            /**
+             * Current
+             * @enum {string}
+             */
+            current: "jev" | "mica";
+            /** Corpora */
+            corpora: string[];
+            /** Comparisons */
+            comparisons: components["schemas"]["ComparisonSummary"][];
+            /** Mica */
+            mica: {
+                [key: string]: unknown;
+            };
+            /** Jev */
+            jev: {
+                [key: string]: unknown;
+            };
+        };
         /** EpisodeDoc */
         EpisodeDoc: {
             /** Id */
@@ -1426,6 +1678,21 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** JudgmentIn */
+        JudgmentIn: {
+            /** Id */
+            id: string;
+            /**
+             * Judgment
+             * @enum {string}
+             */
+            judgment: "better_a" | "better_b" | "equal" | "neither";
+        };
+        /** JudgmentsIn */
+        JudgmentsIn: {
+            /** Items */
+            items: components["schemas"]["JudgmentIn"][];
+        };
         /** LayoutAcceptItem */
         LayoutAcceptItem: {
             /** Page Id */
@@ -1437,6 +1704,12 @@ export interface components {
         LayoutAccepted: {
             /** Run Id */
             run_id: string;
+            /**
+             * Provider
+             * @default jev
+             * @enum {string}
+             */
+            provider: "jev" | "mica";
             /** Layout Id */
             layout_id: string;
             /** Choice */
@@ -1448,16 +1721,16 @@ export interface components {
         };
         /**
          * LayoutChoice
-         * @description Jev's answer to a page's layout question (studio.comic.choice): what was asked (its hashes),
-         *     what it chose and how sure it was. Confidence and probabilities are the model's own, not a
-         *     measure of the layout's quality.
+         * @description Jev's or Mica's answer to a page's layout question (studio.comic.choice): what was asked
+         *     (its hashes), what it chose and how sure it was. Confidence and probabilities are the model's
+         *     own, not a measure of the layout's quality.
          */
         LayoutChoice: {
             /**
              * Provider
-             * @constant
+             * @enum {string}
              */
-            provider: "jev";
+            provider: "jev" | "mica";
             /** Question Version */
             question_version: number;
             /** Question Hash */
@@ -1494,13 +1767,15 @@ export interface components {
         LayoutChooser: {
             /**
              * Provider
-             * @constant
+             * @enum {string}
              */
-            provider: "jev";
+            provider: "jev" | "mica";
             /** Model */
             model: string;
             /** Key Set */
             key_set: boolean;
+            /** Providers */
+            providers: components["schemas"]["ChooserProvider"][];
         };
         /** LayoutFeatures */
         LayoutFeatures: {
@@ -1577,7 +1852,7 @@ export interface components {
          */
         LayoutStage: {
             /** Source */
-            source: ("jev" | "manual") | null;
+            source: ("jev" | "mica" | "manual") | null;
             /** Status */
             status: ("running" | "review" | "accepted" | "failed" | "cancelled" | "stale") | null;
             /** Run Id */
@@ -1590,6 +1865,12 @@ export interface components {
             /** Cancelling */
             cancelling: boolean;
             accepted: components["schemas"]["LayoutAccepted"] | null;
+            /** Provider */
+            provider: ("jev" | "mica") | null;
+            /** Runtime */
+            runtime: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * LayoutTemplate
@@ -2264,6 +2545,8 @@ export interface components {
             panel_ids?: string[] | null;
             /** Page Ids */
             page_ids?: string[] | null;
+            /** Provider */
+            provider?: ("jev" | "mica") | null;
             /** Input */
             input?: {
                 [key: string]: unknown;
@@ -3365,6 +3648,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LayoutTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_comparisons_comic_choice_comparisons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonsOut"];
+                };
+            };
+        };
+    };
+    start_comparison_comic_choice_comparisons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComparisonIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_comparison_comic_choice_comparisons__cid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    judge_comic_choice_comparisons__cid__judgments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JudgmentsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_comic_choice_comparisons__cid__adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
                 };
             };
             /** @description Validation Error */

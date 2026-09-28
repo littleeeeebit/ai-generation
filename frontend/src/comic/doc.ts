@@ -534,3 +534,21 @@ export function differences(mine: Snapshot, theirs: Snapshot): Difference[] {
   }
   return out
 }
+
+// --- the layout Choice's providers (phases 11–12)
+
+export type Provider = 'jev' | 'mica'
+export const PROVIDER_NAME: Record<Provider, string> = { jev: 'Jev', mica: 'Mica' }
+
+/** What Mica's helper measured for a run: load time, its share of the card at the peak, release. */
+export function runtimeText(m: Record<string, unknown> | null | undefined): string | null {
+  if (!m) return null
+  const n = (k: string) => (typeof m[k] === 'number' ? (m[k] as number) : null)
+  if (m.fits === false) return `Did not fit: about ${n('estimate_mib')?.toLocaleString()} MiB needed, ${((n('total_mib') ?? 0) - (n('baseline_mib') ?? 0)).toLocaleString()} free`
+  const peak = n('peak_mib') !== null && n('baseline_mib') !== null ? (n('peak_mib')! - n('baseline_mib')!) : null
+  return [
+    n('load_seconds') !== null ? `loaded in ${n('load_seconds')!.toFixed(1)} s` : 'did not load',
+    peak !== null ? `${peak.toLocaleString()} MiB of the card at its peak` : null,
+    m.released === true ? 'card released' : m.released === false ? 'card not seen released' : null,
+  ].filter(Boolean).join(' · ')
+}

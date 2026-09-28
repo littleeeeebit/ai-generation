@@ -13,22 +13,25 @@ model never shares the GPU with Anima, stores its result through ctx.with_store 
 comic.pages, the second call (phase 6), and comic.panels, the third (phase 7), are the same job
 with another prompt and document.
 
-comic.layout (phase 11) asks each named page's layout Choice of hosted Jev and stores the answers.
+comic.layout (phase 11) asks each named page's layout Choice of hosted Jev, or of local Mica (phase
+12), and stores the answers. comic.compare (phase 12) asks the frozen corpus of both.
 """
 
+import contextlib
 import logging
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationInfo, model_validator
 
-from studio.comic import choice, prompts, script, service
+from studio.comic import choice, mica, prompts, script, service
 from studio.comic.models import ColourMode
 from studio.engine.llm import ExpandError
 from studio.pipelines import anima_base
 from studio.pipelines.anima_base import Expand
-from studio.pipelines.base import Output, RunContext
+from studio.pipelines.base import Cancelled, Output, RunContext
 from studio.recipes.base import check_step
+from studio.settings import Settings
 
 log = logging.getLogger(__name__)
 
@@ -171,35 +174,112 @@ class ComicLayoutRequest(BaseModel):
     episode_id: str
     run_id: str
     questions: dict[str, dict]  # page id -> choice.question, built at submit (service.layout_questions)
+    provider: Literal["jev", "mica"] = "jev"
 
 
-class ComicLayout:
-    """comic.layout (phase 11): each page's layout question asked of Jev in turn, each answer (or
-    why there is none) stored as it comes. A network job: it runs in the queue like the script's
-    calls, so phase 12 can send the same run to the local Mica, and holds no GPU."""
+class Chooser:
+    """Where a layout job's questions go: `connect(provider, ctx, metrics)` is a context manager
+    giving a TypeSafe client. Jev: the hosted API. Mica (phase 12): the GPU is cleared first
+    (Anima to system RAM, Ollama unloaded), the helper started, and on the way out killed and the
+    card seen released; `metrics` gets the helper's (mica.Helper.metrics) whatever happened."""
+
+    def __init__(self, transport=None, settings: Settings | None = None, helper=None):
+        self.transport, self.settings = transport, settings  # tests: an httpx2.MockTransport for Jev
+        self.helper = helper or (lambda cancel: mica.Helper(self.settings, cancel))  # tests: a stub helper
+
+    @contextlib.contextmanager
+    def connect(self, provider: str, ctx: RunContext, metrics: dict):
+        if provider == "jev":
+            with choice.connect(self.transport) as client:
+                yield client
+            return
+        ctx.engine.offload()
+        if ctx.engine.before_gpu:
+            ctx.engine.before_gpu()
+        helper = self.helper(ctx.cancel)
+        try:
+            with helper, helper.client() as client:
+                yield client
+        finally:
+            metrics |= helper.metrics
+
+
+def _ask(client, q: dict, provider: str) -> dict:
+    try:
+        return choice.ask(client, q, provider)
+    except choice.ChoiceError as e:
+        return {"error": str(e)}
+
+
+class ComicLayout(Chooser):
+    """comic.layout (phase 11): each page's layout question asked of Jev, or of local Mica (phase
+    12), in turn, each answer (or why there is none) stored as it comes. It runs in the queue like
+    the script's calls: Jev holds no GPU, Mica holds it alone for the run."""
 
     name = "comic.layout"
     Request = ComicLayoutRequest
 
-    def __init__(self, transport=None):
-        self.transport = transport  # tests: an httpx2.MockTransport in place of the network
-
     def run(self, req: ComicLayoutRequest, ctx: RunContext) -> list[Output]:
+        runtime: dict = {}
         try:
-            with choice.connect(self.transport) as client:
+            with self.connect(req.provider, ctx, runtime) as client:
                 for i, (page_id, q) in enumerate(req.questions.items()):
                     ctx.check_cancel()
-                    try:
-                        result = choice.ask(client, q)
-                    except choice.ChoiceError as e:
-                        result = {"error": str(e)}
-                    ctx.check_cancel()  # cancelled while Jev answered: the answer is dropped
+                    result = _ask(client, q, req.provider)
+                    ctx.check_cancel()  # cancelled while the provider answered: the answer is dropped
                     ctx.with_store(lambda store, p=page_id, r=result: service.complete_layout(store, req.episode_id, req.run_id, p, r))
                     ctx.progress((i + 1) / len(req.questions))
-        except choice.ChoiceError as e:  # no key: nothing was asked
+        except choice.ChoiceError as e:  # no key, or Mica could not start: nothing was asked
             error = str(e)
             ctx.with_store(lambda store: service.fail_run(store, req.episode_id, req.run_id, error))
             raise
+        finally:
+            if runtime:
+                ctx.with_store(lambda store: service.record_runtime(store, req.episode_id, req.run_id, runtime))
         if not ctx.with_store(lambda store: service.finish_layout(store, req.episode_id, req.run_id)):
-            raise choice.ChoiceError("Jev answered no page")
+            raise choice.ChoiceError(f"{choice.PROVIDERS[req.provider][0]} answered no page")
+        return []
+
+
+class ComicCompareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    comparison_id: str
+    corpus_id: str
+
+
+class ComicCompare(Chooser):
+    """comic.compare (phase 12): the frozen corpus asked of Jev, then of local Mica, item by item,
+    each provider's answers stored once it has been through the corpus. A failed item is kept as
+    its error; cancel, a crash or a helper that cannot start ends the comparison failed (or,
+    when Mica does not fit, retained_jev) with what was measured."""
+
+    name = "comic.compare"
+    Request = ComicCompareRequest
+
+    def run(self, req: ComicCompareRequest, ctx: RunContext) -> list[Output]:
+        items = choice.corpus(req.corpus_id)["items"]
+        runtime: dict = {}
+        try:
+            for k, provider in enumerate(("jev", "mica")):
+                answers = {}
+                with self.connect(provider, ctx, runtime) as client:
+                    for i, it in enumerate(items):
+                        ctx.check_cancel()
+                        answers[it["id"]] = _ask(client, it["question"], provider)
+                        ctx.progress((k + (i + 1) / len(items)) / 2)
+                ctx.check_cancel()  # cancelled during the pass's last answer or its close: not saved, no next pass
+                ctx.with_store(lambda store, p=provider, a=answers: choice.record_answers(store, req.comparison_id, p, a))
+
+            def complete(store):
+                # On the event loop, where DELETE /jobs/{id} sets the flag: a cancel accepted
+                # before this write fails the comparison, one after it finds it finished.
+                ctx.check_cancel()
+                choice.end_comparison(store, req.comparison_id, runtime)
+
+            ctx.with_store(complete)
+        except BaseException as e:
+            why = "cancelled" if isinstance(e, Cancelled) else str(e) or type(e).__name__
+            ctx.with_store(lambda store: choice.end_comparison(store, req.comparison_id, runtime, why))
+            raise
         return []

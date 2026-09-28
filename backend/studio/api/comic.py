@@ -22,7 +22,7 @@ from pydantic import (
 from sqlalchemy.exc import IntegrityError
 
 from studio import storage
-from studio.comic import choice, layouts, lettering, prompts, render, service
+from studio.comic import choice, layouts, lettering, mica, prompts, render, service
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_PAGES,
@@ -264,11 +264,11 @@ class ScriptView(BaseModel):
 
 
 class LayoutChoice(BaseModel):
-    """Jev's answer to a page's layout question (studio.comic.choice): what was asked (its hashes),
-    what it chose and how sure it was. Confidence and probabilities are the model's own, not a
-    measure of the layout's quality."""
+    """Jev's or Mica's answer to a page's layout question (studio.comic.choice): what was asked
+    (its hashes), what it chose and how sure it was. Confidence and probabilities are the model's
+    own, not a measure of the layout's quality."""
 
-    provider: Literal["jev"]
+    provider: Literal["jev", "mica"]
     question_version: int
     question_hash: str  # of what was sent and the label mapping
     input_hash: str  # of what the question was made from: the page stales the answer when it changes
@@ -285,6 +285,7 @@ class LayoutChoice(BaseModel):
 
 class LayoutAccepted(BaseModel):
     run_id: str
+    provider: Literal["jev", "mica"] = "jev"  # absent before phase 12: Jev
     layout_id: str
     choice: str
     question_hash: str
@@ -294,7 +295,7 @@ class LayoutAccepted(BaseModel):
 class LayoutStage(BaseModel):
     """A page's layout Choice (service._layouts_view)."""
 
-    source: Literal["jev", "manual"] | None  # jev: laid out as the accepted answer; manual: any other layout
+    source: Literal["jev", "mica", "manual"] | None  # the provider: laid out as its accepted answer; manual: any other layout
     status: Literal["running", "review", "accepted", "failed", "cancelled", "stale"] | None  # None: never asked
     run_id: str | None
     job_id: int | None
@@ -302,12 +303,23 @@ class LayoutStage(BaseModel):
     error: str | None  # why the page has no answer: no key, the provider's failure, nothing to ask
     cancelling: bool
     accepted: LayoutAccepted | None
+    provider: Literal["jev", "mica"] | None  # who the current run asks
+    runtime: dict[str, Any] | None  # Mica's helper: estimate_mib, baseline_mib, peak_mib, load_seconds, released, …
+
+
+class ChooserProvider(BaseModel):
+    id: Literal["jev", "mica"]
+    name: str
+    model: str  # the alias asked (Jev) or the pinned build (Mica)
+    ready: bool
+    why: str | None  # why it cannot be asked: no key, Mica not fetched
 
 
 class LayoutChooser(BaseModel):
-    provider: Literal["jev"]
-    model: str  # the alias asked
+    provider: Literal["jev", "mica"]  # asked unless a run names another: Mica once a comparison adopted it
+    model: str
     key_set: bool  # the running backend has TYPESAFE_API_KEY
+    providers: list[ChooserProvider]
 
 
 class EpisodeDoc(BaseModel):
@@ -328,6 +340,95 @@ class EpisodeDoc(BaseModel):
     layout_chooser: LayoutChooser
 
 
+class ComparisonIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    corpus_id: str = "v1"
+
+
+class JudgmentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    judgment: Literal["better_a", "better_b", "equal", "neither"]
+
+
+class JudgmentsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[JudgmentIn] = Field(min_length=1, max_length=1000)
+
+
+class AdoptIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    report_hash: str
+
+
+class ComparisonSide(BaseModel):
+    choice: str | None  # the label it chose; None: no answer (a failure, whose text stays hidden)
+    frames: list[list[tuple[float, float]]] | None  # the chosen layout's frames, reading order
+
+
+class ComparisonItem(BaseModel):
+    """A disagreeing corpus item, blind: A and B are Jev and Mica in an order drawn per item."""
+
+    id: str
+    kind: str  # dialogue, action, quiet, reveal, against (written against every usual layout)
+    panels: int
+    page_intent: dict[str, Any]  # exactly what both were sent about the page
+    a: ComparisonSide
+    b: ComparisonSide
+    judgment: Literal["better_a", "better_b", "equal", "neither"] | None
+    a_provider: Literal["jev", "mica"] | None = None  # only once every disagreement is judged
+    b_provider: Literal["jev", "mica"] | None = None
+
+
+class Comparison(BaseModel):
+    """A layout Choice comparison (studio.comic.choice): Jev and local Mica on the same frozen
+    corpus. Agreement is exact top-1 equality over all `count` items, failures disagreeing."""
+
+    id: str
+    job_id: int | None
+    corpus_id: str
+    corpus_hash: str
+    question_version: int
+    count: int
+    status: Literal["running", "needs_review", "adopted", "retained_jev", "failed"]
+    error: str | None
+    jev_model: str  # the alias asked; metrics.models has the concrete ones that answered
+    mica_model: str
+    mica_revision: str
+    quant: str
+    runtime_hash: str
+    memory: dict[str, Any]  # Mica's helper: estimate_mib, baseline_mib, peak_mib, total_mib, fits, released, load_seconds
+    adoption: dict[str, Any] | None  # {provider, model, report_hash, runtime_hash, at}
+    created_at: str
+    threshold: int  # percent
+    metrics: dict[str, Any] | None  # count, needed, agreements, agreement_rate, failed, failures (null until revealed), latency, models
+    judged: int
+    revealed: bool  # every disagreement judged, or none can be (choice.judgeable)
+    judgeable: bool
+    items: list[ComparisonItem]  # the disagreements
+    adoptable: bool
+    why_not: list[str]
+    report_hash: str  # what adopt names
+
+
+class ComparisonSummary(BaseModel):
+    id: str
+    corpus_id: str
+    status: str
+    created_at: str
+    count: int
+    agreements: int | None
+    error: str | None
+
+
+class ComparisonsOut(BaseModel):
+    current: Literal["jev", "mica"]  # the provider layout runs ask unless they name another
+    corpora: list[str]
+    comparisons: list[ComparisonSummary]
+    mica: dict[str, Any]  # ready, why, model, revision, quant, runtime_hash
+    jev: dict[str, Any]  # ready, model
+
+
 class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
@@ -335,6 +436,7 @@ class RunIn(BaseModel):
     stage: Literal["render", "beats", "pages", "panels", "layout"]
     panel_ids: list[str] | None = Field(None, min_length=1, max_length=1)  # render: one panel per run
     page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about
+    provider: Literal["jev", "mica"] | None = None  # layout: who to ask; None: the current one (LayoutChooser.provider)
     input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput; panels: script.PanelsInput
 
     @model_validator(mode="after")
@@ -579,6 +681,9 @@ def router(settings: Settings) -> APIRouter:
             raise HTTPException(404, "episode not found")
         return ep
 
+    def view(request: Request, ep: Episode) -> dict:
+        return service.view(store(request), ep, mica.missing(settings))
+
     def call(fn, *a):
         try:
             return fn(*a)
@@ -598,18 +703,18 @@ def router(settings: Settings) -> APIRouter:
     @r.post("", response_model=EpisodeDoc, status_code=201)
     async def create_episode(body: EpisodeIn, request: Request):
         ep = service.create(store(request), body.title, body.page_count)
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.get("/{id}", response_model=EpisodeDoc)
     async def get_episode(id: str, request: Request):
         """The episode with its ended runs reconciled against their jobs and saved images."""
-        return service.view(store(request), service.reconcile(store(request), episode(request, id)))
+        return view(request, service.reconcile(store(request), episode(request, id)))
 
     @r.patch("/{id}", response_model=EpisodeDoc)
     async def patch_episode(id: str, body: EpisodePatch, request: Request):
         ep = call(service.save, store(request), episode(request, id), body.expected_revision, body.pages, body.title,
                   body.settings, body.scenes)  # fmt: skip
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.delete("/{id}", status_code=204)
     async def delete_episode(id: str, request: Request):
@@ -623,12 +728,15 @@ def router(settings: Settings) -> APIRouter:
     async def start_run(id: str, body: RunIn, request: Request):
         submit = request.app.state.queue.submit
         if body.stage == "layout":
-            if not choice.key_set():
-                raise HTTPException(422, f"{choice.KEY} is not set: enter it in Settings and restart the backend")
+            chooser = service.chooser(store(request), mica.missing(settings))
+            provider = body.provider or chooser["provider"]
+            ready = {p["id"]: p for p in chooser["providers"]}[provider]
+            if not ready["ready"]:
+                raise HTTPException(422, ready["why"])  # never another provider in its place
             lib = await asyncio.to_thread(layouts.library)
             asked = await asyncio.to_thread(call, service.layout_questions, episode(request, id), body.page_ids, lib)
             return call(service.start_layout, store(request), submit, episode(request, id), body.expected_revision,
-                        body.request_id, asked)  # fmt: skip
+                        body.request_id, asked, provider)  # fmt: skip
         if body.stage != "render":
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip
@@ -640,7 +748,7 @@ def router(settings: Settings) -> APIRouter:
         """Idempotent: a run that already ended stays as it is. A running job stops at its next
         step, so the run may still read `running` in this response."""
         ep = call(service.cancel, store(request), request.app.state.queue.cancel, episode(request, id), run_id)
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.post("/{id}/stages/{stage}/accept", response_model=EpisodeDoc)
     async def accept_stage(id: str, stage: Literal["render", "beats", "pages", "panels", "layout"], body: AcceptIn, request: Request):
@@ -649,33 +757,33 @@ def router(settings: Settings) -> APIRouter:
         layouts marks Jev's answers the pages were already laid out and saved with."""
         ep = call(service.accept, store(request), episode(request, id), body.expected_revision, stage, body.run_id,
                   body.input_hash, body.replace, [x.model_dump() for x in body.layouts])  # fmt: skip
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.put("/{id}/beats", response_model=EpisodeDoc)
     async def put_beats(id: str, body: BeatsIn, request: Request):
         """The beats as edited or written by hand; 422 names the field path of each error."""
         ep = call(service.save_script, store(request), episode(request, id), body.expected_revision, "beats", body.beats)
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.put("/{id}/page-split", response_model=EpisodeDoc)
     async def put_split(id: str, body: SplitIn, request: Request):
         """The page split as edited or written by hand, checked whole against the beats; 422 names
         the field path of each error."""
         ep = call(service.save_script, store(request), episode(request, id), body.expected_revision, "pages", body.split)
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.put("/{id}/panel-script", response_model=EpisodeDoc)
     async def put_panels(id: str, body: PanelsIn, request: Request):
         """The panel script as edited or written by hand, checked whole against the split, the
         sheets and the line limits; 422 names the field path of each error."""
         ep = call(service.save_script, store(request), episode(request, id), body.expected_revision, "panels", body.panels)
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.post("/{id}/removed-pages/{removed_id}/restore", response_model=EpisodeDoc)
     async def restore_pages(id: str, removed_id: str, body: RestoreIn, request: Request):
         """Pages an accepted split removed, put back after the last page."""
         ep = call(service.restore_pages, store(request), episode(request, id), body.expected_revision, removed_id)
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.get("/{id}/assets", response_model=list[Artifact])
     async def episode_assets(id: str, request: Request):
@@ -705,7 +813,7 @@ def router(settings: Settings) -> APIRouter:
             request={**params, "episode_id": id, "panel_id": panel_id},
         )
         ep = call(service.set_image, store(request), episode(request, id), expected_revision, panel_id, art.id)
-        return service.view(store(request), ep)
+        return view(request, ep)
 
     @r.get("/{id}/pages/{page_id}/svg")
     async def page_svg(id: str, page_id: str, request: Request):
@@ -903,8 +1011,79 @@ def router(settings: Settings) -> APIRouter:
             raise HTTPException(404, "layout not found")
         return lib.template(t)
 
+    cmp = APIRouter(prefix="/comic-choice-comparisons", tags=["comics"])
+
+    def installed() -> str | None:
+        return mica.runtime_hash() if mica.missing(settings) is None else None
+
+    def comparison(request: Request, cid: str) -> dict:
+        try:
+            row, report = choice.comparison(store(request), cid)
+        except KeyError:
+            raise HTTPException(404, "comparison not found") from None
+        return {**choice.view(row.id, report, installed()), "job_id": row.job_id}
+
+    def change(request: Request, cid: str, fn) -> dict:
+        comparison(request, cid)  # 404, and a dead run failed first
+        try:
+            choice.update_comparison(store(request), cid, fn)
+        except choice.ChoiceError as e:
+            raise HTTPException(409 if "changed since" in str(e) else 422, str(e)) from None
+        return comparison(request, cid)
+
+    @cmp.get("", response_model=ComparisonsOut)
+    async def list_comparisons(request: Request):
+        """Every comparison, newest first; the provider layout runs use; whether Mica is installed."""
+        rows = [choice.reconcile(store(request), row) for row in store(request).comparisons()]
+        summaries = []
+        for row in rows:
+            rep = json.loads(row.report_json)
+            m = rep.get("metrics") or {}
+            summaries.append({"id": row.id, "corpus_id": row.corpus_id, "status": row.status, "created_at": rep["created_at"],
+                              "count": rep["count"], "agreements": m.get("agreements"), "error": rep.get("error")})  # fmt: skip
+        why = mica.missing(settings)
+        return {"current": choice.current(store(request), installed()), "corpora": list(choice.CORPORA), "comparisons": summaries,
+                "mica": {"ready": why is None, "why": why, "model": choice.MICA_MODEL, "revision": mica.WEIGHT_REVISION,
+                         "quant": mica.QUANT, "runtime_hash": mica.runtime_hash()},
+                "jev": {"ready": choice.key_set(), "model": choice.MODEL}}  # fmt: skip
+
+    @cmp.post("", response_model=Comparison, status_code=202)
+    async def start_comparison(body: ComparisonIn, request: Request):
+        """Queue the corpus for both providers (comic.compare). 422 without Jev's key or Mica's
+        files, or for a corpus that is not the frozen one; 409 while another runs."""
+        if not choice.key_set():
+            raise HTTPException(422, f"{choice.KEY} is not set: enter it in Settings and restart the backend")
+        if (why := mica.missing(settings)) is not None:
+            raise HTTPException(422, why)
+        pins = {"mica_model": choice.MICA_MODEL, "mica_revision": mica.WEIGHT_REVISION, "quant": mica.QUANT,
+                "runtime_hash": mica.runtime_hash()}  # fmt: skip
+        try:
+            row = choice.start_comparison(store(request), request.app.state.queue.submit, body.corpus_id, pins)
+        except choice.ChoiceError as e:
+            raise HTTPException(409 if "already running" in str(e) else 422, str(e)) from None
+        return comparison(request, row.id)
+
+    @cmp.get("/{cid}", response_model=Comparison)
+    async def get_comparison(cid: str, request: Request):
+        """Blind until every disagreement is judged: an item shows A and B, never whose is whose."""
+        return comparison(request, cid)
+
+    @cmp.post("/{cid}/judgments", response_model=Comparison)
+    async def judge(cid: str, body: JudgmentsIn, request: Request):
+        """Save blind judgments of disagreeing items (any number at a time; one may be changed)."""
+        items = [x.model_dump() for x in body.items]
+        return change(request, cid, lambda rep: choice.judge(rep, items, installed()))
+
+    @cmp.post("/{cid}/adopt", response_model=Comparison)
+    async def adopt(cid: str, body: AdoptIn, request: Request):
+        """Adopt Mica as the layout provider from the report the user read (its report_hash): 409
+        when it changed since, 422 while it cannot (choice.why_not)."""
+        at = datetime.now().astimezone().isoformat(timespec="seconds")
+        return change(request, cid, lambda rep: choice.adopt(rep, body.report_hash, installed(), at))
+
     both = APIRouter()
     both.include_router(r)
     both.include_router(loc)
     both.include_router(lay)
+    both.include_router(cmp)
     return both

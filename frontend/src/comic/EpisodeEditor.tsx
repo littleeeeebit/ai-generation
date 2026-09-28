@@ -14,9 +14,9 @@ import {
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
   step, W, withFrame, withOwned, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
-  type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot,
+  type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
-import { LayoutPicker, Suggestions, type Filters, type Generated, type Template } from './LayoutPicker'
+import { LayoutPicker, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
 import { ScriptEditor } from './ScriptEditor'
@@ -259,13 +259,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     absorb(data as Episode)
   })
 
-  // --- Jev's layout Choice (phase 11) ---
-  const askJev = (pageIds: string[]) => act(async () => {
+  // --- the layout Choice: Jev (phase 11) or Mica (phase 12) ---
+  const askJev = (pageIds: string[], provider: Chooser) => act(async () => {
     const revision = await save() // the question is made from the stored pages
     if (revision === null) return
     const { data, error } = await api.POST('/comics/{id}/runs', {
       params: { path: { id } },
-      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'layout', page_ids: pageIds },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'layout', page_ids: pageIds, provider },
     })
     if (error || !data) return setNote({ text: detail(error), error: true })
     setJobs((prev) => (prev.has(data.job_id) ? prev : new Map(prev).set(data.job_id, { status: 'queued', progress: 0 })))
@@ -275,13 +275,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const acceptJev = (pageIds: string[]) => act(async () => {
     // An answer is checked against the saved page: applied over unsaved edits, it would save them
     // with it before the server could say the answer no longer fits.
-    if (dirty(base, draft)) return setNote({ text: 'Save your edits first: Jev answered for the saved page, and they may make its answer stale.', error: true })
+    if (dirty(base, draft)) return setNote({ text: 'Save your edits first: the answer is for the saved page, and they may make it stale.', error: true })
     const picks = new Map(pageIds.flatMap((pid) => {
       const s = base.layouts[pid]
       return s?.status === 'review' && s.result ? [[pid, s.result] as const] : []
     }))
     const losing = draft.pages.filter((p) => picks.has(p.id) && panelsBeyond(p, picks.get(p.id)!.frames.length) > 0)
-    if (losing.length) return setNote({ text: `Page ${losing.map((p) => p.index + 1).join(', ')} has more panels holding work than Jev's layout has frames: ask again.`, error: true })
+    if (losing.length) return setNote({ text: `Page ${losing.map((p) => p.index + 1).join(', ')} has more panels holding work than the chosen layout has frames: ask again.`, error: true })
     const apply = (p: Page) => {
       const r = picks.get(p.id)
       return r ? applyLayout(p, { id: r.layout_id, panels: r.frames.map((polygon, order) => ({ order, polygon: polygon as Point[] })) }) : p
@@ -297,11 +297,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     if (error || !data) return setNote({ text: detail(error), error: true })
     absorb(data as Episode)
     const nums = draft.pages.filter((p) => picks.has(p.id)).map((p) => p.index + 1)
-    setNote({ text: `Page ${nums.join(', ')} laid out as Jev chose, saved and accepted. Undo takes the frames back.`, error: false })
+    setNote({ text: `Page ${nums.join(', ')} laid out as chosen, saved and accepted. Undo takes the frames back.`, error: false })
   })
   const answered = draft.pages.filter((p) => base.layouts[p.id]?.status === 'review').map((p) => p.id)
   const accepted = base.layouts[page.id]?.accepted
-  const layoutSource = accepted && page.layout_id === accepted.layout_id ? 'jev' as const : page.layout_id ? 'manual' as const : null
+  const layoutSource: LayoutStage['source'] = accepted && page.layout_id === accepted.layout_id ? (accepted.provider ?? 'jev') : page.layout_id ? 'manual' : null
 
   const importImage = (panelId: string, file: File) => act(async () => {
     const revision = await save()
@@ -670,7 +670,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               jev={{
                 stage: base.layouts[page.id], chooser: base.layout_chooser, source: layoutSource,
                 actions: {
-                  onAsk: (every) => void askJev(every ? draft.pages.map((p) => p.id) : [page.id]),
+                  onAsk: (every, provider) => void askJev(every ? draft.pages.map((p) => p.id) : [page.id], provider),
                   onAccept: (every) => void acceptJev(every ? answered : [page.id]),
                   onCancel: (runId) => void cancelRun(runId),
                   answered: answered.length,
@@ -785,7 +785,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
 }
 
 /** The library template the page's frames came from, and whether they were changed since. */
-function LayoutLine({ page, source, choice }: { page: Page; source: 'jev' | 'manual' | null; choice?: string }) {
+function LayoutLine({ page, source, choice }: { page: Page; source: LayoutStage['source']; choice?: string }) {
   const id = page.layout_id
   const generated = !!id?.startsWith('gen-') // made for the page (layouts.fallback), never in the library
   const { data: t, isError } = useQuery({
@@ -795,7 +795,7 @@ function LayoutLine({ page, source, choice }: { page: Page; source: 'jev' | 'man
     staleTime: Infinity,
   })
   if (!id) return null
-  const by = source === 'jev' ? ` · chosen by Jev (${choice})` : ' · picked by hand'
+  const by = source && source !== 'manual' ? ` · chosen by ${PROVIDER_NAME[source]} (${choice})` : ' · picked by hand'
   if (generated) return <p className="text-xs font-medium text-muted-foreground tabular-nums break-words">Layout {id} · generated{by}</p>
   const frames = inOrder(page.panels).map((p) => JSON.stringify(p.polygon))
   const edited = t && (t.panels.length !== frames.length || t.panels.some((p, i) => JSON.stringify(p.polygon) !== frames[i]))

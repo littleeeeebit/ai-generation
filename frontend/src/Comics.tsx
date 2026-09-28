@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { api, errorText } from './api'
 import type { components } from './api/schema'
 import { MAX_PAGES } from './comic/doc'
+import { ChoiceCompare } from './comic/ChoiceCompare'
 import { EpisodeEditor } from './comic/EpisodeEditor'
 import { LayoutPicker, type Filters } from './comic/LayoutPicker'
 import { Locations } from './comic/Locations'
@@ -15,25 +16,26 @@ type Summary = components['schemas']['EpisodeSummary']
 const episodesQuery = { queryKey: ['comics'], queryFn: async () => (await api.GET('/comics')).data! }
 const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
 
-/** Episodes, newest first, one opening in the editor; or the location sheets their scenes use. */
+/** Episodes, newest first, one opening in the editor; or the location sheets their scenes use, the
+ * layout library, and the layout chooser comparison (phase 12). */
 export function Comics() {
   const { data: episodes = [], isSuccess } = useQuery(episodesQuery)
   const [open, setOpen] = useState<string | null>(null)
-  const [tab, setTab] = useState<'episodes' | 'locations' | 'layouts'>('episodes')
+  const [tab, setTab] = useState<'episodes' | 'locations' | 'layouts' | 'chooser'>('episodes')
   const [filters, setFilters] = useState<Filters>({ count: null, shape: null, order: null })
   if (open) return <EpisodeEditor key={open} id={open} onBack={() => setOpen(null)} />
   return (
     <div className="h-full space-y-3 overflow-y-auto px-4 pb-8">
       <div role="group" aria-label="Comics" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
-        {(['episodes', 'locations', 'layouts'] as const).map((t) => (
+        {(['episodes', 'locations', 'layouts', 'chooser'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tab === t}
             className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => setTab(t)}>
-            {{ episodes: 'Episodes', locations: 'Locations', layouts: 'Layouts' }[t]}
+            {{ episodes: 'Episodes', locations: 'Locations', layouts: 'Layouts', chooser: 'Layout chooser' }[t]}
           </button>
         ))}
       </div>
-      {tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} /> : tab === 'locations' ? <Locations /> : <>
+      {tab === 'chooser' ? <ChoiceCompare /> : tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} /> : tab === 'locations' ? <Locations /> : <>
       <NewEpisode onCreated={setOpen} />
       {isSuccess && episodes.length === 0 ? (
         <p className="pt-24 text-center text-sm text-muted-foreground">No episodes yet. Name one above and create it.</p>

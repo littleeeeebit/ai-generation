@@ -269,7 +269,9 @@ def test_transient_errors_retry_a_bounded_number_of_times(client, jev, sent, cal
 def test_without_a_key_nothing_is_asked(client, jev, monkeypatch):
     ep = two_panels(client)
     monkeypatch.delenv(choice.KEY)
-    assert get(client, ep)["layout_chooser"] == {"provider": "jev", "model": "jev-latest", "key_set": False}
+    chooser = get(client, ep)["layout_chooser"]
+    assert (chooser["provider"], chooser["model"], chooser["key_set"]) == ("jev", "jev-latest", False)
+    assert chooser["providers"][0] | {"why": None} == {"id": "jev", "name": "Jev", "model": "jev-latest", "ready": False, "why": None}
     r = ask(client, ep)
     assert r.status_code == 422 and choice.KEY in r.json()["detail"]
     with pytest.raises(choice.ChoiceError, match="not set"):
