@@ -20,7 +20,7 @@ export function Loras({ onUse, refuse }: { onUse: (lora: Lora) => void; refuse: 
   if (isSuccess && loras.length === 0) {
     return (
       <p className="pt-24 text-center text-sm text-muted-foreground">
-        No LoRAs found. Put .safetensors files in models/loras, or link it to ComfyUI's folder.
+        No LoRAs found. Put .safetensors files in models/loras.
       </p>
     )
   }

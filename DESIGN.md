@@ -51,7 +51,7 @@ components:
   tag-search: { max-width: 720px, height: 36px, chips: '24px, excluded in destructive at 15%', suggestions: 'dictionary, by post count' }
   tag-chip: { height: 28px, label: 'tag + score', action: 'search for it' }
   settings-row: { max-width: 720px, columns: '1fr 320px', name: 'mono label', secret: 'write-only, shows set / not set' }
-  model-row: { max-width: 960px, status-dot: 'primary loaded, muted present, destructive missing', badge: 'ComfyUI, temporary' }
+  model-row: { max-width: 960px, status-dot: 'primary loaded, muted present, destructive missing', badge: 'Ollama' }
   character-card: { min-column: 200px, thumb: 'square, first reference', preview: '2 lines of tags', counts: 'Anima n · Wan n · H3 n · n refs' }
   character-chip: { height: 28px, thumb: 20px, name-max: 160px, deleted: destructive, picker: '320px popover, search name and tags' }
   comic-editor: { columns: 'pages 160px · canvas 1fr · inspector 320px, stacked below 1024px', canvas: 'fit to column and window height less 120px' }

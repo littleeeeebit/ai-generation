@@ -43,7 +43,7 @@ class Api:
 def out(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(tool, "MIN_ROWS", 3)
-    return tmp_path / "data" / "models" / "tags" / "gelbooru.csv"
+    return tmp_path / "data" / "models" / "taggers" / "gelbooru.csv"
 
 
 def run(api, *args):

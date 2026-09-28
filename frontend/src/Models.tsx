@@ -22,16 +22,9 @@ export function Models() {
     if (err) setError(`${name}: ${errorText((err as { detail?: unknown }).detail)}`)
     qc.invalidateQueries({ queryKey: modelsQuery.queryKey })
   }
-  const inPlace = models.filter((m) => m.location === 'comfyui')
   return (
     <div className="h-full overflow-y-auto px-4 pb-8">
       <div className="mx-auto max-w-[960px] space-y-6">
-        {inPlace.length > 0 && (
-          <p className="text-sm text-muted-foreground">
-            {inPlace.length} {inPlace.length === 1 ? 'model is' : 'models are'} still read in place from ComfyUI's folder
-            ({gb(inPlace.reduce((n, m) => n + m.size, 0))}); they move into the data dir once ComfyUI is retired.
-          </p>
-        )}
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
         {FAMILIES.map(([family, label]) => {
           const rows = models.filter((m) => m.family === family)
@@ -68,11 +61,6 @@ function Row({ model: m, onUnload }: { model: ModelInfo; onUnload: () => void })
         <span className="text-xs font-medium text-muted-foreground tabular-nums">
           {m.present ? (m.size > 0 ? gb(m.size) : 'installed') : 'missing'}
         </span>
-        {m.location === 'comfyui' && (
-          <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium" title="Read in place from ComfyUI's models folder">
-            ComfyUI, temporary
-          </span>
-        )}
         {m.location === 'ollama' && <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium">Ollama</span>}
         {m.residency && <span className="text-xs font-medium text-muted-foreground">{RESIDENCY[m.residency]}</span>}
         <span className="ml-auto flex gap-2">

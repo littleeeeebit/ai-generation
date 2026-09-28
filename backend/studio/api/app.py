@@ -103,7 +103,6 @@ class ModelFile(BaseModel):
     path: str
     present: bool
     size: int
-    in_place: bool  # read from ComfyUI's folder (temporary)
 
 
 class ModelInfo(BaseModel):
@@ -114,7 +113,7 @@ class ModelInfo(BaseModel):
     files: list[ModelFile]
     present: bool
     size: int
-    location: Literal["data", "comfyui", "ollama"]
+    location: Literal["data", "ollama"]
     residency: Literal["gpu", "ram", "disk"] | None  # None: not held by the model registry
     resident: str | None  # the name POST /models/{name}/unload takes
     fetch: str | None  # the command that gets what is missing

@@ -102,8 +102,8 @@ def test_settings_patch_refuses_what_it_must(tmp_path, clean_env, fake):
             {"CIVITAI_TOKEN": "a=b"},
             {"CIVITAI_TOKEN": 'a"b'},
             {"CIVITAI_TOKEN": "a\0b"},
-            {"STUDIO_COMFY_MODELS": "relative/models"},
-            {"STUDIO_COMFY_MODELS": str(tmp_path / "missing")},
+            {"STUDIO_H3_MEMTRACE": "relative/trace.pickle"},
+            {"STUDIO_H3_MEMTRACE": str(tmp_path / "missing" / "trace.pickle")},
             {"STUDIO_DATA_DIR": str(tmp_path)},
             {"STUDIO_SAGE": "yes"},
             {"STUDIO_RAM_BUDGET_GB": "-1"},
@@ -115,9 +115,10 @@ def test_settings_patch_refuses_what_it_must(tmp_path, clean_env, fake):
         ):
             assert c.patch("/settings", json=body).status_code == 422, body
         assert not (tmp_path / ".env").exists()
-        ok = c.patch("/settings", json={"STUDIO_SAGE": False, "STUDIO_COMFY_MODELS": str(tmp_path)})
+        trace = tmp_path / "trace.pickle"
+        ok = c.patch("/settings", json={"STUDIO_SAGE": False, "STUDIO_H3_MEMTRACE": str(trace)})
         assert ok.status_code == 200
-        assert (tmp_path / ".env").read_text() == f"STUDIO_SAGE=0\nSTUDIO_COMFY_MODELS={tmp_path}\n"
+        assert (tmp_path / ".env").read_text() == f"STUDIO_SAGE=0\nSTUDIO_H3_MEMTRACE={trace}\n"
         rows = {r["name"]: r for r in ok.json()}
         assert rows["STUDIO_SAGE"] | {"source": "file", "value": "0", "running": None, "pending": True} == rows["STUDIO_SAGE"]
         assert rows["STUDIO_DATA_DIR"]["editable"] is False
@@ -217,8 +218,7 @@ def test_restart_needs_the_server(client):
 
 
 def test_catalogue_presence_fetch_and_location(tmp_path):
-    comfy = tmp_path / "comfy"
-    s = Settings(data_dir=tmp_path / "data", comfy_models_dir=comfy)
+    s = Settings(data_dir=tmp_path / "data")
     for f in catalogue.ENTRIES["sam2.1-hiera-large"].files:
         (s.sam_dir / f).parent.mkdir(parents=True, exist_ok=True)
         (s.sam_dir / f).write_bytes(b"x" * 10)
@@ -232,8 +232,21 @@ def test_catalogue_presence_fetch_and_location(tmp_path):
     assert tagger["resident"] == "wd-tagger" and tagger["residency"] is None
     wan = by["wan22-i2v"]
     assert [f["present"] for f in wan["files"]] == [True, False, False, False]
-    assert all(f["in_place"] for f in wan["files"]) and wan["location"] == "comfyui"
-    assert not wan["present"] and wan["fetch"] is None and wan["residency"] == "ram"
+    assert not wan["present"] and wan["location"] == "data" and wan["residency"] == "ram"
+    assert wan["fetch"] == "python tools/fetch_models.py wan22-high wan22-low wan22-umt5 wan21-vae"
+    # Every file a setting reads is where the fetch tool puts it.
+    assert by["seedvr2"]["files"][0]["path"] == str(s.seedvr2_weights_dir / "seedvr2_ema_3b_fp8_e4m3fn.safetensors")
+    assert by["lllite-inpainting"]["files"][0]["path"] == str(s.lllite_inpaint_path)
+    control = {e: catalogue.ENTRIES[f"lllite-{e}"] for e in ("pose", "depth", "any")}
+    assert {k: s.models_dir / e.dir / e.files[0] for k, e in control.items()} == s.control_weights
+    for name, where in (("wan22-umt5", s.umt5_path), ("wan21-vae", s.wan_vae_path), ("face-yolo", s.face_detector_path),
+                        ("sam2.1-hiera-large", s.sam_dir), ("wd-eva02-large-tagger-v3", s.tagger_dir),
+                        ("dwpose", s.dwpose_dir), ("depth-anything-v2", s.depth_dir), ("h3-vae", s.h3_dir)):
+        e = catalogue.ENTRIES[name]
+        assert where in (s.models_dir / e.dir / e.saved(e.files[0]), s.models_dir / e.dir), name
+    for name, where in (("wan22-high", s.wan_high_path), ("wan22-low", s.wan_low_path)):
+        c = catalogue.CIVITAI[name]
+        assert s.models_dir / c.dir / c.file == where
     assert by["seedvr2-code"]["fetch"] == "python tools/fetch_models.py seedvr2-code"
     llms = [by[m] for m in settings_mod.LOCAL_MODELS]
     assert [m["present"] for m in llms] == [False, True, False]

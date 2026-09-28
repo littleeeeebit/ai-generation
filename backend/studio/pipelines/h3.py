@@ -124,7 +124,7 @@ class H3Request(WithCharacters):
     megapixels: float = Field(0.4, ge=0.2, le=1.03, title="Megapixels")
     seconds: int = Field(5, ge=5, le=14, title="Seconds")
     steps: int = Field(4, ge=1, le=40)
-    turbo: bool = Field(True, title="Turbo")  # the turbo multistep LoRA, from models/minimax-h3
+    turbo: bool = Field(True, title="Turbo")  # the turbo multistep LoRA, from models/diffusion_models/minimax-h3
     turbo_strength: float = Field(1.0, ge=0.0, le=2.0, title="Turbo strength")
     video_shift: float = Field(8.0, ge=1.0, le=20.0, title="Video shift")
     audio_shift: float = Field(4.0, ge=1.0, le=20.0, title="Audio shift")

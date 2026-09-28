@@ -1,8 +1,9 @@
 """Every model the program uses: its files, where they are, whether they are there, what needs
 them, and the command that fetches what is missing. The models screen (GET /models) reads it.
 
-ENTRIES and CODE are tools/fetch_models.py's table (pinned revisions); the specs name their files
-from it, so the screen's fetch command and the tool agree.
+ENTRIES, CIVITAI and CODE are tools/fetch_models.py's table (pinned revisions); the specs name
+their files from it, so the screen's fetch command and the tool agree. Models sit in one folder per
+kind under <data_dir>/models (settings.py).
 """
 
 from dataclasses import dataclass
@@ -17,6 +18,10 @@ class Entry:
     revision: str  # a commit, so the files never change under the backend
     files: tuple[str, ...]
     dir: str  # under <data_dir>/models; settings.py reads it from there
+    flat: bool = False  # saved by file name alone, not under its repository subfolder
+
+    def saved(self, f: str) -> str:
+        return f.rsplit("/", 1)[-1] if self.flat else f
 
 
 ENTRIES = {
@@ -25,64 +30,71 @@ ENTRIES = {
         "facebook/sam2.1-hiera-large",
         "665f8e2ad61cf5f53d65644ff27c8ee525124610",
         ("config.json", "model.safetensors", "preprocessor_config.json", "processor_config.json"),
-        "sam2.1-hiera-large",
+        "segmentation/sam2.1-hiera-large",
     ),
     # Apache-2.0. timm's local-dir layout: config.json + model.safetensors, and the tag list.
     "wd-eva02-large-tagger-v3": Entry(
         "SmilingWolf/wd-eva02-large-tagger-v3",
         "b25b82a03f7282e41aa2f257a52c7583b710bd1c",
         ("config.json", "model.safetensors", "selected_tags.csv"),
-        "wd-tagger",
+        "taggers/wd-tagger",
     ),
-    # Phase 6. Control LLLites: circlestone-labs non-commercial licence (personal use). All three
+    # Control and inpainting LLLites: circlestone-labs non-commercial licence (personal use). All
     # are 28-block weights, placed on 2.9B through the block map.
+    "lllite-inpainting": Entry(
+        "kohya-ss/Anima-LLLite",
+        "36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
+        ("anima-lllite-inpainting-v2.safetensors",),
+        "controlnet",
+    ),
     "lllite-pose": Entry(
         "kohya-ss/Anima-LLLite",
         "36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
         ("anima-lllite-pose-1.safetensors",),
-        "anima-lllite",
+        "controlnet",
     ),
     "lllite-depth": Entry(
         "kohya-ss/Anima-LLLite",
         "36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
         ("anima-lllite-depth-1.safetensors",),
-        "anima-lllite",
+        "controlnet",
     ),
     "lllite-any": Entry(
         "kohya-ss/Anima-LLLite",
         "36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
         ("anima-lllite-any-test-like-v2.safetensors",),
-        "anima-lllite",
+        "controlnet",
     ),
     # Apache-2.0. YOLOX-L person boxes and the 133-keypoint whole-body model, run by onnxruntime.
     "dwpose": Entry(
         "yzd-v/DWPose",
         "1a7144101628d69ee7a3768d1ee3a094070dc388",
         ("yolox_l.onnx", "dw-ll_ucoco_384.onnx"),
-        "dwpose",
+        "pose/dwpose",
     ),
     # CC-BY-NC-4.0 (personal use). transformers' depth_anything layout.
     "depth-anything-v2": Entry(
         "depth-anything/Depth-Anything-V2-Large-hf",
         "7581137eff8d4e94f6e796d3baea0e9fa79b22d2",
         ("config.json", "model.safetensors", "preprocessor_config.json"),
-        "depth-anything-v2-large",
+        "depth/depth-anything-v2-large",
     ),
     # Apache-2.0. A pickle: pinned by revision, and loaded only from this fetched path.
     "face-yolo": Entry(
         "Bingsu/adetailer",
         "53cc19de382014514d9d4038601d261a7faa9b7b",
         ("face_yolov9c.pt",),
-        "adetailer",
+        "detection",
     ),
     # Phase 9, MiniMax H3 (MiniMax H3 Community License). The checkpoint and turbo LoRA were put in
-    # minimax-h3/ by hand; these add the rest beside them, each in its repository's own subfolder.
+    # diffusion_models/minimax-h3/ by hand; these add the rest beside them, each in its
+    # repository's own subfolder.
     # Qwen3-VL-32B cut at layer 50 (what H3 reads), INT8 ConvRot: 25.3 GiB, streamed per job.
     "h3-encoder-int8": Entry(
         "Comfy-Org/MiniMax-H3",
         "bf92c4091e333e69b8ca1998e0a669f15cb0832b",
         ("text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",),
-        "minimax-h3",
+        "diffusion_models/minimax-h3",
     ),
     # diffusers layout, fp32 on disk (9.7 GiB), loaded as bf16.
     "h3-vae": Entry(
@@ -93,13 +105,13 @@ ENTRIES = {
             "vae/diffusion_pytorch_model.safetensors.index.json",
             *(f"vae/diffusion_pytorch_model-0000{i}-of-00003.safetensors" for i in (1, 2, 3)),
         ),
-        "minimax-h3",
+        "diffusion_models/minimax-h3",
     ),
     "h3-audio-vae": Entry(
         "MiniMaxAI/MiniMax-H3",
         "42ed227ee7df40d41602854ae760620d6eb651fe",
         ("audio_vae/config.json", "audio_vae/diffusion_pytorch_model.safetensors"),
-        "minimax-h3",
+        "diffusion_models/minimax-h3",
     ),
     # Configs for the transformer and the encoder, the schedulers, and the tokenizer and processor.
     "h3-configs": Entry(
@@ -120,7 +132,55 @@ ENTRIES = {
                 )
             ),
         ),
-        "minimax-h3",
+        "diffusion_models/minimax-h3",
+    ),
+    # Apache-2.0. SeedVR2 3B (fp8) and its VAE: the CLI reads both from one folder.
+    "seedvr2": Entry(
+        "numz/SeedVR2_comfyUI",
+        "09ced71023636e9bc8cdf9cdecfb2625d1e691e8",
+        ("seedvr2_ema_3b_fp8_e4m3fn.safetensors", "ema_vae_fp16.safetensors"),
+        "upscale/seedvr2",
+    ),
+    # Apache-2.0. Wan2.2 I2V's text encoder (umT5-XXL, scaled fp8; its tokenizer is inside).
+    "wan22-umt5": Entry(
+        "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+        "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+        ("split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",),
+        "text_encoders",
+        flat=True,
+    ),
+    # Apache-2.0. The Wan2.1 VAE Wan2.2 14B uses, fp32 on disk, loaded as bf16.
+    "wan21-vae": Entry(
+        "Kijai/WanVideo_comfy",
+        "8260d429d19fd7a72304cad059160b95d843913f",
+        ("Wan2_1_VAE_fp32.safetensors",),
+        "vae",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Civitai:
+    url: str  # a pinned model version's file
+    file: str
+    sha256: str  # the download is kept only when it matches
+    dir: str  # under <data_dir>/models
+
+
+CIVITAI = {
+    # Phase 8. DaSiWa Wan2.2 I2V 14B Lightspeed (SnatchKiss v1.1), the pruned fp8 experts,
+    # 13.5 GiB each (Civitai model 1981116; Apache-2.0 base).
+    "wan22-high": Civitai(
+        "https://civitai.com/api/download/models/2953474?fileId=2837908",
+        "DasiwaWAN22I2V14BLightspeed_snatchkissHighV11.safetensors",
+        "fa4202ea621725c57b0cbb84543bd6a5548de1d85c0c5a9f18db0bcf91202a54",
+        "diffusion_models",
+    ),
+    "wan22-low": Civitai(
+        "https://civitai.com/api/download/models/2953485?fileId=2837910",
+        "DasiwaWAN22I2V14BLightspeed_snatchkissLowV11.safetensors",
+        "6e746571355bb589b966a72ed7a8717a09af0aeaf699391138e9788bace224d1",
+        "diffusion_models",
     ),
 }
 
@@ -165,18 +225,18 @@ class Spec:
 def specs(s: Settings) -> list[Spec]:
     from studio.comic import scoring
     from studio.engine import h3, preprocess, wan
-    from studio.engine.registry import ANIMA, ANIMA_FOLDER, BLOCK_MAP
-    from studio.pipelines.upscale_seedvr2 import DIT, VAE
+    from studio.engine.registry import ANIMA, ANIMA_BASE_FOLDER, ANIMA_FOLDER, BLOCK_MAP
 
     m = s.models_dir
 
     def fetched(name: str, title: str, family: str, pipelines=(), resident=None) -> Spec:
         e = ENTRIES[name]
-        files = tuple(m / e.dir / f for f in e.files)
+        files = tuple(m / e.dir / e.saved(f) for f in e.files)
         return Spec(name, title, family, files, pipelines, f"python tools/fetch_models.py {name}", resident)
 
     anima = m / ANIMA_FOLDER
     convert = "python tools/convert_anima29b.py"
+    wan_parts = ("wan22-high", "wan22-low", "wan22-umt5", "wan21-vae")
     return [
         Spec("anima-2.9b", "Anima 2.9B, converted", "image",
              (anima / "modular_model_index.json", anima / BLOCK_MAP,
@@ -184,10 +244,10 @@ def specs(s: Settings) -> list[Spec]:
                                     "t5_tokenizer", "scheduler"))),
              ANIMA_PIPES, convert, ANIMA),
         # Read only by the converter, for the block map.
-        Spec("anima-base", "Anima base, for the block map", "image", (m / "anima-base-diffusers",), (), convert),
+        Spec("anima-base", "Anima base, for the block map", "image", (m / ANIMA_BASE_FOLDER,), (), convert),
         fetched("face-yolo", "Face detector (YOLOv9c)", "image", ("detail.face",)),
         fetched("wd-eva02-large-tagger-v3", "WD tagger (EVA02 large v3)", "image", ("tags.backfill",), TAGGER),
-        Spec("lllite-inpainting", "LLLite inpainting", "control", (s.lllite_inpaint_path,), ("inpaint.anima", "detail.face")),
+        fetched("lllite-inpainting", "LLLite inpainting", "control", ("inpaint.anima", "detail.face")),
         fetched("lllite-pose", "LLLite pose control", "control"),
         fetched("lllite-depth", "LLLite depth control", "control"),
         fetched("lllite-any", "LLLite lines and sketch control", "control"),
@@ -198,15 +258,15 @@ def specs(s: Settings) -> list[Spec]:
         fetched("depth-anything-v2", "Depth Anything V2, depth extraction", "control"),
         fetched("sam2.1-hiera-large", "SAM 2.1, click to mask", "control", ("sam.mask",)),
         Spec("wan22-i2v", "Wan2.2 I2V experts, umT5 and VAE", "video",
-             (s.wan_high_path, s.wan_low_path, s.umt5_path, s.wan_vae_path), WAN_PIPES, None, wan.WAN),
+             (s.wan_high_path, s.wan_low_path, s.umt5_path, s.wan_vae_path), WAN_PIPES,
+             f"python tools/fetch_models.py {' '.join(wan_parts)}", wan.WAN),
         Spec("minimax-h3", "MiniMax H3 transformer and turbo LoRA", "video",
              (s.h3_dir / h3.CHECKPOINT, s.h3_dir / h3.TURBO), H3_PIPES, None, h3.H3),
         fetched("h3-encoder-int8", "H3 text encoder (Qwen3-VL, INT8)", "video", H3_PIPES),
         fetched("h3-vae", "H3 video VAE", "video", H3_PIPES),
         fetched("h3-audio-vae", "H3 audio VAE", "video", H3_PIPES),
         fetched("h3-configs", "H3 configs, tokenizer and processor", "video", H3_PIPES),
-        Spec("seedvr2", "SeedVR2 3B weights", "upscale",
-             (s.seedvr2_weights_dir / DIT, s.seedvr2_weights_dir / VAE), ("upscale.seedvr2",)),
+        fetched("seedvr2", "SeedVR2 3B weights", "upscale", ("upscale.seedvr2",)),
         Spec("seedvr2-code", "SeedVR2 CLI code", "upscale", (s.seedvr2_code_dir / STAMP,), ("upscale.seedvr2",),
              "python tools/fetch_models.py seedvr2-code"),
         Spec("gelbooru-tags", "Gelbooru tag dictionary", "llm", (s.tags_path,), (), "python tools/fetch_gelbooru_tags.py"),
@@ -234,13 +294,12 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
         files = []
         for p in spec.files:
             size = _size(p)
-            in_place = p.is_relative_to(s.comfy_models_dir)
-            files.append({"path": str(p), "present": size is not None, "size": size or 0, "in_place": in_place})
+            files.append({"path": str(p), "present": size is not None, "size": size or 0})
         present = all(f["present"] for f in files)
         out.append({
             "name": spec.name, "title": spec.title, "family": spec.family, "pipelines": list(spec.pipelines),
             "files": files, "present": present, "size": sum(f["size"] for f in files),
-            "location": "comfyui" if any(f["in_place"] for f in files) else "data",
+            "location": "data",
             "residency": residency.get(spec.resident) if spec.resident else None,
             "resident": spec.resident,
             "fetch": None if present else spec.fetch,

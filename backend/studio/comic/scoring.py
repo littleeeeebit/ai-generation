@@ -43,7 +43,7 @@ KEPT = ("config.json", "preprocessor_config.json", "README.md")  # beside WEIGHT
 # before any render; load() checks the bytes it uses against their sha256.
 SIZES = {"config.json": 34_764, "preprocessor_config.json": 302, "README.md": 1_643, WEIGHTS: 343_929_984}
 MANIFEST = "manifest.json"
-DIR = "cafe-aesthetic"  # under <data_dir>/models
+DIR = "scorers/cafe-aesthetic"  # under <data_dir>/models
 FETCH = "python tools/fetch_comic_scorer.py"
 LABELS = {0: "not_aesthetic", 1: "aesthetic"}  # id2label as the config has it
 POSITIVE = 1  # the label whose probability is the score

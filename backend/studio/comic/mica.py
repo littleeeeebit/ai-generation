@@ -90,7 +90,7 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def weights_dir(settings: Settings) -> Path:
-    return settings.models_dir / "mica-v0.1-4b"
+    return settings.models_dir / "llm" / "mica-v0.1-4b"
 
 
 def code_dir(settings: Settings) -> Path:

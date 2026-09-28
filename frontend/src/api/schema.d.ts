@@ -2428,8 +2428,6 @@ export interface components {
             present: boolean;
             /** Size */
             size: number;
-            /** In Place */
-            in_place: boolean;
         };
         /** ModelInfo */
         ModelInfo: {
@@ -2451,7 +2449,7 @@ export interface components {
              * Location
              * @enum {string}
              */
-            location: "data" | "comfyui" | "ollama";
+            location: "data" | "ollama";
             /** Residency */
             residency: ("gpu" | "ram" | "disk") | null;
             /** Resident */
@@ -2679,12 +2677,12 @@ export interface components {
             /** Source Stale */
             source_stale: boolean;
             continuation: components["schemas"]["StageContinuation"] | null;
+            /** Phase */
+            phase: ("rendering" | "scoring" | "detailing") | null;
             /** Pose */
             pose: {
                 [key: string]: unknown;
             } | null;
-            /** Phase */
-            phase: ("rendering" | "scoring" | "detailing") | null;
         };
         /** PanelsIn */
         PanelsIn: {
@@ -2939,6 +2937,8 @@ export interface components {
                 [key: string]: unknown;
             };
             /** Fits */
+            fits: boolean | null;
+        };
         /** PoseCaptureIn */
         PoseCaptureIn: {
             /** Episode Id */
@@ -2963,8 +2963,6 @@ export interface components {
             }[] | null;
             tags?: components["schemas"]["Tags"] | null;
         };
-            fits: boolean | null;
-        };
         /** PoseCounts */
         PoseCounts: {
             /** Samples */
@@ -2978,6 +2976,8 @@ export interface components {
             /** Reviewed */
             reviewed: number;
             /** Review */
+            review: number;
+        };
         /**
          * PoseEntryOut
          * @description An entry of the pose library (studio.comic.poses).
@@ -3042,8 +3042,6 @@ export interface components {
                 [key: string]: unknown;
             };
             suggested: components["schemas"]["Tags"] | null;
-        };
-            review: number;
         };
         /** PoseFreezeIn */
         PoseFreezeIn: {
@@ -3349,14 +3347,14 @@ export interface components {
             ratio_clamped: boolean;
             /** Source Id */
             source_id: number | null;
+            /** Source Error */
+            source_error: string | null;
             /** Pose */
             pose: {
                 [key: string]: unknown;
             };
             /** Pose Error */
             pose_error: string | null;
-            /** Source Error */
-            source_error: string | null;
         };
         /** RestoreIn */
         RestoreIn: {
@@ -3671,6 +3669,8 @@ export interface components {
             /** Type */
             type: number;
             /** Count */
+            count: number;
+        };
         /**
          * Tags
          * @description What a pose is found by: its shot, its action tags and how many people it shows.
@@ -3688,8 +3688,6 @@ export interface components {
             action_tags: string[];
             /** Head Count */
             head_count: number;
-        };
-            count: number;
         };
         /** Uploaded */
         Uploaded: {
@@ -5045,6 +5043,8 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+        };
+    };
     list_poses_comic_poses_get: {
         parameters: {
             query?: {
@@ -5238,8 +5238,6 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-        };
-    };
         };
     };
     health_health_get: {

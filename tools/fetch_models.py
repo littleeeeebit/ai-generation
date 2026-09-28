@@ -1,27 +1,32 @@
 """Download a model the backend reads from <data_dir>/models, at a pinned revision.
 
 python tools/fetch_models.py sam2.1-hiera-large wd-eva02-large-tagger-v3
-python tools/fetch_models.py lllite-pose lllite-depth lllite-any dwpose depth-anything-v2 face-yolo
-python tools/fetch_models.py seedvr2-code
+python tools/fetch_models.py lllite-inpainting lllite-pose lllite-depth lllite-any dwpose depth-anything-v2 face-yolo
+python tools/fetch_models.py seedvr2 seedvr2-code
+python tools/fetch_models.py wan22-high wan22-low wan22-umt5 wan21-vae
 python tools/fetch_models.py h3-configs h3-vae h3-audio-vae h3-encoder-int8
 python tools/fetch_models.py --list
 
-Files already present are skipped (a partial download resumes). The entries are in
+Files already present are skipped (a partial Hugging Face download resumes). The entries are in
 backend/studio/engine/catalogue.py.
+Civitai entries stream through a `.part` file and are kept only when their sha256 matches the pin;
+CIVITAI_TOKEN is sent as a bearer header when set.
 Code entries unpack a GitHub commit's archive into <data_dir>/vendor instead.
 """
 
 import argparse
 import io
+import os
 import shutil
 import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
 
+from fetch_mica import download  # the same streamed, hash-checked download
 from huggingface_hub import hf_hub_download
 from studio import settings as settings_mod
-from studio.engine.catalogue import CODE, ENTRIES, STAMP, Code
+from studio.engine.catalogue import CIVITAI, CODE, ENTRIES, STAMP, Civitai, Code
 
 
 def fetch_code(name: str, c: Code, vendor: Path) -> None:
@@ -44,17 +49,32 @@ def fetch_code(name: str, c: Code, vendor: Path) -> None:
     print(f"{name}: ready in {dest}")
 
 
+def fetch_civitai(name: str, c: Civitai, models: Path) -> None:
+    dest = models / c.dir / c.file
+    if dest.is_file():
+        print(f"{name}: {c.file} present")
+        return
+    req = urllib.request.Request(c.url, headers={"User-Agent": "studio-fetch"})
+    if token := os.environ.get("CIVITAI_TOKEN"):
+        req.add_header("Authorization", f"Bearer {token}")
+    print(f"{name}: fetching {c.url}")
+    download(req, dest, c.sha256)
+    print(f"{name}: ready in {dest.parent}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="*")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
-    unknown = [n for n in args.names if n not in ENTRIES and n not in CODE]
+    unknown = [n for n in args.names if n not in ENTRIES and n not in CIVITAI and n not in CODE]
     if unknown:
-        ap.error(f"unknown {', '.join(unknown)}; one of {', '.join([*ENTRIES, *CODE])}")
+        ap.error(f"unknown {', '.join(unknown)}; one of {', '.join([*ENTRIES, *CIVITAI, *CODE])}")
     if args.list or not args.names:
         for name, e in ENTRIES.items():
             print(f"{name:28} {e.repo}@{e.revision[:8]} -> models/{e.dir}")
+        for name, c in CIVITAI.items():
+            print(f"{name:28} civitai {c.url.rsplit('/', 1)[-1]} -> models/{c.dir}")
         for name, c in CODE.items():
             print(f"{name:28} github.com/{c.repo}@{c.commit[:8]} -> vendor/{c.dir}")
         return
@@ -64,14 +84,20 @@ def main() -> None:
         if name in CODE:
             fetch_code(name, CODE[name], settings.data_dir / "vendor")
             continue
+        if name in CIVITAI:
+            fetch_civitai(name, CIVITAI[name], models)
+            continue
         e = ENTRIES[name]
         dest = models / e.dir
         for f in e.files:
-            if (dest / f).is_file():
-                print(f"{name}: {f} present")
+            if (dest / e.saved(f)).is_file():
+                print(f"{name}: {e.saved(f)} present")
                 continue
             print(f"{name}: fetching {f}")
-            hf_hub_download(e.repo, f, revision=e.revision, local_dir=dest)
+            got = Path(hf_hub_download(e.repo, f, revision=e.revision, local_dir=dest))
+            if e.flat:  # local_dir keeps the repository subfolder; lift the file out of it
+                got.replace(dest / e.saved(f))
+                shutil.rmtree(dest / f.split("/")[0], ignore_errors=True)
         print(f"{name}: ready in {dest}")
 
 

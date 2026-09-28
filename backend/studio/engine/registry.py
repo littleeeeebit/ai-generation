@@ -21,7 +21,8 @@ from studio.settings import Settings
 log = logging.getLogger(__name__)
 
 ANIMA = "anima-2.9b"
-ANIMA_FOLDER = "anima-2.9b-diffusers"
+ANIMA_FOLDER = "diffusion_models/anima-2.9b"
+ANIMA_BASE_FOLDER = "diffusion_models/anima-base"  # read only by tools/convert_anima29b.py
 # Written by tools/convert_anima29b.py: base block b sits at block_map[b] in 2.9B.
 BLOCK_MAP = "block_map.json"
 # Anima offloaded: the 2.9B transformer, Qwen3-0.6B and the VAE, in bf16 (parameter count × 2 B).

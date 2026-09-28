@@ -6,7 +6,7 @@ Windows CUDA 12.4 runtime, each checked against its sha256 in studio.comic.mica.
 code     github.com/akivet/Mica-v0.1-4B at CODE_COMMIT: the helper's files, LICENSE and NOTICE
          -> <data_dir>/vendor/mica-v0.1-4b
 weights  huggingface.co/sky7350/Mica-v0.1-4B at WEIGHT_REVISION: the GGUF and the tokenizer files
-         -> <data_dir>/models/mica-v0.1-4b
+         -> <data_dir>/models/llm/mica-v0.1-4b
 runtime  llama.cpp release b11010, the CUDA 12.4 build and its CUDA runtime DLLs
          -> <data_dir>/vendor/llama-b11010-cuda12.4
 
@@ -42,7 +42,7 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def download(url: str, dest: Path, want: str) -> None:
+def download(url: str | urllib.request.Request, dest: Path, want: str) -> None:
     """`url` to `dest` through `dest.part`, kept only when its sha256 is `want`."""
     if dest.is_file() and sha256(dest) == want:
         print(f"  {dest.name} present")
