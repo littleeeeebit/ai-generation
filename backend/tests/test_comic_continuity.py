@@ -436,6 +436,88 @@ def test_a_new_source_image_or_strength_stales_the_chain(w):
     assert w.i2i.requests[-1]["strength"] == 0.6
 
 
+def edit(ep, panel_id, **change):
+    ep["pages"][0]["panels"] = [{**p, **change} if p["id"] == panel_id else p for p in ep["pages"][0]["panels"]]
+    return ep
+
+
+def accept(c, ep, panel_id):
+    stage = ep["panels"][panel_id]
+    return c.post(f"/comics/{ep['id']}/stages/render/accept",
+                  json={"expected_revision": ep["revision"], "run_id": stage["run_id"], "input_hash": stage["input_hash"]})  # fmt: skip
+
+
+def test_a_link_its_render_would_refuse_stales_the_panel(w):
+    # Two scenes with the same tags: moving B to the other resolves the same prompt, but its link breaks.
+    s1 = {"id": str(uuid.uuid4()), "location_id": None, "lighting_tags": "window light", "time_tags": "day"}
+    s2 = {**s1, "id": str(uuid.uuid4())}
+    ep = two_panels(w.c)
+    first, second = panels(ep)
+    for p in ep["pages"][0]["panels"]:
+        p["scene_id"] = s1["id"]
+    ep = rendered(w.c, save(w.c, ep, scenes=[s1, s2]).json(), first["id"])
+    ep = rendered(w.c, ep, second["id"])
+    assert ep["panels"][second["id"]]["status"] == "review"
+    ep = save(w.c, edit(ep, second["id"], scene_id=s2["id"])).json()
+    assert ep["panels"][second["id"]]["status"] == "stale"
+    assert accept(w.c, ep, second["id"]).status_code == 409
+    # Back in the source's scene: current again.
+    ep = save(w.c, edit(ep, second["id"], scene_id=s1["id"])).json()
+    assert ep["panels"][second["id"]]["status"] == "review" and accept(w.c, ep, second["id"]).status_code == 200
+
+
+def test_a_source_whose_detail_is_stale_holds_its_chain(w):
+    ep = new_episode(w.c, page_count=1)
+    page = ep["pages"][0]
+    a = page["panels"][0]
+    a.update(prompt="1girl, cafe", polygon=models.rect(0.05, 0.05, 0.9, 0.28), shot="bust")
+    b = {"id": str(uuid.uuid4()), "order": 1, "polygon": models.rect(0.05, 0.36, 0.9, 0.28), "prompt": "cafe", "shot": "bust",
+         "continues_from": a["id"]}  # fmt: skip
+    c3 = {**b, "id": str(uuid.uuid4()), "order": 2, "polygon": models.rect(0.05, 0.67, 0.9, 0.28), "continues_from": b["id"]}
+    page["panels"] += [b, c3]
+    ep = rendered(w.c, save(w.c, ep).json(), a["id"])
+    w.detail.faces = 0  # B and C have no face: their own detail never goes stale
+    ep = rendered(w.c, ep, b["id"])
+    ep = rendered(w.c, ep, c3["id"])
+    ep = save(w.c, ep, settings={**ep["settings"], "detail_strength": 0.6}).json()
+    stages = [ep["panels"][p["id"]] for p in (a, b, c3)]
+    assert [s["detail_stale"] for s in stages] == [True, False, False]
+    # A's image is to be detailed again: B, drawn from it, and C after B wait for that, not accepted meanwhile.
+    assert [s["status"] for s in stages] == ["review", "stale", "stale"] and all(s["source_stale"] for s in stages[1:])
+    assert [accept(w.c, ep, p["id"]).status_code for p in (b, c3)] == [422, 422]
+    r = render_panel(w.c, ep, panel=b["id"])
+    assert r.status_code == 422 and "detail page 1, panel 1 again" in r.text
+    # A detailed again: its new image stales B by itself.
+    w.detail.faces = 1
+    ep = keep(w.c, ep, a["id"], 0)
+    assert [ep["panels"][p["id"]]["source_stale"] for p in (b, c3)] == [False, False]
+    assert ep["panels"][b["id"]]["status"] == "stale" and ep["panels"][b["id"]]["image_stale"]
+    ep = rendered(w.c, ep, b["id"])
+    assert w.i2i.requests[-1]["source"] in (panels(ep)[0]["image_id"], ep["panels"][b["id"]]["continuation"]["crop_artifact_id"])
+
+
+def test_a_face_detail_that_fails_is_offered_again_not_hidden(w):
+    w.detail.error = "synthetic detail failure"
+    ep = one_panel(w.c)
+    r = render_panel(w.c, ep, count=1)
+    assert wait_for(w.c, r.json()["job_id"], "done", "failed")["status"] == "failed"
+    ep = get(w.c, ep)
+    pid = ep["pages"][0]["panels"][0]["id"]
+    stage = ep["panels"][pid]
+    # What the render saved is kept (as any step saved before its job failed); the detail it lacks
+    # blocks Accept, and the failure is named where the panel shows it.
+    assert stage["status"] == "review" and stage["images"]["detail_status"] is None and stage["detail_stale"]
+    assert "synthetic detail failure" in ep["attention"][0]["message"] and accept(w.c, ep, pid).status_code == 422
+    # A Keep whose detail fails the same way.
+    r = w.c.post(f"/comics/{ep['id']}/panels/{pid}/keep", json={"expected_revision": ep["revision"], "candidate_index": 0})
+    assert wait_for(w.c, r.json()["panels"][pid]["job_id"], "done", "failed")["status"] == "failed"
+    ep = get(w.c, ep)
+    assert ep["panels"][pid]["detail_stale"] and "synthetic detail failure" in ep["attention"][0]["message"]
+    w.detail.error = None
+    ep = keep(w.c, ep, pid, 0)
+    assert not ep["panels"][pid]["detail_stale"] and accept(w.c, ep, pid).status_code == 200
+
+
 def test_an_export_from_before_phase_14_stays_current():
     page = models.blank_page(0)
     old = page.model_dump(mode="json", exclude={"panels": {"__all__": {"continues_from", "continuation_strength", "continuation_focus"}}})

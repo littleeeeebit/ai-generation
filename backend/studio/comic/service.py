@@ -288,9 +288,10 @@ def _positions(ps: list[Page]) -> dict[str, tuple[tuple[int, int], Panel]]:
 
 def _link(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> dict:
     """What a continuing panel's render takes from the panel it continues from: that panel's image
-    and its own input hash (so an edit upstream stales the chain), the strength and where the crop
-    centres. Only an earlier panel is followed, so a link forward or round in a circle never recurses
-    (source refuses it)."""
+    and its own input hash (so an edit upstream stales the chain), whether the two share a scene,
+    shot and angle (source's rule: another scene with the same tags resolves the same prompt), the
+    strength and where the crop centres. Only an earlier panel is followed, so a link forward or
+    round in a circle never recurses (source refuses it)."""
     # ponytail: rehashes the chain for each panel of it (quadratic in its length); memoise if chains ever get long
     at = _positions(ps)
     here, there = at.get(str(p.id)), at.get(str(p.continues_from))
@@ -299,6 +300,7 @@ def _link(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> dict:
         "from": str(p.continues_from),
         "image": there[1].image_id if there else None,
         "of": input_hash(there[1], sc, es, ps) if earlier else None,
+        "fits": there is not None and (there[1].scene_id, there[1].shot, there[1].angle) == (p.scene_id, p.shot, p.angle),
         "strength": p.continuation_strength,
         "focus": p.continuation_focus and list(p.continuation_focus),
     }
@@ -312,7 +314,8 @@ def source(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) 
     """The panel p continues from and the image its render is drawn from, checked as it renders
     (Invalid, naming what to do): a panel of the episode, read earlier, of the same scene, shot and
     angle, not rendering now, with an image made for what it now is (its kept image, detailed when
-    it has one). None when p continues from none: a render from its prompt. Never a quiet t2i."""
+    it has one) and not about to get another (source_stale). None when p continues from none: a
+    render from its prompt. Never a quiet t2i."""
     if p.continues_from is None:
         return None
     at = _positions(ps)
@@ -333,7 +336,28 @@ def source(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) 
     made = next((r["input_hash"] for r in st["runs"].values() if t.image_id in r["outputs"]), None)
     if made is not None and made != input_hash(t, sc, es, ps):
         raise Invalid(f"{_where(pos)} changed since its image was made: render it again before {_where(here)}, which continues from it")
+    if run is not None and detail_stale(run, es):
+        raise Invalid(f"detail {_where(pos)} again first: its face detail is not the episode's setting now, "
+                      f"and {_where(here)} continues from its image")  # fmt: skip
+    if source_stale(ps, st, es, t):
+        raise Invalid(f"{_where(pos)} is to be rendered again once the panel it continues from is detailed again: "
+                      f"{_where(here)} continues from its image")  # fmt: skip
     return t, t.image_id
+
+
+def source_stale(ps: list[Page], st: dict, es: EpisodeSettings, p: Panel) -> bool:
+    """Whether the (earlier) panel p continues from is to get another image with no edit of its
+    own: its kept face detail is stale (detail_stale), or it waits on its own source the same way.
+    Such a p is not rendered or accepted meanwhile; once the source is detailed again, its new
+    image stales p through the input hash (_link)."""
+    if p.continues_from is None:
+        return False
+    at = _positions(ps)
+    here, there = at.get(str(p.id)), at.get(str(p.continues_from))
+    if here is None or there is None or there[0] >= here[0]:
+        return False
+    run = _current_run(st, str(there[1].id))
+    return (run is not None and detail_stale(run, es)) or source_stale(ps, st, es, there[1])
 
 
 def fit_box(size: tuple[int, int], target: tuple[int, int]) -> list[int]:
@@ -952,6 +976,9 @@ def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | N
         raise Invalid("no candidate could be scored: keep one first")
     if detail_stale(run, settings(ep)):
         raise Invalid("the kept image's face detail is not the episode's setting now: detail it again, then accept")
+    if source_stale(ps, st, settings(ep), p):
+        raise Invalid("the panel this continues from is to be detailed again, which gives it a new image: "
+                      "detail it, render this panel again, then accept")  # fmt: skip
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
     run["status"] = "accepted"
@@ -1742,7 +1769,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     what a resume renders; `render_estimate` one candidate's time so far; `scorer_missing`
     (scoring.missing, passed in by the API) why more than one candidate cannot render now. Phase
     14: `images` (the kept candidate's raw and detailed ids and the detail's status), whether that
-    detail is stale, the run's continuation and what a running render is doing (`phase`)."""
+    detail is stale, whether the panel it continues from is to be detailed again (`source_stale`,
+    which reads as `stale` too), the run's continuation and what a running render is doing (`phase`)."""
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
@@ -1751,8 +1779,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             run = st["runs"].get(st["panels"].get(str(p.id), {}).get("run_id") or "")
             if run is None:
                 continue
-            status, h = run["status"], input_hash(p, sc, es, ps)
-            if status in ("review", "accepted") and h != run["input_hash"]:
+            status, h, waits = run["status"], input_hash(p, sc, es, ps), source_stale(ps, st, es, p)
+            if status in ("review", "accepted") and (h != run["input_hash"] or waits):
                 status = "stale"
             image_hash = made.get(p.image_id) if p.image_id is not None else None
             stages[str(p.id)] = {
@@ -1765,6 +1793,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
                 "resume": [c.index for c in found[1].missing()] if (found := resumable(st, str(p.id), h)) else None,
                 "images": _images(run),
                 "detail_stale": detail_stale(run, es),
+                "source_stale": waits,
                 "continuation": (run.get("snapshot") or {}).get("continuation"),
                 "phase": run.get("phase") if run["status"] == "running" else None,
             }  # fmt: skip

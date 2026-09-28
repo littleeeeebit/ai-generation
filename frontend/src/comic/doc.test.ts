@@ -254,6 +254,8 @@ test('a panel state follows the draft hash, not only the saved one', () => {
   assert.deepEqual(panelState(accepted, 'b'), { status: 'stale', imageStale: true }) // an unsaved prompt edit
   const savedStale = { ...accepted, status: 'stale', image_stale: true }
   assert.deepEqual(panelState(savedStale, 'a'), { status: 'accepted', imageStale: false }) // the edit undone, unsaved
+  // Its source is to be detailed again: stale though the draft hashes as the run did.
+  assert.equal(panelState({ ...accepted, status: 'stale', source_stale: true }, 'a').status, 'stale')
 })
 
 test('a preview hash counts only for the inputs it was made from', () => {

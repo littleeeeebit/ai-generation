@@ -2403,6 +2403,8 @@ export interface components {
             images: components["schemas"]["PanelImages"] | null;
             /** Detail Stale */
             detail_stale: boolean;
+            /** Source Stale */
+            source_stale: boolean;
             continuation: components["schemas"]["StageContinuation"] | null;
             /** Phase */
             phase: ("rendering" | "scoring" | "detailing") | null;

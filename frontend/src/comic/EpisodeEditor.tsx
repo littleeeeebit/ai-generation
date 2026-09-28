@@ -151,8 +151,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // The preview is the backend's SVG of the draft page, the same one an export renders, with the
   // draft scenes and settings: a scene edit or a colour mode changes what the page's panels render with.
   const pageKey = page ? JSON.stringify({ page, scenes: doc!.draft.scenes, settings: doc!.draft.settings }) : ''
-  // The episode's sheet copies: a refresh changes the hashes with no edit to the draft.
-  const sheetsKey = doc ? doc.base.sheets.map((s) => s.hash).join() : ''
+  // What the preview reads from the server beyond the draft page, which changes its hashes and what a
+  // render may draw from with no edit here: the episode's sheet copies (a refresh), and every saved
+  // panel's image and run (a panel continues from one that may sit on another page).
+  const sheetsKey = doc ? JSON.stringify([doc.base.sheets.map((s) => s.hash), doc.base.pages.map((pg) => pg.panels.map((q) => q.image_id)),
+    Object.entries(doc.base.panels).map(([k, s]) => [k, s.status, s.input_hash, s.detail_stale, s.source_stale])]) : ''
   useEffect(() => {
     if (!pageKey) return
     const aborted = new AbortController() // a newer edit or another page replaces this preview
@@ -489,7 +492,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     : page.sfx.find((s) => s.id === selected.id))
   const exports = [...base.exports].reverse()
   const diff = conflict ? differences(snapshot(draft), snapshot(conflict)) : []
-  const lettered = shownPreview?.lettered ?? {}
+  const lettered = (preview?.page === page.id ? preview.lettered : undefined) ?? {} // the server's state never changes it: no flicker while it is read again
   const lineOf = owners(page)
   const limits = draft.settings
   const candidates = draft.settings.candidates
@@ -1042,6 +1045,7 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
     : shown === 'failed' ? `Failed: ${stage?.error ?? 'unknown error'}${older}`
     : shown === 'cancelled' ? `Cancelled${older}`
     : shown === 'stale' ? late != null ? 'Finished after the panel changed: not used'
+      : stage?.source_stale ? 'Its source is to be detailed again: detail that panel, then render this one'
       : stage?.continuation && resolved?.source_id != null && resolved.source_id !== stage.continuation.source
         ? `Drawn from #${stage.continuation.source}; its source is now #${resolved.source_id}`
       : 'The panel changed since this image was made'

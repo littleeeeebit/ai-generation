@@ -453,6 +453,7 @@ export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
 /** The server's view of a panel's current run (EpisodeDoc.panels), as far as the editor reads it. */
 export type StageView = {
   status: string; run_status: string; input_hash: string; image_hash: string | null; image_stale: boolean; cancelling: boolean
+  source_stale?: boolean // the panel it continues from is to be detailed again: stale whatever the draft hashes
 }
 export type PanelState = { status: string; imageStale: boolean }
 
@@ -491,7 +492,7 @@ export function panelState(s: StageView, draftHash?: string): PanelState {
   if (draftHash === undefined) return { status: s.cancelling ? 'cancelling' : s.status, imageStale: s.image_stale }
   const settled = s.run_status === 'review' || s.run_status === 'accepted'
   return {
-    status: s.cancelling ? 'cancelling' : settled ? (draftHash === s.input_hash ? s.run_status : 'stale') : s.status,
+    status: s.cancelling ? 'cancelling' : settled ? (draftHash === s.input_hash && !s.source_stale ? s.run_status : 'stale') : s.status,
     imageStale: s.image_hash !== null && s.image_hash !== draftHash,
   }
 }

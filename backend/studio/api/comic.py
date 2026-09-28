@@ -172,6 +172,7 @@ class PanelStage(BaseModel):
     resume: list[int] | None  # an interrupted group still current: the candidate indices a resume renders ([]: only scoring)
     images: PanelImages | None  # phase 14: the kept candidate's raw and detailed images; None while nothing is kept
     detail_stale: bool  # the kept image's face detail is not the episode's setting now: Keep it again to redo it
+    source_stale: bool  # the panel it continues from is to be detailed again (service.source_stale): wait, then render
     continuation: StageContinuation | None  # what the run drew from; None for a render from its prompt
     phase: Literal["rendering", "scoring", "detailing"] | None  # what a running render is doing
 
