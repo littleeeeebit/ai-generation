@@ -268,6 +268,7 @@ class ComicCompare(Chooser):
                         ctx.check_cancel()
                         answers[it["id"]] = _ask(client, it["question"], provider)
                         ctx.progress((k + (i + 1) / len(items)) / 2)
+                ctx.check_cancel()  # cancelled while the last item answered, or while Mica closed and the card was watched
                 ctx.with_store(lambda store, p=provider, a=answers: choice.record_answers(store, req.comparison_id, p, a))
         except BaseException as e:
             why = "cancelled" if isinstance(e, Cancelled) else str(e) or type(e).__name__

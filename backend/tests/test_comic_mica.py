@@ -9,6 +9,7 @@ import socket
 import sys
 import threading
 import time
+import types
 import uuid
 from pathlib import Path
 
@@ -26,12 +27,14 @@ from studio.comic import layouts as L
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import ChoiceComparison, Store
 from studio.pipelines.base import Cancelled, registry
+from studio.recipes import comic as comic_recipes
 from studio.recipes.comic import ComicCompare, ComicLayout
 from studio.settings import Settings
 
 STUB = [sys.executable, str(Path(__file__).with_name("mica_stub.py"))]
 KEY = "ts-test-secret-4242"
 CORPUS = [it["id"] for it in choice.corpus("v1")["items"]]
+LAST = choice.corpus("v1")["items"][-1]
 
 
 def free_port() -> int:
@@ -121,6 +124,31 @@ def test_a_helper_that_never_gets_ready_is_reaped(settings, monkeypatch, mode, t
     with pytest.raises(choice.ChoiceError, match=why):
         h.__enter__()
     assert gone(procs[0].pid) and h.proc is None
+
+
+def test_a_sampler_that_cannot_start_still_reaps_the_helper(settings, monkeypatch):
+    procs = []
+    real = mica.subprocess.Popen
+    monkeypatch.setattr(mica.subprocess, "Popen", lambda *a, **kw: procs.append(real(*a, **kw)) or procs[-1])
+
+    class NoThread(threading.Thread):
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(mica, "threading", types.SimpleNamespace(Thread=NoThread, Event=threading.Event))
+    h = helper(settings)
+    with pytest.raises(RuntimeError, match="can't start new thread"):
+        h.__enter__()
+    assert h.proc is None and gone(procs[0].pid)
+
+
+def test_a_card_not_measured_after_the_helper_is_not_released(settings):
+    h = helper(settings)
+    base = h.gpu
+    h.gpu = lambda: None if "exit_code" in h.metrics else base()  # telemetry gone once the helper is killed
+    with h:
+        pass
+    assert h.metrics["released"] is False and "after_mib" not in h.metrics
 
 
 def test_cancel_while_loading_kills_the_helper(settings, monkeypatch):
@@ -235,11 +263,14 @@ def test_blind_labels_are_stable_and_nothing_names_a_provider_until_all_are_judg
     for secret in ("helper stopped", "jev-1.13.0", '"jev"', '"mica"'):
         assert secret not in json.dumps(a["items"]), secret
     assert "helper stopped" not in text
+    # A per-provider failure count would name the side that shows "no answer".
+    assert a["metrics"]["failures"] is None and a["metrics"]["failed"] == 3
     choice.judge(rep, [{"id": it["id"], "judgment": "better_a"} for it in a["items"][:11]], mica.runtime_hash())
     assert not choice.view("cmp-1", rep, mica.runtime_hash())["revealed"]
     choice.judge(rep, [{"id": a["items"][11]["id"], "judgment": "neither"}], mica.runtime_hash())
     after = choice.view("cmp-1", rep, mica.runtime_hash())
     assert after["revealed"] and all({it["a_provider"], it["b_provider"]} == {"jev", "mica"} for it in after["items"])
+    assert after["metrics"]["failures"] == {"jev": 0, "mica": 3}
     assert [it["a_provider"] == "jev" for it in after["items"]] == [sides[it["id"]] for it in after["items"]]
     with pytest.raises(choice.ChoiceError, match="not a disagreement"):
         choice.judge(rep, [{"id": CORPUS[-1], "judgment": "equal"}], mica.runtime_hash())
@@ -299,7 +330,7 @@ def test_the_comparison_runs_through_the_app_is_judged_blind_then_adopted(app_cl
     view = c.get(f"/comic-choice-comparisons/{cid}").json()
     m = view["metrics"]
     assert view["status"] == "needs_review" and (m["agreements"], m["needed"], m["count"]) == (178, 170, 200)
-    assert m["models"] == {"jev": ["jev-1.13.0"], "mica": [choice.MICA_MODEL]} and m["failures"] == {"jev": 0, "mica": 0}
+    assert m["models"] == {"jev": ["jev-1.13.0"], "mica": [choice.MICA_MODEL]} and (m["failures"], m["failed"]) == (None, 0)
     assert view["memory"]["fits"] and view["memory"]["released"] and c.helpers[0].proc is None
     assert len(view["items"]) == 22 and not view["revealed"] and not view["adoptable"]
     assert all(it["a_provider"] is None is it["b_provider"] for it in view["items"])
@@ -323,6 +354,45 @@ def test_the_comparison_runs_through_the_app_is_judged_blind_then_adopted(app_cl
     stage = c.get(f"/comics/{ep['id']}").json()["layouts"][ep["pages"][0]["id"]]
     assert stage["provider"] == "mica" and stage["result"]["provider"] == "mica" and stage["runtime"]["released"]
     assert stage["status"] == "review" and stage["result"]["choice"] == "L01"
+
+
+@pytest.mark.parametrize("when", ["the last answer", "closing the helper"])
+def test_a_cancel_after_the_last_question_still_fails_the_comparison(app_client, monkeypatch, when):
+    c = app_client
+    job = {}
+
+    def cancel():
+        assert c.delete(f"/jobs/{job['id']}").status_code == 200  # the user presses Cancel now
+
+    if when == "the last answer":
+        real = comic_recipes._ask
+
+        def ask_last(client, q, provider):
+            got = real(client, q, provider)
+            if provider == "mica" and q["hash"] == LAST["question"]["hash"]:
+                cancel()
+            return got
+
+        monkeypatch.setattr(comic_recipes, "_ask", ask_last)
+    else:
+        close = mica.Helper.close
+        monkeypatch.setattr(mica.Helper, "close", lambda self: (self.proc is not None and cancel(), close(self))[1])
+    got = c.post("/comic-choice-comparisons", json={"corpus_id": "v1"}).json()
+    job["id"] = got["job_id"]
+    wait_for(c, got["job_id"], "cancelled", timeout=60)
+    view = c.get(f"/comic-choice-comparisons/{got['id']}").json()
+    assert view["status"] == "failed" and view["error"] == "cancelled" and not view["adoptable"]
+    assert c.post(f"/comic-choice-comparisons/{got['id']}/adopt", json={"report_hash": view["report_hash"]}).status_code == 422
+
+
+def test_only_an_adoption_of_the_installed_runtime_makes_mica_current(settings):
+    store = Store(settings.db_path)
+    rep = report(0, 0)
+    choice.adopt(rep, choice.report_hash(rep), mica.runtime_hash(), "t")
+    store.add(ChoiceComparison(id="c1", corpus_id="v1", job_id=None, status="adopted", report_json=json.dumps(rep)))
+    assert choice.current(store, mica.runtime_hash()) == "mica"
+    assert choice.current(store, "another runtime") == choice.current(store, None) == "jev"
+    store.close()
 
 
 def test_a_helper_that_cannot_start_fails_the_comparison_and_it_cannot_adopt(app_client, monkeypatch):

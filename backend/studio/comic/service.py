@@ -52,7 +52,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from studio.comic import choice, layouts, lettering, prompts, render
+from studio.comic import choice, layouts, lettering, mica, prompts, render
 from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
@@ -1147,7 +1147,7 @@ def chooser(store: Store, mica_missing: str | None) -> dict:
     """Who answers a layout Choice: `provider` unless the user names another (choice.current), and
     whether each can (`ready`, `why` not). `mica_missing`: mica.missing, which needs the data dir,
     so the API passes it to view."""
-    provider = choice.current(store)
+    provider = choice.current(store, None if mica_missing else mica.runtime_hash())
     jev_why = None if choice.key_set() else f"{choice.KEY} is not set: enter it in Settings and restart the backend"
     providers = {"jev": jev_why, "mica": mica_missing}
     return {

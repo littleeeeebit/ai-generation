@@ -386,11 +386,14 @@ def view(cid: str, report: dict, runtime_hash: str | None) -> dict:
                 **({"a_provider": sides[0], "b_provider": sides[1]} if revealed else {}),
             })  # fmt: skip
     reasons = why_not(report, runtime_hash)
+    shown_m = {k: v for k, v in m.items() if k != "disagreements"}
+    if shown_m:  # failures per provider would name the side that shows no answer: a total until revealed
+        shown_m |= {"failed": sum(m["failures"].values()), "failures": m["failures"] if revealed else None}
     return {
         "id": cid, **{k: report[k] for k in ("corpus_id", "corpus_hash", "question_version", "count", "status", "error",
                                              "jev_model", "mica_model", "mica_revision", "quant", "runtime_hash",
                                              "memory", "adoption", "created_at")},
-        "threshold": THRESHOLD, "metrics": {k: v for k, v in m.items() if k != "disagreements"} or None,
+        "threshold": THRESHOLD, "metrics": shown_m or None,
         "judged": sum(1 for i in m.get("disagreements") or [] if i in report["judgments"]),
         "revealed": revealed, "items": items, "adoptable": not reasons, "why_not": reasons,
         "report_hash": report_hash(report),
@@ -516,7 +519,9 @@ def update_comparison(store: Store, cid: str, change) -> dict:
     return report
 
 
-def current(store: Store) -> str:
-    """The provider a layout run uses unless the user names one: Mica once a comparison adopted it
-    (the latest adoption), else Jev."""
-    return "mica" if any(r.status == "adopted" for r in store.comparisons()) else PROVIDER
+def current(store: Store, runtime_hash: str | None) -> str:
+    """The provider a layout run uses unless the user names one: Mica once a comparison adopted the
+    runtime installed now (`runtime_hash`, mica.runtime_hash; None when Mica is not fetched), else
+    Jev. Any other pin, quantisation or context needs its own comparison."""
+    adopted = (json.loads(r.report_json) for r in store.comparisons() if r.status == "adopted")
+    return "mica" if runtime_hash is not None and any(rep["runtime_hash"] == runtime_hash for rep in adopted) else PROVIDER

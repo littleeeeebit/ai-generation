@@ -727,8 +727,9 @@ def router(settings: Settings) -> APIRouter:
     async def start_run(id: str, body: RunIn, request: Request):
         submit = request.app.state.queue.submit
         if body.stage == "layout":
-            provider = body.provider or choice.current(store(request))
-            ready = {p["id"]: p for p in service.chooser(store(request), mica.missing(settings))["providers"]}[provider]
+            chooser = service.chooser(store(request), mica.missing(settings))
+            provider = body.provider or chooser["provider"]
+            ready = {p["id"]: p for p in chooser["providers"]}[provider]
             if not ready["ready"]:
                 raise HTTPException(422, ready["why"])  # never another provider in its place
             lib = await asyncio.to_thread(layouts.library)
@@ -1040,7 +1041,7 @@ def router(settings: Settings) -> APIRouter:
             summaries.append({"id": row.id, "corpus_id": row.corpus_id, "status": row.status, "created_at": rep["created_at"],
                               "count": rep["count"], "agreements": m.get("agreements"), "error": rep.get("error")})  # fmt: skip
         why = mica.missing(settings)
-        return {"current": choice.current(store(request)), "corpora": list(choice.CORPORA), "comparisons": summaries,
+        return {"current": choice.current(store(request), installed()), "corpora": list(choice.CORPORA), "comparisons": summaries,
                 "mica": {"ready": why is None, "why": why, "model": choice.MICA_MODEL, "revision": mica.WEIGHT_REVISION,
                          "quant": mica.QUANT, "runtime_hash": mica.runtime_hash()},
                 "jev": {"ready": choice.key_set(), "model": choice.MODEL}}  # fmt: skip

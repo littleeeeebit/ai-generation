@@ -118,6 +118,14 @@ Backend on 8765 with the scratch data dir `artifacts/live-comic12`, `STUDIO_COMP
 - Found live: the adopt reasons showed the raw status ("the comparison is retained_jev"). `choice.SETTLED` now words each settled status ("Jev was retained on this comparison", "the comparison failed", …), in the reasons and in the error for judging a settled comparison.
 - Screen at 400 px (same-origin iframe): `scrollWidth` 400, one 333 px column, nothing past the edge.
 
+Found in review, round 1 (each reproduced by a test first):
+
+- A sampler thread that failed to start, after the helper was launched, skipped the reaping guard. The guard now begins right after launch, and only a started sampler is joined.
+- A card that could not be read after the kill counted as released, because the baseline stood in for the missing reading. Released now needs an actual reading.
+- Failures per provider, shown before the reveal, named the side showing "No answer". Until every disagreement is judged the report gives only the total (`failed`; `failures` is null), and the tile reads "3 in all · by provider once all are judged". Checked live on a synthetic unrevealed report in the scratch DB, deleted afterwards.
+- A cancel during the last answer, or while Mica closed, let the comparison finish. It is now checked once each provider's pass has closed, which covers both cases; removing that check turns both new tests red.
+- Any past adoption made Mica current, even after the pins or the context changed. `current` now needs an adoption of the installed runtime hash; the layout run and the chooser read it through `service.chooser`.
+
 Tests: `test_comic_mica.py`, 21 tests with a stub helper (`tests/mica_stub.py`): start, answer and reap; card not released; never ready; exit while loading; cancel while loading; port in use; does not fit; overflow and malformed answers; exactly 170 and 169 of 200 with 5 failures; runtime changed and stale hash; stable blind labels with providers hidden; the app end to end on a synthetic 178-of-200 report (judge 22, adopt, the next layout run uses Mica); a failed helper cannot adopt; cancelling a Mica layout run reaps it; a named provider that is not ready is refused; a dead run reads failed. The adopted path was exercised only on these synthetic reports.
 
 The gate: the full backend suite gives 546 passed; frontend `npm test` 46 passed, `tsc -b` clean, oxlint adds no warnings; `ruff check` is clean on the changed files except `store.py`'s existing UP017.

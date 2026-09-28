@@ -132,7 +132,7 @@ function Report({ id }: { id: string }) {
   }
   const m = c.metrics as null | {
     count: number; needed: number; agreements: number; agreement_rate: number
-    failures: Record<Provider, number>; latency: Record<Provider, { p50: number | null; p95: number | null }>; models: Record<Provider, string[]>
+    failed: number; failures: Record<Provider, number> | null; latency: Record<Provider, { p50: number | null; p95: number | null }>; models: Record<Provider, string[]>
   }
   const ms = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${Math.round(v * 1000)} ms`)
   const left = c.items.length - c.judged
@@ -156,7 +156,8 @@ function Report({ id }: { id: string }) {
       {m && (
         <dl className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
           <Stat label="Top-1 agreement" value={`${m.agreements} of ${m.count}`} note={`${(m.agreement_rate * 100).toFixed(1)}% · adopting needs ${m.needed}`} />
-          <Stat label="Failed answers" value={`Jev ${m.failures.jev} · Mica ${m.failures.mica}`} note="each counts as disagreement" />
+          <Stat label="Failed answers" value={m.failures ? `Jev ${m.failures.jev} · Mica ${m.failures.mica}` : `${m.failed} in all`}
+            note={m.failures ? 'each counts as disagreement' : 'each counts as disagreement · by provider once all are judged'} />
           <Stat label="Jev latency" value={`${ms(m.latency.jev.p50)} p50`} note={`${ms(m.latency.jev.p95)} p95 · ${m.models.jev.join(', ') || '–'}`} />
           <Stat label="Mica latency" value={`${ms(m.latency.mica.p50)} p50`} note={`${ms(m.latency.mica.p95)} p95 · ${c.quant}`} />
           <Stat label="Mica on the GPU" value={c.memory.peak_mib !== undefined && c.memory.baseline_mib !== undefined ? `${(Number(c.memory.peak_mib) - Number(c.memory.baseline_mib)).toLocaleString()} MiB` : '–'}

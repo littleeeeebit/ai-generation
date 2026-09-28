@@ -205,10 +205,11 @@ class Helper:
             env={**os.environ, "MICA_TOKEN": self.token, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"},
             stdin=subprocess.DEVNULL, stdout=self._log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
         )  # fmt: skip
-        if mem is not None:
-            self._sampler = threading.Thread(target=self._sample, daemon=True)
-            self._sampler.start()
-        try:
+        try:  # from here on the process exists: anything that fails must reap it
+            if mem is not None:
+                sampler = threading.Thread(target=self._sample, daemon=True)
+                sampler.start()
+                self._sampler = sampler  # only a started thread is joined in close
             self._wait_healthy(start)
         except BaseException:
             self.close()
@@ -275,7 +276,8 @@ class Helper:
                 if mem[0] <= base + RELEASE_SLACK_MIB or time.monotonic() > deadline:
                     break
                 time.sleep(SAMPLE_SECONDS)
-            self.metrics["released"] = self.metrics.get("after_mib", base) <= base + RELEASE_SLACK_MIB
+            after = self.metrics.get("after_mib")  # absent when the card could not be read after the kill
+            self.metrics["released"] = after is not None and after <= base + RELEASE_SLACK_MIB
         if self._log is not None:
             self._log.close()
             self._log = None
