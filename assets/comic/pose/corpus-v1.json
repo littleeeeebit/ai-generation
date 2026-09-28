@@ -1,0 +1,150 @@
+{
+ "version": 1,
+ "note": "Agent-written prompts for the anime pose benchmark (comic phase 15). Twelve buckets of ten; the seed of item i of bucket b is pose_benchmark.seed('v1', b, i).",
+ "buckets": [
+  {"id": "close", "label": "One person, close-up", "shot": "close_up", "persons": 1, "ratio": "3:4", "prompts": [
+   "1girl, solo, portrait, close-up, looking at viewer, smile, long black hair, school uniform, classroom, window light",
+   "1boy, solo, close-up, face, looking to the side, short brown hair, white shirt, street, evening",
+   "1girl, solo, upper body, close-up, hand on own cheek, blonde hair, twintails, cafe, indoor",
+   "1girl, solo, close-up, head tilt, surprised, open mouth, silver hair, hoodie, bedroom",
+   "1boy, solo, portrait, close-up, glasses, serious, black hair, suit, office, night",
+   "1girl, solo, close-up, profile, looking up, ponytail, red scarf, winter, snow, outdoors",
+   "1girl, solo, close-up, tears, crying, short hair, rain, umbrella, outdoors",
+   "1boy, solo, close-up, grin, hand up, messy hair, sports uniform, sky, clouds",
+   "1girl, solo, bust shot, close-up, eating, holding spoon, bob cut, kitchen",
+   "1girl, solo, close-up, looking back, over shoulder, long hair, kimono, shrine, autumn leaves"
+  ]},
+  {"id": "cowboy", "label": "One person, cowboy shot", "shot": "cowboy_shot", "persons": 1, "ratio": "2:3", "prompts": [
+   "1girl, solo, cowboy shot, standing, arms crossed, school uniform, pleated skirt, hallway",
+   "1boy, solo, cowboy shot, hands in pockets, jacket, jeans, city street, daytime",
+   "1girl, solo, cowboy shot, waving, smile, sundress, beach, summer",
+   "1girl, solo, cowboy shot, holding book, reading, cardigan, library, bookshelves",
+   "1boy, solo, cowboy shot, pointing at viewer, shouting, gakuran, rooftop, fence",
+   "1girl, solo, cowboy shot, hands on hips, confident, idol costume, stage lights",
+   "1girl, solo, cowboy shot, holding phone, looking at phone, hoodie, train interior",
+   "1boy, solo, cowboy shot, carrying bag over shoulder, sweater, park, trees",
+   "1girl, solo, cowboy shot, stretching, arms up, tank top, gym, indoor",
+   "1girl, solo, cowboy shot, holding sword, armor, battlefield, smoke"
+  ]},
+  {"id": "full_stand", "label": "One person, full body standing", "shot": "full_body", "persons": 1, "ratio": "2:3", "prompts": [
+   "1girl, solo, full body, standing, school uniform, loafers, white background, simple background",
+   "1boy, solo, full body, standing, hands in pockets, coat, boots, street, night, streetlight",
+   "1girl, solo, full body, standing, holding umbrella, raincoat, rain boots, puddle",
+   "1girl, solo, full body, standing on one leg, casual clothes, sneakers, park, grass",
+   "1boy, solo, full body, standing, leaning against wall, hoodie, alley",
+   "1girl, solo, full body, standing, maid, apron, holding tray, mansion, hallway",
+   "1girl, solo, full body, standing, looking at viewer, witch hat, cape, forest",
+   "1boy, solo, full body, standing, salute, military uniform, flag, outdoors",
+   "1girl, solo, full body, standing, contrapposto, summer dress, sandals, seaside",
+   "1girl, solo, full body, standing, backpack, school uniform, train station, platform"
+  ]},
+  {"id": "full_action", "label": "One person, full body action", "shot": "full_body", "persons": 1, "ratio": "2:3", "prompts": [
+   "1girl, solo, full body, running, motion lines, school uniform, street, morning",
+   "1boy, solo, full body, jumping, midair, basketball, gym, dynamic pose",
+   "1girl, solo, full body, kicking, high kick, martial arts, dojo",
+   "1boy, solo, full body, swinging sword, action, armor, castle, dynamic pose",
+   "1girl, solo, full body, dancing, twirl, dress, ballroom",
+   "1girl, solo, full body, throwing, baseball, baseball uniform, field",
+   "1boy, solo, full body, running, sprinting, track and field, stadium",
+   "1girl, solo, full body, jumping, arms up, cheerleader, pom poms, field",
+   "1boy, solo, full body, punching, fighting stance, street, night",
+   "1girl, solo, full body, skateboarding, skateboard, hoodie, skate park"
+  ]},
+  {"id": "sitting", "label": "One person, sitting, crouching or lying", "shot": "full_body", "persons": 1, "ratio": "3:2", "prompts": [
+   "1girl, solo, full body, sitting, on chair, crossed legs, school uniform, classroom",
+   "1boy, solo, full body, sitting, on floor, indian style, t-shirt, bedroom",
+   "1girl, solo, full body, lying, on back, on bed, pajamas, bedroom",
+   "1girl, solo, full body, squatting, looking at viewer, jacket, street",
+   "1boy, solo, full body, sitting, on bench, reading newspaper, park",
+   "1girl, solo, full body, kneeling, seiza, kimono, tatami, japanese room",
+   "1girl, solo, full body, lying, on stomach, reading book, on floor, living room",
+   "1boy, solo, full body, crouching, tying shoelaces, sneakers, sidewalk",
+   "1girl, solo, full body, sitting, on stairs, hugging own knees, school, stairwell",
+   "1girl, solo, full body, sitting, on swing, dress, playground, sunset"
+  ]},
+  {"id": "occluded", "label": "One person, partly hidden", "shot": "cowboy_shot", "persons": 1, "ratio": "3:4", "prompts": [
+   "1girl, solo, sitting at desk, desk, laptop, upper body, office",
+   "1girl, solo, peeking out, from behind door, door, hallway",
+   "1boy, solo, behind counter, cashier, convenience store, upper body",
+   "1girl, solo, holding large stuffed toy, hugging, teddy bear, bedroom",
+   "1girl, solo, standing behind tree, peeking, forest",
+   "1boy, solo, in bathtub, bath, steam, bathroom",
+   "1girl, solo, holding umbrella, umbrella covering face, rain, street",
+   "1girl, solo, sitting in kotatsu, blanket, winter, japanese room",
+   "1boy, solo, carrying boxes, stack of boxes, moving, apartment",
+   "1girl, solo, hiding under blanket, on bed, only head visible, bedroom"
+  ]},
+  {"id": "foreshortened", "label": "One person, foreshortening and steep angles", "shot": "full_body", "persons": 1, "ratio": "3:4", "prompts": [
+   "1girl, solo, reaching towards viewer, outstretched arm, foreshortening, perspective, school uniform",
+   "1boy, solo, from below, full body, standing, looking down, sky, perspective",
+   "1girl, solo, from above, full body, looking up at viewer, lying on grass",
+   "1boy, solo, punching towards viewer, fist, foreshortening, action",
+   "1girl, solo, dutch angle, full body, running, city, perspective",
+   "1girl, solo, from below, jumping over viewer, skirt, sky, perspective",
+   "1boy, solo, pointing at viewer, foreshortening, close to viewer, dramatic",
+   "1girl, solo, from above, sitting, looking up, hugging knees, floor",
+   "1girl, solo, kicking towards viewer, foot focus, foreshortening, action",
+   "1boy, solo, fisheye, full body, crouching, skateboard, perspective"
+  ]},
+  {"id": "back", "label": "One person, from behind", "shot": "full_body", "persons": 1, "ratio": "2:3", "prompts": [
+   "1girl, solo, from behind, full body, standing, long hair, school uniform, sunset, riverside",
+   "1boy, solo, from behind, walking away, backpack, street, evening",
+   "1girl, solo, from behind, looking back, over shoulder, kimono, festival",
+   "1girl, solo, from behind, sitting, on edge, rooftop, city lights, night",
+   "1boy, solo, from behind, standing, cape, cliff, sea, wind",
+   "1girl, solo, from behind, arms up, stretching, beach, ocean",
+   "1girl, solo, from behind, walking, holding hands behind back, cherry blossoms, path",
+   "1boy, solo, from behind, sitting at desk, studying, lamp, room, night",
+   "1girl, solo, from behind, running, school uniform, hallway",
+   "1girl, solo, from behind, standing, looking at sky, twintails, field, clouds"
+  ]},
+  {"id": "two_apart", "label": "Two people, apart", "shot": "full_body", "persons": 2, "ratio": "3:2", "prompts": [
+   "1girl, 1boy, 2people, full body, standing, facing each other, school uniform, classroom",
+   "2girls, full body, walking, side by side, school uniform, street, cherry blossoms",
+   "1girl, 1boy, 2people, full body, talking, standing, park, bench",
+   "2boys, full body, standing, arguing, pointing, school hallway",
+   "2girls, full body, sitting, on bench, eating, lunch, rooftop",
+   "1girl, 1boy, 2people, full body, running, chasing, beach",
+   "2girls, full body, dancing, stage, idol, spotlight",
+   "2boys, full body, fighting stance, martial arts, dojo",
+   "1girl, 1boy, 2people, cowboy shot, standing, waving, train station",
+   "2girls, full body, standing, taking photo, holding camera, shrine"
+  ]},
+  {"id": "two_contact", "label": "Two people, touching or overlapping", "shot": "cowboy_shot", "persons": 2, "ratio": "3:2", "prompts": [
+   "2girls, hug, hugging, smile, school uniform, classroom, upper body",
+   "1girl, 1boy, 2people, holding hands, walking, street, evening, full body",
+   "2boys, arm around shoulder, laughing, sports uniform, field, cowboy shot",
+   "1girl, 1boy, 2people, piggyback, carrying, full body, path, sunset",
+   "2girls, back-to-back, standing, arms crossed, full body",
+   "2boys, wrestling, grappling, fighting, full body, gym",
+   "1girl, 1boy, 2people, dancing together, ballroom, dress, suit, full body",
+   "2girls, one sitting on lap, sofa, living room, full body",
+   "1girl, 1boy, 2people, sharing umbrella, standing close, rain, street, full body",
+   "2girls, pulling hand, running, festival, yukata, full body"
+  ]},
+  {"id": "three", "label": "Three people", "shot": "full_body", "persons": 3, "ratio": "3:2", "prompts": [
+   "3girls, full body, standing, school uniform, side by side, school gate",
+   "2girls, 1boy, 3people, full body, walking, street, daytime",
+   "3boys, full body, standing, sports uniform, soccer field",
+   "3girls, sitting, table, eating, cafe, cowboy shot",
+   "2boys, 1girl, 3people, full body, running, beach, summer",
+   "3girls, full body, idol, dancing, stage, spotlight",
+   "2girls, 1boy, 3people, full body, sitting, on bench, park",
+   "3boys, full body, fighting stance, back-to-back, city, night",
+   "3girls, full body, jumping, arms up, field, sky",
+   "1girl, 2boys, 3people, cowboy shot, standing, classroom, talking"
+  ]},
+  {"id": "stylized", "label": "Stylized proportions", "shot": "full_body", "persons": 1, "ratio": "3:4", "prompts": [
+   "1girl, solo, chibi, full body, standing, smile, school uniform, simple background",
+   "1boy, solo, chibi, full body, running, simple background",
+   "1girl, solo, chibi, full body, jumping, arms up, witch hat, simple background",
+   "1girl, solo, chibi, full body, sitting, eating, dango, simple background",
+   "1boy, solo, chibi, full body, sword, fighting stance, simple background",
+   "1girl, solo, full body, very long legs, tall, fashion, standing, runway",
+   "1boy, solo, full body, muscular, huge muscles, flexing, gym",
+   "1girl, solo, super deformed, full body, waving, maid, simple background",
+   "1girl, solo, chibi, full body, lying, on stomach, kicking feet, simple background",
+   "1boy, solo, full body, lanky, long arms, slouching, hoodie, street"
+  ]}
+ ]
+}

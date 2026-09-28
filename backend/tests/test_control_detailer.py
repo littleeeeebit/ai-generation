@@ -113,6 +113,26 @@ def test_dwpose_output_becomes_openpose_order():
     assert len(p["face"]) == 68 and [len(h) for h in p["hands"]] == [21, 21]
 
 
+def test_rtmw_scores_land_on_the_drawing_threshold(monkeypatch):
+    """RTMW scores run about 1-8: its calibrated threshold becomes MIN_SCORE, so a point at it is
+    drawn and one under it is not, and the neck follows the scaled shoulders."""
+    m = preprocess.Rtmw(Path("unused"))
+    kp = np.full((1, 133, 2), 10.0)
+    score = np.full((1, 133), 4.0)
+    score[0, 0] = preprocess.RTMW_THRESHOLD * 0.99  # the nose just under
+    score[0, 9] = preprocess.RTMW_THRESHOLD  # COCO's left wrist exactly at it
+    monkeypatch.setattr(m, "raw", lambda image, boxes=None: (kp, score, None))
+    [p] = m(Image.new("RGB", (100, 50)))
+    drawn = [pt[2] >= preprocess.MIN_SCORE for pt in p["body"]]
+    assert drawn == [False] + [True] * 17 and p["body"][7] == [0.1, 0.2, 0.3]  # OpenPose's left wrist
+    assert p["body"][1][2] == 1.0 and p["hands"][0][0][2] == round(4.0 / preprocess.RTMW_THRESHOLD * 0.3, 5)
+
+
+def test_rtmw_not_fetched_names_its_fetch_command(tmp_path):
+    with pytest.raises(preprocess.ModelMissing, match="fetch_pose_candidates.py rtmw"):
+        preprocess.Rtmw(tmp_path)(Image.new("RGB", (64, 64)))
+
+
 def test_depth_is_normalised_near_white():
     ramp = np.linspace(0.3, 7.0, 256).reshape(1, 256).repeat(4, 0)  # larger = nearer
     a = np.asarray(preprocess.normalise_depth(ramp))
@@ -250,7 +270,7 @@ def studio(settings, monkeypatch, tmp_path):
         I2IAnima(**anima, detailer=detailer),
         InpaintAnima(**anima, lllite_path=weights["inpaint"]),
         DetailFace(**anima, detailer=detailer, tagger=FakeTagger()),
-        ControlExtract(FakeDWPose(), preprocess.Depth(tmp_path / "no-depth")),
+        ControlExtract(FakeDWPose(), preprocess.Depth(tmp_path / "no-depth"), preprocess.Rtmw(tmp_path / "no-rtmw")),
     )
     app = create_app(settings, pipelines, ModelRegistry({ANIMA: lambda: pipe}))
     with TestClient(app, base_url="http://127.0.0.1") as c:
@@ -274,7 +294,10 @@ def source(s, size=(256, 256)) -> dict:
 def test_extracted_maps_are_hidden_controls_with_their_points(studio):
     s = studio
     src = source(s)
-    job = run(s, "control.extract", source=src["id"], type="pose", detect_hands=False)
+    # RTMW is the default extractor; unfetched, it fails with its fetch command
+    rtmw = run(s, "control.extract", source=src["id"], type="pose")
+    assert rtmw["status"] == "failed" and "fetch_pose_candidates.py rtmw" in rtmw["error"]
+    job = run(s, "control.extract", source=src["id"], type="pose", extractor="dwpose", detect_hands=False)
     assert job["status"] == "done", job
     [pose] = job_artifacts(s, job)
     req = json.loads(pose["request_json"])
@@ -308,7 +331,7 @@ def test_a_sketch_upload_is_a_control(studio):
 def test_controls_reach_the_lllite_at_the_working_size_and_become_parents(studio):
     s = studio
     src = source(s)
-    [pose] = job_artifacts(s, run(s, "control.extract", source=src["id"], type="pose"))
+    [pose] = job_artifacts(s, run(s, "control.extract", source=src["id"], type="pose", extractor="dwpose"))
     job = run(s, "t2i.anima", prompt="x", engine=2, ratios=["2:1"], megapixels=0.25,
               controls=[{"type": "pose", "map": pose["id"], "end": 0.5}])
     assert job["status"] == "done", job

@@ -133,6 +133,35 @@ class ChoiceComparison(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=now)
 
 
+class PoseBenchmark(SQLModel, table=True):
+    """The anime pose benchmark (comic phase 15): its samples, their hand annotations and, once
+    frozen, the split and the hashes a run measures against (studio.comic.pose_benchmark,
+    `data_json`)."""
+
+    __tablename__ = "pose_benchmark"
+    id: str = Field(primary_key=True)
+    corpus_id: str
+    revision: int = 1  # every stored change adds one; freeze names the one it read (409)
+    data_json: str = "{}"
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
+class PoseRun(SQLModel, table=True):
+    """One candidate extractor measured on a frozen benchmark: its predictions per sample, the
+    threshold it calibrated and its metrics (`result_json`)."""
+
+    __tablename__ = "pose_run"
+    id: str = Field(primary_key=True)
+    benchmark_id: str = Field(index=True)
+    candidate_id: str
+    job_id: int | None = None
+    status: str = "running"  # running | done | excluded | failed | cancelled
+    result_json: str = "{}"  # the summary the report reads
+    samples_json: str = "{}"  # sample id -> predictions and their scoring, read only for one run's failures
+    created_at: datetime = Field(default_factory=now)
+
+
 # What the gallery shows: no artifact of a comic job. Recipe steps keep their own pipeline name
 # on the artifact (t2i.anima), so the outer job decides, never the artifact's pipeline.
 NOT_COMIC = "artifacts.job_id NOT IN (SELECT id FROM jobs WHERE pipeline LIKE 'comic.%')"
@@ -313,6 +342,16 @@ class Store:
     def comparisons(self) -> list[ChoiceComparison]:
         with Session(self._engine) as s:
             return list(s.exec(select(ChoiceComparison).order_by(ChoiceComparison.created_at.desc())))
+
+    def pose_benchmarks(self) -> list[PoseBenchmark]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(PoseBenchmark).order_by(PoseBenchmark.created_at.desc())))
+
+    def pose_runs(self, benchmark_id: str) -> list[PoseRun]:
+        """Oldest first."""
+        with Session(self._engine) as s:
+            q = select(PoseRun).where(PoseRun.benchmark_id == benchmark_id).order_by(PoseRun.created_at, PoseRun.id)
+            return list(s.exec(q))
 
     def update_episode(self, id: str, revision: int, **values) -> Episode | None:
         """Write `values` and add one to the revision, only while it is still `revision`; None when

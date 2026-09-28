@@ -122,6 +122,10 @@ class Settings:
         return self.models_dir / "dwpose"
 
     @property
+    def rtmw_dir(self) -> Path:
+        return self.models_dir / "pose" / "rtmw"  # tools/fetch_pose_candidates.py rtmw
+
+    @property
     def depth_dir(self) -> Path:
         return self.models_dir / "depth-anything-v2-large"
 

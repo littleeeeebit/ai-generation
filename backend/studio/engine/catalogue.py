@@ -164,7 +164,7 @@ class Spec:
 
 def specs(s: Settings) -> list[Spec]:
     from studio.comic import scoring
-    from studio.engine import h3, wan
+    from studio.engine import h3, preprocess, wan
     from studio.engine.registry import ANIMA, ANIMA_FOLDER, BLOCK_MAP
     from studio.pipelines.upscale_seedvr2 import DIT, VAE
 
@@ -192,6 +192,9 @@ def specs(s: Settings) -> list[Spec]:
         fetched("lllite-depth", "LLLite depth control", "control"),
         fetched("lllite-any", "LLLite lines and sketch control", "control"),
         fetched("dwpose", "DWPose, pose extraction", "control"),
+        # Apache-2.0. The pose extractor comic phase 15 selected; openmmlab zips, not a Hub repo.
+        Spec("rtmw", "RTMW, anime pose extraction", "control", tuple(s.rtmw_dir / f for f in preprocess.Rtmw.FILES),
+             (), "python tools/fetch_pose_candidates.py rtmw"),
         fetched("depth-anything-v2", "Depth Anything V2, depth extraction", "control"),
         fetched("sam2.1-hiera-large", "SAM 2.1, click to mask", "control", ("sam.mask",)),
         Spec("wan22-i2v", "Wan2.2 I2V experts, umT5 and VAE", "video",

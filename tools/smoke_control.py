@@ -18,7 +18,7 @@ import torch
 from PIL import Image
 from studio import settings as settings_mod
 from studio.engine.detect import FaceDetector
-from studio.engine.preprocess import Depth, DWPose
+from studio.engine.preprocess import Depth, DWPose, Rtmw
 from studio.engine.registry import ANIMA, default_registry
 from studio.pipelines.base import ArtifactRef, RunContext
 from studio.pipelines.control_extract import ControlExtract
@@ -78,7 +78,7 @@ def main() -> None:
     anima = {"control_weights": settings.control_weights}
     t2i = T2IAnima(**anima, detailer=detailer)
     detail = DetailFace(**anima, detailer=detailer)
-    extract = ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir))
+    extract = ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir), Rtmw(settings.rtmw_dir))
     base = {"seed": 1234, "steps": args.steps, "engine": 2}
 
     [src], _, _ = run(t2i, "t2i source (warm-up)", **base, prompt=SOURCE, ratios=["3:4"])
