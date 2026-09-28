@@ -537,6 +537,163 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comic-pose-benchmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Pose Benchmarks */
+        get: operations["list_pose_benchmarks_comic_pose_benchmarks_get"];
+        put?: never;
+        /**
+         * Create Pose Benchmark
+         * @description A benchmark with the corpus's 120 samples, none generated yet.
+         */
+        post: operations["create_pose_benchmark_comic_pose_benchmarks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-pose-benchmarks/{bid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pose Benchmark */
+        get: operations["get_pose_benchmark_comic_pose_benchmarks__bid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-pose-benchmarks/{bid}/samples/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Pose Samples
+         * @description Queue comic.pose_samples for every sample without an image (409 while one runs).
+         */
+        post: operations["generate_pose_samples_comic_pose_benchmarks__bid__samples_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-pose-benchmarks/{bid}/samples/{sid}/annotation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Pose Annotation
+         * @description A sample's persons, boxes and joints as annotated; 409 once frozen or when the sample
+         *     changed since `expected_version`.
+         */
+        put: operations["put_pose_annotation_comic_pose_benchmarks__bid__samples__sid__annotation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-pose-benchmarks/{bid}/samples/{sid}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Pose Sample
+         * @description Mark a sample of the fixed review sample checked by eye (or not).
+         */
+        post: operations["review_pose_sample_comic_pose_benchmarks__bid__samples__sid__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-pose-benchmarks/{bid}/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze Pose Benchmark
+         * @description Draw the calibration/test split and hash the images and annotations, which then lock.
+         */
+        post: operations["freeze_pose_benchmark_comic_pose_benchmarks__bid__freeze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-pose-benchmarks/{bid}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Pose Runs
+         * @description Measure the named candidates on the frozen benchmark in one comic.pose_bench job; a
+         *     candidate not fetched at its pins is recorded excluded, never scored zero.
+         */
+        post: operations["start_pose_runs_comic_pose_benchmarks__bid__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-pose-benchmarks/{bid}/runs/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pose Run */
+        get: operations["pose_run_comic_pose_benchmarks__bid__runs__rid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -987,6 +1144,11 @@ export interface components {
             page: number;
             /** Panel */
             panel: number;
+        };
+        /** Annotation */
+        Annotation: {
+            /** Persons */
+            persons: components["schemas"]["GTPerson"][];
         };
         /** Appearance */
         Appearance: {
@@ -1653,6 +1815,28 @@ export interface components {
             name: string;
             /** Tags */
             tags: string;
+        };
+        /**
+         * GTPerson
+         * @description One visible person: an id unique in the image, the body box (x0, y0, x1, y1) and the 18 body
+         *     joints in OpenPose order, each [x, y, visible]; fractions of the image.
+         */
+        GTPerson: {
+            /** Id */
+            id: string;
+            /** Box */
+            box: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Joints */
+            joints: [
+                number,
+                number,
+                boolean
+            ][];
         };
         /**
          * GeneratedLayout
@@ -2503,6 +2687,296 @@ export interface components {
             page: number;
             /** Edited */
             edited: boolean;
+        };
+        /** PoseAnnotationIn */
+        PoseAnnotationIn: {
+            /** Expected Version */
+            expected_version: number;
+            /** Annotation */
+            annotation: {
+                [key: string]: unknown;
+            };
+        };
+        /** PoseBenchmarkIn */
+        PoseBenchmarkIn: {
+            /**
+             * Corpus Id
+             * @default v1
+             */
+            corpus_id: string;
+        };
+        /**
+         * PoseBenchmarkOut
+         * @description The anime pose benchmark (studio.comic.pose_benchmark).
+         */
+        PoseBenchmarkOut: {
+            /** Id */
+            id: string;
+            /** Corpus Id */
+            corpus_id: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "collecting" | "frozen";
+            /** Buckets */
+            buckets: components["schemas"]["PoseBucket"][];
+            /** Samples */
+            samples: components["schemas"]["PoseSample"][];
+            generation: components["schemas"]["PoseJob"] | null;
+            runs_job: components["schemas"]["PoseJob"] | null;
+            counts: components["schemas"]["PoseCounts"];
+            /** Blockers */
+            blockers: string[];
+            frozen: components["schemas"]["PoseFrozen"] | null;
+            /** Candidates */
+            candidates: components["schemas"]["PoseCandidateInfo"][];
+            report: components["schemas"]["PoseReport"] | null;
+        };
+        /** PoseBenchmarkSummary */
+        PoseBenchmarkSummary: {
+            /** Id */
+            id: string;
+            /** Corpus Id */
+            corpus_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "collecting" | "frozen";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PoseBucket */
+        PoseBucket: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Shot */
+            shot: string;
+            /** Persons */
+            persons: number;
+        };
+        /** PoseCandidateInfo */
+        PoseCandidateInfo: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Fetch */
+            fetch: string | null;
+            /** Missing */
+            missing: string | null;
+            /** Excluded */
+            excluded: boolean;
+        };
+        /**
+         * PoseCandidateRow
+         * @description A candidate in the report, from its latest run on the frozen hashes.
+         */
+        PoseCandidateRow: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "running" | "excluded" | "failed" | "cancelled" | "not_run";
+            /** Run Id */
+            run_id: string | null;
+            /** Exclusion Reason */
+            exclusion_reason: string | null;
+            /** Error */
+            error: string | null;
+            /** Threshold */
+            threshold: number | null;
+            /** Person Recall */
+            person_recall: number | null;
+            /** Pck */
+            pck: number | null;
+            /** Usable Recall */
+            usable_recall: number | null;
+            /** Usable */
+            usable: number | null;
+            /** Persons */
+            persons: number | null;
+            /** False Persons */
+            false_persons: number | null;
+            /** Invisible Drawn */
+            invisible_drawn: number | null;
+            /** Keypoint Only */
+            keypoint_only: {
+                [key: string]: unknown;
+            } | null;
+            /** Bucket Metrics */
+            bucket_metrics: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            } | null;
+            /** P50 */
+            p50: number | null;
+            /** P95 */
+            p95: number | null;
+            /** Load Seconds */
+            load_seconds: number | null;
+            /** Peak Ram Mib */
+            peak_ram_mib: number | null;
+            /** Peak Vram Mib */
+            peak_vram_mib: number | null;
+            /** Hashes */
+            hashes: {
+                [key: string]: string;
+            } | null;
+            /** Manifest */
+            manifest: {
+                [key: string]: unknown;
+            };
+            /** Fits */
+            fits: boolean | null;
+        };
+        /** PoseCounts */
+        PoseCounts: {
+            /** Samples */
+            samples: number;
+            /** Generated */
+            generated: number;
+            /** Annotated */
+            annotated: number;
+            /** Persons */
+            persons: number;
+            /** Reviewed */
+            reviewed: number;
+            /** Review */
+            review: number;
+        };
+        /** PoseFreezeIn */
+        PoseFreezeIn: {
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /** PoseFrozen */
+        PoseFrozen: {
+            /** At */
+            at: string;
+            /** Corpus Hash */
+            corpus_hash: string;
+            /** Annotations Version */
+            annotations_version: string;
+        };
+        /** PoseJob */
+        PoseJob: {
+            /** Job Id */
+            job_id: number;
+            /** Status */
+            status: string;
+            /** Progress */
+            progress: number;
+            /** Error */
+            error: string | null;
+        };
+        /** PoseReport */
+        PoseReport: {
+            /** Rule Version */
+            rule_version: number;
+            /** Corpus Hash */
+            corpus_hash: string;
+            /** Annotations Version */
+            annotations_version: string;
+            /** Split */
+            split: {
+                [key: string]: number;
+            };
+            /** Selected Id */
+            selected_id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "automatic" | "assisted" | "unqualified";
+            /** Reason */
+            reason: string;
+            /** Limits */
+            limits: {
+                [key: string]: number;
+            };
+            /** Candidates */
+            candidates: components["schemas"]["PoseCandidateRow"][];
+            /** Report Hash */
+            report_hash: string;
+        };
+        /** PoseReviewIn */
+        PoseReviewIn: {
+            /** Reviewed */
+            reviewed: boolean;
+        };
+        /**
+         * PoseRunDetail
+         * @description One run's per-sample predictions (OpenPose body, fractions) and their scoring.
+         */
+        PoseRunDetail: {
+            /** Id */
+            id: string;
+            /** Candidate Id */
+            candidate_id: string;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: {
+                [key: string]: unknown;
+            };
+            /** Samples */
+            samples: {
+                [key: string]: unknown;
+            };
+        };
+        /** PoseRunsIn */
+        PoseRunsIn: {
+            /** Candidate Ids */
+            candidate_ids: string[];
+        };
+        /** PoseSample */
+        PoseSample: {
+            /** Id */
+            id: string;
+            /** Bucket */
+            bucket: string;
+            /** Index */
+            index: number;
+            /** Prompt */
+            prompt: string;
+            /** Seed */
+            seed: number;
+            /** Ratio */
+            ratio: string;
+            /** Artifact Id */
+            artifact_id: number | null;
+            /** Width */
+            width: number | null;
+            /** Height */
+            height: number | null;
+            annotation: components["schemas"]["Annotation"] | null;
+            /** Annotation Version */
+            annotation_version: number;
+            /** Reviewed */
+            reviewed: boolean;
+            /** Review */
+            review: boolean;
+            /** Split */
+            split: ("calibration" | "test") | null;
         };
         /** PreviewIn */
         PreviewIn: {
@@ -4063,6 +4537,295 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_pose_benchmarks_comic_pose_benchmarks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseBenchmarkSummary"][];
+                };
+            };
+        };
+    };
+    create_pose_benchmark_comic_pose_benchmarks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoseBenchmarkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseBenchmarkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pose_benchmark_comic_pose_benchmarks__bid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseBenchmarkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_pose_samples_comic_pose_benchmarks__bid__samples_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseBenchmarkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_pose_annotation_comic_pose_benchmarks__bid__samples__sid__annotation_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoseAnnotationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseBenchmarkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_pose_sample_comic_pose_benchmarks__bid__samples__sid__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoseReviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseBenchmarkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    freeze_pose_benchmark_comic_pose_benchmarks__bid__freeze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoseFreezeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseBenchmarkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_pose_runs_comic_pose_benchmarks__bid__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoseRunsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseBenchmarkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pose_run_comic_pose_benchmarks__bid__runs__rid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bid: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoseRunDetail"];
                 };
             };
             /** @description Validation Error */

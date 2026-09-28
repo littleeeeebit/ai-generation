@@ -8,11 +8,13 @@ import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
 import { Models } from './Models'
-import { PoseEditor } from './PoseEditor'
+import { PoseMapEditor } from './PoseEditor'
 import { initialValues, pick, ratioSize, retarget, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
 
 const VIEWS = ['Gallery', 'Comics', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
+// The comic phase 15 benchmark: RTMW reads 66% of anime poses usably, so each extraction is checked.
+const EXTRACTED = 'Extracted with RTMW, which gets about two in three anime poses right: move wrong joints, add missed ones, hide what is not there, then save. Cancel keeps it as extracted.'
 
 /** useState whose value outlives a reload of the tab (Chrome reloaded it as an H3 job pinned its
  * 25 GiB of RAM, phase 9); closing the tab drops it. */
@@ -82,9 +84,10 @@ export default function App() {
   const missing = models ? missingModels(models) : {}
   // Kept across a reload: a backend restart from Settings reloads the page onto the new backend.
   const [view, setView] = useDraft<(typeof VIEWS)[number]>('view', 'Gallery')
-  // The full-screen editor open over the gallery; `index` names the control chip it edits.
+  // The full-screen editor open over the gallery; `index` names the control chip it edits. A pose
+  // just extracted is named by its map, since its chip is only added on the next render.
   const [editor, setEditor] = useState<
-    { kind: 'mask' } | { kind: 'sketch'; index?: number } | { kind: 'pose'; index: number } | null
+    { kind: 'mask' } | { kind: 'sketch'; index?: number } | { kind: 'pose'; index: number } | { kind: 'pose'; map: number } | null
   >(null)
   const [extracting, setExtracting] = useState<{ busy: string | null; error: string | null }>({ busy: null, error: null })
 
@@ -143,6 +146,8 @@ export default function App() {
     try {
       const map = await runJob('control.extract', { source, type })
       addControl({ type: type === 'grey' ? 'any' : type, map })
+      // RTMW reads anime poses in assisted mode (comic phase 15): every extraction opens for a check
+      if (type === 'pose') setEditor({ kind: 'pose', map })
       setExtracting({ busy: null, error: null })
     } catch (e) {
       setExtracting({ busy: null, error: `extract ${type}: ${(e as Error).message}` })
@@ -230,6 +235,7 @@ export default function App() {
   }
 
   const chosenControls = (current?.controls as Control[] | undefined) ?? []
+  const poseIndex = editor?.kind !== 'pose' ? -1 : 'map' in editor ? chosenControls.findIndex((c) => c.map === editor.map) : editor.index
   const source = typeof current?.source === 'number' ? current.source : undefined
   // A sketch without a source is drawn at the size t2i will make (its first ratio).
   const sketchSize = ratioSize(
@@ -310,7 +316,7 @@ export default function App() {
                 onMask={() => setEditor({ kind: 'mask' })}
                 controls={{
                   ...extracting,
-                  onEdit: (index, kind) => setEditor({ kind, index }),
+                  onEdit: (index, kind) => setEditor(kind === 'pose' ? { kind, index } : { kind, index }),
                   onSketch: () => setEditor({ kind: 'sketch' }),
                 }}
               />
@@ -337,10 +343,11 @@ export default function App() {
                 onClose={() => setEditor(null)}
               />
             )}
-            {editor?.kind === 'pose' && chosenControls[editor.index] && (
-              <PoseEditor
-                map={chosenControls[editor.index].map}
-                onDone={(map) => { replaceMap(editor.index, map); setEditor(null) }}
+            {editor?.kind === 'pose' && chosenControls[poseIndex] && (
+              <PoseMapEditor
+                map={chosenControls[poseIndex].map}
+                note={'map' in editor ? EXTRACTED : undefined}
+                onDone={(map) => { replaceMap(poseIndex, map); setEditor(null) }}
                 onClose={() => setEditor(null)}
               />
             )}

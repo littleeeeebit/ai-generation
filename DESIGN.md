@@ -304,7 +304,8 @@ Extract pose, Extract depth, Extract lines). A control map opened from "Made fro
 Pose editor: full screen like the mask editor; the source at 60% under an SVG of the pose in
 DWPose's own limb colours. Body joints are the only handles; face and hand points follow the
 nose and wrists. Reset and "Save pose"; saving has the backend redraw the map, so the editor
-never has to match DWPose's drawing.
+never has to match DWPose's drawing. (Comic phase 15: the extractor is RTMW, and the editor
+gains the joint list and opens by itself after Extract pose.)
 
 Sketch: the mask editor in a second mode: white paper, black ink, brush and eraser only, the
 source (when there is one) at 25% to trace over, not saved. Without a source the paper is the
@@ -1057,6 +1058,83 @@ are the 12 px medium note, notices the 12 px muted note, the stale detail the 12
 note. Colour (step 4): no new hue. Leftover whitespace (step 5): none added. The left settings
 column is 2 px wider than its 145 px box because of the earlier "Expand prompts" button, not a
 phase 14 control.
+
+## Comic phase 15: pose benchmark
+
+```
+Who:      the solo creator deciding which pose extractor the comic's pose library may trust
+To do:    draw and annotate 120 fixed images, freeze them, measure every extractor on them
+Success:  the report names the extractor and its mode (automatic, assisted or unqualified), with
+          the numbers behind it, and a missed pose can be corrected into a pose map
+```
+
+```
+Comics: [Episodes] [Locations] [Layouts] [Layout chooser] [Pose benchmark]   (wraps at 400 px)
+│ Pose benchmark · v1   frozen <date> · corpus 925a09dc · annotations 94b356ac          │
+│ 120 of 120 drawn · 120 annotated (170 persons) · 10 of 10 review images checked       │
+│ [Draw the N missing images] Drawing · 34% [Cancel]  [Freeze]  what freezing does       │  (collecting only)
+│ · blockers, one line each                                                              │
+│ Images [All 120 v]  Open an image to mark each visible person … White lines are the annotation. │
+│ ┌ thumb + white skeleton ┐ ┌ … ┐   id · n persons · split   ☐ Checked by eye (review only) │
+│ Extractors                                                                             │
+│ ☐ DWPose … ready   ☐ RTMW … ready   ☐ ViTPose … ready   ☐ bizarre … excluded · reason   │
+│ [Measure 4 selected]  Measuring · 40% [Cancel]  what a run does                         │
+│ RTMW … · automatic   rule v1 · report <hash>                                            │
+│ reason sentence                                                                        │
+│ [Usable poses] [Persons found] [Joints within 10%] [Latency] [Peak memory]             │
+│ table: extractor · status · threshold · … · fits · [Failures]   (scrolls sideways)     │
+│ Usable poses by kind of shot: one row per bucket, one column per measured extractor    │
+│ ▸ Pins and hashes                                                                      │
+│ <extractor> · N test images with a miss  [Close]                                        │
+│ ┌ thumb: white annotation + OpenPose-coloured prediction ┐  id · 1/2 usable · 1 false   │
+Pose editor (annotation): toolbar · prompt as the note · canvas | Joints aside: people, +Person,
+  Remove, body box (%), Fit box, 18 rows: name · X % · Y % · Visible
+```
+
+- One benchmark per corpus is shown, the newest; it is a long, resumable job (an hour and a half of
+  drawing, then hand annotation), so it is a tab, not a dialog.
+- Annotation reuses the pose map editor with two props: `inspector` adds the joint list (the
+  keyboard route: pick a joint, type its position, or click the image to place it and move to the
+  next) and `boxes` adds the body box with draggable corners. A joint's Visible switch is the
+  annotation's visibility flag; a hidden joint is not drawn.
+- Freeze is always shown while collecting, disabled with its blockers listed under it, so the
+  rule (every image drawn and annotated, the fixed review sample checked) is read where it is used.
+  After freezing, the image cards stop opening and show their split.
+- Colours carry one meaning each: white is always the annotation (thumbnails, boxes), the OpenPose
+  limb colours are always a prediction, drawn only at the extractor's calibrated threshold.
+- A correction opens the prediction in the same editor and saves a new pose map through
+  control.extract; the frozen annotation never changes, and the note under the toolbar says so.
+- Below `lg` the editor body is one scrolling column: the image at its own size, the joint list
+  under it. Side by side, the image is sized to the viewport height, which a stacked list would
+  have squeezed to nothing.
+- RTMW is the studio's pose extractor since this phase, in assisted mode: Extract pose opens the
+  editor on the new map with the joint list, and the note under the toolbar says RTMW gets about
+  two in three anime poses right and that Cancel keeps it as extracted. Opening a pose chip later
+  shows the same editor without the note. Measured on the studio editor (#125): 1920 px shows the
+  joint aside beside the image with no role differences; the 400 px iframe is one column with
+  `scrollWidth` 400; +Person, Remove, a Visible switch, joint picking, Reset, Cancel and Save pose
+  each fired.
+
+Measured in the browser (design pass step 2): at 1920 px the joint aside is 320 px and its X/Y
+fields 60 px (58 px inner; at 52 px "31.1" overflowed the number field's spinner room, now none
+does), the image beside it 1262 × 841 with no body scroll. In a 400 px same-origin iframe
+`scrollWidth` is 385 of 400; the two report tables scroll inside 338 px boxes (880 and 369 px
+wide); the failure cards are 163 px, two to a row; the editor stacks with the image at 338 × 455
+and the joints under it (the body scrolls 590 of 1120 px), where before the fix the image area
+was 32 px and the picture overlapped the list. The consistency check leaves two intended
+differences: the Failures panel's `border-t pt-3` separator and the table's Failures button at
+12 px, the row-action size EpisodeEditor and ScriptEditor use. Every control fired: Start, Draw
+the missing images, the image filter (All, Not annotated, Review sample, each bucket), an image
+card, Save annotation, Checked by eye, Freeze, each extractor box, Measure and its Cancel
+(`DELETE /jobs/7`; the row kept its measurement), Failures, a failure card, Cancel and Save as
+pose map in the editor, Close, Pins and hashes. Draw's Cancel is the same handler as Measure's
+and was not pressed: nothing was left to draw. Typography (step 3): five
+levels, as before: 16 px semibold for the headlines (the benchmark, the verdict; phase 12's
+verdict is the same level), 14 px medium for section headings and stat values (phase 12's stat
+tile), 14 px regular for extractor labels and the reason, 12 px medium for labels, buttons and
+table headers, 12 px regular for notes. Colour (step 4): no new hue; white is the annotation,
+the OpenPose limb colours the prediction. Leftover whitespace (step 5): the report's numbers
+already have their tiles and tables; nothing added.
 
 ## Colour
 

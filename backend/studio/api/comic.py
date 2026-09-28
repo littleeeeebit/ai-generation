@@ -27,6 +27,7 @@ from studio.comic import (
     layouts,
     lettering,
     mica,
+    pose_benchmark,
     prompts,
     render,
     scoring,
@@ -733,6 +734,164 @@ class LayoutPage(BaseModel):
     source: dict[str, Any] | None  # the pinned file: dataset, revision, sha256, licence
 
 
+class PoseBucket(BaseModel):
+    id: str
+    label: str
+    shot: str
+    persons: int  # how many the prompts ask for; the annotation records who is actually there
+
+
+class PoseSample(BaseModel):
+    id: str  # <bucket>-<nn>
+    bucket: str
+    index: int
+    prompt: str
+    seed: int
+    ratio: str
+    artifact_id: int | None  # None until generated
+    width: int | None
+    height: int | None
+    annotation: pose_benchmark.Annotation | None
+    annotation_version: int  # a save names the one it read (409)
+    reviewed: bool
+    review: bool  # in the fixed sample checked by eye before freezing
+    split: Literal["calibration", "test"] | None  # None until frozen
+
+
+class PoseJob(BaseModel):
+    job_id: int
+    status: str
+    progress: float
+    error: str | None
+
+
+class PoseCounts(BaseModel):
+    samples: int
+    generated: int
+    annotated: int
+    persons: int
+    reviewed: int
+    review: int
+
+
+class PoseFrozen(BaseModel):
+    at: str
+    corpus_hash: str  # of every sample's prompt, seed, ratio and image sha256
+    annotations_version: str  # of every annotation
+
+
+class PoseCandidateInfo(BaseModel):
+    id: str
+    name: str
+    fetch: str | None
+    missing: str | None  # why it cannot run now (not fetched, or excluded with its evidence)
+    excluded: bool  # excluded by the inventory, whatever is installed
+
+
+class PoseCandidateRow(BaseModel):
+    """A candidate in the report, from its latest run on the frozen hashes."""
+
+    id: str
+    name: str
+    status: Literal["done", "running", "excluded", "failed", "cancelled", "not_run"]
+    run_id: str | None
+    exclusion_reason: str | None
+    error: str | None
+    threshold: float | None  # calibrated on the calibration images, frozen with the run
+    person_recall: float | None
+    pck: float | None
+    usable_recall: float | None
+    usable: int | None
+    persons: int | None
+    false_persons: int | None
+    invisible_drawn: float | None
+    keypoint_only: dict[str, Any] | None  # pck, usable_recall … reading the ground-truth boxes
+    bucket_metrics: dict[str, dict[str, Any]] | None
+    p50: float | None  # seconds per image
+    p95: float | None
+    load_seconds: float | None
+    peak_ram_mib: int | None  # above the process's baseline
+    peak_vram_mib: int | None  # None: CPU only
+    hashes: dict[str, str] | None  # each file's sha256 as the run read it
+    manifest: dict[str, Any]  # source, licence, preprocess, pins
+    fits: bool | None  # within the memory and latency limits (done runs only)
+
+
+class PoseReport(BaseModel):
+    rule_version: int
+    corpus_hash: str
+    annotations_version: str
+    split: dict[str, int]
+    selected_id: str
+    mode: Literal["automatic", "assisted", "unqualified"]
+    reason: str
+    limits: dict[str, float]
+    candidates: list[PoseCandidateRow]
+    report_hash: str
+
+
+class PoseBenchmarkOut(BaseModel):
+    """The anime pose benchmark (studio.comic.pose_benchmark)."""
+
+    id: str
+    corpus_id: str
+    revision: int  # freeze names the one it read (409)
+    created_at: datetime
+    status: Literal["collecting", "frozen"]
+    buckets: list[PoseBucket]
+    samples: list[PoseSample]
+    generation: PoseJob | None  # the latest comic.pose_samples job
+    runs_job: PoseJob | None  # the latest comic.pose_bench job
+    counts: PoseCounts
+    blockers: list[str]  # what stops a freeze
+    frozen: PoseFrozen | None
+    candidates: list[PoseCandidateInfo]
+    report: PoseReport | None  # None until frozen
+
+
+class PoseBenchmarkSummary(BaseModel):
+    id: str
+    corpus_id: str
+    status: Literal["collecting", "frozen"]
+    created_at: datetime
+
+
+class PoseBenchmarkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    corpus_id: str = "v1"
+
+
+class PoseAnnotationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_version: int
+    annotation: dict[str, Any]  # pose_benchmark.Annotation; 422 names each error
+
+
+class PoseReviewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reviewed: bool
+
+
+class PoseFreezeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+
+
+class PoseRunsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    candidate_ids: list[str] = Field(min_length=1, max_length=len(pose_benchmark.CANDIDATES))
+
+
+class PoseRunDetail(BaseModel):
+    """One run's per-sample predictions (OpenPose body, fractions) and their scoring."""
+
+    id: str
+    candidate_id: str
+    status: str
+    summary: dict[str, Any]
+    samples: dict[str, Any]  # sample id -> {people, given, seconds, eval, eval_given}
+
+
 def _422(e: ValidationError) -> HTTPException:
     return HTTPException(422, json.loads(e.json(include_url=False)))
 
@@ -1166,9 +1325,80 @@ def router(settings: Settings) -> APIRouter:
         at = datetime.now().astimezone().isoformat(timespec="seconds")
         return change(request, cid, lambda rep: choice.adopt(rep, body.report_hash, installed(), at))
 
+    pose = APIRouter(prefix="/comic-pose-benchmarks", tags=["comics"])
+
+    def pose_call(request: Request, bid: str, fn, *a):
+        """fn(store, bid, *a), then the benchmark as it stands; 404, 409 and 422 from its errors."""
+        try:
+            fn(store(request), bid, *a)
+            row = pose_benchmark.benchmark(store(request), bid)
+        except KeyError:
+            raise HTTPException(404, "benchmark or run not found") from None
+        except pose_benchmark.Conflict as e:
+            raise HTTPException(409, str(e)) from None
+        except pose_benchmark.BenchError as e:
+            raise HTTPException(422, str(e)) from None
+        except ValidationError as e:
+            raise _422(e) from None
+        return pose_benchmark.view(store(request), row, settings)
+
+    @pose.get("", response_model=list[PoseBenchmarkSummary])
+    async def list_pose_benchmarks(request: Request):
+        return [{"id": b.id, "corpus_id": b.corpus_id, "created_at": b.created_at,
+                 "status": "frozen" if pose_benchmark.data(b)["frozen"] else "collecting"}
+                for b in store(request).pose_benchmarks()]  # fmt: skip
+
+    @pose.post("", response_model=PoseBenchmarkOut, status_code=201)
+    async def create_pose_benchmark(body: PoseBenchmarkIn, request: Request):
+        """A benchmark with the corpus's 120 samples, none generated yet."""
+        try:
+            row = pose_benchmark.create(store(request), body.corpus_id)
+        except pose_benchmark.BenchError as e:
+            raise HTTPException(422, str(e)) from None
+        return pose_benchmark.view(store(request), row, settings)
+
+    @pose.get("/{bid}", response_model=PoseBenchmarkOut)
+    async def get_pose_benchmark(bid: str, request: Request):
+        return pose_call(request, bid, lambda s, b: None)
+
+    @pose.post("/{bid}/samples/generate", response_model=PoseBenchmarkOut, status_code=202)
+    async def generate_pose_samples(bid: str, request: Request):
+        """Queue comic.pose_samples for every sample without an image (409 while one runs)."""
+        return pose_call(request, bid, pose_benchmark.start_generation, request.app.state.queue.submit)
+
+    @pose.put("/{bid}/samples/{sid}/annotation", response_model=PoseBenchmarkOut)
+    async def put_pose_annotation(bid: str, sid: str, body: PoseAnnotationIn, request: Request):
+        """A sample's persons, boxes and joints as annotated; 409 once frozen or when the sample
+        changed since `expected_version`."""
+        return pose_call(request, bid, pose_benchmark.save_annotation, sid, body.expected_version, body.annotation)
+
+    @pose.post("/{bid}/samples/{sid}/review", response_model=PoseBenchmarkOut)
+    async def review_pose_sample(bid: str, sid: str, body: PoseReviewIn, request: Request):
+        """Mark a sample of the fixed review sample checked by eye (or not)."""
+        return pose_call(request, bid, pose_benchmark.set_reviewed, sid, body.reviewed)
+
+    @pose.post("/{bid}/freeze", response_model=PoseBenchmarkOut)
+    async def freeze_pose_benchmark(bid: str, body: PoseFreezeIn, request: Request):
+        """Draw the calibration/test split and hash the images and annotations, which then lock."""
+        return pose_call(request, bid, lambda s, b: pose_benchmark.freeze(s, b, body.expected_revision, settings.data_dir))
+
+    @pose.post("/{bid}/runs", response_model=PoseBenchmarkOut, status_code=202)
+    async def start_pose_runs(bid: str, body: PoseRunsIn, request: Request):
+        """Measure the named candidates on the frozen benchmark in one comic.pose_bench job; a
+        candidate not fetched at its pins is recorded excluded, never scored zero."""
+        return pose_call(request, bid, pose_benchmark.start_runs, request.app.state.queue.submit, body.candidate_ids)
+
+    @pose.get("/{bid}/runs/{rid}", response_model=PoseRunDetail)
+    async def pose_run(bid: str, rid: str, request: Request):
+        try:
+            return pose_benchmark.run_detail(store(request), bid, rid)
+        except KeyError:
+            raise HTTPException(404, "run not found") from None
+
     both = APIRouter()
     both.include_router(r)
     both.include_router(loc)
     both.include_router(lay)
     both.include_router(cmp)
+    both.include_router(pose)
     return both

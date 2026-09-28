@@ -20,7 +20,7 @@ from studio.api.app import create_app
 from studio.engine.catalogue import TAGGER
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import Expander
-from studio.engine.preprocess import Depth, DWPose
+from studio.engine.preprocess import Depth, DWPose, Rtmw
 from studio.engine.registry import default_registry
 from studio.engine.sam import Sam
 from studio.engine.tagger import Tagger
@@ -43,6 +43,8 @@ from studio.recipes.comic import (
     ComicLayout,
     ComicPages,
     ComicPanels,
+    ComicPoseBench,
+    ComicPoseSamples,
     ComicRender,
 )
 from studio.recipes.t2v_anima_h3 import T2VAnimaH3
@@ -99,7 +101,7 @@ def main() -> None:
             InpaintAnima(**anima, lllite_path=settings.lllite_inpaint_path),
             DetailFace(**anima, detailer=detailer, tagger=tagger),
             SamMask(Sam(settings.sam_dir)),
-            ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir)),
+            ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir), Rtmw(settings.rtmw_dir)),
             UpscaleSeedVR2(cli_command(settings.seedvr2_code_dir), settings.seedvr2_weights_dir, settings.sage),
             I2VWan22(expander, tagger),
             VideoRetime(),
@@ -116,6 +118,8 @@ def main() -> None:
             ComicPanels(expander),
             ComicLayout(settings=settings),
             ComicCompare(settings=settings),
+            ComicPoseSamples(),
+            ComicPoseBench(settings),
             TagBackfill(tagger, settings.data_dir),
         ),
         default_registry(settings, before_gpu=expander.free_gpu, smalls={TAGGER: tagger}),

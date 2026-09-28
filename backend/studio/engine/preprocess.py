@@ -1,5 +1,5 @@
-"""Control maps from an image (phase 6): DWPose keypoints and their drawing, Depth Anything V2
-depth, greyscale.
+"""Control maps from an image (phase 6): DWPose or RTMW keypoints (RTMW since comic phase 15)
+and their drawing, Depth Anything V2 depth, greyscale.
 
 DWPose is a port of easy_dwpose 1.0.2 (the tool the pose LLLite's card names; Apache-2.0):
 YOLOX-L person boxes, then the 133 whole-body keypoints of each box, both through onnxruntime
@@ -167,8 +167,10 @@ def _warp(center: np.ndarray, scale: np.ndarray, out_w: int, out_h: int) -> np.n
     return cv2.getAffineTransform(src, dst)
 
 
-def _keypoints(session, boxes: np.ndarray, img: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """dw-ll_ucoco_384 on each box (the whole image when there is none): (N, 133, 2), (N, 133)."""
+def _keypoints(session, boxes: np.ndarray, img: np.ndarray, combine=np.minimum) -> tuple[np.ndarray, np.ndarray]:
+    """dw-ll_ucoco_384 on each box (the whole image when there is none): (N, 133, 2), (N, 133).
+    Any RTMPose-family SimCC model reads the same way (comic phase 15's RTMW); `combine` merges the
+    x and y maxima into the score (easy_dwpose takes the lower, rtmlib the mean)."""
     import cv2
 
     h, w = session.get_inputs()[0].shape[2:]
@@ -184,7 +186,7 @@ def _keypoints(session, boxes: np.ndarray, img: np.ndarray) -> tuple[np.ndarray,
         x = ((crop - mean) / std).transpose(2, 0, 1)[None].astype(np.float32)
         simcc_x, simcc_y = session.run(None, {session.get_inputs()[0].name: x})
         loc = np.stack([simcc_x[0].argmax(1), simcc_y[0].argmax(1)], -1).astype(np.float32)
-        val = np.minimum(simcc_x[0].max(1), simcc_y[0].max(1))
+        val = combine(simcc_x[0].max(1), simcc_y[0].max(1))
         loc[val <= 0.0] = -1
         kp = loc / 2.0 / np.array([w, h]) * scale + center - scale / 2
         all_kp.append(kp)
@@ -222,6 +224,12 @@ class DWPose:
         self._sessions = None
 
     def __call__(self, image: Image.Image) -> list[dict]:
+        return self.detect(image)[0]
+
+    def detect(self, image: Image.Image, boxes=None) -> tuple[list[dict], np.ndarray]:
+        """The people and the boxes they were read in, (N, 4) x0 y0 x1 y1 as fractions of the image
+        (the whole image when YOLOX found no one). `boxes`, as fractions, are read instead of
+        YOLOX's: the pose benchmark's keypoint-only pass (comic phase 15)."""
         # ponytail: DWPose on CPU (~1 s per image); move to onnxruntime-gpu if extraction ever waits on it.
         import cv2
 
@@ -238,8 +246,77 @@ class DWPose:
         W, H = detect_size(rgb.shape[1], rgb.shape[0])
         up = W * H > rgb.shape[0] * rgb.shape[1]
         img = cv2.resize(rgb, (W, H), interpolation=cv2.INTER_LANCZOS4 if up else cv2.INTER_AREA)
-        kp, score = _keypoints(pose, _person_boxes(det, img), img)
-        return to_people(kp, score, W, H)
+        scale = np.array([W, H, W, H], dtype=np.float32)
+        found = _person_boxes(det, img) if boxes is None else np.asarray(boxes, dtype=np.float32).reshape(-1, 4) * scale
+        kp, score = _keypoints(pose, found, img)
+        if len(found) == 0:
+            found = np.array([[0, 0, W, H]], dtype=np.float32)
+        return to_people(kp, score, W, H), found / scale
+
+
+# --- RTMW inference -----------------------------------------------------------------------------
+
+# RTMW's SimCC scores run about 1 to 8, not DWPose's 0 to 1. The comic phase 15 benchmark
+# calibrated 2.9885 as its threshold (best joint F1 on the calibration images, rule 2, report
+# 487ffd61); scores are scaled so that it lands on MIN_SCORE, where the drawing and the editor cut.
+RTMW_THRESHOLD = 2.9885
+
+
+def _humanart_boxes(session, bgr: np.ndarray) -> np.ndarray:
+    """rtmlib's YOLOX for an export with NMS inside: a 640 letterbox padded with 114 at the bottom
+    right, then persons (label 0) scoring over 0.3, x0 y0 x1 y1 in image pixels."""
+    import cv2
+
+    h, w = bgr.shape[:2]
+    ratio = min(640 / h, 640 / w)
+    padded = np.full((640, 640, 3), 114, dtype=np.uint8)
+    resized = cv2.resize(bgr, (int(w * ratio), int(h * ratio)), interpolation=cv2.INTER_LINEAR)
+    padded[: resized.shape[0], : resized.shape[1]] = resized
+    x = np.ascontiguousarray(padded.transpose(2, 0, 1), dtype=np.float32)[None]
+    dets, labels = session.run(None, {session.get_inputs()[0].name: x})
+    keep = (dets[0, :, 4] > MIN_SCORE) & (labels[0] == 0)
+    return dets[0, keep, :4] / ratio
+
+
+class Rtmw:
+    """RTMW-l 384x288 with rtmlib's HumanArt YOLOX-m (its 'performance' mode), both through
+    onnxruntime on the CPU, on the full image: the extractor the comic phase 15 benchmark selected
+    for anime, in assisted mode. The same 133 whole-body points as DWPose, so the same people.
+    Created on first use and kept, like DWPose (~500 MB of RAM)."""
+
+    FILES = ("yolox_m_humanart.onnx", "rtmw-dw-x-l_384x288.onnx")
+
+    def __init__(self, model_dir: Path):
+        self.dir = model_dir
+        self._sessions = None
+
+    def __call__(self, image: Image.Image) -> list[dict]:
+        kp, score, _ = self.raw(image)
+        # ponytail: one threshold scales the face and hands too; it was calibrated on the body only.
+        return to_people(kp, score / RTMW_THRESHOLD * MIN_SCORE, *image.size)  # at the threshold: exactly MIN_SCORE
+
+    def raw(self, image: Image.Image, boxes=None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(N, 133, 2) points in pixels, (N, 133) raw scores (rtmlib's mean of the x and y maxima)
+        and the (N, 4) x0 y0 x1 y1 pixel boxes read (the whole image when no one was found).
+        `boxes`, as fractions, are read instead of the detector's (the benchmark's keypoint-only pass)."""
+        if self._sessions is None:
+            if not all((self.dir / f).is_file() for f in self.FILES):
+                raise ModelMissing(f"RTMW not found in {self.dir}; run `python tools/fetch_pose_candidates.py rtmw`")
+            import onnxruntime as ort
+
+            self._sessions = tuple(
+                ort.InferenceSession(str(self.dir / f), providers=["CPUExecutionProvider"]) for f in self.FILES
+            )
+        det, pose = self._sessions
+        rgb = np.asarray(image.convert("RGB"))
+        H, W = rgb.shape[:2]
+        # The detector's pipeline reads BGR; the pose model's reads RGB (their pipeline.json to_rgb).
+        found = (_humanart_boxes(det, np.ascontiguousarray(rgb[..., ::-1])) if boxes is None
+                 else np.asarray(boxes, dtype=np.float32).reshape(-1, 4) * np.array([W, H, W, H], dtype=np.float32))  # fmt: skip
+        kp, score = _keypoints(pose, found, rgb, combine=lambda x, y: (x + y) / 2)
+        if len(found) == 0:
+            found = np.array([[0, 0, W, H]], dtype=np.float32)
+        return kp, score, found
 
 
 # --- depth and grey -----------------------------------------------------------------------------

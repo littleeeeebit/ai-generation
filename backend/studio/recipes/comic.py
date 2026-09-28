@@ -27,6 +27,11 @@ with another prompt and document.
 
 comic.layout (phase 11) asks each named page's layout Choice of hosted Jev, or of local Mica (phase
 12), and stores the answers. comic.compare (phase 12) asks the frozen corpus of both.
+
+comic.pose_samples (phase 15) renders the pose benchmark's images, a t2i.anima step each, and
+lands each on its sample as soon as it is saved. comic.pose_bench measures candidate pose
+extractors on the frozen benchmark, on the CPU, one after another, storing each one's run as it
+ends.
 """
 
 import contextlib
@@ -46,7 +51,7 @@ from pydantic import (
     model_validator,
 )
 
-from studio.comic import choice, mica, prompts, scoring, script, service
+from studio.comic import choice, mica, pose_benchmark, prompts, scoring, script, service
 from studio.comic.models import MAX_CANDIDATES, ColourMode, Frac
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import ExpandError
@@ -462,4 +467,78 @@ class ComicCompare(Chooser):
             why = "cancelled" if isinstance(e, Cancelled) else str(e) or type(e).__name__
             ctx.with_store(lambda store: choice.end_comparison(store, req.comparison_id, runtime, why))
             raise
+        return []
+
+
+class PoseSampleItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sample_id: str
+    prompt: str
+    seed: int = Field(ge=0, lt=2**32)
+    ratio: str
+
+
+class ComicPoseSamplesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    benchmark_id: str
+    items: list[PoseSampleItem] = Field(min_length=1, max_length=200)
+
+
+class ComicPoseSamples:
+    """comic.pose_samples (phase 15): each benchmark sample a t2i.anima step at the 1 MP default,
+    landed on its sample once saved. A cancel or a crash leaves the rest without an image; asking
+    again renders only those."""
+
+    name = "comic.pose_samples"
+    Request = ComicPoseSamplesRequest
+
+    def run(self, req: ComicPoseSamplesRequest, ctx: RunContext) -> list[Output]:
+        n = len(req.items)
+        for i, it in enumerate(req.items):
+            ctx.check_cancel()
+            # ponytail: an image saved just before a crash is not landed; its sample renders again.
+            [aid] = ctx.step("t2i.anima", {"prompt": it.prompt, "seed": it.seed, "ratios": [it.ratio], "megapixels": 1.0},
+                             (i / n, (i + 1) / n))  # fmt: skip
+            ctx.with_store(lambda store, s=it.sample_id, a=aid: pose_benchmark.record_sample(store, req.benchmark_id, s, a))
+        return []
+
+
+class ComicPoseBenchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    benchmark_id: str
+    runs: dict[str, str]  # candidate id -> its PoseRun id, measured in this order
+
+
+class ComicPoseBench:
+    """comic.pose_bench (phase 15): each named candidate measured on the frozen benchmark, on the
+    CPU (pose_benchmark.measure), its run stored as it ends. A candidate that fails is stored
+    failed and the next goes on; a cancel stores the current one and the rest cancelled."""
+
+    name = "comic.pose_bench"
+    Request = ComicPoseBenchRequest
+
+    def __init__(self, settings: Settings, readers=None):
+        self.settings = settings
+        self.readers = readers or pose_benchmark.READERS
+
+    def run(self, req: ComicPoseBenchRequest, ctx: RunContext) -> list[Output]:
+        frozen = ctx.with_store(lambda store: pose_benchmark.frozen_set(store, req.benchmark_id, self.settings.data_dir))
+        order = list(req.runs.items())
+        on = {"corpus_hash": frozen["corpus_hash"], "annotations_version": frozen["annotations_version"],
+              "rule_version": pose_benchmark.RULE_VERSION}  # fmt: skip
+        for k, (cid, rid) in enumerate(order):
+            def progress(f, k=k):
+                ctx.progress((k + f) / len(order))
+
+            try:
+                summary, samples = pose_benchmark.measure(cid, self.settings, frozen, progress, ctx.check_cancel, self.readers)
+            except Cancelled:
+                for c, r in order[k:]:
+                    s = {"candidate": c, "status": "cancelled", **on}
+                    ctx.with_store(lambda store, r=r, s=s: pose_benchmark.record_run(store, r, s, {}))
+                raise
+            except Exception as e:  # one candidate's failure is its run's result
+                log.exception("pose benchmark: %s failed", cid)
+                summary, samples = {"candidate": cid, "status": "failed", "error": f"{type(e).__name__}: {e}", **on}, {}
+            ctx.with_store(lambda store, r=rid, s=summary, p=samples: pose_benchmark.record_run(store, r, s, p))
         return []

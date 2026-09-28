@@ -55,6 +55,9 @@ fonttools==4.66.0
 timm==1.0.30
 # --- DWPose on the CPU (engine/preprocess.py)
 onnxruntime==1.30.0
+# --- the pose benchmark's ViTPose candidate (comic/pose_benchmark.py): transformers' VitPose
+# image processor warps each box and smooths the heatmaps with scipy.ndimage
+scipy==1.18.1
 
 # --- face detailer (engine/detect.py), and later the comic: panel / bubble detection
 # (ultralytics is AGPL-3.0; fine for personal use)

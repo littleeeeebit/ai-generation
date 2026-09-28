@@ -47,6 +47,9 @@ class ControlExtractRequest(BaseModel):
 
     source: int
     type: Literal["pose", "depth", "grey"]
+    # RTMW is what the comic phase 15 benchmark selected for anime (assisted: correct what it
+    # misses); DWPose is the phase 6 extractor. Read only for a pose without keypoints.
+    extractor: Literal["rtmw", "dwpose"] = "rtmw"
     detect_hands: bool = True
     detect_face: bool = True
     keypoints: list[Person] | None = Field(None, max_length=16)  # pose only: redraw these
@@ -64,8 +67,9 @@ class ControlExtract:
     name = "control.extract"
     Request = ControlExtractRequest
 
-    def __init__(self, dwpose: preprocess.DWPose, depth: preprocess.Depth):
-        self.dwpose, self.depth = dwpose, depth
+    def __init__(self, dwpose: preprocess.DWPose, depth: preprocess.Depth, rtmw: preprocess.Rtmw):
+        self.depth = depth
+        self.poses = {"dwpose": dwpose, "rtmw": rtmw}
 
     def run(self, req: ControlExtractRequest, ctx: RunContext) -> list[Output]:
         image = source_image(req)
@@ -77,7 +81,7 @@ class ControlExtract:
         else:
             people = params["keypoints"]
             if people is None:
-                people = self.dwpose(image)
+                people = self.poses[req.extractor](image)
                 for p in people:
                     p["hands"] = p["hands"] if req.detect_hands else []
                     p["face"] = p["face"] if req.detect_face else []
