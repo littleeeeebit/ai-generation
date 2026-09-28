@@ -57,7 +57,7 @@ def convert(src: Path) -> None:
     from transformers import BeitForImageClassification
 
     model, info = BeitForImageClassification.from_pretrained(
-        src, config=scoring.config(src), local_files_only=True, use_safetensors=False, weights_only=True,
+        src, config=scoring.config(json.loads((src / "config.json").read_text(encoding="utf-8"))), local_files_only=True, use_safetensors=False, weights_only=True,
         output_loading_info=True,
     )  # fmt: skip
     wrong = {k: sorted(map(str, v))[:5] for k, v in info.items() if v}

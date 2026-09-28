@@ -17,6 +17,7 @@ pinned too) and drops the bin; the backend never unpickles anything. The config'
 ImageNet's, left over from the base model: the inverse of `id2label` replaces it before loading.
 """
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -38,6 +39,9 @@ SOURCE = {  # the repository's files at REVISION, by sha256
 WEIGHTS = "model.safetensors"
 WEIGHTS_SHA256 = "36e784c2c9bb33f43670479e2fea27e208e01eaad557bf8827991f1ebcbd3715"
 KEPT = ("config.json", "preprocessor_config.json", "README.md")  # beside WEIGHTS; the bin is dropped
+# Each installed file's size: a cheap check on every episode read that catches a partial install
+# before any render; load() checks the bytes it uses against their sha256.
+SIZES = {"config.json": 34_764, "preprocessor_config.json": 302, "README.md": 1_643, WEIGHTS: 343_929_984}
 MANIFEST = "manifest.json"
 DIR = "cafe-aesthetic"  # under <data_dir>/models
 FETCH = "python tools/fetch_comic_scorer.py"
@@ -59,13 +63,17 @@ def pins() -> dict:
 
 
 def missing(settings: Settings) -> str | None:
-    """Why candidates cannot be scored, or None: the fetched model's manifest must name the pins."""
+    """Why candidates cannot be scored, or None: the fetched model's manifest must name the pins
+    and every file must have its pinned size."""
     d = model_dir(settings)
     try:
         m = json.loads((d / MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         m = None
-    if m is None or m.get("pins") != pins() or not all((d / f).is_file() for f in (WEIGHTS, *KEPT)):
+    if not isinstance(m, dict):
+        m = None
+    whole = all((d / f).is_file() and (d / f).stat().st_size == n for f, n in SIZES.items())
+    if m is None or m.get("pins") != pins() or not whole:
         return (f"scoring {'' if m is None else 'at its pinned revision '}needs the provisional scorer ({REPO}): "
                 f"fetch it with `{FETCH}` (listed on the Models screen), or render 1 candidate, which is not scored")  # fmt: skip
     return None
@@ -79,11 +87,22 @@ def manifest(settings: Settings) -> dict:
     return {"dir": str(model_dir(settings)), "scorer": SCORER, "version": REVISION, "preprocess": SOURCE["preprocessor_config.json"]}
 
 
-def config(d: Path):
+def pinned(d: Path, name: str, sha256: str) -> bytes:
+    """The file's bytes, only when they hash to their pin: what is loaded is what was checked."""
+    try:
+        data = (d / name).read_bytes()
+    except OSError as e:
+        raise ScoreError(f"cannot read the scorer's {name}: {e}") from None
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise ScoreError(f"the scorer's {name} does not match its pin: fetch it again with `{FETCH}`")
+    return data
+
+
+def config(raw: dict):
     """The pinned config with label2id rebuilt from id2label (the stored one is ImageNet's)."""
     from transformers import BeitConfig
 
-    cfg = BeitConfig.from_pretrained(d, local_files_only=True)
+    cfg = BeitConfig.from_dict(raw)
     id2label = {int(k): v for k, v in cfg.id2label.items()}
     if id2label != LABELS:
         raise ScoreError(f"the scorer's labels are {id2label}, not {LABELS}")
@@ -93,18 +112,20 @@ def config(d: Path):
 
 
 def load(model_manifest: dict):
-    """The classifier on the CPU in eval mode, and its pinned preprocessor. Every tensor must fit
-    by name and shape (strict), or ScoreError."""
-    from safetensors.torch import load_file
+    """The classifier on the CPU in eval mode, and its preprocessor, each built from bytes that
+    hash to their pins. Every tensor must fit by name and shape (strict), or ScoreError."""
+    from safetensors.torch import load
     from transformers import BeitForImageClassification, BeitImageProcessor
 
     d = Path(model_manifest["dir"])
+    cfg = json.loads(pinned(d, "config.json", SOURCE["config.json"]))
+    pre = json.loads(pinned(d, "preprocessor_config.json", SOURCE["preprocessor_config.json"]))
     try:
-        model = BeitForImageClassification(config(d))
-        model.load_state_dict(load_file(d / WEIGHTS, device="cpu"), strict=True)
+        model = BeitForImageClassification(config(cfg))
+        model.load_state_dict(load(pinned(d, WEIGHTS, WEIGHTS_SHA256)), strict=True)
     except (RuntimeError, OSError, ValueError) as e:  # strict: a missing, unexpected or misshapen tensor
         raise ScoreError(f"the scorer does not load as pinned: {str(e).splitlines()[0]}") from None
-    return model.eval(), BeitImageProcessor.from_pretrained(d, local_files_only=True)
+    return model.eval(), BeitImageProcessor.from_dict(pre)
 
 
 def probability(logits) -> float:

@@ -1,6 +1,7 @@
 """Phase 13: panel candidates and the provisional scorer. Fake t2i and fake scores; the scorer's
 label mapping and probability are checked on synthetic tensors and a synthetic config."""
 
+import hashlib
 import json
 import math
 
@@ -42,6 +43,15 @@ class Scorer:
             raise self.fail
         return [Score(value=v, scorer=manifest["scorer"], version=manifest["version"], preprocess=manifest["preprocess"])
                 for v in self.values[: len(paths)]]  # fmt: skip
+
+
+SIZES = dict(scoring.SIZES)  # the real pins, before synthetic_sizes patches them
+
+
+@pytest.fixture(autouse=True)
+def synthetic_sizes(monkeypatch):
+    """install_scorer's files are empty; their pinned sizes are 0 here unless a test restores SIZES."""
+    monkeypatch.setattr(scoring, "SIZES", dict.fromkeys(SIZES, 0))
 
 
 def install_scorer(settings):
@@ -277,17 +287,14 @@ def test_a_resume_keeps_the_expansion_its_candidates_share(settings, t2i, fake, 
     assert stage2["snapshot"]["expanded"] and stage2["snapshot"]["expand"] == stage["snapshot"]["expand"]
 
 
-def test_the_label_mapping_is_rebuilt_from_id2label(tmp_path):
+def test_the_label_mapping_is_rebuilt_from_id2label():
     raw = {"model_type": "beit", "id2label": {"0": "not_aesthetic", "1": "aesthetic"},
            "label2id": {"Afghan hound, Afghan": 160, "tench, Tinca tinca": 0}, "num_hidden_layers": 1}  # fmt: skip
-    (tmp_path / "config.json").write_text(json.dumps(raw), encoding="utf-8")
-    cfg = scoring.config(tmp_path)
+    cfg = scoring.config(raw)
     assert cfg.num_labels == 2 and cfg.label2id == {"not_aesthetic": 0, "aesthetic": 1}
     assert cfg.id2label == {0: "not_aesthetic", 1: "aesthetic"}
-    raw["id2label"] = {"0": "aesthetic", "1": "not_aesthetic"}
-    (tmp_path / "config.json").write_text(json.dumps(raw), encoding="utf-8")
     with pytest.raises(scoring.ScoreError):
-        scoring.config(tmp_path)
+        scoring.config({**raw, "id2label": {"0": "aesthetic", "1": "not_aesthetic"}})
 
 
 def test_the_score_is_the_probability_of_label_one():
@@ -299,15 +306,52 @@ def test_the_score_is_the_probability_of_label_one():
             scoring.probability(bad)
 
 
-def test_a_misshapen_scorer_is_refused(tmp_path):
+def tiny_scorer(d, monkeypatch, tensors=None):
+    """A one-layer 32 px BEiT in `d` (or `tensors` as its weights), pinned by monkeypatch to its own
+    hashes, so load() and score_images run as they do on the real model. Returns its manifest."""
     from safetensors.torch import save_file
+    from transformers import BeitForImageClassification
 
     raw = {"model_type": "beit", "id2label": {"0": "not_aesthetic", "1": "aesthetic"}, "num_hidden_layers": 1,
            "hidden_size": 32, "num_attention_heads": 2, "intermediate_size": 64, "image_size": 32, "patch_size": 16}  # fmt: skip
-    (tmp_path / "config.json").write_text(json.dumps(raw), encoding="utf-8")
-    save_file({"classifier.weight": torch.zeros(3, 32)}, tmp_path / scoring.WEIGHTS)
+    pre = {"image_processor_type": "BeitImageProcessor", "size": {"height": 32, "width": 32}, "do_center_crop": False}
+    (d / "config.json").write_text(json.dumps(raw), encoding="utf-8")
+    (d / "preprocessor_config.json").write_text(json.dumps(pre), encoding="utf-8")
+    torch.manual_seed(0)
+    save_file(tensors or BeitForImageClassification(scoring.config(raw)).state_dict(), d / scoring.WEIGHTS)
+    digest = {f: hashlib.sha256((d / f).read_bytes()).hexdigest() for f in ("config.json", "preprocessor_config.json")}
+    monkeypatch.setattr(scoring, "SOURCE", {**scoring.SOURCE, **digest})
+    monkeypatch.setattr(scoring, "WEIGHTS_SHA256", hashlib.sha256((d / scoring.WEIGHTS).read_bytes()).hexdigest())
+    return {"dir": str(d), "scorer": scoring.SCORER, "version": scoring.REVISION, "preprocess": digest["preprocessor_config.json"]}
+
+
+def test_a_misshapen_scorer_is_refused(tmp_path, monkeypatch):
+    model = tiny_scorer(tmp_path, monkeypatch, {"classifier.weight": torch.zeros(3, 32)})
     with pytest.raises(scoring.ScoreError, match="does not load as pinned"):
-        scoring.load({"dir": str(tmp_path)})
+        scoring.load(model)
+
+
+@pytest.mark.parametrize("name", ["config.json", "preprocessor_config.json", scoring.WEIGHTS])
+def test_the_scorer_loads_only_bytes_that_match_their_pins(tmp_path, monkeypatch, name):
+    from PIL import Image
+
+    model = tiny_scorer(tmp_path, monkeypatch)
+    Image.new("RGB", (48, 40), (90, 120, 200)).save(tmp_path / "a.png")
+    [score] = scoring.score_images([tmp_path / "a.png"], model)
+    assert 0 <= score.value <= 1 and score.version == scoring.REVISION
+    # Same size, one byte changed: refused before anything is built from it.
+    data = bytearray((tmp_path / name).read_bytes())
+    data[-2] ^= 1
+    (tmp_path / name).write_bytes(bytes(data))
+    with pytest.raises(scoring.ScoreError, match=f"{name} does not match its pin"):
+        scoring.score_images([tmp_path / "a.png"], model)
+
+
+def test_a_synthetic_model_under_the_real_pins_is_refused(tmp_path, monkeypatch):
+    model = tiny_scorer(tmp_path, monkeypatch)
+    monkeypatch.undo()  # the real pins again
+    with pytest.raises(scoring.ScoreError, match="does not match its pin"):
+        scoring.load(model)
 
 
 def test_the_scorer_is_missing_until_its_manifest_names_the_pins(settings):
@@ -317,3 +361,22 @@ def test_the_scorer_is_missing_until_its_manifest_names_the_pins(settings):
     m = scoring.model_dir(settings) / scoring.MANIFEST
     m.write_text(json.dumps({"pins": {**scoring.pins(), scoring.WEIGHTS: "0" * 64}}), encoding="utf-8")
     assert "pinned revision" in scoring.missing(settings)
+
+
+def test_a_partial_install_is_missing(settings, monkeypatch):
+    install_scorer(settings)
+    monkeypatch.setattr(scoring, "SIZES", SIZES)  # the real sizes: every empty file is short
+    assert "provisional scorer" in scoring.missing(settings)
+    monkeypatch.setattr(scoring, "SIZES", {**dict.fromkeys(SIZES, 0), scoring.WEIGHTS: SIZES[scoring.WEIGHTS]})
+    assert scoring.missing(settings) is not None  # only the weights short
+
+
+@pytest.mark.parametrize("text", ["[]", '"pins"', "null", "3"])
+def test_a_manifest_that_is_not_an_object_is_missing_and_episodes_still_open(bare, settings, text):
+    ep = with_prompt(bare, new_episode(bare))
+    install_scorer(settings)
+    (scoring.model_dir(settings) / scoring.MANIFEST).write_text(text, encoding="utf-8")
+    assert "provisional scorer" in scoring.missing(settings)
+    doc = get(bare, ep)
+    assert "fetch_comic_scorer.py" in doc["scorer_missing"]
+    assert rendered(bare, ep, count=1)[0]["status"] == "done"  # one candidate needs no scorer
