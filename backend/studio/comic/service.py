@@ -336,7 +336,7 @@ def source(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) 
     made = next((r["input_hash"] for r in st["runs"].values() if t.image_id in r["outputs"]), None)
     if made is not None and made != input_hash(t, sc, es, ps):
         raise Invalid(f"{_where(pos)} changed since its image was made: render it again before {_where(here)}, which continues from it")
-    if run is not None and detail_stale(run, es):
+    if image_detail_stale(st, es, t):
         raise Invalid(f"detail {_where(pos)} again first: its face detail is not the episode's setting now, "
                       f"and {_where(here)} continues from its image")  # fmt: skip
     if source_stale(ps, st, es, t):
@@ -347,17 +347,37 @@ def source(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) 
 
 def source_stale(ps: list[Page], st: dict, es: EpisodeSettings, p: Panel) -> bool:
     """Whether the (earlier) panel p continues from is to get another image with no edit of its
-    own: its kept face detail is stale (detail_stale), or it waits on its own source the same way.
-    Such a p is not rendered or accepted meanwhile; once the source is detailed again, its new
-    image stales p through the input hash (_link)."""
+    own: the image it holds has a stale face detail (image_detail_stale), or it waits on its own
+    source the same way. Such a p is not rendered or accepted meanwhile; once a current image
+    replaces the source's, it stales p through the input hash (_link)."""
     if p.continues_from is None:
         return False
     at = _positions(ps)
     here, there = at.get(str(p.id)), at.get(str(p.continues_from))
     if here is None or there is None or there[0] >= here[0]:
         return False
-    run = _current_run(st, str(there[1].id))
-    return (run is not None and detail_stale(run, es)) or source_stale(ps, st, es, there[1])
+    return image_detail_stale(st, es, there[1]) or source_stale(ps, st, es, there[1])
+
+
+def image_detail_stale(st: dict, es: EpisodeSettings, p: Panel) -> bool:
+    """detail_stale's rule on the image p holds, not on its latest run: a replacement queued,
+    running, failed or cancelled leaves p's image, and so its staleness, as it was. The image is
+    matched to the candidate that made it (as its detail, or its raw image; the panel's current
+    run first, then the latest). An image no candidate made (an import, a run before phase 13) has
+    no detail to go stale."""
+    if p.image_id is None:
+        return False
+    current = _current_run(st, str(p.id))
+    for run in [*([current] if current else []), *reversed(st["runs"].values())]:
+        for c in (run.get("candidates") or {}).get("items", []):
+            d = c.get("detail")
+            if d and d["artifact_id"] == p.image_id:
+                return d["hash"] != detail_hash(es)
+            if c.get("raw_artifact_id") == p.image_id:
+                if d is None:
+                    return es.detail_faces
+                return d["status"] != "no_faces" and (d["status"] == "done" or d["hash"] != detail_hash(es))
+    return False
 
 
 def fit_box(size: tuple[int, int], target: tuple[int, int]) -> list[int]:

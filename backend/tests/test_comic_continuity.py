@@ -496,6 +496,46 @@ def test_a_source_whose_detail_is_stale_holds_its_chain(w):
     assert w.i2i.requests[-1]["source"] in (panels(ep)[0]["image_id"], ep["panels"][b["id"]]["continuation"]["crop_artifact_id"])
 
 
+def test_a_chain_waits_until_a_current_image_replaces_the_stale_one(w):
+    ep = two_panels(w.c)
+    first, second = panels(ep)
+    ep = rendered(w.c, ep, first["id"])
+    w.detail.faces = 0  # B has no face: only its source can hold it back
+    ep = rendered(w.c, ep, second["id"])
+    w.detail.faces = 1
+    ep = save(w.c, ep, settings={**ep["settings"], "detail_strength": 0.6}).json()
+    assert ep["panels"][second["id"]]["source_stale"]
+
+    def held(ep):
+        ep = get(w.c, ep)
+        assert ep["panels"][second["id"]]["source_stale"] and ep["panels"][second["id"]]["status"] == "stale"
+        assert accept(w.c, ep, second["id"]).status_code == 422
+        return ep
+
+    # A detail run of A, held in its detail step: A still holds its old image.
+    w.detail.gate.clear()
+    r = w.c.post(f"/comics/{ep['id']}/panels/{first['id']}/keep", json={"expected_revision": ep["revision"], "candidate_index": 0})
+    assert r.json()["panels"][first["id"]]["status"] == "running"
+    ep = held(r.json())
+    w.detail.gate.set()
+    wait_for(w.c, r.json()["panels"][first["id"]]["job_id"], "done")
+    # B drawn from A's 0.6 image; then 0.4, and a replacement render of A cancelled before its image.
+    w.detail.faces = 0
+    ep = rendered(w.c, ep, second["id"])
+    w.detail.faces = 1
+    ep = save(w.c, ep, settings={**ep["settings"], "detail_strength": 0.4}).json()
+    assert ep["panels"][second["id"]]["source_stale"]
+    w.t2i.gate.clear()
+    run = render_panel(w.c, ep, panel=first["id"]).json()
+    w.c.delete(f"/jobs/{run['job_id']}")
+    w.t2i.gate.set()
+    wait_for(w.c, run["job_id"], "cancelled")
+    ep = held(ep)
+    assert ep["panels"][first["id"]]["status"] == "cancelled"
+    r = render_panel(w.c, ep, panel=second["id"])
+    assert r.status_code == 422 and "detail page 1, panel 1 again" in r.text
+
+
 def test_a_face_detail_that_fails_is_offered_again_not_hidden(w):
     w.detail.error = "synthetic detail failure"
     ep = one_panel(w.c)

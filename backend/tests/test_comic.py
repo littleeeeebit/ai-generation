@@ -73,16 +73,18 @@ class FakeDetailRequest(BaseModel):
 class FakeDetail:
     """Stands in for detail.face (phase 14): `faces` found in every image. None: the step saves
     nothing (a comic's none_ok) or fails as the real one does; otherwise a red image made from the
-    source; `error`: raised instead, as a step that fails."""
+    source; `error`: raised instead, as a step that fails; clear `gate` to hold it."""
 
     name = "detail.face"
     Request = FakeDetailRequest
 
     def __init__(self, faces=0):
-        self.faces, self.requests, self.error = faces, [], None
+        self.faces, self.requests, self.error, self.gate = faces, [], None, threading.Event()
+        self.gate.set()
 
     def run(self, req, ctx):
         self.requests.append(req.model_dump())
+        self.gate.wait(10)
         ctx.check_cancel()
         if self.error:
             raise RuntimeError(self.error)
