@@ -135,7 +135,7 @@ Found in review, round 3 (reproduced first): a cancel accepted after Mica's answ
 
 Tests: `test_comic_mica.py`, 22 tests and 31 cases with a stub helper (`tests/mica_stub.py`): start, answer and reap; card not released; card not readable before launch or after the kill; a side that answered nothing, revealed and locked; a sampler that cannot start; a cancel after the last question (during Jev's or Mica's last answer, while closing, right after Mica's answers are saved); only an adoption of the installed runtime making Mica current; never ready; exit while loading; cancel while loading; port in use; does not fit; overflow and malformed answers; exactly 170 and 169 of 200 with 5 failures; runtime changed and stale hash; stable blind labels with providers hidden; the app end to end on a synthetic 178-of-200 report (judge 22, adopt, the next layout run uses Mica); a failed helper cannot adopt; cancelling a Mica layout run reaps it; a named provider that is not ready is refused; a dead run reads failed. The adopted path was exercised only on these synthetic reports.
 
-The gate: the full backend suite gives 546 passed; frontend `npm test` 46 passed, `tsc -b` clean, oxlint adds no warnings; `ruff check` is clean on the changed files except `store.py`'s existing UP017.
+The gate, after review round 4 (no new findings): the full backend suite gives 556 passed; frontend `npm test` 46 passed, `tsc -b` clean, oxlint adds no warnings; `ruff check` is clean on the changed files except `store.py`'s existing UP017.
 
 ### Deliberate cuts
 
