@@ -521,9 +521,25 @@ export function step(h: History, current: Snapshot, from: 'past' | 'future'): [H
   return [{ ...h, [from]: stack.slice(0, -1), [other]: [...h[other], current], key: null }, to]
 }
 
-/** A snapshot shown again keeps the images the server set since: they are not the client's to undo. */
+/** The backend's _flip_x: rounded so that twice is exactly the identity. */
+const flipX = (x: number) => Math.round((1 - x) * 1e6) / 1e6
+
+/**
+ * A snapshot shown again keeps the images the server set since: they are not the client's to undo.
+ * A panel whose mirror changed since has what is stored as a fraction of its art flipped to match,
+ * as the server's mirror stage does (service._flip): its anchors, protected areas and crop focal
+ * point, and the focus of every panel continuing from it.
+ */
 export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
   const owned = new Map(current.pages.flatMap((p) => p.panels).map((p) => [p.id, p]))
+  const flipped = new Set(snapshot.pages.flatMap((page) => page.panels)
+    .filter((p) => owned.has(p.id) && !!p.mirror !== !!owned.get(p.id)!.mirror).map((p) => p.id))
+  const flip = (p: Panel): Panel => ({
+    ...p,
+    anchors: p.anchors?.map((a) => ({ ...a, point: [flipX(a.point[0]), a.point[1]] })),
+    protected: p.protected?.map((r) => ({ ...r, x: Math.max(0, flipX(r.x + r.w)) })),
+    crop: { ...p.crop, focal: [flipX(p.crop.focal[0]), p.crop.focal[1]] },
+  })
   return {
     ...current,
     title: snapshot.title,
@@ -533,7 +549,10 @@ export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
       ...page,
       panels: page.panels.map((p) => {
         const s = owned.get(p.id)
-        return s ? { ...p, image_id: s.image_id, seed: s.seed, render_size: s.render_size, mirror: s.mirror } : p
+        let q = flipped.has(p.id) ? flip(p) : p
+        if (q.continues_from && flipped.has(q.continues_from) && q.continuation_focus)
+          q = { ...q, continuation_focus: [flipX(q.continuation_focus[0]), q.continuation_focus[1]] }
+        return s ? { ...q, image_id: s.image_id, seed: s.seed, render_size: s.render_size, mirror: s.mirror } : q
       }),
     })),
   }

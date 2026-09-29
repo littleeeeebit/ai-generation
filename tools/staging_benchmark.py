@@ -17,6 +17,10 @@ and the WD tagger) and checked against the scene's staging (the first person sta
     python tools/staging_benchmark.py run --out artifacts/staging-benchmark [--api http://127.0.0.1:8765]
     python tools/staging_benchmark.py score --out artifacts/staging-benchmark --eye eye.json
 
+It measured phase 19.5's backend before the render hint it decided was added (no commit holds
+that build): once the app appends the hint, A and B carry it as well and C and D twice, so `run`
+refuses a build whose preview has one. `score` still works on the files a run left.
+
 `run` resumes where it stopped (state.json) and writes renders.json, staging-report.json and
 contact-sheet.png. `score` adds the agent's eye check: eye.json maps each render's key to the
 people seen left to right (cast refs, null for a face that cannot be told) and recomputes the
@@ -357,6 +361,10 @@ def main() -> None:
         path.write_text(json.dumps(state, indent=1))
 
     if a.mode == "run":
+        if "hint" in call(a.api, "GET", "/openapi.json")["components"]["schemas"]["Resolved"]["properties"]:
+            raise SystemExit("this build appends the render hint to every render of two staged people, so A and B "
+                             "would carry it too and C and D twice; the comparison ran on phase 19.5 before the hint, "
+                             "which no commit holds (its results: docs/plans/comic/19.5-speaker-staging.md, Outcome)")
         vram = Vram()
         setup(a.api, state)
         save()

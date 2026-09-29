@@ -473,6 +473,15 @@ def art_id(p: Panel, st: dict) -> int | None:
     return m["copy_id"] if p.mirror and m and m["source_id"] == p.image_id else p.image_id
 
 
+def _show(ps: list[Page], p: Panel, image: int | None, seed: int | None, size) -> None:
+    """A new image as p's. A mirror of the image it held ends, and what is stored as a fraction of
+    the art is flipped back with it (_flip), so it sits on the new image as shown, unmirrored."""
+    if p.mirror and image != p.image_id:
+        p.mirror = False
+        _flip(ps, p)
+    p.image_id, p.seed, p.render_size = image, seed, size
+
+
 def source_stale(ps: list[Page], st: dict, es: EpisodeSettings, p: Panel) -> bool:
     """Whether the (earlier) panel p continues from is to get another image with no edit of its
     own: the image it holds has a stale face detail (image_detail_stale), or it waits on its own
@@ -953,7 +962,7 @@ def _settle(ps: list[Page], sc: Script, es: EpisodeSettings, st: dict, run: dict
     )  # fmt: skip
     run.update(status="review" if current else "stale", outputs=made)
     if current and image is not None:
-        p.image_id, p.seed, p.render_size = image, seed, _render_size(run)
+        _show(ps, p, image, seed, _render_size(run))
 
 
 def select(store: Store, episode_id: str, run_id: str, scores: dict[int, dict] | None = None,
@@ -1224,7 +1233,7 @@ def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision
     run["candidates"] = group.model_dump()
     if run["status"] == "accepted":
         run["status"] = "review"
-    p.image_id, p.seed, p.render_size = image_of(item), item.seed, _render_size(run)
+    _show(ps, p, image_of(item), item.seed, _render_size(run))
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
@@ -1237,7 +1246,7 @@ def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_
     p = panel(ps, panel_id)
     if p is None:
         raise Invalid(f"no panel {panel_id} in this episode")
-    p.image_id, p.seed, p.render_size = artifact_id, None, (art.width, art.height)
+    _show(ps, p, artifact_id, None, (art.width, art.height))
     st = state(ep)
     st["panels"].pop(panel_id, None)  # no render owns it now
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))

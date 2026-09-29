@@ -243,6 +243,22 @@ test('undo keeps the image a render set meanwhile', () => {
   assert.equal(shown.revision, 2)
 })
 
+test('undo across a mirror keeps the fractions on the art as it is now shown', () => {
+  const with_ = (d: Doc, patch: Partial<Panel>): Doc => ({ ...d, pages: [{ ...d.pages[0], panels: [{ ...d.pages[0].panels[0], ...patch }] }] })
+  const art: Partial<Panel> = {
+    anchors: [{ speaker_ref: 'lead:1', point: [0.3, 0.2], source: 'manual', confirmed: true }],
+    protected: [{ id: 'r', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }], crop: { mode: 'cover', focal: [0.4, 0.5] },
+  }
+  const before = with_(doc('hi', 12), art)
+  const current = with_(doc('hi there', 12, 2), { mirror: true, anchors: [{ ...art.anchors![0], point: [0.7, 0.2] }] })
+  const p = withOwned(before, current).pages[0].panels[0]
+  assert.equal(p.mirror, true)
+  assert.deepEqual(p.anchors![0].point, [0.7, 0.2])
+  assert.equal(p.protected![0].x, 0.7)
+  assert.deepEqual(p.crop.focal, [0.6, 0.5])
+  assert.deepEqual(withOwned(before, with_(current, { mirror: false })).pages[0].panels[0].anchors![0].point, [0.3, 0.2])
+})
+
 test('a conflict lists what differs, field by field', () => {
   const theirs = doc('theirs', null, 2, 'rain')
   theirs.settings = { ...settings, max_chars: 50 }

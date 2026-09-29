@@ -472,6 +472,24 @@ def test_mirror_off_undoes_on_exactly_and_a_repeated_request_is_the_same_run(app
     assert r.status_code == 202 and get(c, ep)["mirror"][before["id"]]["copy_id"] == copy
 
 
+def test_a_new_image_ends_the_mirror_and_flips_the_fractions_back(app):
+    c = app
+    ep, _, _ = staged_episode(c)
+    before = ep["pages"][0]["panels"][0]
+    assert mirror(c, ep).status_code == 202
+    ep = get(c, ep)
+    buf = io.BytesIO()
+    Image.fromarray(np.fliplr(art())).save(buf, "PNG")
+    r = c.post(f"/comics/{ep['id']}/imports", files={"file": ("b.png", buf.getvalue(), "image/png")},
+               data={"panel_id": before["id"], "expected_revision": str(ep["revision"])})  # fmt: skip
+    assert r.status_code == 200, r.text
+    ep = get(c, r.json())
+    p = ep["pages"][0]["panels"][0]
+    assert not p["mirror"] and p["image_id"] != before["image_id"] and not ep["mirror"][p["id"]]["current"]
+    # The coordinates sit on the new image as shown, unmirrored: as they were before the mirror.
+    assert {k: p[k] for k in ("anchors", "protected", "crop")} == {k: before[k] for k in ("anchors", "protected", "crop")}
+
+
 def test_a_mirror_needs_art_and_a_client_save_never_turns_it(app):
     c = app
     ep = new_episode(c)
