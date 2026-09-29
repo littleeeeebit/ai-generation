@@ -35,9 +35,14 @@ ends.
 
 comic.pose_capture (phase 16) extracts a pose from an episode's image for the pose library to
 preview; a render's pose map is drawn at submit (poses.draw) and reaches t2i and i2i as a control.
+
+comic.colour (phase 17) matches a scene's panels to its reference, a comic.colour_match step each on
+the CPU, from each panel's art, never from an earlier match.
 """
 
 import contextlib
+import hashlib
+import io
 import logging
 import time
 from collections.abc import Callable
@@ -54,8 +59,17 @@ from pydantic import (
     model_validator,
 )
 
-from studio.comic import choice, mica, pose_benchmark, prompts, scoring, script, service
-from studio.comic.models import MAX_CANDIDATES, ColourMode, Frac
+from studio.comic import (
+    choice,
+    colour,
+    mica,
+    pose_benchmark,
+    prompts,
+    scoring,
+    script,
+    service,
+)
+from studio.comic.models import MAX_CANDIDATES, MAX_PAGES, MAX_PANELS, ColourMode, Frac
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import ExpandError
 from studio.pipelines import anima_base
@@ -179,6 +193,83 @@ class ComicCrop:
             return self.detector.boxes(image)
         except FileNotFoundError:
             return []
+
+
+class ComicColourMatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: int  # the panel's art: its kept image, never an earlier match
+    reference: int  # the scene reference's art
+    strength: float = Field(gt=0, le=1)  # 0 is no step: the panel is left as rendered (service.colour_plan)
+    _source: ArtifactRef = PrivateAttr()
+    _reference: ArtifactRef = PrivateAttr()
+
+    @model_validator(mode="after")
+    def _images(self, info: ValidationInfo):
+        self._source = anima_base.artifact(info, self.source, "image", "source")
+        self._reference = anima_base.artifact(info, self.reference, "image", "reference")
+        return self
+
+
+class ComicColourMatch:
+    """comic.colour_match (phase 17): one panel's art moved toward its scene reference's colour
+    statistics (studio.comic.colour), on the CPU. A step of comic.colour, saved as an episode asset
+    whose parents are the source and the reference; its params hold the transform and both files'
+    sha256."""
+
+    name = "comic.colour_match"
+    Request = ComicColourMatchRequest
+
+    def run(self, req: ComicColourMatchRequest, ctx: RunContext) -> list[Output]:
+        data = {}
+        for what, ref in (("source", req._source), ("reference", req._reference)):
+            if not ref.path.is_file():
+                raise FileNotFoundError(f"{what} #{getattr(req, what)} was removed after the job was queued")
+            data[what] = ref.path.read_bytes()
+        with Image.open(io.BytesIO(data["source"])) as src, Image.open(io.BytesIO(data["reference"])) as ref:
+            out, transform = colour.match(src, ref, req.strength)
+        transform |= {f"{k}_sha256": hashlib.sha256(v).hexdigest() for k, v in data.items()}
+        params = {**req.model_dump(), "transform": transform}
+        return [Output(image=out, seed=None, params=params, parents=[req.source, req.reference])]
+
+
+class ColourItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    panel_id: str
+    source: int
+    reference: int
+    strength: float
+
+
+class ComicColourRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    episode_id: str
+    run_id: str
+    items: list[ColourItem] = Field(min_length=1, max_length=MAX_PAGES * MAX_PANELS)
+
+    @model_validator(mode="after")
+    def _steps(self, info: ValidationInfo):
+        for it in self.items:
+            check_step(info, "comic.colour_match", it.model_dump(exclude={"panel_id"}))
+        return self
+
+
+class ComicColour:
+    """comic.colour (phase 17): a scene run's matches, one panel after another, each recorded on
+    its scene as soon as it is saved (service.colour_matched)."""
+
+    name = "comic.colour"
+    Request = ComicColourRequest
+
+    def run(self, req: ComicColourRequest, ctx: RunContext) -> list[Output]:
+        n = len(req.items)
+        for k, it in enumerate(req.items):
+            [matched] = ctx.step("comic.colour_match", it.model_dump(exclude={"panel_id"}), (k / n, (k + 1) / n))
+            ctx.with_store(lambda store, it=it, m=matched: service.colour_matched(store, req.episode_id, req.run_id, it.panel_id, m))
+        ctx.with_store(lambda store: service.finish_colour(store, req.episode_id, req.run_id))
+        return []
 
 
 class ComicRender:

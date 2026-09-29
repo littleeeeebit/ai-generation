@@ -1193,6 +1193,44 @@ label is 14 px regular, ids and revisions the 12 px medium note, reasons the 12 
 (step 4): no new hue; the skeleton's limb colours mean a pose, as in phase 15. Leftover
 whitespace (step 5): library cards now align to the top of their row instead of stretching.
 
+## Comic phase 17: scene colour matching
+
+```
+Who:      the solo creator whose panels of one scene came out in different light
+To do:    pick the scene's reference, set how far the others move toward it, compare, skip one
+Success:  the page shows a match only while it is current; the art it came from is one toggle away
+```
+
+```
+Episode settings → Renders: … [Match scene colours] (toggle)
+  "A scene's panels take its reference's colours; set it in the scene."
+  (off: "Pages show and export the art as rendered."; monochrome: "Monochrome panels are never matched.")
+Scene inspector, under the panel count:
+│ Colour match                                                       │
+│ Reference [Auto: the first accepted panel v]                       │
+│ Matched to Page 1, panel 1 (#1), the first accepted panel          │  (or "Can't match: …", red)
+│ Strength (0: as rendered) [0.5]                                    │
+│ [thumb] Page 1, panel 1 · reference / as rendered          [ ] Skip │
+│ [thumb] Page 1, panel 2 / matched · #5 at 0.5  [Before|After] [ ] Skip │
+│ Page 1, panel 2 differs from the reference by more than drift, …    │  (only past colour.GAP)
+│ [Match colours] (×) Every panel is current                          │
+Canvas and object list: the badge gains "colour stale" or "colour to match"
+```
+
+- The settings live in the draft like the scene's tags, so undo covers them; Match colours saves
+  first. The reference line reads the saved episode and says so while edits are unsaved.
+- Before/After is the same segmented control as Face detail/Raw, on each matched panel's row,
+  After first. A stale match is never drawn on the page: the canvas shows the art until it is
+  matched again, and the row says "stale: match again".
+- Skip is a checkbox with a title naming why one would use it; monochrome rows have none.
+- The fieldset is disabled, not hidden, while Match scene colours is off, so the choice stays
+  visible where it is made.
+- A current match whose panels' mean colours are further apart than `colour.GAP` (the view's
+  `far`) gets a note of plain foreground text under the rows (the app has no warning colour). It
+  names both causes and their fixes: different light (one lighting and time of day for the scene,
+  then a new render), or the shot, a close-up against a wide one, or light meant to differ (Skip).
+  The match is still shown; it is the person's call. At 400 px it wraps to five lines.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

@@ -39,11 +39,13 @@ from studio.comic.models import (
     MAX_CANDIDATES,
     MAX_PAGES,
     MAX_PANELS,
+    MAX_SCENES,
     Beats,
     EpisodeSettings,
     Page,
     PageSplit,
     PanelCandidates,
+    PanelColour,
     PanelsScript,
     Scene,
     Script,
@@ -384,6 +386,36 @@ class LayoutChooser(BaseModel):
     providers: list[ChooserProvider]
 
 
+class ColourRun(BaseModel):
+    id: str
+    job_id: int | None  # None: nothing to compute, every panel was left as rendered
+    status: str  # running | review | failed | cancelled
+    error: str | None
+    cancelling: bool
+
+
+class SceneColourView(BaseModel):
+    """A scene's colour match (phase 17; service.colour_view)."""
+
+    reference_panel_id: str | None  # the panel its panels are matched to; None: none can be chosen (`error`)
+    reference_artifact_id: int | None  # that panel's art now
+    reference_by: Literal["user", "accepted", "only"] | None  # picked, the first accepted in reading order, or the only one
+    error: str | None  # why a run would refuse: no reference
+    strength: float
+    run: ColourRun | None  # the scene's latest colour run
+
+
+class PanelColourView(BaseModel):
+    """A panel's colour match (phase 17): what is stored and whether the page may show it."""
+
+    result: PanelColour | None  # the stored match; None: never run
+    current: bool  # made for the panel's art, reference and strength as they are now
+    planned: Literal["done", "identity", "skipped_mono", "excluded"] | None  # what a run would do now; None: no reference
+    required: bool  # colour matching is on and the panel is matched: an export needs it current
+    shown_id: int | None  # the image the page draws: the match while current, else the panel's art
+    far: bool  # a current match further from its reference than drift (colour.GAP): the editor says so
+
+
 class EpisodeDoc(BaseModel):
     id: str
     title: str
@@ -402,6 +434,8 @@ class EpisodeDoc(BaseModel):
     layout_chooser: LayoutChooser
     render_estimate: RenderEstimate | None  # one candidate's render time so far; None before any
     scorer_missing: str | None  # why more than one candidate cannot be rendered (no scorer), or None
+    colour_scenes: dict[str, SceneColourView]  # scene id -> its colour match
+    colour: dict[str, PanelColourView]  # panel id -> its colour match; panels with no art or no scene left out
 
 
 class ComparisonIn(BaseModel):
@@ -497,9 +531,10 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats", "pages", "panels", "layout"]
+    stage: Literal["render", "beats", "pages", "panels", "layout", "colour"]
     panel_ids: list[str] | None = Field(None, min_length=1, max_length=1)  # render: one panel per run
     page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about
+    scene_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_SCENES)  # colour: the scenes to match
     provider: Literal["jev", "mica"] | None = None  # layout: who to ask; None: the current one (LayoutChooser.provider)
     input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput; panels: script.PanelsInput
     candidate_count: int | None = Field(None, ge=1, le=MAX_CANDIDATES)  # render: None takes the episode's setting
@@ -507,9 +542,10 @@ class RunIn(BaseModel):
 
     @model_validator(mode="after")
     def _stage(self):
-        kind = {"render": "panel_ids", "layout": "page_ids"}.get(self.stage, "input")
-        if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "input")):
-            raise ValueError("a render run names panel_ids, a layout run page_ids, a script run its input, and none the others")
+        kind = {"render": "panel_ids", "layout": "page_ids", "colour": "scene_ids"}.get(self.stage, "input")
+        if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "scene_ids", "input")):
+            raise ValueError("a render run names panel_ids, a layout run page_ids, a colour run scene_ids, "
+                             "a script run its input, and none the others")  # fmt: skip
         if self.stage != "render" and (self.candidate_count is not None or self.resume):
             raise ValueError("only a render run takes candidate_count or resume")
         if self.resume and self.candidate_count is not None:
@@ -542,7 +578,7 @@ class RestoreIn(BaseModel):
 
 class RunOut(BaseModel):
     run_id: str
-    job_id: int
+    job_id: int | None  # None: a colour run with nothing to compute (every panel left as rendered)
     revision: int
 
 
@@ -1021,6 +1057,9 @@ def router(settings: Settings) -> APIRouter:
             asked = await asyncio.to_thread(call, service.layout_questions, episode(request, id), body.page_ids, lib)
             return call(service.start_layout, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, asked, provider)  # fmt: skip
+        if body.stage == "colour":
+            return call(service.start_colour, store(request), submit, episode(request, id), body.expected_revision,
+                        body.request_id, body.scene_ids)  # fmt: skip
         if body.stage != "render":
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip
@@ -1117,6 +1156,8 @@ def router(settings: Settings) -> APIRouter:
         """The stored page as its canonical SVG."""
         ep = episode(request, id)
         page = call(service.page_of, ep, page_id)
+        _, shown = service.colour_view(service.pages(ep), service.state(ep), service.script(ep), service.settings(ep))
+        page = service.showing(page, shown)
         read = service.artifact_bytes(store(request), settings.data_dir, page)
         grey = service.mono_panels(page, service.settings(ep))
         return Response(await asyncio.to_thread(render.page_svg, page, read, None, grey), media_type="image/svg+xml")
@@ -1164,11 +1205,13 @@ def router(settings: Settings) -> APIRouter:
                 resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed, **common}
             except service.Invalid as e:
                 resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e), "removed_tags": [], **common}
-        read = service.artifact_bytes(store(request), settings.data_dir, draft)
+        # Drawn as the draft settings show it: a colour match only while it is current for them.
+        drawn = service.showing(draft, service.colour_view(ps, st, sc, es)[1])
+        read = service.artifact_bytes(store(request), settings.data_dir, drawn)
 
         def make():
             layouts = lettering.page(draft)
-            return render.page_svg(draft, read, layouts, service.mono_panels(draft, es)), layouts, overlaps(draft)
+            return render.page_svg(drawn, read, layouts, service.mono_panels(draft, es)), layouts, overlaps(draft)
 
         svg, layouts, overlap = await asyncio.to_thread(make)
         kinds = {str(b.id): "bubble" for b in draft.bubbles}
@@ -1223,11 +1266,13 @@ def router(settings: Settings) -> APIRouter:
         if ep.revision != body.expected_revision:
             raise HTTPException(409, f"the episode changed since revision {body.expected_revision}; save or reload first")
         wanted = [call(service.page_of, ep, pid) for pid in body.page_ids]
+        sc, es = service.script(ep), service.settings(ep)
+        _, shown = service.colour_view(service.pages(ep), service.state(ep), sc, es)
         for page in wanted:
-            if (why := service.unfinished(page)) is not None:
+            if (why := service.unfinished(page) or service.colour_unfinished(page, shown, sc)) is not None:
                 raise HTTPException(422, why)
+        wanted = [service.showing(page, shown) for page in wanted]  # a current colour match is the art
         read = service.artifact_bytes(store(request), settings.data_dir, *wanted)
-        es = service.settings(ep)
 
         def make(page):
             svg = render.page_svg(page, read, None, service.mono_panels(page, es))

@@ -21,6 +21,8 @@ Stage state (`stage_state_json`):
     layouts:  {page_id: {run_id, accepted: {run_id, provider, layout_id, choice, question_hash, revision}}}
               the page's current layout run and the Choice answer accepted for it (phase 11;
               `provider` from phase 12, absent meaning jev)
+    colour:   {scene_id: {run_id, panels: {panel_id: models.PanelColour}}}
+              the scene's latest colour run and each panel's match (phase 17)
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
@@ -60,6 +62,12 @@ drawn by i2i from that panel's image (source), cropped first by a comic.crop ste
 render size when the two differ (`continuation` on the snapshot: the concrete ids). Its input hash
 covers that image and the source panel's own hash, so a new image or an edit upstream stales every
 panel down the chain.
+
+Phase 17: a colour run (stage `colour`) targets scenes. Each matched panel's art is moved toward its
+scene reference's art by a comic.colour_match step and stored on the scene, apart from the art it
+was made from (models.PanelColour). Its hash is the plan it carried out (colour_plan), so a new art,
+reference or strength reads it stale; the page shows a match only while it is current (showing),
+and a render always draws from the art, never from a match.
 """
 
 import hashlib
@@ -70,7 +78,16 @@ import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from studio.comic import choice, layouts, lettering, mica, poses, prompts, render
+from studio.comic import (
+    choice,
+    colour,
+    layouts,
+    lettering,
+    mica,
+    poses,
+    prompts,
+    render,
+)
 from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
@@ -91,6 +108,7 @@ from studio.comic.models import (
     Panel,
     PanelCandidate,
     PanelCandidates,
+    PanelColour,
     PanelPose,
     PanelsScript,
     Score,
@@ -154,7 +172,7 @@ def settings(ep: Episode) -> EpisodeSettings:
 
 
 def state(ep: Episode) -> dict:
-    return {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, "layouts": {}, **json.loads(ep.stage_state_json)}
+    return {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, "layouts": {}, "colour": {}, **json.loads(ep.stage_state_json)}
 
 
 def script(ep: Episode) -> Script:
@@ -232,7 +250,9 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     if title is not None:
         values["title"] = title
     if new_settings is not None:
-        values["settings_json"] = new_settings.model_dump_json()
+        # A deleted scene's colour settings go with it, so they never fill the settings' cap.
+        kept = {k: v for k, v in new_settings.scene_colour.items() if k in {s.id for s in sc.scenes}}
+        values["settings_json"] = new_settings.model_copy(update={"scene_colour": kept}).model_dump_json()
     return _write(store, ep, revision, **values)
 
 
@@ -968,7 +988,10 @@ def reconcile(store: Store, ep: Episode) -> Episode:
     for run, job in ended:
         if run["stage"] == "render":
             _recover(store, ps, sc, settings(ep), run, job, st)
-        else:  # a script job saves nothing to match: it completed, or it ended without its result
+        # A script job saves nothing to match: it completed, or it ended without its result. A colour
+        # job recorded each match as it saved it; the panels it did not reach stay to run again.
+        # ponytail: a match saved just before a crash is not adopted; the panel is matched again.
+        else:
             cancelled = job is not None and job.status == "cancelled"
             run.update(status="cancelled" if cancelled else "failed",
                        error=None if cancelled else (job.error or job.status) if job is not None else "the job is gone")
@@ -1105,6 +1128,227 @@ def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_
     st = state(ep)
     st["panels"].pop(panel_id, None)  # no render owns it now
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
+
+
+# --- scene colour matching (phase 17)
+
+COLOUR_STEP = "comic.colour_match"
+
+
+def scene_panels(ps: list[Page], scene_id: uuid.UUID) -> list[Panel]:
+    """The scene's panels in reading order."""
+    return [p for page in ps for p in page.in_order() if p.scene_id == scene_id]
+
+
+def matchable(p: Panel, es: EpisodeSettings) -> bool:
+    """Whether p's art is colour-matched in its scene: it has art and a scene, is drawn in colour
+    and the user did not exclude it."""
+    return (p.image_id is not None and p.scene_id is not None and prompts.colour_mode(p, es) == "colour"
+            and p.id not in es.colour_of(p.scene_id).excluded)  # fmt: skip
+
+
+def accepted_now(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) -> bool:
+    """Whether p shows the image of an accepted render that is still current."""
+    run, acc = _current_run(st, str(p.id)), st["panels"].get(str(p.id), {}).get("accepted")
+    return (run is not None and run["status"] == "accepted" and acc is not None and acc["image_id"] == p.image_id
+            and input_hash(p, sc, es, ps) == run["input_hash"] and not source_stale(ps, st, es, p))  # fmt: skip
+
+
+def colour_reference(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, scene_id: uuid.UUID) -> tuple[Panel | None, str | None, str | None]:
+    """The panel a scene's panels are matched to, how it was chosen (`user`, `accepted`: the first
+    accepted panel in reading order, `only`: the scene's one matchable panel) and why there is none."""
+    members, col = scene_panels(ps, scene_id), es.colour_of(scene_id)
+    at = {q.id: _where(pos) for pos, q in _positions(ps).values()}
+    if col.reference_panel_id is not None:
+        p = next((q for q in members if q.id == col.reference_panel_id), None)
+        if p is None:
+            return None, "user", "the reference you picked is no longer in this scene: pick another, or Auto"
+        if p.image_id is None:
+            return None, "user", f"the reference, {at[p.id]}, has no image: render it, or pick another"
+        return p, "user", None
+    can = [q for q in members if matchable(q, es)]
+    if len(can) == 1:
+        return can[0], "only", None
+    p = next((q for q in can if accepted_now(ps, st, sc, es, q)), None)
+    if p is None:
+        return None, "accepted", "no panel of this scene is accepted yet: accept one, or pick the reference"
+    return p, "accepted", None
+
+
+def colour_plan(p: Panel, ref: Panel | None, es: EpisodeSettings) -> dict | None:
+    """What a colour match of p does now, with its hash (a stored result is current while it
+    carries the same one): None for a panel with no art or no scene. `status` None: it needs the
+    reference, which cannot be chosen. Only what the result depends on is in it, so a new reference
+    or strength stales the matched panels, not the ones left as rendered."""
+    if p.image_id is None or p.scene_id is None:
+        return None
+    col = es.colour_of(p.scene_id)
+    plan: dict = {"v": colour.VERSION, "scene_id": str(p.scene_id), "source_id": p.image_id}
+    if prompts.colour_mode(p, es) == "monochrome":
+        plan["status"] = "skipped_mono"
+    elif p.id in col.excluded:
+        plan["status"] = "excluded"
+    elif ref is None:
+        plan["status"] = None
+    elif ref.id == p.id:
+        plan |= {"status": "identity", "reference_panel_id": str(p.id)}
+    elif col.strength == 0:
+        plan |= {"status": "identity", "strength": 0.0}
+    else:
+        plan |= {"status": "done", "reference_panel_id": str(ref.id), "reference_id": ref.image_id, "strength": col.strength}
+    return {**plan, "hash": _hash(plan)}
+
+
+def colour_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tuple[dict, dict]:
+    """Per scene: its reference (the panel, its image, how chosen, or why none), strength and latest
+    colour run. Per panel with art in a scene: its stored result, whether that is `current`,
+    what a run would do now (`planned`), whether the page needs a current match (`required`:
+    colour matching on and the panel matched, not left as rendered) and the image the page shows
+    (`shown_id`: the match while it is current, else the panel's own art). A stale match is never
+    shown. `far`: a current match whose gap passes colour.GAP, judged here rather than stored, so a
+    new threshold applies to matches already made."""
+    scenes, panels_ = {}, {}
+    held = st.get("colour", {})
+    for s in sc.scenes:
+        ref, how, why = colour_reference(ps, st, sc, es, s.id)
+        entry = held.get(str(s.id), {})
+        run = st["runs"].get(entry.get("run_id") or "")
+        plans = {}
+        for p in scene_panels(ps, s.id):
+            if (plan := colour_plan(p, ref, es)) is None:
+                continue
+            plans[str(p.id)] = plan
+            rec = entry.get("panels", {}).get(str(p.id))
+            current = rec is not None and rec["hash"] == plan["hash"]
+            panels_[str(p.id)] = {
+                "result": rec, "current": current, "planned": plan["status"],
+                "required": es.colour_match and plan["status"] in ("done", None),
+                "shown_id": rec["matched_id"] if current and es.colour_match and rec["status"] == "done" else p.image_id,
+                "far": current and rec["status"] == "done" and (rec.get("transform") or {}).get("gap", 0) > colour.GAP,
+            }  # fmt: skip
+        scenes[str(s.id)] = {
+            "reference_panel_id": ref and str(ref.id), "reference_artifact_id": ref and ref.image_id, "reference_by": how,
+            "error": why if any(pl["status"] is None for pl in plans.values()) else None,
+            "strength": es.colour_of(s.id).strength,
+            "run": run and {"id": run["id"], "job_id": run["job_id"], "status": run["status"], "error": run["error"],
+                            "cancelling": run["status"] == "running" and run.get("cancel_requested", False)},
+        }  # fmt: skip
+    return scenes, panels_
+
+
+def showing(page: Page, panels_: dict) -> Page:
+    """The page as it is drawn: each panel's art as colour_view shows it (a current match in place
+    of the art it was made from)."""
+    shown = page.model_copy(deep=True)
+    for p in shown.panels:
+        if (v := panels_.get(str(p.id))) is not None:
+            p.image_id = v["shown_id"]
+    return shown
+
+
+def colour_unfinished(page: Page, panels_: dict, sc: Script) -> str | None:
+    """Why the page cannot be exported for its colour match, or None: a matched panel whose match
+    is missing or stale (it is never exported as if current)."""
+    number = {s.id: i + 1 for i, s in enumerate(sc.scenes)}
+    for p in page.in_order():
+        v = panels_.get(str(p.id))
+        if v and v["required"] and not v["current"]:
+            what = "is stale" if v["result"] else "was never run"
+            return (f"page {page.index + 1}, panel {p.order + 1}: its scene colour match {what}; run Colour match for "
+                    f"scene {number.get(p.scene_id, '?')}, exclude the panel, or turn colour matching off")  # fmt: skip
+    return None
+
+
+def start_colour(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
+                 scene_ids: list[str]) -> dict:
+    """Queue comic.colour for the named scenes: each matched panel whose stored match is not current
+    gets a comic.colour_match step from its own art (never an earlier match) toward the reference's
+    art. Panels left as rendered (the reference itself, strength 0, monochrome, excluded) are
+    recorded here, with no pixels; when no panel needs a step, no job is queued at all (`job_id`
+    None). Invalid when colour matching is off, a scene is unknown or already matching, or its
+    reference cannot be chosen. Submit and the stage write happen with no await between them."""
+    st = state(ep)
+    if request_id in st["requests"]:
+        run = st["runs"][st["requests"][request_id]]
+        return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    if not es.colour_match:
+        raise Invalid("colour matching is off for this episode: turn it on under Renders")
+    number = {str(s.id): i + 1 for i, s in enumerate(sc.scenes)}
+    held = st.setdefault("colour", {})
+    run_id, items, plans, kept = str(uuid.uuid4()), [], {}, {}
+    for sid in dict.fromkeys(scene_ids):
+        if sid not in number:
+            raise Invalid(f"no scene {sid} in this episode")
+        running = st["runs"].get(held.get(sid, {}).get("run_id") or "")
+        if running is not None and running["status"] == "running":
+            raise Invalid(f"scene {number[sid]} is being colour-matched; cancel that run first")
+        ref, _, why = colour_reference(ps, st, sc, es, uuid.UUID(sid))
+        entry = kept[sid] = dict(held.get(sid, {}).get("panels", {}))
+        for p in scene_panels(ps, uuid.UUID(sid)):
+            plan = colour_plan(p, ref, es)
+            if plan is None or entry.get(str(p.id), {}).get("hash") == plan["hash"]:
+                continue  # no art, or already current: nothing to redo
+            if plan["status"] is None:
+                raise Invalid(f"scene {number[sid]}: {why}")
+            plans[str(p.id)] = plan
+            if plan["status"] == "done":
+                items.append({"panel_id": str(p.id), "source": p.image_id, "reference": plan["reference_id"], "strength": plan["strength"]})
+            else:
+                entry[str(p.id)] = _colour_record(plan, run_id)
+    job = submit("comic.colour", {"episode_id": ep.id, "run_id": run_id, "items": items}) if items else None
+    st["runs"][run_id] = {
+        "id": run_id, "stage": "colour", "targets": list(dict.fromkeys(scene_ids)), "request_id": request_id,
+        "input_hash": _hash(plans), "job_id": job and job.id, "status": "running" if job else "review", "outputs": [],
+        "error": None, "attention": None, "plans": plans,
+        "steps": [{"target": i["panel_id"], "pipeline": COLOUR_STEP, "request_hash": _hash({k: i[k] for k in ("source", "reference", "strength")}),
+                   "seed": None, "parents": [i["source"], i["reference"]], "outputs": None} for i in items],
+    }  # fmt: skip
+    st["requests"][request_id] = run_id
+    for sid, entry in kept.items():
+        held[sid] = {"run_id": run_id, "panels": entry}
+    ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
+    return {"run_id": run_id, "job_id": job and job.id, "revision": ep.revision}
+
+
+def _colour_record(plan: dict, run_id: str, matched: Artifact | None = None) -> dict:
+    """The stored result (models.PanelColour) of carrying out `plan`; `matched`: the step's image."""
+    transform = json.loads(matched.request_json)["transform"] if matched is not None else None
+    ref = plan.get("reference_panel_id")
+    return PanelColour(
+        status=plan["status"], source_id=plan["source_id"], reference_id=plan.get("reference_id"),
+        reference_panel_id=ref and uuid.UUID(ref), matched_id=matched and matched.id, strength=plan.get("strength"),
+        transform=transform, hash=plan["hash"], run_id=run_id,
+    ).model_dump(mode="json")  # fmt: skip
+
+
+def colour_matched(store: Store, episode_id: str, run_id: str, panel_id: str, matched_id: int) -> None:
+    """A panel's match, from its job as soon as its step saved it: stored on its scene while this
+    run is still the scene's current colour run (a newer run's results are never overwritten; the
+    image stays an episode asset either way)."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    plan = run["plans"][panel_id]
+    for step in run["steps"]:
+        if step["target"] == panel_id:
+            step["outputs"] = [matched_id]
+    run["outputs"].append(matched_id)
+    entry = st.get("colour", {}).get(plan["scene_id"])
+    if entry is not None and entry["run_id"] == run_id:
+        entry["panels"][panel_id] = _colour_record(plan, run_id, store.get(Artifact, matched_id))
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+
+
+def finish_colour(store: Store, episode_id: str, run_id: str) -> None:
+    """A colour run whose every step was recorded."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    run["status"] = "review"
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 # --- the script (phase 5: beats; phase 6: the page split; phase 7: the panel script)
@@ -1801,7 +2045,7 @@ def page_hash(page: Page, es: EpisodeSettings) -> str:
     """What an export of the page shows: its art, frames and lettering, and which panels are
     greyscaled (a page with none hashes as before phase 8). A panel's continuation is how its art
     is made, not what the page shows (and an export from before phase 14 stays current); so are its
-    pose and picked maps (phase 16)."""
+    pose and picked maps (phase 16). Pass the page as drawn (showing): a colour match is its art."""
     mono = sorted(str(i) for i in mono_panels(page, es))
     how = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls"}
     doc = page.model_dump(mode="json", exclude={"panels": {"__all__": how}})
@@ -1821,7 +2065,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     14: `images` (the kept candidate's raw and detailed ids and the detail's status), whether that
     detail is stale, whether the panel it continues from is to be detailed again (`source_stale`,
     which reads as `stale` too), the run's continuation and what a running render is doing (`phase`).
-    Phase 16: the pose the run took (`pose`, its snapshot's)."""
+    Phase 16: the pose the run took (`pose`, its snapshot's). Phase 17: each scene's colour match and
+    each panel's (colour_view); an export's page hash is of the page as drawn (showing)."""
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
@@ -1851,7 +2096,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             }  # fmt: skip
             if run["attention"] and status in ("review", "failed"):
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
-    hashes = {str(p.id): page_hash(p, es) for p in ps}
+    colour_scenes, colour_panels = colour_view(ps, st, sc, es)
+    hashes = {str(p.id): page_hash(showing(p, colour_panels), es) for p in ps}
     exports = [
         {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
          "stale": hashes.get(e["page_id"]) != e.get("page_hash")}
@@ -1879,6 +2125,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "layout_chooser": chooser(store, mica_missing),
         "render_estimate": render_estimate(st),
         "scorer_missing": scorer_missing,
+        "colour_scenes": colour_scenes,
+        "colour": colour_panels,
     }
 
 

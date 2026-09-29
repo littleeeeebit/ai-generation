@@ -136,11 +136,24 @@ class RenderExpand(Doc):
 MAX_CANDIDATES = 8
 
 
+class SceneColour(Doc):
+    """How a scene's panels are colour-matched (phase 17; studio.comic.colour): to the reference
+    panel's art, the user's pick or, None, the scene's first accepted panel in reading order, at
+    `strength` (0: as rendered). `excluded`: panels of the scene left as rendered (their light is
+    meant to differ). Kept in the settings, not on the scene: the scene is part of the accepted
+    panel script's document, which a new field would send back to review."""
+
+    reference_panel_id: uuid.UUID | None = None
+    strength: float = Field(0.5, ge=0.0, le=1.0)
+    excluded: list[uuid.UUID] = Field([], max_length=MAX_PAGES * MAX_PANELS)
+
+
 class EpisodeSettings(Doc):
     """The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
-    candidate's faces are redrawn, and at what denoise (within detail.face's limits)."""
+    candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
+    whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...)."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
@@ -149,6 +162,11 @@ class EpisodeSettings(Doc):
     candidates: int = Field(2, ge=1, le=MAX_CANDIDATES)
     detail_faces: bool = True
     detail_strength: float = Field(0.4, ge=0.05, le=1.0)
+    colour_match: bool = True
+    scene_colour: dict[uuid.UUID, SceneColour] = Field({}, max_length=MAX_SCENES)
+
+    def colour_of(self, scene_id: uuid.UUID) -> SceneColour:
+        return self.scene_colour.get(scene_id) or SceneColour()
 
 
 class Score(Doc):
@@ -158,6 +176,23 @@ class Score(Doc):
     scorer: str
     version: str
     preprocess: str
+
+
+class PanelColour(Doc):
+    """A panel's scene colour match (phase 17): `done` made `matched_id` from `source_id` (its kept
+    art, never an earlier match) toward `reference_id`; `identity` uses the source as it is (the
+    reference panel itself, or strength 0: no pixels saved); `skipped_mono` and `excluded` use it
+    too. `hash`: the plan it carried out (service.colour_plan); another plan now reads it stale."""
+
+    status: Literal["done", "identity", "skipped_mono", "excluded"]
+    source_id: int
+    reference_id: int | None = None
+    reference_panel_id: uuid.UUID | None = None
+    matched_id: int | None = None
+    strength: float | None = None
+    transform: dict | None = None  # colour.match's, with the source's and reference's sha256
+    hash: str
+    run_id: str
 
 
 class Detail(Doc):

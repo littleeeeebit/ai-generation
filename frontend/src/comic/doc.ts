@@ -74,7 +74,13 @@ export type Settings = {
   candidates: number // phase 13: images a render makes, 1 unscored (default 2)
   detail_faces: boolean // phase 14: the kept candidate's faces redrawn (default on)
   detail_strength: number // its denoise, 0.05–1 (default 0.4)
+  colour_match: boolean // phase 17: scenes' panels matched to their reference (default on)
+  scene_colour: Record<string, SceneColour> // scene id -> its colour settings; absent: the defaults
 }
+/** A scene's colour match (models.SceneColour): the reference (null: the first accepted panel), the
+ *  blend, and the panels left as rendered. */
+export type SceneColour = { reference_panel_id: string | null; strength: number; excluded: string[] }
+export const DEFAULT_SCENE_COLOUR: SceneColour = { reference_panel_id: null, strength: 0.5, excluded: [] }
 /** The panel's own colour mode when the user set one, else the episode's (prompts.colour_mode). */
 export const colourMode = (p: Panel, settings?: Settings): ColourMode => p.colour_mode ?? settings?.colour_mode ?? 'colour'
 export type Doc = { title: string; revision: number; settings: Settings; pages: Page[]; scenes: Scene[] }
@@ -316,9 +322,10 @@ export const editLine = (page: Page, lineId: string, patch: Partial<Line>): Page
   panels: page.panels.map((p) => ({ ...p, lines: p.lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)) })),
 })
 
-/** A scene gone, and every panel that was in it now in none. */
+/** A scene gone, its colour settings with it, and every panel that was in it now in none. */
 export const removeScene = <D extends Doc>(d: D, id: string): D => ({
   ...d,
+  settings: { ...d.settings, scene_colour: Object.fromEntries(Object.entries(d.settings.scene_colour ?? {}).filter(([k]) => k !== id)) },
   scenes: d.scenes.filter((s) => s.id !== id),
   pages: d.pages.map((p) => ({ ...p, panels: p.panels.map((q) => (q.scene_id === id ? { ...q, scene_id: null } : q)) })),
 })
@@ -541,7 +548,11 @@ function entries(d: Snapshot): Map<string, [string, string]> {
   out.set('settings:colour_mode', ['Colour mode', show(d.settings.colour_mode)])
   out.set('settings:expand', ['Expansion', show(d.settings.expand ?? 'off')])
   out.set('settings:candidates', ['Candidates per render', show(d.settings.candidates)])
-  d.scenes.forEach((s, i) => out.set(`scene:${s.id}`, [`Scene ${i + 1}`, show({ ...s, id: undefined })]))
+  out.set('settings:colour_match', ['Colour matching', show(d.settings.colour_match)])
+  d.scenes.forEach((s, i) => {
+    out.set(`scene:${s.id}`, [`Scene ${i + 1}`, show({ ...s, id: undefined })])
+    out.set(`scene:${s.id}:colour`, [`Scene ${i + 1} · colour match`, show(d.settings.scene_colour?.[s.id] ?? DEFAULT_SCENE_COLOUR)])
+  })
   d.pages.forEach((page, i) => {
     const at = `Page ${i + 1}`
     out.set(`page:${page.id}`, [`${at} · position`, `page ${i + 1}`])
