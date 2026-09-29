@@ -427,6 +427,79 @@ def test_an_unrelated_edit_during_a_render_keeps_the_image(client, t2i):
     assert ep["pages"][0]["panels"][0]["lines"][0]["text"] == "어서 오세요"
 
 
+def rendered_second(client):
+    """Two panels on one page, the second rendered and accepted."""
+    ep = two_panels(client, new_episode(client, page_count=1))
+    pid = ep["pages"][0]["panels"][1]["id"]
+    run = render_panel(client, ep, panel=pid).json()
+    wait_for(client, run["job_id"], "done")
+    ep = get(client, ep)
+    ep = accept(client, ep, run["run_id"], ep["panels"][pid]["input_hash"]).json()
+    return ep, pid
+
+
+def test_a_panel_an_undo_brings_back_after_a_save_keeps_its_image(client, t2i):
+    ep, pid = rendered_second(client)
+    page = ep["pages"][0]
+    first, second = page["panels"]
+    held = {k: second[k] for k in models.SERVER_FIELDS}
+    assert held["image_id"] is not None and ep["panels"][pid]["status"] == "accepted"
+    page["panels"] = [first]
+    ep = save(client, ep).json()
+    assert [p["id"] for p in ep["pages"][0]["panels"]] == [first["id"]]
+    # The undo, before it is saved: the preview draws the panel's art again.
+    back = {**ep["pages"][0], "panels": [first, {**second, "image_id": None, "seed": None, "render_size": None}]}
+    svg = client.post(f"/comics/{ep['id']}/preview", json={"page": back}).json()["svg"]
+    assert svg.count("<image") == 1  # the second panel's; the first has none
+    ep["pages"][0] = back  # the client's image fields are never taken: the server's come back
+    ep = save(client, ep).json()
+    again = ep["pages"][0]["panels"][1]
+    assert {k: again[k] for k in models.SERVER_FIELDS} == held and ep["panels"][pid]["status"] == "accepted"
+    # Removed and brought back once more, it comes back again.
+    ep["pages"][0]["panels"] = [first]
+    ep = save(client, ep).json()
+    ep["pages"][0]["panels"] = [first, again]
+    assert save(client, ep).json()["pages"][0]["panels"][1]["image_id"] == held["image_id"]
+
+
+def test_an_imported_image_comes_back_with_its_panel(client):
+    ep = two_panels(client, new_episode(client, page_count=1))
+    first, second = ep["pages"][0]["panels"]
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 90), (200, 120, 60)).save(buf, "PNG")
+    r = client.post(f"/comics/{ep['id']}/imports", files={"file": ("a.png", buf.getvalue(), "image/png")},
+                    data={"panel_id": first["id"], "expected_revision": str(ep["revision"])})  # fmt: skip
+    assert r.status_code == 200, r.text
+    ep = r.json()
+    held = {k: ep["pages"][0]["panels"][0][k] for k in models.SERVER_FIELDS}
+    assert held["image_id"] is not None and held["render_size"] == [64, 90] and first["id"] not in ep["panels"]  # no render owns it
+    bubbles = ep["pages"][0]["bubbles"]
+    ep["pages"][0] |= {"panels": [second | {"order": 0}], "bubbles": []}  # its line's bubble goes with it
+    r = save(client, ep)
+    assert r.status_code == 200, r.text
+    ep = r.json()
+    ep["pages"][0] |= {"panels": [first, ep["pages"][0]["panels"][0] | {"order": 1}], "bubbles": bubbles}  # the undo
+    r = save(client, ep)
+    assert r.status_code == 200, r.text
+    ep = r.json()
+    back = next(p for p in ep["pages"][0]["panels"] if p["id"] == first["id"])
+    assert {k: back[k] for k in models.SERVER_FIELDS} == held
+
+
+def test_a_panel_brought_back_before_images_were_kept_takes_its_accepted_render(client, t2i):
+    ep, pid = rendered_second(client)
+    image = ep["pages"][0]["panels"][1]["image_id"]
+    store = client.app.state.store
+    row = store.get(Episode, ep["id"])  # as a save before this fix left it: no image, the render accepted
+    ps = json.loads(row.pages_json)
+    ps[0]["panels"][1].update(image_id=None, seed=None, render_size=None)
+    assert store.update_episode(row.id, row.revision, pages_json=json.dumps(ps))
+    ep = get(client, ep)
+    assert ep["pages"][0]["panels"][1]["image_id"] is None
+    ep = save(client, ep).json()
+    assert ep["pages"][0]["panels"][1]["image_id"] == image and ep["panels"][pid]["status"] == "accepted"
+
+
 def test_a_late_result_stays_available_without_replacing_the_edit(client, t2i):
     ep = with_prompt(client, new_episode(client))
     t2i.gate.clear()
