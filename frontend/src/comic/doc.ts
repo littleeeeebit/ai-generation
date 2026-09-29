@@ -82,6 +82,19 @@ export type Settings = {
  *  `original`: panels shown as before the pass. */
 export type UnifySettings = { enabled: boolean; strength: number; steps: number; retain_pose: boolean; original: string[] }
 export const UNIFY_STRENGTH = { min: 0.2, max: 0.35 } as const
+
+/** Which panels Unify runs, and which wait on an error, from the draft's settings (Unify saves them
+ *  first) and each panel's saved view. `current` is under the saved knobs, so a knob edited in the
+ *  draft reruns every panel it may pass. `ids` in reading order. */
+export function unifyTargets(ids: string[], views: Record<string, { current: boolean; error: string | null }>,
+  draft: UnifySettings, saved: UnifySettings): { wanted: string[]; waiting: string[] } {
+  const edited = (['strength', 'steps', 'retain_pose'] as const).some((k) => draft[k] !== saved[k])
+  const needed = ids.filter((pid) => views[pid] && draft.enabled && !draft.original.includes(pid))
+  return {
+    wanted: needed.filter((pid) => !views[pid].error && (edited || !views[pid].current)),
+    waiting: needed.filter((pid) => !views[pid].current && views[pid].error),
+  }
+}
 /** A scene's colour match (models.SceneColour): the reference (null: the first accepted panel), the
  *  blend, and the panels left as rendered. */
 export type SceneColour = { reference_panel_id: string | null; strength: number; excluded: string[] }

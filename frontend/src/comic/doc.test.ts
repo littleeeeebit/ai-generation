@@ -5,7 +5,7 @@ import {
   addLine, addPanel, blankPage, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds, unlink,
+  type StageView, estimateText, seconds, unlink, unifyTargets,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
@@ -353,6 +353,21 @@ test('a render estimate multiplies the measured range by the candidates', () => 
   assert.equal(estimateText(2, { low: 20, high: 50, samples: 3 }), 'about 40 s–1 min 40 s (from 3 renders)')
   assert.equal(estimateText(1, { low: 30, high: 30.2, samples: 1 }), 'about 30 s (from 1 render)') // no range when it rounds the same
   assert.equal(seconds(120), '2 min')
+})
+
+test('Unify runs what the draft needs, not what the saved episode needed', () => {
+  const off = { enabled: false, strength: 0.25, steps: 30, retain_pose: false, original: ['b'] }
+  const on = { ...off, enabled: true }
+  const views = { a: { current: false, error: null }, b: { current: false, error: null }, c: { current: true, error: null },
+    d: { current: false, error: 'its scene colour match is not current' } }
+  const ids = ['a', 'b', 'c', 'd', 'x'] // x: no view (no scene)
+  // Saved off, turned on in the draft: the missing passes run; b stays original, c is current.
+  assert.deepEqual(unifyTargets(ids, views, on, off), { wanted: ['a'], waiting: ['d'] })
+  // Use original cleared in the draft: b runs too.
+  assert.deepEqual(unifyTargets(ids, views, { ...on, original: [] }, off).wanted, ['a', 'b'])
+  assert.deepEqual(unifyTargets(ids, views, off, off), { wanted: [], waiting: [] })
+  // A knob edited in the draft reruns current passes as well.
+  assert.deepEqual(unifyTargets(ids, views, { ...on, strength: 0.3 }, on).wanted, ['a', 'c'])
 })
 
 test('line length counts composed syllables and skips line breaks', () => {

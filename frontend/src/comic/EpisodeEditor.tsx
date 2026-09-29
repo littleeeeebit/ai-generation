@@ -15,7 +15,7 @@ import {
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
-  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, type UnifySettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, type UnifySettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
@@ -127,7 +127,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   useEffect(() => void reload(), [reload])
 
   // Comic jobs' progress from the events; a comic job's end re-reads (and so reconciles) the episode.
-  // A running render is re-read every few seconds too, so its candidates show as they are recorded;
+  // A running render or unifying pass is re-read every few seconds too, so its candidates (a pass's
+  // finished panels and the one it is on) show as they are recorded;
   // an event inside that window is read once it ends, so a phase begun after the last event (scoring
   // on the CPU sends none) still shows.
   const lastRead = useRef(0)
@@ -140,7 +141,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       setJobs((prev) => advance(prev.has(e.id) ? prev : new Map(prev).set(e.id, seen), e.id, seen))
       if (['done', 'failed', 'cancelled'].includes(e.status)) void reload()
       // ponytail: a timed re-read, one GET per CANDIDATE_READ_MS while rendering; an event per recorded candidate if that shows
-      else if (e.pipeline === 'comic.render' && !trailing.current) {
+      else if ((e.pipeline === 'comic.render' || e.pipeline === 'comic.unify') && !trailing.current) {
         const wait = Math.max(0, lastRead.current + CANDIDATE_READ_MS - Date.now())
         trailing.current = setTimeout(() => {
           trailing.current = undefined
@@ -1785,9 +1786,7 @@ function UnifyControls({ settings, saved, views, order, run, estimate, job, busy
   const inScene = order.filter(([pid]) => views[pid])
   // Unsaved knobs stale every pass once saved: the run then covers every panel it may pass.
   const edited = (['strength', 'steps', 'retain_pose'] as const).some((k) => settings[k] !== saved[k])
-  const wanted = inScene.filter(([pid]) => !views[pid].error && !settings.original.includes(pid)
-    && (edited || (views[pid].required && !views[pid].current))).map(([pid]) => pid)
-  const waiting = inScene.filter(([pid]) => views[pid].required && !views[pid].current && views[pid].error)
+  const { wanted, waiting } = unifyTargets(inScene.map(([pid]) => pid), views, settings, saved)
   const running = run?.status === 'running'
   const cost = estimateText(wanted.length, estimate, ['pass', 'passes'])
   const status = running
@@ -1818,7 +1817,7 @@ function UnifyControls({ settings, saved, views, order, run, estimate, job, busy
           </label>
           {waiting.length > 0 && (
             <p className="text-xs font-medium break-words text-foreground">
-              {waiting.map(([pid]) => label.get(pid)).join(', ')} {waiting.length === 1 ? 'waits' : 'wait'}: {views[waiting[0][0]].error}
+              {waiting.map((pid) => label.get(pid)).join(', ')} {waiting.length === 1 ? 'waits' : 'wait'}: {views[waiting[0]].error}
             </p>
           )}
           <div className="flex items-center gap-2">
