@@ -325,19 +325,17 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   })
 
   /** The unifying pass (phase 18) over the named panels, with the draft saved first. */
-  // Without `panelIds`, every panel that needs a pass, chosen after the save from the episode as
-  // saved: the draft may have deleted panels or staled passes the last read does not know about.
+  // The panels that need a pass (of `panelIds`, or all), chosen after the save from the episode as
+  // saved: the draft may have deleted panels, or staled or restored passes, the last read predates.
   const unifyPanels = (panelIds?: string[]) => act(async () => {
     const revision = await save()
     if (revision === null) return
-    let ids = panelIds
-    if (!ids) {
-      const { data: saved } = await api.GET('/comics/{id}', { params: { path: { id } } })
-      if (!saved) return
-      const ep = saved as Episode
-      ids = unifyTargets(ep.pages.flatMap((pg) => inOrder(pg.panels).map((p) => p.id)), ep.unify, ep.settings.unify, ep.settings.unify).wanted
-      if (!ids.length) return absorb(ep) // nothing left to pass; the status line says so
-    }
+    const { data: saved } = await api.GET('/comics/{id}', { params: { path: { id } } })
+    if (!saved) return
+    const ep = saved as Episode
+    const ids = unifyTargets(ep.pages.flatMap((pg) => inOrder(pg.panels).map((p) => p.id)).filter((pid) => !panelIds || panelIds.includes(pid)),
+      ep.unify, ep.settings.unify, ep.settings.unify).wanted
+    if (!ids.length) return absorb(ep) // nothing left to pass; the status lines say so
     const { data, error } = await api.POST('/comics/{id}/runs', {
       params: { path: { id } },
       body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'unify', panel_ids: ids },
