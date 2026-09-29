@@ -3478,6 +3478,10 @@ export interface components {
             page: {
                 [key: string]: unknown;
             };
+            /** Pages */
+            pages?: {
+                [key: string]: unknown;
+            }[] | null;
             /** Scenes */
             scenes?: {
                 [key: string]: unknown;

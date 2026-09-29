@@ -175,14 +175,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const page = doc?.draft.pages[pageIx]
   // The preview is the backend's SVG of the draft page, the same one an export renders, with the
   // draft scenes and settings: a scene edit or a colour mode changes what the page's panels render with.
-  const pageKey = page ? JSON.stringify({ page, scenes: doc!.draft.scenes, settings: doc!.draft.settings }) : ''
-  // Who each of its panels' render hints puts on which side (phase 19.5): the derived staging reads
-  // every panel of the scene, so an edit on another page can move them. The preview hashes the saved
-  // pages with this draft page in its place, so its hints are recorded as made from those; an unsaved
-  // edit on another page that moves them leaves this page's panels not yet hashed (draftHash).
+  // Every draft page goes too (phase 19.5): a derived staging reads who speaks first across the
+  // scene, so an edit on another page can move this page's render hints.
+  const pageKey = page ? JSON.stringify({ page, pages: doc!.draft.pages, scenes: doc!.draft.scenes, settings: doc!.draft.settings }) : ''
   const everyDraft = doc ? doc.draft.pages.flatMap((pg) => inOrder(pg.panels)) : []
-  const previewed = doc && page ? doc.base.pages.map((pg) => (pg.id === page.id ? page : pg)).flatMap((pg) => inOrder(pg.panels)) : []
-  const hintsKey = page ? JSON.stringify(Object.fromEntries(page.panels.map((p) => [p.id, hinted(p, doc!.draft.scenes, previewed)]))) : '{}'
   // What the preview reads from the server beyond the draft page, which changes its hashes and what a
   // render may draw from with no edit here: the episode's sheet copies (a refresh), and every saved
   // panel's image and run (a panel continues from one that may sit on another page), and the pose
@@ -205,9 +201,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         const body = await r.json()
         if (aborted.signal.aborted) return
         if (r.ok) {
-          const { page: sent, scenes, settings }: { page: Page; scenes: Scene[]; settings: Settings } = JSON.parse(pageKey)
-          const orders: Record<string, string[]> = JSON.parse(hintsKey)
-          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings, orders[p.id])]))
+          const { page: sent, pages, scenes, settings }: { page: Page; pages: Page[]; scenes: Scene[]; settings: Settings } = JSON.parse(pageKey)
+          const all = pages.flatMap((pg) => inOrder(pg.panels))
+          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings, hinted(p, scenes, all))]))
           const lettered = Object.fromEntries((body.objects as Lettered[]).map((o) => [o.id, o]))
           setPreview({ page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved, problems: body.problems })
           setPreviewError(null)
@@ -222,7 +218,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       clearTimeout(t)
       aborted.abort()
     }
-  }, [pageKey, hintsKey, sheetsKey, id])
+  }, [pageKey, sheetsKey, id])
 
   /** One edit to the draft, remembered for undo; edits sharing `key` within a second are one command.
    *  A continuation to a panel the edit deleted goes with it, and so does a scene's staging of

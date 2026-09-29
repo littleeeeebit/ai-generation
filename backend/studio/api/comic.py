@@ -718,6 +718,7 @@ class AcceptIn(BaseModel):
 class PreviewIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     page: dict[str, Any]  # a draft page; its panels' images are the stored ones
+    pages: list[dict[str, Any]] | None = None  # every draft page (a derived staging reads them all); absent: the stored ones
     scenes: list[dict[str, Any]] | None = None  # the draft scenes; absent: the stored ones
     settings: EpisodeSettings | None = None  # the draft settings (colour mode, expansion); absent: the stored ones
 
@@ -1329,18 +1330,21 @@ def router(settings: Settings) -> APIRouter:
         call(service.page_of, ep, str(body.page.get("id")))  # a page of this episode
         try:
             draft = Page.model_validate(body.page)
+            # The episode's pages as the draft has them, this page in its place: a continuation reads
+            # its source there, and a derived staging who speaks first; the hashes are the save's.
+            ps = [draft if str(q.get("id")) == str(draft.id) else Page.model_validate(q) for q in body.pages] if body.pages else None
         except ValidationError as e:
             raise _422(e)
+        if ps is None or all(q is not draft for q in ps):
+            ps = [draft if q.id == draft.id else q for q in service.pages(ep)]
         es = body.settings or service.settings(ep)
-        service.server_fields(service.pages(ep), service.state(ep), [draft])  # a panel an undo brought back included
+        service.server_fields(service.pages(ep), service.state(ep), ps)  # a panel an undo brought back included
         # The draft scenes with the episode's sheet copies, and a copy of each sheet a save would
         # bind now (nothing is stored): the hashes are the ones the save will give.
         sc = service.script(ep)
         if body.scenes is not None:
             sc = call(Script.model_validate, {**sc.model_dump(mode="json"), "scenes": body.scenes})
         call(service.bind, store(request), sc, [draft])
-        # The episode's pages with this draft page in its place: a continuation reads its source there.
-        ps = [draft if q.id == draft.id else q for q in service.pages(ep)]
         st = service.state(ep)
         resolved = {}
         for p in draft.panels:

@@ -553,6 +553,36 @@ def test_the_hint_is_a_render_input_only_for_a_panel_drawing_two_staged_people()
     assert service.render_hint(alone, sc, es, one) == (None, None)
 
 
+def test_the_preview_hashes_a_derived_staging_from_every_draft_page(app):
+    c = app
+    mina = c.post("/characters", json={"name": "Mina", "tags": MINA}).json()["id"]
+    hana = c.post("/characters", json={"name": "Hana", "tags": HANA}).json()["id"]
+    ep, sid = new_episode(c, page_count=2), str(uuid.uuid4())
+    for page in ep["pages"]:
+        page["panels"][0].update(leads=[mina, hana], scene_id=sid, prompt="2girls, park", lines=[])
+        page["bubbles"], page["sfx"] = [], []
+    first = ep["pages"][0]["panels"][0]
+    first["lines"] = [x.model_dump(mode="json") for x in (say("안녕.", f"lead:{mina}"), say("응.", f"lead:{hana}"))]
+    ep["pages"][0]["bubbles"] = [{"line_id": x["id"], "box": {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.1}} for x in first["lines"]]
+    r = save(c, ep, scenes=[{"id": sid}])  # no staging set: Mina speaks first, so she stands right
+    assert r.status_code == 200, r.text
+    ep = r.json()
+
+    def preview(pages=None):
+        body = {"page": ep["pages"][1], **({"pages": pages} if pages is not None else {})}
+        r = c.post(f"/comics/{ep['id']}/preview", json=body)
+        assert r.status_code == 200, r.text
+        pid = ep["pages"][1]["panels"][0]["id"]
+        return r.json()["resolved"][pid]["hint"], r.json()["input_hashes"][pid]
+
+    stored = preview()
+    assert stored[0].startswith("The girl with long blonde hair stands on the right") and preview(ep["pages"]) == stored
+    draft = json.loads(json.dumps(ep["pages"]))
+    draft[0]["panels"][0]["lines"][0]["speaker_ref"] = f"lead:{hana}"  # unsaved: Hana speaks first on page 1
+    hint, hashed = preview(draft)
+    assert hint.startswith("The girl with short black hair stands on the right") and hashed != stored[1]
+
+
 def test_an_expanded_render_expands_without_the_hint_and_ends_with_it(cx, t2i):  # noqa: F811
     mina, hana = character(cx, "Mina", "1girl, long hair"), character(cx, "Hana", "1girl, short hair")
     ep = new_episode(cx)
