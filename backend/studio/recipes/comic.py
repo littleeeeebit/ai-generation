@@ -38,6 +38,9 @@ preview; a render's pose map is drawn at submit (poses.draw) and reaches t2i and
 
 comic.colour (phase 17) matches a scene's panels to its reference, a comic.colour_match step each on
 the CPU, from each panel's art, never from an earlier match.
+
+comic.unify (phase 18) redraws panels by a light i2i.anima step each, from each panel's current
+colour match or art, never from an earlier pass.
 """
 
 import contextlib
@@ -269,6 +272,50 @@ class ComicColour:
             [matched] = ctx.step("comic.colour_match", it.model_dump(exclude={"panel_id"}), (k / n, (k + 1) / n))
             ctx.with_store(lambda store, it=it, m=matched: service.colour_matched(store, req.episode_id, req.run_id, it.panel_id, m))
         ctx.with_store(lambda store: service.finish_colour(store, req.episode_id, req.run_id))
+        return []
+
+
+class UnifyItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    panel_id: str
+    request: dict  # an i2i.anima request (service.unify_plan), checked and stored as i2i stores it
+
+
+class ComicUnifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    episode_id: str
+    run_id: str
+    items: list[UnifyItem] = Field(min_length=1, max_length=MAX_PAGES * MAX_PANELS)
+
+    @model_validator(mode="after")
+    def _steps(self, info: ValidationInfo):
+        # Every source and LoRA checked before anything runs; one image, and no face detail of its
+        # own: the art it redraws was detailed already.
+        for it in self.items:
+            it.request = check_step(info, "i2i.anima", {**it.request, "batch": 1, "detail_faces": None})
+        return self
+
+
+class ComicUnify:
+    """comic.unify (phase 18): the unifying pass, an i2i.anima step per panel at low strength, one
+    after another, each recorded as soon as it is saved (service.unified). A cancel keeps what was
+    recorded; a rerun passes only the panels still missing."""
+
+    name = "comic.unify"
+    Request = ComicUnifyRequest
+
+    def run(self, req: ComicUnifyRequest, ctx: RunContext) -> list[Output]:
+        n = len(req.items)
+        for k, it in enumerate(req.items):
+            ctx.check_cancel()
+            ctx.with_store(lambda store, it=it: service.unify_at(store, req.episode_id, req.run_id, it.panel_id))
+            began = time.monotonic()
+            ids = ctx.step("i2i.anima", it.request, (k / n, (k + 1) / n))
+            took = time.monotonic() - began
+            ctx.with_store(lambda store, it=it, ids=ids, took=took: service.unified(store, req.episode_id, req.run_id, it.panel_id, ids, took))
+        ctx.with_store(lambda store: service.finish_unify(store, req.episode_id, req.run_id))
         return []
 
 

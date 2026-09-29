@@ -47,6 +47,7 @@ from studio.comic.models import (
     PanelCandidates,
     PanelColour,
     PanelsScript,
+    PanelUnify,
     Scene,
     Script,
     overlaps,
@@ -416,6 +417,33 @@ class PanelColourView(BaseModel):
     far: bool  # a current match further from its reference than drift (colour.GAP): the editor says so
 
 
+class PanelUnifyView(BaseModel):
+    """A panel's unifying pass (phase 18; service.unify_view)."""
+
+    result: PanelUnify | None  # the stored pass; None: never run
+    current: bool  # made from what the page shows before the pass, with the prompt and settings as they are now
+    required: bool  # the pass is on and the panel not set to its original: an export needs it current
+    active: Literal["unified", "original"]  # the user's choice (settings.unify.original)
+    source_id: int | None  # what a run would redraw now: its current colour match, else its art
+    error: str | None  # why a run cannot pass it now
+    shown_id: int | None  # the image the page draws
+
+
+class UnifyRun(BaseModel):
+    """The episode's latest unifying run and where it is."""
+
+    id: str
+    job_id: int
+    status: str  # running | review | failed | cancelled
+    error: str | None
+    cancelling: bool
+    targets: list[str]  # its panels, in reading order
+    done: int  # of them, passed so far
+    at: str | None  # the panel it is redrawing now
+    at_source: int | None  # that panel's source image
+    settings: dict[str, float] | None  # strength and steps it runs at
+
+
 class EpisodeDoc(BaseModel):
     id: str
     title: str
@@ -436,6 +464,9 @@ class EpisodeDoc(BaseModel):
     scorer_missing: str | None  # why more than one candidate cannot be rendered (no scorer), or None
     colour_scenes: dict[str, SceneColourView]  # scene id -> its colour match
     colour: dict[str, PanelColourView]  # panel id -> its colour match; panels with no art or no scene left out
+    unify: dict[str, PanelUnifyView]  # panel id -> its unifying pass; the same panels as `colour`
+    unify_run: UnifyRun | None
+    unify_estimate: RenderEstimate | None  # one panel's pass so far; None before any
 
 
 class ComparisonIn(BaseModel):
@@ -531,8 +562,8 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats", "pages", "panels", "layout", "colour"]
-    panel_ids: list[str] | None = Field(None, min_length=1, max_length=1)  # render: one panel per run
+    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify"]
+    panel_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS)  # render: one panel per run; unify: the panels to pass
     page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about
     scene_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_SCENES)  # colour: the scenes to match
     provider: Literal["jev", "mica"] | None = None  # layout: who to ask; None: the current one (LayoutChooser.provider)
@@ -542,10 +573,12 @@ class RunIn(BaseModel):
 
     @model_validator(mode="after")
     def _stage(self):
-        kind = {"render": "panel_ids", "layout": "page_ids", "colour": "scene_ids"}.get(self.stage, "input")
+        kind = {"render": "panel_ids", "unify": "panel_ids", "layout": "page_ids", "colour": "scene_ids"}.get(self.stage, "input")
         if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "scene_ids", "input")):
-            raise ValueError("a render run names panel_ids, a layout run page_ids, a colour run scene_ids, "
+            raise ValueError("a render or unify run names panel_ids, a layout run page_ids, a colour run scene_ids, "
                              "a script run its input, and none the others")  # fmt: skip
+        if self.stage == "render" and len(self.panel_ids) != 1:
+            raise ValueError("a render run names one panel")
         if self.stage != "render" and (self.candidate_count is not None or self.resume):
             raise ValueError("only a render run takes candidate_count or resume")
         if self.resume and self.candidate_count is not None:
@@ -1060,6 +1093,9 @@ def router(settings: Settings) -> APIRouter:
         if body.stage == "colour":
             return call(service.start_colour, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.scene_ids)  # fmt: skip
+        if body.stage == "unify":
+            return call(service.start_unify, store(request), submit, episode(request, id), body.expected_revision,
+                        body.request_id, body.panel_ids)  # fmt: skip
         if body.stage != "render":
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip
@@ -1156,7 +1192,7 @@ def router(settings: Settings) -> APIRouter:
         """The stored page as its canonical SVG."""
         ep = episode(request, id)
         page = call(service.page_of, ep, page_id)
-        _, shown = service.colour_view(service.pages(ep), service.state(ep), service.script(ep), service.settings(ep))
+        _, _, shown = service.post_view(service.pages(ep), service.state(ep), service.script(ep), service.settings(ep))
         page = service.showing(page, shown)
         read = service.artifact_bytes(store(request), settings.data_dir, page)
         grey = service.mono_panels(page, service.settings(ep))
@@ -1205,8 +1241,8 @@ def router(settings: Settings) -> APIRouter:
                 resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed, **common}
             except service.Invalid as e:
                 resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e), "removed_tags": [], **common}
-        # Drawn as the draft settings show it: a colour match only while it is current for them.
-        drawn = service.showing(draft, service.colour_view(ps, st, sc, es)[1])
+        # Drawn as the draft settings show it: a colour match or a pass only while it is current for them.
+        drawn = service.showing(draft, service.post_view(ps, st, sc, es)[2])
         read = service.artifact_bytes(store(request), settings.data_dir, drawn)
 
         def make():
@@ -1267,11 +1303,12 @@ def router(settings: Settings) -> APIRouter:
             raise HTTPException(409, f"the episode changed since revision {body.expected_revision}; save or reload first")
         wanted = [call(service.page_of, ep, pid) for pid in body.page_ids]
         sc, es = service.script(ep), service.settings(ep)
-        _, shown = service.colour_view(service.pages(ep), service.state(ep), sc, es)
+        _, tints, shown = service.post_view(service.pages(ep), service.state(ep), sc, es)
         for page in wanted:
-            if (why := service.unfinished(page) or service.colour_unfinished(page, shown, sc)) is not None:
+            why = service.unfinished(page) or service.colour_unfinished(page, tints, sc) or service.unify_unfinished(page, shown)
+            if why is not None:
                 raise HTTPException(422, why)
-        wanted = [service.showing(page, shown) for page in wanted]  # a current colour match is the art
+        wanted = [service.showing(page, shown) for page in wanted]  # a current pass or colour match is the art
         read = service.artifact_bytes(store(request), settings.data_dir, *wanted)
 
         def make(page):

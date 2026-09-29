@@ -76,7 +76,12 @@ export type Settings = {
   detail_strength: number // its denoise, 0.05–1 (default 0.4)
   colour_match: boolean // phase 17: scenes' panels matched to their reference (default on)
   scene_colour: Record<string, SceneColour> // scene id -> its colour settings; absent: the defaults
+  unify: UnifySettings // phase 18: the unifying pass (default on)
 }
+/** The unifying pass (models.UnifySettings): a light i2i per scene panel, strength 0.2–0.35;
+ *  `original`: panels shown as before the pass. */
+export type UnifySettings = { enabled: boolean; strength: number; steps: number; retain_pose: boolean; original: string[] }
+export const UNIFY_STRENGTH = { min: 0.2, max: 0.35 } as const
 /** A scene's colour match (models.SceneColour): the reference (null: the first accepted panel), the
  *  blend, and the panels left as rendered. */
 export type SceneColour = { reference_panel_id: string | null; strength: number; excluded: string[] }
@@ -529,11 +534,12 @@ export const seconds = (s: number) => {
 /** One candidate's measured render time in the episode (EpisodeDoc.render_estimate). */
 export type Estimate = { low: number; high: number; samples: number }
 
-/** What `n` candidates should take, as a range from the episode's measured times; null before any. */
-export function estimateText(n: number, e: Estimate | null | undefined): string | null {
+/** What `n` candidates (or passes: `noun`, singular and plural) should take, as a range from the
+ *  episode's measured times; null before any. */
+export function estimateText(n: number, e: Estimate | null | undefined, noun = ['render', 'renders']): string | null {
   if (!e) return null
   const [lo, hi] = [e.low * n, e.high * n]
-  return `about ${seconds(lo)}${Math.round(hi) > Math.round(lo) ? `–${seconds(hi)}` : ''} (from ${e.samples} render${e.samples === 1 ? '' : 's'})`
+  return `about ${seconds(lo)}${Math.round(hi) > Math.round(lo) ? `–${seconds(hi)}` : ''} (from ${e.samples} ${noun[e.samples === 1 ? 0 : 1]})`
 }
 
 // --- conflicts -----------------------------------------------------------------------------------
@@ -549,6 +555,7 @@ function entries(d: Snapshot): Map<string, [string, string]> {
   out.set('settings:expand', ['Expansion', show(d.settings.expand ?? 'off')])
   out.set('settings:candidates', ['Candidates per render', show(d.settings.candidates)])
   out.set('settings:colour_match', ['Colour matching', show(d.settings.colour_match)])
+  out.set('settings:unify', ['Unifying pass', show(d.settings.unify)])
   d.scenes.forEach((s, i) => {
     out.set(`scene:${s.id}`, [`Scene ${i + 1}`, show({ ...s, id: undefined })])
     out.set(`scene:${s.id}:colour`, [`Scene ${i + 1} · colour match`, show(d.settings.scene_colour?.[s.id] ?? DEFAULT_SCENE_COLOUR)])

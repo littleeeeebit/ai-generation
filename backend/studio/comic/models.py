@@ -148,12 +148,26 @@ class SceneColour(Doc):
     excluded: list[uuid.UUID] = Field([], max_length=MAX_PAGES * MAX_PANELS)
 
 
+class UnifySettings(Doc):
+    """The unifying pass (phase 18; service.unify_plan): each scene panel's art redrawn by a light
+    i2i (decision log: on by default, strength 0.2–0.35). `retain_pose`: send the render's pose and
+    picked maps again (off: a light pass is not held to them). `original`: panels that show the art
+    before the pass, their unified image kept (Use original)."""
+
+    enabled: bool = True
+    strength: float = Field(0.25, ge=0.2, le=0.35)
+    steps: int = Field(30, ge=1, le=100)
+    retain_pose: bool = False
+    original: list[uuid.UUID] = Field([], max_length=MAX_PAGES * MAX_PANELS)
+
+
 class EpisodeSettings(Doc):
     """The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
-    whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...)."""
+    whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...);
+    (phase 18) the unifying pass."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
@@ -164,6 +178,7 @@ class EpisodeSettings(Doc):
     detail_strength: float = Field(0.4, ge=0.05, le=1.0)
     colour_match: bool = True
     scene_colour: dict[uuid.UUID, SceneColour] = Field({}, max_length=MAX_SCENES)
+    unify: UnifySettings = UnifySettings()
 
     def colour_of(self, scene_id: uuid.UUID) -> SceneColour:
         return self.scene_colour.get(scene_id) or SceneColour()
@@ -193,6 +208,22 @@ class PanelColour(Doc):
     transform: dict | None = None  # colour.match's, with the source's and reference's sha256
     hash: str
     run_id: str
+
+
+class PanelUnify(Doc):
+    """A panel's unifying pass (phase 18): `unified_id` redrawn from `pre_unify_id` (its current
+    colour match, else its kept art; never an earlier pass) by the i2i request `request_hash` names,
+    at the panel's own post seed. `hash`: the plan it carried out (service.unify_plan); another plan
+    reads it stale. Both images stay: which one the page shows is the settings' (Use original)."""
+
+    status: Literal["done"]
+    pre_unify_id: int
+    unified_id: int
+    seed: int
+    request_hash: str
+    hash: str
+    run_id: str
+    seconds: float | None = None
 
 
 class Detail(Doc):

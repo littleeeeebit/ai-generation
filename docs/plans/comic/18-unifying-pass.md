@@ -77,3 +77,80 @@ Default-on unification is usable, reversible and reproducible with visible costs
 ## Risks
 
 Even low-strength i2i can change identity or composition. Keep before/after and rollback obvious; resource fit and visual inspection are required before accepting the default.
+
+## Outcome (2026-09-29)
+
+Result: the unifying pass is on by default. Each scene panel is redrawn once by `i2i.anima` at strength 0.25. The source is what the page showed before the pass: the panel's current colour match, else its art. The prompt is the saved panel prompt plus the scene's lighting and time tags. Both images are kept. The page shows the pass only while it is current, the pass is on and the panel is not set to Use original. Every live check in the plan was run in the app. The pass costs about what a render costs (see "Measured in the app").
+
+### As built
+
+| Item | What it is |
+| --- | --- |
+| Settings | `EpisodeSettings.unify: UnifySettings {enabled: true, strength: 0.25 (0.2–0.35), steps: 30, retain_pose: false, original: [panel ids]}`. The plan's per-record `active` lives in `original` here. It chooses what the page shows, sits in the draft so undo covers it, and never causes a rerun. A save drops the ids of deleted panels |
+| Plan and hash | `service.unify_plan` takes the colour stage's `shown_id` for the panel, read with colour matching as saved. A match that is required but not current is an error ("its scene colour match is not current: match the scene's colours first"), never a fallback to the art. The request is `{prompt, loras, source, strength, steps, seed, batch: 1}`; the render's pose and picked maps are added only under `retain_pose`. The prompt is the panel's resolved prompt through `prompts.finalise(…, "unify")`, so mono gets the mono lead and loses its colour tags. There is no expansion call. The hash covers the version, the model and that request, so a new source, prompt, LoRA, strength, step count or pose choice stales the pass. Use original and the on/off toggle do not |
+| Seed | `service.unify_seed`: the first 32 bits of a hash of the panel id. It is stored on the record and is the same for every pass of that panel |
+| Stage | `POST /comics/{id}/runs {stage: "unify", panel_ids}` → `comic.unify {episode_id, run_id, items}`. It makes one `ctx.step("i2i.anima", …)` call per panel in reading order with `detail_faces: None`, and saves each result as it lands (`PanelUnify {status: "done", pre_unify_id, unified_id, seed, request_hash, hash, run_id, seconds}`). Panels whose pass is current are skipped; a run with nothing left is a 422. The recipe checks every request against the step's own schema before the job is queued. The results are hidden from the gallery, like every comic step's |
+| Drawing and export | `service.post_view` gives colour, then unify. The canvas, preview, page SVG and export draw each panel's unify `shown_id`. Export is refused while a required pass is missing or stale: "page 1, panel 1: its unifying pass was never run (or is stale); run Unify, use the panel's original, or turn the unifying pass off" |
+| Cost | `unify_estimate` gives the low and high of the latest 8 passes' seconds, shown before a run as "N panels to unify · …". During a run the status reads "Unifying k of N: Page p, panel q from #src · %" |
+| Frontend | Renders gains the "Unifying pass" toggle, Pass strength, Keep poses in the pass, Unify with Cancel, and the status line. The panel inspector gains a Unifying pass fieldset: thumbnail, status, Before/After, Use original and, while stale, Unify this panel. Badges gain "pass stale" and "to unify". See DESIGN.md "Comic phase 18" |
+
+### Measured in the app
+
+Setup:
+
+- Backend on 8765 with the scratch data dir `artifacts/live-comic18` (models linked in, no LoRAs) and `STUDIO_COMPILE=0`; frontend on Vite 5173, driven over CDP.
+- Ollama held no model and Mica was not loaded.
+- Scratch episode "Scratch unify": one page, two panels in scene 1 lit "sunset, orange sky, warm light" / "evening", 1 candidate each.
+- Agent prompts: "1girl, school uniform, black hair, sitting at desk, classroom, window, upper body" and "… standing by window, classroom, looking outside, cowboy shot".
+
+What happened:
+
+- Renders #2 (76 s cold) and #3 (42 s), both accepted. Match colours made #4 for panel 2 against panel 1.
+- Export PNG before any pass was refused with the message above.
+- Unify from the Renders panel: panel 1 #2 → #5 (seed 3534887356) in 51.2 s, and panel 2 #4 (the match) → #6 (seed 2343622631) in 66.5 s. The status read "Unifying 1 of 2: Page 1, panel 1 from #2 · 0%", then "Every scene panel is unified."
+- Faces and lines, in `unify-sheet.png` and in `face-crops.png` (panel 1's face at full size):
+  - Composition, frame lines and the window hold. Phase correlation finds no shift, and the mean absolute difference is 6.9/255 at 0.25 and 7.8 at 0.3.
+  - The face is redrawn: the eye, ear and jaw change shape, and some of phase 14's face-detail sharpness goes. It stays on model at this size; a close-up would show more.
+  - This is the risk the plan names, and the plan's answer to it is Before/After with Use original.
+- Before/After in the panel's fieldset switched the thumbnail between #2 and #5. Use original on panel 1, then save: the view read `active: original` and `shown_id` 2, and the status ended "the page shows the original". Export PNG gave a 1702 × 2400 PNG.
+- Unifying pass off, then save: panel 2 showed #4, and no job ran. On again: #6 was current again under the same run id, and no job ran.
+- Lighting changed to "dusk, purple sky, dim light":
+  - Both renders read stale, since lighting is in the render prompt.
+  - The auto reference needs a current accepted panel, so it lost its panel, and the colour match and the pass went stale with it.
+  - With the lighting back, all three were current again, and no job ran.
+- A pass-only change, strength 0.3, staled only the passes; the renders stayed accepted and the colour match current.
+- Unify at 0.3, cancelled after panel 1:
+  - The status read "Cancelled after 1 of 2; Unify passes the rest".
+  - Panel 1 kept #7 (54.0 s); panel 2 stayed stale, showing #4.
+  - Unify again ran only panel 2 (#4 → #8, 52.4 s).
+- Cost:
+  - Each pass was 30 steps at 1.27–2.13 s/it: 44–63 s of sampling, 51–66 s per panel from the step's start.
+  - The renders were 30 steps at 1.28–1.34 s/it. ComfyUI's denoise semantics run the full step count on the truncated schedule, so a pass costs as much as a render.
+  - The slowest pass (2.05 s/it) ran while other programs held about 1.7 GiB of VRAM, twice phase 14's 830 MiB.
+- VRAM (nvidia-smi, whole device, 1 s samples over the 0.3 run and its rerun):
+  - Peak 9983 MiB of 10240, with 35 samples at or above 9700.
+  - That is the same band as phase 14's i2i steps (9.4–9.7 GiB, with spikes to 10.0). Nothing failed or fell back.
+- Found live and fixed: phase 17's "Match scene colours" toggle, 176 px wide in the 145 px aside, made the aside scroll sideways. It is now "Scene colours". "Expand prompts" (147 px, from an earlier phase) still leaves 2 px of sideways scroll.
+
+Checks:
+
+- `test_comic_post.py` (10 tests) covers:
+  - the default pass: sources, strength, steps, seed, prompt, no controls, no detail, parents, not in the gallery, prompts kept in the job, the estimate, export, and nothing to run;
+  - seed stability and the strength bounds;
+  - a rerun drawing from the pre-unify image, and colour drawing from the art;
+  - Use original and off with no job;
+  - a lighting change against a colour change;
+  - mono, with grey export pixels;
+  - a cancel keeping the passed panel;
+  - a deleted panel, and a render run naming one panel.
+- The full backend suite passed (692); ruff shows no findings in the changed files.
+- Frontend: tsc, oxlint (nothing in `src/comic`) and 51 tests pass.
+
+### Deliberate cuts
+
+- A panel with no scene has no lighting to share and is not unified; it shows and exports its art.
+- If the backend dies mid-run, a pass already saved is not adopted: the run ends failed, and Unify makes it again.
+- `/jobs` lists only live jobs; a finished run's exact prompts are read from `GET /jobs/{id}`.
+- The pass is on by default, so an export made before phase 18 of a page with scene panels reads stale until Unify runs or the pass is turned off.
+- Steps stay at the plan's 30. At about a render's cost per panel, fewer steps are the obvious lever. That is a quality call to make on a sheet, not here.
+- "Run to end" previews belong to phase 23; until then the estimate shows in Renders.

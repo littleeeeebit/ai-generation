@@ -139,9 +139,10 @@ def scene(**tags):
     return {"id": str(uuid.uuid4()), "location_id": None, "lighting_tags": tags.get("light", ""), "time_tags": ""}
 
 
-def episode(c, scenes=1, per_scene=2, colours=((200, 120, 60), (60, 120, 200), (90, 200, 90), (220, 220, 90))):
+def episode(c, scenes=1, per_scene=2, colours=((200, 120, 60), (60, 120, 200), (90, 200, 90), (220, 220, 90)), unify=False):
     """One page of per_scene × scenes panels, one scene each run of them, each panel an imported
-    ramp of its own colour. Returns the episode, the scene ids and the panel ids in reading order."""
+    ramp of its own colour. Returns the episode, the scene ids and the panel ids in reading order.
+    The unifying pass (phase 18, on by default) is off unless `unify`: these exports check colour."""
     ep = new_episode(c, page_count=1)
     page = ep["pages"][0]
     n = scenes * per_scene
@@ -149,7 +150,7 @@ def episode(c, scenes=1, per_scene=2, colours=((200, 120, 60), (60, 120, 200), (
     page["panels"] = [{"id": str(uuid.uuid4()), "order": i, "polygon": models.rect(0.05, 0.05 + i * 0.9 / n, 0.9, 0.9 / n - 0.02),
                        "prompt": f"panel {i}", "scene_id": ss[i // per_scene]["id"]} for i in range(n)]  # fmt: skip
     page["bubbles"] = []
-    r = save(c, ep, scenes=ss)
+    r = save(c, ep, scenes=ss, settings={**ep["settings"], "unify": {**ep["settings"]["unify"], "enabled": unify}})
     assert r.status_code == 200, r.text
     ep = r.json()
     ids = [p["id"] for p in ep["pages"][0]["panels"]]

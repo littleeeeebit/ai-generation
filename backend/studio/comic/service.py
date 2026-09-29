@@ -23,6 +23,9 @@ Stage state (`stage_state_json`):
               `provider` from phase 12, absent meaning jev)
     colour:   {scene_id: {run_id, panels: {panel_id: models.PanelColour}}}
               the scene's latest colour run and each panel's match (phase 17)
+    unify:    {panel_id: {run_id, result: models.PanelUnify}}
+              the panel's latest unifying run and its stored pass (phase 18)
+    unify_run: run_id                        the episode's latest unifying run
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
@@ -68,6 +71,12 @@ scene reference's art by a comic.colour_match step and stored on the scene, apar
 was made from (models.PanelColour). Its hash is the plan it carried out (colour_plan), so a new art,
 reference or strength reads it stale; the page shows a match only while it is current (showing),
 and a render always draws from the art, never from a match.
+
+Phase 18: a unify run (stage `unify`) targets panels. Each is redrawn by a light i2i.anima step from
+what the page shows before the pass (its current colour match, else its art) and stored apart from
+it (models.PanelUnify). Its hash is the plan it carried out (unify_plan): a new art, match, prompt,
+LoRA or setting reads it stale. The page shows a pass only while it is current, the pass is on and
+the panel is not set to its original (unify_view); nothing upstream ever draws from a pass.
 """
 
 import hashlib
@@ -111,6 +120,7 @@ from studio.comic.models import (
     PanelColour,
     PanelPose,
     PanelsScript,
+    PanelUnify,
     Score,
     Script,
     Selection,
@@ -172,7 +182,7 @@ def settings(ep: Episode) -> EpisodeSettings:
 
 
 def state(ep: Episode) -> dict:
-    return {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, "layouts": {}, "colour": {}, **json.loads(ep.stage_state_json)}
+    return {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, "layouts": {}, "colour": {}, "unify": {}, **json.loads(ep.stage_state_json)}
 
 
 def script(ep: Episode) -> Script:
@@ -250,11 +260,14 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     if title is not None:
         values["title"] = title
     # A deleted scene's colour settings go with it, so they never fill the settings' cap; that holds
-    # for a save carrying only the scenes too.
+    # for a save carrying only the scenes too. So does a deleted panel's Use original (phase 18).
     es = new_settings if new_settings is not None else settings(ep)
     kept = {k: v for k, v in es.scene_colour.items() if k in {s.id for s in sc.scenes}}
-    if new_settings is not None or len(kept) != len(es.scene_colour):
-        values["settings_json"] = es.model_copy(update={"scene_colour": kept}).model_dump_json()
+    ids = {p.id for page in new for p in page.panels}
+    original = [i for i in es.unify.original if i in ids]
+    if new_settings is not None or len(kept) != len(es.scene_colour) or len(original) != len(es.unify.original):
+        unify = es.unify.model_copy(update={"original": original})
+        values["settings_json"] = es.model_copy(update={"scene_colour": kept, "unify": unify}).model_dump_json()
     return _write(store, ep, revision, **values)
 
 
@@ -991,8 +1004,8 @@ def reconcile(store: Store, ep: Episode) -> Episode:
         if run["stage"] == "render":
             _recover(store, ps, sc, settings(ep), run, job, st)
         # A script job saves nothing to match: it completed, or it ended without its result. A colour
-        # job recorded each match as it saved it; the panels it did not reach stay to run again.
-        # ponytail: a match saved just before a crash is not adopted; the panel is matched again.
+        # or unify job recorded each image as it saved it; the panels it did not reach stay to run again.
+        # ponytail: an image saved just before a crash is not adopted; the panel is matched or passed again.
         else:
             cancelled = job is not None and job.status == "cancelled"
             run.update(status="cancelled" if cancelled else "failed",
@@ -1239,8 +1252,8 @@ def colour_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tu
 
 
 def showing(page: Page, panels_: dict) -> Page:
-    """The page as it is drawn: each panel's art as colour_view shows it (a current match in place
-    of the art it was made from)."""
+    """The page as it is drawn: each panel's art as `panels_` shows it (post_view's passes: a
+    current pass, else a current match, in place of the art it was made from)."""
     shown = page.model_copy(deep=True)
     for p in shown.panels:
         if (v := panels_.get(str(p.id))) is not None:
@@ -1356,6 +1369,204 @@ def finish_colour(store: Store, episode_id: str, run_id: str) -> None:
     ep, st, run = found
     run["status"] = "review"
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+# --- the unifying pass (phase 18)
+
+UNIFY_STEP = "i2i.anima"
+UNIFY_VERSION = 1  # of the plan: a change here stales every pass
+
+
+def unify_seed(p: Panel) -> int:
+    """The panel's post seed: the same on every run of the pass, apart from its render seeds."""
+    return int(_hash({"unify": str(p.id)})[:8], 16)
+
+
+def unify_plan(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel, tint: dict | None) -> dict | None:
+    """What the unifying pass of p sends now, with its hash (a stored pass is current while it
+    carries the same one): None for a panel with no art or no scene. The source is what the page
+    shows before the pass (`tint`: colour_view's entry), so a current colour match, else the kept
+    art; never an earlier pass. The prompt is the render's, resolved from the saved panel and its
+    scene's lighting and time tags and finalised for its colour mode (no expansion), with the same
+    LoRAs; the render's controls only with `retain_pose`; the panel's own post seed. `error`: why
+    it cannot run (its colour match is not current, or its prompt cannot be sent)."""
+    if p.image_id is None or p.scene_id is None or tint is None:
+        return None
+    if tint["required"] and not tint["current"]:
+        return {"error": "its scene colour match is not current: match the scene's colours first", "hash": None}
+    try:
+        r, fin = resolved(p, sc, es)
+    except Invalid as e:
+        return {"error": e.args[0], "hash": None}
+    u = es.unify
+    made = next((run for run in st["runs"].values() if run["stage"] == "render" and p.image_id in run["outputs"]), None)
+    controls = (made.get("snapshot") or {}).get("controls", []) if u.retain_pose and made else []
+    request = {
+        "prompt": prompts.finalise(r.prompt, fin.mode, "unify").positive, "loras": r.loras, "source": tint["shown_id"],
+        "strength": u.strength, "steps": u.steps, "seed": unify_seed(p), "batch": 1, **({"controls": controls} if controls else {}),
+    }  # fmt: skip
+    plan = {"v": UNIFY_VERSION, "model": ANIMA, "request": request}
+    return {**plan, "error": None, "hash": _hash(plan)}
+
+
+def unify_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, tints: dict) -> dict:
+    """Per panel with art in a scene: its stored pass, whether that is `current`, what a run would
+    draw from now (`source_id`) or why it cannot (`error`), whether the page needs a current pass
+    (`required`: the pass on and the panel not set to its original), `active` (the user's choice)
+    and the image the page shows (`shown_id`: the pass while current and required, else what the
+    page shows before it). A stale pass is never shown."""
+    held, out = st.get("unify", {}), {}
+    for page in ps:
+        for p in page.in_order():
+            if (plan := unify_plan(ps, st, sc, es, p, tints.get(str(p.id)))) is None:
+                continue
+            rec = held.get(str(p.id), {}).get("result")
+            current = rec is not None and rec["hash"] == plan["hash"]
+            original = p.id in es.unify.original
+            required = es.unify.enabled and not original
+            out[str(p.id)] = {
+                "result": rec, "current": current, "required": required, "active": "original" if original else "unified",
+                "source_id": plan["request"]["source"] if plan["error"] is None else None, "error": plan["error"],
+                "shown_id": rec["unified_id"] if current and required else tints[str(p.id)]["shown_id"],
+            }  # fmt: skip
+    return out
+
+
+def post_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tuple[dict, dict, dict]:
+    """The post stages as the page draws them: colour_view's scenes and panels, then unify_view's
+    panels, whose `shown_id` is what the page shows (showing)."""
+    scenes, tints = colour_view(ps, st, sc, es)
+    return scenes, tints, unify_view(ps, st, sc, es, tints)
+
+
+def unify_unfinished(page: Page, passes: dict) -> str | None:
+    """Why the page cannot be exported for its unifying pass, or None: a panel that needs a pass
+    whose pass is missing or stale."""
+    for p in page.in_order():
+        v = passes.get(str(p.id))
+        if v and v["required"] and not v["current"]:
+            what = v["error"] or ("its unifying pass is stale" if v["result"] else "its unifying pass was never run")
+            return (f"page {page.index + 1}, panel {p.order + 1}: {what}; run Unify, use the panel's original, "
+                    f"or turn the unifying pass off")  # fmt: skip
+    return None
+
+
+def unify_estimate(st: dict) -> dict | None:
+    """What one panel's pass has taken in this episode (render_estimate's rule, apart from renders)."""
+    times = [s for r in st["runs"].values() if r["stage"] == "unify" for s in r.get("seconds", {}).values()]
+    recent = times[-ESTIMATE_SAMPLES:]
+    return {"low": min(recent), "high": max(recent), "samples": len(recent)} if recent else None
+
+
+def start_unify(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
+                panel_ids: list[str]) -> dict:
+    """Queue comic.unify for the named panels whose pass is not current, in reading order: an
+    i2i.anima step each (unify_plan), checked at submit against the pipeline, its source and LoRAs,
+    before anything runs. Invalid when the pass is off or running, a panel is unknown, rendering,
+    has no art or scene, cannot be passed (its error) or nothing named needs a pass. Submit and the
+    stage write happen with no await between them."""
+    st = state(ep)
+    if request_id in st["requests"]:
+        run = st["runs"][st["requests"][request_id]]
+        return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    if not es.unify.enabled:
+        raise Invalid("the unifying pass is off for this episode: turn it on under Renders")
+    if (running := st["runs"].get(st.get("unify_run") or "")) is not None and running["status"] == "running":
+        raise Invalid("the unifying pass is running; cancel it first")
+    tints, held, at = colour_view(ps, st, sc, es)[1], st.setdefault("unify", {}), _positions(ps)
+    items, plans = [], {}
+    for pid in sorted(dict.fromkeys(panel_ids), key=lambda i: at[i][0] if i in at else (-1, -1)):
+        if pid not in at:
+            raise Invalid(f"no panel {pid} in this episode")
+        pos, p = at[pid]
+        if (run := _current_run(st, pid)) is not None and run["status"] == "running":
+            raise Invalid(f"{_where(pos)} is rendering: unify it once its image is made")
+        plan = unify_plan(ps, st, sc, es, p, tints.get(pid))
+        if plan is None:
+            raise Invalid(f"{_where(pos)} has no image or no scene: the pass unifies a scene's rendered panels")
+        if plan["error"]:
+            raise Invalid(f"{_where(pos)}: {plan['error']}")
+        if (held.get(pid, {}).get("result") or {}).get("hash") == plan["hash"]:
+            continue
+        plans[pid] = plan
+        items.append({"panel_id": pid, "request": plan["request"]})
+    if not items:
+        raise Invalid("every panel named is unified as it is now: nothing to run")
+    run_id = str(uuid.uuid4())
+    job = submit("comic.unify", {"episode_id": ep.id, "run_id": run_id, "items": items})
+    sent = {it["panel_id"]: it["request"] for it in json.loads(job.request_json)["items"]}  # as i2i stores them
+    st["runs"][run_id] = {
+        "id": run_id, "stage": "unify", "targets": list(plans), "request_id": request_id, "input_hash": _hash(plans),
+        "job_id": job.id, "status": "running", "outputs": [], "error": None, "attention": None, "plans": plans,
+        "seconds": {}, "at": None,
+        "steps": [{"target": pid, "pipeline": UNIFY_STEP, "request_hash": _hash(sent[pid]), "seed": sent[pid]["seed"],
+                   "parents": [sent[pid]["source"]], "outputs": None} for pid in plans],
+    }  # fmt: skip
+    st["requests"][request_id] = run_id
+    st["unify_run"] = run_id
+    for pid in plans:
+        held[pid] = {**held.get(pid, {}), "run_id": run_id}
+    ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
+    return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
+
+
+def unify_at(store: Store, episode_id: str, run_id: str, panel_id: str) -> None:
+    """The panel a running pass is redrawing now (the editor's progress line)."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    run["at"] = panel_id
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def unified(store: Store, episode_id: str, run_id: str, panel_id: str, ids: list[int], seconds: float) -> None:
+    """A panel's pass, from its job as soon as its step saved it: stored while this run is the
+    panel's latest pass and its plan is still the one the run was given (colour_matched's rule);
+    otherwise the image stays an episode asset only. A cancel after it keeps it: a rerun passes only
+    the panels still missing."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    plan, step = run["plans"][panel_id], next(s for s in run["steps"] if s["target"] == panel_id)
+    step["outputs"] = ids
+    run["outputs"] += ids
+    run["seconds"][panel_id] = round(seconds, 2)
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    p, entry = panel(ps, panel_id), st.get("unify", {}).get(panel_id)
+    now = p and unify_plan(ps, st, sc, es, p, colour_view(ps, st, sc, es)[1].get(panel_id))
+    if entry is not None and entry["run_id"] == run_id and now and now["hash"] == plan["hash"]:
+        entry["result"] = PanelUnify(
+            status="done", pre_unify_id=plan["request"]["source"], unified_id=ids[0], seed=step["seed"],
+            request_hash=step["request_hash"], hash=plan["hash"], run_id=run_id, seconds=round(seconds, 2),
+        ).model_dump(mode="json")  # fmt: skip
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+
+
+def finish_unify(store: Store, episode_id: str, run_id: str) -> None:
+    """A pass whose every step was recorded."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    run.update(status="review", at=None)
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def _unify_run_view(st: dict) -> dict | None:
+    """The episode's latest pass: its state, how many of its panels are done and which one it is on."""
+    run = st["runs"].get(st.get("unify_run") or "")
+    if run is None:
+        return None
+    return {
+        "id": run["id"], "job_id": run["job_id"], "status": run["status"], "error": run["error"],
+        "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
+        "targets": run["targets"], "done": sum(s["outputs"] is not None for s in run["steps"]),
+        "at": run.get("at") if run["status"] == "running" else None,
+        "at_source": run["plans"][run["at"]]["request"]["source"] if run["status"] == "running" and run.get("at") else None,
+        "settings": {k: run["plans"][run["targets"][0]]["request"][k] for k in ("strength", "steps")} if run["targets"] else None,
+    }  # fmt: skip
 
 
 # --- the script (phase 5: beats; phase 6: the page split; phase 7: the panel script)
@@ -2073,7 +2284,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     detail is stale, whether the panel it continues from is to be detailed again (`source_stale`,
     which reads as `stale` too), the run's continuation and what a running render is doing (`phase`).
     Phase 16: the pose the run took (`pose`, its snapshot's). Phase 17: each scene's colour match and
-    each panel's (colour_view); an export's page hash is of the page as drawn (showing)."""
+    each panel's (colour_view); an export's page hash is of the page as drawn (showing). Phase 18:
+    each panel's unifying pass (unify_view), the latest unify run and one pass's time so far."""
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
@@ -2103,8 +2315,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             }  # fmt: skip
             if run["attention"] and status in ("review", "failed"):
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
-    colour_scenes, colour_panels = colour_view(ps, st, sc, es)
-    hashes = {str(p.id): page_hash(showing(p, colour_panels), es) for p in ps}
+    colour_scenes, colour_panels, passes = post_view(ps, st, sc, es)
+    hashes = {str(p.id): page_hash(showing(p, passes), es) for p in ps}
     exports = [
         {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
          "stale": hashes.get(e["page_id"]) != e.get("page_hash")}
@@ -2134,6 +2346,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "scorer_missing": scorer_missing,
         "colour_scenes": colour_scenes,
         "colour": colour_panels,
+        "unify": passes,
+        "unify_run": _unify_run_view(st),
+        "unify_estimate": unify_estimate(st),
     }
 
 
