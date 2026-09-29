@@ -437,9 +437,10 @@ def _enter(cx, cy, ux, uy, r: Rect) -> float | None:
     return lo if lo <= hi else None
 
 
-def tail(box: Rect, point, kind: str, faces: list[Rect], others: list[Rect]) -> tuple[float, float] | None:
-    """The tail's tip for a balloon in `box` whose speaker is at `point` (px), or None: narration,
-    no speaker, or a speaker at or under the balloon."""
+def tail(box: Rect, point, kind: str, faces: list[Rect], others: list[Rect], rotation: float = 0.0) -> tuple[float, float] | None:
+    """The tail's tip for a balloon in `box` (unturned), turned by `rotation` degrees about its
+    centre, whose speaker is at `point` (px), or None: narration, no speaker, or a speaker at or
+    under the balloon."""
     if kind == "narration" or point is None:
         return None
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
@@ -448,7 +449,9 @@ def tail(box: Rect, point, kind: str, faces: list[Rect], others: list[Rect]) -> 
     if dist < 1e-6:
         return None
     ux, uy = (point[0] - cx) / dist, (point[1] - cy) / dist
-    edge = 1 / math.hypot(ux / rx, uy / ry)  # centre to the ellipse's edge toward the speaker
+    a = math.radians(-rotation)  # the way to the speaker in the balloon's own frame
+    lx, ly = ux * math.cos(a) - uy * math.sin(a), ux * math.sin(a) + uy * math.cos(a)
+    edge = 1 / math.hypot(lx / rx, ly / ry)  # centre to the ellipse's edge toward the speaker
     reach = min(dist, edge + TAIL_REACH * 2 * min(rx, ry))
     face = math.inf
     for fr in faces:  # a face the anchor is on: the tail stops short of it
@@ -470,6 +473,17 @@ def tail(box: Rect, point, kind: str, faces: list[Rect], others: list[Rect]) -> 
 # --- a page ---------------------------------------------------------------------------------
 
 
+def _turned(box, degrees: float, pad: float = 0.0) -> Rect:
+    """The bounds of `box` (x, y, w, h px, grown by `pad` a side) turned by `degrees` about its
+    centre, as lettering turns balloons and sounds.
+    ponytail: the bounds over-reserve a tilted box's corners; its outline if that ever matters."""
+    x, y, w, h = box
+    c, s = abs(math.cos(math.radians(degrees))), abs(math.sin(math.radians(degrees)))
+    rw, rh = (w + 2 * pad) * c + (h + 2 * pad) * s, (w + 2 * pad) * s + (h + 2 * pad) * c
+    cx, cy = x + w / 2, y + h / 2
+    return cx - rw / 2, cy - rh / 2, cx + rw / 2, cy + rh / 2
+
+
 def _rect(b: Box) -> Rect:
     return b.x * W, b.y * H, (b.x + b.w) * W, (b.y + b.h) * H
 
@@ -485,8 +499,8 @@ def _point(pt) -> tuple[float, float] | None:
 
 
 def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict]) -> tuple[Page, dict[str, dict]]:
-    """The page with its balloons placed: every written line's balloon that is not locked moved and
-    its tail redrawn, a locked one kept (its tail redrawn when its speaker's anchor moved since
+    """The page with its balloons placed: every written line's balloon that is not locked moved,
+    set upright and its tail redrawn, a locked one kept (its tail redrawn when its speaker's anchor moved since
     `prior`, the last placement's records, or its tip is still where that placement drew it: a
     dragged balloon points at its speaker again, a tip the user moved stays). `recs`: panel id ->
     its detection of the image the page shows, or None. Returns the page and each written line's
@@ -499,20 +513,13 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict]) -> t
         occ[p.id] = occupancy(p, recs.get(str(p.id)))
         points[p.id] = anchor_points(p, occ[p.id])
     taken: dict[str, Rect] = {}  # sounds, locked balloons and those placed so far
-    for s in page.sfx:
+    for s in page.sfx:  # as drawn: turned, with its outline
         if s.text.strip():
-            x, y, w, h = lettering.sfx(s).box
-            taken[str(s.id)] = (x, y, x + w, y + h)
+            taken[str(s.id)] = _turned(lettering.sfx(s).box, s.rotation, s.stroke_px / 2)
     owner = {x.id: (x, p) for p in page.panels for x in p.lines}
 
-    def footprint(b: Bubble) -> Rect:
-        """A locked balloon as lettering draws it: grown when its text needs it, and turned.
-        ponytail: the turned box's bounds over-reserve a tilted balloon's corners; its outline if that ever matters."""
-        x, y, w, h = lettering.bubble(b, *owner[b.line_id]).box
-        c, s = abs(math.cos(math.radians(b.rotation))), abs(math.sin(math.radians(b.rotation)))
-        rw, rh = w * c + h * s, w * s + h * c
-        cx, cy = x + w / 2, y + h / 2
-        return cx - rw / 2, cy - rh / 2, cx + rw / 2, cy + rh / 2
+    def footprint(b: Bubble) -> Rect:  # a locked balloon as lettering draws it: grown when its text needs it, and turned
+        return _turned(lettering.bubble(b, *owner[b.line_id]).box, b.rotation)
 
     for b in page.bubbles:  # only a balloon lettering draws (its line written) takes room
         if b.position_locked and b.line_id in owner and owner[b.line_id][0].text.strip():
@@ -541,11 +548,12 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict]) -> t
                 was = prior.get(str(b.id))
                 auto = was and was.get("tail")
                 if was is not None and (was.get("anchor") != anchor or auto == (b.tail and list(b.tail))):
-                    b.tail = _point(tail(box, point, line.emotion, occ[p.id].faces, others))
+                    x, y, w, h = lay.box  # the balloon itself, not its turned bounds
+                    b.tail = _point(tail((x, y, x + w, y + h), point, line.emotion, occ[p.id].faces, others, b.rotation))
                     auto = b.tail and list(b.tail)
             else:
                 (x, y, w, h), px, explain, flag = search(f, line, font_id, point, placed, later)
-                b.box = _box(x, y, w, h)
+                b.box, b.rotation = _box(x, y, w, h), 0.0  # placed upright: a turn left by Reset placement goes with the box
                 b.tail = _point(tail(box := _rect(b.box), point, line.emotion, occ[p.id].faces, others))
                 auto = b.tail and list(b.tail)
             attention = [a for a, on in (("unknown_speaker", why is not None), ("collision", flag == "collision"),

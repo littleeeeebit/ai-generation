@@ -311,6 +311,40 @@ def test_sounds_and_protected_rectangles_are_occupied():
     assert overlap(px(out.bubbles[0]), shield) == 0
 
 
+def test_a_turned_sound_is_occupied_as_drawn():
+    s = Sfx(text="AAAAAAAAAAAA", x=0.9, y=0.15, font_px=120, rotation=90)  # a vertical strip down the right
+    page = page_of(say("Hi", who=None, emotion="narration"), frame=(0.05, 0.05, 0.9, 0.9), size=(1702, 2400), leads=(), sfx=[s])
+    out, [record] = placed(page, rec(size=(1702, 2400)))
+    x, y, w, h = lettering.sfx(s).box
+    cx, cy, k = x + w / 2, y + h / 2, s.stroke_px / 2
+    upright = (cx - h / 2 - k, cy - w / 2 - k, cx + h / 2 + k, cy + w / 2 + k)
+    assert overlap(px(out.bubbles[0]), upright) == 0 and record["attention"] == []
+
+
+def test_a_turned_balloons_tail_reaches_from_its_own_edge():
+    size, turn = (1702, 2400), 45
+    page = page_of(say("Hi"), frame=(0.05, 0.05, 0.9, 0.9), size=size, leads=(1,),
+                   anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.2709, 0.387), confirmed=True)])  # fmt: skip
+    r = {str(page.panels[0].id): rec(faces=[(0.25, 0.372, 0.292, 0.402)], size=size)}
+    first, records = bubbles.place(page, r, {})
+    moved = first.model_copy(deep=True)
+    moved.bubbles[0].box, moved.bubbles[0].rotation, moved.bubbles[0].position_locked = Box(x=0.3, y=0.24, w=0.35, h=0.06), turn, True
+    out, _ = bubbles.place(moved, r, records)
+    x, y, w, h = lettering.bubble(out.bubbles[0], out.panels[0].lines[0], out.panels[0]).box
+    cx, cy = x + w / 2, y + h / 2
+    tx, ty = out.bubbles[0].tail[0] * W, out.bubbles[0].tail[1] * H
+    # The tip in the balloon's own frame: how far past its ellipse it lies.
+    a = np.radians(-turn)
+    lx, ly = (tx - cx) * np.cos(a) - (ty - cy) * np.sin(a), (tx - cx) * np.sin(a) + (ty - cy) * np.cos(a)
+    d = np.hypot(lx, ly)
+    edge = 1 / np.hypot(lx / d / (w / 2), ly / d / (h / 2))
+    assert 0 < d - edge <= bubbles.TAIL_REACH * min(w, h) + 1
+    # Reset placement leaves the turn; placing sets the balloon upright with its new box.
+    moved.bubbles[0].position_locked = False
+    out, _ = bubbles.place(moved, r, records)
+    assert out.bubbles[0].rotation == 0
+
+
 def test_a_missing_or_weak_detection_is_flagged_never_called_safe():
     page = page_of(say(), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.5))])
     weak = rec() | {"faces": det((0.4, 0.3, 0.6, 0.6), score=0.42)}
