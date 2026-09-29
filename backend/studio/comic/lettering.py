@@ -278,7 +278,7 @@ def _place(text_lines: list[str], font_id: str, px: float, cx: float, cy: float)
     ]
 
 
-def _fit(text: str, font_id: str, room: tuple[float, float, float, float]) -> tuple[float, list[str]] | None:
+def fit_text(text: str, font_id: str, room: tuple[float, float, float, float]) -> tuple[float, list[str]] | None:
     """The largest whole pixel size from DEFAULT_PX down to MIN_PX at which the wrapped text fits
     the room, and its lines; None when it fits at none (binary search)."""
     _, _, w, h = room
@@ -329,7 +329,7 @@ def bubble(b: Bubble, line: Line, owner: Panel) -> Layout:
         local_tip = None if tip is None else _rotate(tip, c, -b.rotation)
         sh = shape(kind, bx, local_tip)
         room = interior(sh.body, bx)
-        return sh, room, (_fit(line.text, font_id, room) if line.text.strip() else (DEFAULT_PX, []))
+        return sh, room, (fit_text(line.text, font_id, room) if line.text.strip() else (DEFAULT_PX, []))
 
     sh, room, fit = attempt(box)
     grown = False

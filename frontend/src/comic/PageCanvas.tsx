@@ -14,6 +14,17 @@ export type Change =
   | { kind: 'panel'; id: string; polygon: Point[] }
   | { kind: 'bubble'; id: string; box?: Box; tail?: Point; rotation?: number }
   | { kind: 'sfx'; id: string; x: number; y: number; font_px?: number; rotation?: number }
+  | { kind: 'anchor'; panelId: string; speaker: string; at: Point } // page pixels
+  | { kind: 'region'; panelId: string; id: string; at: Point } // its new top-left, page pixels
+/** One panel's occupancy as the canvas draws it (phase 19), all in page pixels: the detected faces
+ *  (grown) and bodies, the protected rectangles and the speakers' anchors. */
+export type Occupancy = {
+  panelId: string
+  faces: Box[]
+  bodies: Box[]
+  regions: (Box & { id: string })[]
+  anchors: { speaker: string; label: string; at: Point; confirmed: boolean }[]
+}
 
 /** Decode an SVG string into an image; the previous one stays on screen until the next is ready.
  *  `decode()` resolves once the SVG's embedded fonts have loaded, so text is never drawn in a
@@ -34,7 +45,9 @@ function useSvgImage(svg: string | null) {
 
 const RING = '#e5e5e5'
 const FAINT = 'rgba(0,0,0,0.25)' // an empty line or SFX: drawn nowhere, but still findable
-const OVERFLOW = 'oklch(0.704 0.191 22.216)' // destructive: a line that fits at no size
+const OVERFLOW = 'oklch(0.704 0.191 22.216)' // destructive: a line that fits at no size, or a flagged placement
+const FACE = 'oklch(0.65 0.26 330)' // mask-overlay: what balloons stay off
+const ANCHOR = 'oklch(0.8 0.18 150)' // mask-point-add: where a speaker is
 const ZOOMS = [1, 1.5, 2, 3, 4]
 /** A node placed by its centre (offset half its size): its box, in page fractions. */
 const centredBox = (n: Konva.Node): Box => {
@@ -52,14 +65,20 @@ const centredBox = (n: Konva.Node): Box => {
  * them (a bubble grown to fit its text is picked where it is drawn); an overflowing line is ringed.
  * The wheel zooms at the pointer and a zoomed page pans by dragging its empty parts; arrow keys
  * nudge the selection (Shift: ten times as far). The inspector has a field for every one of these.
+ * Phase 19: the selected panel's occupancy is drawn over it (faces in magenta, bodies dashed, its
+ * protected areas and speaker anchors draggable); while `placing` names a speaker, a click on the
+ * page puts that speaker's anchor there. A balloon whose placement is flagged is ringed.
  */
-export function PageCanvas({ svg, page, lettered, width, selected, badges, onSelect, onChange }: {
+export function PageCanvas({ svg, page, lettered, width, selected, badges, flagged = {}, occupancy, placing, onSelect, onChange }: {
   svg: string | null
   page: Page
   lettered: Record<string, Lettered> // bubble or SFX id -> the preview's lettering
   width: number
   selected: Target | null
   badges: Record<string, string> // panel id -> a short state label drawn on its frame
+  flagged?: Record<string, boolean> // bubble id -> its placement collides or overflows
+  occupancy?: Occupancy
+  placing?: string | null // the speaker whose anchor the next click places
   onSelect: (t: Target | null) => void
   onChange: (c: Change) => void
 }) {
@@ -99,7 +118,7 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
 
   const outline = (id: string, empty = false) =>
     selected?.id === id ? { stroke: RING, strokeWidth: 2, dash: [6, 4], strokeScaleEnabled: false }
-    : lettered[id]?.overflow ? { stroke: OVERFLOW, strokeWidth: 2, strokeScaleEnabled: false }
+    : lettered[id]?.overflow || flagged[id] ? { stroke: OVERFLOW, strokeWidth: 2, strokeScaleEnabled: false }
     : empty ? { stroke: FAINT, strokeWidth: 1, dash: [4, 4], strokeScaleEnabled: false } : {}
   /** An object's region, centred for rotation: as lettered, or `box` (page fractions) until then. */
   const region = (id: string, box: Box, rotation: number) => {
@@ -110,6 +129,7 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
   const lines = new Map(page.panels.flatMap((p) => p.lines.map((l) => [l.id, l] as const)))
   const pick = (t: Target) => ({
     id: t.id,
+    listening: !placing, // placing an anchor: the click goes to the page under it
     draggable: true, // a press selects, so one gesture picks and drags
     dragDistance: 4, // a click that wobbles is not a move
     onMouseDown: () => onSelect(t),
@@ -156,7 +176,13 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
             e.evt.preventDefault()
             zoomTo(view.zoom * (e.evt.deltaY < 0 ? 1.25 : 0.8), e.target.getStage()!.getPointerPosition() ?? undefined)
           }}
-          onMouseDown={(e) => { if (e.target === e.target.getStage() || e.target.name() === 'art') onSelect(null) }}
+          onMouseDown={(e) => {
+            if (placing && occupancy) {
+              const at = e.target.getStage()!.getRelativePointerPosition()
+              if (at) onChange({ kind: 'anchor', panelId: occupancy.panelId, speaker: placing, at: [at.x, at.y] })
+              e.cancelBubble = true
+            } else if (e.target === e.target.getStage() || e.target.name() === 'art') onSelect(null)
+          }}
         >
           <Layer>
             {image ? <KonvaImage name="art" image={image} width={W} height={H} /> : <Rect name="art" width={W} height={H} fill="#fff" />}
@@ -213,6 +239,35 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, onSel
                   }} />
               )
             })}
+            {occupancy && (() => {
+              const k = 1 / scale // strokes and labels keep their screen size at any zoom
+              return [
+                ...occupancy.bodies.map((b, i) => (
+                  <Rect key={`body-${i}`} x={b.x} y={b.y} width={b.w} height={b.h} stroke={FACE} opacity={0.7} strokeWidth={1.5} dash={[6, 4]}
+                    strokeScaleEnabled={false} listening={false} />
+                )),
+                ...occupancy.faces.map((b, i) => (
+                  <Rect key={`face-${i}`} x={b.x} y={b.y} width={b.w} height={b.h} stroke={FACE} fill={FACE} opacity={0.35} strokeWidth={2}
+                    strokeScaleEnabled={false} listening={false} />
+                )),
+                ...occupancy.regions.map((r) => (
+                  <Rect key={`region-${r.id}`} name="region" x={r.x} y={r.y} width={r.w} height={r.h} stroke={RING} fill="rgba(229,229,229,0.12)"
+                    strokeWidth={2} dash={[8, 4]} strokeScaleEnabled={false} draggable={!placing} listening={!placing}
+                    onDragEnd={(e) => onChange({ kind: 'region', panelId: occupancy.panelId, id: r.id, at: [e.target.x(), e.target.y()] })} />
+                )),
+                ...occupancy.anchors.map((a) => (
+                  <Group key={`anchor-${a.speaker}`} x={a.at[0]} y={a.at[1]} draggable={!placing} listening={!placing}
+                    onDragEnd={(e) => onChange({ kind: 'anchor', panelId: occupancy.panelId, speaker: a.speaker, at: [e.target.x(), e.target.y()] })}>
+                    <Circle radius={8 * k} fill={a.confirmed ? ANCHOR : '#0a0a0a'} stroke={ANCHOR} strokeWidth={2} strokeScaleEnabled={false} />
+                    <Group scaleX={k} scaleY={k} listening={false}>
+                      <Rect x={12} y={-10} width={Math.max(40, a.label.length * 7 + 12)} height={20} cornerRadius={4} fill="#171717" opacity={0.9} />
+                      <Text x={12} y={-10} width={Math.max(40, a.label.length * 7 + 12)} height={20} text={a.label} align="center" verticalAlign="middle"
+                        fontSize={12} fontStyle="500" fill="#fafafa" />
+                    </Group>
+                  </Group>
+                )),
+              ]
+            })()}
             {/* Above the balloons and sounds, so a handle under one can still be taken. */}
             {page.panels.filter((p) => selected?.id === p.id).flatMap((p) => {
               const k = 1 / scale // handles keep their screen size at any zoom

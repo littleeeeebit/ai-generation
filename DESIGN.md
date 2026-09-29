@@ -83,6 +83,10 @@ components:
   comic-layout-filters: { look: 'mode-switch groups with a label above: Panels Any 1–8 · Largest panel Any Wide Square Tall · Reading order Any, Right to left, To review', segment-height: 24px }
   comic-layout-card: { radius: 10px, padding: 6px, thumb: 'B5, drawn from geometry: muted page, card frames, foreground stroke, reading order numbers in muted', text: 'description (note) · id, row, half, seen n× (label)', grid: 'min 136px in the Layouts tab, 3 columns in the inspector with the rows pattern only', blocked: 'disabled, reason in destructive note' }
   comic-layout-picker: { place: 'inspector, replacing the object list; the ▦ icon in the page group toggles it (secondary + aria-pressed while open)', page-line: 'Layout id · frames edited / not in the library, label, under the page group' }
+  comic-balloons: { place: 'left column, fieldset "Balloons" under Renders', action: 'Place balloons, sm secondary, saves first; × cancels while detecting', status: 'label, wraps; destructive while a balloon collides or overflows' }
+  comic-speakers: { place: 'panel inspector, fieldset "Speakers" last', rows: 'name (label, foreground) · anchored / proposed / no anchor (note) · 28px icons Confirm, Place (secondary + aria-pressed while placing), Remove', fields: 'X, Y % of the art in comic-field pairs', areas: 'Protected areas + · Area n with trash, X Y Width Height' }
+  comic-placement: { place: 'line inspector, under Panel and Font', line: 'Placed automatically / Placed by hand + Reset placement (ghost sm)', flags: 'collision, overflow in destructive with role alert; unknown speaker, uncertain in foreground', why: 'details "Why here · cost n", note level, tabular' }
+  comic-occupancy-overlay: { faces: 'mask-overlay fill at 35%, 2px stroke', bodies: 'mask-overlay dashed 6 4 at 70%', protected: 'ring dashed, draggable', anchors: 'mask-point-add dot 8px (hollow while proposed) with a card-fill name label', placing: 'hint under the canvas: Click where X is in the art. Cancel' }
 ---
 
 # Studio design
@@ -1269,6 +1273,56 @@ Canvas and object list: the badge gains "pass stale" or "to unify"
   the pass, and the pass stays stored. It is disabled while the pass is off.
 - The status line wraps rather than truncating; the aside is 145 px and the estimate is the part
   a person reads before pressing Unify.
+
+## Comic phase 19: balloon placement and speakers
+
+```
+Who:      the solo creator whose lines are written and whose panels have art
+To do:    place every balloon off faces in reading order, say who each tail points at, fix what is flagged
+Success:  every tail points at its own speaker, no balloon covers a face, and the status says nothing to fix
+```
+
+```
+Episode settings → under Renders:
+  Balloons
+  "Placed off faces, right to left then down; balloons you moved stay put."
+  [Place balloons] (×)
+  "Placed as the page is now · 1 to fix · 2 without a speaker · 1 panel uncertain"
+   (or "Edited since placed: place again to check", "Detecting 1 of 2 panels · 40%", "Not placed yet.")
+Panel inspector, last:
+│ Speakers                                                           │
+│ 2 faces, 2 bodies found for 2 people                               │  (or ". Uncertain: …", foreground)
+│ Scratch Mina                        anchored  [⌖] [×]              │
+│ X (% of the art) [29.1]   Y (% of the art) [23.5]                  │
+│ Scratch Hana               proposed: the only face  [✓] [⌖] [×]    │
+│ Protected areas                                               [+]  │
+│ Area 1                                                     [trash] │
+│ X [78]  Y [4]  Width [22]  Height [26]                             │
+Line inspector, under Panel and Font:
+│ Speaker (the tail points at their anchor) [Scratch Mina v]         │
+│ Placed by hand: Place balloons keeps it      [Reset placement]     │
+│ Covers a face, another balloon, or reads out of order: move it     │  (destructive)
+│ ▸ Why here · cost 14.92                                            │
+Canvas: faces filled magenta, bodies dashed, protected areas dashed white, anchors as green
+dots with the speaker's name; while placing, "Click where X is in the art. Cancel" under it.
+```
+
+- The overlays reuse the two hues the user already chose for the mask editor: magenta for what
+  must not be covered, green for a point the user set. A proposed anchor is a hollow green ring
+  until confirmed, so "the app guessed" and "you said" never look alike.
+- Dragging a balloon, or editing its box, rotation or tail, locks it: the line says so and Reset
+  placement is the one way back. Place balloons keeps a locked box and redraws its tail at the
+  speaker unless its tip was moved by hand.
+- Flags that block a clean page (collision, overflow) are destructive with role alert; the
+  others (no speaker, uncertain detection) are notices in foreground. The status line in the
+  aside counts both kinds, so the page's state reads without selecting each line.
+- The cost explanation is closed by default: it is for finding out why a balloon went somewhere,
+  not product copy. It names the terms in words (face, body, balloons, tail, reading start).
+- The speaker select says "No one named: no tail" rather than an empty option.
+- At 400 px the Speakers and Balloons blocks are 334 px wide with nothing overflowing. Found in
+  this pass and fixed: the Corners fields' screen-reader labels are absolutely positioned and
+  took `<main>` as their containing block, so a selected panel made the whole document 2319 px
+  tall and the page jumped when a control scrolled into view. The inspector is now `relative`.
 
 ## Colour
 

@@ -21,10 +21,18 @@ export type Point = [number, number]
 export type Box = { x: number; y: number; w: number; h: number }
 /** What is said. A panel owns its lines, in reading order. */
 export type Line = { id: string; speaker_ref?: string | null; emotion: Emotion; text: string }
-/** Where and how a line is drawn; `rotation` in degrees about the box centre. */
+/** Where and how a line is drawn; `rotation` in degrees about the box centre. `position_locked`
+ *  (phase 19): placed by hand, so Place balloons keeps its box and tail until Reset placement. */
 export type Bubble = {
   id: string; line_id: string; mode: 'vector'; box: Box; tail: Point | null; rotation: number; style_overrides: { font_id: FontId | null }
+  position_locked?: boolean
 }
+/** Where a speaker is in a panel's art (phase 19): `point` a fraction of the art; `single_face` is
+ *  proposed from the panel's only face until confirmed; `manual` is the user's. */
+export type SpeakerAnchor = { speaker_ref: string; point: Point; source: 'manual' | 'single_face'; confirmed: boolean }
+/** A rectangle of the panel's art (fractions of it) balloons stay off (phase 19). */
+export type Region = Box & { id: string }
+export const MAX_REGIONS = 8
 export type Sfx = {
   id: string; text: string; x: number; y: number; rotation: number; font_id: FontId; font_px: number
   fill: string; stroke: string; stroke_px: number; behind_bubbles: boolean
@@ -43,6 +51,7 @@ export const MAX_VERTICES = 8
  * `continuation_strength`, its crop centred on `continuation_focus` (a fraction of the source) or,
  * null, placed around the source's faces. `pose` and `controls` (phase 16): the library pose a
  * render takes and the depth or line maps picked for it (MAX_CONTROLS in all, the pose included).
+ * `anchors` and `protected` (phase 19): where each speaker is, and what balloons stay off.
  * `image_id`, `seed` and `render_size` are the server's: a render or an import sets them. */
 export type Panel = {
   id: string; order: number; polygon: Point[]; border: { enabled: boolean; width: number }; bleed_edges: Side[]
@@ -51,6 +60,7 @@ export type Panel = {
   colour_mode: ColourMode | null // set only by the user; null follows the episode
   continues_from: string | null; continuation_strength: number; continuation_focus: Point | null
   pose?: PanelPose; controls?: PanelControl[] // absent on a panel made here: the server's defaults
+  anchors?: SpeakerAnchor[]; protected?: Region[]
   image_id: number | null; seed: number | null; render_size: [number, number] | null
 }
 /** `auto` takes the library's best fit at render time, `pinned` the entry at `pose_revision`, `off`
@@ -239,6 +249,26 @@ export function setBleed(p: Panel, side: Side, on: boolean): Panel {
 }
 
 export const inOrder = (panels: Panel[]) => [...panels].sort((a, b) => a.order - b.order)
+
+/** Where an image of `size` is drawn in the panel's frame, in page pixels (render.placement): scaled
+ *  to cover or fit it, the focal point as near the frame's centre as the fit allows. */
+export function artRect(p: Panel, size: readonly [number, number]): Box {
+  const f = bounds(p.polygon)
+  const [x, y, w, h] = [f.x * W, f.y * H, f.w * W, f.h * H]
+  const s = (p.crop.mode === 'cover' ? Math.max : Math.min)(w / size[0], h / size[1])
+  const [dw, dh] = [size[0] * s, size[1] * s]
+  const axis = (start: number, span: number, drawn: number, focal: number) =>
+    drawn <= span ? start + (span - drawn) * focal : start + Math.min(Math.max(span / 2 - focal * drawn, span - drawn), 0)
+  return { x: axis(x, w, dw, p.crop.focal[0]), y: axis(y, h, dh, p.crop.focal[1]), w: dw, h: dh }
+}
+/** A point of the art (fractions of it) on the page, in pixels, and back (clamped to the art). */
+export const onArt = ([u, v]: Point, a: Box): Point => [a.x + u * a.w, a.y + v * a.h]
+export const ofArt = ([x, y]: Point, a: Box): Point => clampPoint([(x - a.x) / a.w, (y - a.y) / a.h])
+/** Whoever speaks in the panel's written lines (narration aside), each once, in line order (bubbles.speakers). */
+export const speakers = (p: Panel) =>
+  [...new Set(p.lines.filter((l) => l.emotion !== 'narration' && l.speaker_ref && l.text.trim()).map((l) => l.speaker_ref!))]
+/** Who the panel draws, as a line's speaker_ref names them (models.Panel.cast). */
+export const cast = (p: Panel) => [...p.leads.map((i) => `lead:${i}`), ...p.extras.map((e) => `extra:${e}`)]
 
 // The page's gutters (models.GUTTER / TIER_GUTTER): 34 px between panels in a tier, twice that in
 // pixels between tiers.
@@ -583,10 +613,13 @@ function entries(d: Snapshot): Map<string, [string, string]> {
         const label = { polygon: 'frame', bleed_edges: 'bleed', scene_id: 'scene', colour_mode: 'colour mode' }[f as string] ?? f
         out.set(`panel:${p.id}:${f}`, [`${at} · panel ${p.order + 1} · ${label}`, show(p[f])])
       }
+      out.set(`panel:${p.id}:anchors`, [`${at} · panel ${p.order + 1} · speakers`, show(p.anchors ?? [])])
+      out.set(`panel:${p.id}:protected`, [`${at} · panel ${p.order + 1} · protected areas`, show(p.protected ?? [])])
       p.lines.forEach((l, n) => {
         const label = `${at} · panel ${p.order + 1} · line ${n + 1}`
         out.set(`line:${l.id}:panel`, [`${label} · position`, `panel ${p.order + 1}, line ${n + 1}`])
         for (const f of ['text', 'emotion'] as const) out.set(`line:${l.id}:${f}`, [`${label} · ${f}`, show(l[f])])
+        out.set(`line:${l.id}:speaker`, [`${label} · speaker`, l.speaker_ref ?? 'none'])
       })
     }
     for (const b of page.bubbles) {
@@ -595,6 +628,7 @@ function entries(d: Snapshot): Map<string, [string, string]> {
       for (const f of ['box', 'tail', 'rotation', 'style_overrides'] as const) {
         out.set(`bubble:${b.id}:${f}`, [`${label} · ${f === 'style_overrides' ? 'style' : f}`, show(b[f])])
       }
+      out.set(`bubble:${b.id}:locked`, [`${label} · placed by hand`, show(!!b.position_locked)])
     }
     page.sfx.forEach((s, n) => {
       for (const f of ['text', 'x', 'y', 'rotation', 'font_id', 'font_px', 'fill', 'stroke', 'stroke_px', 'behind_bubbles'] as const) {

@@ -444,6 +444,58 @@ class UnifyRun(BaseModel):
     settings: dict[str, float] | None  # strength and steps it runs at
 
 
+class Detection(BaseModel):
+    box: tuple[float, float, float, float]  # x0, y0, x1, y1 as fractions of the image
+    score: float
+
+
+class Detected(BaseModel):
+    size: tuple[int, int]  # the image's pixels
+    faces: list[Detection]
+    bodies: list[Detection]
+    errors: dict[str, str]  # faces | bodies -> why that detector could not run
+
+
+class PanelOccupancy(BaseModel):
+    """What balloons avoid in a panel (phase 19; service.bubbles_view)."""
+
+    image_id: int | None  # the image the page shows for it
+    detected: Detected | None  # its detection of that image; None: not detected yet
+    uncertain: str | None  # why the detection may miss something (bubbles.occupancy); None: complete
+    people: int  # who the panel names (poses.head_count)
+
+
+class Placement(BaseModel):
+    """A balloon's latest placement (bubbles.place)."""
+
+    cost: float
+    attention: list[Literal["unknown_speaker", "collision", "overflow", "uncertain_detection"]]
+    explain: dict[str, Any]  # the cost's terms (face, body, bubble, tail, reading), px, fits, clean, speaker, detection
+    px: float  # the font size it was sized at
+    anchor: list[float] | None  # its tail's anchor on the page (px); None: no tail
+    locked: bool  # kept where the user put it
+
+
+class PagePlacement(BaseModel):
+    status: Literal["none", "current", "stale"]  # stale: the page no longer hashes as it was placed
+    run_id: str | None
+    placements: dict[str, Placement]  # bubble id -> its record; empty lines left out
+
+
+class BubblesRun(BaseModel):
+    """The episode's latest placement run."""
+
+    id: str
+    job_id: int | None  # None: placed on the request, nothing to detect
+    status: str  # running | review | failed | cancelled
+    error: str | None
+    attention: str | None  # how many balloons it flagged
+    cancelling: bool
+    targets: list[str]  # its pages
+    done: int  # detections made
+    steps: int  # detections planned
+
+
 class EpisodeDoc(BaseModel):
     id: str
     title: str
@@ -467,6 +519,9 @@ class EpisodeDoc(BaseModel):
     unify: dict[str, PanelUnifyView]  # panel id -> its unifying pass; the same panels as `colour`
     unify_run: UnifyRun | None
     unify_estimate: RenderEstimate | None  # one panel's pass so far; None before any
+    bubbles: dict[str, PagePlacement]  # page id -> its balloon placement (phase 19)
+    bubbles_run: BubblesRun | None
+    occupancy: dict[str, PanelOccupancy]  # panel id -> what was detected in the image the page shows
 
 
 class ComparisonIn(BaseModel):
@@ -562,9 +617,9 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify"]
+    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify", "bubbles"]
     panel_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS)  # render: one panel per run; unify: the panels to pass
-    page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about
+    page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about; bubbles: to place
     scene_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_SCENES)  # colour: the scenes to match
     provider: Literal["jev", "mica"] | None = None  # layout: who to ask; None: the current one (LayoutChooser.provider)
     input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput; panels: script.PanelsInput
@@ -573,9 +628,9 @@ class RunIn(BaseModel):
 
     @model_validator(mode="after")
     def _stage(self):
-        kind = {"render": "panel_ids", "unify": "panel_ids", "layout": "page_ids", "colour": "scene_ids"}.get(self.stage, "input")
+        kind = {"render": "panel_ids", "unify": "panel_ids", "layout": "page_ids", "bubbles": "page_ids", "colour": "scene_ids"}.get(self.stage, "input")
         if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "scene_ids", "input")):
-            raise ValueError("a render or unify run names panel_ids, a layout run page_ids, a colour run scene_ids, "
+            raise ValueError("a render or unify run names panel_ids, a layout or bubbles run page_ids, a colour run scene_ids, "
                              "a script run its input, and none the others")  # fmt: skip
         if self.stage == "render" and len(self.panel_ids) != 1:
             raise ValueError("a render run names one panel")
@@ -611,7 +666,7 @@ class RestoreIn(BaseModel):
 
 class RunOut(BaseModel):
     run_id: str
-    job_id: int | None  # None: a colour run with nothing to compute (every panel left as rendered)
+    job_id: int | None  # None: nothing to compute (a colour run leaving every panel as rendered, a placement with every panel detected)
     revision: int
 
 
@@ -1096,6 +1151,10 @@ def router(settings: Settings) -> APIRouter:
         if body.stage == "unify":
             return call(service.start_unify, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.panel_ids)  # fmt: skip
+        if body.stage == "bubbles":
+            # ponytail: with nothing to detect the pages are placed here, on the event loop (~0.2 s a page)
+            return call(service.start_bubbles, store(request), submit, episode(request, id), body.expected_revision,
+                        body.request_id, body.page_ids)  # fmt: skip
         if body.stage != "render":
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip

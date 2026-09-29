@@ -3,8 +3,11 @@ mask drawn over the source (magenta, as the editor shows it; SAM's click points 
 control map, the original a face-detailed copy came from, the result, and the prompt and
 settings written underneath. An upscale row adds the same centre crop of source and result, the
 source enlarged by Lanczos, so the detail shows at grid size; a video shows its poster.
+`--comic EPISODE` adds a row per page of a comic episode: each panel's art with what its balloons
+avoid drawn over it, the page's latest export, and every line with its placement written in.
 
 python tools/contact_sheet.py 28,30,32 --out sheet.png [--api http://127.0.0.1:8765] [--open]
+python tools/contact_sheet.py --comic <episode id> --out sheet.png
 
 It reads artifacts over the app's API, so run it against the backend that made them.
 """
@@ -25,10 +28,10 @@ OVERLAY = (214, 41, 181)  # DESIGN.md mask-overlay, oklch(0.65 0.26 330)
 BG, FG, MUTED = (23, 23, 23), (250, 250, 250), (161, 161, 161)
 
 
-def get(api: str, path: str):
+def get(api: str, path: str, raw: bool = False):
     with urllib.request.urlopen(api + path, timeout=30) as r:
         data = r.read()
-    return data if path.endswith(("/file", "/poster")) else json.loads(data)
+    return data if raw or path.endswith(("/file", "/poster")) else json.loads(data)
 
 
 def font(size: int):
@@ -114,9 +117,52 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
     return cells, lines
 
 
+def comic_rows(api: str, ep_id: str) -> list[tuple[list[tuple[str, Image.Image]], list[str]]]:
+    """Per page: each panel's shown art with its occupancy over it (detected faces filled magenta,
+    bodies outlined in it, protected areas in white, speaker anchors as green dots), the page's
+    latest export, and each line's speaker, font size, cost and flags."""
+    ep = get(api, f"/comics/{ep_id}")
+    names = {f"lead:{s['id']}": s["name"] for s in ep["sheets"]}
+    out = []
+    for page in ep["pages"]:
+        held = ep["bubbles"].get(page["id"]) or {"status": "none", "placements": {}}
+        balloon = {b["line_id"]: b["id"] for b in page["bubbles"]}
+        cells, lines = [], [f"{ep['title']} · page {page['index'] + 1} · placement {held['status']}"]
+        for n, p in enumerate(page["panels"], 1):
+            occ = ep["occupancy"].get(p["id"]) or {}
+            if occ.get("image_id") is not None:
+                art = image(api, occ["image_id"])
+                w, h = art.size
+                tint, m = Image.new("RGB", art.size, OVERLAY), Image.new("L", art.size, 0)
+                for f in (occ.get("detected") or {}).get("faces", []):
+                    ImageDraw.Draw(m).rectangle([f["box"][0] * w, f["box"][1] * h, f["box"][2] * w, f["box"][3] * h], fill=255)
+                art = Image.composite(Image.blend(art, tint, 0.45), art, m)
+                d = ImageDraw.Draw(art)
+                for b in (occ.get("detected") or {}).get("bodies", []):
+                    d.rectangle([b["box"][0] * w, b["box"][1] * h, b["box"][2] * w, b["box"][3] * h], outline=OVERLAY, width=4)
+                for r in p.get("protected", []):
+                    d.rectangle([r["x"] * w, r["y"] * h, (r["x"] + r["w"]) * w, (r["y"] + r["h"]) * h], outline=FG, width=4)
+                for a in p.get("anchors", []):
+                    x, y, r = a["point"][0] * w, a["point"][1] * h, max(8, w // 60)
+                    d.ellipse((x - r, y - r, x + r, y + r), fill=(80, 220, 120), outline=BG, width=3)
+                cells.append((f"panel {n} #{occ['image_id']} · occupancy", art))
+            for k, ln in enumerate(p["lines"], 1):
+                r = held["placements"].get(balloon.get(ln["id"], ""))
+                placed = f"{r['px']:g} px · cost {r['cost']:.1f} · {', '.join(r['attention']) or 'no flags'}" if r else "not placed"
+                lock = " · placed by hand" if r and r["locked"] else ""
+                lines.append(f"{n}.{k} {names.get(ln['speaker_ref'], ln['speaker_ref'] or 'narration')} ({ln['emotion']}): {ln['text']} · {placed}{lock}")
+        exports = [x for x in ep["exports"] if x["page_id"] == page["id"]]
+        if exports:
+            png = get(api, f"/comics/{ep_id}/exports/{exports[-1]['id']}", raw=True)
+            cells.append((f"export{' (stale)' if exports[-1]['stale'] else ''}", Image.open(io.BytesIO(png)).convert("RGB")))
+        out.append((cells, lines))
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("ids", help="comma-separated artifact ids, one row each")
+    ap.add_argument("ids", nargs="?", default="", help="comma-separated artifact ids, one row each")
+    ap.add_argument("--comic", help="a comic episode id: a row per page")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--api", default="http://127.0.0.1:8765")
     ap.add_argument("--open", action="store_true", help="open the sheet in the default viewer")
@@ -124,8 +170,10 @@ def main() -> None:
 
     label_f, text_f = font(15), font(17)
     rows = []
-    for i in args.ids.split(","):
+    for i in filter(None, args.ids.split(",")):
         cells, lines = row(args.api, int(i))
+        rows.append(([(label, fit(im)) for label, im in cells], lines))
+    for cells, lines in comic_rows(args.api, args.comic) if args.comic else []:
         rows.append(([(label, fit(im)) for label, im in cells], lines))
     width = max(900, PAD + max(sum(im.width + PAD for _, im in cells) for cells, _ in rows))
     wrap = max(40, (width - 2 * PAD) // 9)

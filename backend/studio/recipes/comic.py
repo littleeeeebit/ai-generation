@@ -41,6 +41,9 @@ the CPU, from each panel's art, never from an earlier match.
 
 comic.unify (phase 18) redraws panels by a light i2i.anima step each, from each panel's current
 colour match or art, never from an earlier pass.
+
+comic.bubbles (phase 19) detects the faces and bodies of the panels whose shown image has no
+detection yet, then places the run's pages' balloons (studio.comic.bubbles). It saves nothing.
 """
 
 import contextlib
@@ -63,6 +66,7 @@ from pydantic import (
 )
 
 from studio.comic import (
+    bubbles,
     choice,
     colour,
     mica,
@@ -316,6 +320,54 @@ class ComicUnify:
             took = time.monotonic() - began
             ctx.with_store(lambda store, it=it, ids=ids, took=took: service.unified(store, req.episode_id, req.run_id, it.panel_id, ids, took))
         ctx.with_store(lambda store: service.finish_unify(store, req.episode_id, req.run_id))
+        return []
+
+
+class DetectItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    panel_id: str
+    source: int  # the image the page shows for the panel
+
+
+class ComicBubblesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    episode_id: str
+    run_id: str
+    items: list[DetectItem] = Field(min_length=1, max_length=MAX_PAGES * MAX_PANELS)
+    _sources: list[ArtifactRef] = PrivateAttr()
+
+    @model_validator(mode="after")
+    def _images(self, info: ValidationInfo):
+        self._sources = [anima_base.artifact(info, it.source, "image", "source") for it in self.items]
+        return self
+
+
+class ComicBubbles:
+    """comic.bubbles (phase 19): each named panel's shown image run through the face detector (the
+    face detail's, on the GPU worker) and the body detector (RTMW's HumanArt person boxes, on the
+    CPU), each detection recorded as soon as it is made (service.detected); then the run's pages are
+    placed (service.finish_bubbles). A detector this server lacks, or one that fails, is recorded
+    as such and flags the panel uncertain; nothing is saved."""
+
+    name = "comic.bubbles"
+    Request = ComicBubblesRequest
+
+    def __init__(self, faces: FaceDetector | None = None, bodies=None):
+        self.faces, self.bodies = faces, bodies
+
+    def run(self, req: ComicBubblesRequest, ctx: RunContext) -> list[Output]:
+        n = len(req.items)
+        for k, (it, ref) in enumerate(zip(req.items, req._sources)):
+            ctx.check_cancel()
+            if not ref.path.is_file():
+                raise FileNotFoundError(f"source #{it.source} was removed after the job was queued")
+            with Image.open(ref.path) as im:
+                found = bubbles.detect(im.convert("RGB"), self.faces, self.bodies)
+            ctx.with_store(lambda store, it=it, f=found: service.detected(store, req.episode_id, req.run_id, it.panel_id, it.source, f))
+            ctx.progress((k + 1) / n)
+        ctx.with_store(lambda store: service.finish_bubbles(store, req.episode_id, req.run_id))
         return []
 
 

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Blend, Check, Download, ImageUp, LayoutGrid, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Blend, Check, Crosshair, Download, ImageUp, LayoutGrid, LockOpen, MessageSquare, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, locationsQuery, loraLabel, MAX_CONTROLS, onEvent, posesQuery, posterUrl, runJob, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
@@ -15,14 +15,14 @@ import {
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
-  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, type UnifySettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, type UnifySettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
 import { LayoutPicker, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
-import { PageCanvas, type Change, type Lettered, type Target } from './PageCanvas'
+import { PageCanvas, type Change, type Lettered, type Occupancy, type Target } from './PageCanvas'
 import { PoseCapture, Skeleton, type Entry, type Plan } from './PoseLibrary'
 import { ScriptEditor } from './ScriptEditor'
 
@@ -33,6 +33,20 @@ type SceneColourView = components['schemas']['SceneColourView']
 type PanelColourView = components['schemas']['PanelColourView']
 type PanelUnifyView = components['schemas']['PanelUnifyView']
 type UnifyRun = components['schemas']['UnifyRun']
+type PagePlacement = components['schemas']['PagePlacement']
+type Placement = components['schemas']['Placement']
+type PanelOccupancy = components['schemas']['PanelOccupancy']
+type BubblesRun = components['schemas']['BubblesRun']
+// bubbles.FACE_GROW and BODY_GROW: the canvas draws the boxes placement avoids, grown as it grows them.
+const FACE_GROW = 0.1
+const BODY_GROW = 0.05
+/** What a placement flag means, as the line inspector says it (bubbles.place). */
+const ATTENTION: Record<Placement['attention'][number], string> = {
+  unknown_speaker: 'No tail: the speaker has no anchor here',
+  collision: 'Covers a face, another balloon, or reads out of order: move it',
+  overflow: "Doesn't fit the panel even at 24 px: shorten the line or enlarge the panel",
+  uncertain_detection: 'Detection may have missed someone: check the art, protect what was missed',
+}
 /** The episode as GET /comics/{id} returns it, its pages typed. */
 export type Episode = Omit<components['schemas']['EpisodeDoc'], 'pages' | 'settings' | 'scenes'> & Doc
 
@@ -88,7 +102,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [sceneId, setSceneId] = useState<string | null>(null)
   const [refresh, setRefresh] = useState<Refresh | null>(null)
   const [picking, setPicking] = useState<Filters | null>(null) // the layout library replaces the inspector
-  const setSelected = useCallback((t: Target | null) => { setSelectedObject(t); setSceneId(null); setRefresh(null); setPicking(null) }, [])
+  const [placing, setPlacing] = useState<string | null>(null) // the speaker whose anchor the next click on the page places
+  const setSelected = useCallback((t: Target | null) => { setSelectedObject(t); setSceneId(null); setRefresh(null); setPicking(null); setPlacing(null) }, [])
   const showScene = (sid: string) => { setSelectedObject(null); setRefresh(null); setPicking(null); setSceneId(sid) }
   const { data: locations = [] } = useQuery(locationsQuery)
   // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale),
@@ -346,6 +361,21 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     await reload()
   })
 
+  /** Place the page's balloons (phase 19), with the draft saved first. Panels detected already
+   *  (a text or anchor edit) are placed on the request: no job. */
+  const placeBalloons = (pageId: string) => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const { data, error } = await api.POST('/comics/{id}/runs', {
+      params: { path: { id } },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'bubbles', page_ids: [pageId] },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    const job = data.job_id
+    if (job != null) setJobs((prev) => (prev.has(job) ? prev : new Map(prev).set(job, { status: 'queued', progress: 0 })))
+    await reload()
+  })
+
   const cancelRun = (runId: string) => act(async () => {
     const { data, error } = await api.POST('/comics/{id}/runs/{run_id}/cancel', { params: { path: { id, run_id: runId } } })
     if (error || !data) return setNote({ text: detail(error), error: true })
@@ -505,13 +535,43 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   }
 
   // --- objects on the page ---
+  /** Where a panel's art is drawn on the page (px), sized as detected, else as rendered; null with no art. */
+  const artOf = (p: Panel) => {
+    const size = base.occupancy[p.id]?.detected?.size ?? p.render_size
+    return p.image_id != null && size ? artRect(p, size) : null
+  }
+  const editPanel = (panelId: string, fn: (q: Panel) => Panel, key: string | null = null) =>
+    editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === panelId ? fn(q) : q)) }), key)
+  /** A speaker's anchor put at `point` (a fraction of the art) by the user: manual and confirmed. */
+  const setAnchor = (panelId: string, speaker: string, point: Point, key: string | null = null) => editPanel(panelId, (q) => {
+    const a: SpeakerAnchor = { speaker_ref: speaker, point, source: 'manual', confirmed: true }
+    const was = q.anchors ?? []
+    return { ...q, anchors: was.some((x) => x.speaker_ref === speaker) ? was.map((x) => (x.speaker_ref === speaker ? a : x)) : [...was, a] }
+  }, key)
   const onCanvas = (c: Change) => {
-    if (c.kind === 'panel') editPage((p) => ({ ...p, panels: p.panels.map((q) => (q.id === c.id ? withFrame(q, c.polygon) : q)) }))
+    if (c.kind === 'panel') editPanel(c.id, (q) => withFrame(q, c.polygon))
     else if (c.kind === 'bubble') {
+      // Placed by hand: Place balloons keeps it where it is from now on (Reset placement frees it).
       editPage((p) => ({
         ...p,
-        bubbles: p.bubbles.map((q) => (q.id === c.id ? { ...q, ...(c.box && { box: c.box }), ...(c.tail && { tail: c.tail }), ...(c.rotation !== undefined && { rotation: c.rotation }) } : q)),
+        bubbles: p.bubbles.map((q) => (q.id === c.id ? {
+          ...q, ...(c.box && { box: c.box }), ...(c.tail && { tail: c.tail }), ...(c.rotation !== undefined && { rotation: c.rotation }), position_locked: true,
+        } : q)),
       }))
+    } else if (c.kind === 'anchor' || c.kind === 'region') {
+      const panel = page.panels.find((q) => q.id === c.panelId)
+      const art = panel && artOf(panel)
+      if (!panel || !art) return
+      if (c.kind === 'anchor') {
+        setAnchor(panel.id, c.speaker, ofArt(c.at, art))
+        setPlacing(null)
+      } else {
+        editPanel(panel.id, (q) => ({ ...q, protected: (q.protected ?? []).map((r) => {
+          if (r.id !== c.id) return r
+          const [x, y] = ofArt(c.at, art)
+          return { ...r, x: Math.min(x, 1 - r.w), y: Math.min(y, 1 - r.h) }
+        }) }))
+      }
     } else editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === c.id ? { ...q, x: c.x, y: c.y, ...(c.font_px && { font_px: c.font_px }), ...(c.rotation !== undefined && { rotation: c.rotation }) } : q)) }))
   }
   const editBubble = (id: string, patch: Partial<Bubble>, key: string | null = null) =>
@@ -565,6 +625,31 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   }
   const chosenLine = chosen && selected?.kind === 'bubble' ? lineOf.get((chosen as Bubble).line_id) : undefined
   const chosenScene = draft.scenes.find((s) => s.id === sceneId)
+  // Phase 19: who a speaker_ref names, the page's placement and the occupancy of the panel in hand.
+  const sheetName = new Map(base.sheets.filter((s) => s.kind === 'character').map((s) => [`lead:${s.id}`, s.name]))
+  const extraName = new Map((base.script.panels?.extras ?? []).map((e) => [`extra:${e.id}`, e.name]))
+  const who = (ref: string) => sheetName.get(ref) ?? extraName.get(ref) ?? ref
+  const placement: PagePlacement | undefined = base.bubbles[page.id]
+  const flagged = Object.fromEntries(Object.entries(placement?.placements ?? {})
+    .map(([bid, r]) => [bid, r.attention.some((a) => a === 'collision' || a === 'overflow')]))
+  const inHand = selected?.kind === 'panel' ? page.panels.find((p) => p.id === selected.id) : chosenLine?.panel
+  const occupancy: Occupancy | undefined = (() => {
+    const art = inHand && artOf(inHand)
+    if (!inHand || !art) return undefined
+    const found = base.occupancy[inHand.id]?.detected
+    const place = (b: readonly number[], k: number): Box => {
+      const [x0, y0] = onArt([b[0], b[1]], art)
+      const [x1, y1] = onArt([b[2], b[3]], art)
+      return { x: x0 - (x1 - x0) * k, y: y0 - (y1 - y0) * k, w: (x1 - x0) * (1 + 2 * k), h: (y1 - y0) * (1 + 2 * k) }
+    }
+    return {
+      panelId: inHand.id,
+      faces: (found?.faces ?? []).map((f) => place(f.box, FACE_GROW)),
+      bodies: (found?.bodies ?? []).map((f) => place(f.box, BODY_GROW)),
+      regions: (inHand.protected ?? []).map((r) => ({ id: r.id, ...place([r.x, r.y, r.x + r.w, r.y + r.h], 0) })),
+      anchors: (inHand.anchors ?? []).map((a) => ({ speaker: a.speaker_ref, label: who(a.speaker_ref), at: onArt(a.point, art), confirmed: a.confirmed })),
+    }
+  })()
   // A panel's resolved request, while the preview was made from what the panel now is.
   /** The panels p can continue from: read earlier in the episode, of its scene, shot and angle
    *  (service.source's rule), plus the one it links to now, whatever it is, so the select shows it. */
@@ -716,6 +801,17 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onCancel={(runId) => void cancelRun(runId)}
           />
         </fieldset>
+        <BalloonControls
+          page={page}
+          placement={placement}
+          occupancy={base.occupancy}
+          run={base.bubbles_run}
+          job={base.bubbles_run?.job_id != null ? jobs.get(base.bubbles_run.job_id) : undefined}
+          unsaved={changed}
+          busy={busy}
+          onRun={() => void placeBalloons(page.id)}
+          onCancel={(runId) => void cancelRun(runId)}
+        />
         <nav aria-label="Scenes" className="flex flex-col gap-1">
           <div className="flex items-center">
             <span className="text-xs font-medium text-muted-foreground">Scenes</span>
@@ -756,13 +852,19 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       <div ref={canvasRef} className="flex min-w-0 flex-1 flex-col items-center gap-2">
         {width > 0 && (
           <PageCanvas key={page.id} svg={preview?.page === page.id ? preview.svg : null} page={page} lettered={lettered} width={width}
-            selected={selected} badges={badges} onSelect={setSelected} onChange={onCanvas} />
+            selected={selected} badges={badges} flagged={flagged} occupancy={occupancy} placing={placing} onSelect={setSelected} onChange={onCanvas} />
+        )}
+        {placing && (
+          <p role="status" className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            Click where {who(placing)} is in the art.
+            <Button size="sm" variant="ghost" className="text-sm" onClick={() => setPlacing(null)}>Cancel</Button>
+          </p>
         )}
         {previewError && <p role="alert" className="text-xs font-medium text-destructive">Preview: {previewError}</p>}
         {!previewError && shownPreview?.problems.map((p) => <p key={p} role="alert" className="text-xs font-medium text-destructive">{p}; Save refuses it.</p>)}
       </div>
 
-      <section aria-label="Inspector" className="flex shrink-0 flex-col gap-4 lg:w-80 lg:overflow-y-auto">
+      <section aria-label="Inspector" className="relative flex shrink-0 flex-col gap-4 lg:w-80 lg:overflow-y-auto">
         {/* Stays in view while the inspector scrolls: Save and Undo are always one click away. */}
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-background pb-1">
           <Button size="sm" className="text-sm" disabled={busy || !changed} onClick={() => void act(async () => { await save() })}>Save</Button>
@@ -914,6 +1016,17 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onImport={(f) => void importImage(chosen.id, f)}
           />
         )}
+        {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
+          <PanelSpeakers
+            key={`speakers-${chosen.id}`}
+            panel={chosen}
+            view={base.occupancy[chosen.id]}
+            who={who}
+            placing={placing}
+            onPlace={setPlacing}
+            onChange={(fn, key) => editPanel(chosen.id, fn, key)}
+          />
+        )}
         {chosen && selected?.kind === 'panel' && base.unify[chosen.id] && (
           <PanelPass
             key={`pass-${chosen.id}`}
@@ -936,6 +1049,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             panels={panels}
             limits={limits}
             lettered={lettered[chosen.id]}
+            who={who}
+            placement={placement?.placements[chosen.id]}
+            placementStatus={placement?.status ?? 'none'}
             onLine={(patch, key) => editPage((p) => editLine(p, chosenLine.line.id, patch), key)}
             onBubble={(patch, key) => editBubble(chosen.id, patch, key)}
             onMove={(panelId) => editPage((p) => moveLine(p, chosenLine.line.id, panelId))}
@@ -1568,13 +1684,16 @@ function PoseFields({ panel, poses, resolved, stage, episodeId, onChange }: {
 /** The selected line: what it says (text, emotion, panel) and how its balloon draws it (font
  *  override, box, rotation, tail). The status row under the text is the preview's lettering:
  *  the size it fits at, a balloon grown to fit, or an overflow that blocks the export. */
-function LineInspector({ bubble, line, owner, panels, limits, lettered, onLine, onBubble, onMove, onDelete }: {
+function LineInspector({ bubble, line, owner, panels, limits, lettered, who, placement, placementStatus, onLine, onBubble, onMove, onDelete }: {
   bubble: Bubble
   line: Line
   owner: Panel
   panels: Panel[]
   limits: Doc['settings']
   lettered?: Lettered
+  who: (ref: string) => string
+  placement?: Placement // its balloon's latest placement
+  placementStatus: PagePlacement['status']
   onLine: (patch: Partial<Line>, key: string | null) => void
   onBubble: (patch: Partial<Bubble>, key: string | null) => void
   onMove: (panelId: string) => void
@@ -1608,6 +1727,17 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, onLine, 
           </button>
         ))}
       </div>
+      {line.emotion !== 'narration' && (
+        <label className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Speaker (the tail points at their anchor)</span>
+          <select className={SELECT} value={line.speaker_ref ?? ''} onChange={(e) => onLine({ speaker_ref: e.target.value || null }, null)}>
+            <option value="">No one named: no tail</option>
+            {[...new Set([...castOf(owner), ...(line.speaker_ref ? [line.speaker_ref] : [])])].map((ref) => (
+              <option key={ref} value={ref}>{who(ref)}{castOf(owner).includes(ref) ? '' : ' (not in this panel)'}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <label className="flex min-w-0 flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Panel</span>
@@ -1626,19 +1756,22 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, onLine, 
           </select>
         </label>
       </div>
-      <BoxFields label="Balloon" box={bubble.box} onChange={(box, f) => onBubble({ box }, key(f))} />
-      <Num label="Rotation (°)" value={bubble.rotation} min={-180} max={180} onChange={(v) => onBubble({ rotation: Math.round(v) }, key('rotation'))} />
+      <Placed placement={placement} status={placementStatus} locked={!!bubble.position_locked} written={!!line.text.trim()}
+        onReset={() => onBubble({ position_locked: false }, null)} />
+      {/* A box, turn or tail set here is placed by hand, as a drag on the page is: Place balloons keeps it. */}
+      <BoxFields label="Balloon" box={bubble.box} onChange={(box, f) => onBubble({ box, position_locked: true }, key(f))} />
+      <Num label="Rotation (°)" value={bubble.rotation} min={-180} max={180} onChange={(v) => onBubble({ rotation: Math.round(v), position_locked: true }, key('rotation'))} />
       <div className="flex flex-col gap-1.5">
         <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <input type="checkbox" className="size-4 accent-primary" checked={bubble.tail !== null} disabled={line.emotion === 'narration'}
-            onChange={(e) => onBubble({ tail: e.target.checked ? clampPoint([bubble.box.x + bubble.box.w / 2, bubble.box.y + bubble.box.h + 0.06]) : null }, null)} />
+            onChange={(e) => onBubble({ tail: e.target.checked ? clampPoint([bubble.box.x + bubble.box.w / 2, bubble.box.y + bubble.box.h + 0.06]) : null, position_locked: true }, null)} />
           {line.emotion === 'narration' ? 'Narration has no tail' : line.emotion === 'thought' ? 'Tail, as bubbles (drag its tip on the page)' : 'Tail (drag its tip on the page)'}
         </label>
         {bubble.tail && line.emotion !== 'narration' && (
           <div className="grid grid-cols-2 gap-2">
             {(['x', 'y'] as const).map((axis, i) => (
               <Num key={axis} label={`Tip ${axis.toUpperCase()} (%)`} value={pct(bubble.tail![i])} min={0} max={100} step={0.5}
-                onChange={(v) => { const t = [...bubble.tail!] as [number, number]; t[i] = v / 100; onBubble({ tail: clampPoint(t) }, key(`tail-${axis}`)) }} />
+                onChange={(v) => { const t = [...bubble.tail!] as [number, number]; t[i] = v / 100; onBubble({ tail: clampPoint(t), position_locked: true }, key(`tail-${axis}`)) }} />
             ))}
           </div>
         )}
@@ -1649,6 +1782,40 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, onLine, 
         <Button size="sm" variant="ghost" className="text-sm" onClick={onDelete}><Trash2 />Delete line</Button>
       </div>
     </fieldset>
+  )
+}
+
+/** A balloon's placement (phase 19): placed by hand or not, what was flagged, and why it went where
+ *  it did — the cost's terms, which the inspector shows rather than a bare score. */
+function Placed({ placement, status, locked, written, onReset }: {
+  placement?: Placement; status: PagePlacement['status']; locked: boolean; written: boolean; onReset: () => void
+}) {
+  const e = placement?.explain as Record<string, number | string | boolean | null> | undefined
+  const share = (k: string) => `${Math.round(Number(e?.[k] ?? 0) * 100)}%`
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">
+          {locked ? 'Placed by hand: Place balloons keeps it' : !written ? 'Empty: never placed' : !placement ? 'Not placed yet' : status === 'stale' ? 'Placed automatically, before your last edits' : 'Placed automatically'}
+        </span>
+        {locked && <Button size="sm" variant="ghost" className="ml-auto text-sm" onClick={onReset}><LockOpen />Reset placement</Button>}
+      </div>
+      {placement?.attention.map((a) => (
+        <p key={a} role={a === 'collision' || a === 'overflow' ? 'alert' : undefined}
+          className={`text-xs font-medium break-words ${a === 'collision' || a === 'overflow' ? 'text-destructive' : 'text-foreground'}`}>
+          {ATTENTION[a]}{a === 'unknown_speaker' && e?.speaker ? ` (${e.speaker})` : ''}{a === 'uncertain_detection' && e?.detection ? ` (${e.detection})` : ''}
+        </p>
+      ))}
+      {e && (
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer font-medium">Why here · cost {Number(e.cost).toFixed(2)}</summary>
+          <p className="pt-1 tabular-nums break-words">
+            Covers {share('face')} face, {share('body')} body, {share('bubble')} balloons · tail {share('tail')} of the panel away · {share('reading')} from its reading start
+            {e.inverted ? ' · reads out of order' : ''}{e.crosses ? ' · its line to the speaker crosses another face or tail' : ''} · lettered at {placement!.px} px · {String(e.clean)} clean of {String(e.fits)} positions that fit
+          </p>
+        </details>
+      )}
+    </div>
   )
 }
 
@@ -1771,6 +1938,126 @@ function SceneColours({ c }: { c: ColourProps }) {
         )}
         <span role="status" className={`min-w-0 truncate text-xs font-medium tabular-nums ${run?.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`} title={status}>{status}</span>
       </div>
+    </fieldset>
+  )
+}
+
+/** Balloons (phase 19): Place balloons for the page shown, and what the page's placement is. */
+function BalloonControls({ page, placement, occupancy, run, job, unsaved, busy, onRun, onCancel }: {
+  page: Page
+  placement?: PagePlacement // the saved page's
+  occupancy: Record<string, PanelOccupancy>
+  run?: BubblesRun | null
+  job?: JobState
+  unsaved: boolean
+  busy: boolean
+  onRun: () => void // saves, then places the page
+  onCancel: (runId: string) => void
+}) {
+  const running = run?.status === 'running' && run.targets.includes(page.id)
+  const records = Object.values(placement?.placements ?? {})
+  const count = (a: Placement['attention'][number]) => records.filter((r) => r.attention.includes(a)).length
+  const blocking = count('collision') + count('overflow')
+  const uncertain = page.panels.filter((p) => occupancy[p.id]?.uncertain).length
+  const written = page.panels.reduce((n, p) => n + p.lines.filter((l) => l.text.trim()).length, 0)
+  const status = running ? (run.cancelling ? 'Cancelling' : `Detecting ${Math.min(run.done + 1, run.steps)} of ${run.steps} panels${job?.status === 'running' ? ` · ${Math.round(job.progress * 100)}%` : ''}`)
+    : run?.status === 'failed' && run.targets.includes(page.id) ? `Failed: ${run.error ?? 'unknown error'}`
+    : !written ? 'No written line on this page.'
+    : !placement || placement.status === 'none' ? 'Not placed yet.'
+    : [placement.status === 'stale' || unsaved ? 'Edited since placed: place again to check' : 'Placed as the page is now',
+      blocking && `${blocking} to fix`, count('unknown_speaker') && `${count('unknown_speaker')} without a speaker`,
+      uncertain && `${uncertain} panel${uncertain === 1 ? '' : 's'} uncertain`].filter(Boolean).join(' · ')
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Balloons</legend>
+      <p className="text-xs text-muted-foreground">Placed off faces, right to left then down; balloons you moved stay put.</p>
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !written} onClick={onRun}>
+          <MessageSquare />Place balloons
+        </Button>
+        {running && <Button size="icon" variant="ghost" className="size-7" aria-label="Cancel placing balloons" onClick={() => onCancel(run.id)}><X /></Button>}
+      </div>
+      <p role="status" className={`text-xs font-medium tabular-nums break-words ${blocking || run?.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{status}</p>
+    </fieldset>
+  )
+}
+
+/** The panel's speakers (phase 19): where each is in the art, proposed or confirmed, and the areas
+ *  balloons stay off beside what was detected. Anchors and areas are fractions of the art. */
+function PanelSpeakers({ panel, view, who, placing, onPlace, onChange }: {
+  panel: Panel
+  view?: PanelOccupancy
+  who: (ref: string) => string
+  placing: string | null
+  onPlace: (speaker: string | null) => void
+  onChange: (fn: (q: Panel) => Panel, key: string | null) => void
+}) {
+  const anchors = panel.anchors ?? []
+  const regions = panel.protected ?? []
+  const refs = [...new Set([...speakersOf(panel), ...castOf(panel), ...anchors.map((a) => a.speaker_ref)])]
+  const found = view?.detected
+  const hasArt = panel.image_id != null
+  const detection = !hasArt ? 'No art yet: speakers are placed on it.'
+    : !found ? 'Not detected yet: Place balloons detects faces and bodies.'
+    : `${found.faces.length} face${found.faces.length === 1 ? '' : 's'}, ${found.bodies.length} bod${found.bodies.length === 1 ? 'y' : 'ies'} found for ${view.people} ${view.people === 1 ? 'person' : 'people'}`
+  const edit = (speaker: string, fn: (a: SpeakerAnchor) => SpeakerAnchor | null, key: string | null = null) =>
+    onChange((q) => ({ ...q, anchors: (q.anchors ?? []).flatMap((a) => (a.speaker_ref === speaker ? [fn(a)].filter((x): x is SpeakerAnchor => !!x) : [a])) }), key)
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Speakers</legend>
+      <p role={view?.uncertain ? 'alert' : undefined} className={`text-xs break-words ${view?.uncertain ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+        {detection}{view?.uncertain ? `. Uncertain: ${view.uncertain}.` : ''}
+      </p>
+      {refs.length === 0 && <p className="text-xs text-muted-foreground">No line names a speaker, and the panel names no one.</p>}
+      <ul className="flex flex-col gap-2">
+        {refs.map((ref) => {
+          const a = anchors.find((x) => x.speaker_ref === ref)
+          return (
+            <li key={ref} className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-1">
+                <span className="min-w-0 flex-auto truncate text-xs font-medium">{who(ref)}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{!a ? 'no anchor' : a.confirmed ? 'anchored' : 'proposed: the only face'}</span>
+                {a && !a.confirmed && (
+                  <Button size="icon" variant="ghost" className="size-7" aria-label={`Confirm ${who(ref)}'s anchor`} title="Confirm"
+                    onClick={() => edit(ref, (x) => ({ ...x, confirmed: true }))}><Check /></Button>
+                )}
+                <Button size="icon" variant={placing === ref ? 'secondary' : 'ghost'} className="size-7" aria-pressed={placing === ref} disabled={!hasArt}
+                  aria-label={`Place ${who(ref)}'s anchor on the page`} title="Place on the page" onClick={() => onPlace(placing === ref ? null : ref)}><Crosshair /></Button>
+                {a && <Button size="icon" variant="ghost" className="size-7" aria-label={`Remove ${who(ref)}'s anchor`} title="Remove" onClick={() => edit(ref, () => null)}><X /></Button>}
+              </div>
+              {a && (
+                <div className="grid grid-cols-2 gap-2">
+                  {(['x', 'y'] as const).map((axis, i) => (
+                    <Num key={axis} label={`${axis.toUpperCase()} (% of the art)`} value={pct(a.point[i])} min={0} max={100} step={0.5}
+                      onChange={(v) => edit(ref, (x) => { const p = [...x.point] as Point; p[i] = v / 100; return { ...x, point: clampPoint(p), source: 'manual', confirmed: true } }, `${ref}-${axis}`)} />
+                  ))}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <div className="flex items-center">
+        <span className="text-xs font-medium text-muted-foreground">Protected areas</span>
+        <Button size="icon" variant="ghost" className="ml-auto size-7" aria-label="Add a protected area" title="Add a protected area (drag it on the page)"
+          disabled={!hasArt || regions.length >= MAX_REGIONS}
+          onClick={() => onChange((q) => ({ ...q, protected: [...(q.protected ?? []), { id: crypto.randomUUID(), x: 0.35, y: 0.35, w: 0.3, h: 0.3 }] }), null)}><Plus /></Button>
+      </div>
+      {regions.map((r, n) => (
+        <div key={r.id} className="flex flex-col gap-1.5">
+          <div className="flex items-center">
+            <span className="text-xs font-medium">Area {n + 1}</span>
+            <Button size="icon" variant="ghost" className="ml-auto size-7" aria-label={`Remove area ${n + 1}`} title="Remove"
+              onClick={() => onChange((q) => ({ ...q, protected: (q.protected ?? []).filter((x) => x.id !== r.id) }), null)}><Trash2 /></Button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(['x', 'y', 'w', 'h'] as const).map((f) => (
+              <Num key={f} label={`${{ x: 'X', y: 'Y', w: 'Width', h: 'Height' }[f]} (% of the art)`} value={pct(r[f])} min={f === 'w' || f === 'h' ? 2 : 0} max={100} step={0.5}
+                onChange={(v) => onChange((q) => ({ ...q, protected: (q.protected ?? []).map((x) => (x.id === r.id ? { ...x, ...clampBox({ ...x, [f]: v / 100 }) } : x)) }), `${r.id}-${f}`)} />
+            ))}
+          </div>
+        </div>
+      ))}
     </fieldset>
   )
 }

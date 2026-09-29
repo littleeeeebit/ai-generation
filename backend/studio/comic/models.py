@@ -15,7 +15,9 @@ checked on save, not on load: a page saved before phase 10 still opens).
 A panel owns its lines (what is said: speaker, emotion, text); exactly one bubble on the page
 draws each line (where and how: box, tail, rotation, style overrides). The episode's limits (characters per
 line, lines per panel) are settings, checked when a document is saved (lettering.check); the
-models hold only the widest limits any setting allows.
+models hold only the widest limits any setting allows. Phase 19 places the balloons (studio.comic.bubbles):
+a panel's speaker anchors say where each speaker is in its art, its protected rectangles what the
+detectors missed, and a bubble the user moved is `position_locked`, kept where it is.
 
 A panel names up to three leads (character sheets) and a scene of the episode; a scene names a
 location sheet and its lighting and time-of-day tags (phase 4). An accepted panel script (phase
@@ -305,6 +307,27 @@ class Bubble(Doc):
     tail: Point | None = None  # the tip; none, or a tip inside the balloon, draws no tail
     rotation: float = Field(0, ge=-180, le=180)  # degrees, clockwise, about the box centre
     style_overrides: Style = Style()
+    # Phase 19: placed by the user (moved, resized, turned or its tail dragged): automatic placement
+    # keeps its box and tail (only an anchor edit redraws its tail) until the user resets it.
+    position_locked: bool = False
+
+
+class SpeakerAnchor(Doc):
+    """Where a speaker is in the panel's art (phase 19; studio.comic.bubbles): the point, a fraction
+    of the art, their balloons' tails point at. `manual`: placed by the user (confirmed); `single_face`:
+    proposed from the panel's only face while one person speaks, until the user confirms it."""
+
+    speaker_ref: Annotated[Text, Field(max_length=64), AfterValidator(_one_line)]
+    point: Point
+    source: Literal["manual", "single_face"] = "manual"
+    confirmed: bool = True
+
+
+class Region(Box):
+    """A rectangle of the panel's art (fractions of it) balloons stay off: a body or a face the
+    detectors missed (phase 19)."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4)
 
 
 class Sfx(Doc):
@@ -370,6 +393,8 @@ class PanelControl(Doc):
 
 
 MAX_CONTROLS = 3  # AnimaRequest.controls: the pose and the picked maps together
+MAX_ANCHORS = MAX_LINES  # a speaker anchor per line at most
+MAX_REGIONS = 8  # protected rectangles per panel
 
 
 def rect(x: float, y: float, w: float, h: float) -> list[tuple[float, float]]:
@@ -462,6 +487,8 @@ class Panel(Doc):
     continuation_focus: Point | None = None
     pose: PanelPose = PanelPose()  # phase 16: the library pose its render takes
     controls: list[PanelControl] = Field([], max_length=MAX_CONTROLS)  # phase 16: picked depth and line maps
+    anchors: list[SpeakerAnchor] = Field([], max_length=MAX_ANCHORS)  # phase 19: one per speaker at most
+    protected: list[Region] = Field([], max_length=MAX_REGIONS)  # phase 19: art balloons stay off
     image_id: int | None = None
     seed: int | None = None
     render_size: tuple[int, int] | None = None  # the server's: the art's pixels, set with image_id
@@ -487,7 +514,14 @@ class Panel(Doc):
             raise ValueError("a panel names a lead or an extra twice")
         if self.continues_from == self.id:
             raise ValueError("a panel cannot continue from itself")
+        speakers = [a.speaker_ref for a in self.anchors]
+        if len(set(speakers)) != len(speakers):
+            raise ValueError("a panel anchors a speaker twice")
         return self
+
+    def cast(self) -> list[str]:
+        """Who the panel draws, as a line's speaker_ref names them (models.CastRef)."""
+        return [f"lead:{i}" for i in self.leads] + [f"extra:{e}" for e in self.extras]
 
     @property
     def bounds(self) -> tuple[float, float, float, float]:

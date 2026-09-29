@@ -21,6 +21,10 @@ class FaceDetector:
 
     def boxes(self, image: Image.Image) -> list[Box]:
         """Faces at MIN_CONFIDENCE or above, largest first."""
+        return [b for b, _ in self.detect(image)]
+
+    def detect(self, image: Image.Image) -> list[tuple[Box, float]]:
+        """Faces at MIN_CONFIDENCE or above with their confidence, largest first."""
         if self._model is None:
             if not self.path.is_file():
                 raise FileNotFoundError(
@@ -36,5 +40,6 @@ class FaceDetector:
         [result] = self._model.predict(
             image.convert("RGB"), conf=MIN_CONFIDENCE, imgsz=size, verbose=False
         )
-        found = [tuple(float(v) for v in b) for b in result.boxes.xyxy.cpu().tolist()]
-        return sorted(found, key=lambda b: -(b[2] - b[0]) * (b[3] - b[1]))
+        found = [(tuple(float(v) for v in b), float(c))
+                 for b, c in zip(result.boxes.xyxy.cpu().tolist(), result.boxes.conf.cpu().tolist())]  # fmt: skip
+        return sorted(found, key=lambda f: -(f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
