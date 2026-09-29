@@ -2,6 +2,7 @@
 bubbles stage through the app: imported synthetic art, fake detectors, the real comic.bubbles recipe."""
 
 import io
+import threading
 import uuid
 
 import numpy as np
@@ -194,8 +195,28 @@ def test_a_dragged_balloon_points_at_its_speaker_again_but_a_tip_moved_by_hand_s
     assert again.bubbles[0].box == moved.bubbles[0].box and again.bubbles[0].tail != first.bubbles[0].tail
     assert again.bubbles[0].tail[0] < first.bubbles[0].tail[0]
     moved.bubbles[0].tail = (0.5, 0.3)  # the user's own tip
-    kept, _ = bubbles.place(moved, r, records)
+    kept, records = bubbles.place(moved, r, records)
     assert kept.bubbles[0].tail == (0.5, 0.3)
+    kept, _ = bubbles.place(kept, r, records)  # and on every rerun after
+    assert kept.bubbles[0].tail == (0.5, 0.3)
+
+
+def test_a_locked_balloon_is_scored_and_avoided_as_lettering_draws_it_grown():
+    long = say("아주 길고 긴 대사가 여기에 들어갑니다. 계속해서 더 길게 이어집니다. 정말 끝나지 않는 말입니다.")
+    page = page_of(long, say("짧아요.", "lead:2"), locked={0: Box(x=0.8, y=0.06, w=0.08, h=0.04)})
+    out, records = placed(page, rec(faces=[(0.4, 0.5, 0.6, 0.9)]))
+    lay = lettering.bubble(out.bubbles[0], out.panels[0].lines[0], out.panels[0])
+    grown = (lay.box[0], lay.box[1], lay.box[0] + lay.box[2], lay.box[1] + lay.box[3])
+    other = px(out.bubbles[1])
+    assert lay.grown and out.bubbles[0].box == page.bubbles[0].box
+    assert overlap(grown, other) < FRAME[2] * W / bubbles.RASTER * (other[3] - other[1])  # under a raster cell's width
+    assert "collision" not in records[1]["attention"]
+
+
+def test_a_locked_balloon_outside_its_frame_is_flagged():
+    page = page_of(say("Hi", emotion="narration"), locked={0: Box(x=0.3, y=0.0, w=0.2, h=0.04)})  # above the frame
+    out, [record] = placed(page, rec())
+    assert "collision" in record["attention"] and record["explain"]["clean"] == 0 and out.bubbles[0].box == page.bubbles[0].box
 
 
 def test_a_locked_balloon_covering_a_face_is_flagged_where_it_is():
@@ -210,6 +231,10 @@ def test_a_speaker_outside_the_panel_gets_no_tail():
     out, [record] = placed(page, rec(faces=[(0.4, 0.3, 0.6, 0.6)]))
     assert out.bubbles[0].tail is None and record["attention"] == ["unknown_speaker"]
     assert "offscreen" in record["explain"]["speaker"]
+    # An anchor left from when they were in the panel changes nothing.
+    page.panels[0].anchors.append(SpeakerAnchor(speaker_ref="lead:9", point=(0.7, 0.5), confirmed=True))
+    out, [record] = placed(page, rec(faces=[(0.4, 0.3, 0.6, 0.6)]))
+    assert out.bubbles[0].tail is None and record["attention"] == ["unknown_speaker"]
 
 
 def test_two_faces_and_no_anchor_never_take_the_largest_face_for_the_speaker():
@@ -228,6 +253,13 @@ def test_one_face_one_speaker_proposes_an_unconfirmed_anchor_and_a_tail():
     # Two people named: the one face may be either, so nothing is proposed.
     out, _ = placed(page_of(say(), leads=(1, 2)), r)
     assert out.panels[0].anchors == []
+    # A face the crop cuts off (`cover` trims the art's sides) is nobody's, and does not count against the one shown.
+    cut = (0.0, 0.2, 0.02, 0.4)
+    out, [record] = placed(page_of(say(), leads=(1,)), rec(faces=[cut]))
+    assert out.panels[0].anchors == [] and out.bubbles[0].tail is None and "unknown_speaker" in record["attention"]
+    assert record["explain"]["detection"].startswith("0 faces found")
+    out, _ = placed(page_of(say(), leads=(1,)), rec(faces=[cut, (0.4, 0.2, 0.6, 0.6)]))
+    assert [a.point for a in out.panels[0].anchors] == [(0.5, 0.4)]
 
 
 def test_the_tail_stops_short_of_the_speakers_face_and_narration_has_none():
@@ -314,9 +346,9 @@ def c(settings, faces):
         yield client
 
 
-def two_speakers(c):
-    """An episode whose one panel shows imported art and holds three lines of two leads."""
-    ep = new_episode(c, page_count=1)
+def two_speakers(c, page_count=1):
+    """An episode whose first panel shows imported art and holds three lines of two leads."""
+    ep = new_episode(c, page_count=page_count)
     p = ep["pages"][0]["panels"][0]
     p["polygon"] = [list(v) for v in rect(*FRAME)]
     p["prompt"] = "2girls, park"  # two people (poses.head_count), no sheets to bind
@@ -390,3 +422,54 @@ def test_placing_refuses_an_unknown_page_and_a_repeat_returns_the_same_run(c):
     rid = str(uuid.uuid4())
     first = place(c, ep, request_id=rid).json()
     assert place(c, ep, request_id=rid).json()["run_id"] == first["run_id"]
+
+
+class Held(Faces):
+    """Faces that, once asked, wait until the test lets them answer."""
+
+    def __init__(self, found):
+        super().__init__(found)
+        self.asked, self.answer = threading.Event(), threading.Event()
+
+    def detect(self, image):
+        self.asked.set()
+        assert self.answer.wait(10)
+        return super().detect(image)
+
+
+@pytest.fixture
+def held(settings):
+    faces = Held([((0.62, 0.3, 0.78, 0.55), 0.9), ((0.22, 0.3, 0.38, 0.55), 0.8)])
+    with TestClient(create_app(settings, registry(ComicBubbles(faces, None)), ModelRegistry({})), base_url="http://127.0.0.1") as client:
+        yield client, faces
+
+
+def test_a_cancel_during_the_last_detection_places_nothing(held):
+    c, faces = held
+    ep = two_speakers(c)
+    boxes = [b["box"] for b in ep["pages"][0]["bubbles"]]
+    run = place(c, ep).json()
+    assert faces.asked.wait(10)
+    c.post(f"/comics/{ep['id']}/runs/{run['run_id']}/cancel")
+    faces.answer.set()
+    wait_for(c, run["job_id"], "cancelled")
+    ep = get(c, ep)
+    assert ep["bubbles_run"]["status"] == "cancelled" and ep["bubbles"][ep["pages"][0]["id"]]["status"] == "none"
+    assert [b["box"] for b in ep["pages"][0]["bubbles"]] == boxes
+
+
+def test_a_target_page_deleted_while_detecting_leaves_the_others_placed(held):
+    c, faces = held
+    ep = two_speakers(c, page_count=2)
+    gone, kept = ep["pages"][0]["id"], ep["pages"][1]["id"]
+    run = place(c, ep, page_ids=[gone, kept]).json()
+    assert faces.asked.wait(10)
+    ep = get(c, ep)
+    ep["pages"] = ep["pages"][1:]
+    ep["pages"][0].update(index=0, side="left")
+    r = save(c, ep)
+    assert r.status_code == 200, r.text
+    faces.answer.set()
+    wait_for(c, run["job_id"], "done")
+    ep = get(c, ep)
+    assert ep["bubbles_run"]["status"] == "review" and ep["bubbles"][kept]["status"] == "current"

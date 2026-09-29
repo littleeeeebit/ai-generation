@@ -1706,7 +1706,8 @@ def _place(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, run: dict)
         ps[i] = placed
         held[str(page.id)] = {"run_id": run["id"], "hash": placement_hash(placed, shown, recs), "placements": records}
         flagged += sum(bool(r["attention"]) for r in records.values())
-    run["input_hash"] = _hash({pid: held[pid]["hash"] for pid in run["targets"]})
+    # A target page deleted while its panels were detected is left out.
+    run["input_hash"] = _hash({str(pg.id): held[str(pg.id)]["hash"] for pg in ps if str(pg.id) in run["targets"]})
     run.update(status="review", attention=f"{flagged} balloon{'s' if flagged != 1 else ''} need a look" if flagged else None)
 
 
@@ -1724,8 +1725,9 @@ def detected(store: Store, episode_id: str, run_id: str, panel_id: str, image_id
 
 
 def finish_bubbles(store: Store, episode_id: str, run_id: str) -> None:
-    """A placement run whose detections are recorded: its pages placed as the document is now."""
-    if (found := _running(store, episode_id, run_id)) is None:
+    """A placement run whose detections are recorded: its pages placed as the document is now,
+    unless it was cancelled meanwhile (its job then ends cancelled, and reconcile settles it)."""
+    if (found := _running(store, episode_id, run_id)) is None or found[2].get("cancel_requested"):
         return
     ep, st, run = found
     ps = pages(ep)

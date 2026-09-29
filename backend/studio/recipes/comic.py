@@ -368,6 +368,7 @@ class ComicBubbles:
             ctx.with_store(lambda store, it=it, f=found: service.detected(store, req.episode_id, req.run_id, it.panel_id, it.source, f))
             ctx.progress((k + 1) / n)
         ctx.with_store(lambda store: service.finish_bubbles(store, req.episode_id, req.run_id))
+        ctx.check_cancel()  # cancelled during the last detection: finish_bubbles placed nothing, the job ends cancelled
         return []
 
 

@@ -34,10 +34,13 @@ no one else's face (a tail pointing over a face reads as that person's) and no e
 line to its speaker (tails never cross), at the largest size that has one. Otherwise the cheapest position that fits is taken and flagged
 `collision`; with none, the balloon is kept at MIN_PX size, capped to the panel, at the cheapest
 place, and flagged `overflow`: it is never shrunk below the minimum. Ties go to the upper row, then
-the right. A balloon the user placed (position_locked) keeps its box; it is scored where it is.
+the right. A balloon the user placed (position_locked) keeps its box; it is scored, and the others
+avoid it, as lettering draws it there (grown when its text needs more room), and it is flagged
+`collision` when it covers a face or a balloon, inverts the order or breaks the frame rules above.
 
 Speakers. A line's tail points at its speaker's anchor (models.SpeakerAnchor), a point of the art.
-One is proposed (`single_face`, unconfirmed) only while the art shows exactly one face, the panel
+One is proposed (`single_face`, unconfirmed) only while the panel shows exactly one face (its centre
+inside the frame: one the crop cuts off is nobody's), the panel
 names at most one person and one speaker of its cast speaks; a confirmed anchor is the user's. A
 speaker with no anchor, a line naming no speaker, or a speaker outside the panel's cast gets no
 tail and `unknown_speaker`: the largest face is never taken for anyone. The tail leaves the balloon
@@ -118,6 +121,14 @@ def _on_page(box, art) -> Rect:
     return ax + box[0] * aw, ay + box[1] * ah, ax + box[2] * aw, ay + box[3] * ah
 
 
+def seen(p: Panel, rec: dict) -> list[dict]:
+    """The detected faces the panel shows: those whose centre lies in its frame (the crop cuts the rest off)."""
+    art = art_rect(p, rec["size"])
+    frame = np.array([(u * W, v * H) for u, v in p.polygon], np.float32)
+    boxes = [_on_page(f["box"], art) for f in rec["faces"]]
+    return [f for f, r in zip(rec["faces"], boxes) if cv2.pointPolygonTest(frame, ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), False) >= 0]
+
+
 def _grow(r: Rect, k: float) -> Rect:
     dx, dy = (r[2] - r[0]) * k, (r[3] - r[1]) * k
     return r[0] - dx, r[1] - dy, r[2] + dx, r[3] + dy
@@ -150,8 +161,8 @@ def occupancy(p: Panel, rec: dict | None) -> Occupancy:
     why = (
         "; ".join(rec["errors"].values()) if rec["errors"]
         else f"{low} detection{'s' if low != 1 else ''} under {UNCERTAIN:.0%} confidence" if low
-        else f"{len(faces)} face{'s' if len(faces) != 1 else ''} found for {people} people: protect what was missed"
-        if people > len(faces) + len(protected) else None
+        else f"{shown} face{'s' if shown != 1 else ''} found for {people} people: protect what was missed"
+        if people > (shown := len(seen(p, rec))) + len(protected) else None
     )  # fmt: skip
     return Occupancy(faces + protected, bodies, art, why)
 
@@ -167,14 +178,15 @@ def speakers(p: Panel) -> list[str]:
 def propose(p: Panel, rec: dict | None) -> None:
     """The panel's proposed anchor, made again: an unconfirmed single_face anchor goes, and one is
     proposed at the only face while the art shows one face, the panel names at most one person and
-    one speaker of its cast speaks (any, when the panel names no cast) who has no anchor."""
+    one speaker of its cast speaks (any, when the panel names no cast) who has no anchor. Only
+    faces the panel shows count (seen): one the crop cuts off is nobody's."""
     p.anchors = [a for a in p.anchors if a.confirmed or a.source != "single_face"]
     who = speakers(p)
-    if rec is None or len(rec["faces"]) != 1 or head_count(p) > 1 or len(who) != 1:
+    if rec is None or len(shown := seen(p, rec)) != 1 or head_count(p) > 1 or len(who) != 1:
         return
     if (p.cast() and who[0] not in p.cast()) or any(a.speaker_ref == who[0] for a in p.anchors):
         return
-    x0, y0, x1, y1 = rec["faces"][0]["box"]
+    x0, y0, x1, y1 = shown[0]["box"]
     point = (round((x0 + x1) / 2, 5), round((y0 + y1) / 2, 5))
     p.anchors.append(SpeakerAnchor(speaker_ref=who[0], point=point, source="single_face", confirmed=False))
 
@@ -193,10 +205,10 @@ def speaker(line: Line, p: Panel, points: dict) -> tuple[tuple[float, float] | N
         return None, None
     if not line.speaker_ref:
         return None, "the line names no speaker"
+    if p.cast() and line.speaker_ref not in p.cast():  # before its anchor: one left from when they were in it
+        return None, f"{line.speaker_ref} is not in the panel (offscreen): no tail"
     if (at := points.get(line.speaker_ref)) is not None:
         return at, None
-    if p.cast() and line.speaker_ref not in p.cast():
-        return None, f"{line.speaker_ref} is not in the panel (offscreen): no tail"
     return None, f"{line.speaker_ref} has no anchor in this panel: place one"
 
 
@@ -486,45 +498,57 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict]) -> t
         if s.text.strip():
             x, y, w, h = lettering.sfx(s).box
             taken[str(s.id)] = (x, y, x + w, y + h)
+    owner = {x.id: (x, p) for p in page.panels for x in p.lines}
+
+    def footprint(b: Bubble) -> Rect:  # a locked balloon as lettering draws it: grown when its text needs it
+        if b.line_id not in owner:
+            return _rect(b.box)
+        x, y, w, h = lettering.bubble(b, *owner[b.line_id]).box
+        return x, y, x + w, y + h
+
     for b in page.bubbles:
         if b.position_locked:
-            taken[str(b.id)] = _rect(b.box)
+            taken[str(b.id)] = footprint(b)
     out, sights = {}, []
     for p in page.in_order():
         written = [x for x in p.lines if x.id in drawn and x.text.strip()]
         placed: list[Rect] = []
         for k, line in enumerate(written):
             b: Bubble = drawn[line.id]
-            later = [_rect(drawn[x.id].box) for x in written[k + 1 :] if drawn[x.id].position_locked]
+            later = [taken[str(drawn[x.id].id)] for x in written[k + 1 :] if drawn[x.id].position_locked]
             point, why = speaker(line, p, points[p.id])
             others = [r for bid, r in taken.items() if bid != str(b.id)]
             f = Field(p, occ[p.id], others, sights)
             font_id = b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion]
             anchor = point and [round(point[0]), round(point[1])]
             if b.position_locked:
-                x0, y0, x1, y1 = _rect(b.box)
+                x0, y0, x1, y1 = box = footprint(b)
                 room = lettering.interior(lettering.shape(line.emotion, (0, 0, x1 - x0, y1 - y0), None).body, (0, 0, x1 - x0, y1 - y0))
                 m = f.measure([x0], [y0], x1 - x0, y1 - y0, room, point, placed, later)
                 lay = lettering.bubble(b, line, p)
-                flag = "overflow" if lay.overflow else "collision" if m["face"][0] > 0 or m["bubble"][0] > 0 or m["inverted"][0] else None
+                flag = "overflow" if lay.overflow else "collision" \
+                    if m["face"][0] > 0 or m["bubble"][0] > 0 or m["inverted"][0] or not m["fits"][0] else None  # fmt: skip
                 explain, px = _explain(m, 0, px=lay.font_px, fits=int(m["fits"][0]), clean=int(flag is None)), lay.font_px
+                # `auto`: the tip placement drew last, carried while the user's own tip stays
                 was = prior.get(str(b.id))
-                if was is not None and (was.get("anchor") != anchor or was.get("tail") == (b.tail and list(b.tail))):
-                    b.tail = _point(tail(_rect(b.box), point, line.emotion, occ[p.id].faces, others))
+                auto = was and was.get("tail")
+                if was is not None and (was.get("anchor") != anchor or auto == (b.tail and list(b.tail))):
+                    b.tail = _point(tail(box, point, line.emotion, occ[p.id].faces, others))
+                    auto = b.tail and list(b.tail)
             else:
                 (x, y, w, h), px, explain, flag = search(f, line, font_id, point, placed, later)
                 b.box = _box(x, y, w, h)
-                b.tail = _point(tail(_rect(b.box), point, line.emotion, occ[p.id].faces, others))
+                b.tail = _point(tail(box := _rect(b.box), point, line.emotion, occ[p.id].faces, others))
+                auto = b.tail and list(b.tail)
             attention = [a for a, on in (("unknown_speaker", why is not None), ("collision", flag == "collision"),
                                          ("overflow", flag == "overflow"), ("uncertain_detection", occ[p.id].uncertain is not None)) if on]  # fmt: skip
             explain |= {"speaker": why, "detection": occ[p.id].uncertain}
             out[str(b.id)] = {"cost": explain["cost"], "attention": attention, "explain": explain, "px": px, "anchor": anchor,
-                              "locked": b.position_locked, "tail": b.tail and list(b.tail)}  # fmt: skip
-            taken[str(b.id)] = _rect(b.box)
-            placed.append(_rect(b.box))
+                              "locked": b.position_locked, "tail": auto}  # fmt: skip
+            taken[str(b.id)] = box
+            placed.append(box)
             if b.tail is not None and point is not None:
-                r = _rect(b.box)
-                sights.append(((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, *point))
+                sights.append(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, *point))
     return page, out
 
 
