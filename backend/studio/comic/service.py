@@ -26,6 +26,8 @@ Stage state (`stage_state_json`):
     unify:    {panel_id: {run_id, result: models.PanelUnify}}
               the panel's latest unifying run and its stored pass (phase 18)
     unify_run: run_id                        the episode's latest unifying run
+    removed:  {panel_id: {image_id, seed, render_size}}  a removed panel's server fields, so an undo
+              that brings the panel back brings its image back (server_fields; REMOVED_KEPT)
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
@@ -101,6 +103,7 @@ from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
     MAX_PAGES,
+    MAX_PANELS,
     MAX_SCENES,
     MIN_SIDE,
     SCHEMA_VERSION,
@@ -250,13 +253,11 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     if raw_scenes is not None:
         sc = Script.model_validate({**sc.model_dump(mode="json"), "scenes": raw_scenes})
     bind(store, sc, new)
-    old = {str(p.id): p for page in pages(ep) for p in page.panels}
-    for page in new:
-        for p in page.panels:
-            kept = old.get(str(p.id))
-            for f in SERVER_FIELDS:
-                setattr(p, f, getattr(kept, f) if kept else None)
+    ps, st = pages(ep), state(ep)
+    server_fields(ps, st, new)
     values = {"pages_json": _dump(new), "script_json": sc.model_dump_json()}
+    if _keep_removed(ps, st, new):
+        values["stage_state_json"] = json.dumps(st)
     if title is not None:
         values["title"] = title
     # A deleted scene's colour settings go with it, so they never fill the settings' cap; that holds
@@ -269,6 +270,48 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
         unify = es.unify.model_copy(update={"original": original})
         values["settings_json"] = es.model_copy(update={"scene_colour": kept, "unify": unify}).model_dump_json()
     return _write(store, ep, revision, **values)
+
+
+REMOVED_KEPT = MAX_PAGES * MAX_PANELS  # removed panels whose fields are kept, the latest
+
+
+def server_fields(ps: list[Page], st: dict, draft: list[Page]) -> None:
+    """The server's fields (models.SERVER_FIELDS) on the pages a save or preview is given: what the
+    store holds for each panel, on whatever page it now is; for a panel a save removed and the draft
+    brings back (an undo), what it held then. A panel still without an image whose current render
+    is accepted takes that render's image: one removed before its fields were kept came back with
+    none while its render still read accepted."""
+    old = {str(p.id): p for page in ps for p in page.panels}
+    removed = st.get("removed", {})
+    for page in draft:
+        for p in page.panels:
+            pid = str(p.id)
+            was = {f: getattr(old[pid], f) for f in SERVER_FIELDS} if pid in old else removed.get(pid, {})
+            size = was.get("render_size")
+            p.image_id, p.seed, p.render_size = was.get("image_id"), was.get("seed"), tuple(size) if size else None
+            run, acc = _current_run(st, pid), st["panels"].get(pid, {}).get("accepted")
+            if p.image_id is None and run is not None and run["status"] == "accepted" and acc is not None:
+                image, seed, _ = _chosen(run)
+                if image == acc["image_id"]:
+                    p.image_id, p.seed, p.render_size = image, seed, _render_size(run)
+
+
+def _keep_removed(ps: list[Page], st: dict, new: list[Page]) -> bool:
+    """Keep the server fields of each panel with an image that `new` removes, and forget those of
+    the panels it brings back; the oldest go past REMOVED_KEPT. Whether `st` changed."""
+    ids = {str(p.id) for page in new for p in page.panels}
+    gone = {str(p.id): {f: getattr(p, f) for f in SERVER_FIELDS} for page in ps for p in page.panels
+            if str(p.id) not in ids and p.image_id is not None}  # fmt: skip
+    removed = st.setdefault("removed", {})
+    back = [pid for pid in removed if pid in ids]
+    if not gone and not back:
+        return False
+    for pid in back:
+        del removed[pid]
+    removed.update(gone)
+    for pid in list(removed)[: max(0, len(removed) - REMOVED_KEPT)]:
+        del removed[pid]
+    return True
 
 
 def _ratio(p: Panel) -> str:

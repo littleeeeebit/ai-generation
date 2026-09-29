@@ -1204,16 +1204,13 @@ def router(settings: Settings) -> APIRouter:
         the editor shows what an unsaved edit makes stale, and how each line and sound is lettered
         (the same layout the export draws); nothing is stored. Limits are checked on save, not here."""
         ep = episode(request, id)
-        page = call(service.page_of, ep, str(body.page.get("id")))
+        call(service.page_of, ep, str(body.page.get("id")))  # a page of this episode
         try:
             draft = Page.model_validate(body.page)
         except ValidationError as e:
             raise _422(e)
         es = body.settings or service.settings(ep)
-        stored = {str(p.id): p for p in page.panels}
-        for p in draft.panels:
-            kept = stored.get(str(p.id))
-            p.image_id = kept.image_id if kept else None
+        service.server_fields(service.pages(ep), service.state(ep), [draft])  # a panel an undo brought back included
         # The draft scenes with the episode's sheet copies, and a copy of each sheet a save would
         # bind now (nothing is stored): the hashes are the ones the save will give.
         sc = service.script(ep)
