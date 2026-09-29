@@ -1329,8 +1329,9 @@ def _colour_record(plan: dict, run_id: str, matched: Artifact | None = None) -> 
 def colour_matched(store: Store, episode_id: str, run_id: str, panel_id: str, matched_id: int) -> None:
     """A panel's match, from its job as soon as its step saved it: stored on its scene while this
     run is still the scene's current colour run (a newer run's results are never overwritten; the
-    image stays an episode asset either way). Nor is a stored match that is current again: the
-    settings can go back to what it was made for while this run is still working."""
+    image stays an episode asset either way), and only while the panel's plan is still the one the
+    run was given: settings saved while it worked (another strength, reference or exclusion) make
+    the result obsolete on arrival, and the record it would replace may be current again later."""
     if (found := _running(store, episode_id, run_id)) is None:
         return
     ep, st, run = found
@@ -1340,8 +1341,10 @@ def colour_matched(store: Store, episode_id: str, run_id: str, panel_id: str, ma
             step["outputs"] = [matched_id]
     run["outputs"].append(matched_id)
     entry = st.get("colour", {}).get(plan["scene_id"])
-    now = colour_view(pages(ep), st, script(ep), settings(ep))[1].get(panel_id)
-    if entry is not None and entry["run_id"] == run_id and not (now and now["current"]):
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    p = next((q for page in ps for q in page.panels if str(q.id) == panel_id), None)
+    now = p and p.scene_id and colour_plan(p, colour_reference(ps, st, sc, es, p.scene_id)[0], es)
+    if entry is not None and entry["run_id"] == run_id and now and now["hash"] == plan["hash"]:
         entry["panels"][panel_id] = _colour_record(plan, run_id, store.get(Artifact, matched_id))
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 

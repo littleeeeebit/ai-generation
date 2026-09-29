@@ -263,6 +263,18 @@ def test_a_late_match_never_replaces_the_current_one(settings, fake):
         view = ep["colour"][b]
         assert view["current"] and view["result"]["matched_id"] == first and view["shown_id"] == first, view
         assert export(c, ep).status_code == 200
+        # Round 2: nor may it replace a stale record. Run at 0.8, save 0.9 before it lands: the
+        # 0.8 result is made for neither, so the 0.5 record stays and is current again at 0.5.
+        gated.gate.clear()
+        ep = pick(c, ep, s, strength=0.8)
+        out, ep = run_colour(c, ep, [s], done=False)
+        ep = pick(c, ep, s, strength=0.9)
+        gated.gate.set()
+        wait_for(c, out["job_id"], "done")
+        ep = get(c, ep)
+        assert ep["colour"][b]["result"]["matched_id"] == first and not ep["colour"][b]["current"]
+        ep = pick(c, ep, s, strength=0.5)
+        assert ep["colour"][b]["current"] and ep["colour"][b]["shown_id"] == first
 
 
 def test_zero_strength_needs_no_reference(c):
