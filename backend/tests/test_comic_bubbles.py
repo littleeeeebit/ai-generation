@@ -213,6 +213,25 @@ def test_a_locked_balloon_is_scored_and_avoided_as_lettering_draws_it_grown():
     assert "collision" not in records[1]["attention"]
 
 
+def test_a_turned_locked_balloon_is_scored_as_turned():
+    size = (1702, 2400)  # the page's shape: the art fills the frame uncut
+    page = page_of(say("Hi", emotion="narration"), frame=(0.05, 0.05, 0.9, 0.9), size=size,
+                   locked={0: Box(x=0.35, y=0.3, w=0.3, h=0.06)})  # fmt: skip
+    r = rec(faces=[(0.48, 0.4, 0.52, 0.43)], size=size)  # below the box as it stands, under it turned upright
+    _, [record] = placed(page, r)
+    assert "collision" not in record["attention"]
+    page.bubbles[0].rotation = 90
+    _, [record] = placed(page, r)
+    assert "collision" in record["attention"]
+
+
+def test_an_empty_locked_balloon_takes_no_room():
+    lines = [say("Hi", emotion="narration"), say("", emotion="narration")]
+    page = page_of(*lines, leads=(1,), locked={1: Box(x=FRAME[0], y=FRAME[1], w=FRAME[2], h=FRAME[3])})  # the whole panel, drawn as nothing
+    _, records = bubbles.place(page, {str(page.panels[0].id): rec(faces=[(0.1, 0.1, 0.2, 0.2)])}, {})
+    assert [x["attention"] for x in records.values()] == [[]]
+
+
 def test_a_locked_balloon_outside_its_frame_is_flagged():
     page = page_of(say("Hi", emotion="narration"), locked={0: Box(x=0.3, y=0.0, w=0.2, h=0.04)})  # above the frame
     out, [record] = placed(page, rec())
@@ -301,6 +320,11 @@ def test_a_missing_or_weak_detection_is_flagged_never_called_safe():
         assert "uncertain_detection" in record["attention"] and why in record["explain"]["detection"], (why, record)
     _, [record] = placed(page, rec(faces=[(0.4, 0.3, 0.6, 0.6)]))
     assert "uncertain_detection" not in record["attention"]
+    # A protected area stands in for a missed person only where the panel shows it.
+    page.panels[0].protected = [Region(x=0.4, y=0.3, w=0.2, h=0.3)]
+    assert bubbles.occupancy(page.panels[0], rec()).uncertain is None
+    page.panels[0].protected = [Region(x=0.0, y=0.2, w=0.02, h=0.2)]  # cut off by the crop
+    assert "1 people" in bubbles.occupancy(page.panels[0], rec()).uncertain
 
 
 def test_occupancy_follows_the_crop_and_survives_a_larger_copy_of_the_art():
@@ -413,6 +437,18 @@ def test_a_dragged_balloon_stays_on_a_rerun_and_locking_leaves_exports_current(c
     kept = next(x for x in ep["pages"][0]["bubbles"] if x["id"] == b["id"])
     assert kept["box"] == b["box"] and kept["position_locked"]
     assert ep["bubbles"][ep["pages"][0]["id"]]["placements"][b["id"]]["locked"]
+
+
+def test_balloons_moved_back_by_an_undo_read_stale(c):
+    ep = two_speakers(c)
+    before = [b["box"] for b in ep["pages"][0]["bubbles"]]
+    _, ep = placed_ep(c, ep)
+    page_id = ep["pages"][0]["id"]
+    assert ep["bubbles"][page_id]["status"] == "current"
+    for b, box in zip(ep["pages"][0]["bubbles"], before):  # the undo's snapshot: the boxes from before placing
+        b["box"] = box
+    ep = save(c, ep).json()
+    assert get(c, ep)["bubbles"][page_id]["status"] == "stale"
 
 
 def test_placing_refuses_an_unknown_page_and_a_repeat_returns_the_same_run(c):

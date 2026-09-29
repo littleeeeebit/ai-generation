@@ -121,12 +121,16 @@ def _on_page(box, art) -> Rect:
     return ax + box[0] * aw, ay + box[1] * ah, ax + box[2] * aw, ay + box[3] * ah
 
 
-def seen(p: Panel, rec: dict) -> list[dict]:
-    """The detected faces the panel shows: those whose centre lies in its frame (the crop cuts the rest off)."""
-    art = art_rect(p, rec["size"])
+def _shown(p: Panel, art, boxes) -> list[bool]:
+    """Which boxes (fractions of the art) the panel shows: their centre lies in its frame (the crop cuts the rest off)."""
     frame = np.array([(u * W, v * H) for u, v in p.polygon], np.float32)
-    boxes = [_on_page(f["box"], art) for f in rec["faces"]]
-    return [f for f, r in zip(rec["faces"], boxes) if cv2.pointPolygonTest(frame, ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), False) >= 0]
+    rects = [_on_page(b, art) for b in boxes]
+    return [cv2.pointPolygonTest(frame, ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), False) >= 0 for r in rects]
+
+
+def seen(p: Panel, rec: dict) -> list[dict]:
+    """The detected faces the panel shows (_shown)."""
+    return [f for f, on in zip(rec["faces"], _shown(p, art_rect(p, rec["size"]), [f["box"] for f in rec["faces"]])) if on]
 
 
 def _grow(r: Rect, k: float) -> Rect:
@@ -158,11 +162,12 @@ def occupancy(p: Panel, rec: dict | None) -> Occupancy:
     bodies = [_grow(_on_page(b["box"], art), BODY_GROW) for b in rec["bodies"]]
     low = sum(d["score"] < UNCERTAIN for d in (*rec["faces"], *rec["bodies"]))
     people = head_count(p)
+    kept = sum(_shown(p, art, [(r.x, r.y, r.x + r.w, r.y + r.h) for r in p.protected]))  # protected areas it shows
     why = (
         "; ".join(rec["errors"].values()) if rec["errors"]
         else f"{low} detection{'s' if low != 1 else ''} under {UNCERTAIN:.0%} confidence" if low
         else f"{shown} face{'s' if shown != 1 else ''} found for {people} people: protect what was missed"
-        if people > (shown := len(seen(p, rec))) + len(protected) else None
+        if people > (shown := len(seen(p, rec))) + kept else None
     )  # fmt: skip
     return Occupancy(faces + protected, bodies, art, why)
 
@@ -500,14 +505,17 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict]) -> t
             taken[str(s.id)] = (x, y, x + w, y + h)
     owner = {x.id: (x, p) for p in page.panels for x in p.lines}
 
-    def footprint(b: Bubble) -> Rect:  # a locked balloon as lettering draws it: grown when its text needs it
-        if b.line_id not in owner:
-            return _rect(b.box)
+    def footprint(b: Bubble) -> Rect:
+        """A locked balloon as lettering draws it: grown when its text needs it, and turned.
+        ponytail: the turned box's bounds over-reserve a tilted balloon's corners; its outline if that ever matters."""
         x, y, w, h = lettering.bubble(b, *owner[b.line_id]).box
-        return x, y, x + w, y + h
+        c, s = abs(math.cos(math.radians(b.rotation))), abs(math.sin(math.radians(b.rotation)))
+        rw, rh = w * c + h * s, w * s + h * c
+        cx, cy = x + w / 2, y + h / 2
+        return cx - rw / 2, cy - rh / 2, cx + rw / 2, cy + rh / 2
 
-    for b in page.bubbles:
-        if b.position_locked:
+    for b in page.bubbles:  # only a balloon lettering draws (its line written) takes room
+        if b.position_locked and b.line_id in owner and owner[b.line_id][0].text.strip():
             taken[str(b.id)] = footprint(b)
     out, sights = {}, []
     for p in page.in_order():
@@ -555,8 +563,9 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict]) -> t
 def inputs(page: Page, shown: dict[str, int | None], recs: dict[str, dict | None]) -> dict:
     """What a page's placement depends on (service hashes it): each panel's frame, crop, the image
     it shows and its detection, its lines, cast, people, anchors and protected rectangles; each
-    balloon's line, font, rotation and lock, and a locked one's box and tail (the others' are the
-    result); the sounds."""
+    balloon's line, font, rotation, lock, box and tail (an unlocked one's are the result: hashed
+    after placing, a page whose balloons were moved back, say by an undo, no longer reads current);
+    the sounds."""
     return {
         "v": VERSION,
         "detect": DETECT_VERSION,
@@ -570,7 +579,7 @@ def inputs(page: Page, shown: dict[str, int | None], recs: dict[str, dict | None
         ],
         "bubbles": [
             {"id": str(b.id), "line": str(b.line_id), "font": b.style_overrides.font_id, "rotation": b.rotation,
-             "locked": b.position_locked, **({"box": b.box.model_dump(), "tail": b.tail} if b.position_locked else {})}
+             "locked": b.position_locked, "box": b.box.model_dump(), "tail": b.tail}
             for b in page.bubbles
         ],
         "sfx": [s.model_dump(mode="json") for s in page.sfx],
