@@ -18,6 +18,10 @@ line, lines per panel) are settings, checked when a document is saved (lettering
 models hold only the widest limits any setting allows. Phase 19 places the balloons (studio.comic.bubbles):
 a panel's speaker anchors say where each speaker is in its art, its protected rectangles what the
 detectors missed, and a bubble the user moved is `position_locked`, kept where it is.
+Phase 19.5 stages the speakers (studio.comic.staging): a scene lists who stands where, right to
+left (`Scene.staging`, empty meaning the speaking order), a panel can be shown mirrored (`mirror`,
+the server's, set by a run) and a panel drawn against its scene's staging can be kept as drawn
+(`staging_kept`: the image it was kept for, so any new image lifts it).
 
 A panel names up to three leads (character sheets) and a scene of the episode; a scene names a
 location sheet and its lighting and time-of-day tags (phase 4). An accepted panel script (phase
@@ -57,7 +61,7 @@ MIN_SIDE = 0.02  # of the page: a narrower frame is degenerate (34 px wide)
 MAX_VERTICES = 8
 # The one panel a new page starts with.
 PANEL_BOX = (0.06, 0.05, 0.88, 0.9)
-SERVER_FIELDS = ("image_id", "seed", "render_size")
+SERVER_FIELDS = ("image_id", "seed", "render_size", "mirror")  # mirror: phase 19.5
 SCHEMA_VERSION = 3  # 1: phase 1, a panel's frame was a `box`; 2: phase 2, a bubble held its text
 
 Emotion = Literal["normal", "shout", "thought", "whisper", "narration"]
@@ -315,11 +319,13 @@ class Bubble(Doc):
 class SpeakerAnchor(Doc):
     """Where a speaker is in the panel's art (phase 19; studio.comic.bubbles): the point, a fraction
     of the art, their balloons' tails point at. `manual`: placed by the user (confirmed); `single_face`:
-    proposed from the panel's only face while one person speaks, until the user confirms it."""
+    proposed from the panel's only face while one person speaks, until the user confirms it;
+    `staging` (phase 19.5): proposed at the face identified as the speaker while the art follows the
+    scene's staging (studio.comic.staging)."""
 
     speaker_ref: Annotated[Text, Field(max_length=64), AfterValidator(_one_line)]
     point: Point
-    source: Literal["manual", "single_face"] = "manual"
+    source: Literal["manual", "single_face", "staging"] = "manual"
     confirmed: bool = True
 
 
@@ -489,6 +495,12 @@ class Panel(Doc):
     controls: list[PanelControl] = Field([], max_length=MAX_CONTROLS)  # phase 16: picked depth and line maps
     anchors: list[SpeakerAnchor] = Field([], max_length=MAX_ANCHORS)  # phase 19: one per speaker at most
     protected: list[Region] = Field([], max_length=MAX_REGIONS)  # phase 19: art balloons stay off
+    # Phase 19.5: the page shows the art mirrored (service.art_id). Only the mirror stage turns it,
+    # in the write that flips everything stored as a fraction of the art (service.set_mirror).
+    mirror: bool = False
+    # Phase 19.5: "Keep as drawn": the image (image_id) whose reversed staging the user accepted.
+    # Any other image, a new render or import, reads as not kept, so it needs no clearing.
+    staging_kept: int | None = None
     image_id: int | None = None
     seed: int | None = None
     render_size: tuple[int, int] | None = None  # the server's: the art's pixels, set with image_id
@@ -651,15 +663,28 @@ def scaffold(id: uuid.UUID, index: int, count: int) -> Page:
 
 
 Tags = Annotated[Text, Field(max_length=500)]
+# One spelling per sheet (no leading zero): refs are compared as strings, and a lead is written as int(id).
+CastRef = Annotated[str, StringConstraints(pattern=r"^(lead:[1-9][0-9]*|extra:[0-9a-f-]{36})$")]
+MAX_STAGED = MAX_LEADS + MAX_PANEL_EXTRAS
 
 
 class Scene(Doc):
-    """Where and when panels happen: a location sheet (optional) and the scene's own tags."""
+    """Where and when panels happen: a location sheet (optional) and the scene's own tags. `staging`
+    (phase 19.5): who stands where, right to left, the first stage right; empty, it is derived
+    (studio.comic.staging.of). Whether each is in the scene's cast is checked where the pages are
+    known (staging.problems)."""
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
     location_id: int | None = None
     lighting_tags: Tags = ""
     time_tags: Tags = ""
+    staging: list[CastRef] = Field([], max_length=MAX_STAGED)
+
+    @model_validator(mode="after")
+    def _staged_once(self):
+        if len(set(self.staging)) != len(self.staging):
+            raise ValueError("a scene stages someone twice")
+        return self
 
 
 class Sheet(Doc):
@@ -792,8 +817,6 @@ def _unique_names(extras: list[Extra]) -> None:
 
 MAX_SCRIPT_PANELS = MAX_PAGES * MAX_PANELS  # a schema ceiling; the budget check decides what one call can write
 MAX_PANEL_SFX = 2
-# One spelling per sheet (no leading zero): refs are compared as strings, and a lead is written as int(id).
-CastRef = Annotated[str, StringConstraints(pattern=r"^(lead:[1-9][0-9]*|extra:[0-9a-f-]{36})$")]
 
 
 class ScriptSfx(Doc):

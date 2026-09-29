@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Blend, Check, Crosshair, Download, ImageUp, LayoutGrid, LockOpen, MessageSquare, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Blend, Check, Crosshair, Download, FlipHorizontal2, ImageUp, LayoutGrid, LockOpen, MessageSquare, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, locationsQuery, loraLabel, MAX_CONTROLS, onEvent, posesQuery, posterUrl, runJob, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
 import { CharacterChips } from '../CharacterChips'
@@ -14,7 +14,7 @@ import {
   addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
-  moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
+  hinted, moveLine, newSfx, owners, panelState, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
   seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, type UnifySettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
@@ -37,6 +37,8 @@ type PagePlacement = components['schemas']['PagePlacement']
 type Placement = components['schemas']['Placement']
 type PanelOccupancy = components['schemas']['PanelOccupancy']
 type BubblesRun = components['schemas']['BubblesRun']
+type PanelStaging = components['schemas']['PanelStaging']
+type PanelMirror = components['schemas']['PanelMirror']
 // bubbles.FACE_GROW and BODY_GROW: the canvas draws the boxes placement avoids, grown as it grows them.
 const FACE_GROW = 0.1
 const BODY_GROW = 0.05
@@ -173,7 +175,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const page = doc?.draft.pages[pageIx]
   // The preview is the backend's SVG of the draft page, the same one an export renders, with the
   // draft scenes and settings: a scene edit or a colour mode changes what the page's panels render with.
-  const pageKey = page ? JSON.stringify({ page, scenes: doc!.draft.scenes, settings: doc!.draft.settings }) : ''
+  // Every draft page goes too (phase 19.5): a derived staging reads who speaks first across the
+  // scene, so an edit on another page can move this page's render hints.
+  const pageKey = page ? JSON.stringify({ page, pages: doc!.draft.pages, scenes: doc!.draft.scenes, settings: doc!.draft.settings }) : ''
+  const everyDraft = doc ? doc.draft.pages.flatMap((pg) => inOrder(pg.panels)) : []
   // What the preview reads from the server beyond the draft page, which changes its hashes and what a
   // render may draw from with no edit here: the episode's sheet copies (a refresh), and every saved
   // panel's image and run (a panel continues from one that may sit on another page), and the pose
@@ -196,8 +201,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         const body = await r.json()
         if (aborted.signal.aborted) return
         if (r.ok) {
-          const { page: sent, scenes, settings }: { page: Page; scenes: Scene[]; settings: Settings } = JSON.parse(pageKey)
-          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings)]))
+          const { page: sent, pages, scenes, settings }: { page: Page; pages: Page[]; scenes: Scene[]; settings: Settings } = JSON.parse(pageKey)
+          const all = pages.flatMap((pg) => inOrder(pg.panels))
+          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings, hinted(p, scenes, all))]))
           const lettered = Object.fromEntries((body.objects as Lettered[]).map((o) => [o.id, o]))
           setPreview({ page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved, problems: body.problems })
           setPreviewError(null)
@@ -215,12 +221,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   }, [pageKey, sheetsKey, id])
 
   /** One edit to the draft, remembered for undo; edits sharing `key` within a second are one command.
-   *  A continuation to a panel the edit deleted goes with it. */
+   *  A continuation to a panel the edit deleted goes with it, and so does a scene's staging of
+   *  someone its panels no longer draw. */
   const change = useCallback((fn: (d: Episode) => Episode, key: string | null = null) =>
     setDoc((d) => {
       if (!d) return d
       const next = fn(d.draft)
-      return { ...d, draft: { ...next, pages: unlink(next.pages) }, history: remember(d.history, snapshot(d.draft), key, Date.now()) }
+      return { ...d, draft: prune({ ...next, pages: unlink(next.pages) }), history: remember(d.history, snapshot(d.draft), key, Date.now()) }
     }), [])
   const editPage = useCallback((fn: (p: Page) => Page, key: string | null = null) =>
     change((d) => ({ ...d, pages: d.pages.map((p, i) => (i === pageIx ? fn(p) : p)) }), key), [change, pageIx])
@@ -373,6 +380,19 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     if (error || !data) return setNote({ text: detail(error), error: true })
     const job = data.job_id
     if (job != null) setJobs((prev) => (prev.has(job) ? prev : new Map(prev).set(job, { status: 'queued', progress: 0 })))
+    await reload()
+  })
+
+  /** Mirror a panel's art, or show it as drawn again (phase 19.5), with the draft saved first: the
+   *  server flips the panel's anchors, areas and focal points in the same write. CPU work, no job. */
+  const mirrorPanel = (panelId: string, on: boolean) => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const { error } = await api.POST('/comics/{id}/runs', {
+      params: { path: { id } },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'mirror', panel_ids: [panelId], mirror: on },
+    })
+    if (error) setNote({ text: detail(error), error: true })
     await reload()
   })
 
@@ -589,15 +609,19 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // Read against the draft: the preview's hash while it still matches the panel (see draftHash).
   const shownPreview = preview?.page === page.id && preview.sheets === sheetsKey ? preview : undefined
   const savedPanels = new Map(base.pages.flatMap((p) => p.panels).map((p) => [p.id, p]))
+  const everySaved = base.pages.flatMap((pg) => inOrder(pg.panels))
+  const savedOrder = (p: Panel) => { const q = savedPanels.get(p.id); return q ? hinted(q, base.scenes, everySaved) : [] }
   const states: Record<string, PanelState> = Object.fromEntries(panels.flatMap((p) => (base.panels[p.id]
-    ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview, draft.scenes, base.scenes, draft.settings, base.settings))]] : [])))
+    ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview, draft.scenes, base.scenes, draft.settings, base.settings,
+      hinted(p, draft.scenes, everyDraft), savedOrder(p)))]] : [])))
   // A panel whose colour mode overrides the episode's says so, on its frame and in the list.
   const badges = Object.fromEntries(panels.flatMap((p) => {
     const tint = base.colour[p.id]
     const pass = base.unify[p.id]
     const label = [states[p.id] && badge(states[p.id]), p.colour_mode && p.colour_mode !== draft.settings.colour_mode && (p.colour_mode === 'monochrome' ? 'mono' : 'colour'),
       tint?.required && !tint.current && (tint.result ? 'colour stale' : 'colour to match'),
-      pass?.required && !pass.current && (pass.result ? 'pass stale' : 'to unify')]
+      pass?.required && !pass.current && (pass.result ? 'pass stale' : 'to unify'),
+      base.staging[p.id]?.attention && 'staging']
       .filter(Boolean).join(' · ')
     return label ? [[p.id, label]] : []
   }))
@@ -644,7 +668,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     }
     return {
       panelId: inHand.id,
-      faces: (found?.faces ?? []).map((f) => place(f.box, FACE_GROW)),
+      // Phase 19.5: a face the tagger told apart carries its name.
+      faces: (found?.faces ?? []).map((f) => ({ ...place(f.box, FACE_GROW), label: f.identified ? who(f.identified) : null })),
       bodies: (found?.bodies ?? []).map((f) => place(f.box, BODY_GROW)),
       regions: (inHand.protected ?? []).map((r) => ({ id: r.id, ...place([r.x, r.y, r.x + r.w, r.y + r.h], 0) })),
       anchors: (inHand.anchors ?? []).map((a) => ({ speaker: a.speaker_ref, label: who(a.speaker_ref), at: onArt(a.point, art), confirmed: a.confirmed })),
@@ -662,7 +687,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1])
       .map(({ q, label }) => ({ id: q.id, label: `${label} · ${q.prompt.trim().slice(0, 40) || 'no prompt'}` }))
   }
-  const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes, draft.settings) ? shownPreview.resolved[p.id] : undefined)
+  const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes, draft.settings, hinted(p, draft.scenes, everyDraft)) ? shownPreview.resolved[p.id] : undefined)
   const setSettings = (patch: Partial<Settings>, key: string | null = null) => change((d) => ({ ...d, settings: { ...d.settings, ...patch } }), key)
   const overrides = draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.colour_mode && p.colour_mode !== draft.settings.colour_mode).length, 0)
   const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
@@ -805,6 +830,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           page={page}
           placement={placement}
           occupancy={base.occupancy}
+          staging={base.staging}
           run={base.bubbles_run}
           job={base.bubbles_run?.job_id != null ? jobs.get(base.bubbles_run.job_id) : undefined}
           unsaved={changed}
@@ -962,6 +988,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             label={sceneLabel(chosenScene)}
             locations={locations}
             panels={inScene(chosenScene.id)}
+            staging={staged(chosenScene, draft.pages.flatMap((pg) => inOrder(pg.panels)).filter((p) => p.scene_id === chosenScene.id))}
+            who={who}
             onChange={(patch, key) => editScene(chosenScene.id, patch, key)}
             onDelete={() => { change((d) => removeScene(d, chosenScene.id)); setSceneId(null) }}
             colour={{
@@ -1025,6 +1053,20 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             placing={placing}
             onPlace={setPlacing}
             onChange={(fn, key) => editPanel(chosen.id, fn, key)}
+            staging={base.staging[chosen.id]}
+            busy={busy}
+            onMirror={() => void mirrorPanel(chosen.id, !(chosen as Panel).mirror)}
+            onRender={() => void renderPanel(chosen.id)}
+          />
+        )}
+        {chosen && selected?.kind === 'panel' && 'polygon' in chosen && chosen.image_id != null && (
+          <MirrorControl
+            key={`mirror-${chosen.id}`}
+            panel={chosen}
+            view={base.mirror[chosen.id]}
+            mono={colourMode(chosen as Panel, draft.settings) === 'monochrome'}
+            busy={busy}
+            onMirror={(on) => void mirrorPanel(chosen.id, on)}
           />
         )}
         {chosen && selected?.kind === 'panel' && base.unify[chosen.id] && (
@@ -1369,6 +1411,12 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
             {resolved.colour_mode === 'monochrome' && (
               <span className="text-xs text-muted-foreground break-words">
                 {resolved.removed_tags.length ? `Monochrome removes ${resolved.removed_tags.join(' · ')}` : 'Monochrome: no colour tags to remove'}
+              </span>
+            )}
+            {/* Phase 19.5: the prompt ends with who stands where, after any expansion. */}
+            {(resolved.hint || resolved.hint_note) && (
+              <span className="text-xs text-muted-foreground break-words">
+                {resolved.hint ? `Ends with the scene's staging: ${resolved.hint}` : `${resolved.hint_note[0].toUpperCase()}${resolved.hint_note.slice(1)}.`}
               </span>
             )}
             {resolved.expand && (
@@ -1943,10 +1991,11 @@ function SceneColours({ c }: { c: ColourProps }) {
 }
 
 /** Balloons (phase 19): Place balloons for the page shown, and what the page's placement is. */
-function BalloonControls({ page, placement, occupancy, run, job, unsaved, busy, onRun, onCancel }: {
+function BalloonControls({ page, placement, occupancy, staging, run, job, unsaved, busy, onRun, onCancel }: {
   page: Page
   placement?: PagePlacement // the saved page's
   occupancy: Record<string, PanelOccupancy>
+  staging: Record<string, PanelStaging> // phase 19.5
   run?: BubblesRun | null
   job?: JobState
   unsaved: boolean
@@ -1959,6 +2008,9 @@ function BalloonControls({ page, placement, occupancy, run, job, unsaved, busy, 
   const count = (a: Placement['attention'][number]) => records.filter((r) => r.attention.includes(a)).length
   const blocking = count('collision') + count('overflow')
   const uncertain = page.panels.filter((p) => occupancy[p.id]?.uncertain).length
+  const flagged = (a: PanelStaging['attention']) => page.panels.filter((p) => staging[p.id]?.attention === a).length
+  const against = flagged('staging_reversed')
+  const unverified = flagged('staging_unverified')
   const written = page.panels.reduce((n, p) => n + p.lines.filter((l) => l.text.trim()).length, 0)
   const status = running ? (run.cancelling ? 'Cancelling' : `Detecting ${Math.min(run.done + 1, run.steps)} of ${run.steps} panels${job?.status === 'running' ? ` · ${Math.round(job.progress * 100)}%` : ''}`)
     : run?.status === 'failed' && run.targets.includes(page.id) ? `Failed: ${run.error ?? 'unknown error'}`
@@ -1966,7 +2018,9 @@ function BalloonControls({ page, placement, occupancy, run, job, unsaved, busy, 
     : !placement || placement.status === 'none' ? 'Not placed yet.'
     : [placement.status === 'stale' || unsaved ? 'Edited since placed: place again to check' : 'Placed as the page is now',
       blocking && `${blocking} to fix`, count('unknown_speaker') && `${count('unknown_speaker')} without a speaker`,
-      uncertain && `${uncertain} panel${uncertain === 1 ? '' : 's'} uncertain`].filter(Boolean).join(' · ')
+      uncertain && `${uncertain} panel${uncertain === 1 ? '' : 's'} uncertain`,
+      against && `${against} panel${against === 1 ? '' : 's'} staged against the scene`,
+      unverified && `${unverified} panel${unverified === 1 ? '' : 's'} with staging not verified`].filter(Boolean).join(' · ')
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Balloons</legend>
@@ -1984,13 +2038,17 @@ function BalloonControls({ page, placement, occupancy, run, job, unsaved, busy, 
 
 /** The panel's speakers (phase 19): where each is in the art, proposed or confirmed, and the areas
  *  balloons stay off beside what was detected. Anchors and areas are fractions of the art. */
-function PanelSpeakers({ panel, view, who, placing, onPlace, onChange }: {
+function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, busy, onMirror, onRender }: {
   panel: Panel
   view?: PanelOccupancy
   who: (ref: string) => string
   placing: string | null
   onPlace: (speaker: string | null) => void
   onChange: (fn: (q: Panel) => Panel, key: string | null) => void
+  staging?: PanelStaging // phase 19.5: the saved panel's check against its scene's staging
+  busy: boolean
+  onMirror: () => void // saves, then mirrors the panel (or shows it as drawn again)
+  onRender: () => void
 }) {
   const anchors = panel.anchors ?? []
   const regions = panel.protected ?? []
@@ -2002,12 +2060,32 @@ function PanelSpeakers({ panel, view, who, placing, onPlace, onChange }: {
     : `${found.faces.length} face${found.faces.length === 1 ? '' : 's'}, ${found.bodies.length} bod${found.bodies.length === 1 ? 'y' : 'ies'} found for ${view.people} ${view.people === 1 ? 'person' : 'people'}`
   const edit = (speaker: string, fn: (a: SpeakerAnchor) => SpeakerAnchor | null, key: string | null = null) =>
     onChange((q) => ({ ...q, anchors: (q.anchors ?? []).flatMap((a) => (a.speaker_ref === speaker ? [fn(a)].filter((x): x is SpeakerAnchor => !!x) : [a])) }), key)
+  // Kept as drawn is read from the draft, so the choice shows before it is saved.
+  const kept = hasArt && panel.staging_kept === panel.image_id
+  const reversed = staging?.status === 'reversed' && !kept
+  const standing = (refs: readonly string[]) => refs.map(who).join(', ')
+  // Not detected yet: the detection line says so for both.
+  const stagedText = !staging || staging.status === 'not_staged' || (staging.status === 'unverified' && !found) ? null
+    : staging.status === 'staged' ? `Staged as the scene: ${standing(staging.staging)}, right to left.`
+    : staging.status === 'reversed' ? `${kept ? 'Kept as drawn: ' : 'Staged against the scene: '}${staging.reason}.`
+    : `Staging not verified: ${staging.reason}.`
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Speakers</legend>
       <p role={view?.uncertain ? 'alert' : undefined} className={`text-xs break-words ${view?.uncertain ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
-        {detection}{view?.uncertain ? `. Uncertain: ${view.uncertain}.` : ''}
+        {detection}{view?.uncertain && found ? `. Uncertain: ${view.uncertain}.` : ''}
       </p>
+      {stagedText && (
+        <p role={reversed ? 'alert' : undefined} className={`text-xs break-words ${reversed ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>{stagedText}</p>
+      )}
+      {staging?.status === 'reversed' && (
+        <div className="flex flex-wrap gap-1">
+          {!kept && <Button size="sm" variant="secondary" className="h-7 text-xs" disabled={busy} onClick={onMirror}><FlipHorizontal2 />{panel.mirror ? 'Show as drawn' : 'Mirror panel'}</Button>}
+          {!kept && <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} onClick={onRender}><RefreshCw />Render again</Button>}
+          <Button size="sm" variant="ghost" className="h-7 text-xs" aria-pressed={kept}
+            onClick={() => onChange((q) => ({ ...q, staging_kept: kept ? null : q.image_id }), null)}>{kept ? "Don't keep as drawn" : 'Keep as drawn'}</Button>
+        </div>
+      )}
       {refs.length === 0 && <p className="text-xs text-muted-foreground">No line names a speaker, and the panel names no one.</p>}
       <ul className="flex flex-col gap-2">
         {refs.map((ref) => {
@@ -2016,7 +2094,7 @@ function PanelSpeakers({ panel, view, who, placing, onPlace, onChange }: {
             <li key={ref} className="flex flex-col gap-1.5">
               <div className="flex items-center gap-1">
                 <span className="min-w-0 flex-auto truncate text-xs font-medium">{who(ref)}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{!a ? 'no anchor' : a.confirmed ? 'anchored' : 'proposed: the only face'}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{!a ? 'no anchor' : a.confirmed ? 'anchored' : a.source === 'staging' ? 'proposed: staging' : 'proposed: the only face'}</span>
                 {a && !a.confirmed && (
                   <Button size="icon" variant="ghost" className="size-7" aria-label={`Confirm ${who(ref)}'s anchor`} title="Confirm"
                     onClick={() => edit(ref, (x) => ({ ...x, confirmed: true }))}><Check /></Button>
@@ -2185,19 +2263,74 @@ function PanelPass({ view, settings, original, mono, busy, onOriginal, onRun }: 
   )
 }
 
+/** A panel's mirror (phase 19.5): the server's flag, set by a run. Before and after compare the art
+ *  as drawn with its mirrored copy; turning it off keeps the copy. */
+function MirrorControl({ panel, view, mono, busy, onMirror }: {
+  panel: Panel // with art
+  view?: PanelMirror // the saved episode's copy, if one was made
+  mono: boolean
+  busy: boolean
+  onMirror: (on: boolean) => void
+}) {
+  const [after, setAfter] = useState(true)
+  const copy = view?.current ? view.copy_id : null // a copy of an older image is not offered
+  const src = copy != null && after ? copy : panel.image_id
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Mirror</legend>
+      <div className="flex items-center gap-2">
+        <span className="grid h-16 w-12 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-muted">
+          {src != null && <img src={posterUrl(src)} alt={copy != null && after ? 'Mirrored' : 'As drawn'} className={`size-full object-cover ${mono ? 'grayscale' : ''}`} />}
+        </span>
+        <p className="min-w-0 flex-auto text-xs break-words text-muted-foreground">
+          {panel.mirror ? 'The page shows the panel mirrored.' : 'The page shows the panel as drawn.'} Text, scars, parted hair and handedness flip with the panel.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {copy != null && (
+          <div role="group" aria-label="Mirror view" className="flex h-7 shrink-0 rounded-[6px] bg-muted p-0.5">
+            {([false, true] as const).map((v) => (
+              <button key={String(v)} type="button" aria-pressed={after === v}
+                className="rounded-[4px] px-2 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => setAfter(v)}>
+                {v ? 'After' : 'Before'}
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="flex items-center gap-1 text-xs font-medium text-muted-foreground" title="The page, its passes and the export use the mirrored copy; the render is kept">
+          <input type="checkbox" className="size-4 accent-primary" checked={panel.mirror ?? false} disabled={busy} onChange={(e) => onMirror(e.target.checked)} />
+          Mirror
+        </label>
+      </div>
+    </fieldset>
+  )
+}
+
 /** A scene: its location (whose references show here, for the person only), its own tags and,
  *  phase 17, its colour match. */
-function SceneInspector({ scene, label, locations, panels, onChange, onDelete, colour }: {
+function SceneInspector({ scene, label, locations, panels, staging, who, onChange, onDelete, colour }: {
   scene: Scene
   label: string
   locations: Location[]
   panels: number // how many panels are in it
+  staging: string[] // phase 19.5: the effective staging, right to left (doc.staged)
+  who: (ref: string) => string
   onChange: (patch: Partial<Scene>, key: string | null) => void
   onDelete: () => void
   colour: ColourProps
 }) {
   const loc = locations.find((l) => l.id === scene.location_id)
   const key = (f: string) => `${scene.id}:${f}`
+  const stagingRow = useRef<HTMLOListElement>(null)
+  /** Swap the people at i and i + 1 (i + 1 stands left of i); the chip moved keeps the focus. */
+  const swap = (i: number, focus: number | null = null) => {
+    if (i < 0 || i + 1 >= staging.length) return
+    const next = [...staging];
+    [next[i], next[i + 1]] = [next[i + 1], next[i]]
+    onChange({ staging: next }, null)
+    if (focus !== null) requestAnimationFrame(() => stagingRow.current?.querySelector<HTMLElement>(`[data-at="${focus}"]`)?.focus())
+  }
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Scene {label}</legend>
@@ -2230,6 +2363,43 @@ function SceneInspector({ scene, label, locations, panels, onChange, onDelete, c
       <p className="text-xs font-medium text-muted-foreground tabular-nums">
         {panels === 0 ? 'No panel is in this scene yet: pick it in a panel\'s Scene field.' : `${panels} panel${panels === 1 ? '' : 's'} in this scene; an edit here makes their renders stale.`}
       </p>
+      {staging.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span id={`staging-${scene.id}`} className="text-xs font-medium text-muted-foreground">Stands right → left</span>
+          {/* Right to left as on the page: the first entry stands stage right and reads first. */}
+          <ol ref={stagingRow} aria-labelledby={`staging-${scene.id}`} className="flex flex-row-reverse flex-wrap items-center gap-1">
+            {staging.map((ref, i) => (
+              <Fragment key={ref}>
+                <li>
+                  <button type="button" data-at={i} title="Arrow keys move this person left or right"
+                    aria-label={`${who(ref)}, ${i === 0 ? 'rightmost' : `${i + 1} from the right`}`}
+                    className="h-7 rounded-[6px] border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowRight' && i > 0) { e.preventDefault(); swap(i - 1, i - 1) }
+                      else if (e.key === 'ArrowLeft' && i + 1 < staging.length) { e.preventDefault(); swap(i, i + 1) }
+                    }}>
+                    {who(ref)}
+                  </button>
+                </li>
+                {i + 1 < staging.length && (
+                  <li>
+                    <Button size="icon" variant="ghost" className="size-7" aria-label={`Swap ${who(ref)} and ${who(staging[i + 1])}`} title="Swap"
+                      onClick={() => swap(i)}><ArrowLeftRight /></Button>
+                  </li>
+                )}
+              </Fragment>
+            ))}
+          </ol>
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-auto text-xs text-muted-foreground">
+              {scene.staging?.length ? 'Set here.' : 'In speaking order: the first to speak stands right.'} Renders of two or more of them say it, so a change here makes those stale; balloons check it.
+            </span>
+            {!!scene.staging?.length && (
+              <Button size="sm" variant="ghost" className="h-7 shrink-0 text-xs" onClick={() => onChange({ staging: [] }, null)}><RotateCcw />Reset to speaking order</Button>
+            )}
+          </div>
+        </div>
+      )}
       {panels > 0 && <SceneColours c={colour} />}
       <Button size="sm" variant="ghost" className="self-start text-sm" onClick={onDelete}><Trash2 />Delete scene</Button>
     </fieldset>

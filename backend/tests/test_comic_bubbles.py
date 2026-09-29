@@ -149,6 +149,28 @@ def test_two_people_in_a_tall_panel_read_in_order_with_balloons_mostly_inside_th
         assert overlap(box, (fx * W, fy * H, (fx + fw) * W, (fy + fh) * H)) >= 0.78 * (box[2] - box[0]) * (box[3] - box[1]), box
 
 
+def test_a_tail_never_ends_pointing_into_the_other_persons_body_while_a_clear_place_exists():
+    # Phase 19.5's live check: a wide cowboy shot mirrored so the first speaker stands right, her
+    # side walled by her body and the frame. Beside the other girl, her tail ended on that girl's
+    # shoulder and read as hers; between the two faces it reaches her clear.
+    lines = [say("안녕, 하나야.", "lead:1"), say("어, 미나구나!", "lead:2")]
+    anchors = [SpeakerAnchor(speaker_ref="lead:1", point=(0.68, 0.217)), SpeakerAnchor(speaker_ref="lead:2", point=(0.299, 0.212))]
+    art, frame = (1216, 864), (0.06, 0.05, 0.88, 0.44)
+    r = rec(faces=[(0.226, 0.10, 0.372, 0.324), (0.606, 0.109, 0.755, 0.325)],
+            bodies=[(0.130, 0.035, 0.445, 0.997), (0.556, 0.049, 0.889, 0.988)], size=art)  # fmt: skip
+    out, records = placed(page_of(*lines, anchors=anchors, frame=frame, size=art), r)
+    boxes = [px(b) for b in out.bubbles]
+    assert all(rr["attention"] == [] and not rr["explain"]["crosses"] for rr in records), records
+    assert bubbles.before(np.array(boxes[0]), np.array(boxes[1])), boxes
+    occ = bubbles.occupancy(out.panels[0], r)
+    at = bubbles.anchor_points(out.panels[0], occ)
+    for box, who, other in ((boxes[0], "lead:1", 0), (boxes[1], "lead:2", 1)):
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        way = [(cx + t * (at[who][0] - cx), cy + t * (at[who][1] - cy)) for t in np.linspace(0, 1, 50)]
+        body = occ.bodies[other]
+        assert not any(body[0] <= x <= body[2] and body[1] <= y <= body[3] for x, y in way), f"{who}'s tail points into the other body"
+
+
 def test_a_box_on_an_earlier_balloons_way_to_its_speaker_costs_as_a_balloon():
     page = page_of(say(), leads=())
     p = page.panels[0]

@@ -39,6 +39,7 @@ from studio.comic.models import (
     MAX_PANELS,
     MAX_SCENES,
     MAX_SFX,
+    MAX_STAGED,
     Beats,
     EpisodeSettings,
     PageSplit,
@@ -456,6 +457,8 @@ def panels_snapshot(sc: Script, limits: EpisodeSettings) -> dict:
     }  # fmt: skip
 
 
+# Phase 19.5 (docs/knowledge/manga-craft.md §5): a scene's staging, in the model's words.
+STAGING_RULE = "for each scene, list who stands on the right first; the first to speak stands right unless the story puts the stronger side there"
 PANEL_INSTRUCTIONS = f"""\
 You write the panel script of a short Japanese-style manga episode, read right to left: every \
 panel of every page, with its camera, what is drawn as image tags, and its dialogue. The beats \
@@ -464,7 +467,9 @@ and the pages are fixed, and each page says how many panels it has.
 Return:
 - scenes: where and when panels happen. For each: key (s1, s2, …); location: the key of a listed \
 location (l1, …) or null; lighting_tags and time_tags: English Danbooru tags ("window light, soft \
-lighting"; "rain, afternoon"). Panels of one scene share its light.
+lighting"; "rain, afternoon"). Panels of one scene share its light. staging: the keys of the \
+characters and extras of the scene's panels, the one standing on the right first; [] when fewer \
+than two people share the scene.
 - extras: people who are not listed characters but are drawn (a waiter, a passer-by). For each: \
 key (x followed by a number after the listed extras' keys); name in Korean; tags: fixed English \
 Danbooru tags that draw them the same way every time, a count tag first (1girl, 1boy, 1other), \
@@ -497,6 +502,7 @@ Rules:
 - Korean for names, lines and sound effects; English in plain ASCII for every tag field and key. No quality, rating or \
 artist tags, and no names in tags or composition: each listed character's tags are added for you.
 - A speaker is always in the panel's cast. A page holds at most {MAX_SFX} sound effects.
+- Staging: {STAGING_RULE}. Everyone keeps their side for the whole scene.
 - Follow each page's beats, summary and emphasis; the last panel before a page turn sets up its hook.
 """
 
@@ -552,6 +558,7 @@ class DraftScene(BaseModel):
     location: Key | None = None
     lighting_tags: English(200) = ""
     time_tags: English(200) = ""
+    staging: list[Key] = Field([], max_length=MAX_STAGED)
 
 
 class DraftExtra(BaseModel):
@@ -600,7 +607,8 @@ def check_panels(doc: PanelsScript, split: PageSplit, limits: EpisodeSettings, l
     target panel count, ordered; every scene, lead and extra it names exists (a lead: a sheet the
     episode holds); a speaker is in the panel's cast; the lines keep the episode's limits (NFC code
     points, as lettering counts them); a page keeps MAX_SFX sounds; a continuation names an earlier
-    panel of the same scene, shot and angle. Reasons are `path: message` lines."""
+    panel of the same scene, shot and angle; a scene stages only people its panels draw (phase
+    19.5). Reasons are `path: message` lines."""
     pages = {p.id: p for p in split.pages}
     scenes, extras = {s.id for s in doc.scenes}, {f"extra:{e.id}" for e in doc.extras}
     errors, orders, sounds = [], {}, {}
@@ -634,6 +642,11 @@ def check_panels(doc: PanelsScript, split: PageSplit, limits: EpisodeSettings, l
                           f"{sp.target_panel_count}, ordered 1 to {sp.target_panel_count}")  # fmt: skip
         if sounds.get(sp.id, 0) > MAX_SFX:
             errors.append(f"panels: page {sp.index + 1} has {sounds[sp.id]} sound effects; a page holds at most {MAX_SFX}")
+    drawn: dict = {}  # scene id -> who its panels draw
+    for p in doc.panels:
+        drawn.setdefault(p.scene_id, set()).update(p.cast_refs)
+    for i, s in enumerate(doc.scenes):
+        errors += [f"scenes.{i}.staging: {r} is in none of the scene's panels" for r in s.staging if r not in drawn.get(s.id, ())]
     at = {p.id: (pages[p.page_id].index, p.order) if p.page_id in pages else (-1, -1) for p in doc.panels}
     by_id = {p.id: p for p in doc.panels}
     for i, p in enumerate(doc.panels):
@@ -689,6 +702,7 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
             errors.append(f"scenes.{i}.location: {s.location!r} is not a listed location key ({', '.join(locs) or 'none listed'})")
         if s.key.strip() not in used:  # so an answer holds no more scenes than panels, as budget() counts
             errors.append(f"scenes.{i}: {s.key.strip()!r} is in no panel; list only the scenes panels happen in")
+        errors += [f"scenes.{i}.staging: {r!r} is not a listed character or extra key" for r in s.staging if r.strip() not in cast_of]
     for i, p in enumerate(draft.panels):
         cast = [r.strip() for r in p.cast]
         if not 1 <= p.page <= len(pages):
@@ -730,7 +744,8 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
     doc = {
         "scenes": [
             {"id": scene_id[s.key.strip()], "location_id": locs[s.location.strip()] if s.location is not None else None,
-             "lighting_tags": s.lighting_tags.strip(), "time_tags": s.time_tags.strip()}
+             "lighting_tags": s.lighting_tags.strip(), "time_tags": s.time_tags.strip(),
+             "staging": [cast_of[r.strip()] for r in s.staging]}
             for s in draft.scenes
         ],
         "extras": [*snap["extras"], *({"id": new_ids[x.key.strip()], "name": x.name.strip(), "tags": x.tags.strip()} for x in draft.extras)],
@@ -782,7 +797,7 @@ PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEAD
                                 emphasis=_NUM, continues_from=_K), 2)  # fmt: skip
 LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_K, text="\r\n" * MAX_BREAKS), 4)  # breaks are not counted characters; CRLF is one
 SFX_FRAME = _frame(DraftSfx(text="", rotation=_NUM), 4)
-SCENE_FRAME = _frame(DraftScene(key=_K, location=_K), 2)
+SCENE_FRAME = _frame(DraftScene(key=_K, location=_K, staging=[_K] * MAX_STAGED), 2)
 EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
 ANSWER_FRAME = _frame(PanelsDraft(scenes=[], extras=[], panels=[]), 0)
 

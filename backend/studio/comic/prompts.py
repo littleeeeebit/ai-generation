@@ -276,22 +276,34 @@ class Final:
     mode: ColourMode
     purpose: Purpose
     removed: list[str] = field(default_factory=list)  # the colour tags monochrome took out
+    hint: str = ""  # phase 19.5: the staging sentence ending `positive`, if any
+
+    @property
+    def locked(self) -> str:
+        """The prompt without its hint: what an expansion expands (the hint joins after it)."""
+        return self.positive.removesuffix(self.hint).removesuffix(", ") if self.hint else self.positive
 
     def mono(self) -> dict:
         return {"enabled": self.mode == "monochrome", "dictionary_version": colour_words()[0],
                 "purpose": self.purpose, "removed_tags": self.removed}  # fmt: skip
 
 
-def finalise(positive: str, mode: ColourMode, purpose: Purpose) -> Final:
+def finalise(positive: str, mode: ColourMode, purpose: Purpose, hint: str | None = None) -> Final:
     """The positive prompt as it goes to Anima: as given in colour; in monochrome without its
-    colour tags and led by MONO_TAGS, each once. Syntax when its parentheses do not balance."""
+    colour tags and led by MONO_TAGS, each once. Syntax when its parentheses do not balance.
+    `hint` (phase 19.5, staging.hint: built for the mode, so never stripped) ends it."""
     if mode == "colour":
-        return Final(positive, mode, purpose)
-    removed: list[str] = []
-    kept = _strip(positive, removed)
-    have = {tags.normalise(t) for t in split(kept)}
-    lead = [t for t in MONO_TAGS if t not in have]
-    return Final(", ".join([*lead, kept.strip()] if kept.strip() else lead), mode, purpose, removed)
+        out = Final(positive, mode, purpose)
+    else:
+        removed: list[str] = []
+        kept = _strip(positive, removed)
+        have = {tags.normalise(t) for t in split(kept)}
+        lead = [t for t in MONO_TAGS if t not in have]
+        out = Final(", ".join([*lead, kept.strip()] if kept.strip() else lead), mode, purpose, removed)
+    if hint:
+        body = out.positive.rstrip(", ")
+        out.positive, out.hint = f"{body}, {hint}" if body else hint, hint
+    return out
 
 
 def colour_mode(p: Panel, es: EpisodeSettings) -> ColourMode:

@@ -75,6 +75,7 @@ from studio.comic import (
     scoring,
     script,
     service,
+    staging,
 )
 from studio.comic.models import MAX_CANDIDATES, MAX_PAGES, MAX_PANELS, ColourMode, Frac
 from studio.engine.detect import FaceDetector
@@ -121,6 +122,7 @@ class ComicRenderRequest(BaseModel):
     image: dict  # a t2i.anima request, checked and stored with the base seed; its prompt final unless expanding
     expand: Expand | None = None  # the episode's expansion with the panel's idea; the image's prompt is locked
     colour_mode: ColourMode = "colour"  # what the expanded prompt is finalised in
+    hint: str | None = None  # phase 19.5: the render hint the expanded prompt ends with (staging.hint)
     count: int = Field(1, ge=1, le=MAX_CANDIDATES)  # the group's candidates; more than one are scored
     candidates: list[ToRender] = Field(max_length=MAX_CANDIDATES)  # those still to render, in order
     continuation: Continuation | None = None  # phase 14: i2i from an earlier panel instead of t2i
@@ -347,15 +349,17 @@ class ComicBubblesRequest(BaseModel):
 class ComicBubbles:
     """comic.bubbles (phase 19): each named panel's shown image run through the face detector (the
     face detail's, on the GPU worker) and the body detector (RTMW's HumanArt person boxes, on the
-    CPU), each detection recorded as soon as it is made (service.detected); then the run's pages are
-    placed (service.finish_bubbles). A detector this server lacks, or one that fails, is recorded
-    as such and flags the panel uncertain; nothing is saved."""
+    CPU), each face tagged for who it is (phase 19.5, staging.tag_faces: the WD tagger, wherever the
+    registry lets it run), each detection recorded as soon as it is made (service.detected); then
+    the run's pages are placed (service.finish_bubbles). A detector this server lacks, or one that
+    fails, is recorded as such and flags the panel uncertain; a tagger that fails identifies no one.
+    Nothing is saved."""
 
     name = "comic.bubbles"
     Request = ComicBubblesRequest
 
-    def __init__(self, faces: FaceDetector | None = None, bodies=None):
-        self.faces, self.bodies = faces, bodies
+    def __init__(self, faces: FaceDetector | None = None, bodies=None, tagger=None):
+        self.faces, self.bodies, self.tagger = faces, bodies, tagger
 
     def run(self, req: ComicBubblesRequest, ctx: RunContext) -> list[Output]:
         n = len(req.items)
@@ -364,7 +368,9 @@ class ComicBubbles:
             if not ref.path.is_file():
                 raise FileNotFoundError(f"source #{it.source} was removed after the job was queued")
             with Image.open(ref.path) as im:
-                found = bubbles.detect(im.convert("RGB"), self.faces, self.bodies)
+                image = im.convert("RGB")
+            found = bubbles.detect(image, self.faces, self.bodies)
+            staging.tag_faces(image, found, self.tagger)
             ctx.with_store(lambda store, it=it, f=found: service.detected(store, req.episode_id, req.run_id, it.panel_id, it.source, f))
             ctx.progress((k + 1) / n)
         ctx.with_store(lambda store: service.finish_bubbles(store, req.episode_id, req.run_id))
@@ -393,7 +399,7 @@ class ComicRender:
             ctx.with_store(lambda store: service.record_crop(store, req.episode_id, req.run_id, drawn, hashes))
         if req.expand is not None and req.candidates:
             [expanded], [origin] = anima_base.expand(self.expander, self.tags_path, image["prompt"], req.expand, 1, True, ctx)
-            fin = prompts.finalise(expanded, req.colour_mode, "render")  # locked tags that balanced, escaped tags
+            fin = prompts.finalise(expanded, req.colour_mode, "render", req.hint)  # locked tags that balanced, escaped tags; the hint last
             image = {**image, "prompt": fin.positive, "origin": origin.model_dump()}
             hashes = {c.index: service._hash(service.candidate_step(image, cont, drawn, c.seed)[1]) for c in req.candidates}
             ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, hashes))

@@ -221,11 +221,13 @@ class JobQueue:
 
         return asyncio.run_coroutine_threadsafe(call(), loop).result()
 
-    async def upload(self, out: Output, pipeline: str = "upload", request: dict | None = None) -> tuple[Artifact, list | None]:
+    async def upload(self, out: Output, pipeline: str = "upload", request: dict | None = None,
+                     tag: bool = True) -> tuple[Artifact, list | None]:
         """A file from outside, stored as a finished job's artifact (Artifact.job_id is not
         nullable) so it reaches the gallery through the same events as a generated image, and
-        tagged like one. Also returns the tags (None: not tagged). `pipeline`, `request`: the
-        job's, when it is not a plain upload (comic.import names its episode there)."""
+        tagged like one unless `tag` is off (comic.mirror: a copy of a tagged image). Also returns
+        the tags (None: not tagged). `pipeline`, `request`: the job's, when it is not a plain upload
+        (comic.import names its episode there)."""
         job = self.store.add(
             Job(pipeline=pipeline, request_json=json.dumps(request or out.params), status="running")
         )
@@ -234,7 +236,7 @@ class JobQueue:
         except Exception as e:
             self._set(job.id, status="failed", error=repr(e))
             raise
-        found = await asyncio.to_thread(self._find_tags, art, out.image)
+        found = await asyncio.to_thread(self._find_tags, art, out.image) if tag else None
         if found is not None:
             self._store_tags(art, found)
         self._set(job.id, status="done", progress=1.0)

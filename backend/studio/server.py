@@ -122,7 +122,7 @@ def main() -> None:
             ComicColour(),
             ComicColourMatch(),
             ComicUnify(),
-            ComicBubbles(detailer.detector, rtmw),
+            ComicBubbles(detailer.detector, rtmw, tagger),
             ComicBeats(expander),
             ComicPages(expander),
             ComicPanels(expander),

@@ -86,7 +86,9 @@ components:
   comic-balloons: { place: 'left column, fieldset "Balloons" under Renders', action: 'Place balloons, sm secondary, saves first; × cancels while detecting', status: 'label, wraps; destructive while a balloon collides or overflows' }
   comic-speakers: { place: 'panel inspector, fieldset "Speakers" last', rows: 'name (label, foreground) · anchored / proposed / no anchor (note) · 28px icons Confirm, Place (secondary + aria-pressed while placing), Remove', fields: 'X, Y % of the art in comic-field pairs', areas: 'Protected areas + · Area n with trash, X Y Width Height' }
   comic-placement: { place: 'line inspector, under Panel and Font', line: 'Placed automatically / Placed by hand + Reset placement (ghost sm)', flags: 'collision, overflow in destructive with role alert; unknown speaker, uncertain in foreground', why: 'details "Why here · cost n", note level, tabular' }
-  comic-occupancy-overlay: { faces: 'mask-overlay fill at 35%, 2px stroke', bodies: 'mask-overlay dashed 6 4 at 70%', protected: 'ring dashed, draggable', anchors: 'mask-point-add dot 8px (hollow while proposed) with a card-fill name label', placing: 'hint under the canvas: Click where X is in the art. Cancel' }
+  comic-occupancy-overlay: { faces: 'mask-overlay fill at 35%, 2px stroke', bodies: 'mask-overlay dashed 6 4 at 70%', protected: 'ring dashed, draggable', anchors: 'mask-point-add dot 8px (hollow while proposed) with a card-fill name label', placing: 'hint under the canvas: Click where X is in the art. Cancel', identified: 'a face the tagger named gets a card-fill name label under it' }
+  comic-staging: { place: 'scene inspector, under Time of day tags', row: 'Stands right → left (label); 28px outlined name chips laid right to left with ⇄ ghost icons between; ←/→ on a chip moves it', note: 'Set here / In speaking order… · Reset to speaking order (ghost sm, only while set)' }
+  comic-mirror: { place: 'panel inspector, after Speakers, only with art', look: 'as the unifying pass: 48px thumb · note · Before|After (only with a current copy) · Mirror checkbox' }
 ---
 
 # Studio design
@@ -1323,6 +1325,52 @@ dots with the speaker's name; while placing, "Click where X is in the art. Cance
   this pass and fixed: the Corners fields' screen-reader labels are absolutely positioned and
   took `<main>` as their containing block, so a selected panel made the whole document 2319 px
   tall and the page jumped when a control scrolled into view. The inspector is now `relative`.
+
+## Comic phase 19.5: speaker staging
+
+```
+Who:      the solo creator whose two-person panels came out with the speakers on either side
+To do:    say who stands right, see which panels were drawn the other way, mirror or keep them
+Success:  a panel drawn as staged gets its tails with no anchor placed by hand
+```
+
+```
+Scene inspector, under Time of day tags:
+  Stands right → left
+  [Hana] ⇄ [Mina]                      (laid right to left: the first stands right)
+  "In speaking order: the first to speak stands right. Renders of two or more of them say it, so a
+   change here makes those stale; balloons check it."   (or "Set here. …" [Reset to speaking order])
+Panel inspector → Renders with, under the prompt:
+  "Ends with the scene's staging: The girl with short black hair stands on the right; …"
+   (or "No render hint: no hair tag left in monochrome tells Mina and Hana apart.")
+Panel inspector → Speakers, under the detection line:
+  "Staged against the scene: Mina stands left and Hana right, but the scene stages Mina right."
+  [Mirror panel] [Render again] [Keep as drawn]
+   (or "Staged as the scene: Hana, Mina, right to left.", "Staging not verified: …",
+    "Kept as drawn: …" [Don't keep as drawn])
+  Scratch Mina                     proposed: staging  [✓] [⌖] [×]
+Panel inspector, after Speakers:
+│ Mirror                                                             │
+│ [thumb] The page shows the panel mirrored. Text, scars, parted     │
+│         hair and handedness flip with the panel.                   │
+│ [Before|After] [x] Mirror                                          │
+Balloons status: "… · 1 panel staged against the scene · 1 panel with staging not verified"
+Canvas and object list: the badge gains "staging"
+```
+
+- The chips run right to left because the page does: the order on screen is the order on the
+  page, so "first speaker stands right" needs no translation. The ⇄ between two chips swaps
+  them; a chip's arrow keys move it one place and keep the focus on it.
+- Both flags are notices in foreground text, never destructive: a reversed panel still reads,
+  it only needs its tails set by hand. The fixes sit under the notice, cheapest first: a mirror
+  is CPU work under a second, a render is a GPU minute, keeping it is free.
+- Mirror is a checkbox, not a button, since it is a state the panel stays in; turning it off
+  shows the art as drawn at once and keeps the copy for Before/After.
+- The hint gets its own line under the prompt because the prompt is clamped to four lines and
+  the hint is its last words: the one part a person checks for is the part the clamp would hide.
+- Found in the live check and fixed: before detection, the Speakers section said "not detected"
+  twice (the detection line and phase 19's uncertain note, with a doubled full stop); it says it
+  once now, and the staging line waits for the detection.
 
 ## Colour
 

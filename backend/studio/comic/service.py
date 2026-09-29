@@ -33,6 +33,8 @@ Stage state (`stage_state_json`):
               the page's latest balloon placement: what it was placed from (bubbles.inputs) and
               each written line's balloon's record
     bubbles_run: run_id                      the episode's latest placement run
+    mirror:   {panel_id: {copy_id, source_id, run_id}}
+              the panel's mirrored copy and the image it mirrors (phase 19.5)
     removed:  {panel_id: {image_id, seed, render_size}}  a removed panel's server fields, so an undo
               that brings the panel back brings its image back (server_fields; REMOVED_KEPT)
 
@@ -92,6 +94,13 @@ detection gets a comic.detect step (no image saved); then the pages' balloons ar
 document as it is then (studio.comic.bubbles), locked ones kept, and the placement is stored with
 the hash of what it was placed from: an edit to a line, anchor, frame, crop or shown image reads it
 stale. With every panel detected already (a text edit), the pages are placed on the request, no job.
+
+Phase 19.5: a detection also tags each face (staging.tag_faces), so a panel is checked against its
+scene's staging (staging_view): a panel drawn as staged proposes its speakers' anchors (only while
+staging.VERIFIED), one drawn reversed or unverifiable is a notice. A mirror run (stage `mirror`)
+stores a flipped copy of a panel's art and sets the server's `Panel.mirror`, flipping every
+fraction of the art in the same write (set_mirror). Every reader of a panel's art goes through
+art_id: the copy while mirror is on and the copy is of the current image, else the image.
 """
 
 import hashlib
@@ -112,6 +121,7 @@ from studio.comic import (
     poses,
     prompts,
     render,
+    staging,
 )
 from studio.comic import script as script_mod
 from studio.comic.models import (
@@ -267,6 +277,9 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     if raw_scenes is not None:
         sc = Script.model_validate({**sc.model_dump(mode="json"), "scenes": raw_scenes})
     bind(store, sc, new)
+    for i, s in enumerate(sc.scenes):
+        if why := staging.problems(s, scene_panels(new, s.id), f"Scene {i + 1}"):
+            raise Invalid(why[0])
     ps, st = pages(ep), state(ep)
     server_fields(ps, st, new)
     values = {"pages_json": _dump(new), "script_json": sc.model_dump_json()}
@@ -303,6 +316,7 @@ def server_fields(ps: list[Page], st: dict, draft: list[Page]) -> None:
             was = {f: getattr(old[pid], f) for f in SERVER_FIELDS} if pid in old else removed.get(pid, {})
             size = was.get("render_size")
             p.image_id, p.seed, p.render_size = was.get("image_id"), was.get("seed"), tuple(size) if size else None
+            p.mirror = was.get("mirror", False)
             run, acc = _current_run(st, pid), st["panels"].get(pid, {}).get("accepted")
             if p.image_id is None and run is not None and run["status"] == "accepted" and acc is not None:
                 image, seed, _ = _chosen(run)
@@ -362,8 +376,11 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     changing them recomposes the page, no render. The face detail is not a render input
     (detail_hash). A panel without LoRAs hashes as it did before phase 4, a colour one without
     expansion as before phase 8, one that continues from none as before phase 14, one with the default pose and no maps as
-    before phase 16."""
+    before phase 16. Phase 19.5: the render hint, when the panel has one (render_hint), so a
+    staging or line edit that moves its people to other sides stales it; a panel without one
+    hashes as before."""
     r = prompts.resolve(p, sc)
+    hint = render_hint(p, sc, es, ps)[0] if p.scene_id is not None else None
     return _hash({
         "v": HASH_VERSION,
         "pipeline": "t2i.anima",
@@ -377,6 +394,7 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
         **({"continues": _link(p, sc, es, ps)} if p.continues_from is not None else {}),
         **({"pose": p.pose.model_dump()} if p.pose != PanelPose() else {}),
         **({"controls": [c.model_dump() for c in p.controls]} if p.controls else {}),
+        **({"hint": hint} if hint else {}),
     })
 
 
@@ -398,6 +416,8 @@ def _link(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> dict:
     return {
         "from": str(p.continues_from),
         "image": there[1].image_id if there else None,
+        # (phase 19.5) drawn from its mirrored copy (art_id): the same image, flipped, stales the chain
+        **({"mirror": True} if there and there[1].mirror else {}),
         "of": input_hash(there[1], sc, es, ps) if earlier else None,
         "fits": there is not None and (there[1].scene_id, there[1].shot, there[1].angle) == (p.scene_id, p.shot, p.angle),
         "strength": p.continuation_strength,
@@ -441,7 +461,25 @@ def source(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) 
     if source_stale(ps, st, es, t):
         raise Invalid(f"{_where(pos)} is to be rendered again once the panel it continues from is detailed again: "
                       f"{_where(here)} continues from its image")  # fmt: skip
-    return t, t.image_id
+    if t.mirror and art_id(t, st) == t.image_id:
+        raise Invalid(f"mirror {_where(pos)} again first: its mirrored copy is of an older image, and {_where(here)} continues from it")
+    return t, art_id(t, st)
+
+
+def art_id(p: Panel, st: dict) -> int | None:
+    """The panel's art (phase 19.5): its mirrored copy while `mirror` is on and the copy is of the
+    image it holds, else its image. Every stage after the render reads this, never image_id."""
+    m = st.get("mirror", {}).get(str(p.id))
+    return m["copy_id"] if p.mirror and m and m["source_id"] == p.image_id else p.image_id
+
+
+def _show(ps: list[Page], p: Panel, image: int | None, seed: int | None, size) -> None:
+    """A new image as p's. A mirror of the image it held ends, and what is stored as a fraction of
+    the art is flipped back with it (_flip), so it sits on the new image as shown, unmirrored."""
+    if p.mirror and image != p.image_id:
+        p.mirror = False
+        _flip(ps, p)
+    p.image_id, p.seed, p.render_size = image, seed, size
 
 
 def source_stale(ps: list[Page], st: dict, es: EpisodeSettings, p: Panel) -> bool:
@@ -557,12 +595,22 @@ def _detail(p: Panel, r: prompts.Resolved, mode: str, es: EpisodeSettings) -> di
     return {**knobs, "prompt": face.positive, "loras": r.location.loras if r.location else []}
 
 
-def resolved(p: Panel, sc: Script, es: EpisodeSettings) -> tuple[prompts.Resolved, prompts.Final]:
+def render_hint(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> tuple[str | None, str | None]:
+    """The panel's render hint (phase 19.5, staging.hint) from its scene's effective staging, in its
+    colour mode: (sentence, None), (None, why it has none) or (None, None) below two staged people."""
+    scene = next((s for s in sc.scenes if s.id == p.scene_id), None)
+    if scene is None:
+        return None, None
+    order = staging.of(scene, scene_panels(ps, scene.id))
+    return staging.hint(p, order, staging.cast_tags(p, sc), staging.names(sc), prompts.colour_mode(p, es) == "monochrome")
+
+
+def resolved(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> tuple[prompts.Resolved, prompts.Final]:
     """The panel's request as a render would send it: its sheets, scene and LoRAs, and the prompt
-    finalised in its colour mode (Invalid when it cannot be sent)."""
+    finalised in its colour mode, ending with its render hint (Invalid when it cannot be sent)."""
     try:
         r = prompts.resolve(p, sc)
-        fin = prompts.finalise(r.prompt, prompts.colour_mode(p, es), "render")
+        fin = prompts.finalise(r.prompt, prompts.colour_mode(p, es), "render", render_hint(p, sc, es, ps)[0])
     except prompts.Unbound as e:
         raise Invalid(str(e))
     except prompts.Syntax as e:
@@ -619,6 +667,7 @@ def _snapshot(r: prompts.Resolved, fin: prompts.Final, concrete: dict, expand: d
         "expand": expand,
         "expanded": False,
         "candidates": {"count": group.count, "base_seed": group.base_seed, "seeds": [c.seed for c in group.items]},
+        **({"hint": fin.hint} if fin.hint else {}),  # phase 19.5: the staging sentence ending the prompt
     }
     return {**snap, "hash": _hash(snap)}
 
@@ -722,10 +771,11 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     p = panel(ps, panel_id)
     if p is None:
         raise Invalid(f"no panel {panel_id} in this episode")
-    r, fin = resolved(p, sc, es)
+    r, fin = resolved(p, sc, es, ps)
     link = source(ps, st, sc, es, p)
     run_id, h = str(uuid.uuid4()), input_hash(p, sc, es, ps)
-    image = {**RENDER, "prompt": fin.positive, "loras": r.loras, "ratios": [_ratio(p)]}
+    # An expansion expands the prompt without its render hint, which the job appends after it.
+    image = {**RENDER, "prompt": fin.locked if es.expand else fin.positive, "loras": r.loras, "ratios": [_ratio(p)]}
     expand = {**es.expand.model_dump(), "idea": _idea(p, r)} if es.expand else None
     prev = None
     if resume or keep is not None:
@@ -782,7 +832,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     todo = group.missing() if keep is None else []
     job = submit("comic.render", {
         "episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h,
-        "image": {**image, "seed": group.base_seed}, "expand": expand, "colour_mode": fin.mode,
+        "image": {**image, "seed": group.base_seed}, "expand": expand, "colour_mode": fin.mode, "hint": fin.hint or None,
         "count": group.count, "candidates": [{"index": c.index, "seed": c.seed} for c in todo],
         "continuation": cont, "detail": _detail(p, r, fin.mode, es), "keep": keep,
     })  # fmt: skip
@@ -912,7 +962,7 @@ def _settle(ps: list[Page], sc: Script, es: EpisodeSettings, st: dict, run: dict
     )  # fmt: skip
     run.update(status="review" if current else "stale", outputs=made)
     if current and image is not None:
-        p.image_id, p.seed, p.render_size = image, seed, _render_size(run)
+        _show(ps, p, image, seed, _render_size(run))
 
 
 def select(store: Store, episode_id: str, run_id: str, scores: dict[int, dict] | None = None,
@@ -1183,7 +1233,7 @@ def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision
     run["candidates"] = group.model_dump()
     if run["status"] == "accepted":
         run["status"] = "review"
-    p.image_id, p.seed, p.render_size = image_of(item), item.seed, _render_size(run)
+    _show(ps, p, image_of(item), item.seed, _render_size(run))
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
@@ -1196,7 +1246,7 @@ def set_image(store: Store, ep: Episode, revision: int, panel_id: str, artifact_
     p = panel(ps, panel_id)
     if p is None:
         raise Invalid(f"no panel {panel_id} in this episode")
-    p.image_id, p.seed, p.render_size = artifact_id, None, (art.width, art.height)
+    _show(ps, p, artifact_id, None, (art.width, art.height))
     st = state(ep)
     st["panels"].pop(panel_id, None)  # no render owns it now
     return _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
@@ -1247,15 +1297,16 @@ def colour_reference(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, 
     return p, "accepted", None
 
 
-def colour_plan(p: Panel, ref: Panel | None, es: EpisodeSettings) -> dict | None:
+def colour_plan(p: Panel, ref: Panel | None, es: EpisodeSettings, st: dict) -> dict | None:
     """What a colour match of p does now, with its hash (a stored result is current while it
     carries the same one): None for a panel with no art or no scene. `status` None: it needs the
     reference, which cannot be chosen. Only what the result depends on is in it, so a new reference
-    or strength stales the matched panels, not the ones left as rendered."""
+    or strength stales the matched panels, not the ones left as rendered. Both arts are art_id's:
+    a mirror stales the match."""
     if p.image_id is None or p.scene_id is None:
         return None
     col = es.colour_of(p.scene_id)
-    plan: dict = {"v": colour.VERSION, "scene_id": str(p.scene_id), "source_id": p.image_id}
+    plan: dict = {"v": colour.VERSION, "scene_id": str(p.scene_id), "source_id": art_id(p, st)}
     if prompts.colour_mode(p, es) == "monochrome":
         plan["status"] = "skipped_mono"
     elif p.id in col.excluded:
@@ -1267,7 +1318,7 @@ def colour_plan(p: Panel, ref: Panel | None, es: EpisodeSettings) -> dict | None
     elif ref is None:
         plan["status"] = None
     else:
-        plan |= {"status": "done", "reference_panel_id": str(ref.id), "reference_id": ref.image_id, "strength": col.strength}
+        plan |= {"status": "done", "reference_panel_id": str(ref.id), "reference_id": art_id(ref, st), "strength": col.strength}
     return {**plan, "hash": _hash(plan)}
 
 
@@ -1287,7 +1338,7 @@ def colour_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tu
         run = st["runs"].get(entry.get("run_id") or "")
         plans = {}
         for p in scene_panels(ps, s.id):
-            if (plan := colour_plan(p, ref, es)) is None:
+            if (plan := colour_plan(p, ref, es, st)) is None:
                 continue
             plans[str(p.id)] = plan
             rec = entry.get("panels", {}).get(str(p.id))
@@ -1295,11 +1346,11 @@ def colour_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tu
             panels_[str(p.id)] = {
                 "result": rec, "current": current, "planned": plan["status"],
                 "required": es.colour_match and plan["status"] in ("done", None),
-                "shown_id": rec["matched_id"] if current and es.colour_match and rec["status"] == "done" else p.image_id,
+                "shown_id": rec["matched_id"] if current and es.colour_match and rec["status"] == "done" else plan["source_id"],
                 "far": current and rec["status"] == "done" and (rec.get("transform") or {}).get("gap", 0) > colour.GAP,
             }  # fmt: skip
         scenes[str(s.id)] = {
-            "reference_panel_id": ref and str(ref.id), "reference_artifact_id": ref and ref.image_id, "reference_by": how,
+            "reference_panel_id": ref and str(ref.id), "reference_artifact_id": ref and art_id(ref, st), "reference_by": how,
             "error": why if any(pl["status"] is None for pl in plans.values()) else None,
             "strength": es.colour_of(s.id).strength,
             "run": run and {"id": run["id"], "job_id": run["job_id"], "status": run["status"], "error": run["error"],
@@ -1308,13 +1359,12 @@ def colour_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tu
     return scenes, panels_
 
 
-def showing(page: Page, panels_: dict) -> Page:
+def showing(page: Page, panels_: dict, st: dict) -> Page:
     """The page as it is drawn: each panel's art as `panels_` shows it (post_view's passes: a
-    current pass, else a current match, in place of the art it was made from)."""
+    current pass, else a current match, in place of the art it was made from), else its art_id."""
     shown = page.model_copy(deep=True)
     for p in shown.panels:
-        if (v := panels_.get(str(p.id))) is not None:
-            p.image_id = v["shown_id"]
+        p.image_id = v["shown_id"] if (v := panels_.get(str(p.id))) is not None else art_id(p, st)
     return shown
 
 
@@ -1360,14 +1410,14 @@ def start_colour(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         ref, _, why = colour_reference(ps, st, sc, es, uuid.UUID(sid))
         entry = kept[sid] = dict(held.get(sid, {}).get("panels", {}))
         for p in scene_panels(ps, uuid.UUID(sid)):
-            plan = colour_plan(p, ref, es)
+            plan = colour_plan(p, ref, es, st)
             if plan is None or entry.get(str(p.id), {}).get("hash") == plan["hash"]:
                 continue  # no art, or already current: nothing to redo
             if plan["status"] is None:
                 raise Invalid(f"scene {number[sid]}: {why}")
             plans[str(p.id)] = plan
             if plan["status"] == "done":
-                items.append({"panel_id": str(p.id), "source": p.image_id, "reference": plan["reference_id"], "strength": plan["strength"]})
+                items.append({"panel_id": str(p.id), "source": plan["source_id"], "reference": plan["reference_id"], "strength": plan["strength"]})
             else:
                 entry[str(p.id)] = _colour_record(plan, run_id)
     job = submit("comic.colour", {"episode_id": ep.id, "run_id": run_id, "items": items}) if items else None
@@ -1413,7 +1463,7 @@ def colour_matched(store: Store, episode_id: str, run_id: str, panel_id: str, ma
     entry = st.get("colour", {}).get(plan["scene_id"])
     ps, sc, es = pages(ep), script(ep), settings(ep)
     p = next((q for page in ps for q in page.panels if str(q.id) == panel_id), None)
-    now = p and p.scene_id and colour_plan(p, colour_reference(ps, st, sc, es, p.scene_id)[0], es)
+    now = p and p.scene_id and colour_plan(p, colour_reference(ps, st, sc, es, p.scene_id)[0], es, st)
     if entry is not None and entry["run_id"] == run_id and now and now["hash"] == plan["hash"]:
         entry["panels"][panel_id] = _colour_record(plan, run_id, store.get(Artifact, matched_id))
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
@@ -1452,12 +1502,13 @@ def unify_plan(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Pan
     if tint["required"] and not tint["current"]:
         return {"error": "its scene colour match is not current: match the scene's colours first", "hash": None}
     try:
-        r, fin = resolved(p, sc, es)
+        r, fin = resolved(p, sc, es, ps)
     except Invalid as e:
         return {"error": e.args[0], "hash": None}
     u = es.unify
     made = next((run for run in st["runs"].values() if run["stage"] == "render" and p.image_id in run["outputs"]), None)
-    controls = (made.get("snapshot") or {}).get("controls", []) if u.retain_pose and made else []
+    # A mirrored art (phase 19.5) is no longer the render's pose: its controls would pull it back.
+    controls = (made.get("snapshot") or {}).get("controls", []) if u.retain_pose and made and art_id(p, st) == p.image_id else []
     request = {
         "prompt": prompts.finalise(r.prompt, fin.mode, "unify").positive, "loras": r.loras, "source": tint["shown_id"],
         "strength": u.strength, "steps": u.steps, "seed": unify_seed(p), "batch": 1, **({"controls": controls} if controls else {}),
@@ -1631,9 +1682,9 @@ def _unify_run_view(st: dict) -> dict | None:
 DETECT_STEP = "comic.detect"
 
 
-def shown_ids(ps: list[Page], passes: dict) -> dict[str, int | None]:
-    """Each panel's image as the page draws it (post_view's passes), its art when it has no pass."""
-    return {str(p.id): passes[str(p.id)]["shown_id"] if str(p.id) in passes else p.image_id for page in ps for p in page.panels}
+def shown_ids(ps: list[Page], st: dict, passes: dict) -> dict[str, int | None]:
+    """Each panel's image as the page draws it (post_view's passes), its art (art_id) when it has no pass."""
+    return {str(p.id): passes[str(p.id)]["shown_id"] if str(p.id) in passes else art_id(p, st) for page in ps for p in page.panels}
 
 
 def detections(st: dict, shown: dict[str, int | None]) -> dict[str, dict | None]:
@@ -1645,8 +1696,36 @@ def detections(st: dict, shown: dict[str, int | None]) -> dict[str, dict | None]
     }  # fmt: skip
 
 
-def placement_hash(page: Page, shown: dict, recs: dict) -> str:
-    return _hash(bubbles.inputs(page, shown, recs))
+def placement_hash(page: Page, shown: dict, recs: dict, checks: dict) -> str:
+    """`checks`: staging_view's; each panel's staging check is a placement input (phase 19.5)."""
+    stagings = {pid: {k: c[k] for k in ("status", "staging", "order")} for pid, c in checks.items() if c["status"] != "not_staged"}
+    return _hash(bubbles.inputs(page, shown, recs, stagings))
+
+
+def staging_view(ps: list[Page], sc: Script, es: EpisodeSettings, recs: dict) -> dict:
+    """Per panel with art (phase 19.5): its PanelStaging (staging.check of its scene's effective
+    staging, on the detection of the image the page shows, so a mirrored panel is checked on its
+    mirrored art), `kept` (Keep as drawn, for the image it holds), `attention` (staging_reversed
+    unless kept, staging_unverified once detected), `message` (the reason, placed), and, not for the
+    API, `ids` (staging.identify's per face) and `proposals` (staging.proposals)."""
+    who, out = staging.names(sc), {}
+    staged = {s.id: staging.of(s, scene_panels(ps, s.id)) for s in sc.scenes}
+    for page in ps:
+        for p in page.in_order():
+            if p.image_id is None:
+                continue
+            rec = recs.get(str(p.id))
+            ids = staging.identify(p, rec, staging.cast_tags(p, sc), who, prompts.colour_mode(p, es) == "monochrome") if rec else []
+            c = staging.check(p, staged.get(p.scene_id, []), rec, ids, who)
+            kept = c["status"] == "reversed" and p.staging_kept == p.image_id
+            attention = ("staging_reversed" if c["status"] == "reversed" and not kept
+                         else "staging_unverified" if c["status"] == "unverified" and rec is not None else None)  # fmt: skip
+            out[str(p.id)] = {
+                **c, "kept": kept, "attention": attention, "ids": ids,
+                "message": c["reason"] and f"Page {page.index + 1}, panel {p.order + 1}: {c['reason']}",
+                "proposals": staging.proposals(p, c, rec, ids),
+            }  # fmt: skip
+    return out
 
 
 def start_bubbles(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
@@ -1669,7 +1748,7 @@ def start_bubbles(store: Store, submit: Callable[[str, dict], Job], ep: Episode,
     targets = list(dict.fromkeys(page_ids))
     if not targets or (bad := next((i for i in targets if i not in known), None)):
         raise Invalid(f"no page {bad} in this episode" if targets else "name the pages to place")
-    shown = shown_ids(ps, post_view(ps, st, sc, es)[2])
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
     recs = detections(st, shown)
     items = [{"panel_id": str(p.id), "source": shown[str(p.id)]}
              for page in ps if str(page.id) in targets for p in page.in_order()
@@ -1694,17 +1773,18 @@ def start_bubbles(store: Store, submit: Callable[[str, dict], Job], ep: Episode,
 
 def _place(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, run: dict) -> None:
     """Place the run's pages in `ps` as they are now, store each page's placement and settle the run."""
-    shown = shown_ids(ps, post_view(ps, st, sc, es)[2])
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
     recs = detections(st, shown)
+    checks = staging_view(ps, sc, es, recs)
     held = st.setdefault("bubbles", {})
     flagged = 0
     for i, page in enumerate(ps):
         if str(page.id) not in run["targets"]:
             continue
         prior = held.get(str(page.id), {}).get("placements", {})
-        placed, records = bubbles.place(page, recs, prior)
+        placed, records = bubbles.place(page, recs, prior, {pid: c["proposals"] for pid, c in checks.items()})
         ps[i] = placed
-        held[str(page.id)] = {"run_id": run["id"], "hash": placement_hash(placed, shown, recs), "placements": records}
+        held[str(page.id)] = {"run_id": run["id"], "hash": placement_hash(placed, shown, recs, checks), "placements": records}
         flagged += sum(bool(r["attention"]) for r in records.values())
     # A target page deleted while its panels were detected is left out.
     run["input_hash"] = _hash({str(pg.id): held[str(pg.id)]["hash"] for pg in ps if str(pg.id) in run["targets"]})
@@ -1735,28 +1815,32 @@ def finish_bubbles(store: Store, episode_id: str, run_id: str) -> None:
     store.update_episode(ep.id, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
-def bubbles_view(ps: list[Page], st: dict, passes: dict) -> tuple[dict, dict]:
+def bubbles_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, passes: dict) -> tuple[dict, dict, dict]:
     """Per page: its latest placement's run, records (bubble id -> bubbles.place's) and `status`:
     `none` (never placed), `current` (the page still hashes as placed) or `stale`. Per panel with
-    art: its detection of the image the page shows (None: not detected yet), whether it is
-    `uncertain` and why, and `people` (the head count it expects)."""
-    shown = shown_ids(ps, passes)
+    art: its detection of the image the page shows (None: not detected yet), each face with its
+    identifying tags and who it is identified as (phase 19.5), whether it is `uncertain` and why,
+    and `people` (the head count it expects). Then staging_view's checks."""
+    shown = shown_ids(ps, st, passes)
     recs = detections(st, shown)
+    checks = staging_view(ps, sc, es, recs)
     held = st.get("bubbles", {})
     out = {}
     for page in ps:
         entry = held.get(str(page.id))
-        status = "none" if entry is None else "current" if entry["hash"] == placement_hash(page, shown, recs) else "stale"
+        status = "none" if entry is None else "current" if entry["hash"] == placement_hash(page, shown, recs, checks) else "stale"
         out[str(page.id)] = {"status": status, "run_id": entry and entry["run_id"], "placements": entry["placements"] if entry else {}}
     occ = {}
     for page in ps:
         for p in page.panels:
-            rec = recs[str(p.id)]
+            rec, ids = recs[str(p.id)], checks.get(str(p.id), {}).get("ids", [])
+            detected = rec and {k: rec[k] for k in ("size", "bodies", "errors")} | {"tag_error": rec.get("tag_error"), "tag_seconds": rec.get("tag_seconds", []),
+                "faces": [{**f, "identified": i["identified"] if i else None} for f, i in zip(rec["faces"], ids or [None] * len(rec["faces"]))]}
             occ[str(p.id)] = {
-                "image_id": shown[str(p.id)], "detected": rec and {k: rec[k] for k in ("size", "faces", "bodies", "errors")},
+                "image_id": shown[str(p.id)], "detected": detected,
                 "uncertain": bubbles.occupancy(p, rec).uncertain, "people": poses.head_count(p),
             }  # fmt: skip
-    return out, occ
+    return out, occ, checks
 
 
 def _bubbles_run_view(st: dict) -> dict | None:
@@ -1770,6 +1854,88 @@ def _bubbles_run_view(st: dict) -> dict | None:
     }  # fmt: skip
 
 
+# --- the mirror (phase 19.5)
+
+MIRROR_STEP = "comic.mirror"
+
+
+def mirror_needs(ep: Episode, revision: int, request_id: str, panel_ids: list[str], on: bool) -> list[tuple[str, int]] | None:
+    """The copies a mirror run makes before set_mirror: (panel id, image id) of each named panel to
+    mirror whose copy is not of the image it holds. None for a repeated request (set_mirror returns
+    its run). Invalid when a panel is unknown, has no image or is rendering."""
+    st = state(ep)
+    if request_id in st["requests"]:
+        return None
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    at, held, need = _positions(pages(ep)), st.get("mirror", {}), []
+    for pid in dict.fromkeys(panel_ids):
+        if pid not in at:
+            raise Invalid(f"no panel {pid} in this episode")
+        pos, p = at[pid]
+        if p.image_id is None:
+            raise Invalid(f"{_where(pos)} has no image to mirror")
+        if (run := _current_run(st, pid)) is not None and run["status"] == "running":
+            raise Invalid(f"{_where(pos)} is rendering: mirror it once its image is made")
+        if on and held.get(pid, {}).get("source_id") != p.image_id:
+            need.append((pid, p.image_id))
+    return need
+
+
+def _flip_x(x: float) -> float:
+    # ponytail: rounded to 1e-6 so that twice is exactly the identity; a finer point moves by that once
+    return round(1 - x, 6)
+
+
+def _flip(ps: list[Page], p: Panel) -> None:
+    """Everything stored as a fraction of p's art, mirrored with it (its own inverse, so off undoes
+    on): each anchor's x (its source and confirmation kept: an anchor stays on its person's face),
+    each protected rectangle, the crop's focal point and the focus of every panel continuing from p."""
+    p.anchors = [a.model_copy(update={"point": (_flip_x(a.point[0]), a.point[1])}) for a in p.anchors]
+    p.protected = [r.model_copy(update={"x": max(0.0, _flip_x(r.x + r.w))}) for r in p.protected]
+    p.crop = p.crop.model_copy(update={"focal": (_flip_x(p.crop.focal[0]), p.crop.focal[1])})
+    for page in ps:
+        for q in page.panels:
+            if q.continues_from == p.id and q.continuation_focus is not None:
+                q.continuation_focus = (_flip_x(q.continuation_focus[0]), q.continuation_focus[1])
+
+
+def set_mirror(store: Store, ep: Episode, revision: int, request_id: str, panel_ids: list[str], on: bool,
+               copies: dict[str, int]) -> dict:
+    """Turn the named panels' mirror on or off, recorded as a run (stage `mirror`, no job: the
+    copies, `copies` panel id -> copy id of the image it holds, were made by the request, a
+    comic.mirror artifact each). A panel whose mirror changes has what is stored as a fraction of
+    its art flipped in the same write (_flip). Off shows the art at once and keeps the copy. A
+    repeated request returns its run."""
+    st = state(ep)
+    if request_id in st["requests"]:
+        run = st["runs"][st["requests"][request_id]]
+        return {"run_id": run["id"], "job_id": None, "revision": ep.revision}
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    ps, held, run_id = pages(ep), st.setdefault("mirror", {}), str(uuid.uuid4())
+    targets = list(dict.fromkeys(panel_ids))
+    for pid in targets:
+        if (p := panel(ps, pid)) is None:
+            raise Invalid(f"no panel {pid} in this episode")
+        if pid in copies:
+            held[pid] = {"copy_id": copies[pid], "source_id": p.image_id, "run_id": run_id}
+        if on and held.get(pid, {}).get("source_id") != p.image_id:
+            raise Invalid("a panel's image changed while it was mirrored: mirror it again")
+        if p.mirror != on:
+            p.mirror = on
+            _flip(ps, p)
+    st["runs"][run_id] = {
+        "id": run_id, "stage": "mirror", "targets": targets, "request_id": request_id, "input_hash": None, "job_id": None,
+        "status": "done", "outputs": list(copies.values()), "error": None, "attention": None, "mirror": on,
+        "steps": [{"target": pid, "pipeline": MIRROR_STEP, "request_hash": _hash({"source": held[pid]["source_id"], "mirror": True}),
+                   "seed": None, "parents": [held[pid]["source_id"]], "outputs": [c]} for pid, c in copies.items()],
+    }  # fmt: skip
+    st["requests"][request_id] = run_id
+    ep = _write(store, ep, revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
+    return {"run_id": run_id, "job_id": None, "revision": ep.revision}
+
+
 # --- the script (phase 5: beats; phase 6: the page split; phase 7: the panel script)
 
 # Each script stage: the Script field its document lives in, and the key its replaced entries
@@ -1780,7 +1946,13 @@ PREV = {"pages": "beats", "panels": "pages"}  # the stage whose accepted documen
 
 
 def doc_hash(doc) -> str | None:
-    return None if doc is None else _hash(doc.model_dump(mode="json"))
+    if doc is None:
+        return None
+    raw = doc.model_dump(mode="json")
+    for s in raw.get("scenes", []):  # a scene with no staging hashes as before phase 19.5: accepted scripts stay so
+        if not s["staging"]:
+            del s["staging"]
+    return _hash(raw)
 
 
 beats_hash = doc_hash
@@ -2468,7 +2640,9 @@ def page_hash(page: Page, es: EpisodeSettings) -> str:
     a balloon is locked (phase 19): where balloons are placed from, not what is drawn. Pass the page
     as drawn (showing): a colour match is its art."""
     mono = sorted(str(i) for i in mono_panels(page, es))
-    how = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls", "anchors", "protected"}
+    # Phase 19.5: a mirror shows through the image id (showing); a kept staging draws nothing.
+    how = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls", "anchors", "protected",
+           "mirror", "staging_kept"}  # fmt: skip
     doc = page.model_dump(mode="json", exclude={"panels": {"__all__": how}, "bubbles": {"__all__": {"position_locked"}}})
     return _hash({"page": doc, "mono": mono} if mono else doc)
 
@@ -2489,7 +2663,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     Phase 16: the pose the run took (`pose`, its snapshot's). Phase 17: each scene's colour match and
     each panel's (colour_view); an export's page hash is of the page as drawn (showing). Phase 18:
     each panel's unifying pass (unify_view), the latest unify run and one pass's time so far. Phase
-    19: each page's balloon placement and each panel's detection (bubbles_view), the latest placement run."""
+    19: each page's balloon placement and each panel's detection (bubbles_view), the latest placement run.
+    Phase 19.5: each drawn panel's staging check (staging_view) and each panel's mirrored copy,
+    `current` while it is of the panel's image."""
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
@@ -2520,8 +2696,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             if run["attention"] and status in ("review", "failed"):
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
     colour_scenes, colour_panels, passes = post_view(ps, st, sc, es)
-    placed, occupancy = bubbles_view(ps, st, passes)
-    hashes = {str(p.id): page_hash(showing(p, passes), es) for p in ps}
+    placed, occupancy, checks = bubbles_view(ps, st, sc, es, passes)
+    hashes = {str(p.id): page_hash(showing(p, passes, st), es) for p in ps}
     exports = [
         {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
          "stale": hashes.get(e["page_id"]) != e.get("page_hash")}
@@ -2557,6 +2733,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "bubbles": placed,
         "bubbles_run": _bubbles_run_view(st),
         "occupancy": occupancy,
+        "staging": {pid: {k: v for k, v in c.items() if k not in ("ids", "proposals")} for pid, c in checks.items()},
+        "mirror": {pid: {"copy_id": m["copy_id"], "current": m["source_id"] == (p.image_id if (p := panel(ps, pid)) else None)}
+                   for pid, m in st.get("mirror", {}).items()},
     }
 
 

@@ -1767,6 +1767,13 @@ export interface components {
             errors: {
                 [key: string]: string;
             };
+            /** Tag Error */
+            tag_error?: string | null;
+            /**
+             * Tag Seconds
+             * @default []
+             */
+            tag_seconds: number[];
         };
         /** Detection */
         Detection: {
@@ -1779,6 +1786,15 @@ export interface components {
             ];
             /** Score */
             score: number;
+            /**
+             * Tags
+             * @default {}
+             */
+            tags: {
+                [key: string]: number;
+            };
+            /** Identified */
+            identified?: string | null;
         };
         /** EpisodeDoc */
         EpisodeDoc: {
@@ -1846,6 +1862,14 @@ export interface components {
             /** Occupancy */
             occupancy: {
                 [key: string]: components["schemas"]["PanelOccupancy"];
+            };
+            /** Staging */
+            staging: {
+                [key: string]: components["schemas"]["PanelStaging"];
+            };
+            /** Mirror */
+            mirror: {
+                [key: string]: components["schemas"]["PanelMirror"];
             };
         };
         /** EpisodeIn */
@@ -2743,6 +2767,13 @@ export interface components {
             /** Detail Seconds */
             detail_seconds: number | null;
         };
+        /** PanelMirror */
+        PanelMirror: {
+            /** Copy Id */
+            copy_id: number;
+            /** Current */
+            current: boolean;
+        };
         /**
          * PanelOccupancy
          * @description What balloons avoid in a panel (phase 19; service.bubbles_view).
@@ -2871,6 +2902,29 @@ export interface components {
             pose: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * PanelStaging
+         * @description Whether a panel's art follows its scene's staging (phase 19.5; service.staging_view).
+         */
+        PanelStaging: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_staged" | "staged" | "reversed" | "unverified";
+            /** Staging */
+            staging: string[];
+            /** Order */
+            order: (string | null)[];
+            /** Reason */
+            reason: string | null;
+            /** Message */
+            message: string | null;
+            /** Kept */
+            kept: boolean;
+            /** Attention */
+            attention: ("staging_reversed" | "staging_unverified") | null;
         };
         /**
          * PanelUnify
@@ -3424,6 +3478,10 @@ export interface components {
             page: {
                 [key: string]: unknown;
             };
+            /** Pages */
+            pages?: {
+                [key: string]: unknown;
+            }[] | null;
             /** Scenes */
             scenes?: {
                 [key: string]: unknown;
@@ -3613,6 +3671,10 @@ export interface components {
             };
             /** Pose Error */
             pose_error: string | null;
+            /** Hint */
+            hint?: string | null;
+            /** Hint Note */
+            hint_note?: string | null;
         };
         /** RestoreIn */
         RestoreIn: {
@@ -3629,7 +3691,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify" | "bubbles";
+            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify" | "bubbles" | "mirror";
             /** Panel Ids */
             panel_ids?: string[] | null;
             /** Page Ids */
@@ -3646,6 +3708,8 @@ export interface components {
             candidate_count?: number | null;
             /** Resume */
             resume?: boolean | null;
+            /** Mirror */
+            mirror?: boolean | null;
         };
         /** RunOut */
         RunOut: {
@@ -3658,7 +3722,10 @@ export interface components {
         };
         /**
          * Scene
-         * @description Where and when panels happen: a location sheet (optional) and the scene's own tags.
+         * @description Where and when panels happen: a location sheet (optional) and the scene's own tags. `staging`
+         *     (phase 19.5): who stands where, right to left, the first stage right; empty, it is derived
+         *     (studio.comic.staging.of). Whether each is in the scene's cast is checked where the pages are
+         *     known (staging.problems).
          */
         Scene: {
             /**
@@ -3678,6 +3745,11 @@ export interface components {
              * @default
              */
             time_tags: string;
+            /**
+             * Staging
+             * @default []
+             */
+            staging: string[];
         };
         /**
          * SceneColour

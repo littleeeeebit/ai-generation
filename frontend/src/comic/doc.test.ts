@@ -5,7 +5,7 @@ import {
   addLine, addPanel, blankPage, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds, unlink, unifyTargets, artRect, onArt, ofArt, speakers, cast, W, H,
+  type StageView, estimateText, seconds, unlink, unifyTargets, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
@@ -243,6 +243,27 @@ test('undo keeps the image a render set meanwhile', () => {
   assert.equal(shown.revision, 2)
 })
 
+test('undo across a mirror keeps the fractions on the art as it is now shown', () => {
+  // Panel b continues from a: its focus is a fraction of a's art.
+  const with_ = (d: Doc, patch: Partial<Panel>): Doc => {
+    const a = { ...d.pages[0].panels[0], ...patch }
+    return { ...d, pages: [{ ...d.pages[0], panels: [a, { ...d.pages[0].panels[0], id: 'b', order: 1, lines: [], continues_from: 'a', continuation_focus: [0.25, 0.5] }] }] }
+  }
+  const art: Partial<Panel> = {
+    anchors: [{ speaker_ref: 'lead:1', point: [0.3, 0.2], source: 'manual', confirmed: true }],
+    protected: [{ id: 'r', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }], crop: { mode: 'cover', focal: [0.4, 0.5] },
+  }
+  const before = with_(doc('hi', 12), art)
+  const current = with_(doc('hi there', 12, 2), { mirror: true, anchors: [{ ...art.anchors![0], point: [0.7, 0.2] }] })
+  const p = withOwned(before, current).pages[0].panels[0]
+  assert.equal(p.mirror, true)
+  assert.deepEqual(p.anchors![0].point, [0.7, 0.2])
+  assert.equal(p.protected![0].x, 0.7)
+  assert.deepEqual(p.crop.focal, [0.6, 0.5])
+  assert.deepEqual(withOwned(before, current).pages[0].panels[1].continuation_focus, [0.75, 0.5])
+  assert.deepEqual(withOwned(before, with_(current, { mirror: false })).pages[0].panels[0].anchors![0].point, [0.3, 0.2])
+})
+
 test('a conflict lists what differs, field by field', () => {
   const theirs = doc('theirs', null, 2, 'rain')
   theirs.settings = { ...settings, max_chars: 50 }
@@ -403,6 +424,21 @@ test('a conflict names a lock, a speaker and an anchor that differ', () => {
   b.pages[0].panels[0].anchors = [{ speaker_ref: 'lead:1', point: [0.5, 0.5], source: 'manual', confirmed: true }]
   const labels = differences(a, b).map((d) => d.label)
   assert.ok(labels.some((l) => l.endsWith('placed by hand')) && labels.some((l) => l.endsWith('speaker')) && labels.some((l) => l.endsWith('speakers')), labels.join())
+})
+
+test("a scene's staging: its own list, else the speaking order; pruned of people no longer drawn, and never a render input", () => {
+  const d = doc('x', 1)
+  const p: Panel = {
+    ...d.pages[0].panels[0], scene_id: 's', leads: [1, 2, 3], extras: ['e'],
+    lines: [{ id: '1', emotion: 'normal', text: '응', speaker_ref: 'lead:2' }, { id: '2', emotion: 'normal', text: '왜', speaker_ref: 'lead:1' }],
+  }
+  const scene = { id: 's', location_id: null, lighting_tags: '', time_tags: '' }
+  assert.deepEqual(staged(scene, [p]), ['lead:2', 'lead:1', 'lead:3']) // the first to speak stands right; an extra never speaking is left out
+  assert.deepEqual(staged({ ...scene, staging: ['lead:3', 'lead:1'] }, [p]), ['lead:3', 'lead:1'])
+  const set: Doc = { ...d, scenes: [{ ...scene, staging: ['lead:3', 'lead:1'] }], pages: [{ ...d.pages[0], panels: [{ ...p, leads: [1, 2] }] }] }
+  assert.deepEqual(prune(set).scenes[0].staging, ['lead:1'])
+  assert.equal(prune(d), d) // nothing to prune: the same doc
+  assert.equal(renderInputs(p, [scene]), renderInputs(p, [{ ...scene, staging: ['lead:1'] }]))
 })
 
 test('line length counts composed syllables and skips line breaks', () => {
