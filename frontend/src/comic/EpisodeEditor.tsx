@@ -159,11 +159,12 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // What the preview reads from the server beyond the draft page, which changes its hashes and what a
   // render may draw from with no edit here: the episode's sheet copies (a refresh), and every saved
   // panel's image and run (a panel continues from one that may sit on another page), and the pose
-  // library (an Auto panel takes whatever fits it now).
+  // library (an Auto panel takes whatever fits it now), and each panel's colour match as drawn (a
+  // finished or stale match changes the art with no edit here).
   const library = useQuery(posesQuery)
   const sheetsKey = doc ? JSON.stringify([doc.base.sheets.map((s) => s.hash), doc.base.pages.map((pg) => pg.panels.map((q) => q.image_id)),
     Object.entries(doc.base.panels).map(([k, s]) => [k, s.status, s.input_hash, s.detail_stale, s.source_stale]),
-    library.data?.map((e) => [e.id, e.revision])]) : ''
+    library.data?.map((e) => [e.id, e.revision]), Object.entries(doc.base.colour).map(([k, t]) => [k, t.shown_id])]) : ''
   useEffect(() => {
     if (!pageKey) return
     const aborted = new AbortController() // a newer edit or another page replaces this preview

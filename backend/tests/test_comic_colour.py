@@ -3,6 +3,7 @@ through the app: fake t2i, imported synthetic art, the real comic.colour recipe 
 
 import io
 import json
+import threading
 import uuid
 
 import numpy as np
@@ -229,6 +230,54 @@ def test_far_is_judged_on_view_so_a_new_threshold_reaches_stored_matches(c, monk
     assert get(c, ep)["colour"][b]["far"] is False  # a stale match is not shown, so not judged
 
 
+class GatedMatch(ComicColourMatch):
+    """comic.colour_match held until the test lets it finish."""
+
+    def __init__(self):
+        self.gate = threading.Event()
+        self.gate.set()
+
+    def run(self, req, ctx):
+        assert self.gate.wait(20), "the gate was never opened"
+        return super().run(req, ctx)
+
+
+def test_a_late_match_never_replaces_the_current_one(settings, fake):
+    """Round 1's P0: a run started at 0.8 that finishes after the strength went back to 0.5 must not
+    push out the 0.5 match that is current again; its image stays an episode asset."""
+    gated = GatedMatch()
+    pipelines = registry(ComicRender(), FakeT2I(), FakeDetail(), ComicColour(), gated, fake)
+    with TestClient(create_app(settings, pipelines, ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ep, [s], [a, b] = episode(c)
+        ep = pick(c, ep, s, reference_panel_id=a)
+        _, ep = run_colour(c, ep, [s])
+        first = ep["colour"][b]["result"]["matched_id"]
+        gated.gate.clear()
+        ep = pick(c, ep, s, strength=0.8)
+        out, ep = run_colour(c, ep, [s], done=False)
+        ep = pick(c, ep, s, strength=0.5)
+        assert get(c, ep)["colour"][b]["current"]
+        gated.gate.set()
+        wait_for(c, out["job_id"], "done")
+        ep = get(c, ep)
+        view = ep["colour"][b]
+        assert view["current"] and view["result"]["matched_id"] == first and view["shown_id"] == first, view
+        assert export(c, ep).status_code == 200
+
+
+def test_zero_strength_needs_no_reference(c):
+    """Round 1: with Auto and nothing accepted there is no reference, and strength 0 asks for none."""
+    ep, [s], [a, b] = episode(c)
+    assert get(c, ep)["colour_scenes"][s]["error"]  # no reference yet
+    ep = pick(c, ep, s, strength=0)
+    assert get(c, ep)["colour_scenes"][s]["error"] is None
+    out, ep = run_colour(c, ep, [s])
+    assert out["job_id"] is None
+    assert [ep["colour"][p]["result"]["status"] for p in (a, b)] == ["identity", "identity"]
+    assert all(ep["colour"][p]["current"] and not ep["colour"][p]["required"] for p in (a, b))
+    assert export(c, ep).status_code == 200
+
+
 def test_a_rerun_draws_from_the_art_never_from_the_match(c):
     ep, [s], [a, b] = episode(c)
     ep = pick(c, ep, s, reference_panel_id=a)
@@ -313,5 +362,13 @@ def test_a_deleted_scene_drops_its_colour_settings(c):
     for p in ep["pages"][0]["panels"]:
         p["scene_id"] = None
     r = save(c, ep, scenes=[], settings=ep["settings"])
+    assert r.status_code == 200, r.text
+    assert r.json()["settings"]["scene_colour"] == {}
+    # Round 1: a save that carries the scenes but no settings prunes them too.
+    ep, [s], _ = episode(c)
+    ep = pick(c, ep, s, strength=0.3)
+    for p in ep["pages"][0]["panels"]:
+        p["scene_id"] = None
+    r = save(c, ep, scenes=[])
     assert r.status_code == 200, r.text
     assert r.json()["settings"]["scene_colour"] == {}

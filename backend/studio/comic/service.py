@@ -249,10 +249,12 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     values = {"pages_json": _dump(new), "script_json": sc.model_dump_json()}
     if title is not None:
         values["title"] = title
-    if new_settings is not None:
-        # A deleted scene's colour settings go with it, so they never fill the settings' cap.
-        kept = {k: v for k, v in new_settings.scene_colour.items() if k in {s.id for s in sc.scenes}}
-        values["settings_json"] = new_settings.model_copy(update={"scene_colour": kept}).model_dump_json()
+    # A deleted scene's colour settings go with it, so they never fill the settings' cap; that holds
+    # for a save carrying only the scenes too.
+    es = new_settings if new_settings is not None else settings(ep)
+    kept = {k: v for k, v in es.scene_colour.items() if k in {s.id for s in sc.scenes}}
+    if new_settings is not None or len(kept) != len(es.scene_colour):
+        values["settings_json"] = es.model_copy(update={"scene_colour": kept}).model_dump_json()
     return _write(store, ep, revision, **values)
 
 
@@ -1188,12 +1190,12 @@ def colour_plan(p: Panel, ref: Panel | None, es: EpisodeSettings) -> dict | None
         plan["status"] = "skipped_mono"
     elif p.id in col.excluded:
         plan["status"] = "excluded"
+    elif ref is not None and ref.id == p.id:
+        plan |= {"status": "identity", "reference_panel_id": str(p.id)}
+    elif col.strength == 0:  # needs no reference: nothing moves
+        plan |= {"status": "identity", "strength": 0.0}
     elif ref is None:
         plan["status"] = None
-    elif ref.id == p.id:
-        plan |= {"status": "identity", "reference_panel_id": str(p.id)}
-    elif col.strength == 0:
-        plan |= {"status": "identity", "strength": 0.0}
     else:
         plan |= {"status": "done", "reference_panel_id": str(ref.id), "reference_id": ref.image_id, "strength": col.strength}
     return {**plan, "hash": _hash(plan)}
@@ -1327,7 +1329,8 @@ def _colour_record(plan: dict, run_id: str, matched: Artifact | None = None) -> 
 def colour_matched(store: Store, episode_id: str, run_id: str, panel_id: str, matched_id: int) -> None:
     """A panel's match, from its job as soon as its step saved it: stored on its scene while this
     run is still the scene's current colour run (a newer run's results are never overwritten; the
-    image stays an episode asset either way)."""
+    image stays an episode asset either way). Nor is a stored match that is current again: the
+    settings can go back to what it was made for while this run is still working."""
     if (found := _running(store, episode_id, run_id)) is None:
         return
     ep, st, run = found
@@ -1337,7 +1340,8 @@ def colour_matched(store: Store, episode_id: str, run_id: str, panel_id: str, ma
             step["outputs"] = [matched_id]
     run["outputs"].append(matched_id)
     entry = st.get("colour", {}).get(plan["scene_id"])
-    if entry is not None and entry["run_id"] == run_id:
+    now = colour_view(pages(ep), st, script(ep), settings(ep))[1].get(panel_id)
+    if entry is not None and entry["run_id"] == run_id and not (now and now["current"]):
         entry["panels"][panel_id] = _colour_record(plan, run_id, store.get(Artifact, matched_id))
     store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
