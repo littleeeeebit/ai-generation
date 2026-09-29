@@ -163,6 +163,7 @@ preserved. The 2026-09-24 rows originated in the studio plan.
 | 2026-09-26 | Sound effects | Vector text from the start: a script field, bold font, rotation, outline | Yes — recommended later |
 | 2026-09-26 | C7 lettering | SVG, editable; rasterized only on export, by the backend with the same fonts | No |
 | 2026-09-26 | Fonts | A few free (OFL) Korean fonts bundled, mapped by emotion | No |
+| 2026-09-29 | Reading order against the speaker's side | A phase 19.5 stages each scene's speakers (who stands right), checks renders against it and fixes a reversed one by a visible mirror, a new render or keeping it | No |
 
 ## Phases
 
@@ -187,6 +188,7 @@ preserved. The 2026-09-24 rows originated in the studio plan.
 | 17 | [Scene colour matching](17-colour-match.md) |
 | 18 | [Default low-strength unifying pass](18-unifying-pass.md) |
 | 19 | [Automatic bubble placement and speaker anchors](19-bubble-placement.md) |
+| 19.5 | [Speaker staging](19.5-speaker-staging.md) |
 | 20 | [Optional generated balloon artwork](20-generated-bubbles.md) |
 | 21 | [Optional per-panel SeedVR2](21-panel-upscale.md) |
 | 22 | [Layered, PDF and CBZ export](22-exports.md) |

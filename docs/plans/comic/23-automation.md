@@ -50,7 +50,7 @@ A run stores requested target stage, gate mode, starting revision, immutable sta
 
 ### 4. Handle attention without hiding failures
 
-Missing models, invalid scripts, collisions and text overflow stop at a repairable stage. Unknown offscreen speakers can retain a tail-less bubble with a nonblocking flag. Generated-balloon failure may take its documented vector fallback. An unqualified pose extractor uses assisted/no-match behaviour; it does not pretend to be automatic. Run to end cannot perform the user’s Mica blind judgment; it uses the currently adopted provider or explicitly selected Jev/manual path. Provide stage-level Retry, Resume, Reopen review and Reset-to-previous-output actions.
+Missing models, invalid scripts, collisions and text overflow stop at a repairable stage. Unknown offscreen speakers can retain a tail-less bubble with a nonblocking flag. A panel staged against its scene or unverified (phase 19.5) is a nonblocking notice listed in the review summary; Run to end never mirrors, re-renders or keeps it on its own. Generated-balloon failure may take its documented vector fallback. An unqualified pose extractor uses assisted/no-match behaviour; it does not pretend to be automatic. Run to end cannot perform the user’s Mica blind judgment; it uses the currently adopted provider or explicitly selected Jev/manual path. Provide stage-level Retry, Resume, Reopen review and Reset-to-previous-output actions.
 
 ### 5. Complete acceptance with bounded real work
 
