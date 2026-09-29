@@ -325,12 +325,22 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   })
 
   /** The unifying pass (phase 18) over the named panels, with the draft saved first. */
-  const unifyPanels = (panelIds: string[]) => act(async () => {
+  // Without `panelIds`, every panel that needs a pass, chosen after the save from the episode as
+  // saved: the draft may have deleted panels or staled passes the last read does not know about.
+  const unifyPanels = (panelIds?: string[]) => act(async () => {
     const revision = await save()
     if (revision === null) return
+    let ids = panelIds
+    if (!ids) {
+      const { data: saved } = await api.GET('/comics/{id}', { params: { path: { id } } })
+      if (!saved) return
+      const ep = saved as Episode
+      ids = unifyTargets(ep.pages.flatMap((pg) => inOrder(pg.panels).map((p) => p.id)), ep.unify, ep.settings.unify, ep.settings.unify).wanted
+      if (!ids.length) return absorb(ep) // nothing left to pass; the status line says so
+    }
     const { data, error } = await api.POST('/comics/{id}/runs', {
       params: { path: { id } },
-      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'unify', panel_ids: panelIds },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'unify', panel_ids: ids },
     })
     if (error || !data) return setNote({ text: detail(error), error: true })
     const job = data.job_id
@@ -698,13 +708,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             settings={draft.settings.unify}
             saved={base.settings.unify}
             views={base.unify}
-            order={base.pages.flatMap((pg) => inOrder(pg.panels).map((p) => [p.id, `Page ${pg.index + 1}, panel ${p.order + 1}`] as const))}
+            order={draft.pages.flatMap((pg) => inOrder(pg.panels).map((p) => [p.id, `Page ${pg.index + 1}, panel ${p.order + 1}`] as const))}
             run={base.unify_run}
             estimate={base.unify_estimate}
             job={base.unify_run?.job_id != null ? jobs.get(base.unify_run.job_id) : undefined}
             busy={busy}
             onChange={(patch, key) => setSettings({ unify: { ...draft.settings.unify, ...patch } }, key && `unify-${key}`)}
-            onRun={(ids) => void unifyPanels(ids)}
+            onRun={() => void unifyPanels()}
             onCancel={(runId) => void cancelRun(runId)}
           />
         </fieldset>
@@ -1773,13 +1783,13 @@ function UnifyControls({ settings, saved, views, order, run, estimate, job, busy
   settings: UnifySettings // the draft's
   saved: UnifySettings // the saved episode's, which `views` were read under
   views: Record<string, PanelUnifyView>
-  order: (readonly [string, string])[] // every panel id and its label, in reading order
+  order: (readonly [string, string])[] // every draft panel's id and label, in reading order
   run?: UnifyRun | null
   estimate?: Estimate | null
   job?: JobState
   busy: boolean
   onChange: (patch: Partial<UnifySettings>, key: string | null) => void
-  onRun: (panelIds: string[]) => void
+  onRun: () => void // saves, then passes what the saved episode needs
   onCancel: (runId: string) => void
 }) {
   const label = new Map(order)
@@ -1821,7 +1831,7 @@ function UnifyControls({ settings, saved, views, order, run, estimate, job, busy
             </p>
           )}
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !wanted.length} onClick={() => onRun(wanted)}>
+            <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !wanted.length} onClick={onRun}>
               <Blend />Unify
             </Button>
             {running && (
