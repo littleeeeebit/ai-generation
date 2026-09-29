@@ -130,6 +130,11 @@ What happened:
 - VRAM (nvidia-smi, whole device, 1 s samples over the 0.3 run and its rerun):
   - Peak 9983 MiB of 10240, with 35 samples at or above 9700.
   - That is the same band as phase 14's i2i steps (9.4–9.7 GiB, with spikes to 10.0). Nothing failed or fell back.
+- Review loop, 4 rounds (the fourth found nothing):
+  - The batch Unify chose panels from the saved `required`, so turning the pass on or clearing Use original without saving left Unify disabled.
+  - A running `comic.unify` was never re-read, so its per-panel progress and finished panels stood still until it ended. It now gets the render's throttled re-read; live, the status moved to "Unifying 2 of 2: Page 1, panel 2 from #4" mid-run.
+  - The batch named a panel deleted in the draft, and Unify this panel posted a panel the save had made current again; both got a 422. The three are one cause: targets taken from the read before the save that Unify makes. Every Unify now saves, re-reads the episode and passes only what needs it (`doc.unifyTargets`, with a test). Checked live for the deletion and the single-panel cases.
+  - Repeating the pass at 0.25 after the fixes gave #9 and #10, pixel-identical to #5 and #6 (same source, seed, prompt and strength).
 - Found live and fixed: phase 17's "Match scene colours" toggle, 176 px wide in the 145 px aside, made the aside scroll sideways. It is now "Scene colours". "Expand prompts" (147 px, from an earlier phase) still leaves 2 px of sideways scroll.
 
 Checks:
@@ -144,7 +149,7 @@ Checks:
   - a cancel keeping the passed panel;
   - a deleted panel, and a render run naming one panel.
 - The full backend suite passed (692); ruff shows no findings in the changed files.
-- Frontend: tsc, oxlint (nothing in `src/comic`) and 51 tests pass.
+- Frontend: tsc, oxlint (nothing in `src/comic`) and 52 tests pass.
 
 ### Deliberate cuts
 
