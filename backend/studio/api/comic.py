@@ -1344,7 +1344,7 @@ def router(settings: Settings) -> APIRouter:
         sc = service.script(ep)
         if body.scenes is not None:
             sc = call(Script.model_validate, {**sc.model_dump(mode="json"), "scenes": body.scenes})
-        call(service.bind, store(request), sc, [draft])
+        call(service.bind, store(request), sc, ps)  # every page it reads: a continuation's source hashes its own cast
         st = service.state(ep)
         resolved = {}
         for p in draft.panels:

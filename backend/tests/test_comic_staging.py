@@ -583,6 +583,30 @@ def test_the_preview_hashes_a_derived_staging_from_every_draft_page(app):
     assert hint.startswith("The girl with short black hair stands on the right") and hashed != stored[1]
 
 
+def test_the_preview_binds_the_cast_of_every_draft_page_it_reads(app):
+    c = app
+    mina = c.post("/characters", json={"name": "Mina", "tags": MINA}).json()["id"]
+    hana = c.post("/characters", json={"name": "Hana", "tags": HANA}).json()["id"]
+    ep, sid = new_episode(c, page_count=2), str(uuid.uuid4())
+    for page in ep["pages"]:
+        page["panels"][0].update(leads=[mina], scene_id=sid, prompt="1girl, park", lines=[])
+        page["bubbles"], page["sfx"] = [], []
+    source = ep["pages"][0]["panels"][0]["id"]
+    ep["pages"][1]["panels"][0]["continues_from"] = source
+    ep = save(c, ep, scenes=[{"id": sid}]).json()
+    buf = io.BytesIO()
+    Image.fromarray(art()).save(buf, "PNG")
+    r = c.post(f"/comics/{ep['id']}/imports", files={"file": ("a.png", buf.getvalue(), "image/png")},
+               data={"panel_id": source, "expected_revision": str(ep["revision"])})  # fmt: skip
+    ep = r.json()
+    draft = json.loads(json.dumps(ep["pages"]))
+    draft[0]["panels"][0]["leads"] = [mina, hana]  # unsaved: Hana, not yet bound, joins the source panel
+    r = c.post(f"/comics/{ep['id']}/preview", json={"page": draft[1], "pages": draft})
+    assert r.status_code == 200, r.text
+    sheets = json.dumps(get(c, ep)["sheets"], ensure_ascii=False)
+    assert "Mina" in sheets and "Hana" not in sheets, "a preview stores nothing"
+
+
 def test_an_expanded_render_expands_without_the_hint_and_ends_with_it(cx, t2i):  # noqa: F811
     mina, hana = character(cx, "Mina", "1girl, long hair"), character(cx, "Hana", "1girl, short hair")
     ep = new_episode(cx)
