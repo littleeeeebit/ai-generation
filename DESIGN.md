@@ -1202,7 +1202,7 @@ Success:  the page shows a match only while it is current; the art it came from 
 ```
 
 ```
-Episode settings → Renders: … [Match scene colours] (toggle)
+Episode settings → Renders: … [Scene colours] (toggle)
   "A scene's panels take its reference's colours; set it in the scene."
   (off: "Pages show and export the art as rendered."; monochrome: "Monochrome panels are never matched.")
 Scene inspector, under the panel count:
@@ -1223,13 +1223,52 @@ Canvas and object list: the badge gains "colour stale" or "colour to match"
   After first. A stale match is never drawn on the page: the canvas shows the art until it is
   matched again, and the row says "stale: match again".
 - Skip is a checkbox with a title naming why one would use it; monochrome rows have none.
-- The fieldset is disabled, not hidden, while Match scene colours is off, so the choice stays
+- The fieldset is disabled, not hidden, while Scene colours is off, so the choice stays
   visible where it is made.
+- The toggle read "Match scene colours" until phase 18; at 176 px it overflowed the 145 px
+  aside, so it is "Scene colours", as wide as "Unifying pass".
 - A current match whose panels' mean colours are further apart than `colour.GAP` (the view's
   `far`) gets a note of plain foreground text under the rows (the app has no warning colour). It
   names both causes and their fixes: different light (one lighting and time of day for the scene,
   then a new render), or the shot, a close-up against a wide one, or light meant to differ (Skip).
   The match is still shown; it is the person's call. At 400 px it wraps to five lines.
+
+## Comic phase 18: the unifying pass
+
+```
+Who:      the solo creator whose scene still reads as panels drawn apart after the colour match
+To do:    run one light redraw per panel, compare before and after, keep the original where it lost
+Success:  the page shows a pass only while it is current; the art before it is one checkbox away
+```
+
+```
+Episode settings → Renders, under Scene colours:
+  [Unifying pass] (toggle, on by default)
+  "Each scene panel is redrawn lightly from its matched art, so a scene reads as one light.
+   Every panel costs a GPU pass."   (off: "Pages show the art before the pass; passes already made are kept.")
+  Pass strength (0.2–0.35) [0.25]
+  [ ] Keep poses in the pass
+  Page 1, panel 2 waits: its scene colour match is not current: …   (only while one waits)
+  [Unify] (×)
+  "2 panels to unify · about 51 s–1 min 6 s"   (or "Unifying 1 of 2: Page 1, panel 1 from #2 · 55%",
+   "Cancelled after 1 of 2; Unify passes the rest", "Every scene panel is unified.")
+Panel inspector, after the panel's own fields:
+│ Unifying pass                                                      │
+│ [thumb] Unified · #5 from #2 in 51 s                               │  (or "Stale: unify again. …")
+│ [Before|After] [ ] Use original                  [Unify this panel]│  (the button only while stale)
+Canvas and object list: the badge gains "pass stale" or "to unify"
+```
+
+- The settings live in the draft, so undo covers them; Unify saves first. A strength or pose
+  change not yet saved makes the run cover every panel it may pass, and says "at the new
+  settings".
+- Before/After is the same segmented control as the colour rows, After first, and only on a
+  current pass. The thumbnail is 48 px wide: enough to see a pass went wrong, not to judge a
+  face. That is the contact sheet's job.
+- Use original is per panel and kept in the draft: the page shows and exports the art before
+  the pass, and the pass stays stored. It is disabled while the pass is off.
+- The status line wraps rather than truncating; the aside is 145 px and the estimate is the part
+  a person reads before pressing Unify.
 
 ## Colour
 

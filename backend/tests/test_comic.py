@@ -711,7 +711,8 @@ def test_a_tail_joins_the_bubble_outline_and_panels_draw_in_reading_order():
 def test_line_limits_are_the_episodes_settings(client):
     ep = new_episode(client, page_count=1)
     assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour", "expand": None, "candidates": 2,
-                              "detail_faces": True, "detail_strength": 0.4, "colour_match": True, "scene_colour": {}}  # fmt: skip
+                              "detail_faces": True, "detail_strength": 0.4, "colour_match": True, "scene_colour": {},
+                              "unify": {"enabled": True, "strength": 0.25, "steps": 30, "retain_pose": False, "original": []}}  # fmt: skip
     ep["pages"][0]["panels"][0]["lines"][0]["text"] = "가" * 41
     r = save(client, ep)
     assert r.status_code == 422 and "the limit is 40" in r.json()["detail"]

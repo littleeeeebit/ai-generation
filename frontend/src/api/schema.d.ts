@@ -1780,6 +1780,12 @@ export interface components {
             colour: {
                 [key: string]: components["schemas"]["PanelColourView"];
             };
+            /** Unify */
+            unify: {
+                [key: string]: components["schemas"]["PanelUnifyView"];
+            };
+            unify_run: components["schemas"]["UnifyRun"] | null;
+            unify_estimate: components["schemas"]["RenderEstimate"] | null;
         };
         /** EpisodeIn */
         EpisodeIn: {
@@ -1813,7 +1819,8 @@ export interface components {
          *     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
          *     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
          *     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
-         *     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...).
+         *     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...);
+         *     (phase 18) the unifying pass.
          */
         EpisodeSettings: {
             /**
@@ -1860,6 +1867,16 @@ export interface components {
             scene_colour: {
                 [key: string]: components["schemas"]["SceneColour"];
             };
+            /**
+             * @default {
+             *       "enabled": true,
+             *       "strength": 0.25,
+             *       "steps": 30,
+             *       "retain_pose": false,
+             *       "original": []
+             *     }
+             */
+            unify: components["schemas"]["UnifySettings"];
         };
         /** EpisodeSummary */
         EpisodeSummary: {
@@ -2767,6 +2784,56 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * PanelUnify
+         * @description A panel's unifying pass (phase 18): `unified_id` redrawn from `pre_unify_id` (its current
+         *     colour match, else its kept art; never an earlier pass) by the i2i request `request_hash` names,
+         *     at the panel's own post seed. `hash`: the plan it carried out (service.unify_plan); another plan
+         *     reads it stale. Both images stay: which one the page shows is the settings' (Use original).
+         */
+        PanelUnify: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "done";
+            /** Pre Unify Id */
+            pre_unify_id: number;
+            /** Unified Id */
+            unified_id: number;
+            /** Seed */
+            seed: number;
+            /** Request Hash */
+            request_hash: string;
+            /** Hash */
+            hash: string;
+            /** Run Id */
+            run_id: string;
+            /** Seconds */
+            seconds?: number | null;
+        };
+        /**
+         * PanelUnifyView
+         * @description A panel's unifying pass (phase 18; service.unify_view).
+         */
+        PanelUnifyView: {
+            result: components["schemas"]["PanelUnify"] | null;
+            /** Current */
+            current: boolean;
+            /** Required */
+            required: boolean;
+            /**
+             * Active
+             * @enum {string}
+             */
+            active: "unified" | "original";
+            /** Source Id */
+            source_id: number | null;
+            /** Error */
+            error: string | null;
+            /** Shown Id */
+            shown_id: number | null;
+        };
         /** PanelsIn */
         PanelsIn: {
             /** Expected Revision */
@@ -3454,7 +3521,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour";
+            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify";
             /** Panel Ids */
             panel_ids?: string[] | null;
             /** Page Ids */
@@ -3812,6 +3879,68 @@ export interface components {
             action_tags: string[];
             /** Head Count */
             head_count: number;
+        };
+        /**
+         * UnifyRun
+         * @description The episode's latest unifying run and where it is.
+         */
+        UnifyRun: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            /** Cancelling */
+            cancelling: boolean;
+            /** Targets */
+            targets: string[];
+            /** Done */
+            done: number;
+            /** At */
+            at: string | null;
+            /** At Source */
+            at_source: number | null;
+            /** Settings */
+            settings: {
+                [key: string]: number;
+            } | null;
+        };
+        /**
+         * UnifySettings
+         * @description The unifying pass (phase 18; service.unify_plan): each scene panel's art redrawn by a light
+         *     i2i (decision log: on by default, strength 0.2–0.35). `retain_pose`: send the render's pose and
+         *     picked maps again (off: a light pass is not held to them). `original`: panels that show the art
+         *     before the pass, their unified image kept (Use original).
+         */
+        UnifySettings: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Strength
+             * @default 0.25
+             */
+            strength: number;
+            /**
+             * Steps
+             * @default 30
+             */
+            steps: number;
+            /**
+             * Retain Pose
+             * @default false
+             */
+            retain_pose: boolean;
+            /**
+             * Original
+             * @default []
+             */
+            original: string[];
         };
         /** Uploaded */
         Uploaded: {

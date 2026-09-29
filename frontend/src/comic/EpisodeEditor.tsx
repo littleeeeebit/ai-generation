@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, LayoutGrid, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Blend, Check, Download, ImageUp, LayoutGrid, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, locationsQuery, loraLabel, MAX_CONTROLS, onEvent, posesQuery, posterUrl, runJob, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
@@ -15,7 +15,7 @@ import {
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
-  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, type UnifySettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
@@ -31,6 +31,8 @@ type Refresh = components['schemas']['RefreshOut']
 type Resolved = components['schemas']['Resolved']
 type SceneColourView = components['schemas']['SceneColourView']
 type PanelColourView = components['schemas']['PanelColourView']
+type PanelUnifyView = components['schemas']['PanelUnifyView']
+type UnifyRun = components['schemas']['UnifyRun']
 /** The episode as GET /comics/{id} returns it, its pages typed. */
 export type Episode = Omit<components['schemas']['EpisodeDoc'], 'pages' | 'settings' | 'scenes'> & Doc
 
@@ -125,7 +127,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   useEffect(() => void reload(), [reload])
 
   // Comic jobs' progress from the events; a comic job's end re-reads (and so reconciles) the episode.
-  // A running render is re-read every few seconds too, so its candidates show as they are recorded;
+  // A running render or unifying pass is re-read every few seconds too, so its candidates (a pass's
+  // finished panels and the one it is on) show as they are recorded;
   // an event inside that window is read once it ends, so a phase begun after the last event (scoring
   // on the CPU sends none) still shows.
   const lastRead = useRef(0)
@@ -138,7 +141,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       setJobs((prev) => advance(prev.has(e.id) ? prev : new Map(prev).set(e.id, seen), e.id, seen))
       if (['done', 'failed', 'cancelled'].includes(e.status)) void reload()
       // ponytail: a timed re-read, one GET per CANDIDATE_READ_MS while rendering; an event per recorded candidate if that shows
-      else if (e.pipeline === 'comic.render' && !trailing.current) {
+      else if ((e.pipeline === 'comic.render' || e.pipeline === 'comic.unify') && !trailing.current) {
         const wait = Math.max(0, lastRead.current + CANDIDATE_READ_MS - Date.now())
         trailing.current = setTimeout(() => {
           trailing.current = undefined
@@ -161,11 +164,12 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // panel's image and run (a panel continues from one that may sit on another page), and the pose
   // library (an Auto panel takes whatever fits it now), and each panel's stored colour match: the
   // preview draws it under the draft's settings, so the saved `shown_id` (under the saved ones) can
-  // miss a match the draft would show.
+  // miss a match the draft would show; the same for each panel's stored unifying pass (phase 18).
   const library = useQuery(posesQuery)
   const sheetsKey = doc ? JSON.stringify([doc.base.sheets.map((s) => s.hash), doc.base.pages.map((pg) => pg.panels.map((q) => q.image_id)),
     Object.entries(doc.base.panels).map(([k, s]) => [k, s.status, s.input_hash, s.detail_stale, s.source_stale]),
-    library.data?.map((e) => [e.id, e.revision]), Object.entries(doc.base.colour).map(([k, t]) => [k, t.result?.hash ?? null, t.result?.matched_id ?? null])]) : ''
+    library.data?.map((e) => [e.id, e.revision]), Object.entries(doc.base.colour).map(([k, t]) => [k, t.result?.hash ?? null, t.result?.matched_id ?? null]),
+    Object.entries(doc.base.unify).map(([k, u]) => [k, u.result?.hash ?? null, u.result?.unified_id ?? null])]) : ''
   useEffect(() => {
     if (!pageKey) return
     const aborted = new AbortController() // a newer edit or another page replaces this preview
@@ -313,6 +317,28 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     const { data, error } = await api.POST('/comics/{id}/runs', {
       params: { path: { id } },
       body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'colour', scene_ids: [sceneId] },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    const job = data.job_id
+    if (job != null) setJobs((prev) => (prev.has(job) ? prev : new Map(prev).set(job, { status: 'queued', progress: 0 })))
+    await reload()
+  })
+
+  /** The unifying pass (phase 18) over the named panels, with the draft saved first. */
+  // The panels that need a pass (of `panelIds`, or all), chosen after the save from the episode as
+  // saved: the draft may have deleted panels, or staled or restored passes, the last read predates.
+  const unifyPanels = (panelIds?: string[]) => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const { data: saved } = await api.GET('/comics/{id}', { params: { path: { id } } })
+    if (!saved) return
+    const ep = saved as Episode
+    const ids = unifyTargets(ep.pages.flatMap((pg) => inOrder(pg.panels).map((p) => p.id)).filter((pid) => !panelIds || panelIds.includes(pid)),
+      ep.unify, ep.settings.unify, ep.settings.unify).wanted
+    if (!ids.length) return absorb(ep) // nothing left to pass; the status lines say so
+    const { data, error } = await api.POST('/comics/{id}/runs', {
+      params: { path: { id } },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'unify', panel_ids: ids },
     })
     if (error || !data) return setNote({ text: detail(error), error: true })
     const job = data.job_id
@@ -508,8 +534,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // A panel whose colour mode overrides the episode's says so, on its frame and in the list.
   const badges = Object.fromEntries(panels.flatMap((p) => {
     const tint = base.colour[p.id]
+    const pass = base.unify[p.id]
     const label = [states[p.id] && badge(states[p.id]), p.colour_mode && p.colour_mode !== draft.settings.colour_mode && (p.colour_mode === 'monochrome' ? 'mono' : 'colour'),
-      tint?.required && !tint.current && (tint.result ? 'colour stale' : 'colour to match')]
+      tint?.required && !tint.current && (tint.result ? 'colour stale' : 'colour to match'),
+      pass?.required && !pass.current && (pass.result ? 'pass stale' : 'to unify')]
       .filter(Boolean).join(' · ')
     return label ? [[p.id, label]] : []
   }))
@@ -667,13 +695,26 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           </p>
           <Button size="sm" variant={draft.settings.colour_match ? 'secondary' : 'ghost'} aria-pressed={draft.settings.colour_match} className="self-start text-sm"
             onClick={() => setSettings({ colour_match: !draft.settings.colour_match })}>
-            <Palette />Match scene colours
+            <Palette />Scene colours
           </Button>
           <p className="text-xs text-muted-foreground">
             {!draft.settings.colour_match ? 'Pages show and export the art as rendered.'
               : draft.settings.colour_mode === 'monochrome' ? 'Monochrome panels are never matched.'
               : "A scene's panels take its reference's colours; set it in the scene."}
           </p>
+          <UnifyControls
+            settings={draft.settings.unify}
+            saved={base.settings.unify}
+            views={base.unify}
+            order={draft.pages.flatMap((pg) => inOrder(pg.panels).map((p) => [p.id, `Page ${pg.index + 1}, panel ${p.order + 1}`] as const))}
+            run={base.unify_run}
+            estimate={base.unify_estimate}
+            job={base.unify_run?.job_id != null ? jobs.get(base.unify_run.job_id) : undefined}
+            busy={busy}
+            onChange={(patch, key) => setSettings({ unify: { ...draft.settings.unify, ...patch } }, key && `unify-${key}`)}
+            onRun={() => void unifyPanels()}
+            onCancel={(runId) => void cancelRun(runId)}
+          />
         </fieldset>
         <nav aria-label="Scenes" className="flex flex-col gap-1">
           <div className="flex items-center">
@@ -871,6 +912,19 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onAccept={(s) => void acceptPanel(s)}
             onCancel={(s) => void cancelRun(s.run_id)}
             onImport={(f) => void importImage(chosen.id, f)}
+          />
+        )}
+        {chosen && selected?.kind === 'panel' && base.unify[chosen.id] && (
+          <PanelPass
+            key={`pass-${chosen.id}`}
+            view={base.unify[chosen.id]}
+            settings={draft.settings.unify}
+            original={draft.settings.unify.original.includes(chosen.id)}
+            mono={colourMode(chosen as Panel, draft.settings) === 'monochrome'}
+            busy={busy || base.unify_run?.status === 'running'}
+            onOriginal={(on) => setSettings({ unify: { ...draft.settings.unify,
+              original: on ? [...draft.settings.unify.original, chosen.id] : draft.settings.unify.original.filter((x) => x !== chosen.id) } })}
+            onRun={() => void unifyPanels([chosen.id])}
           />
         )}
         {chosen && chosenLine && selected?.kind === 'bubble' && (
@@ -1600,7 +1654,7 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, onLine, 
 
 type ColourProps = {
   settings: SceneColour // the draft's
-  enabled: boolean // the episode's Match scene colours
+  enabled: boolean // the episode's Scene colours
   members: { panel: Panel; label: string; mono: boolean }[] // the scene's panels, in reading order
   view?: SceneColourView // the saved episode's
   tints: Record<string, PanelColourView>
@@ -1716,6 +1770,129 @@ function SceneColours({ c }: { c: ColourProps }) {
           <Button size="icon" variant="ghost" className="size-7" aria-label={`Cancel the colour match`} onClick={() => c.onCancel(run.id)}><X /></Button>
         )}
         <span role="status" className={`min-w-0 truncate text-xs font-medium tabular-nums ${run?.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`} title={status}>{status}</span>
+      </div>
+    </fieldset>
+  )
+}
+
+/** The unifying pass in Renders (phase 18): on by default, its strength, whether poses are sent
+ *  again, and the run over every panel that needs it, with its cost before and its progress during. */
+function UnifyControls({ settings, saved, views, order, run, estimate, job, busy, onChange, onRun, onCancel }: {
+  settings: UnifySettings // the draft's
+  saved: UnifySettings // the saved episode's, which `views` were read under
+  views: Record<string, PanelUnifyView>
+  order: (readonly [string, string])[] // every draft panel's id and label, in reading order
+  run?: UnifyRun | null
+  estimate?: Estimate | null
+  job?: JobState
+  busy: boolean
+  onChange: (patch: Partial<UnifySettings>, key: string | null) => void
+  onRun: () => void // saves, then passes what the saved episode needs
+  onCancel: (runId: string) => void
+}) {
+  const label = new Map(order)
+  const inScene = order.filter(([pid]) => views[pid])
+  // Unsaved knobs stale every pass once saved: the run then covers every panel it may pass.
+  const edited = (['strength', 'steps', 'retain_pose'] as const).some((k) => settings[k] !== saved[k])
+  const { wanted, waiting } = unifyTargets(inScene.map(([pid]) => pid), views, settings, saved)
+  const running = run?.status === 'running'
+  const cost = estimateText(wanted.length, estimate, ['pass', 'passes'])
+  const status = running
+    ? (run.cancelling ? 'Cancelling'
+      : `Unifying ${Math.min(run.done + 1, run.targets.length)} of ${run.targets.length}${run.at ? `: ${label.get(run.at) ?? 'a panel'} from #${run.at_source}` : ''}${job?.status === 'running' ? ` · ${Math.round(job.progress * 100)}%` : ''}`)
+    : run?.status === 'failed' ? `Failed: ${run.error ?? 'unknown error'}; the panels passed before it are kept`
+    : run?.status === 'cancelled' ? `Cancelled after ${run.done} of ${run.targets.length}; Unify passes the rest`
+    : !settings.enabled ? 'Off: pages show and export each panel as it was before the pass.'
+    : wanted.length ? `${wanted.length} panel${wanted.length === 1 ? '' : 's'} to unify${edited ? ' at the new settings' : ''} · ${cost ?? 'time not measured yet'}`
+    : inScene.length ? 'Every scene panel is unified.' : 'No scene panel has an image yet.'
+  return (
+    <>
+      <Button size="sm" variant={settings.enabled ? 'secondary' : 'ghost'} aria-pressed={settings.enabled} className="self-start text-sm"
+        onClick={() => onChange({ enabled: !settings.enabled }, null)}>
+        <Blend />Unifying pass
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        {settings.enabled ? 'Each scene panel is redrawn lightly from its matched art, so a scene reads as one light. Every panel costs a GPU pass.'
+          : 'Pages show the art before the pass; passes already made are kept.'}
+      </p>
+      {settings.enabled && (
+        <>
+          <Num label={`Pass strength (${UNIFY_STRENGTH.min}–${UNIFY_STRENGTH.max})`} value={settings.strength} min={UNIFY_STRENGTH.min} max={UNIFY_STRENGTH.max} step={0.05}
+            onChange={(v) => onChange({ strength: Math.min(UNIFY_STRENGTH.max, Math.max(UNIFY_STRENGTH.min, Math.round(v * 100) / 100)) }, 'strength')} />
+          <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground" title="Send the render's pose and picked maps again; off lets the light pass move lines a little">
+            <input type="checkbox" className="size-4 accent-primary" checked={settings.retain_pose} onChange={(e) => onChange({ retain_pose: e.target.checked }, null)} />
+            Keep poses in the pass
+          </label>
+          {waiting.length > 0 && (
+            <p className="text-xs font-medium break-words text-foreground">
+              {waiting.map((pid) => label.get(pid)).join(', ')} {waiting.length === 1 ? 'waits' : 'wait'}: {views[waiting[0]].error}
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !wanted.length} onClick={onRun}>
+              <Blend />Unify
+            </Button>
+            {running && (
+              <Button size="icon" variant="ghost" className="size-7" aria-label="Cancel the unifying pass" onClick={() => onCancel(run.id)}><X /></Button>
+            )}
+          </div>
+        </>
+      )}
+      <p role="status" className={`text-xs font-medium tabular-nums break-words ${run?.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{status}</p>
+    </>
+  )
+}
+
+/** A panel's unifying pass (phase 18): before and after, what it is, and Use original. */
+function PanelPass({ view, settings, original, mono, busy, onOriginal, onRun }: {
+  view: PanelUnifyView // the saved episode's
+  settings: UnifySettings // the draft's
+  original: boolean // the draft's Use original
+  mono: boolean
+  busy: boolean
+  onOriginal: (on: boolean) => void
+  onRun: () => void
+}) {
+  const [after, setAfter] = useState(true)
+  const r = view.result
+  const passed = view.current && r ? r : null // a stale pass is not offered
+  const src = passed ? (after ? passed.unified_id : passed.pre_unify_id) : view.shown_id
+  const text = !settings.enabled ? 'Off for this episode: the page shows the art before the pass.'
+    : view.error ? `Can't pass: ${view.error}`
+    : !r ? 'Not unified yet.'
+    : !view.current ? 'Stale: unify again. The page shows the art before the pass.'
+    : `Unified · #${r.unified_id} from #${r.pre_unify_id}${r.seconds != null ? ` in ${seconds(r.seconds)}` : ''}${original ? '; the page shows the original' : ''}`
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Unifying pass</legend>
+      <div className="flex items-center gap-2">
+        <span className="grid h-16 w-12 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-muted">
+          {src != null && <img src={posterUrl(src)} alt={passed && after ? 'After the pass' : 'Before the pass'} className={`size-full object-cover ${mono ? 'grayscale' : ''}`} />}
+        </span>
+        <p role={view.error && settings.enabled ? 'alert' : undefined}
+          className={`min-w-0 flex-auto text-xs tabular-nums break-words ${view.error && settings.enabled ? 'font-medium text-destructive' : view.required && !view.current ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+          {text}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {passed && (
+          <div role="group" aria-label="Pass view" className="flex h-7 shrink-0 rounded-[6px] bg-muted p-0.5">
+            {([false, true] as const).map((v) => (
+              <button key={String(v)} type="button" aria-pressed={after === v}
+                className="rounded-[4px] px-2 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => setAfter(v)}>
+                {v ? 'After' : 'Before'}
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="flex items-center gap-1 text-xs font-medium text-muted-foreground" title="The page shows and exports the art before the pass; the pass is kept">
+          <input type="checkbox" className="size-4 accent-primary" checked={original} disabled={!settings.enabled} onChange={(e) => onOriginal(e.target.checked)} />
+          Use original
+        </label>
+        {settings.enabled && !original && !view.error && !view.current && (
+          <Button size="sm" variant="ghost" className="text-sm" disabled={busy} onClick={onRun}><Blend />Unify this panel</Button>
+        )}
       </div>
     </fieldset>
   )
