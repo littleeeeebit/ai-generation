@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, LayoutGrid, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, ImageUp, LayoutGrid, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, locationsQuery, loraLabel, MAX_CONTROLS, onEvent, posesQuery, posterUrl, runJob, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
@@ -15,7 +15,7 @@ import {
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   moveLine, newSfx, owners, panelState, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES,
-  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, entryLabel, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
@@ -29,6 +29,8 @@ import { ScriptEditor } from './ScriptEditor'
 type Stage = components['schemas']['PanelStage']
 type Refresh = components['schemas']['RefreshOut']
 type Resolved = components['schemas']['Resolved']
+type SceneColourView = components['schemas']['SceneColourView']
+type PanelColourView = components['schemas']['PanelColourView']
 /** The episode as GET /comics/{id} returns it, its pages typed. */
 export type Episode = Omit<components['schemas']['EpisodeDoc'], 'pages' | 'settings' | 'scenes'> & Doc
 
@@ -157,11 +159,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // What the preview reads from the server beyond the draft page, which changes its hashes and what a
   // render may draw from with no edit here: the episode's sheet copies (a refresh), and every saved
   // panel's image and run (a panel continues from one that may sit on another page), and the pose
-  // library (an Auto panel takes whatever fits it now).
+  // library (an Auto panel takes whatever fits it now), and each panel's stored colour match: the
+  // preview draws it under the draft's settings, so the saved `shown_id` (under the saved ones) can
+  // miss a match the draft would show.
   const library = useQuery(posesQuery)
   const sheetsKey = doc ? JSON.stringify([doc.base.sheets.map((s) => s.hash), doc.base.pages.map((pg) => pg.panels.map((q) => q.image_id)),
     Object.entries(doc.base.panels).map(([k, s]) => [k, s.status, s.input_hash, s.detail_stale, s.source_stale]),
-    library.data?.map((e) => [e.id, e.revision])]) : ''
+    library.data?.map((e) => [e.id, e.revision]), Object.entries(doc.base.colour).map(([k, t]) => [k, t.result?.hash ?? null, t.result?.matched_id ?? null])]) : ''
   useEffect(() => {
     if (!pageKey) return
     const aborted = new AbortController() // a newer edit or another page replaces this preview
@@ -299,6 +303,21 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     const s = data.panels[panelId]
     if (s?.status === 'running') setJobs((prev) => (prev.has(s.job_id) ? prev : new Map(prev).set(s.job_id, { status: 'queued', progress: 0 })))
     absorb(data as Episode)
+  })
+
+  /** Match a scene's colours (phase 17), with the scene's settings saved first. A run with nothing
+   *  to compute (every panel left as rendered) queues no job. */
+  const matchColours = (sceneId: string) => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const { data, error } = await api.POST('/comics/{id}/runs', {
+      params: { path: { id } },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'colour', scene_ids: [sceneId] },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    const job = data.job_id
+    if (job != null) setJobs((prev) => (prev.has(job) ? prev : new Map(prev).set(job, { status: 'queued', progress: 0 })))
+    await reload()
   })
 
   const cancelRun = (runId: string) => act(async () => {
@@ -488,7 +507,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview, draft.scenes, base.scenes, draft.settings, base.settings))]] : [])))
   // A panel whose colour mode overrides the episode's says so, on its frame and in the list.
   const badges = Object.fromEntries(panels.flatMap((p) => {
-    const label = [states[p.id] && badge(states[p.id]), p.colour_mode && p.colour_mode !== draft.settings.colour_mode && (p.colour_mode === 'monochrome' ? 'mono' : 'colour')]
+    const tint = base.colour[p.id]
+    const label = [states[p.id] && badge(states[p.id]), p.colour_mode && p.colour_mode !== draft.settings.colour_mode && (p.colour_mode === 'monochrome' ? 'mono' : 'colour'),
+      tint?.required && !tint.current && (tint.result ? 'colour stale' : 'colour to match')]
       .filter(Boolean).join(' · ')
     return label ? [[p.id, label]] : []
   }))
@@ -644,6 +665,15 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           <p className="text-xs text-muted-foreground">
             {draft.settings.detail_faces ? "The kept image's faces are redrawn; a panel with none keeps its image." : 'Kept images are used as rendered.'}
           </p>
+          <Button size="sm" variant={draft.settings.colour_match ? 'secondary' : 'ghost'} aria-pressed={draft.settings.colour_match} className="self-start text-sm"
+            onClick={() => setSettings({ colour_match: !draft.settings.colour_match })}>
+            <Palette />Match scene colours
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {!draft.settings.colour_match ? 'Pages show and export the art as rendered.'
+              : draft.settings.colour_mode === 'monochrome' ? 'Monochrome panels are never matched.'
+              : "A scene's panels take its reference's colours; set it in the scene."}
+          </p>
         </fieldset>
         <nav aria-label="Scenes" className="flex flex-col gap-1">
           <div className="flex items-center">
@@ -791,6 +821,22 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             panels={inScene(chosenScene.id)}
             onChange={(patch, key) => editScene(chosenScene.id, patch, key)}
             onDelete={() => { change((d) => removeScene(d, chosenScene.id)); setSceneId(null) }}
+            colour={{
+              settings: draft.settings.scene_colour[chosenScene.id] ?? DEFAULT_SCENE_COLOUR,
+              enabled: draft.settings.colour_match,
+              members: draft.pages.flatMap((pg) => inOrder(pg.panels).filter((p) => p.scene_id === chosenScene.id)
+                .map((p) => ({ panel: p, label: `Page ${pg.index + 1}, panel ${p.order + 1}`, mono: colourMode(p, draft.settings) === 'monochrome' }))),
+              view: base.colour_scenes[chosenScene.id],
+              tints: base.colour,
+              job: (() => { const j = base.colour_scenes[chosenScene.id]?.run?.job_id; return j != null ? jobs.get(j) : undefined })(),
+              unsaved: changed,
+              busy,
+              onChange: (patch, key) => setSettings({ scene_colour: {
+                ...draft.settings.scene_colour, [chosenScene.id]: { ...(draft.settings.scene_colour[chosenScene.id] ?? DEFAULT_SCENE_COLOUR), ...patch },
+              } }, key && `${chosenScene.id}:colour-${key}`),
+              onMatch: () => void matchColours(chosenScene.id),
+              onCancel: (runId) => void cancelRun(runId),
+            }}
           />
         )}
         {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
@@ -1552,14 +1598,139 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, onLine, 
   )
 }
 
-/** A scene: its location (whose references show here, for the person only) and its own tags. */
-function SceneInspector({ scene, label, locations, panels, onChange, onDelete }: {
+type ColourProps = {
+  settings: SceneColour // the draft's
+  enabled: boolean // the episode's Match scene colours
+  members: { panel: Panel; label: string; mono: boolean }[] // the scene's panels, in reading order
+  view?: SceneColourView // the saved episode's
+  tints: Record<string, PanelColourView>
+  job?: JobState
+  unsaved: boolean
+  busy: boolean
+  onChange: (patch: Partial<SceneColour>, key: string | null) => void
+  onMatch: () => void
+  onCancel: (runId: string) => void
+}
+
+const REFERENCE_BY: Record<string, string> = { user: 'your pick', accepted: 'the first accepted panel', only: 'its only colour panel' }
+
+/** What a panel's colour match is, in a few words (phase 17). */
+function tintText(t: PanelColourView | undefined, mono: boolean, excluded: boolean): string {
+  if (mono) return 'monochrome: never matched'
+  if (excluded) return 'left as rendered'
+  if (!t) return 'no image yet'
+  const r = t.result
+  if (!r) return t.planned === 'done' || t.planned === null ? 'not matched yet' : 'as rendered'
+  if (!t.current) return t.required ? 'stale: match again' : 'as rendered'
+  return r.status === 'done' ? `matched · #${r.matched_id} at ${r.strength}` : 'as rendered'
+}
+
+/** A scene's colour match: the reference, the strength, each panel before and after, and Match. */
+function SceneColours({ c }: { c: ColourProps }) {
+  const [after, setAfter] = useState<Record<string, boolean>>({})
+  const run = c.view?.run
+  const running = run?.status === 'running'
+  const withArt = c.members.filter((m) => m.panel.image_id != null)
+  const refId = c.view?.reference_panel_id
+  const refLabel = c.members.find((m) => m.panel.id === refId)?.label
+  const stale = c.members.filter((m) => c.tints[m.panel.id]?.required && !c.tints[m.panel.id]?.current).length
+  // An unsaved strength: the saved matches are not what Match makes now.
+  const restrength = !!c.view && c.settings.strength !== c.view.strength
+  // colour.GAP, judged by the server: the panel's mean colour is further from the reference's than drift
+  const far = c.members.filter((m) => c.tints[m.panel.id]?.far && !c.settings.excluded.includes(m.panel.id)).map((m) => m.label)
+  const status = running ? (run.cancelling ? 'Cancelling' : c.job?.status === 'running' ? `Matching ${Math.round(c.job.progress * 100)}%` : 'Queued')
+    : run?.status === 'failed' ? `Failed: ${run.error ?? 'unknown error'}` : run?.status === 'cancelled' ? 'Cancelled'
+    : restrength ? `Strength ${c.settings.strength}, unsaved: Match to apply it`
+    : stale ? `${stale} panel${stale === 1 ? '' : 's'} to match` : withArt.length ? 'Every panel is current' : 'No panel has an image yet'
+  return (
+    <fieldset className="flex flex-col gap-2" disabled={!c.enabled}>
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Colour match{c.enabled ? '' : ' · off for this episode (Renders)'}</legend>
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Reference</span>
+        <select className={SELECT} value={c.settings.reference_panel_id ?? ''} onChange={(e) => c.onChange({ reference_panel_id: e.target.value || null }, null)}>
+          <option value="">Auto: the first accepted panel</option>
+          {withArt.map((m) => <option key={m.panel.id} value={m.panel.id}>{m.label}</option>)}
+          {c.settings.reference_panel_id && !withArt.some((m) => m.panel.id === c.settings.reference_panel_id) && (
+            <option value={c.settings.reference_panel_id}>A panel no longer in this scene</option>
+          )}
+        </select>
+      </label>
+      <p role={c.view?.error ? 'alert' : undefined} className={`text-xs tabular-nums break-words ${c.view?.error ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+        {c.view?.error ? `Can't match: ${c.view.error}`
+          : refLabel ? `Matched to ${refLabel} (#${c.view?.reference_artifact_id}), ${REFERENCE_BY[c.view?.reference_by ?? ''] ?? ''}` : 'No reference yet'}
+        {c.unsaved ? ' · as saved; Match saves your edits first' : ''}
+      </p>
+      <Num label="Strength (0: as rendered)" value={c.settings.strength} min={0} max={1} step={0.05}
+        onChange={(v) => c.onChange({ strength: Math.min(1, Math.max(0, Math.round(v * 100) / 100)) }, 'strength')} />
+      <ul aria-label="Panels of the scene" className="flex flex-col gap-2">
+        {c.members.map((m) => {
+          const t = c.tints[m.panel.id]
+          const excluded = c.settings.excluded.includes(m.panel.id)
+          const matched = t?.current && t.result?.status === 'done' ? t.result : null // a stale match is not offered
+          const showAfter = !!matched && (after[m.panel.id] ?? true)
+          const src = showAfter ? matched!.matched_id! : matched ? matched.source_id : m.panel.image_id
+          return (
+            <li key={m.panel.id} className="flex items-center gap-2">
+              <span className="grid h-12 w-9 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-muted">
+                {src != null && <img src={posterUrl(src)} alt={`${m.label}, ${showAfter ? 'matched' : 'as rendered'}`} className={`size-full object-cover ${m.mono ? 'grayscale' : ''}`} />}
+              </span>
+              <span className="flex min-w-0 flex-auto flex-col">
+                <span className="truncate text-xs font-medium">{m.label}{m.panel.id === refId ? ' · reference' : ''}</span>
+                <span className={`truncate text-xs tabular-nums ${t?.required && !t.current ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+                  {tintText(t, m.mono, excluded)}{restrength && matched && t?.current ? ', strength changed' : ''}
+                </span>
+              </span>
+              {matched && (
+                <div role="group" aria-label={`${m.label} view`} className="flex h-7 shrink-0 rounded-[6px] bg-muted p-0.5">
+                  {([false, true] as const).map((v) => (
+                    <button key={String(v)} type="button" aria-pressed={showAfter === v}
+                      className="rounded-[4px] px-2 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      onClick={() => setAfter((a) => ({ ...a, [m.panel.id]: v }))}>
+                      {v ? 'After' : 'Before'}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!m.mono && (
+                <label className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground" title="Leave this panel as rendered: its light is meant to differ">
+                  <input type="checkbox" className="size-4 accent-primary" checked={excluded}
+                    onChange={(e) => c.onChange({ excluded: e.target.checked ? [...c.settings.excluded, m.panel.id] : c.settings.excluded.filter((x) => x !== m.panel.id) }, null)} />
+                  Skip
+                </label>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {far.length > 0 && (
+        <p className="text-xs font-medium break-words text-foreground">
+          {far.join(', ')} {far.length === 1 ? 'differs' : 'differ'} from the reference by more than drift, so the match pushes its colours.
+          If the light differs, give the scene one lighting and time of day and render again; if it is the shot (a close-up against a wide one) or the light is meant to differ, Skip it.
+        </p>
+      )}
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="secondary" className="text-sm" disabled={c.busy || running || !withArt.length || (!!c.view?.error && !c.unsaved)} onClick={c.onMatch}>
+          <Palette />Match colours
+        </Button>
+        {running && run && (
+          <Button size="icon" variant="ghost" className="size-7" aria-label={`Cancel the colour match`} onClick={() => c.onCancel(run.id)}><X /></Button>
+        )}
+        <span role="status" className={`min-w-0 truncate text-xs font-medium tabular-nums ${run?.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`} title={status}>{status}</span>
+      </div>
+    </fieldset>
+  )
+}
+
+/** A scene: its location (whose references show here, for the person only), its own tags and,
+ *  phase 17, its colour match. */
+function SceneInspector({ scene, label, locations, panels, onChange, onDelete, colour }: {
   scene: Scene
   label: string
   locations: Location[]
   panels: number // how many panels are in it
   onChange: (patch: Partial<Scene>, key: string | null) => void
   onDelete: () => void
+  colour: ColourProps
 }) {
   const loc = locations.find((l) => l.id === scene.location_id)
   const key = (f: string) => `${scene.id}:${f}`
@@ -1595,6 +1766,7 @@ function SceneInspector({ scene, label, locations, panels, onChange, onDelete }:
       <p className="text-xs font-medium text-muted-foreground tabular-nums">
         {panels === 0 ? 'No panel is in this scene yet: pick it in a panel\'s Scene field.' : `${panels} panel${panels === 1 ? '' : 's'} in this scene; an edit here makes their renders stale.`}
       </p>
+      {panels > 0 && <SceneColours c={colour} />}
       <Button size="sm" variant="ghost" className="self-start text-sm" onClick={onDelete}><Trash2 />Delete scene</Button>
     </fieldset>
   )

@@ -1551,6 +1551,19 @@ export interface components {
             /** Why */
             why: string | null;
         };
+        /** ColourRun */
+        ColourRun: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number | null;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            /** Cancelling */
+            cancelling: boolean;
+        };
         /**
          * Comparison
          * @description A layout Choice comparison (studio.comic.choice): Jev and local Mica on the same frozen
@@ -1759,6 +1772,14 @@ export interface components {
             render_estimate: components["schemas"]["RenderEstimate"] | null;
             /** Scorer Missing */
             scorer_missing: string | null;
+            /** Colour Scenes */
+            colour_scenes: {
+                [key: string]: components["schemas"]["SceneColourView"];
+            };
+            /** Colour */
+            colour: {
+                [key: string]: components["schemas"]["PanelColourView"];
+            };
         };
         /** EpisodeIn */
         EpisodeIn: {
@@ -1791,7 +1812,8 @@ export interface components {
          * @description The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
          *     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
          *     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
-         *     candidate's faces are redrawn, and at what denoise (within detail.face's limits).
+         *     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
+         *     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...).
          */
         EpisodeSettings: {
             /**
@@ -1826,6 +1848,18 @@ export interface components {
              * @default 0.4
              */
             detail_strength: number;
+            /**
+             * Colour Match
+             * @default true
+             */
+            colour_match: boolean;
+            /**
+             * Scene Colour
+             * @default {}
+             */
+            scene_colour: {
+                [key: string]: components["schemas"]["SceneColour"];
+            };
         };
         /** EpisodeSummary */
         EpisodeSummary: {
@@ -2553,6 +2587,55 @@ export interface components {
             timing: {
                 [key: string]: number;
             };
+        };
+        /**
+         * PanelColour
+         * @description A panel's scene colour match (phase 17): `done` made `matched_id` from `source_id` (its kept
+         *     art, never an earlier match) toward `reference_id`; `identity` uses the source as it is (the
+         *     reference panel itself, or strength 0: no pixels saved); `skipped_mono` and `excluded` use it
+         *     too. `hash`: the plan it carried out (service.colour_plan); another plan now reads it stale.
+         */
+        PanelColour: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "identity" | "skipped_mono" | "excluded";
+            /** Source Id */
+            source_id: number;
+            /** Reference Id */
+            reference_id?: number | null;
+            /** Reference Panel Id */
+            reference_panel_id?: string | null;
+            /** Matched Id */
+            matched_id?: number | null;
+            /** Strength */
+            strength?: number | null;
+            /** Transform */
+            transform?: {
+                [key: string]: unknown;
+            } | null;
+            /** Hash */
+            hash: string;
+            /** Run Id */
+            run_id: string;
+        };
+        /**
+         * PanelColourView
+         * @description A panel's colour match (phase 17): what is stored and whether the page may show it.
+         */
+        PanelColourView: {
+            result: components["schemas"]["PanelColour"] | null;
+            /** Current */
+            current: boolean;
+            /** Planned */
+            planned: ("done" | "identity" | "skipped_mono" | "excluded") | null;
+            /** Required */
+            required: boolean;
+            /** Shown Id */
+            shown_id: number | null;
+            /** Far */
+            far: boolean;
         };
         /**
          * PanelImages
@@ -3371,11 +3454,13 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats" | "pages" | "panels" | "layout";
+            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour";
             /** Panel Ids */
             panel_ids?: string[] | null;
             /** Page Ids */
             page_ids?: string[] | null;
+            /** Scene Ids */
+            scene_ids?: string[] | null;
             /** Provider */
             provider?: ("jev" | "mica") | null;
             /** Input */
@@ -3392,7 +3477,7 @@ export interface components {
             /** Run Id */
             run_id: string;
             /** Job Id */
-            job_id: number;
+            job_id: number | null;
             /** Revision */
             revision: number;
         };
@@ -3418,6 +3503,45 @@ export interface components {
              * @default
              */
             time_tags: string;
+        };
+        /**
+         * SceneColour
+         * @description How a scene's panels are colour-matched (phase 17; studio.comic.colour): to the reference
+         *     panel's art, the user's pick or, None, the scene's first accepted panel in reading order, at
+         *     `strength` (0: as rendered). `excluded`: panels of the scene left as rendered (their light is
+         *     meant to differ). Kept in the settings, not on the scene: the scene is part of the accepted
+         *     panel script's document, which a new field would send back to review.
+         */
+        SceneColour: {
+            /** Reference Panel Id */
+            reference_panel_id?: string | null;
+            /**
+             * Strength
+             * @default 0.5
+             */
+            strength: number;
+            /**
+             * Excluded
+             * @default []
+             */
+            excluded: string[];
+        };
+        /**
+         * SceneColourView
+         * @description A scene's colour match (phase 17; service.colour_view).
+         */
+        SceneColourView: {
+            /** Reference Panel Id */
+            reference_panel_id: string | null;
+            /** Reference Artifact Id */
+            reference_artifact_id: number | null;
+            /** Reference By */
+            reference_by: ("user" | "accepted" | "only") | null;
+            /** Error */
+            error: string | null;
+            /** Strength */
+            strength: number;
+            run: components["schemas"]["ColourRun"] | null;
         };
         /**
          * Score

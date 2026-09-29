@@ -81,12 +81,14 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
             "tags: " + ", ".join(tags),
         ]
     cells = []
-    shown = {req.get("source"), req.get("mask")}
+    shown = {req.get("source"), req.get("mask"), req.get("reference")}
     if "source" in req:
         source = image(api, req["source"])
         cells.append((f"source #{req['source']}", source))
         if "mask" in req:
             cells.append((f"mask #{req['mask']} (magenta)", masked(api, source, req["mask"])))
+    if "reference" in req:  # comic.colour_match: the panel whose colours the source takes
+        cells.append((f"reference #{req['reference']}", image(api, req["reference"])))
     for c in req.get("controls") or []:
         cells.append((f"{c['type']} #{c['map']} · S {c['strength']} · {c['start']}–{c['end']}", image(api, c["map"])))
         shown.add(c["map"])
@@ -102,6 +104,9 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
             "sampler", "scheduler", "seed"]
     settings = " · ".join(f"{k} {req[k]}" for k in keys if req.get(k) is not None)
     lines = [f"#{id} {pipeline} · {settings}", f"prompt: {req.get('prompt', '')}"]
+    if "reference" in req:  # a colour match has no prompt of its own: write in both panels'
+        lines[1:] = [f"{k} #{req[k]} prompt: {json.loads(get(api, f'/artifacts/{req[k]}')['request_json']).get('prompt', '')}"
+                     for k in ("source", "reference")]
     if req.get("detail_faces"):
         lines.append("detail_faces: " + ", ".join(f"{k} {v}" for k, v in req["detail_faces"].items()))
     if req.get("face_prompt"):

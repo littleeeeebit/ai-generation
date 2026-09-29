@@ -38,6 +38,8 @@ from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
 from studio.recipes.comic import (
     ComicBeats,
+    ComicColour,
+    ComicColourMatch,
     ComicCompare,
     ComicCrop,
     ComicLayout,
@@ -114,6 +116,8 @@ def main() -> None:
             T2VAnimaH3(),
             ComicRender(expander, settings.tags_path, settings),
             ComicCrop(detailer.detector),
+            ComicColour(),
+            ComicColourMatch(),
             ComicBeats(expander),
             ComicPages(expander),
             ComicPanels(expander),
