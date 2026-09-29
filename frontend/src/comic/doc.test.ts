@@ -244,7 +244,11 @@ test('undo keeps the image a render set meanwhile', () => {
 })
 
 test('undo across a mirror keeps the fractions on the art as it is now shown', () => {
-  const with_ = (d: Doc, patch: Partial<Panel>): Doc => ({ ...d, pages: [{ ...d.pages[0], panels: [{ ...d.pages[0].panels[0], ...patch }] }] })
+  // Panel b continues from a: its focus is a fraction of a's art.
+  const with_ = (d: Doc, patch: Partial<Panel>): Doc => {
+    const a = { ...d.pages[0].panels[0], ...patch }
+    return { ...d, pages: [{ ...d.pages[0], panels: [a, { ...d.pages[0].panels[0], id: 'b', order: 1, lines: [], continues_from: 'a', continuation_focus: [0.25, 0.5] }] }] }
+  }
   const art: Partial<Panel> = {
     anchors: [{ speaker_ref: 'lead:1', point: [0.3, 0.2], source: 'manual', confirmed: true }],
     protected: [{ id: 'r', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }], crop: { mode: 'cover', focal: [0.4, 0.5] },
@@ -256,6 +260,7 @@ test('undo across a mirror keeps the fractions on the art as it is now shown', (
   assert.deepEqual(p.anchors![0].point, [0.7, 0.2])
   assert.equal(p.protected![0].x, 0.7)
   assert.deepEqual(p.crop.focal, [0.6, 0.5])
+  assert.deepEqual(withOwned(before, current).pages[0].panels[1].continuation_focus, [0.75, 0.5])
   assert.deepEqual(withOwned(before, with_(current, { mirror: false })).pages[0].panels[0].anchors![0].point, [0.3, 0.2])
 })
 
