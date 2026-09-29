@@ -16,7 +16,7 @@ export function ControlChips(props: {
   error: string | null
   onChange: (controls: Control[]) => void
   onEdit: (i: number, kind: 'pose' | 'sketch') => void
-  onSketch: () => void
+  onSketch?: () => void // none: no Sketch button
 }) {
   const { value, busy, error, onChange, onEdit, onSketch } = props
   const set = (i: number, patch: Partial<Control>) => onChange(value.map((c, j) => (j === i ? { ...c, ...patch } : c)))
@@ -44,7 +44,7 @@ export function ControlChips(props: {
           <Loader2 className="size-3.5 animate-spin" />{busy}
         </li>
       )}
-      {value.length < MAX_CONTROLS && (
+      {onSketch && value.length < MAX_CONTROLS && (
         <li>
           <button
             type="button"

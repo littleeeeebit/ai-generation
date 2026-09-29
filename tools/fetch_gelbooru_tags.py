@@ -1,4 +1,4 @@
-"""Build the tag dictionary for prompt expansion: <data_dir>/models/tags/gelbooru.csv
+"""Build the tag dictionary for prompt expansion: <data_dir>/models/taggers/gelbooru.csv
 (`name,type,count`, names as Gelbooru stores them, sorted by count).
 
     python tools/fetch_gelbooru_tags.py [--min-count 50] [--resume] [--sleep 1] [--limit 100]

@@ -60,8 +60,6 @@ class Settings:
     local_context: int = 32768
     # The loopback port of the local Mica helper (comic phase 12), started only while it answers.
     mica_port: int = 8010
-    # temporary: in-place ComfyUI path until models move into <data_dir>/models (decision log)
-    comfy_models_dir: Path = Path(r"C:\ComfyUI_windows_portable\ComfyUI\models")
     # System RAM the model registry may fill with resident groups (Anima ≈ 7 GiB, Wan ≈ 34 GiB);
     # it also never loads past what the machine has free. STUDIO_RAM_BUDGET_GB.
     ram_budget_gb: float = 52.0
@@ -71,13 +69,16 @@ class Settings:
     # KNOWN names set in the real environment when load() ran: they win over the env file.
     from_environment: frozenset[str] = frozenset()
 
+    # Every model is under models_dir, one folder per kind (diffusion_models, vae, text_encoders,
+    # controlnet, loras, upscale, llm, pose, depth, segmentation, detection, taggers, scorers). A
+    # bundle a loader reads as one folder (a diffusers layout, SeedVR2's DiT and VAE) stays whole
+    # under its main kind. tools/fetch_models.py puts each file where these read it.
     @property
     def models_dir(self) -> Path:
         return self.data_dir / "models"
 
     @property
     def loras_dir(self) -> Path:
-        # To share ComfyUI's folder, make this a junction to it (mklink /J); no setting needed.
         return self.models_dir / "loras"
 
     @property
@@ -91,26 +92,25 @@ class Settings:
     @property
     def tags_path(self) -> Path:
         # Built by tools/fetch_gelbooru_tags.py.
-        return self.models_dir / "tags" / "gelbooru.csv"
+        return self.models_dir / "taggers" / "gelbooru.csv"
 
+    # The rest are fetched by tools/fetch_models.py unless noted.
     @property
     def lllite_inpaint_path(self) -> Path:
-        return self.comfy_models_dir / "controlnet" / "anima-lllite-inpainting-v2.safetensors"
+        return self.models_dir / "controlnet" / "anima-lllite-inpainting-v2.safetensors"
 
-    # Both fetched by tools/fetch_models.py.
     @property
     def tagger_dir(self) -> Path:
-        return self.models_dir / "wd-tagger"
+        return self.models_dir / "taggers" / "wd-tagger"
 
     @property
     def sam_dir(self) -> Path:
-        return self.models_dir / "sam2.1-hiera-large"
+        return self.models_dir / "segmentation" / "sam2.1-hiera-large"
 
-    # Phase 6, all fetched by tools/fetch_models.py.
     @property
     def control_weights(self) -> dict[str, Path]:
         """Control type -> its LLLite weight."""
-        d = self.models_dir / "anima-lllite"
+        d = self.models_dir / "controlnet"
         return {
             "pose": d / "anima-lllite-pose-1.safetensors",
             "depth": d / "anima-lllite-depth-1.safetensors",
@@ -119,7 +119,7 @@ class Settings:
 
     @property
     def dwpose_dir(self) -> Path:
-        return self.models_dir / "dwpose"
+        return self.models_dir / "pose" / "dwpose"
 
     @property
     def rtmw_dir(self) -> Path:
@@ -127,45 +127,43 @@ class Settings:
 
     @property
     def depth_dir(self) -> Path:
-        return self.models_dir / "depth-anything-v2-large"
+        return self.models_dir / "depth" / "depth-anything-v2-large"
 
     @property
     def face_detector_path(self) -> Path:
-        return self.models_dir / "adetailer" / "face_yolov9c.pt"
+        return self.models_dir / "detection" / "face_yolov9c.pt"
 
-    # Phase 7. The code is fetched by tools/fetch_models.py (seedvr2-code); the weights are read
-    # in place from ComfyUI's folder for now (decision log), never written there.
+    # Phase 7. The code goes to vendor/ (seedvr2-code); its CLI reads the DiT and VAE from one folder.
     @property
     def seedvr2_code_dir(self) -> Path:
         return self.data_dir / "vendor" / "seedvr2"
 
     @property
     def seedvr2_weights_dir(self) -> Path:
-        return self.comfy_models_dir / "SEEDVR2"
+        return self.models_dir / "upscale" / "seedvr2"
 
-    # Phase 8, Wan2.2 I2V: all read in place from ComfyUI's folders for now (temporary, decision
-    # log). umT5's tokenizer is inside its own file.
+    # Phase 8, Wan2.2 I2V (the experts from Civitai). umT5's tokenizer is inside its own file.
     @property
     def wan_high_path(self) -> Path:
-        return self.comfy_models_dir / "diffusion_models" / "DasiwaWAN22I2V14BLightspeed_boundbiteHighV10.safetensors"
+        return self.models_dir / "diffusion_models" / "DasiwaWAN22I2V14BLightspeed_snatchkissHighV11.safetensors"
 
     @property
     def wan_low_path(self) -> Path:
-        return self.comfy_models_dir / "diffusion_models" / "DasiwaWAN22I2V14BLightspeed_boundbiteLowV10.safetensors"
+        return self.models_dir / "diffusion_models" / "DasiwaWAN22I2V14BLightspeed_snatchkissLowV11.safetensors"
 
     @property
     def umt5_path(self) -> Path:
-        return self.comfy_models_dir / "text_encoders" / "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        return self.models_dir / "text_encoders" / "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
 
     @property
     def wan_vae_path(self) -> Path:
-        return self.comfy_models_dir / "vae" / "Wan2.1_VAE.safetensors"
+        return self.models_dir / "vae" / "Wan2_1_VAE_fp32.safetensors"
 
     # Phase 9, MiniMax H3: the checkpoint and turbo LoRA were put here by hand; the encoder, VAEs
     # and configs are fetched beside them by tools/fetch_models.py.
     @property
     def h3_dir(self) -> Path:
-        return self.models_dir / "minimax-h3"
+        return self.models_dir / "diffusion_models" / "minimax-h3"
 
 
 def load() -> Settings:
@@ -198,7 +196,6 @@ def load() -> Settings:
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
         local_context=int(os.environ.get("STUDIO_LOCAL_CONTEXT") or Settings.local_context),
         mica_port=int(os.environ.get("STUDIO_MICA_PORT") or Settings.mica_port),
-        comfy_models_dir=Path(os.environ.get("STUDIO_COMFY_MODELS") or Settings.comfy_models_dir),
         ram_budget_gb=float(os.environ.get("STUDIO_RAM_BUDGET_GB") or Settings.ram_budget_gb),
         env_path=env_path,
         from_environment=from_environment,
@@ -231,7 +228,6 @@ KNOWN = {
         Var("STUDIO_VAE_TILING", "bool", "Tiled VAE decode: 7.1 GiB peak instead of 11 at 1024²", _on(Settings.vae_tiling)),
         Var("STUDIO_COMPILE", "bool", "torch.compile the transformer: faster steps, ~2 min on a shape's first run", _on(Settings.compile)),
         Var("STUDIO_SAGE", "bool", "SageAttention; off is PyTorch SDPA, closer to ComfyUI's images, slower", _on(Settings.sage)),
-        Var("STUDIO_COMFY_MODELS", "path", "ComfyUI's models folder, read in place (temporary)", str(Settings.comfy_models_dir)),
         Var("STUDIO_RAM_BUDGET_GB", "float", "System RAM (GiB) models may stay in between jobs", str(Settings.ram_budget_gb)),
         Var("STUDIO_H3_MEMTRACE", "file", "Diagnosis: each H3 job dumps a CUDA memory snapshot here"),
         Var("GEMINI_API_KEY", "secret", "Gemini, for expansion and translating Korean ideas"),
@@ -245,7 +241,7 @@ KNOWN = {
         Var("HTTPS_PROXY", "secret", "HTTP proxy for the tag dictionary tool; the backend's Gemini calls use it too"),
         Var("GELBOORU_API_KEY", "secret", "Gelbooru, for tools/fetch_gelbooru_tags.py"),
         Var("GELBOORU_USER_ID", "int", "Gelbooru user id, for tools/fetch_gelbooru_tags.py"),
-        Var("CIVITAI_TOKEN", "secret", "Civitai, for tools/convert_anima29b.py"),
+        Var("CIVITAI_TOKEN", "secret", "Civitai, for tools/convert_anima29b.py and the Wan experts (tools/fetch_models.py)"),
     )
 }
 # A line that sets a variable, as python-dotenv reads it.

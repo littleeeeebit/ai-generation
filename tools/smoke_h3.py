@@ -114,7 +114,7 @@ def main() -> None:
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     settings = settings_mod.load()
-    folder = settings.models_dir / "minimax-h3"
+    folder = settings.h3_dir
     if args.only == "block":
         block(folder / h3.CHECKPOINT, args.rows)
         return

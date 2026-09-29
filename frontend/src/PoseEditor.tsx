@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Plus, RotateCcw, Trash2, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, fileUrl, runJob } from './api'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
@@ -18,7 +18,8 @@ const pct = (v: number) => Math.round(v * 1000) / 10
  * `inspector`, a side list holds each joint's position (%) and a Visible switch, people can be
  * added and removed, and a click on the image places the selected joint (the next one is then
  * selected): the keyboard route to everything the canvas does. With `boxes`, each person also has
- * a body box whose corners drag. A joint is visible at score SEEN or above, as the backend draws.
+ * a body box whose corners drag. `side`: more fields atop the joint list (a library entry's tags).
+ * A joint is visible at score SEEN or above, as the backend draws.
  */
 export function PoseEditor(props: {
   image: number
@@ -30,10 +31,11 @@ export function PoseEditor(props: {
   saveLabel: string
   inspector?: boolean
   boxes?: boolean
+  side?: ReactNode
   onSave: (people: Person[]) => Promise<void>
   onClose: () => void
 }) {
-  const { image, width: w, height: h, initial, title, note, saveLabel, inspector, boxes, onSave, onClose } = props
+  const { image, width: w, height: h, initial, title, note, saveLabel, inspector, boxes, side, onSave, onClose } = props
   const [people, setPeople] = useState<Person[] | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [sel, setSel] = useState<{ p: number; i: number }>({ p: 0, i: 0 })
@@ -207,6 +209,7 @@ export function PoseEditor(props: {
         </div>
         {inspector && (
           <aside aria-label="Joints" className="flex w-full shrink-0 flex-col gap-2 overflow-y-auto border-t p-3 lg:w-80 lg:border-t-0 lg:border-l">
+            {side}
             <div className="flex flex-wrap items-center gap-1">
               {shown.map((pp, pi) => (
                 <button key={pi} type="button" aria-pressed={pi === sel.p}

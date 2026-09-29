@@ -9,7 +9,7 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { LlmPicker } from '../ExpandControls'
 import type { JobState } from '../jobState'
-import { MAX_PAGES, MAX_PANELS } from './doc'
+import { MAX_PAGES, MAX_PANELS, SHOTS } from './doc'
 import type { Episode } from './EpisodeEditor'
 import { carried, handSplit, sideOf, turns, type Split, type SplitPage } from './split'
 
@@ -601,7 +601,6 @@ function SplitCards({ pages, beats, onBeat, onPage }: {
   )
 }
 
-const SHOTS: Record<PanelScript['shot'], string> = { close_up: 'close-up', bust: 'bust', cowboy: 'cowboy', full_body: 'full body', wide: 'wide' }
 const ANGLES: Record<PanelScript['angle'], string> = { eye_level: 'eye level', above: 'from above', below: 'from below', dutch: 'dutch angle' }
 
 const parsePanels = (text: string): PanelsDoc | null => {

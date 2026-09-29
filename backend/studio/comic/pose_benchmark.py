@@ -92,7 +92,7 @@ CANDIDATES = {
         "source": "yzd-v/DWPose @ 1a7144101628d69ee7a3768d1ee3a094070dc388, as the studio's pose control reads it "
                   "(engine/preprocess.py, a port of easy_dwpose 1.0.2)",
         "licence": "Apache-2.0",
-        "dir": "dwpose",
+        "dir": "pose/dwpose",
         "files": {
             "yolox_l.onnx": (216_746_733, "7860ae79de6c89a3c1eb72ae9a2756c0ccfbe04b7791bb5880afabd97855a411"),
             "dw-ll_ucoco_384.onnx": (134_399_116, "724f4ff2439ed61afb86fb8a1951ec39c6220682803b4a8bd4f598cd913b1843"),

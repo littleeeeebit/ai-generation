@@ -3,7 +3,7 @@ revision, each file checked against its sha256 in studio.comic.scoring.
 
     python tools/fetch_comic_scorer.py
 
--> <data_dir>/models/cafe-aesthetic: config.json, preprocessor_config.json, README.md (the card,
+-> <data_dir>/models/scorers/cafe-aesthetic: config.json, preprocessor_config.json, README.md (the card,
    AGPL-3.0), model.safetensors and manifest.json.
 
 The repository ships only a PyTorch bin. It is loaded here with weights_only=True (tensors only,

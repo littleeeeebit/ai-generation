@@ -1,7 +1,7 @@
 """Phase 9: INT8 ConvRot, H3 loading and its name map, seconds and canvas sizing, H3 LoRAs, audio in
 the video writer, quoted dialogue through translation, and the *.h3 pipelines on fakes. All on
 synthetic tensors and files, except two checks that read tensor names (never tensors) of the
-public H3 releases in models/minimax-h3 and skip when they are absent."""
+public H3 releases in models/diffusion_models/minimax-h3 and skip when they are absent."""
 
 import contextlib
 import io
@@ -27,7 +27,7 @@ from studio.pipelines import h3 as pipes
 from studio.pipelines.base import ArtifactRef, Cancelled, RunContext, registry
 from studio.settings import Settings
 
-REAL = Path(__file__).resolve().parents[2] / "models" / "minimax-h3"
+REAL = Path(__file__).resolve().parents[2] / "models" / "diffusion_models" / "minimax-h3"
 
 # --- INT8 ConvRot ---------------------------------------------------------------------------------
 
@@ -245,7 +245,7 @@ def test_the_curve_time_embedding_interpolates_and_clamps():
 @pytest.fixture(scope="module")
 def real_model():
     if not (REAL / h3.CHECKPOINT).is_file():
-        pytest.skip("the H3 checkpoint is not in models/minimax-h3")
+        pytest.skip("the H3 checkpoint is not in models/diffusion_models/minimax-h3")
     header, _ = lora.read_header(REAL / h3.CHECKPOINT)
     config = json.loads((REAL / "transformer/config.json").read_text(encoding="utf-8"))
     return header, h3.build_transformer(config, tuple(header["adaln_t_table"]["shape"]))
@@ -389,7 +389,7 @@ def test_h3_block_keys_are_not_mistaken_for_anima():
 def test_the_real_turbo_lora_maps_with_nothing_left_over(real_model):
     path = REAL / h3.TURBO
     if not path.is_file():
-        pytest.skip("the turbo LoRA is not in models/minimax-h3")
+        pytest.skip("the turbo LoRA is not in models/diffusion_models/minimax-h3")
     header, _ = lora.read_header(path)  # tensor names and shapes; a public release, not models/loras
     _, model = real_model
     targets = lora.h3_targets("turbo", header, lora.h3_key_map(model))

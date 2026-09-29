@@ -263,6 +263,49 @@ class Crop(Doc):
     focal: Point = (0.5, 0.5)
 
 
+class PanelPose(Doc):
+    """How a panel's render takes a pose from the library (phase 16; studio.comic.poses). `auto`
+    picks the best entry for its head count, shot and action at render time (none fits: it renders
+    without one and says so); `pinned` uses the named entry at the revision pinned; `off` uses none.
+    The pose's skeleton is fitted into the render (`contain`: whole, centred; `cover`: filling it).
+    Strength and window are an LLLite pose control's, within Anima's request limits."""
+
+    mode: Literal["auto", "pinned", "off"] = "auto"
+    pose_id: Annotated[str, Field(max_length=64)] | None = None
+    pose_revision: int | None = Field(None, ge=1)
+    strength: float = Field(0.7, ge=0.0, le=2.0)
+    start: float = Field(0.0, ge=0.0, le=1.0)
+    end: float = Field(0.8, ge=0.0, le=1.0)
+    fit: Literal["contain", "cover"] = "contain"
+
+    @model_validator(mode="after")
+    def _pinned(self):
+        if self.start > self.end:
+            raise ValueError(f"the pose starts at {self.start}, after it ends at {self.end}")
+        if (self.mode == "pinned") != (self.pose_id is not None and self.pose_revision is not None):
+            raise ValueError("a pinned pose names its entry and revision, and only a pinned one does")
+        return self
+
+
+class PanelControl(Doc):
+    """A depth or line (any-test) map the user picked for the panel (phase 16), sent beside its pose."""
+
+    type: Literal["depth", "any"]
+    map: int
+    strength: float = Field(1.0, ge=0.0, le=2.0)
+    start: float = Field(0.0, ge=0.0, le=1.0)
+    end: float = Field(1.0, ge=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _window(self):
+        if self.start > self.end:
+            raise ValueError(f"a control starts at {self.start}, after it ends at {self.end}")
+        return self
+
+
+MAX_CONTROLS = 3  # AnimaRequest.controls: the pose and the picked maps together
+
+
 def rect(x: float, y: float, w: float, h: float) -> list[tuple[float, float]]:
     return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
 
@@ -351,6 +394,8 @@ class Panel(Doc):
     # Where the source is cut when its shape is not this panel's: the point (a fraction of the
     # source) the crop centres on. None places it around the source's faces (service.crop_box).
     continuation_focus: Point | None = None
+    pose: PanelPose = PanelPose()  # phase 16: the library pose its render takes
+    controls: list[PanelControl] = Field([], max_length=MAX_CONTROLS)  # phase 16: picked depth and line maps
     image_id: int | None = None
     seed: int | None = None
     render_size: tuple[int, int] | None = None  # the server's: the art's pixels, set with image_id

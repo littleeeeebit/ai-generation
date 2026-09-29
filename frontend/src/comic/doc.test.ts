@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addLine, addPanel, blankPage, bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
+  addLine, addPanel, blankPage, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
   type StageView, estimateText, seconds, unlink,
@@ -208,6 +208,10 @@ test('a continuation to a deleted panel or page goes with it; the others stay', 
   assert.notEqual(renderInputs(linked[0].panels[1]), renderInputs(b))
   assert.notEqual(renderInputs({ ...b, continuation_strength: 0.6 }), renderInputs(b))
   assert.notEqual(renderInputs({ ...b, continuation_focus: [0.5, 0.2] }), renderInputs(b))
+  // So are the pose and the picked maps; a panel made here has the server's defaults.
+  assert.equal(renderInputs({ ...b, pose: { ...DEFAULT_POSE }, controls: [] }), renderInputs(b))
+  assert.notEqual(renderInputs({ ...b, pose: { ...DEFAULT_POSE, mode: 'off' } }), renderInputs(b))
+  assert.notEqual(renderInputs({ ...b, controls: [{ type: 'depth', map: 3, strength: 1, start: 0, end: 1 }] }), renderInputs(b))
 })
 
 test('renumbering after a move keeps ids and alternates sides from a left page', () => {

@@ -44,6 +44,7 @@ from studio.recipes.comic import (
     ComicPages,
     ComicPanels,
     ComicPoseBench,
+    ComicPoseCapture,
     ComicPoseSamples,
     ComicRender,
 )
@@ -120,6 +121,7 @@ def main() -> None:
             ComicCompare(settings=settings),
             ComicPoseSamples(),
             ComicPoseBench(settings),
+            ComicPoseCapture(),
             TagBackfill(tagger, settings.data_dir),
         ),
         default_registry(settings, before_gpu=expander.free_gpu, smalls={TAGGER: tagger}),

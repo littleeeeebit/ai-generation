@@ -1,4 +1,4 @@
-"""Convert Civitai Anima-2.9B into one self-contained diffusers folder: <data_dir>/models/anima-2.9b-diffusers.
+"""Convert Civitai Anima-2.9B into one self-contained diffusers folder: <data_dir>/models/diffusion_models/anima-2.9b.
 
 The official circlestone-labs/Anima-Base-v1.0-Diffusers supplies text_encoder, vae, tokenizers and
 scheduler; only transformer and text_conditioner come from the 2.9B checkpoint.
@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from studio import settings as settings_mod
-from studio.engine.registry import ANIMA_FOLDER, BLOCK_MAP
+from studio.engine.registry import ANIMA_BASE_FOLDER, ANIMA_FOLDER, BLOCK_MAP
 
 BASE_REPO = "circlestone-labs/Anima-Base-v1.0-Diffusers"
 URL = "https://civitai.com/api/download/models/3224434?fileId=3106672"
@@ -203,7 +203,7 @@ def main() -> None:
 
     models = settings_mod.load().models_dir
     out = models / ANIMA_FOLDER
-    base = models / "anima-base-diffusers"
+    base = models / ANIMA_BASE_FOLDER
     if out.exists() and not args.force:
         if (out / BLOCK_MAP).exists():
             raise SystemExit(f"{out} exists; pass --force to replace it")
@@ -218,7 +218,7 @@ def main() -> None:
 
     snapshot_download(BASE_REPO, local_dir=str(base))
 
-    ckpt = args.checkpoint.resolve() if args.checkpoint else models / CKPT_NAME
+    ckpt = args.checkpoint.resolve() if args.checkpoint else models / "diffusion_models" / CKPT_NAME
     if not ckpt.exists():
         download(ckpt)
     verify_checkpoint(ckpt)

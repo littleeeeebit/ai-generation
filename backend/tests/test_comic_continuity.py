@@ -560,7 +560,9 @@ def test_a_face_detail_that_fails_is_offered_again_not_hidden(w):
 
 def test_an_export_from_before_phase_14_stays_current():
     page = models.blank_page(0)
-    old = page.model_dump(mode="json", exclude={"panels": {"__all__": {"continues_from", "continuation_strength", "continuation_focus"}}})
+    # A page before phase 14 had none of these fields (nor phase 16's pose and controls).
+    later = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls"}
+    old = page.model_dump(mode="json", exclude={"panels": {"__all__": later}})
     assert service.page_hash(page, models.EpisodeSettings()) == service._hash(old)
 
 
