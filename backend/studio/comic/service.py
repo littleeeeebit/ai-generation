@@ -26,6 +26,13 @@ Stage state (`stage_state_json`):
     unify:    {panel_id: {run_id, result: models.PanelUnify}}
               the panel's latest unifying run and its stored pass (phase 18)
     unify_run: run_id                        the episode's latest unifying run
+    occupancy: {panel_id: {image_id, v, run_id, size, faces, bodies, errors}}
+              what the detectors found in the image the page showed for the panel (phase 19;
+              bubbles.detect): boxes as fractions of that image, each with its confidence
+    bubbles:  {page_id: {run_id, hash, placements: {bubble_id: {cost, attention, explain, px, anchor, locked}}}}
+              the page's latest balloon placement: what it was placed from (bubbles.inputs) and
+              each written line's balloon's record
+    bubbles_run: run_id                      the episode's latest placement run
     removed:  {panel_id: {image_id, seed, render_size}}  a removed panel's server fields, so an undo
               that brings the panel back brings its image back (server_fields; REMOVED_KEPT)
 
@@ -79,6 +86,12 @@ what the page shows before the pass (its current colour match, else its art) and
 it (models.PanelUnify). Its hash is the plan it carried out (unify_plan): a new art, match, prompt,
 LoRA or setting reads it stale. The page shows a pass only while it is current, the pass is on and
 the panel is not set to its original (unify_view); nothing upstream ever draws from a pass.
+
+Phase 19: a bubbles run (stage `bubbles`) targets pages. Each panel whose shown image has no
+detection gets a comic.detect step (no image saved); then the pages' balloons are placed on the
+document as it is then (studio.comic.bubbles), locked ones kept, and the placement is stored with
+the hash of what it was placed from: an edit to a line, anchor, frame, crop or shown image reads it
+stale. With every panel detected already (a text edit), the pages are placed on the request, no job.
 """
 
 import hashlib
@@ -90,6 +103,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from studio.comic import (
+    bubbles,
     choice,
     colour,
     layouts,
@@ -1612,6 +1626,150 @@ def _unify_run_view(st: dict) -> dict | None:
     }  # fmt: skip
 
 
+# --- balloon placement (phase 19)
+
+DETECT_STEP = "comic.detect"
+
+
+def shown_ids(ps: list[Page], passes: dict) -> dict[str, int | None]:
+    """Each panel's image as the page draws it (post_view's passes), its art when it has no pass."""
+    return {str(p.id): passes[str(p.id)]["shown_id"] if str(p.id) in passes else p.image_id for page in ps for p in page.panels}
+
+
+def detections(st: dict, shown: dict[str, int | None]) -> dict[str, dict | None]:
+    """Each panel's detection of the image the page shows for it; None when it has none of that one."""
+    held = st.get("occupancy", {})
+    return {
+        pid: rec if (rec := held.get(pid)) and image is not None and rec["image_id"] == image and rec["v"] == bubbles.DETECT_VERSION else None
+        for pid, image in shown.items()
+    }  # fmt: skip
+
+
+def placement_hash(page: Page, shown: dict, recs: dict) -> str:
+    return _hash(bubbles.inputs(page, shown, recs))
+
+
+def start_bubbles(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
+                  page_ids: list[str]) -> dict:
+    """Place the named pages' balloons (studio.comic.bubbles). Each panel whose shown image has no
+    detection yet gets a comic.detect step of comic.bubbles, and the pages are placed once the job
+    has them; when every panel is detected already (a text or anchor edit), they are placed here and
+    no job is queued (`job_id` None). Invalid when a page is unknown or placement is running. Submit
+    and the stage write happen with no await between them."""
+    st = state(ep)
+    if request_id in st["requests"]:
+        run = st["runs"][st["requests"][request_id]]
+        return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    if (running := st["runs"].get(st.get("bubbles_run") or "")) is not None and running["status"] == "running":
+        raise Invalid("balloons are being placed; cancel that run first")
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    known = {str(p.id) for p in ps}
+    targets = list(dict.fromkeys(page_ids))
+    if not targets or (bad := next((i for i in targets if i not in known), None)):
+        raise Invalid(f"no page {bad} in this episode" if targets else "name the pages to place")
+    shown = shown_ids(ps, post_view(ps, st, sc, es)[2])
+    recs = detections(st, shown)
+    items = [{"panel_id": str(p.id), "source": shown[str(p.id)]}
+             for page in ps if str(page.id) in targets for p in page.in_order()
+             if shown[str(p.id)] is not None and recs[str(p.id)] is None]  # fmt: skip
+    run_id = str(uuid.uuid4())
+    job = submit("comic.bubbles", {"episode_id": ep.id, "run_id": run_id, "items": items}) if items else None
+    st["runs"][run_id] = {
+        "id": run_id, "stage": "bubbles", "targets": targets, "request_id": request_id, "input_hash": None,
+        "job_id": job and job.id, "status": "running", "outputs": [], "error": None, "attention": None,
+        "steps": [{"target": i["panel_id"], "pipeline": DETECT_STEP, "request_hash": _hash({"source": i["source"], "v": bubbles.DETECT_VERSION}),
+                   "seed": None, "parents": [i["source"]], "outputs": None} for i in items],
+    }  # fmt: skip
+    st["requests"][request_id] = run_id
+    st["bubbles_run"] = run_id
+    values = {"stage_state_json": json.dumps(st)}
+    if job is None:
+        _place(ps, st, sc, es, st["runs"][run_id])
+        values = {"pages_json": _dump(ps), "stage_state_json": json.dumps(st)}
+    ep = _write(store, ep, revision, **values)
+    return {"run_id": run_id, "job_id": job and job.id, "revision": ep.revision}
+
+
+def _place(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, run: dict) -> None:
+    """Place the run's pages in `ps` as they are now, store each page's placement and settle the run."""
+    shown = shown_ids(ps, post_view(ps, st, sc, es)[2])
+    recs = detections(st, shown)
+    held = st.setdefault("bubbles", {})
+    flagged = 0
+    for i, page in enumerate(ps):
+        if str(page.id) not in run["targets"]:
+            continue
+        prior = held.get(str(page.id), {}).get("placements", {})
+        placed, records = bubbles.place(page, recs, prior)
+        ps[i] = placed
+        held[str(page.id)] = {"run_id": run["id"], "hash": placement_hash(placed, shown, recs), "placements": records}
+        flagged += sum(bool(r["attention"]) for r in records.values())
+    # A target page deleted while its panels were detected is left out.
+    run["input_hash"] = _hash({str(pg.id): held[str(pg.id)]["hash"] for pg in ps if str(pg.id) in run["targets"]})
+    run.update(status="review", attention=f"{flagged} balloon{'s' if flagged != 1 else ''} need a look" if flagged else None)
+
+
+def detected(store: Store, episode_id: str, run_id: str, panel_id: str, image_id: int, found: dict) -> None:
+    """A panel's detection, from its job as soon as its step ran (bubbles.detect): kept for that
+    image whichever run asks next; a later detection of the same image replaces it."""
+    if (found_ := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found_
+    for step in run["steps"]:
+        if step["target"] == panel_id:
+            step["outputs"] = []
+    st.setdefault("occupancy", {})[panel_id] = {"image_id": image_id, "v": bubbles.DETECT_VERSION, "run_id": run_id, **found}
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+
+
+def finish_bubbles(store: Store, episode_id: str, run_id: str) -> None:
+    """A placement run whose detections are recorded: its pages placed as the document is now,
+    unless it was cancelled meanwhile (its job then ends cancelled, and reconcile settles it)."""
+    if (found := _running(store, episode_id, run_id)) is None or found[2].get("cancel_requested"):
+        return
+    ep, st, run = found
+    ps = pages(ep)
+    _place(ps, st, script(ep), settings(ep), run)
+    store.update_episode(ep.id, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
+
+
+def bubbles_view(ps: list[Page], st: dict, passes: dict) -> tuple[dict, dict]:
+    """Per page: its latest placement's run, records (bubble id -> bubbles.place's) and `status`:
+    `none` (never placed), `current` (the page still hashes as placed) or `stale`. Per panel with
+    art: its detection of the image the page shows (None: not detected yet), whether it is
+    `uncertain` and why, and `people` (the head count it expects)."""
+    shown = shown_ids(ps, passes)
+    recs = detections(st, shown)
+    held = st.get("bubbles", {})
+    out = {}
+    for page in ps:
+        entry = held.get(str(page.id))
+        status = "none" if entry is None else "current" if entry["hash"] == placement_hash(page, shown, recs) else "stale"
+        out[str(page.id)] = {"status": status, "run_id": entry and entry["run_id"], "placements": entry["placements"] if entry else {}}
+    occ = {}
+    for page in ps:
+        for p in page.panels:
+            rec = recs[str(p.id)]
+            occ[str(p.id)] = {
+                "image_id": shown[str(p.id)], "detected": rec and {k: rec[k] for k in ("size", "faces", "bodies", "errors")},
+                "uncertain": bubbles.occupancy(p, rec).uncertain, "people": poses.head_count(p),
+            }  # fmt: skip
+    return out, occ
+
+
+def _bubbles_run_view(st: dict) -> dict | None:
+    run = st["runs"].get(st.get("bubbles_run") or "")
+    if run is None:
+        return None
+    return {
+        "id": run["id"], "job_id": run["job_id"], "status": run["status"], "error": run["error"], "attention": run["attention"],
+        "cancelling": run["status"] == "running" and run.get("cancel_requested", False), "targets": run["targets"],
+        "done": sum(s["outputs"] is not None for s in run["steps"]), "steps": len(run["steps"]),
+    }  # fmt: skip
+
+
 # --- the script (phase 5: beats; phase 6: the page split; phase 7: the panel script)
 
 # Each script stage: the Script field its document lives in, and the key its replaced entries
@@ -2306,10 +2464,12 @@ def page_hash(page: Page, es: EpisodeSettings) -> str:
     """What an export of the page shows: its art, frames and lettering, and which panels are
     greyscaled (a page with none hashes as before phase 8). A panel's continuation is how its art
     is made, not what the page shows (and an export from before phase 14 stays current); so are its
-    pose and picked maps (phase 16). Pass the page as drawn (showing): a colour match is its art."""
+    pose and picked maps (phase 16), and so are its speaker anchors, protected rectangles and whether
+    a balloon is locked (phase 19): where balloons are placed from, not what is drawn. Pass the page
+    as drawn (showing): a colour match is its art."""
     mono = sorted(str(i) for i in mono_panels(page, es))
-    how = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls"}
-    doc = page.model_dump(mode="json", exclude={"panels": {"__all__": how}})
+    how = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls", "anchors", "protected"}
+    doc = page.model_dump(mode="json", exclude={"panels": {"__all__": how}, "bubbles": {"__all__": {"position_locked"}}})
     return _hash({"page": doc, "mono": mono} if mono else doc)
 
 
@@ -2328,7 +2488,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     which reads as `stale` too), the run's continuation and what a running render is doing (`phase`).
     Phase 16: the pose the run took (`pose`, its snapshot's). Phase 17: each scene's colour match and
     each panel's (colour_view); an export's page hash is of the page as drawn (showing). Phase 18:
-    each panel's unifying pass (unify_view), the latest unify run and one pass's time so far."""
+    each panel's unifying pass (unify_view), the latest unify run and one pass's time so far. Phase
+    19: each page's balloon placement and each panel's detection (bubbles_view), the latest placement run."""
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
     made = {i: r["input_hash"] for r in st["runs"].values() for i in r["outputs"]}  # image id -> its render's hash
     stages, attention = {}, []
@@ -2359,6 +2520,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             if run["attention"] and status in ("review", "failed"):
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
     colour_scenes, colour_panels, passes = post_view(ps, st, sc, es)
+    placed, occupancy = bubbles_view(ps, st, passes)
     hashes = {str(p.id): page_hash(showing(p, passes), es) for p in ps}
     exports = [
         {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
@@ -2392,6 +2554,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "unify": passes,
         "unify_run": _unify_run_view(st),
         "unify_estimate": unify_estimate(st),
+        "bubbles": placed,
+        "bubbles_run": _bubbles_run_view(st),
+        "occupancy": occupancy,
     }
 
 

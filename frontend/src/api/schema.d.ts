@@ -1469,6 +1469,30 @@ export interface components {
              */
             live: "same" | "changed" | "deleted";
         };
+        /**
+         * BubblesRun
+         * @description The episode's latest placement run.
+         */
+        BubblesRun: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number | null;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            /** Attention */
+            attention: string | null;
+            /** Cancelling */
+            cancelling: boolean;
+            /** Targets */
+            targets: string[];
+            /** Done */
+            done: number;
+            /** Steps */
+            steps: number;
+        };
         /** Candidate */
         Candidate: {
             /** Layout Id */
@@ -1728,6 +1752,34 @@ export interface components {
             /** Seconds */
             seconds?: number | null;
         };
+        /** Detected */
+        Detected: {
+            /** Size */
+            size: [
+                number,
+                number
+            ];
+            /** Faces */
+            faces: components["schemas"]["Detection"][];
+            /** Bodies */
+            bodies: components["schemas"]["Detection"][];
+            /** Errors */
+            errors: {
+                [key: string]: string;
+            };
+        };
+        /** Detection */
+        Detection: {
+            /** Box */
+            box: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Score */
+            score: number;
+        };
         /** EpisodeDoc */
         EpisodeDoc: {
             /** Id */
@@ -1786,6 +1838,15 @@ export interface components {
             };
             unify_run: components["schemas"]["UnifyRun"] | null;
             unify_estimate: components["schemas"]["RenderEstimate"] | null;
+            /** Bubbles */
+            bubbles: {
+                [key: string]: components["schemas"]["PagePlacement"];
+            };
+            bubbles_run: components["schemas"]["BubblesRun"] | null;
+            /** Occupancy */
+            occupancy: {
+                [key: string]: components["schemas"]["PanelOccupancy"];
+            };
         };
         /** EpisodeIn */
         EpisodeIn: {
@@ -2508,6 +2569,20 @@ export interface components {
             /** Fetch */
             fetch: string | null;
         };
+        /** PagePlacement */
+        PagePlacement: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "current" | "stale";
+            /** Run Id */
+            run_id: string | null;
+            /** Placements */
+            placements: {
+                [key: string]: components["schemas"]["Placement"];
+            };
+        };
         /**
          * PageSplit
          * @description The second script call's result (phase 6), editable: the episode's pages in reading order,
@@ -2667,6 +2742,19 @@ export interface components {
             detail_status: ("done" | "no_faces" | "disabled") | null;
             /** Detail Seconds */
             detail_seconds: number | null;
+        };
+        /**
+         * PanelOccupancy
+         * @description What balloons avoid in a panel (phase 19; service.bubbles_view).
+         */
+        PanelOccupancy: {
+            /** Image Id */
+            image_id: number | null;
+            detected: components["schemas"]["Detected"] | null;
+            /** Uncertain */
+            uncertain: string | null;
+            /** People */
+            people: number;
         };
         /**
          * PanelScript
@@ -2919,6 +3007,26 @@ export interface components {
             schema: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * Placement
+         * @description A balloon's latest placement (bubbles.place).
+         */
+        Placement: {
+            /** Cost */
+            cost: number;
+            /** Attention */
+            attention: ("unknown_speaker" | "collision" | "overflow" | "uncertain_detection")[];
+            /** Explain */
+            explain: {
+                [key: string]: unknown;
+            };
+            /** Px */
+            px: number;
+            /** Anchor */
+            anchor: number[] | null;
+            /** Locked */
+            locked: boolean;
         };
         /** PlanRemoved */
         PlanRemoved: {
@@ -3521,7 +3629,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify";
+            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify" | "bubbles";
             /** Panel Ids */
             panel_ids?: string[] | null;
             /** Page Ids */

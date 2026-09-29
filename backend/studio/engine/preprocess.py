@@ -264,7 +264,7 @@ RTMW_THRESHOLD = 2.9885
 
 def _humanart_boxes(session, bgr: np.ndarray) -> np.ndarray:
     """rtmlib's YOLOX for an export with NMS inside: a 640 letterbox padded with 114 at the bottom
-    right, then persons (label 0) scoring over 0.3, x0 y0 x1 y1 in image pixels."""
+    right, then persons (label 0) scoring over 0.3: x0 y0 x1 y1 in image pixels and the score."""
     import cv2
 
     h, w = bgr.shape[:2]
@@ -275,7 +275,7 @@ def _humanart_boxes(session, bgr: np.ndarray) -> np.ndarray:
     x = np.ascontiguousarray(padded.transpose(2, 0, 1), dtype=np.float32)[None]
     dets, labels = session.run(None, {session.get_inputs()[0].name: x})
     keep = (dets[0, :, 4] > MIN_SCORE) & (labels[0] == 0)
-    return dets[0, keep, :4] / ratio
+    return dets[0, keep, :5] / np.array([ratio, ratio, ratio, ratio, 1], dtype=np.float32)
 
 
 class Rtmw:
@@ -299,6 +299,25 @@ class Rtmw:
         """(N, 133, 2) points in pixels, (N, 133) raw scores (rtmlib's mean of the x and y maxima)
         and the (N, 4) x0 y0 x1 y1 pixel boxes read (the whole image when no one was found).
         `boxes`, as fractions, are read instead of the detector's (the benchmark's keypoint-only pass)."""
+        det, pose = self._load()
+        rgb = np.asarray(image.convert("RGB"))
+        H, W = rgb.shape[:2]
+        # The detector's pipeline reads BGR; the pose model's reads RGB (their pipeline.json to_rgb).
+        found = (_humanart_boxes(det, np.ascontiguousarray(rgb[..., ::-1]))[:, :4] if boxes is None
+                 else np.asarray(boxes, dtype=np.float32).reshape(-1, 4) * np.array([W, H, W, H], dtype=np.float32))  # fmt: skip
+        kp, score = _keypoints(pose, found, rgb, combine=lambda x, y: (x + y) / 2)
+        if len(found) == 0:
+            found = np.array([[0, 0, W, H]], dtype=np.float32)
+        return kp, score, found
+
+    def persons(self, image: Image.Image) -> list[tuple[tuple[float, float, float, float], float]]:
+        """The detector's person boxes alone (x0 y0 x1 y1 in pixels) with their scores: comic phase
+        19's body occupancy. No keypoints are read."""
+        det, _ = self._load()
+        bgr = np.ascontiguousarray(np.asarray(image.convert("RGB"))[..., ::-1])
+        return [(tuple(float(v) for v in d[:4]), float(d[4])) for d in _humanart_boxes(det, bgr)]
+
+    def _load(self):
         if self._sessions is None:
             if not all((self.dir / f).is_file() for f in self.FILES):
                 raise ModelMissing(f"RTMW not found in {self.dir}; run `python tools/fetch_pose_candidates.py rtmw`")
@@ -307,16 +326,7 @@ class Rtmw:
             self._sessions = tuple(
                 ort.InferenceSession(str(self.dir / f), providers=["CPUExecutionProvider"]) for f in self.FILES
             )
-        det, pose = self._sessions
-        rgb = np.asarray(image.convert("RGB"))
-        H, W = rgb.shape[:2]
-        # The detector's pipeline reads BGR; the pose model's reads RGB (their pipeline.json to_rgb).
-        found = (_humanart_boxes(det, np.ascontiguousarray(rgb[..., ::-1])) if boxes is None
-                 else np.asarray(boxes, dtype=np.float32).reshape(-1, 4) * np.array([W, H, W, H], dtype=np.float32))  # fmt: skip
-        kp, score = _keypoints(pose, found, rgb, combine=lambda x, y: (x + y) / 2)
-        if len(found) == 0:
-            found = np.array([[0, 0, W, H]], dtype=np.float32)
-        return kp, score, found
+        return self._sessions
 
 
 # --- depth and grey -----------------------------------------------------------------------------

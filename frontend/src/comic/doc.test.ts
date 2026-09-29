@@ -5,7 +5,7 @@ import {
   addLine, addPanel, blankPage, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds, unlink, unifyTargets,
+  type StageView, estimateText, seconds, unlink, unifyTargets, artRect, onArt, ofArt, speakers, cast, W, H,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
@@ -368,6 +368,41 @@ test('Unify runs what the draft needs, not what the saved episode needed', () =>
   assert.deepEqual(unifyTargets(ids, views, off, off), { wanted: [], waiting: [] })
   // A knob edited in the draft reruns current passes as well.
   assert.deepEqual(unifyTargets(ids, views, { ...on, strength: 0.3 }, on).wanted, ['a', 'c'])
+})
+
+test('the art is placed in its frame as render.placement places it, and points map both ways', () => {
+  const p: Panel = { ...doc('x', 1).pages[0].panels[0], polygon: rectangle({ x: 0.06, y: 0.05, w: 0.88, h: 0.4 }) }
+  const frame = { x: 0.06 * W, y: 0.05 * H, w: 0.88 * W, h: 0.4 * H }
+  const cover = artRect(p, [1344, 768]) // wider than the frame: fills its height, cut at the sides, centred
+  assert.ok(Math.abs(cover.h - frame.h) < 1e-6 && cover.w > frame.w)
+  assert.ok(Math.abs(cover.x + cover.w / 2 - (frame.x + frame.w / 2)) < 1e-6)
+  const left = artRect({ ...p, crop: { mode: 'cover', focal: [0, 0.5] } }, [1344, 768])
+  assert.ok(Math.abs(left.x - frame.x) < 1e-6) // focal 0: the art's left end at the frame's left
+  const fit = artRect({ ...p, crop: { mode: 'contain', focal: [0.5, 0.5] } }, [1344, 768])
+  assert.ok(Math.abs(fit.w - frame.w) < 1e-6 && fit.h < frame.h)
+  assert.deepEqual(artRect(p, [2688, 1536]), cover) // a larger copy of the same art lands in the same place
+  const at: Point = [0.25, 0.75]
+  assert.deepEqual(ofArt(onArt(at, cover), cover), at)
+})
+
+test("speakers are the written, non-narration lines' speakers, each once, and the cast names the panel's people", () => {
+  const p: Panel = {
+    ...doc('x', 1).pages[0].panels[0], leads: [3], extras: ['e1'],
+    lines: [{ id: '1', emotion: 'normal', text: '안녕', speaker_ref: 'lead:3' }, { id: '2', emotion: 'narration', text: '그날', speaker_ref: 'lead:9' },
+      { id: '3', emotion: 'shout', text: '', speaker_ref: 'extra:e1' }, { id: '4', emotion: 'normal', text: '응', speaker_ref: 'lead:3' }],
+  }
+  assert.deepEqual(speakers(p), ['lead:3'])
+  assert.deepEqual(cast(p), ['lead:3', 'extra:e1'])
+})
+
+test('a conflict names a lock, a speaker and an anchor that differ', () => {
+  const a = doc('x', 1)
+  const b = structuredClone(a)
+  b.pages[0].bubbles[0].position_locked = true
+  b.pages[0].panels[0].lines[0].speaker_ref = 'lead:1'
+  b.pages[0].panels[0].anchors = [{ speaker_ref: 'lead:1', point: [0.5, 0.5], source: 'manual', confirmed: true }]
+  const labels = differences(a, b).map((d) => d.label)
+  assert.ok(labels.some((l) => l.endsWith('placed by hand')) && labels.some((l) => l.endsWith('speaker')) && labels.some((l) => l.endsWith('speakers')), labels.join())
 })
 
 test('line length counts composed syllables and skips line breaks', () => {

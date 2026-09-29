@@ -1,0 +1,545 @@
+"""Phase 19: balloon placement and speaker anchors. The placement on synthetic occupancy, and the
+bubbles stage through the app: imported synthetic art, fake detectors, the real comic.bubbles recipe."""
+
+import io
+import threading
+import uuid
+
+import numpy as np
+import pytest
+from conftest import wait_for
+from fastapi.testclient import TestClient
+from PIL import Image
+from test_comic import get, new_episode, save
+
+from studio.api.app import create_app
+from studio.comic import bubbles, lettering, models, service
+from studio.comic.lettering import H, W
+from studio.comic.models import (
+    Box,
+    Bubble,
+    Line,
+    Page,
+    Panel,
+    Region,
+    Sfx,
+    SpeakerAnchor,
+    rect,
+)
+from studio.engine.registry import ModelRegistry
+from studio.pipelines.base import registry
+from studio.recipes.comic import ComicBubbles
+
+SIZE = [1344, 768]  # the art's pixels: wider than the frame below, so `cover` cuts its sides
+FRAME = (0.06, 0.05, 0.88, 0.4)
+
+
+def det(*boxes, score=0.9):
+    return [{"box": list(b), "score": score} for b in boxes]
+
+
+def rec(faces=(), bodies=(), size=SIZE, errors=None):
+    return {"size": list(size), "faces": det(*faces), "bodies": det(*bodies), "errors": errors or {}}
+
+
+def page_of(*lines, frame=FRAME, leads=(1, 2), anchors=(), protected=(), sfx=(), locked=None, size=SIZE):
+    """One page, one panel with `lines` (each its bubble at a throwaway box) and art of `size`."""
+    p = Panel(polygon=rect(*frame), lines=list(lines), leads=list(leads), anchors=list(anchors), protected=list(protected),
+              image_id=1, render_size=tuple(size))  # fmt: skip
+    bs = [Bubble(line_id=x.id, box=Box(x=0.1, y=0.1, w=0.2, h=0.1)) for x in lines]
+    for b, box in (locked or {}).items():
+        bs[b] = bs[b].model_copy(update={"box": box, "position_locked": True})
+    return Page(index=0, side="left", panels=[p], bubbles=bs, sfx=list(sfx))
+
+
+def placed(page, r):
+    out, records = bubbles.place(page, {str(page.panels[0].id): r}, {})
+    return out, [records[str(b.id)] for b in out.bubbles]
+
+
+def px(b: Bubble):
+    return b.box.x * W, b.box.y * H, (b.box.x + b.box.w) * W, (b.box.y + b.box.h) * H
+
+
+def overlap(a, b) -> float:
+    return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+def face_rect(page, r, i=0):
+    return bubbles.occupancy(page.panels[0], r).faces[i]
+
+
+def say(text="안녕하세요, 오늘 날씨가 정말 좋네요.", who="lead:1", emotion="normal"):
+    return Line(speaker_ref=who, text=text, emotion=emotion)
+
+
+# --- placement
+
+
+def test_a_balloon_stays_off_faces_and_keeps_to_the_top_right_when_it_can():
+    r = rec(faces=[(0.62, 0.05, 0.9, 0.5)], bodies=[(0.55, 0.0, 0.95, 1.0)])
+    page = page_of(say(), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.76, 0.3))])
+    out, [record] = placed(page, r)
+    box = px(out.bubbles[0])
+    assert overlap(box, face_rect(page, r)) == 0 and record["attention"] == []
+    assert record["explain"]["face"] == 0 and record["explain"]["clean"] > 0
+    _, y, _, h = page.panels[0].bounds
+    assert box[1] < (y + h / 2) * H, "the upper half: nothing forces it lower"
+
+
+def test_bodies_cost_less_than_faces_but_are_avoided_when_the_panel_allows():
+    r = rec(bodies=[(0.0, 0.0, 0.7, 1.0)])  # the left 70% of the art is a body
+    _, [record] = placed(page_of(say()), r)
+    assert record["explain"]["body"] == 0
+    assert bubbles.WEIGHTS["face"] > bubbles.WEIGHTS["body"] > bubbles.WEIGHTS["bubble"]
+
+
+def test_an_empty_panel_breaks_ties_to_the_top_right_and_repeats_exactly():
+    page = page_of(say(), leads=())
+    a, _ = placed(page, rec())
+    b, _ = placed(page, rec())
+    assert a.bubbles[0].box == b.bubbles[0].box
+    x0, y0, x1, y1 = px(a.bubbles[0])
+    fx, fy, fw, fh = page.panels[0].bounds
+    assert abs(x1 - (fx + fw) * W) < 0.1 * fw * W and y0 < fy * H + 0.1 * fh * H, (x0, y0, x1, y1)
+
+
+def test_three_lines_read_right_to_left_then_down_without_overlapping():
+    lines = [say("첫 번째 대사입니다.", "lead:1"), say("두 번째로 말하는 사람은 저예요.", "lead:2"), say("세 번째!", "lead:1", "shout")]
+    anchors = [SpeakerAnchor(speaker_ref="lead:1", point=(0.7, 0.45)), SpeakerAnchor(speaker_ref="lead:2", point=(0.3, 0.45))]
+    r = rec(faces=[(0.62, 0.3, 0.78, 0.55), (0.22, 0.3, 0.38, 0.55)])
+    out, records = placed(page_of(*lines, anchors=anchors), r)
+    boxes = [px(b) for b in out.bubbles]
+    for i in range(3):
+        for j in range(i + 1, 3):
+            assert overlap(boxes[i], boxes[j]) == 0
+            assert bubbles.before(np.array(boxes[i]), np.array(boxes[j])), (i, j, boxes)
+    assert all(not rr["explain"]["inverted"] for rr in records)
+    for b, rr in zip(out.bubbles, records):
+        assert b.tail is not None and rr["anchor"] is not None
+
+
+def test_two_people_in_a_tall_panel_read_in_order_with_balloons_mostly_inside_the_frame():
+    # A cowboy shot of two standing people: bodies fill the panel, only the strip over their heads
+    # is free, and the first speaker stands left, so her balloon (upper right) points across.
+    lines = [say("하나야, 오늘 공원에 와 줘서 고마워.", "lead:1"), say("당연하지! 날씨가 정말 좋다.", "lead:2"),
+             say("저기 벤치에 앉을까?", "lead:1")]  # fmt: skip
+    anchors = [SpeakerAnchor(speaker_ref="lead:1", point=(0.29, 0.235)), SpeakerAnchor(speaker_ref="lead:2", point=(0.64, 0.245))]
+    art, frame = (848, 1232), (0.06, 0.05, 0.88, 0.9)
+    r = rec(faces=[(0.18, 0.16, 0.42, 0.34), (0.54, 0.17, 0.77, 0.34)], bodies=[(0.03, 0.02, 0.56, 1.0), (0.43, 0.05, 1.0, 1.0)], size=art)
+    out, records = placed(page_of(*lines, anchors=anchors, frame=frame, size=art), r)
+    boxes = [px(b) for b in out.bubbles]
+    assert all(rr["attention"] == [] for rr in records) and all(b.tail is not None for b in out.bubbles)
+    assert all(bubbles.before(np.array(boxes[i]), np.array(boxes[i + 1])) for i in range(2)), boxes
+    occ = bubbles.occupancy(out.panels[0], r)
+    at = bubbles.anchor_points(out.panels[0], occ)
+
+    def way(box, who):
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        return [(cx + t * (at[who][0] - cx), cy + t * (at[who][1] - cy)) for t in np.linspace(0, 1, 50)]
+
+    def on(pt, rr):
+        return rr[0] <= pt[0] <= rr[2] and rr[1] <= pt[1] <= rr[3]
+
+    for box, who, other in ((boxes[0], "lead:1", 1), (boxes[1], "lead:2", 0), (boxes[2], "lead:1", 1)):
+        assert not any(on(pt, occ.faces[other]) for pt in way(box, who)), f"{who}'s tail points over the other face"
+    assert not any(on(pt, boxes[1]) for pt in way(boxes[0], "lead:1")), "on the first tail's way"
+    fx, fy, fw, fh = frame
+    for box in boxes:  # manga-craft §6: at most a fifth outside the panel (a raster cell of slack)
+        assert overlap(box, (fx * W, fy * H, (fx + fw) * W, (fy + fh) * H)) >= 0.78 * (box[2] - box[0]) * (box[3] - box[1]), box
+
+
+def test_a_box_on_an_earlier_balloons_way_to_its_speaker_costs_as_a_balloon():
+    page = page_of(say(), leads=())
+    p = page.panels[0]
+    x, y, w, h = p.bounds
+    way = (x * W + 0.9 * w * W, y * H + 0.1 * h * H, x * W + 0.1 * w * W, y * H + 0.9 * h * H)  # corner to corner
+    occ = bubbles.occupancy(p, rec())
+    on, off = [x * W + 0.5 * w * W - 100], [y * H + 0.5 * h * H - 50]  # a 200 × 100 box on the middle of it
+    room = (0, 0, 200, 100)
+    assert bubbles.Field(p, occ, []).measure(on, off, 200, 100, room, None, [], [])["bubble"][0] == 0
+    assert bubbles.Field(p, occ, [], [way]).measure(on, off, 200, 100, room, None, [], [])["bubble"][0] > 0
+    # A box beside the way whose own line to its speaker cuts across it: the tails would cross.
+    f = bubbles.Field(p, occ, [], [way])
+    left, right = [x * W + 0.1 * w * W], [x * W + 0.6 * w * W]
+    top = [y * H + 0.05 * h * H]
+    speaker = (x * W + 0.8 * w * W, y * H + 0.8 * h * H)  # past the way from the left box, not from the right one
+    assert f.measure(left, top, 200, 100, room, speaker, [], [])["crosses"][0]
+    assert not f.measure(right, [y * H + 0.6 * h * H], 200, 100, room, speaker, [], [])["crosses"][0]
+
+
+def test_reading_order_is_right_before_left_within_a_row_and_upper_before_lower():
+    a, b = (1000, 100, 1200, 200), (600, 120, 800, 220)  # one row: the right one first
+    assert bubbles.before(a, b) and not bubbles.before(b, a)
+    c = (1000, 400, 1200, 500)  # below: read after both
+    assert bubbles.before(b, c) and bubbles.before(a, c)
+
+
+def test_a_locked_balloon_keeps_its_box_and_the_others_avoid_it():
+    lines = [say("먼저 말할게요.", "lead:1"), say("그 다음은 저입니다.", "lead:2")]
+    lock = Box(x=0.62, y=0.06, w=0.3, h=0.12)
+    out, records = placed(page_of(*lines, locked={0: lock}), rec())
+    assert out.bubbles[0].box == lock and records[0]["locked"]
+    assert overlap(px(out.bubbles[0]), px(out.bubbles[1])) == 0
+
+
+def test_a_dragged_balloon_points_at_its_speaker_again_but_a_tip_moved_by_hand_stays():
+    anchors = [SpeakerAnchor(speaker_ref="lead:1", point=(0.3, 0.5))]
+    page = page_of(say(), leads=(1,), anchors=anchors)
+    r = {str(page.panels[0].id): rec(faces=[(0.2, 0.35, 0.4, 0.65)])}
+    first, records = bubbles.place(page, r, {})
+    moved = first.model_copy(deep=True)  # dragged to the far left: the old tip lies to its right
+    moved.bubbles[0].box = Box(x=0.07, y=0.06, w=first.bubbles[0].box.w, h=first.bubbles[0].box.h)
+    moved.bubbles[0].position_locked = True
+    again, _ = bubbles.place(moved, r, records)
+    assert again.bubbles[0].box == moved.bubbles[0].box and again.bubbles[0].tail != first.bubbles[0].tail
+    assert again.bubbles[0].tail[0] < first.bubbles[0].tail[0]
+    moved.bubbles[0].tail = (0.5, 0.3)  # the user's own tip
+    kept, records = bubbles.place(moved, r, records)
+    assert kept.bubbles[0].tail == (0.5, 0.3)
+    kept, _ = bubbles.place(kept, r, records)  # and on every rerun after
+    assert kept.bubbles[0].tail == (0.5, 0.3)
+
+
+def test_a_locked_balloon_is_scored_and_avoided_as_lettering_draws_it_grown():
+    long = say("아주 길고 긴 대사가 여기에 들어갑니다. 계속해서 더 길게 이어집니다. 정말 끝나지 않는 말입니다.")
+    page = page_of(long, say("짧아요.", "lead:2"), locked={0: Box(x=0.8, y=0.06, w=0.08, h=0.04)})
+    out, records = placed(page, rec(faces=[(0.4, 0.5, 0.6, 0.9)]))
+    lay = lettering.bubble(out.bubbles[0], out.panels[0].lines[0], out.panels[0])
+    grown = (lay.box[0], lay.box[1], lay.box[0] + lay.box[2], lay.box[1] + lay.box[3])
+    other = px(out.bubbles[1])
+    assert lay.grown and out.bubbles[0].box == page.bubbles[0].box
+    assert overlap(grown, other) < FRAME[2] * W / bubbles.RASTER * (other[3] - other[1])  # under a raster cell's width
+    assert "collision" not in records[1]["attention"]
+
+
+def test_a_turned_locked_balloon_is_scored_as_turned():
+    size = (1702, 2400)  # the page's shape: the art fills the frame uncut
+    page = page_of(say("Hi", emotion="narration"), frame=(0.05, 0.05, 0.9, 0.9), size=size,
+                   locked={0: Box(x=0.35, y=0.3, w=0.3, h=0.06)})  # fmt: skip
+    r = rec(faces=[(0.48, 0.4, 0.52, 0.43)], size=size)  # below the box as it stands, under it turned upright
+    _, [record] = placed(page, r)
+    assert "collision" not in record["attention"]
+    page.bubbles[0].rotation = 90
+    _, [record] = placed(page, r)
+    assert "collision" in record["attention"]
+
+
+def test_an_empty_locked_balloon_takes_no_room():
+    lines = [say("Hi", emotion="narration"), say("", emotion="narration")]
+    page = page_of(*lines, leads=(1,), locked={1: Box(x=FRAME[0], y=FRAME[1], w=FRAME[2], h=FRAME[3])})  # the whole panel, drawn as nothing
+    _, records = bubbles.place(page, {str(page.panels[0].id): rec(faces=[(0.1, 0.1, 0.2, 0.2)])}, {})
+    assert [x["attention"] for x in records.values()] == [[]]
+
+
+def test_a_locked_balloon_outside_its_frame_is_flagged():
+    page = page_of(say("Hi", emotion="narration"), locked={0: Box(x=0.3, y=0.0, w=0.2, h=0.04)})  # above the frame
+    out, [record] = placed(page, rec())
+    assert "collision" in record["attention"] and record["explain"]["clean"] == 0 and out.bubbles[0].box == page.bubbles[0].box
+
+
+def test_a_locked_balloon_covering_a_face_is_flagged_where_it_is():
+    r = rec(faces=[(0.6, 0.0, 1.0, 0.6)])
+    page = page_of(say(), locked={0: Box(x=0.62, y=0.06, w=0.3, h=0.12)})
+    out, [record] = placed(page, r)
+    assert "collision" in record["attention"] and out.bubbles[0].box == page.bubbles[0].box
+
+
+def test_a_speaker_outside_the_panel_gets_no_tail():
+    page = page_of(say(who="lead:9"), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.5))])
+    out, [record] = placed(page, rec(faces=[(0.4, 0.3, 0.6, 0.6)]))
+    assert out.bubbles[0].tail is None and record["attention"] == ["unknown_speaker"]
+    assert "offscreen" in record["explain"]["speaker"]
+    # An anchor left from when they were in the panel changes nothing.
+    page.panels[0].anchors.append(SpeakerAnchor(speaker_ref="lead:9", point=(0.7, 0.5), confirmed=True))
+    out, [record] = placed(page, rec(faces=[(0.4, 0.3, 0.6, 0.6)]))
+    assert out.bubbles[0].tail is None and record["attention"] == ["unknown_speaker"]
+
+
+def test_two_faces_and_no_anchor_never_take_the_largest_face_for_the_speaker():
+    r = rec(faces=[(0.1, 0.2, 0.5, 0.8), (0.7, 0.3, 0.8, 0.5)])  # one face far larger
+    out, [record] = placed(page_of(say()), r)
+    assert out.bubbles[0].tail is None and "unknown_speaker" in record["attention"]
+    assert out.panels[0].anchors == []
+
+
+def test_one_face_one_speaker_proposes_an_unconfirmed_anchor_and_a_tail():
+    r = rec(faces=[(0.4, 0.2, 0.6, 0.6)])
+    out, [record] = placed(page_of(say(), leads=(1,)), r)
+    [a] = out.panels[0].anchors
+    assert (a.speaker_ref, a.source, a.confirmed) == ("lead:1", "single_face", False)
+    assert a.point == (0.5, 0.4) and out.bubbles[0].tail is not None and record["attention"] == []
+    # Two people named: the one face may be either, so nothing is proposed.
+    out, _ = placed(page_of(say(), leads=(1, 2)), r)
+    assert out.panels[0].anchors == []
+    # A face the crop cuts off (`cover` trims the art's sides) is nobody's, and does not count against the one shown.
+    cut = (0.0, 0.2, 0.02, 0.4)
+    out, [record] = placed(page_of(say(), leads=(1,)), rec(faces=[cut]))
+    assert out.panels[0].anchors == [] and out.bubbles[0].tail is None and "unknown_speaker" in record["attention"]
+    assert record["explain"]["detection"].startswith("0 faces found")
+    out, _ = placed(page_of(say(), leads=(1,)), rec(faces=[cut, (0.4, 0.2, 0.6, 0.6)]))
+    assert [a.point for a in out.panels[0].anchors] == [(0.5, 0.4)]
+
+
+def test_the_tail_stops_short_of_the_speakers_face_and_narration_has_none():
+    r = rec(faces=[(0.4, 0.4, 0.6, 0.8)])
+    page = page_of(say(), say("그날 밤.", None, "narration"), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.6))])
+    out, records = placed(page, r)
+    tip = (out.bubbles[0].tail[0] * W, out.bubbles[0].tail[1] * H)
+    fx0, fy0, fx1, fy1 = face_rect(page, r)
+    assert not (fx0 <= tip[0] <= fx1 and fy0 <= tip[1] <= fy1), (tip, face_rect(page, r))
+    assert out.bubbles[1].tail is None and records[1]["attention"] == []
+
+
+def test_text_too_long_for_a_tiny_panel_overflows_at_the_minimum_size_and_stays_visible():
+    long = say("이 대사는 너무 길어서 아주 작은 칸에는 어떤 크기로도 들어가지 않습니다. " * 2, None, "narration")
+    out, [record] = placed(page_of(long, frame=(0.4, 0.4, 0.08, 0.05), leads=()), rec())
+    assert record["attention"] == ["overflow"] and record["px"] == lettering.MIN_PX
+    b = out.bubbles[0].box
+    assert b.w > 0 and b.h > 0 and 0 <= b.x <= 1 - b.w and 0 <= b.y <= 1 - b.h
+
+
+def test_sounds_and_protected_rectangles_are_occupied():
+    s = Sfx(text="쾅", x=0.8, y=0.12, font_px=160)
+    x, y, w, h = lettering.sfx(s).box
+    out, [record] = placed(page_of(say(who=None, emotion="narration"), leads=(), sfx=[s]), rec())
+    assert overlap(px(out.bubbles[0]), (x, y, x + w, y + h)) == 0 and record["attention"] == []
+    guard = Region(x=0.5, y=0.0, w=0.5, h=0.5)  # the art's top right, as a face
+    out, _ = placed(page_of(say(who=None, emotion="narration"), leads=(), protected=[guard]), rec())
+    art = bubbles.art_rect(out.panels[0], SIZE)
+    shield = (art[0] + 0.5 * art[2], art[1], art[0] + art[2], art[1] + 0.5 * art[3])
+    assert overlap(px(out.bubbles[0]), shield) == 0
+
+
+def test_a_turned_sound_is_occupied_as_drawn():
+    s = Sfx(text="AAAAAAAAAAAA", x=0.9, y=0.15, font_px=120, rotation=90)  # a vertical strip down the right
+    page = page_of(say("Hi", who=None, emotion="narration"), frame=(0.05, 0.05, 0.9, 0.9), size=(1702, 2400), leads=(), sfx=[s])
+    out, [record] = placed(page, rec(size=(1702, 2400)))
+    x, y, w, h = lettering.sfx(s).box
+    cx, cy, k = x + w / 2, y + h / 2, s.stroke_px / 2
+    upright = (cx - h / 2 - k, cy - w / 2 - k, cx + h / 2 + k, cy + w / 2 + k)
+    assert overlap(px(out.bubbles[0]), upright) == 0 and record["attention"] == []
+
+
+def test_a_turned_balloons_tail_reaches_from_its_own_edge():
+    size, turn = (1702, 2400), 45
+    page = page_of(say("Hi"), frame=(0.05, 0.05, 0.9, 0.9), size=size, leads=(1,),
+                   anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.2709, 0.387), confirmed=True)])  # fmt: skip
+    r = {str(page.panels[0].id): rec(faces=[(0.25, 0.372, 0.292, 0.402)], size=size)}
+    first, records = bubbles.place(page, r, {})
+    moved = first.model_copy(deep=True)
+    moved.bubbles[0].box, moved.bubbles[0].rotation, moved.bubbles[0].position_locked = Box(x=0.3, y=0.24, w=0.35, h=0.06), turn, True
+    out, _ = bubbles.place(moved, r, records)
+    x, y, w, h = lettering.bubble(out.bubbles[0], out.panels[0].lines[0], out.panels[0]).box
+    cx, cy = x + w / 2, y + h / 2
+    tx, ty = out.bubbles[0].tail[0] * W, out.bubbles[0].tail[1] * H
+    # The tip in the balloon's own frame: how far past its ellipse it lies.
+    a = np.radians(-turn)
+    lx, ly = (tx - cx) * np.cos(a) - (ty - cy) * np.sin(a), (tx - cx) * np.sin(a) + (ty - cy) * np.cos(a)
+    d = np.hypot(lx, ly)
+    edge = 1 / np.hypot(lx / d / (w / 2), ly / d / (h / 2))
+    assert 0 < d - edge <= bubbles.TAIL_REACH * min(w, h) + 1
+    # Reset placement leaves the turn; placing sets the balloon upright with its new box.
+    moved.bubbles[0].position_locked = False
+    out, _ = bubbles.place(moved, r, records)
+    assert out.bubbles[0].rotation == 0
+
+
+def test_a_missing_or_weak_detection_is_flagged_never_called_safe():
+    page = page_of(say(), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.5))])
+    weak = rec() | {"faces": det((0.4, 0.3, 0.6, 0.6), score=0.42)}
+    for r, why in ((None, "not detected"), (rec(errors={"faces": "no face detector"}), "no face detector"),
+                   (weak, "confidence"), (rec(), "1 people")):  # fmt: skip
+        _, [record] = placed(page, r)
+        assert "uncertain_detection" in record["attention"] and why in record["explain"]["detection"], (why, record)
+    _, [record] = placed(page, rec(faces=[(0.4, 0.3, 0.6, 0.6)]))
+    assert "uncertain_detection" not in record["attention"]
+    # A protected area stands in for a missed person only where the panel shows it.
+    page.panels[0].protected = [Region(x=0.4, y=0.3, w=0.2, h=0.3)]
+    assert bubbles.occupancy(page.panels[0], rec()).uncertain is None
+    page.panels[0].protected = [Region(x=0.0, y=0.2, w=0.02, h=0.2)]  # cut off by the crop
+    assert "1 people" in bubbles.occupancy(page.panels[0], rec()).uncertain
+
+
+def test_occupancy_follows_the_crop_and_survives_a_larger_copy_of_the_art():
+    r = rec(faces=[(0.1, 0.2, 0.3, 0.5)])
+    page = page_of(say())
+    big = rec(faces=[(0.1, 0.2, 0.3, 0.5)], size=(SIZE[0] * 2, SIZE[1] * 2))  # the same art, upscaled
+    assert bubbles.occupancy(page.panels[0], r).faces == bubbles.occupancy(page.panels[0], big).faces
+    assert placed(page, r)[0].bubbles == placed(page, big)[0].bubbles
+    moved = page.model_copy(deep=True)
+    moved.panels[0].crop = models.Crop(focal=(0.0, 0.5))  # show the art's left end
+    a, b = face_rect(page, r), face_rect(moved, r)
+    assert b[0] > a[0] and b[1] == a[1]
+    art = bubbles.art_rect(moved.panels[0], SIZE)
+    assert art[0] == pytest.approx(FRAME[0] * W)  # the art's left edge on the frame's
+
+
+# --- the stage, through the app
+
+
+class Faces:
+    def __init__(self, found):
+        self.found, self.calls = found, 0
+
+    def detect(self, image):
+        self.calls += 1
+        w, h = image.size
+        return [((x0 * w, y0 * h, x1 * w, y1 * h), s) for (x0, y0, x1, y1), s in self.found]
+
+
+class Bodies(Faces):
+    persons = Faces.detect
+
+
+@pytest.fixture
+def faces():
+    return Faces([((0.62, 0.3, 0.78, 0.55), 0.9), ((0.22, 0.3, 0.38, 0.55), 0.8)])
+
+
+@pytest.fixture
+def c(settings, faces):
+    bodies = Bodies([((0.55, 0.25, 0.85, 1.0), 0.9), ((0.15, 0.25, 0.45, 1.0), 0.9)])
+    with TestClient(create_app(settings, registry(ComicBubbles(faces, bodies)), ModelRegistry({})), base_url="http://127.0.0.1") as client:
+        yield client
+
+
+def two_speakers(c, page_count=1):
+    """An episode whose first panel shows imported art and holds three lines of two leads."""
+    ep = new_episode(c, page_count=page_count)
+    p = ep["pages"][0]["panels"][0]
+    p["polygon"] = [list(v) for v in rect(*FRAME)]
+    p["prompt"] = "2girls, park"  # two people (poses.head_count), no sheets to bind
+    lines = [say("안녕하세요, 오늘 날씨가 정말 좋네요.", "lead:1"), say("그렇네요! 산책이라도 갈까요?", "lead:2"), say("좋아요.", "lead:1", "shout")]
+    p["lines"] = [x.model_dump(mode="json") for x in lines]
+    p["anchors"] = [{"speaker_ref": "lead:1", "point": [0.7, 0.4]}, {"speaker_ref": "lead:2", "point": [0.3, 0.4]}]
+    ep["pages"][0]["bubbles"] = [{"line_id": str(x.id), "box": {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.1}} for x in lines]
+    ep["pages"][0]["sfx"] = []
+    r = save(c, ep)
+    assert r.status_code == 200, r.text
+    ep = r.json()
+    buf = io.BytesIO()
+    Image.new("RGB", tuple(SIZE), (90, 120, 160)).save(buf, "PNG")
+    r = c.post(f"/comics/{ep['id']}/imports", files={"file": ("a.png", buf.getvalue(), "image/png")},
+               data={"panel_id": p["id"], "expected_revision": str(ep["revision"])})  # fmt: skip
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def place(c, ep, **more):
+    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "stage": "bubbles", "page_ids": [ep["pages"][0]["id"]], **more}
+    return c.post(f"/comics/{ep['id']}/runs", json=body)
+
+
+def placed_ep(c, ep):
+    r = place(c, ep)
+    assert r.status_code == 202, r.text
+    if r.json()["job_id"] is not None:
+        wait_for(c, r.json()["job_id"], "done")
+    return r.json(), get(c, ep)
+
+
+def test_placing_detects_once_and_a_text_edit_reflows_with_no_job(c, faces):
+    ep = two_speakers(c)
+    run, ep = placed_ep(c, ep)
+    assert run["job_id"] is not None and faces.calls == 1
+    pid, page_id = ep["pages"][0]["panels"][0]["id"], ep["pages"][0]["id"]
+    occ = ep["occupancy"][pid]
+    assert len(occ["detected"]["faces"]) == 2 and occ["uncertain"] is None and occ["people"] == 2
+    view = ep["bubbles"][page_id]
+    assert view["status"] == "current" and ep["bubbles_run"]["status"] == "review"
+    assert all(rec["attention"] == [] for rec in view["placements"].values()), view
+    assert all(b["tail"] is not None for b in ep["pages"][0]["bubbles"])
+    ep["pages"][0]["panels"][0]["lines"][1]["text"] = "좋아요, 공원까지 천천히 걸어가 봐요."
+    ep = save(c, ep).json()
+    assert get(c, ep)["bubbles"][page_id]["status"] == "stale"
+    run, ep = placed_ep(c, ep)
+    assert run["job_id"] is None and faces.calls == 1, "text only: nothing detected again"
+    assert ep["bubbles"][page_id]["status"] == "current"
+
+
+def test_a_dragged_balloon_stays_on_a_rerun_and_locking_leaves_exports_current(c):
+    ep = two_speakers(c)
+    _, ep = placed_ep(c, ep)
+    before = service.page_hash(Page.model_validate(ep["pages"][0]), models.EpisodeSettings())
+    b = ep["pages"][0]["bubbles"][2]
+    b["position_locked"] = True
+    assert service.page_hash(Page.model_validate(ep["pages"][0]), models.EpisodeSettings()) == before
+    b["box"] = {"x": 0.07, "y": 0.35, "w": 0.2, "h": 0.07}
+    ep = save(c, ep).json()
+    _, ep = placed_ep(c, ep)
+    kept = next(x for x in ep["pages"][0]["bubbles"] if x["id"] == b["id"])
+    assert kept["box"] == b["box"] and kept["position_locked"]
+    assert ep["bubbles"][ep["pages"][0]["id"]]["placements"][b["id"]]["locked"]
+
+
+def test_balloons_moved_back_by_an_undo_read_stale(c):
+    ep = two_speakers(c)
+    before = [b["box"] for b in ep["pages"][0]["bubbles"]]
+    _, ep = placed_ep(c, ep)
+    page_id = ep["pages"][0]["id"]
+    assert ep["bubbles"][page_id]["status"] == "current"
+    for b, box in zip(ep["pages"][0]["bubbles"], before):  # the undo's snapshot: the boxes from before placing
+        b["box"] = box
+    ep = save(c, ep).json()
+    assert get(c, ep)["bubbles"][page_id]["status"] == "stale"
+
+
+def test_placing_refuses_an_unknown_page_and_a_repeat_returns_the_same_run(c):
+    ep = two_speakers(c)
+    r = place(c, ep, page_ids=["nope"])
+    assert r.status_code == 422 and "no page" in r.text
+    rid = str(uuid.uuid4())
+    first = place(c, ep, request_id=rid).json()
+    assert place(c, ep, request_id=rid).json()["run_id"] == first["run_id"]
+
+
+class Held(Faces):
+    """Faces that, once asked, wait until the test lets them answer."""
+
+    def __init__(self, found):
+        super().__init__(found)
+        self.asked, self.answer = threading.Event(), threading.Event()
+
+    def detect(self, image):
+        self.asked.set()
+        assert self.answer.wait(10)
+        return super().detect(image)
+
+
+@pytest.fixture
+def held(settings):
+    faces = Held([((0.62, 0.3, 0.78, 0.55), 0.9), ((0.22, 0.3, 0.38, 0.55), 0.8)])
+    with TestClient(create_app(settings, registry(ComicBubbles(faces, None)), ModelRegistry({})), base_url="http://127.0.0.1") as client:
+        yield client, faces
+
+
+def test_a_cancel_during_the_last_detection_places_nothing(held):
+    c, faces = held
+    ep = two_speakers(c)
+    boxes = [b["box"] for b in ep["pages"][0]["bubbles"]]
+    run = place(c, ep).json()
+    assert faces.asked.wait(10)
+    c.post(f"/comics/{ep['id']}/runs/{run['run_id']}/cancel")
+    faces.answer.set()
+    wait_for(c, run["job_id"], "cancelled")
+    ep = get(c, ep)
+    assert ep["bubbles_run"]["status"] == "cancelled" and ep["bubbles"][ep["pages"][0]["id"]]["status"] == "none"
+    assert [b["box"] for b in ep["pages"][0]["bubbles"]] == boxes
+
+
+def test_a_target_page_deleted_while_detecting_leaves_the_others_placed(held):
+    c, faces = held
+    ep = two_speakers(c, page_count=2)
+    gone, kept = ep["pages"][0]["id"], ep["pages"][1]["id"]
+    run = place(c, ep, page_ids=[gone, kept]).json()
+    assert faces.asked.wait(10)
+    ep = get(c, ep)
+    ep["pages"] = ep["pages"][1:]
+    ep["pages"][0].update(index=0, side="left")
+    r = save(c, ep)
+    assert r.status_code == 200, r.text
+    faces.answer.set()
+    wait_for(c, run["job_id"], "done")
+    ep = get(c, ep)
+    assert ep["bubbles_run"]["status"] == "review" and ep["bubbles"][kept]["status"] == "current"

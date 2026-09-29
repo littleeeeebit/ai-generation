@@ -38,6 +38,7 @@ from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
 from studio.recipes.comic import (
     ComicBeats,
+    ComicBubbles,
     ComicColour,
     ComicColourMatch,
     ComicCompare,
@@ -97,6 +98,7 @@ def main() -> None:
     # One detector for every pipeline that details faces; it lives as long as the process.
     detailer = FaceDetailer(FaceDetector(settings.face_detector_path), settings.lllite_inpaint_path)
     anima = {"expander": expander, "tags_path": settings.tags_path, "control_weights": settings.control_weights}
+    rtmw = Rtmw(settings.rtmw_dir)  # the pose extractor's, and comic.bubbles' body boxes
     app = create_app(
         settings,
         registry(
@@ -105,7 +107,7 @@ def main() -> None:
             InpaintAnima(**anima, lllite_path=settings.lllite_inpaint_path),
             DetailFace(**anima, detailer=detailer, tagger=tagger),
             SamMask(Sam(settings.sam_dir)),
-            ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir), Rtmw(settings.rtmw_dir)),
+            ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir), rtmw),
             UpscaleSeedVR2(cli_command(settings.seedvr2_code_dir), settings.seedvr2_weights_dir, settings.sage),
             I2VWan22(expander, tagger),
             VideoRetime(),
@@ -120,6 +122,7 @@ def main() -> None:
             ComicColour(),
             ComicColourMatch(),
             ComicUnify(),
+            ComicBubbles(detailer.detector, rtmw),
             ComicBeats(expander),
             ComicPages(expander),
             ComicPanels(expander),

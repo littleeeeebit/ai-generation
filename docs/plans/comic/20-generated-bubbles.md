@@ -2,7 +2,7 @@
 
 Goal: offer generated-in-image balloon artwork while retaining editable Korean vector text and a reliable vector fallback.
 
-Prerequisite: [Phase 19](19-bubble-placement.md). The [overview](0-overview.md) defines shared persistence, privacy and verification contracts.
+Prerequisite: [Phase 19.5](19.5-speaker-staging.md). The [overview](0-overview.md) defines shared persistence, privacy and verification contracts.
 
 ## Decisions this phase rests on
 
