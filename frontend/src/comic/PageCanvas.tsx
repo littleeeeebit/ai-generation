@@ -17,10 +17,11 @@ export type Change =
   | { kind: 'anchor'; panelId: string; speaker: string; at: Point } // page pixels
   | { kind: 'region'; panelId: string; id: string; at: Point } // its new top-left, page pixels
 /** One panel's occupancy as the canvas draws it (phase 19), all in page pixels: the detected faces
- *  (grown) and bodies, the protected rectangles and the speakers' anchors. */
+ *  (grown), each labelled with who it is identified as (phase 19.5; null: no one), and bodies, the
+ *  protected rectangles and the speakers' anchors. */
 export type Occupancy = {
   panelId: string
-  faces: Box[]
+  faces: (Box & { label: string | null })[]
   bodies: Box[]
   regions: (Box & { id: string })[]
   anchors: { speaker: string; label: string; at: Point; confirmed: boolean }[]
@@ -250,6 +251,13 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, flagg
                   <Rect key={`face-${i}`} x={b.x} y={b.y} width={b.w} height={b.h} stroke={FACE} fill={FACE} opacity={0.35} strokeWidth={2}
                     strokeScaleEnabled={false} listening={false} />
                 )),
+                ...occupancy.faces.flatMap((b, i) => (b.label === null ? [] : [
+                  <Group key={`face-label-${i}`} x={b.x} y={b.y + b.h} scaleX={k} scaleY={k} listening={false}>
+                    <Rect y={2} width={Math.max(40, b.label.length * 7 + 12)} height={20} cornerRadius={4} fill={FACE} opacity={0.9} />
+                    <Text y={2} width={Math.max(40, b.label.length * 7 + 12)} height={20} text={b.label} align="center" verticalAlign="middle"
+                      fontSize={12} fontStyle="500" fill="#fafafa" />
+                  </Group>,
+                ])),
                 ...occupancy.regions.map((r) => (
                   <Rect key={`region-${r.id}`} name="region" x={r.x} y={r.y} width={r.w} height={r.h} stroke={RING} fill="rgba(229,229,229,0.12)"
                     strokeWidth={2} dash={[8, 4]} strokeScaleEnabled={false} draggable={!placing} listening={!placing}

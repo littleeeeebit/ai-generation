@@ -10,6 +10,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
+from PIL import Image, ImageOps
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -447,6 +448,10 @@ class UnifyRun(BaseModel):
 class Detection(BaseModel):
     box: tuple[float, float, float, float]  # x0, y0, x1, y1 as fractions of the image
     score: float
+    # Phase 19.5, faces only: the tagger's identifying tags (staging.face_tags) with their
+    # probabilities, and the cast ref the face is identified as (staging.identify), or None.
+    tags: dict[str, float] = {}
+    identified: str | None = None
 
 
 class Detected(BaseModel):
@@ -454,6 +459,8 @@ class Detected(BaseModel):
     faces: list[Detection]
     bodies: list[Detection]
     errors: dict[str, str]  # faces | bodies -> why that detector could not run
+    tag_error: str | None = None  # why no face could be identified (no tagger, or it failed)
+    tag_seconds: list[float] = []  # what tagging each face took (Tagger.last_seconds)
 
 
 class PanelOccupancy(BaseModel):
@@ -463,6 +470,23 @@ class PanelOccupancy(BaseModel):
     detected: Detected | None  # its detection of that image; None: not detected yet
     uncertain: str | None  # why the detection may miss something (bubbles.occupancy); None: complete
     people: int  # who the panel names (poses.head_count)
+
+
+class PanelStaging(BaseModel):
+    """Whether a panel's art follows its scene's staging (phase 19.5; service.staging_view)."""
+
+    status: Literal["not_staged", "staged", "reversed", "unverified"]
+    staging: list[str]  # the staged people it draws, right to left
+    order: list[str | None]  # its shown faces, left to right: who each is identified as
+    reason: str | None  # why it reads reversed or unverified
+    message: str | None  # the reason, with its page and panel
+    kept: bool  # Keep as drawn, for the image it holds
+    attention: Literal["staging_reversed", "staging_unverified"] | None  # a notice, never blocking
+
+
+class PanelMirror(BaseModel):
+    copy_id: int  # the mirrored copy of the panel's image (a comic.mirror artifact)
+    current: bool  # the copy is of the image the panel holds now; else mirroring again makes one
 
 
 class Placement(BaseModel):
@@ -522,6 +546,8 @@ class EpisodeDoc(BaseModel):
     bubbles: dict[str, PagePlacement]  # page id -> its balloon placement (phase 19)
     bubbles_run: BubblesRun | None
     occupancy: dict[str, PanelOccupancy]  # panel id -> what was detected in the image the page shows
+    staging: dict[str, PanelStaging]  # panel id -> its staging check (phase 19.5); panels with no art left out
+    mirror: dict[str, PanelMirror]  # panel id -> its mirrored copy; panels never mirrored left out
 
 
 class ComparisonIn(BaseModel):
@@ -617,21 +643,25 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify", "bubbles"]
-    panel_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS)  # render: one panel per run; unify: the panels to pass
+    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify", "bubbles", "mirror"]
+    panel_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS)  # render: one panel per run; unify, mirror: the panels
     page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about; bubbles: to place
     scene_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_SCENES)  # colour: the scenes to match
     provider: Literal["jev", "mica"] | None = None  # layout: who to ask; None: the current one (LayoutChooser.provider)
     input: dict[str, Any] | None = None  # beats: script.BeatsInput; pages: script.PagesInput; panels: script.PanelsInput
     candidate_count: int | None = Field(None, ge=1, le=MAX_CANDIDATES)  # render: None takes the episode's setting
     resume: bool | None = None  # render: true finishes the panel's interrupted candidates instead of starting new ones
+    mirror: bool | None = None  # mirror (phase 19.5): true shows the panels mirrored, false as drawn
 
     @model_validator(mode="after")
     def _stage(self):
-        kind = {"render": "panel_ids", "unify": "panel_ids", "layout": "page_ids", "bubbles": "page_ids", "colour": "scene_ids"}.get(self.stage, "input")
+        kind = {"render": "panel_ids", "unify": "panel_ids", "mirror": "panel_ids", "layout": "page_ids", "bubbles": "page_ids",
+                "colour": "scene_ids"}.get(self.stage, "input")  # fmt: skip
         if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "scene_ids", "input")):
-            raise ValueError("a render or unify run names panel_ids, a layout or bubbles run page_ids, a colour run scene_ids, "
+            raise ValueError("a render, unify or mirror run names panel_ids, a layout or bubbles run page_ids, a colour run scene_ids, "
                              "a script run its input, and none the others")  # fmt: skip
+        if (self.mirror is None) != (self.stage != "mirror"):
+            raise ValueError("a mirror run, and only it, says whether to mirror (mirror: true or false)")
         if self.stage == "render" and len(self.panel_ids) != 1:
             raise ValueError("a render run names one panel")
         if self.stage != "render" and (self.candidate_count is not None or self.resume):
@@ -709,6 +739,10 @@ class Resolved(BaseModel):
     # to the render size), and why a render refuses it (a pinned entry gone or changed, too many controls).
     pose: dict[str, Any]
     pose_error: str | None
+    # Phase 19.5: the staging sentence ending the prompt (after any expansion), and why a panel
+    # drawing two staged people has none (their hair tags cannot tell them apart).
+    hint: str | None = None
+    hint_note: str | None = None
 
 
 class RefreshIn(BaseModel):
@@ -1077,6 +1111,12 @@ def _422(e: ValidationError) -> HTTPException:
     return HTTPException(422, json.loads(e.json(include_url=False)))
 
 
+def _mirrored(path) -> Image.Image:
+    """The image at `path`, mirrored left to right (phase 19.5)."""
+    with Image.open(path) as im:
+        return ImageOps.mirror(im.convert("RGB"))
+
+
 def router(settings: Settings) -> APIRouter:
     r = APIRouter(prefix="/comics", tags=["comics"])
 
@@ -1155,6 +1195,8 @@ def router(settings: Settings) -> APIRouter:
             # ponytail: with nothing to detect the pages are placed here, on the event loop (~0.2 s a page)
             return call(service.start_bubbles, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.page_ids)  # fmt: skip
+        if body.stage == "mirror":
+            return await mirror(id, body, request)
         if body.stage != "render":
             return call(service.start_script, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.stage, body.input, settings.local_context)  # fmt: skip
@@ -1164,6 +1206,26 @@ def router(settings: Settings) -> APIRouter:
         return call(service.start_render, store(request), submit, episode(request, id), body.expected_revision,
                     body.request_id, body.panel_ids[0], body.candidate_count, bool(body.resume), scoring.missing(settings),
                     None, draw)  # fmt: skip
+
+    async def mirror(id: str, body: RunIn, request: Request) -> dict:
+        """A mirror run (phase 19.5), on the request: each panel to mirror whose copy is not of its
+        image gets one first (flipped off the loop, well under a second, stored as a comic.mirror
+        artifact of the episode: never the gallery, never tagged), then the mirror is set."""
+        need = call(service.mirror_needs, episode(request, id), body.expected_revision, body.request_id, body.panel_ids, body.mirror)
+        copies = {}
+        for pid, image_id in need or ():
+            src = store(request).get(Artifact, image_id)
+            path = settings.data_dir / src.path if src is not None else None
+            if path is None or not path.is_file():
+                raise HTTPException(422, f"image #{image_id} is gone: render the panel again")
+            flipped = await asyncio.to_thread(_mirrored, path)
+            art, _ = await request.app.state.queue.upload(
+                Output(image=flipped, seed=None, params={"source": image_id, "transform": {"mirror": True}}, parents=[image_id]),
+                pipeline=service.MIRROR_STEP, request={"episode_id": id, "panel_id": pid, "source": image_id}, tag=False,
+            )  # fmt: skip
+            copies[pid] = art.id
+        return call(service.set_mirror, store(request), episode(request, id), body.expected_revision, body.request_id,
+                    body.panel_ids, body.mirror, copies)  # fmt: skip
 
     @r.post("/{id}/panels/{panel_id}/keep", response_model=EpisodeDoc)
     async def keep_candidate(id: str, panel_id: str, body: KeepIn, request: Request):
@@ -1251,8 +1313,9 @@ def router(settings: Settings) -> APIRouter:
         """The stored page as its canonical SVG."""
         ep = episode(request, id)
         page = call(service.page_of, ep, page_id)
-        _, _, shown = service.post_view(service.pages(ep), service.state(ep), service.script(ep), service.settings(ep))
-        page = service.showing(page, shown)
+        st = service.state(ep)
+        _, _, shown = service.post_view(service.pages(ep), st, service.script(ep), service.settings(ep))
+        page = service.showing(page, shown, st)
         read = service.artifact_bytes(store(request), settings.data_dir, page)
         grey = service.mono_panels(page, service.settings(ep))
         return Response(await asyncio.to_thread(render.page_svg, page, read, None, grey), media_type="image/svg+xml")
@@ -1293,12 +1356,13 @@ def router(settings: Settings) -> APIRouter:
             common |= {"pose": {**pl, "keypoints": bodies},
                        "pose_error": pl["reason"] if pl["status"] == "error" else poses.overflow(pl, p)}
             try:
-                r, fin = service.resolved(p, sc, es)
-                resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed, **common}
+                r, fin = service.resolved(p, sc, es, ps)
+                resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed,
+                                       "hint": fin.hint or None, "hint_note": service.render_hint(p, sc, es, ps)[1], **common}  # fmt: skip
             except service.Invalid as e:
                 resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e), "removed_tags": [], **common}
         # Drawn as the draft settings show it: a colour match or a pass only while it is current for them.
-        drawn = service.showing(draft, service.post_view(ps, st, sc, es)[2])
+        drawn = service.showing(draft, service.post_view(ps, st, sc, es)[2], st)
         read = service.artifact_bytes(store(request), settings.data_dir, drawn)
 
         def make():
@@ -1359,12 +1423,13 @@ def router(settings: Settings) -> APIRouter:
             raise HTTPException(409, f"the episode changed since revision {body.expected_revision}; save or reload first")
         wanted = [call(service.page_of, ep, pid) for pid in body.page_ids]
         sc, es = service.script(ep), service.settings(ep)
-        _, tints, shown = service.post_view(service.pages(ep), service.state(ep), sc, es)
+        st = service.state(ep)
+        _, tints, shown = service.post_view(service.pages(ep), st, sc, es)
         for page in wanted:
             why = service.unfinished(page) or service.colour_unfinished(page, tints, sc) or service.unify_unfinished(page, shown)
             if why is not None:
                 raise HTTPException(422, why)
-        wanted = [service.showing(page, shown) for page in wanted]  # a current pass or colour match is the art
+        wanted = [service.showing(page, shown, st) for page in wanted]  # a current pass or colour match is the art
         read = service.artifact_bytes(store(request), settings.data_dir, *wanted)
 
         def make(page):

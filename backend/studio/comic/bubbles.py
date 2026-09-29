@@ -30,7 +30,8 @@ a balloon of an earlier line of its panel, or after a locked one of a later line
 two overlap vertically by half the lower one) the right one reads first, else the upper one. Clean
 positions cover no face and no balloon and invert nothing; while any exists at any size down to
 MIN_PX, only those count, and among them first those whose line to the speaker's anchor crosses
-no one else's face (a tail pointing over a face reads as that person's) and no earlier balloon's
+no one else's face or body (a tail pointing over a face, or ending on a body, reads as that
+person's; phase 19.5 added the bodies) and no earlier balloon's
 line to its speaker (tails never cross), at the largest size that has one. Otherwise the cheapest position that fits is taken and flagged
 `collision`; with none, the balloon is kept at MIN_PX size, capped to the panel, at the cheapest
 place, and flagged `overflow`: it is never shrunk below the minimum. Ties go to the upper row, then
@@ -63,8 +64,8 @@ from studio.comic.poses import head_count
 
 log = logging.getLogger(__name__)
 
-VERSION = 1  # of the placement rules: a change here stales every page's placement
-DETECT_VERSION = 1  # of what a detection record holds: a change here detects every panel again
+VERSION = 2  # of the placement rules (2: a tail's way avoids other bodies too): a change here stales every page's placement
+DETECT_VERSION = 2  # of what a detection record holds (2: each face's identifying tags): a change here detects every panel again
 FACE_GROW, BODY_GROW = 0.10, 0.05  # of a box's width and height, added on each side
 UNCERTAIN = 0.5  # a detection under this confidence is kept and makes its panel uncertain
 GRID = 64  # positions per side of the panel
@@ -128,9 +129,14 @@ def _shown(p: Panel, art, boxes) -> list[bool]:
     return [cv2.pointPolygonTest(frame, ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), False) >= 0 for r in rects]
 
 
+def shown_faces(p: Panel, rec: dict) -> list[bool]:
+    """Which of rec's faces the panel shows (_shown)."""
+    return _shown(p, art_rect(p, rec["size"]), [f["box"] for f in rec["faces"]])
+
+
 def seen(p: Panel, rec: dict) -> list[dict]:
     """The detected faces the panel shows (_shown)."""
-    return [f for f, on in zip(rec["faces"], _shown(p, art_rect(p, rec["size"]), [f["box"] for f in rec["faces"]])) if on]
+    return [f for f, on in zip(rec["faces"], shown_faces(p, rec)) if on]
 
 
 def _grow(r: Rect, k: float) -> Rect:
@@ -180,12 +186,17 @@ def speakers(p: Panel) -> list[str]:
     return list(dict.fromkeys(x.speaker_ref for x in p.lines if x.emotion != "narration" and x.speaker_ref and x.text.strip()))
 
 
-def propose(p: Panel, rec: dict | None) -> None:
-    """The panel's proposed anchor, made again: an unconfirmed single_face anchor goes, and one is
-    proposed at the only face while the art shows one face, the panel names at most one person and
-    one speaker of its cast speaks (any, when the panel names no cast) who has no anchor. Only
-    faces the panel shows count (seen): one the crop cuts off is nobody's."""
-    p.anchors = [a for a in p.anchors if a.confirmed or a.source != "single_face"]
+def propose(p: Panel, rec: dict | None, staged: dict | None = None) -> None:
+    """The panel's proposed anchors, made again: unconfirmed proposals go. `staged` (phase 19.5,
+    staging.proposals): each speaker's face while the art follows the scene's staging, proposed for
+    every one without an anchor (source `staging`). Otherwise one is proposed at the only face while
+    the art shows one face, the panel names at most one person and one speaker of its cast speaks
+    (any, when the panel names no cast) who has no anchor. Only faces the panel shows count (seen):
+    one the crop cuts off is nobody's."""
+    p.anchors = [a for a in p.anchors if a.confirmed or a.source == "manual"]
+    for ref, point in (staged or {}).items():
+        if not any(a.speaker_ref == ref for a in p.anchors):
+            p.anchors.append(SpeakerAnchor(speaker_ref=ref, point=point, source="staging", confirmed=False))
     who = speakers(p)
     if rec is None or len(shown := seen(p, rec)) != 1 or head_count(p) > 1 or len(who) != 1:
         return
@@ -289,7 +300,7 @@ class Field:
         self.inside = _sat(frame)
         self.face, self.body = _sat(self._mask(occ.faces)), _sat(self._mask(occ.bodies))
         self.taken_mask = self._mask(taken)
-        self.taken, self.others, self.faces = _sat(self.taken_mask), taken, occ.faces
+        self.taken, self.others, self.faces, self.bodies = _sat(self.taken_mask), taken, occ.faces, occ.bodies
 
     def _cells(self, x0, y0, x1, y1, grow: bool = False):
         """Raster rows and columns of boxes (px arrays), clipped; `grow` rounds outward."""
@@ -340,7 +351,8 @@ class Field:
             # The line from the balloon to its speaker over someone else's face: the tail reads as theirs.
             t = np.linspace(0.0, 1.0, 32)[None, :]
             sx, sy = cx[:, None] + t * (point[0] - cx[:, None]), cy[:, None] + t * (point[1] - cy[:, None])
-            for r in self.faces:
+            # Phase 19.5: or over someone else's body, where a short tail ends pointing at them.
+            for r in (*self.faces, *self.bodies):
                 if not (r[0] <= point[0] <= r[2] and r[1] <= point[1] <= r[3]):
                     crosses |= ((sx >= r[0]) & (sx <= r[2]) & (sy >= r[1]) & (sy <= r[3])).any(axis=1)
             for x0, y0, x1, y1 in self.sights:  # or over an earlier balloon's: the tails cross
@@ -498,18 +510,20 @@ def _point(pt) -> tuple[float, float] | None:
     return None if pt is None else (min(max(round(pt[0] / W, 4), 0.0), 1.0), min(max(round(pt[1] / H, 4), 0.0), 1.0))
 
 
-def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict]) -> tuple[Page, dict[str, dict]]:
+def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
+          staged: dict[str, dict] | None = None) -> tuple[Page, dict[str, dict]]:
     """The page with its balloons placed: every written line's balloon that is not locked moved,
     set upright and its tail redrawn, a locked one kept (its tail redrawn when its speaker's anchor moved since
     `prior`, the last placement's records, or its tip is still where that placement drew it: a
     dragged balloon points at its speaker again, a tip the user moved stays). `recs`: panel id ->
     its detection of the image the page shows, or None. Returns the page and each written line's
-    balloon's record: {cost, attention, explain, px, anchor, locked, tail}."""
+    balloon's record: {cost, attention, explain, px, anchor, locked, tail}. `staged`: panel id -> its
+    staging proposals (propose)."""
     page = page.model_copy(deep=True)
     drawn = {b.line_id: b for b in page.bubbles}
     occ, points = {}, {}
     for p in page.panels:
-        propose(p, recs.get(str(p.id)))
+        propose(p, recs.get(str(p.id)), (staged or {}).get(str(p.id)))
         occ[p.id] = occupancy(p, recs.get(str(p.id)))
         points[p.id] = anchor_points(p, occ[p.id])
     taken: dict[str, Rect] = {}  # sounds, locked balloons and those placed so far
@@ -568,9 +582,10 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict]) -> t
     return page, out
 
 
-def inputs(page: Page, shown: dict[str, int | None], recs: dict[str, dict | None]) -> dict:
+def inputs(page: Page, shown: dict[str, int | None], recs: dict[str, dict | None], stagings: dict[str, dict] | None = None) -> dict:
     """What a page's placement depends on (service hashes it): each panel's frame, crop, the image
-    it shows and its detection, its lines, cast, people, anchors and protected rectangles; each
+    it shows and its detection, its lines, cast, people, anchors and protected rectangles, (phase
+    19.5) its staging check (`stagings`: status, staging and order; none without art); each
     balloon's line, font, rotation, lock, box and tail (an unlocked one's are the result: hashed
     after placing, a page whose balloons were moved back, say by an undo, no longer reads current);
     the sounds."""
@@ -582,7 +597,8 @@ def inputs(page: Page, shown: dict[str, int | None], recs: dict[str, dict | None
              "image": shown.get(str(p.id)), "detected": recs.get(str(p.id)) and {k: v for k, v in recs[str(p.id)].items() if k != "run_id"},
              "size": list(p.render_size) if p.render_size else None, "lines": [x.model_dump(mode="json") for x in p.lines],
              "cast": p.cast(), "people": head_count(p), "anchors": [a.model_dump(mode="json") for a in p.anchors],
-             "protected": [r.model_dump(mode="json") for r in p.protected]}
+             "protected": [r.model_dump(mode="json") for r in p.protected],
+             **({"staging": stagings[str(p.id)]} if stagings and str(p.id) in stagings else {})}
             for p in page.in_order()
         ],
         "bubbles": [

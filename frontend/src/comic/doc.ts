@@ -28,8 +28,9 @@ export type Bubble = {
   position_locked?: boolean
 }
 /** Where a speaker is in a panel's art (phase 19): `point` a fraction of the art; `single_face` is
- *  proposed from the panel's only face until confirmed; `manual` is the user's. */
-export type SpeakerAnchor = { speaker_ref: string; point: Point; source: 'manual' | 'single_face'; confirmed: boolean }
+ *  proposed from the panel's only face until confirmed; `staging` (phase 19.5) from the face identified
+ *  as the speaker while the art follows the scene's staging; `manual` is the user's. */
+export type SpeakerAnchor = { speaker_ref: string; point: Point; source: 'manual' | 'single_face' | 'staging'; confirmed: boolean }
 /** A rectangle of the panel's art (fractions of it) balloons stay off (phase 19). */
 export type Region = Box & { id: string }
 export const MAX_REGIONS = 8
@@ -52,7 +53,9 @@ export const MAX_VERTICES = 8
  * null, placed around the source's faces. `pose` and `controls` (phase 16): the library pose a
  * render takes and the depth or line maps picked for it (MAX_CONTROLS in all, the pose included).
  * `anchors` and `protected` (phase 19): where each speaker is, and what balloons stay off.
- * `image_id`, `seed` and `render_size` are the server's: a render or an import sets them. */
+ * `staging_kept` (phase 19.5): the image whose reversed staging the user kept as drawn.
+ * `image_id`, `seed`, `render_size` and `mirror` are the server's: a render, an import or the mirror
+ * stage sets them (a mirror flips the anchors, areas and focal points with it, in the same write). */
 export type Panel = {
   id: string; order: number; polygon: Point[]; border: { enabled: boolean; width: number }; bleed_edges: Side[]
   crop: Crop; prompt: string; lines: Line[]
@@ -60,8 +63,8 @@ export type Panel = {
   colour_mode: ColourMode | null // set only by the user; null follows the episode
   continues_from: string | null; continuation_strength: number; continuation_focus: Point | null
   pose?: PanelPose; controls?: PanelControl[] // absent on a panel made here: the server's defaults
-  anchors?: SpeakerAnchor[]; protected?: Region[]
-  image_id: number | null; seed: number | null; render_size: [number, number] | null
+  anchors?: SpeakerAnchor[]; protected?: Region[]; staging_kept?: number | null
+  image_id: number | null; seed: number | null; render_size: [number, number] | null; mirror?: boolean
 }
 /** `auto` takes the library's best fit at render time, `pinned` the entry at `pose_revision`, `off`
  * none. strength/start/end drive the pose control; `fit` places the pose in the render size. */
@@ -73,8 +76,26 @@ export const DEFAULT_POSE: PanelPose = { mode: 'auto', pose_id: null, pose_revis
 export type PanelControl = { type: 'depth' | 'any'; map: number; strength: number; start: number; end: number }
 /** `layout_id`: the library template the frames were last set from (they may be edited since). */
 export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[]; layout_id?: string | null }
-/** Where and when panels happen: a location sheet and the scene's own tags. */
-export type Scene = { id: string; location_id: number | null; lighting_tags: string; time_tags: string }
+/** Where and when panels happen: a location sheet and the scene's own tags. `staging` (phase 19.5):
+ *  who stands where, right to left (cast refs); empty, the speaking order (staged). */
+export type Scene = { id: string; location_id: number | null; lighting_tags: string; time_tags: string; staging?: string[] }
+
+/** A scene's effective staging, right to left (staging.of): its own list of people its panels draw,
+ *  else who speaks, in the order they first do (reading order), then the leads who never speak. */
+export function staged(scene: Scene, panels: Panel[]): string[] {
+  const drawn = [...new Set(panels.flatMap(cast))]
+  if (scene.staging?.length) return scene.staging.filter((r) => drawn.includes(r))
+  const spoken = [...new Set(panels.flatMap((p) => speakers(p).filter((r) => cast(p).includes(r))))]
+  return [...spoken, ...drawn.filter((r) => r.startsWith('lead:') && !spoken.includes(r))]
+}
+
+/** The scenes without staging entries their panels no longer draw (a cast edit or a deleted panel):
+ *  the server refuses those on save. */
+export function prune<D extends Doc>(d: D): D {
+  const drawn = (sid: string) => new Set(d.pages.flatMap((pg) => pg.panels.filter((p) => p.scene_id === sid).flatMap(cast)))
+  if (!d.scenes.some((s) => s.staging?.some((r) => !drawn(s.id).has(r)))) return d
+  return { ...d, scenes: d.scenes.map((s) => (s.staging?.length ? { ...s, staging: s.staging.filter((r) => drawn(s.id).has(r)) } : s)) }
+}
 /** The episode's lettering limits (checked on save). */
 export type ColourMode = 'colour' | 'monochrome'
 /** The episode's lettering limits and render defaults (models.EpisodeSettings). */
@@ -136,7 +157,7 @@ function editable(d: Snapshot): string {
     title: d.title,
     settings: d.settings,
     scenes: d.scenes,
-    pages: d.pages.map((p) => ({ ...p, panels: p.panels.map(({ image_id: _i, seed: _s, render_size: _r, ...rest }) => rest) })),
+    pages: d.pages.map((p) => ({ ...p, panels: p.panels.map(({ image_id: _i, seed: _s, render_size: _r, mirror: _m, ...rest }) => rest) })),
   })
 }
 
@@ -387,7 +408,7 @@ function blankPanel(id: string, order: number): Panel {
   return {
     id, order, polygon: [], border: { enabled: true, width: 6 }, bleed_edges: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '',
     lines: [], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, continues_from: null, continuation_strength: 0.45, continuation_focus: null,
-    image_id: null, seed: null, render_size: null,
+    image_id: null, seed: null, render_size: null, mirror: false,
   }
 }
 
@@ -512,7 +533,7 @@ export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
       ...page,
       panels: page.panels.map((p) => {
         const s = owned.get(p.id)
-        return s ? { ...p, image_id: s.image_id, seed: s.seed, render_size: s.render_size } : p
+        return s ? { ...p, image_id: s.image_id, seed: s.seed, render_size: s.render_size, mirror: s.mirror } : p
       }),
     })),
   }
@@ -532,25 +553,36 @@ export type PanelState = { status: string; imageStale: boolean }
  *  `settings` has them, and the panel it continues from with the strength. The backend hashes
  *  these with the episode's sheet copies (and the source panel's image); this only says whether
  *  they changed. */
-export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings) =>
+export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings, order: string[] = []) =>
+  renderOf(p, scenes.map((s) => ({ ...s, staging: undefined })), settings, order) // the staging counts only through `order`; stringify drops it
+const renderOf = (p: Panel, scenes: Scene[], settings: Settings | undefined, order: string[]) =>
   JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras,
     colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null,
-    p.pose ?? DEFAULT_POSE, p.controls ?? []])
+    p.pose ?? DEFAULT_POSE, p.controls ?? [], order])
+
+/** The people a panel's render hint (phase 19.5, service.render_hint) puts on their sides, right to
+ *  left: the staged people it draws, when two or more; else none. `panels`: the episode's, in
+ *  reading order (the derived staging follows who speaks first). */
+export function hinted(p: Panel, scenes: Scene[], panels: Panel[]): string[] {
+  const scene = scenes.find((s) => s.id === p.scene_id)
+  const order = scene ? staged(scene, panels.filter((q) => q.scene_id === scene.id)).filter((r) => cast(p).includes(r)) : []
+  return order.length > 1 ? order : []
+}
 
 /**
  * The hash to read a panel's stage against. The preview's, when it was made from exactly these
  * inputs; none when the panel is as saved (the server's view holds); otherwise '' — changed and
  * not yet hashed (the preview is pending or failed), which no run matches, so an edited panel is
  * never shown current before the backend has hashed what it now is. `scenes` and `savedScenes`,
- * `settings` and `savedSettings` are the draft's and the saved document's.
+ * `settings` and `savedSettings`, `order` and `savedOrder` (hinted) are the draft's and the saved document's.
  */
 export function draftHash(
   panel: Panel, saved: Panel | undefined, preview: { inputs: Record<string, string>; hashes: Record<string, string> } | undefined,
-  scenes: Scene[] = [], savedScenes: Scene[] = [], settings?: Settings, savedSettings?: Settings,
+  scenes: Scene[] = [], savedScenes: Scene[] = [], settings?: Settings, savedSettings?: Settings, order: string[] = [], savedOrder: string[] = [],
 ): string | undefined {
-  const now = renderInputs(panel, scenes, settings)
+  const now = renderInputs(panel, scenes, settings, order)
   if (preview && preview.inputs[panel.id] === now) return preview.hashes[panel.id]
-  return saved && renderInputs(saved, savedScenes, savedSettings) === now ? undefined : ''
+  return saved && renderInputs(saved, savedScenes, savedSettings, savedOrder) === now ? undefined : ''
 }
 
 /**
@@ -615,6 +647,7 @@ function entries(d: Snapshot): Map<string, [string, string]> {
       }
       out.set(`panel:${p.id}:anchors`, [`${at} · panel ${p.order + 1} · speakers`, show(p.anchors ?? [])])
       out.set(`panel:${p.id}:protected`, [`${at} · panel ${p.order + 1} · protected areas`, show(p.protected ?? [])])
+      out.set(`panel:${p.id}:staging_kept`, [`${at} · panel ${p.order + 1} · kept as drawn`, show(p.staging_kept ?? null)])
       p.lines.forEach((l, n) => {
         const label = `${at} · panel ${p.order + 1} · line ${n + 1}`
         out.set(`line:${l.id}:panel`, [`${label} · position`, `panel ${p.order + 1}, line ${n + 1}`])

@@ -628,7 +628,7 @@ function handPanels(episode: Episode): PanelsDoc | null {
       continues_from: null, lines: [], sfx: [],
     }))
   })
-  return { version: 1, scenes: [scene], extras: [], panels }
+  return { version: 1, scenes: [{ ...scene, staging: scene.staging ?? [] }], extras: [], panels }
 }
 
 /** The script's third stage: the accepted split to every panel of the episode in one call, with
