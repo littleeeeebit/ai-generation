@@ -330,6 +330,7 @@ class GeneratedBalloon(Doc):
     confidence: float = Field(0, ge=0, le=1)
     seed: int = Field(ge=0, lt=2**32)
     detection: Literal["accepted", "manual", "fallback_vector"]
+    interior_detection: Literal["accepted", "manual"] | None = None
     reason: str | None = None
     hash: str
     prompt: str

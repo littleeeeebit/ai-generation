@@ -31,6 +31,7 @@ export type Bubble = {
     crop: { rect: number[]; scale: number[]; crop_id: number; inpaint_id: number }
     interior_polygon: Point[]; interior: number[] | null; confidence: number; seed: number
     detection: 'accepted' | 'manual' | 'fallback_vector'; reason: string | null
+    interior_detection?: 'accepted' | 'manual' | null
     hash: string; prompt: string; seconds: number | null; peak_mib: number | null
   } | null
   position_locked?: boolean

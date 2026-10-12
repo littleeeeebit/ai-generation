@@ -1194,7 +1194,7 @@ def router(settings: Settings) -> APIRouter:
 
     @r.post("/{id}/bubbles/{bubble_id}/interior", response_model=EpisodeDoc)
     async def interior(id: str, bubble_id: str, body: InteriorIn, request: Request):
-        ep = call(service.manual_interior, store(request), episode(request, id), body.expected_revision, bubble_id, body.polygon)
+        ep = call(service.manual_interior, store(request), episode(request, id), body.expected_revision, bubble_id, body.polygon, settings.data_dir)
         return view(request, ep)
 
     @r.post("/{id}/runs", response_model=RunOut, status_code=202)

@@ -516,8 +516,10 @@ class ComicBalloonArt:
                       "interior_polygon": polygon, "confidence": confidence, "seed": it.seed,
                       "detection": "accepted" if polygon else "fallback_vector", "reason": reason,
                       "hash": it.hash, "prompt": it.prompt, "seconds": seconds, "peak_mib": peak}
+            ctx.check_cancel()
             ctx.with_store(lambda store, it=it, result=result: service.balloon_painted(store, req.episode_id, req.run_id, it.bubble_id, result))
         ctx.with_store(lambda store: service.finish_balloon_art(store, req.episode_id, req.run_id))
+        ctx.check_cancel()
         return []
 
 

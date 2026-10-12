@@ -143,3 +143,68 @@ Gate runtime correction (2026-10-13). The connected gate previously inherited th
 The full pytest suite and the server's appended debt check remain required. `pytest.ini` also adds `backend` to `pythonpath`, so pytest imports this checkout's source. Starting from the server's base interpreter and PATH setup, the configured gate collected all 768 tests, preserved pytest's failure exit 4 for a deliberately missing test path, and passed both server-subprocess checks. The full server-equivalent command then passed all 768 tests in 423.18 seconds and the debt check with exit 0, without manual activation or a project PATH override.
 
 The cleanup audit retained all current tests and the valid platform, GPU and optional-checkpoint skips. This configuration repair removed no tests or skip guards. Frontend and live GPU checks were not repeated because their code is unchanged; the previously recorded evidence remains applicable.
+
+### Review round 1 repairs (2026-10-13)
+
+Reproduced F1–F4 before changing production code. Both accepted and manual interiors stayed
+`fallback_vector` after shortening an overflowing line. A polygon wholly outside a shaped
+panel's frame, but inside its ROI, returned HTTP 200. Cancellation while the last composite
+was already saved ended the job as `done`. Cancellation during the model step returned
+`cancelling: false` while the run was still running.
+
+The generated block now retains `interior_detection` separately from the current fit outcome.
+Every sync re-fits a retained polygon and restores its accepted/manual status when the text
+fits, without changing artwork or inpaint IDs. Older documents recover from their retained
+contour and confidence: manual correction recorded confidence 1; enclosed automatic regions
+are strictly below 1 because they cannot touch the ROI edge. Empty detection failures remain
+Vector fallbacks. Manual correction rasterizes the whole polygon and checks both the native
+panel frame and the saved artwork mask, including holes. Missing and mismatched masks fail
+validation. Cancellation is checked before adoption, in both store callbacks, and after the
+completion callback. The API reads `cancel_requested` only while running; the editor displays
+Cancelling and disables repeat cancellation.
+
+The separately counted related locations are:
+
+| Finding | Other places checked | Result |
+| --- | --- | --- |
+| F1 | Four callers of `sync_balloon_art`: save, preview, artwork adoption and placement; four consumers: placement locks, lettering, SVG art layers and generated-art view | One shared fit-state implementation fixes the callers; consumers continue to use its current detection status |
+| F2 | One other interior acceptance path, `detect_interior`; two clipping paths, `balloon_mask` and `page_svg` | Automatic acceptance already checks the filled contour against the saved mask; artwork clipping already removes pixels outside the panel |
+| F3 | Six other completion callbacks: `complete`, `complete_script`, `finish_layout`, `finish_colour`, `finish_unify`, `finish_bubbles` | Placement has the same explicit cancellation guard and final check. The other five lack a direct `cancel_requested` guard; their earlier checks and partial-result policies are separate audit targets, unchanged by this balloon-art repair |
+| F4 | Six other run-response projections in `service.py`: colour, unify, placement, layout, script and render | All use running status plus `cancel_requested`; no duplicate wrong-key reader remains |
+
+The new regressions cover both interior origins and old documents, shape invalidation,
+clipped manual repair, mask holes/missing files/wrong sizes, cancellation after saved
+composite and at each store boundary, and pending/terminal cancellation responses. The
+store-boundary tests preserve results adopted before cancellation while preventing later
+adoption and completion. The final test cleanup audit retained the current generated,
+placement, lettering, legacy-document, export, post-stage, API queue and frontend
+reconciliation tests. No obsolete cases, superseded duplicates, skips or xfails were removed.
+
+Live verification used a fresh `artifacts/phase20-review1/data` scratch store, a synthetic
+1702 × 2400 source, empty detectors and a deterministic stub inpaint through the real app
+queue and comic recipes. No model weights or user data were used. In Chrome, selected
+Generated and Generate artwork, overflowed and shortened the Korean line, manually saved
+an interior and repeated the overflow/recovery. Both recovered with artwork #7 and only
+one inpaint request. Drew an outside-frame polygon in the shaped-panel episode: rejected;
+changed it to an inside-frame polygon: accepted as manual. Pressed Retry and Cancel artwork
+while the model was held: Cancelling appeared with the cancel button disabled, then the
+run became cancelled. Held detection after all five job artifacts were saved and cancelled
+again: the job/run ended cancelled with zero results installed and artwork #7 unchanged.
+All inspected composites changed zero pixels outside the feathered mask; the synthetic
+empty ovals contain no pseudo-text. These checks verify recovery and cancellation, not
+new RTX 3080 performance measurements; the original GPU measurements above still apply.
+
+![Recovery using the retained generated artwork](assets/phase20-review1/recovery.png)
+
+![Shaped-panel manual interior rejection](assets/phase20-review1/frame-validation.png)
+
+![Pending cancellation acknowledged in the editor](assets/phase20-review1/pending-cancellation.png)
+
+![Cancellation after the final composite preserves prior artwork](assets/phase20-review1/final-composite-cancellation.png)
+
+After the final code and cleanup audit, the configured Conda repository gate passed all
+777 tests in 452.31 seconds, including all 54 placement/generated-balloon cases. The
+server's debt check returned exit 0. Frontend build and lint passed with the existing
+warnings; all 58 frontend tests passed. Clicked Export PNG after recovery and again after
+Use vector plus Save: both scratch exports are 1702 × 2400. Browser verification tabs and
+the two scratch servers were stopped after the checks.

@@ -104,6 +104,7 @@ art_id: the copy while mirror is on and the copy is of the current image, else t
 """
 
 import hashlib
+import io
 import json
 import math
 import os
@@ -114,6 +115,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
 
 from studio.comic import (
     bubbles,
@@ -1713,13 +1715,18 @@ def sync_balloon_art(page: Page, settings_: EpisodeSettings | None = None, sourc
         if b.generated.hash != balloon_hash(b, p, line, source, settings_):
             b.generated = None
             continue
-        if b.generated.detection != "fallback_vector":
+        if b.generated.interior_polygon:
+            if b.generated.interior_detection is None:
+                # Older documents retained the contour and confidence even during a fit fallback.
+                b.generated.interior_detection = "manual" if b.generated.detection == "manual" or b.generated.confidence == 1 else "accepted"
             room = bubbles.generated_room(b.generated.interior_polygon)
             if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room) is None:
                 b.generated.detection = "fallback_vector"
                 b.generated.reason = "the line does not fit the stored interior at the minimum font size"
             else:
                 b.generated.interior = room
+                b.generated.detection = b.generated.interior_detection
+                b.generated.reason = None
 
 
 def start_balloon_art(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
@@ -1767,7 +1774,7 @@ def start_balloon_art(store: Store, submit: Callable[[str, dict], Job], ep: Epis
 
 
 def balloon_painted(store: Store, episode_id: str, run_id: str, bubble_id: str, result: dict) -> None:
-    if (found := _running(store, episode_id, run_id)) is None:
+    if (found := _running(store, episode_id, run_id)) is None or found[2].get("cancel_requested"):
         return
     ep, st, run = found
     if run["stage"] != "balloon_art":
@@ -1796,13 +1803,13 @@ def balloon_painted(store: Store, episode_id: str, run_id: str, bubble_id: str, 
 
 
 def finish_balloon_art(store: Store, episode_id: str, run_id: str) -> None:
-    if (found := _running(store, episode_id, run_id)) is not None:
+    if (found := _running(store, episode_id, run_id)) is not None and not found[2].get("cancel_requested"):
         ep, st, run = found
         run["status"] = "review"
         _write(store, ep, ep.revision, stage_state_json=json.dumps(st))
 
 
-def manual_interior(store: Store, ep: Episode, revision: int, bubble_id: str, polygon: list[tuple[float, float]]) -> Episode:
+def manual_interior(store: Store, ep: Episode, revision: int, bubble_id: str, polygon: list[tuple[float, float]], data_dir: Path) -> Episode:
     if not simple(polygon):
         raise Invalid("the interior polygon intersects itself or is degenerate")
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
@@ -1828,10 +1835,21 @@ def manual_interior(store: Store, ep: Episode, revision: int, bubble_id: str, po
                         max(0, math.floor(gx0)):min(art.width, math.ceil(gx1))].any()
                    for gx0, gy0, gx1, gy1 in (*geometry["protected"], *g.protected)):
                 raise Invalid("the interior polygon collides with a protected region")
+            frame = np.zeros_like(mask)
+            cv2.fillPoly(frame, [np.round(geometry["frame"]).astype(np.int32)], 255)
+            if not frame[mask > 0].all():
+                raise Invalid("the interior polygon must stay inside the panel frame")
+            saved_mask = artifact_bytes(store, data_dir, page)(g.mask_id)
+            if saved_mask is None:
+                raise Invalid("the generated artwork mask is missing; retry the artwork")
+            with Image.open(io.BytesIO(saved_mask)) as im:
+                if im.size != (art.width, art.height) or not np.asarray(im.convert("L"))[mask > 0].all():
+                    raise Invalid("the interior polygon must stay inside the generated artwork mask")
             room = bubbles.generated_room(polygon)
             if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room) is None:
                 raise Invalid("the line does not fit this interior at the minimum font size")
             g.interior_polygon, g.interior, g.detection, g.reason, g.confidence = polygon, room, "manual", None, 1
+            g.interior_detection = "manual"
             return _write(store, ep, revision, pages_json=_dump(ps))
     raise Invalid(f"no bubble {bubble_id}")
 
@@ -2892,7 +2910,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "unify_run": _unify_run_view(st),
         "unify_estimate": unify_estimate(st),
         "balloon_art_run": next(({"id": r["id"], "job_id": r["job_id"], "status": r["status"], "error": r["error"],
-                                   "targets": r["targets"], "done": len(r.get("results", {})), "cancelling": r.get("cancelling", False)}
+                                   "targets": r["targets"], "done": len(r.get("results", {})), "cancelling": r["status"] == "running" and r.get("cancel_requested", False)}
                                   for r in reversed(list(st["runs"].values())) if r["stage"] == "balloon_art"), None),
         "bubbles": placed,
         "bubbles_run": _bubbles_run_view(st),

@@ -1820,7 +1820,7 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, who, pla
           <Button size="sm" variant="secondary" disabled={artworkBusy || !owner.image_id} onClick={onGenerate}>{bubble.generated ? 'Retry' : 'Generate artwork'}</Button>
           <Button size="sm" variant="ghost" disabled={artworkBusy || !bubble.generated} onClick={() => { setDrawing(!drawing); setPolygon([]); setCoordinates('') }}>Draw interior</Button>
           <Button size="sm" variant="ghost" disabled={artworkBusy} onClick={() => onBubble({ mode: 'vector' }, null)}>Use vector</Button>
-          {artworkStatus?.status === 'running' && <Button size="sm" variant="ghost" onClick={onCancelArt}>Cancel artwork</Button>}
+          {artworkStatus?.status === 'running' && <Button size="sm" variant="ghost" disabled={artworkStatus.cancelling} onClick={onCancelArt}>Cancel artwork</Button>}
         </div>
         {drawing && <div className="flex flex-col gap-2">
           <p className="text-xs text-muted-foreground">Click the interior corners in order. Coordinates below also work with the keyboard.</p>
