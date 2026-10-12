@@ -133,3 +133,13 @@ Cleanup follow-up (2026-10-13). Audited all comic regression modules, `backend/t
 Removed the obsolete `no layout library imported` skip guards from `test_every_panel_count_fits_the_budget_with_its_frame_positions` and `test_the_shipped_library_is_nonempty_and_matches_its_manifest`. Both tests remain and now assert that the bundled layout library exists; missing shipped geometry must fail these checks. No test cases were deleted.
 
 Re-ran the repository gate in the `ai-generation` Conda runtime: `python -m pytest` passed all 768 tests in 415.64 seconds, followed by `"C:\Users\dasdk\anaconda3\python.exe" "C:\Users\dasdk\PycharmProjects\wiki-agent\tool\debt.py" check` passing with exit 0. The two repaired checks also passed independently. Frontend build, lint and all 58 tests passed again, with the existing warnings. The scratch CDP and RTX 3080 evidence above remains the live acceptance evidence; this cleanup changed only test guards, so those GPU runs were not repeated.
+
+Gate runtime correction (2026-10-13). The connected gate previously inherited the wiki server's Anaconda base Python 3.13, which had neither `studio` installed nor several backend dependencies. The earlier successful checks manually selected the project environment and therefore did not verify that launcher. The committed `.wiki/adapter.toml` now selects the existing `ai-generation` environment explicitly:
+
+```text
+"%USERPROFILE%\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest
+```
+
+The full pytest suite and the server's appended debt check remain required. `pytest.ini` also adds `backend` to `pythonpath`, so pytest imports this checkout's source. Starting from the server's base interpreter and PATH setup, the configured gate collected all 768 tests, preserved pytest's failure exit 4 for a deliberately missing test path, and passed both server-subprocess checks. The full server-equivalent command then passed all 768 tests in 423.18 seconds and the debt check with exit 0, without manual activation or a project PATH override.
+
+The cleanup audit retained all current tests and the valid platform, GPU and optional-checkpoint skips. This configuration repair removed no tests or skip guards. Frontend and live GPU checks were not repeated because their code is unchanged; the previously recorded evidence remains applicable.
