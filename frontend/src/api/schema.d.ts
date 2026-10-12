@@ -48,6 +48,23 @@ export interface paths {
         patch: operations["patch_episode_comics__id__patch"];
         trace?: never;
     };
+    "/comics/{id}/bubbles/{bubble_id}/interior": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Interior */
+        post: operations["interior_comics__id__bubbles__bubble_id__interior_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}/runs": {
         parameters: {
             query?: never;
@@ -1310,6 +1327,23 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** BalloonArtRun */
+        BalloonArtRun: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            /** Targets */
+            targets: string[];
+            /** Done */
+            done: number;
+            /** Cancelling */
+            cancelling: boolean;
+        };
         /**
          * Beat
          * @description One story beat, in Korean. `cast_refs`: character sheet ids of the leads in it.
@@ -1853,6 +1887,7 @@ export interface components {
                 [key: string]: components["schemas"]["PanelUnifyView"];
             };
             unify_run: components["schemas"]["UnifyRun"] | null;
+            balloon_art_run: components["schemas"]["BalloonArtRun"] | null;
             unify_estimate: components["schemas"]["RenderEstimate"] | null;
             /** Bubbles */
             bubbles: {
@@ -2110,6 +2145,16 @@ export interface components {
             };
             /** Tag Seconds */
             tag_seconds: number | null;
+        };
+        /** InteriorIn */
+        InteriorIn: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Polygon */
+            polygon: [
+                number,
+                number
+            ][];
         };
         /** Job */
         Job: {
@@ -3691,7 +3736,9 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify" | "bubbles" | "mirror";
+            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify" | "bubbles" | "mirror" | "balloon_art";
+            /** Bubble Ids */
+            bubble_ids?: string[] | null;
             /** Panel Ids */
             panel_ids?: string[] | null;
             /** Page Ids */
@@ -4275,6 +4322,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EpisodePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    interior_comics__id__bubbles__bubble_id__interior_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                bubble_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InteriorIn"];
             };
         };
         responses: {

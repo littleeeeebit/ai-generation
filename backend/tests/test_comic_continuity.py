@@ -561,10 +561,11 @@ def test_a_face_detail_that_fails_is_offered_again_not_hidden(w):
 def test_an_export_from_before_phase_14_stays_current():
     page = models.blank_page(0)
     # A page before phase 14 had none of these fields (nor phase 16's pose and controls, nor phase
-    # 19's anchors, protected rectangles and locks, nor phase 19.5's mirror and kept staging).
+    # 19's anchors, protected rectangles and locks, nor phase 19.5's mirror and kept staging,
+    # nor phase 20's generated artwork metadata).
     later = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls", "anchors", "protected",
              "mirror", "staging_kept"}
-    old = page.model_dump(mode="json", exclude={"panels": {"__all__": later}, "bubbles": {"__all__": {"position_locked"}}})
+    old = page.model_dump(mode="json", exclude={"panels": {"__all__": later}, "bubbles": {"__all__": {"position_locked", "generated"}}})
     assert service.page_hash(page, models.EpisodeSettings()) == service._hash(old)
 
 

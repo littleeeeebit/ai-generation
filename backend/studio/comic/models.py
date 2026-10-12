@@ -303,10 +303,45 @@ class Style(Doc):
     font_id: FontId | None = None
 
 
+class BalloonCrop(Doc):
+    rect: tuple[int, int, int, int]
+    scale: tuple[float, float]
+    crop_id: int
+    inpaint_id: int
+
+
+class BalloonGeometry(Doc):
+    roi: tuple[int, int, int, int]
+    protected: list[tuple[float, float, float, float]] = Field(max_length=256)
+    frame: list[tuple[float, float]] = Field(min_length=3, max_length=8)
+    mapping: tuple[float, float, float, float]
+
+
+class GeneratedBalloon(Doc):
+    source_id: int
+    mask_id: int
+    art_id: int
+    size: tuple[int, int] | None = None  # full-resolution art, including rounded post-stage sizes
+    roi: tuple[int, int, int, int]
+    protected: list[tuple[float, float, float, float]] = Field([], max_length=256)
+    crop: BalloonCrop
+    interior_polygon: list[Point] = Field([], max_length=512)  # fractions of the page
+    interior: tuple[float, float, float, float] | None = None  # page pixels
+    confidence: float = Field(0, ge=0, le=1)
+    seed: int = Field(ge=0, lt=2**32)
+    detection: Literal["accepted", "manual", "fallback_vector"]
+    reason: str | None = None
+    hash: str
+    prompt: str
+    seconds: float | None = None
+    peak_mib: float | None = None
+
+
 class Bubble(Doc):
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
     line_id: uuid.UUID  # a line of a panel on the same page
-    mode: Literal["vector"] = "vector"
+    mode: Literal["vector", "generated"] = "vector"
+    generated: GeneratedBalloon | None = None
     box: Box
     tail: Point | None = None  # the tip; none, or a tip inside the balloon, draws no tail
     rotation: float = Field(0, ge=-180, le=180)  # degrees, clockwise, about the box centre

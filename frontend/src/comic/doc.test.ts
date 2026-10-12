@@ -28,6 +28,24 @@ const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'):
 })
 const text = (d: Doc) => d.pages[0].panels[0].lines[0].text
 
+test('generated artwork lands as server data while local text and bubble mode stay editable', () => {
+  const base = doc('안녕', 1)
+  const draft = structuredClone(base)
+  draft.pages[0].panels[0].lines[0].text = '안녕하세요'
+  draft.pages[0].bubbles[0].mode = 'generated'
+  const server = structuredClone(base)
+  server.pages[0].bubbles[0].generated = {
+    source_id: 1, mask_id: 2, art_id: 3, roi: [0,0,100,100], crop: {rect:[0,0,125,125],scale:[1,1],crop_id:4,inpaint_id:5},
+    interior_polygon: [[.01,.01],[.1,.01],[.1,.1],[.01,.1]], interior: [17,24,153,216], confidence: .8, seed: 7,
+    detection: 'accepted', reason: null, hash: 'h', prompt: 'empty balloon', seconds: 1, peak_mib: null,
+  }
+  const joined = rebase(base, draft, server)!
+  assert.equal(text(joined), '안녕하세요')
+  assert.equal(joined.pages[0].bubbles[0].mode, 'generated')
+  assert.equal(joined.pages[0].bubbles[0].generated?.art_id, 3)
+  assert.equal(dirty(base, server), false)
+})
+
 test('a library layout takes the panels in reading order and carries their balloons along', () => {
   const page = addPanel(blankPage(0)) // two panels; the first owns a line and its balloon
   const [first, second] = inOrder(page.panels)

@@ -49,6 +49,7 @@ from studio.comic.models import (
     PanelColour,
     PanelsScript,
     PanelUnify,
+    Point,
     Scene,
     Script,
     overlaps,
@@ -445,6 +446,16 @@ class UnifyRun(BaseModel):
     settings: dict[str, float] | None  # strength and steps it runs at
 
 
+class BalloonArtRun(BaseModel):
+    id: str
+    job_id: int
+    status: str
+    error: str | None
+    targets: list[str]
+    done: int
+    cancelling: bool
+
+
 class Detection(BaseModel):
     box: tuple[float, float, float, float]  # x0, y0, x1, y1 as fractions of the image
     score: float
@@ -542,6 +553,7 @@ class EpisodeDoc(BaseModel):
     colour: dict[str, PanelColourView]  # panel id -> its colour match; panels with no art or no scene left out
     unify: dict[str, PanelUnifyView]  # panel id -> its unifying pass; the same panels as `colour`
     unify_run: UnifyRun | None
+    balloon_art_run: BalloonArtRun | None
     unify_estimate: RenderEstimate | None  # one panel's pass so far; None before any
     bubbles: dict[str, PagePlacement]  # page id -> its balloon placement (phase 19)
     bubbles_run: BubblesRun | None
@@ -643,7 +655,8 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify", "bubbles", "mirror"]
+    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify", "bubbles", "mirror", "balloon_art"]
+    bubble_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS * 8)
     panel_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS)  # render: one panel per run; unify, mirror: the panels
     page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about; bubbles: to place
     scene_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_SCENES)  # colour: the scenes to match
@@ -656,8 +669,8 @@ class RunIn(BaseModel):
     @model_validator(mode="after")
     def _stage(self):
         kind = {"render": "panel_ids", "unify": "panel_ids", "mirror": "panel_ids", "layout": "page_ids", "bubbles": "page_ids",
-                "colour": "scene_ids"}.get(self.stage, "input")  # fmt: skip
-        if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "scene_ids", "input")):
+                "colour": "scene_ids", "balloon_art": "bubble_ids"}.get(self.stage, "input")  # fmt: skip
+        if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "scene_ids", "bubble_ids", "input")):
             raise ValueError("a render, unify or mirror run names panel_ids, a layout or bubbles run page_ids, a colour run scene_ids, "
                              "a script run its input, and none the others")  # fmt: skip
         if (self.mirror is None) != (self.stage != "mirror"):
@@ -669,6 +682,12 @@ class RunIn(BaseModel):
         if self.resume and self.candidate_count is not None:
             raise ValueError("a resume renders the interrupted group's own candidates: no candidate_count")
         return self
+
+
+class InteriorIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    expected_revision: int
+    polygon: list[Point] = Field(min_length=3, max_length=512)
 
 
 class BeatsIn(BaseModel):
@@ -1173,6 +1192,11 @@ def router(settings: Settings) -> APIRouter:
         store(request).delete(Episode, id)
         shutil.rmtree(service.exports_dir(settings.data_dir, id), ignore_errors=True)
 
+    @r.post("/{id}/bubbles/{bubble_id}/interior", response_model=EpisodeDoc)
+    async def interior(id: str, bubble_id: str, body: InteriorIn, request: Request):
+        ep = call(service.manual_interior, store(request), episode(request, id), body.expected_revision, bubble_id, body.polygon)
+        return view(request, ep)
+
     @r.post("/{id}/runs", response_model=RunOut, status_code=202)
     async def start_run(id: str, body: RunIn, request: Request):
         submit = request.app.state.queue.submit
@@ -1196,6 +1220,9 @@ def router(settings: Settings) -> APIRouter:
             # ponytail: with nothing to detect the pages are placed here, on the event loop (~0.2 s a page)
             return call(service.start_bubbles, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.page_ids)  # fmt: skip
+        if body.stage == "balloon_art":
+            return call(service.start_balloon_art, store(request), submit, episode(request, id), body.expected_revision,
+                        body.request_id, body.bubble_ids)
         if body.stage == "mirror":
             return await mirror(id, body, request)
         if body.stage != "render":
@@ -1316,7 +1343,7 @@ def router(settings: Settings) -> APIRouter:
         page = call(service.page_of, ep, page_id)
         st = service.state(ep)
         _, _, shown = service.post_view(service.pages(ep), st, service.script(ep), service.settings(ep))
-        page = service.showing(page, shown, st)
+        page = service.showing(page, shown, st, service.settings(ep))
         read = service.artifact_bytes(store(request), settings.data_dir, page)
         grey = service.mono_panels(page, service.settings(ep))
         return Response(await asyncio.to_thread(render.page_svg, page, read, None, grey), media_type="image/svg+xml")
@@ -1366,11 +1393,11 @@ def router(settings: Settings) -> APIRouter:
             except service.Invalid as e:
                 resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e), "removed_tags": [], **common}
         # Drawn as the draft settings show it: a colour match or a pass only while it is current for them.
-        drawn = service.showing(draft, service.post_view(ps, st, sc, es)[2], st)
+        drawn = service.showing(draft, service.post_view(ps, st, sc, es)[2], st, es)
         read = service.artifact_bytes(store(request), settings.data_dir, drawn)
 
         def make():
-            layouts = lettering.page(draft)
+            layouts = lettering.page(drawn)
             return render.page_svg(drawn, read, layouts, service.mono_panels(draft, es)), layouts, overlaps(draft)
 
         svg, layouts, overlap = await asyncio.to_thread(make)
@@ -1433,7 +1460,7 @@ def router(settings: Settings) -> APIRouter:
             why = service.unfinished(page) or service.colour_unfinished(page, tints, sc) or service.unify_unfinished(page, shown)
             if why is not None:
                 raise HTTPException(422, why)
-        wanted = [service.showing(page, shown, st) for page in wanted]  # a current pass or colour match is the art
+        wanted = [service.showing(page, shown, st, es) for page in wanted]  # a current pass or colour match is the art
         read = service.artifact_bytes(store(request), settings.data_dir, *wanted)
 
         def make(page):

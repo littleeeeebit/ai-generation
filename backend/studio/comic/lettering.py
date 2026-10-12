@@ -322,6 +322,15 @@ def bubble(b: Bubble, line: Line, owner: Panel) -> Layout:
     kind = line.emotion
     font_id = b.style_overrides.font_id or EMOTION_FONT[kind]
     box = (b.box.x * W, b.box.y * H, b.box.w * W, b.box.h * H)
+    if b.mode == "generated" and b.generated and b.generated.detection != "fallback_vector":
+        # Generated artwork stays fixed; a capacity failure uses the ordinary vector path.
+        from studio.comic.bubbles import generated_room
+        room = generated_room(b.generated.interior_polygon)
+        fit = fit_text(line.text, font_id, room) if line.text.strip() else (DEFAULT_PX, [])
+        if fit is not None:
+            px, lines = fit
+            return Layout(str(b.id), box, 0, font_id, px, lines,
+                          _place(lines, font_id, px, room[0] + room[2] / 2, room[1] + room[3] / 2), interior=room)
     tip = None if b.tail is None else (b.tail[0] * W, b.tail[1] * H)
 
     def attempt(bx):
@@ -448,6 +457,8 @@ def _turn(lay: Layout) -> str:
 
 
 def bubble_svg(lay: Layout) -> str:
+    if lay.shape is None:
+        return '<g>' + _text(lay, 'fill="#000"') + '</g>'
     sh = lay.shape
     paint = f'fill="#fff" stroke="#000" stroke-width="{OUTLINE_PX}" stroke-linejoin="round"'
     dash = ' stroke-dasharray="14 10"' if sh.dashed else ""

@@ -59,7 +59,7 @@ Bubble {mode:"vector"|"generated", ...,
 POST /comics/{id}/runs {expected_revision,request_id,stage:"balloon_art",bubble_ids:[...]}
 ```
 
-Generated art and text are separate layers in the page document and layered export.
+Generated art and text are separate layers in the page document; phase 22 owns layered export.
 
 ## Checks
 
@@ -78,3 +78,52 @@ Generated balloon artwork is a real optional path with editable text, bounded de
 ## Risks
 
 Anima can still draw pseudo-text or alter adjacent pixels. Inspect each generated ROI, confine masks, and permit restoring the original; no success-rate promise is made before this phase’s live measurements.
+
+## Outcome (2026-10-12)
+
+Implemented with Vector as the default, including documents whose bubbles omit `mode`. Each Generated bubble owns an independent full-resolution artwork layer and its feathered mask, with its clean source retained. The page draws active artwork before editable SVG text. A failed detection or minimum-size fit omits that artwork layer and uses ordinary Vector lettering over the clean source. Retries start from the same clean source and receive a new saved seed.
+
+The stored `roi` and `crop.rect` are native panel pixel bounds `(x0, y0, x1, y1)`. `crop.scale` stores both resize factors. `interior_polygon` uses page fractions; `interior` uses page pixels. The generated block also records the full artifact `size`, actual protected rectangles, resolved prompt, input hash, confidence, inpaint seconds and PyTorch allocation peak. Mask, crop, inpaint and composite artifacts all belong to the comic job. Intermediate balloon images are not tagged. Geometry, source, emotion, monochrome or manual protection edits invalidate the affected artwork. Detector cache writes and fitting line/font edits do not. Place balloons locks existing generated artwork and only re-letters it.
+
+Detection checks light, low-saturation components inside the ROI, closure by a darker boundary, the 30% area floor and ROI edges. The filled contour must lie inside the edited mask and avoid protected regions, including protected holes inside a connected component. The existing distance transform and interior rectangle feed the existing font fit. These checks establish geometry, not semantic recognition of a speech balloon.
+
+Manual correction uses `POST /comics/{id}/bubbles/{bubble_id}/interior` with `expected_revision` and a polygon in page fractions. The inspector shows the raw artwork during repair, accepts clicked corners or keyboard coordinates, and offers Retry, Use vector and cancellation. Polygons must be simple, remain inside the ROI, avoid protected regions and fit the line at the minimum font size. PNG export remains the existing format; its download action now fetches a blob so the editor remains open.
+
+### Scratch app measurements
+
+Backend on 8765 and Vite on 5173, using `artifacts/phase20/data`, an empty scratch env file, model-directory links excluding LoRAs, and `STUDIO_COMPILE=0`. No user gallery, prompts, records or ComfyUI were used. The source is an agent-authored 768 × 1088 park illustration. One scratch episode contains a Korean line, with colour matching, face detail and the unifying pass disabled to isolate balloon art. GPU work ran serially on the RTX 3080 10 GB.
+
+| ROI attempt | Working crop | Inpaint seconds | PyTorch peak MiB | Whole-card peak MiB, sampled each second | Automatic detection |
+| --- | --- | --- | --- | --- | --- |
+| Initial oval, cold load | 400 × 352 | 68.31 | 8641 | 9757 | `fallback_vector`: interior below 30% of the target |
+| Larger oval prompt, cold load | 400 × 352 | 40.84 | 8641 | 9762 | `fallback_vector`: no darker enclosing outline |
+| Intentional 2% × 2% ROI, warm model | 256 × 256 | 29.80 | 8672 | 9787 | `fallback_vector`: no usable closed interior |
+| Final code, normal ROI, cold load | 400 × 352 | 51.22 | 8641 | 9806 | `fallback_vector`: blank result |
+
+Automatic counts: 0 accepted and 4 fallbacks out of 4 attempts. One outline-less result was manually corrected and lettered successfully. Observed pseudo-text: 0 of 4 raw inpaint results. Every composite retained 768 × 1088 dimensions and changed zero pixels outside its feathered mask. Whole-card peaks include the desktop; the highest left 434 MiB free. Real crops near the 1 MP ceiling were not benchmarked. The 1702 × 2400 panel check uses a synthetic panel and stub inpaint, as scoped; per-panel upscale and new export formats remain phases 21 and 22.
+
+### Browser verification and case grids
+
+Driven in the scratch editor through the Chrome connection, including raw CDP mouse events for the manual polygon. Selected Generated, pressed Generate artwork and Retry, inspected raw empty artwork and fallback states, drew four interior corners and saved them, then exported the manually corrected Generated page. Edited the Korean line and saved/exported again: artwork #11 and inpaint #10 stayed unchanged, with no new generation. Saved an intentionally undersized ROI, ran it and observed automatic Vector fallback, then chose Use vector and exported. The final Vector PNG is 1702 × 2400; the former generated interior contains the original sky pixels, with no ghost balloon. The inspector’s mode field measured 305 × 32 px and its export button 116 × 28 px, using the existing design tokens.
+
+Each grid includes the clean source, magenta mask overlay, generated result and its actual prompt; the lettering cases also show the exported page. The crop views make inspection of pseudo-text possible at working resolution.
+
+![Initial generated ROI and automatic fallback](assets/phase20/first-fallback.png)
+
+![Retried empty artwork and automatic fallback](assets/phase20/retry-fallback.png)
+
+![Manually corrected Generated artwork with editable Korean lettering](assets/phase20/manual-generated.png)
+
+![Line edit reusing the generated artwork](assets/phase20/relettered-generated.png)
+
+![Intentional failed ROI and Vector fallback](assets/phase20/failed-roi.png)
+
+![Vector mode with clean source restored](assets/phase20/vector-restored.png)
+
+![Final code retry with an empty ROI and automatic fallback](assets/phase20/final-fallback.png)
+
+### Verification and test cleanup
+
+Repository gate: `python -m pytest` in the `ai-generation` Conda runtime — 768 passed in 779.37 seconds.
+
+The focused generated/placement module passes 45 cases. It covers outlined, blank, open, coloured-open, dark and protected interiors; protected holes and unedited areas; prompt isolation; capacity edits; independent bubble invalidation; fixed placement; retries and moved ROIs; clean Vector restoration; stale results; manual validation; and the 1702 × 2400 crop/composite contract. The legacy-export fixture excludes the new generated metadata to keep representing the actual historical format. The test cleanup audit retained current placement, lettering, export, post-stage, queue and frontend reconciliation regressions; no obsolete or duplicate tests were removed. Frontend build, lint and all 58 tests pass, with the existing lint/build warnings unchanged.

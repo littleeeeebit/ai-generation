@@ -191,7 +191,8 @@ class JobQueue:
                 out.parents = [saved[out.derived_from].id, *out.parents]
             saved.append(asyncio.run_coroutine_threadsafe(self._save(job, out, name), loop).result())
             art = saved[-1]
-            if (found := self._find_tags(art, out.image)) is not None:
+            # Balloon crops and masks are intermediate comic layers; tagging them competes for VRAM.
+            if job.pipeline != "comic.balloon_art" and (found := self._find_tags(art, out.image)) is not None:
                 self._on_loop(loop, lambda: self._store_tags(art, found))  # noqa: B023
         return [a.id for a in saved]
 

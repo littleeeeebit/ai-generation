@@ -77,6 +77,8 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
     art = get(api, f"/artifacts/{id}")
     req = json.loads(art["request_json"])
     pipeline = art["pipeline"]
+    if pipeline == "comic.balloon_composite":
+        req["prompt"] = json.loads(get(api, f"/artifacts/{req['inpaint']}")["request_json"])["prompt"]
     if pipeline == "upload":
         tags = [t["tag"] for t in get(api, f"/artifacts/{id}/tags")]
         return [(f"#{id} upload", image(api, id))], [

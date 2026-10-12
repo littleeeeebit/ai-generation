@@ -69,6 +69,7 @@ from studio.comic import (
     bubbles,
     choice,
     colour,
+    lettering,
     mica,
     pose_benchmark,
     prompts,
@@ -375,6 +376,148 @@ class ComicBubbles:
             ctx.progress((k + 1) / n)
         ctx.with_store(lambda store: service.finish_bubbles(store, req.episode_id, req.run_id))
         ctx.check_cancel()  # cancelled during the last detection: finish_bubbles placed nothing, the job ends cancelled
+        return []
+
+
+class BalloonImageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    source: int
+    geometry: dict
+    inpaint: int | None = None
+    mask: int | None = None
+    _source: ArtifactRef = PrivateAttr()
+    _inpaint: ArtifactRef | None = PrivateAttr(default=None)
+    _mask: ArtifactRef | None = PrivateAttr(default=None)
+
+    @model_validator(mode="after")
+    def _images(self, info: ValidationInfo):
+        self._source = anima_base.artifact(info, self.source, "image", "source")
+        from studio.comic.models import BalloonGeometry
+        self.geometry = BalloonGeometry.model_validate(self.geometry).model_dump()
+        x0, y0, x1, y1 = self.geometry["roi"]
+        if not (0 <= x0 < x1 <= self._source.width and 0 <= y0 < y1 <= self._source.height):
+            raise ValueError("the ROI must stay inside the source image")
+        if self.inpaint is not None:
+            self._inpaint = anima_base.artifact(info, self.inpaint, "image", "inpaint")
+            self._mask = anima_base.artifact(info, self.mask, "mask", "mask")
+            if (self._mask.width, self._mask.height) != (self._source.width, self._source.height):
+                raise ValueError("the composite mask must have the source dimensions")
+        return self
+
+
+class ComicBalloonCrop:
+    name = "comic.balloon_crop"
+    Request = BalloonImageRequest
+
+    def run(self, req: BalloonImageRequest, ctx: RunContext) -> list[Output]:
+        with Image.open(req._source.path) as im:
+            image = im.convert("RGB")
+        g = req.geometry
+        rect, size = bubbles.balloon_crop(image.size, g["roi"])
+        mask = bubbles.balloon_mask(image.size, g["roi"], g["protected"], g["frame"])
+        return [Output(image=image.crop(rect).resize(size, Image.Resampling.LANCZOS), seed=None,
+                       params={"rect": rect, "size": size}, parents=[req.source]),
+                Output(image=mask.crop(rect).resize(size, Image.Resampling.NEAREST), kind="mask", seed=None,
+                       params={"rect": rect}, parents=[req.source]),
+                Output(image=mask, kind="mask", seed=None, params=g, parents=[req.source])]
+
+
+class ComicBalloonComposite:
+    name = "comic.balloon_composite"
+    Request = BalloonImageRequest
+
+    def run(self, req: BalloonImageRequest, ctx: RunContext) -> list[Output]:
+        with Image.open(req._source.path) as im:
+            source = im.convert("RGB")
+        rect, _ = bubbles.balloon_crop(source.size, req.geometry["roi"])
+        with Image.open(req._inpaint.path) as im:
+            patch = im.convert("RGB").resize((rect[2] - rect[0], rect[3] - rect[1]), Image.Resampling.LANCZOS)
+        with Image.open(req._mask.path) as im:
+            mask = im.convert("L")
+        painted = source.copy()
+        painted.paste(patch, rect[:2])
+        return [Output(image=Image.composite(painted, source, mask), seed=None, params=req.model_dump(),
+                       parents=[req.source, req.inpaint, req.mask])]
+
+
+class BalloonItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bubble_id: str
+    source: int
+    geometry: dict
+    prompt: str
+    seed: int
+    hash: str
+    detect: bool = False
+
+
+class ComicBalloonArtRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    episode_id: str
+    run_id: str
+    items: list[BalloonItem] = Field(min_length=1, max_length=MAX_PAGES * MAX_PANELS * 8)
+
+    @model_validator(mode="after")
+    def _sources(self, info: ValidationInfo):
+        for it in self.items:
+            BalloonImageRequest.model_validate({"source": it.source, "geometry": it.geometry}, context=info.context)
+        return self
+
+
+class ComicBalloonArt:
+    name = "comic.balloon_art"
+    Request = ComicBalloonArtRequest
+
+    def __init__(self, data_dir: Path, faces=None, bodies=None):
+        self.data_dir, self.faces, self.bodies = data_dir, faces, bodies
+
+    def run(self, req: ComicBalloonArtRequest, ctx: RunContext) -> list[Output]:
+        import torch
+
+        from studio.jobs.store import Artifact
+
+        for k, it in enumerate(req.items):
+            ctx.check_cancel()
+            if it.detect:
+                path = ctx.with_store(lambda store, it=it: self.data_dir / store.get(Artifact, it.source).path)
+                with Image.open(path) as im:
+                    found = bubbles.detect(im.convert("RGB"), self.faces, self.bodies)
+                    size = im.size
+                for kind in ("faces", "bodies"):
+                    for d in found[kind]:
+                        x0, y0, x1, y1 = d["box"]
+                        it.geometry["protected"].append((x0 * size[0], y0 * size[1], x1 * size[0], y1 * size[1]))
+            image_req = {"source": it.source, "geometry": it.geometry}
+            crop_id, crop_mask, mask_id = ctx.step("comic.balloon_crop", image_req)
+            ctx.engine.offload()  # release competing small models before the masked GPU pass
+            if torch.cuda.is_available():
+                torch.cuda.reset_peak_memory_stats()
+            start = time.monotonic()
+            ids = ctx.step("inpaint.anima", {"source": crop_id, "mask": crop_mask, "prompt": it.prompt,
+                           "negative_prompt": bubbles.BALLOON_NEGATIVE, "strength": .55, "batch": 1,
+                           "seed": it.seed, "steps": 30, "grow": 0, "feather": 0, "characters": []},
+                           (k / len(req.items), (k + 1) / len(req.items)))
+            seconds = time.monotonic() - start
+            peak = torch.cuda.max_memory_allocated() / 1024**2 if torch.cuda.is_available() else None
+            [art_id] = ctx.step("comic.balloon_composite", {**image_req, "inpaint": ids[0], "mask": mask_id})
+            paths = ctx.with_store(lambda store, art_id=art_id, mask_id=mask_id:
+                                   [self.data_dir / store.get(Artifact, id).path for id in (art_id, mask_id)])
+            with Image.open(paths[0]) as im, Image.open(paths[1]) as mask:
+                polygon, confidence, reason = bubbles.detect_interior(im, it.geometry["roi"], it.geometry["protected"], mask)
+                rect, size = bubbles.balloon_crop(im.size, it.geometry["roi"])
+            ax, ay, sx, sy = it.geometry["mapping"]
+            polygon = [((ax + x * sx) / lettering.W, (ay + y * sy) / lettering.H) for x, y in polygon]
+            if any(not (0 <= x <= 1 and 0 <= y <= 1) for x, y in polygon):
+                polygon, confidence, reason = [], 0, "the detected interior lies outside the page"
+            result = {"source_id": it.source, "mask_id": mask_id, "art_id": art_id, "size": im.size, "roi": it.geometry["roi"],
+                      "protected": it.geometry["protected"],
+                      "crop": {"rect": rect, "scale": (size[0] / (rect[2] - rect[0]), size[1] / (rect[3] - rect[1])),
+                               "crop_id": crop_id, "inpaint_id": ids[0]},
+                      "interior_polygon": polygon, "confidence": confidence, "seed": it.seed,
+                      "detection": "accepted" if polygon else "fallback_vector", "reason": reason,
+                      "hash": it.hash, "prompt": it.prompt, "seconds": seconds, "peak_mib": peak}
+            ctx.with_store(lambda store, it=it, result=result: service.balloon_painted(store, req.episode_id, req.run_id, it.bubble_id, result))
+        ctx.with_store(lambda store: service.finish_balloon_art(store, req.episode_id, req.run_id))
         return []
 
 

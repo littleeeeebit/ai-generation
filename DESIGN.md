@@ -64,6 +64,7 @@ components:
   comic-zoom: { steps: '100 150 200 300 400 %', buttons: '28px icons above the canvas, right-aligned' }
   comic-emotion-switch: { height: 28px, segment-height: 24px, selected: 'card fill on muted track, as mode-switch', words: 'Normal Shout Thought Whisper Narration' }
   comic-field: { height: 32px, radius: 10px, padding-x: 10px, label-gap: 6px, pairs: 'two columns in the 320px inspector', applies: 'inputs, native selects, colour inputs' }
+  comic-generated-balloon: { place: 'line inspector, before dialogue', mode: '32px native select, Vector default', actions: '28px Generate / Retry / Draw interior / Use vector / Cancel', repair: 'raw artwork in a page preview, magenta polygon, page-percent keyboard coordinates', status: 'note level, wrapping, progress tabular' }
   comic-fit-status: { level: label, text: 'Fits at N px · balloon grown to fit / overflow sentence in destructive', place: 'under the line text, 16px always reserved' }
   comic-overflow-ring: { stroke: 'destructive, 2px at screen size', on: 'a balloon whose line fits at no size, unless selected' }
   location-card: { min-column: 200px, thumb: '4:3, first reference', preview: '2 lines of tags', counts: 'Anima n · n refs' }

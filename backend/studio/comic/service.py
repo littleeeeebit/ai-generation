@@ -105,11 +105,15 @@ art_id: the copy while mirror is on and the copy is of the current image, else t
 
 import hashlib
 import json
+import math
 import os
 import secrets
 import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
+
+import cv2
+import numpy as np
 
 from studio.comic import (
     bubbles,
@@ -137,6 +141,7 @@ from studio.comic.models import (
     Bubble,
     Detail,
     EpisodeSettings,
+    GeneratedBalloon,
     Line,
     Page,
     Pages,
@@ -159,6 +164,7 @@ from studio.comic.models import (
     scaffold,
     seeds,
     side,
+    simple,
 )
 from studio.engine.registry import ANIMA
 from studio.jobs.store import Artifact, Character, Episode, Job, Location, Store, now
@@ -282,6 +288,9 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
             raise Invalid(why[0])
     ps, st = pages(ep), state(ep)
     server_fields(ps, st, new)
+    for page in new:
+        sync_balloon_art(page, settings_=new_settings or settings(ep),
+                         sources=shown_ids(new, st, post_view(new, st, sc, new_settings or settings(ep))[2]))
     values = {"pages_json": _dump(new), "script_json": sc.model_dump_json()}
     if _keep_removed(ps, st, new):
         values["stage_state_json"] = json.dumps(st)
@@ -311,6 +320,9 @@ def server_fields(ps: list[Page], st: dict, draft: list[Page]) -> None:
     old = {str(p.id): p for page in ps for p in page.panels}
     removed = st.get("removed", {})
     for page in draft:
+        old_bubbles = {b.id: b for old_page in ps for b in old_page.bubbles}
+        for b in page.bubbles:
+            b.generated = old_bubbles[b.id].generated.model_copy(deep=True) if b.id in old_bubbles and old_bubbles[b.id].generated else None
         for p in page.panels:
             pid = str(p.id)
             was = {f: getattr(old[pid], f) for f in SERVER_FIELDS} if pid in old else removed.get(pid, {})
@@ -1359,12 +1371,13 @@ def colour_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tu
     return scenes, panels_
 
 
-def showing(page: Page, panels_: dict, st: dict) -> Page:
+def showing(page: Page, panels_: dict, st: dict, es: EpisodeSettings | None = None) -> Page:
     """The page as it is drawn: each panel's art as `panels_` shows it (post_view's passes: a
     current pass, else a current match, in place of the art it was made from), else its art_id."""
     shown = page.model_copy(deep=True)
     for p in shown.panels:
         p.image_id = v["shown_id"] if (v := panels_.get(str(p.id))) is not None else art_id(p, st)
+    sync_balloon_art(shown, settings_=es)
     return shown
 
 
@@ -1679,6 +1692,149 @@ def _unify_run_view(st: dict) -> dict | None:
 
 # --- balloon placement (phase 19)
 
+
+def balloon_hash(b: Bubble, p: Panel, line: Line, source: int | None, es: EpisodeSettings | None = None) -> str:
+    # Recording a detection cache must not invalidate an already protected ROI of the same source.
+    mono = (p.colour_mode or (es or EpisodeSettings()).colour_mode) == "monochrome"
+    return _hash({"v": 1, "source": source, "size": p.render_size, "frame": p.polygon,
+                  "crop": p.crop.model_dump(), "box": b.box.model_dump(), "rotation": b.rotation,
+                  "tail": b.tail, "emotion": line.emotion, "protected": [r.model_dump(mode="json") for r in p.protected],
+                  "detector": bubbles.DETECT_VERSION,
+                  "prompt": bubbles.balloon_prompt(line.emotion, mono)})
+
+
+def sync_balloon_art(page: Page, settings_: EpisodeSettings | None = None, sources: dict | None = None) -> None:
+    owners = {line.id: (p, line) for p in page.panels for line in p.lines}
+    for b in page.bubbles:
+        if b.generated is None or b.line_id not in owners:
+            continue
+        p, line = owners[b.line_id]
+        source = sources.get(str(p.id)) if sources is not None else p.image_id
+        if b.generated.hash != balloon_hash(b, p, line, source, settings_):
+            b.generated = None
+            continue
+        if b.generated.detection != "fallback_vector":
+            room = bubbles.generated_room(b.generated.interior_polygon)
+            if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room) is None:
+                b.generated.detection = "fallback_vector"
+                b.generated.reason = "the line does not fit the stored interior at the minimum font size"
+            else:
+                b.generated.interior = room
+
+
+def start_balloon_art(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int,
+                      request_id: str, bubble_ids: list[str]) -> dict:
+    st = state(ep)
+    if request_id in st["requests"]:
+        run = st["runs"][st["requests"][request_id]]
+        return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    if any(r["stage"] == "balloon_art" and r["status"] == "running" for r in st["runs"].values()):
+        raise Invalid("balloon artwork is running; cancel it first")
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
+    recs = detections(st, shown)
+    owned = {str(b.id): (b, p, line) for page in ps for b in page.bubbles
+             for p in page.panels for line in p.lines if line.id == b.line_id}
+    items = []
+    for bid in dict.fromkeys(bubble_ids):
+        if bid not in owned:
+            raise Invalid(f"no bubble {bid} in this episode")
+        b, p, line = owned[bid]
+        source = shown[str(p.id)]
+        art = store.get(Artifact, source) if source else None
+        if b.mode != "generated" or art is None:
+            raise Invalid("balloon artwork needs a Generated bubble and a panel image")
+        if any(r["status"] == "running" and str(p.id) in r["targets"] for r in st["runs"].values()):
+            raise Invalid("the panel is running another stage; wait for its clean source")
+        try:
+            geometry = bubbles.balloon_geometry(b, p, (art.width, art.height), recs[str(p.id)])
+        except ValueError as e:
+            raise Invalid(str(e)) from e
+        items.append({"bubble_id": bid, "source": source, "geometry": geometry,
+                      "detect": recs[str(p.id)] is None,
+                      "seed": int(_hash({"balloon": bid, "request": request_id})[:8], 16), "hash": balloon_hash(b, p, line, source, es),
+                      "prompt": bubbles.balloon_prompt(line.emotion, (p.colour_mode or es.colour_mode) == "monochrome")})
+    run_id = str(uuid.uuid4())
+    job = submit("comic.balloon_art", {"episode_id": ep.id, "run_id": run_id, "items": items})
+    st["runs"][run_id] = {"id": run_id, "stage": "balloon_art", "targets": [it["bubble_id"] for it in items],
+                           "request_id": request_id, "input_hash": _hash(items), "job_id": job.id, "status": "running",
+                           "outputs": [], "error": None, "attention": None, "steps": [], "items": items}
+    st["requests"][request_id] = run_id
+    ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
+    return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
+
+
+def balloon_painted(store: Store, episode_id: str, run_id: str, bubble_id: str, result: dict) -> None:
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    if run["stage"] != "balloon_art":
+        return
+    planned = next((it for it in run["items"] if it["bubble_id"] == bubble_id), None)
+    if planned is None or (result["source_id"], result["hash"], result["seed"], result["prompt"]) != (
+            planned["source"], planned["hash"], planned["seed"], planned["prompt"]):
+        return
+    if any((art := store.get(Artifact, id)) is None or art.job_id != run["job_id"]
+           for id in (result["art_id"], result["mask_id"], result["crop"]["crop_id"], result["crop"]["inpaint_id"])):
+        return
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    run["outputs"].append(result["art_id"])
+    run.setdefault("results", {})[bubble_id] = result
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
+    for page in ps:
+        for b in page.bubbles:
+            if str(b.id) != bubble_id or b.mode != "generated":
+                continue
+            p, line = next((p, line) for p in page.panels for line in p.lines if line.id == b.line_id)
+            if result["hash"] == balloon_hash(b, p, line, shown[str(p.id)], es):
+                b.generated = GeneratedBalloon.model_validate(result)
+                b.position_locked = True
+                sync_balloon_art(page, es, shown)
+    _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
+
+
+def finish_balloon_art(store: Store, episode_id: str, run_id: str) -> None:
+    if (found := _running(store, episode_id, run_id)) is not None:
+        ep, st, run = found
+        run["status"] = "review"
+        _write(store, ep, ep.revision, stage_state_json=json.dumps(st))
+
+
+def manual_interior(store: Store, ep: Episode, revision: int, bubble_id: str, polygon: list[tuple[float, float]]) -> Episode:
+    if not simple(polygon):
+        raise Invalid("the interior polygon intersects itself or is degenerate")
+    ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
+    for page in ps:
+        for b in page.bubbles:
+            if str(b.id) != bubble_id:
+                continue
+            p, line = next((p, line) for p in page.panels for line in p.lines if line.id == b.line_id)
+            g = b.generated
+            if b.mode != "generated" or g is None or g.hash != balloon_hash(b, p, line, shown[str(p.id)], es):
+                raise Invalid("generate current balloon artwork before drawing its interior")
+            art = store.get(Artifact, g.source_id)
+            geometry = bubbles.balloon_geometry(b, p, (art.width, art.height), detections(st, shown)[str(p.id)])
+            ax, ay, sx, sy = geometry["mapping"]
+            native = [((x * render.W - ax) / sx, (y * render.H - ay) / sy) for x, y in polygon]
+            x0, y0, x1, y1 = g.roi
+            if any(not (x0 < x < x1 and y0 < y < y1) for x, y in native):
+                raise Invalid("the interior polygon must stay inside the generated ROI")
+            mask = np.zeros((art.height, art.width), np.uint8)
+            cv2.fillPoly(mask, [np.round(native).astype(np.int32)], 255)
+            if any(mask[max(0, math.floor(gy0)):min(art.height, math.ceil(gy1)),
+                        max(0, math.floor(gx0)):min(art.width, math.ceil(gx1))].any()
+                   for gx0, gy0, gx1, gy1 in (*geometry["protected"], *g.protected)):
+                raise Invalid("the interior polygon collides with a protected region")
+            room = bubbles.generated_room(polygon)
+            if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room) is None:
+                raise Invalid("the line does not fit this interior at the minimum font size")
+            g.interior_polygon, g.interior, g.detection, g.reason, g.confidence = polygon, room, "manual", None, 1
+            return _write(store, ep, revision, pages_json=_dump(ps))
+    raise Invalid(f"no bubble {bubble_id}")
+
 DETECT_STEP = "comic.detect"
 
 
@@ -1783,6 +1939,7 @@ def _place(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, run: dict)
             continue
         prior = held.get(str(page.id), {}).get("placements", {})
         placed, records = bubbles.place(page, recs, prior, {pid: c["proposals"] for pid, c in checks.items()})
+        sync_balloon_art(placed, es, shown)
         ps[i] = placed
         held[str(page.id)] = {"run_id": run["id"], "hash": placement_hash(placed, shown, recs, checks), "placements": records}
         flagged += sum(bool(r["attention"]) for r in records.values())
@@ -2643,7 +2800,11 @@ def page_hash(page: Page, es: EpisodeSettings) -> str:
     # Phase 19.5: a mirror shows through the image id (showing); a kept staging draws nothing.
     how = {"continues_from", "continuation_strength", "continuation_focus", "pose", "controls", "anchors", "protected",
            "mirror", "staging_kept"}  # fmt: skip
-    doc = page.model_dump(mode="json", exclude={"panels": {"__all__": how}, "bubbles": {"__all__": {"position_locked"}}})
+    doc = page.model_dump(mode="json", exclude={"panels": {"__all__": how}, "bubbles": {"__all__": {"position_locked", "generated"}}})
+    for b, drawn in zip(page.bubbles, doc["bubbles"]):
+        if b.mode == "generated" and b.generated and b.generated.detection != "fallback_vector":
+            drawn["generated"] = {"art_id": b.generated.art_id, "mask_id": b.generated.mask_id,
+                                  "interior_polygon": b.generated.interior_polygon}
     return _hash({"page": doc, "mono": mono} if mono else doc)
 
 
@@ -2697,7 +2858,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
     colour_scenes, colour_panels, passes = post_view(ps, st, sc, es)
     placed, occupancy, checks = bubbles_view(ps, st, sc, es, passes)
-    hashes = {str(p.id): page_hash(showing(p, passes, st), es) for p in ps}
+    hashes = {str(p.id): page_hash(showing(p, passes, st, es), es) for p in ps}
     exports = [
         {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
          "stale": hashes.get(e["page_id"]) != e.get("page_hash")}
@@ -2730,6 +2891,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "unify": passes,
         "unify_run": _unify_run_view(st),
         "unify_estimate": unify_estimate(st),
+        "balloon_art_run": next(({"id": r["id"], "job_id": r["job_id"], "status": r["status"], "error": r["error"],
+                                   "targets": r["targets"], "done": len(r.get("results", {})), "cancelling": r.get("cancelling", False)}
+                                  for r in reversed(list(st["runs"].values())) if r["stage"] == "balloon_art"), None),
         "bubbles": placed,
         "bubbles_run": _bubbles_run_view(st),
         "occupancy": occupancy,
@@ -2827,6 +2991,11 @@ def artifact_bytes(store: Store, data_dir: Path, *ps: Page) -> Callable[[int], b
     the files read by whichever thread renders."""
     paths = {}
     for page in ps:
+        for b in page.bubbles:
+            if b.generated:
+                for id in (b.generated.art_id, b.generated.mask_id):
+                    if (art := store.get(Artifact, id)) is not None:
+                        paths[id] = data_dir / art.path
         for p in page.panels:
             if p.image_id is not None and (art := store.get(Artifact, p.image_id)) is not None:
                 paths[p.image_id] = data_dir / art.path
