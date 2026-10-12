@@ -1,0 +1,158 @@
+"""Phase 20 storage must still start the actual PR-base application."""
+
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import uuid
+from pathlib import Path
+
+import pytest
+from test_comic import new_episode, save
+from test_comic_bubbles import balloon_run, generated_app, generated_episode
+from studio.comic import service
+from studio.jobs.store import Episode
+
+BASE = "e256ff53c4ac608784142d631ea5e1703c1e12e2"  # frozen phase 19.5 reader
+
+
+@pytest.fixture(scope="module")
+def base_backend(tmp_path_factory):
+    checkout = tmp_path_factory.mktemp("phase20-base")
+    archive = subprocess.check_output(["git", "archive", BASE, "backend", "assets"], cwd=Path(__file__).resolve().parents[2])
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
+        tree.extractall(checkout, filter="data")
+    return checkout / "backend"
+
+
+def start_reader(base_backend, settings, episode_id, edit=False, restore_id=None):
+    code = """
+import json, sys
+from pathlib import Path
+from fastapi.testclient import TestClient
+from studio.api.app import create_app
+from studio.engine.registry import ModelRegistry
+from studio.pipelines.base import registry
+from studio.settings import Settings
+import studio.comic.models
+assert Path(studio.comic.models.__file__).resolve() == Path(sys.argv[1]) / 'studio/comic/models.py'
+settings = Settings(data_dir=Path(sys.argv[2]), env_path=Path(sys.argv[2]) / 'scratch.env')
+with TestClient(create_app(settings, registry(), ModelRegistry({})), base_url='http://127.0.0.1') as client:
+    path = '/comics/' + sys.argv[3]
+    response = client.get(path)
+    assert response.status_code == 200, response.text
+    episode = response.json()
+    if sys.argv[4] == 'edit':
+        episode['pages'][0]['panels'][0]['lines'][0]['text'] = '네.'
+        response = client.patch(path, json={'expected_revision': episode['revision'], 'pages': episode['pages']})
+        assert response.status_code == 200, response.text
+        episode = response.json()
+    if sys.argv[4].startswith('restore:'):
+        response = client.post(path + '/removed-pages/' + sys.argv[4].split(':')[1] + '/restore',
+                               json={'expected_revision': episode['revision']})
+        assert response.status_code == 200, response.text
+        episode = response.json()
+    print(json.dumps({'status': response.status_code, 'pages': episode['pages']}))
+"""
+    return subprocess.run([sys.executable, "-c", code, str(base_backend), str(settings.data_dir), episode_id,
+                           "restore:" + restore_id if restore_id else "edit" if edit else "read"], env={**os.environ, "PYTHONPATH": str(base_backend)},
+                          capture_output=True, text=True, encoding="utf-8", timeout=60)
+
+
+@pytest.mark.parametrize("operation", ["create-vector", "save-vector", "generated"])
+def test_base_startup_reads_current_episode(generated_app, settings, base_backend, operation):
+    client, _ = generated_app
+    if operation == "generated":
+        episode = balloon_run(client, generated_episode(client))
+    else:
+        episode = new_episode(client, page_count=1)
+        if operation == "save-vector":
+            episode["pages"][0]["panels"][0]["lines"][0]["text"] = "다시 시작"
+            episode = save(client, episode).json()
+    result = start_reader(base_backend, settings, episode["id"])
+    assert result.returncode == 0, result.stderr
+    old = json.loads(result.stdout)
+    assert old["status"] == 200
+    assert old["pages"][0]["panels"][0]["lines"] == episode["pages"][0]["panels"][0]["lines"]
+    assert all(b["mode"] == "vector" and "generated" not in b for p in old["pages"] for b in p["bubbles"])
+
+
+def test_generated_extension_survives_base_save_and_current_restart(generated_app, settings, base_backend):
+    client, paint = generated_app
+    episode = balloon_run(client, generated_episode(client))
+    original = episode["pages"][0]["bubbles"][0]["generated"]
+    result = start_reader(base_backend, settings, episode["id"], edit=True)
+    assert result.returncode == 0, result.stderr
+    fresh = client.get(f"/comics/{episode['id']}").json()
+    assert fresh["pages"][0]["panels"][0]["lines"][0]["text"] == "네."
+    assert fresh["pages"][0]["bubbles"][0]["mode"] == "generated"
+    assert fresh["pages"][0]["bubbles"][0]["generated"] == original
+    assert len(paint.requests) == 1
+    store = client.app.state.store
+    restart = start_reader(Path(service.__file__).resolve().parents[2], settings, episode["id"])
+    assert restart.returncode == 0, restart.stderr
+    assert json.loads(restart.stdout)["pages"] == fresh["pages"]
+    assert store.get(Episode, episode["id"]).revision == fresh["revision"]
+
+
+def test_inline_head_document_is_normalized_once_before_rollback(generated_app, settings, base_backend):
+    client, _ = generated_app
+    episode = balloon_run(client, generated_episode(client))
+    store = client.app.state.store
+    row = store.get(Episode, episode["id"])
+    st = service.state(row)
+    st.pop("balloon_art", None)
+    store.update_episode(row.id, row.revision, pages_json=json.dumps(episode["pages"]), stage_state_json=json.dumps(st))
+    restart = start_reader(Path(service.__file__).resolve().parents[2], settings, episode["id"])
+    assert restart.returncode == 0, restart.stderr
+    normalized = store.get(Episode, row.id)
+    assert service.pages(normalized)[0].bubbles[0].generated.art_id == episode["pages"][0]["bubbles"][0]["generated"]["art_id"]
+    assert "generated" not in json.loads(normalized.pages_json)[0]["bubbles"][0]
+    assert normalized.schema_version == 3
+    service.recover(store)
+    assert store.get(Episode, row.id).revision == normalized.revision
+    result = start_reader(base_backend, settings, row.id)
+    assert result.returncode == 0, result.stderr
+
+
+def test_vector_storage_keeps_reusable_artwork_and_prunes_removed_bubbles(generated_app):
+    client, _ = generated_app
+    episode = balloon_run(client, generated_episode(client))
+    art = episode["pages"][0]["bubbles"][0]["generated"]
+    stale = json.loads(json.dumps(episode))
+    episode["pages"][0]["bubbles"][0]["mode"] = "vector"
+    episode = save(client, episode).json()
+    assert episode["pages"][0]["bubbles"][0]["generated"] == art
+    assert save(client, stale).status_code == 409
+    assert client.get(f"/comics/{episode['id']}").json()["pages"] == episode["pages"]
+    episode["pages"][0]["bubbles"][0]["mode"] = "generated"
+    episode = save(client, episode).json()
+    assert episode["pages"][0]["bubbles"][0]["generated"] == art
+    episode["pages"][0]["bubbles"] = []
+    episode["pages"][0]["panels"][0]["lines"] = []
+    episode = save(client, episode).json()
+    row = client.app.state.store.get(Episode, episode["id"])
+    assert "balloon_art" not in service.state(row)
+
+
+def test_base_can_restore_removed_generated_pages_without_losing_the_extension(generated_app, settings, base_backend):
+    from studio.comic.models import blank_page
+
+    client, _ = generated_app
+    episode = balloon_run(client, generated_episode(client))
+    original = episode["pages"][0]
+    store = client.app.state.store
+    row = store.get(Episode, episode["id"])
+    st = service.state(row)
+    removed_id = str(uuid.uuid4())
+    st["script"]["pages"] = {"removed": [{"id": removed_id, "at": "2026-10-13T00:00:00Z", "pages": [original]}]}
+    row = service._write(store, row, row.revision, pages_json=service._dump([blank_page(0)]), stage_state_json=json.dumps(st))
+    saved = service.state(row)["script"]["pages"]["removed"][0]["pages"][0]["bubbles"][0]
+    assert saved["mode"] == "vector" and "generated" not in saved
+    result = start_reader(base_backend, settings, row.id, restore_id=removed_id)
+    assert result.returncode == 0, result.stderr
+    restored = client.get(f"/comics/{row.id}").json()["pages"][1]
+    assert restored["bubbles"][0]["mode"] == "generated"
+    assert restored["bubbles"][0]["generated"] == original["bubbles"][0]["generated"]

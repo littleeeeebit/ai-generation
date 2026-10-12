@@ -206,5 +206,65 @@ After the final code and cleanup audit, the configured Conda repository gate pas
 777 tests in 452.31 seconds, including all 54 placement/generated-balloon cases. The
 server's debt check returned exit 0. Frontend build and lint passed with the existing
 warnings; all 58 frontend tests passed. Clicked Export PNG after recovery and again after
-Use vector plus Save: both scratch exports are 1702 × 2400. Browser verification tabs and
-the two scratch servers were stopped after the checks.
+Use vector plus Save: both scratch exports are 1702 × 2400. Browser verification tabs were
+closed and both server shells exited; their child-process cleanup is corrected below.
+
+### Review round 2: rollback-compatible episode storage (2026-10-13)
+
+Reproduced F5 before changing production code with the actual PR-base backend at
+`e256ff53c4ac608784142d631ea5e1703c1e12e2`. Creating a Vector episode, saving a Vector
+episode and saving Generated artwork each made that backend abort during startup recovery:
+its strict page model rejected `generated`, and rejected Generated mode as well.
+
+The persisted `pages_json` now remains a valid version 3 Vector document. The full Generated
+mode and artwork block live in `stage_state_json.balloon_art`, a version 1 extension indexed
+by stable bubble ID. The current reader hydrates the page document before validation, editing,
+rendering and export; the base reader sees Vector pages and preserves the extension as unknown
+stage metadata. Page projection and extension updates share the existing optimistic SQLite
+write, so a rejected stale save cannot change either. Vector mode retains reusable artwork.
+Removed-page snapshots also use the projection, and their extension entries remain available
+when the base restores a page. Entries absent from both current and retained pages are pruned.
+Starting the repaired head normalizes already-written inline branch documents once, retaining
+their artwork; those older stores must pass through that startup before rolling back.
+
+Separately counted related locations: 15 existing full-page serialization flows, including
+create/save and 13 other flows (`complete`, `reconcile`, `keep`, `set_image`, `balloon_painted`,
+`manual_interior`, `start_bubbles`, `finish_bubbles`, `set_mirror`, `_accept_split`,
+`_accept_panels`, `restore_pages`, `_upgrade`), plus one retained-page snapshot producer in
+`_accept_split`. The two direct page-update bypasses, render completion and placement completion,
+now use `_write`. All durable page serialization goes through the same projection boundary;
+the API still returns the complete current page model. Startup normalization adds one new
+write path through that boundary.
+
+Seven frozen-reader regressions cover actual base startup after create/save/Generated writes,
+base save followed by actual current startup, one-time normalization of inline documents,
+Vector/Generated reuse and stale-save atomicity, pruning and base restoration of retained
+Generated pages. The focused rollback and script checks passed 34 tests. Test cleanup retained
+the current phase 1/2 migrations, edit/revision, render recovery, placement, lettering, export,
+post-stage and page-split restoration regressions. The create and save rollback cases exercise
+different storage entry points, while the retained-page case exercises a separate producer;
+none supersedes another. No tests, skips or xfails were removed.
+
+Chrome verification used fresh agent-authored data in `artifacts/phase20-review2/data`, the
+same synthetic 1702 × 2400 source and stub inpaint. Created a one-page Vector episode and
+saved Korean dialogue through the editor. On a synthetic panel, selected Generated, saved
+and generated artwork #7 / inpaint #6. Stopped that backend and started the actual base backend
+against the same scratch database: startup completed, the episode opened as Vector, and the
+editor saved a changed Korean line. Returned to the repaired head: startup completed and
+Generated mode/artwork were restored. Shortened the line and saved: accepted again, with
+the same artifact IDs and no regeneration. The Generated PNG exports before and after the
+rollback are byte-identical, both 1702 × 2400. Pixels outside the feathered mask are unchanged,
+and the inspected synthetic empty oval contains no pseudo-text. This measures storage and
+application compatibility; the earlier RTX 3080 model measurements remain unchanged.
+
+The prior shell exits left Windows server child processes running. This verification stopped
+the owned backends by verified PID and command line when switching versions; cleanup also
+stops the owned frontend process directly.
+
+![Head to base to head rollback preserving Generated artwork](assets/phase20-review2/rollback.png)
+
+After the final code and test cleanup pass, the configured repository gate passed all 784
+tests in 551.38 seconds, including all seven frozen-reader rollback cases. The server's
+debt check passed with exit 0. Frontend code is unchanged, so its earlier build/lint and
+58 passing tests were not repeated; the running browser check above verifies the storage
+change through the editor. Verified cleanup left no listeners on ports 8765 or 5173.

@@ -62,7 +62,7 @@ MAX_VERTICES = 8
 # The one panel a new page starts with.
 PANEL_BOX = (0.06, 0.05, 0.88, 0.9)
 SERVER_FIELDS = ("image_id", "seed", "render_size", "mirror")  # mirror: phase 19.5
-SCHEMA_VERSION = 3  # 1: phase 1, a panel's frame was a `box`; 2: phase 2, a bubble held its text
+SCHEMA_VERSION = 3  # Vector page storage; Generated extensions live in episode stage metadata.
 
 Emotion = Literal["normal", "shout", "thought", "whisper", "narration"]
 # The closed camera fields a panel script writes (phase 7); prompts.SHOTS and prompts.ANGLES map

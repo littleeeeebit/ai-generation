@@ -205,11 +205,40 @@ class Invalid(ValueError):
 
 
 def pages(ep: Episode) -> list[Page]:
-    return Pages.model_validate({"pages": json.loads(ep.pages_json)}).pages
+    return Pages.model_validate({"pages": _page_data(json.loads(ep.pages_json), state(ep))}).pages
+
+
+def _page_data(raw: list[dict], st: dict) -> list[dict]:
+    held = st.get("balloon_art", {}).get("bubbles", {})
+    for page in raw:
+        for b in page["bubbles"]:
+            if b["id"] in held:
+                b.update(held[b["id"]])
+    return raw
 
 
 def _dump(ps: list[Page]) -> str:
+    """Full page snapshots; durable writes pass through _page_storage."""
     return json.dumps([p.model_dump(mode="json") for p in ps], ensure_ascii=False)
+
+
+def _page_storage(raw: list[dict], st: dict) -> dict:
+    """Keep v3 pages readable by the Vector-only base, without losing Generated layers."""
+    held = {}
+    removed = st.get("script", {}).get("pages", {}).get("removed", [])
+    snapshots = [p for entry in removed for p in _page_data(entry["pages"], st)]
+    for page in [*raw, *snapshots]:
+        for b in page["bubbles"]:
+            generated = b.pop("generated", None)
+            mode = b.get("mode", "vector")
+            if mode != "vector" or generated is not None:
+                held[b["id"]] = {"mode": mode, "generated": generated}
+            b["mode"] = "vector"
+    if held:
+        st["balloon_art"] = {"version": 1, "bubbles": held}
+    else:
+        st.pop("balloon_art", None)
+    return {"pages_json": json.dumps(raw, ensure_ascii=False), "stage_state_json": json.dumps(st)}
 
 
 def settings(ep: Episode) -> EpisodeSettings:
@@ -228,6 +257,9 @@ _hash = prompts.digest
 
 
 def _write(store: Store, ep: Episode, revision: int, **values) -> Episode:
+    if "pages_json" in values:
+        st = json.loads(values.get("stage_state_json", ep.stage_state_json))
+        values.update(_page_storage(json.loads(values["pages_json"]), st))
     row = store.update_episode(ep.id, revision, **values)
     if row is None:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
@@ -241,7 +273,8 @@ def panel(ps: list[Page], panel_id: str) -> Panel | None:
 def create(store: Store, title: str, page_count: int) -> Episode:
     ps = [blank_page(i) for i in range(page_count)]
     Pages(pages=ps)  # the same checks a save gets
-    return store.add(Episode(id=str(uuid.uuid4()), title=title, pages_json=_dump(ps), schema_version=SCHEMA_VERSION))
+    return store.add(Episode(id=str(uuid.uuid4()), title=title, schema_version=SCHEMA_VERSION,
+                             **_page_storage(json.loads(_dump(ps)), {})))
 
 
 def bind(store: Store, sc: Script, ps: list[Page]) -> None:
@@ -1020,7 +1053,7 @@ def complete(store: Store, episode_id: str, run_id: str, detail: dict | None = N
         kept.detail = Detail(hash=run["detail_hash"], **(detail or {"status": "disabled"}))
     run["candidates"] = group.model_dump()
     _settle(ps, script(ep), settings(ep), st, run)
-    store.update_episode(ep.id, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))  # the event loop: nothing wrote in between
+    _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))  # the event loop: nothing wrote in between
 
 
 def _recover(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run: dict, job: Job | None, st: dict) -> None:
@@ -1987,7 +2020,7 @@ def finish_bubbles(store: Store, episode_id: str, run_id: str) -> None:
     ep, st, run = found
     ps = pages(ep)
     _place(ps, st, script(ep), settings(ep), run)
-    store.update_episode(ep.id, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
+    _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
 
 
 def bubbles_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, passes: dict) -> tuple[dict, dict, dict]:
@@ -2552,7 +2585,7 @@ def restore_pages(store: Store, ep: Episode, revision: int, removed_id: str) -> 
     kept = next((e for e in entry.get("removed", []) if e["id"] == removed_id), None)
     if kept is None:
         raise Invalid(f"no removed pages {removed_id} in this episode")
-    back = [Page.model_validate(p) for p in kept["pages"]]
+    back = [Page.model_validate(p) for p in _page_data(kept["pages"], st)]
     if len(ps) + len(back) > MAX_PAGES:
         raise Invalid(f"an episode holds at most {MAX_PAGES} pages; delete {len(ps) + len(back) - MAX_PAGES} first")
     for i, p in enumerate(back, len(ps)):
@@ -3192,4 +3225,8 @@ def recover(store: Store) -> None:
     for ep in store.episodes():
         if ep.schema_version < SCHEMA_VERSION:
             ep = _upgrade(store, ep)
+        snapshots = [p for entry in state(ep).get("script", {}).get("pages", {}).get("removed", []) for p in entry["pages"]]
+        if any("generated" in b or b.get("mode", "vector") != "vector"
+               for p in [*json.loads(ep.pages_json), *snapshots] for b in p["bubbles"]):
+            ep = _write(store, ep, ep.revision, pages_json=_dump(pages(ep)))
         reconcile(store, ep)
