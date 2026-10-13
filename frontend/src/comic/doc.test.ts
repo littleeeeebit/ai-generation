@@ -5,7 +5,7 @@ import {
   addLine, addPanel, blankPage, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds, unlink, unifyTargets, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune,
+  type StageView, estimateText, seconds, unlink, unifyTargets, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
@@ -27,6 +27,11 @@ const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'):
   }],
 })
 const text = (d: Doc) => d.pages[0].panels[0].lines[0].text
+const generatedArtwork = (): NonNullable<Bubble['generated']> => ({
+  source_id: 1, mask_id: 2, art_id: 3, roi: [0,0,100,100], crop: {rect:[0,0,125,125],scale:[1,1],crop_id:4,inpaint_id:5},
+  interior_polygon: [[.01,.01],[.1,.01],[.1,.1],[.01,.1]], interior: [17,24,153,216], confidence: .8, seed: 7,
+  detection: 'accepted', reason: null, hash: 'h', prompt: 'empty balloon', seconds: 1, peak_mib: null,
+})
 
 test('generated artwork lands as server data while local text and bubble mode stay editable', () => {
   const base = doc('안녕', 1)
@@ -34,16 +39,28 @@ test('generated artwork lands as server data while local text and bubble mode st
   draft.pages[0].panels[0].lines[0].text = '안녕하세요'
   draft.pages[0].bubbles[0].mode = 'generated'
   const server = structuredClone(base)
-  server.pages[0].bubbles[0].generated = {
-    source_id: 1, mask_id: 2, art_id: 3, roi: [0,0,100,100], crop: {rect:[0,0,125,125],scale:[1,1],crop_id:4,inpaint_id:5},
-    interior_polygon: [[.01,.01],[.1,.01],[.1,.1],[.01,.1]], interior: [17,24,153,216], confidence: .8, seed: 7,
-    detection: 'accepted', reason: null, hash: 'h', prompt: 'empty balloon', seconds: 1, peak_mib: null,
-  }
+  server.pages[0].bubbles[0].generated = generatedArtwork()
   const joined = rebase(base, draft, server)!
   assert.equal(text(joined), '안녕하세요')
   assert.equal(joined.pages[0].bubbles[0].mode, 'generated')
   assert.equal(joined.pages[0].bubbles[0].generated?.art_id, 3)
   assert.equal(dirty(base, server), false)
+})
+
+test('repair controls use current preview artwork while stale, missing and failed previews cannot expose the cache', () => {
+  const bubble = { ...doc('x', 1).pages[0].bubbles[0], mode: 'generated' as const, generated: generatedArtwork() }
+  const accepted = { key: 'original', balloon_art: { b: bubble.generated } }
+  assert.equal(previewBalloon(bubble, 'original', accepted).generated?.art_id, 3)
+  assert.equal(previewBalloon(bubble, 'edited', accepted).generated, null, 'pending draft or late result')
+  assert.equal(previewBalloon(bubble, 'edited', null).generated, null, 'failed or absent preview')
+  const invalidated = { key: 'edited', balloon_art: { b: null } }
+  assert.equal(previewBalloon(bubble, 'edited', invalidated).generated, null)
+  assert.equal(previewBalloon(bubble, 'edited', { key: 'edited', balloon_art: {} }).generated, null)
+  assert.equal(previewBalloon(bubble, 'edited', { key: 'edited' }).generated, null, 'an older Vector-only preview has no artwork metadata')
+  const fallback = { ...bubble.generated, detection: 'fallback_vector' as const, reason: 'minimum size' }
+  assert.deepEqual(previewBalloon(bubble, 'text', { key: 'text', balloon_art: { b: fallback } }).generated, fallback)
+  assert.equal(previewBalloon(bubble, 'original', accepted).generated, bubble.generated, 'undo reuses valid art')
+  assert.equal(bubble.generated.detection, 'accepted', 'the cache itself stays untouched')
 })
 
 test('a library layout takes the panels in reading order and carries their balloons along', () => {

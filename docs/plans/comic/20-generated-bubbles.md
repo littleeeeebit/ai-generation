@@ -336,3 +336,91 @@ tests were not repeated.
 After the final code and test cleanup pass, the configured Conda repository gate passed
 all 791 tests in 885.56 seconds, including the 14 rollback regressions. No test was skipped
 or expected to fail.
+
+### Review round 4: draft repair follows validated preview artwork (2026-10-13)
+
+Reproduced F7 in a fresh scratch editor before production edits. Generated an accepted
+balloon, moved it with the canvas arrow key and opened Draw interior without saving.
+The preview drew Vector while the inspector still said accepted and offered Retry and
+manual repair. Save interior saved the geometry, then failed with
+`generate current balloon artwork before drawing its interior`. An added pre-save
+assertion in the existing two-balloon regression also failed because the preview exposed
+no validated artwork metadata.
+
+The preview now returns `balloon_art`, the synchronized generated blocks from the same
+drawn page used for its SVG. The inspector receives only that validated projection for
+the current preview key. Raw draft artwork remains a cache for undo and text edits;
+it cannot authorize status, Retry or manual repair. Pending, failed, missing and older
+Vector-only preview responses expose no repairable artwork. The drawing form is bound
+to the validated artifact ID and artwork hash, so an obsolete form and its submit action
+are unavailable. Generation remains available to create current artwork even if preview
+validation fails; its existing save and server validation still decide whether it runs.
+
+The request boundary remains this mounted episode's ID and existing local API connection;
+no account, authentication or persistent storage flow was added. The preview key includes
+the episode, complete draft page/pages/scenes/settings and server sheet/image/post-stage
+context. Existing abort cleanup rejects retired requests, and the key check prevents a
+late result from authorizing another draft even before cleanup runs. Preview state is
+display-only; saving artwork remains the server's separate optimistic write boundary.
+
+Separately counted related inputs and entrances: three other canvas emitters besides
+pointer drag (keyboard movement, transform/rotation and tail movement); ten other draft
+input families besides movement (size, rotation, tail, owner, emotion, panel frame, crop,
+protected regions, effective colour mode and displayed-source choices); six history/server
+landing boundaries (absorb, save, import, undo/redo, Keep mine and reapply stash), using
+seven calls to `rebase`, `land` or `withOwned`. Inspector edits, layout changes and server
+landings all reach the same preview projection, without copying the backend artwork hash
+algorithm into the client. The canvas already renders that authoritative preview; no
+other public generated-art control surface was found.
+
+The existing two-balloon test now checks pre-save invalidation and preservation of the
+other balloon, then its original save and pixel assertions. One additional backend case
+checks nine other draft mutations, capacity overflow/recovery and unchanged persisted
+pages/revision/request count. The focused checks passed two tests in 25.79 seconds.
+One frontend case checks matching, stale, pending, failed, absent and old Vector-only
+metadata, server fallback status, undo reuse and preservation of the private cache.
+After final code, build and lint passed with their existing warnings; all 59 frontend
+tests passed with no skips or todos.
+
+Test cleanup audited the changed frontend document tests, their current reconciliation,
+history, geometry and preview-status cases, the other frontend test files and the comic/API
+backend suites that exercise preview, storage, lettering, placement, post-stage and render
+recovery. Shared generated fixtures were folded into one helper. Save, first-read and draft
+preview regressions guard distinct boundaries. No current behavior or regression case was
+removed, no obsolete format or route was found, and no skip/xfail reason needed changing.
+
+Chrome/CDP verification used agent-authored data in `artifacts/phase20-review4/data`,
+synthetic 1702 × 2400 art, empty detectors and stub inpaint through the real queue/recipes.
+Generated accepted artwork #12 and #17. Pointer-dragged and canvas-resized the first balloon,
+changed its width and rotation in the inspector, and moved its line to the other panel.
+Before saving, each showed Generate artwork with Draw interior disabled and Vector preview;
+the untouched balloon remained accepted with repair available. Undo restored valid artwork.
+Held a preview during an open manual repair: moving the balloon immediately hid the form
+and blocked repair. Undid the move before releasing the old response: it did not replace
+the restored accepted state. Forced a preview failure: repair remained unavailable while
+fresh generation stayed available. Browser control later timed out; resumed in a fresh
+scratch tab and verified the saved episode still at revision 16. Valid manual repair then
+succeeded at revision 17 and its editor PNG export was 1702 × 2400, with unchanged artwork
+IDs and two inpaint requests throughout the repaired draft checks.
+
+Both inspected empty artwork composites changed zero pixels outside their masks and
+contained no pseudo-text. These are synthetic verification results; the earlier RTX 3080
+measurements remain unchanged. Closed the active verification tab and stopped both owned
+servers by verified PID/command line; neither port 8765 nor 5173 had a listener afterward.
+The retired tab lost its debugger attachment and could not be closed through the browser
+API; it remains subject to the browser tool's ephemeral-tab cleanup.
+
+The first full gate passed 791 cases and hit a 60-second frozen-base startup timeout in
+the emotion rollback case. After stopping scratch servers, the same case passed in 31.50
+seconds with its original deadline. The regression and all assertions were retained;
+the complete gate was rerun.
+
+![Draft geometry invalidates repair before saving](assets/phase20-review4/draft-controls.png)
+
+![Pending and failed previews cannot authorize repair](assets/phase20-review4/preview-validation.png)
+
+![Cached companion artwork and valid manual correction](assets/phase20-review4/valid-artwork.png)
+
+After final code and test cleanup, the complete Conda gate rerun passed all 792 tests in
+918.44 seconds, including all 14 frozen-reader regressions and all 55 placement/generated
+balloon cases. The original startup timeout and every regression assertion remain unchanged.

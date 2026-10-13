@@ -1,6 +1,7 @@
 """Phase 19: balloon placement and speaker anchors. The placement on synthetic occupancy, and the
 bubbles stage through the app: imported synthetic art, fake detectors, the real comic.bubbles recipe."""
 
+import copy
 import io
 import threading
 import uuid
@@ -813,6 +814,12 @@ def test_generated_box_edit_invalidates_only_its_bubble_and_client_cannot_replac
     ep = save(c, ep).json()
     assert ep["pages"][0]["bubbles"][0]["generated"]["art_id"] != source_id
     ep["pages"][0]["bubbles"][0]["box"]["x"] += .02
+    preview = c.post(f"/comics/{ep['id']}/preview", json={"page": ep["pages"][0]})
+    assert preview.status_code == 200, preview.text
+    artwork = preview.json()["balloon_art"]
+    assert artwork[ep["pages"][0]["bubbles"][0]["id"]] is None
+    assert artwork[ep["pages"][0]["bubbles"][1]["id"]]["art_id"] == other_art
+    assert get(c, ep)["pages"][0]["bubbles"][0]["generated"] is not None, "draft preview does not save"
     ep = save(c, ep).json()
     assert ep["pages"][0]["bubbles"][0]["generated"] is None
     assert ep["pages"][0]["bubbles"][1]["generated"]["art_id"] == other_art
@@ -822,6 +829,53 @@ def test_generated_box_edit_invalidates_only_its_bubble_and_client_cannot_replac
     outside = np.asarray(artifact_image(c, g["mask_id"])) == 0
     source, result = [np.asarray(artifact_image(c, g[k])) for k in ("source_id", "art_id")]
     assert np.array_equal(source[outside], result[outside]), "moving and rerunning restores the old ROI"
+
+
+def test_generated_preview_metadata_tracks_unsaved_hash_and_capacity_edits(generated_app):
+    c, paint = generated_app
+    ep = balloon_run(c, generated_episode(c))
+    original = copy.deepcopy(ep["pages"][0])
+    bid = original["bubbles"][0]["id"]
+    art = original["bubbles"][0]["generated"]
+    for field in ("width", "rotation", "tail", "emotion", "frame", "crop", "protected", "monochrome", "retarget"):
+        page = copy.deepcopy(original)
+        b, p = page["bubbles"][0], page["panels"][0]
+        if field == "width":
+            b["box"]["w"] -= .02
+        elif field == "rotation":
+            b["rotation"] = 15
+        elif field == "tail":
+            b["tail"] = [.8, .8]
+        elif field == "emotion":
+            p["lines"][0]["emotion"] = "shout"
+        elif field == "frame":
+            p["polygon"][1][0] = .95
+        elif field == "crop":
+            p["crop"]["focal"] = [.3, .4]
+        elif field == "protected":
+            p["protected"] = [Region(x=.8, y=.8, w=.05, h=.05).model_dump(mode="json")]
+        elif field == "monochrome":
+            p["colour_mode"] = "monochrome"
+        elif field == "retarget":
+            owner = copy.deepcopy(p)
+            owner.update(id=str(uuid.uuid4()), order=1, polygon=[[0,.5],[1,.5],[1,1],[0,1]])
+            p["polygon"] = [[0,0],[1,0],[1,.45],[0,.45]]
+            p["lines"] = []
+            page["panels"].append(owner)
+        response = c.post(f"/comics/{ep['id']}/preview", json={"page": page})
+        assert response.status_code == 200, (field, response.text)
+        assert response.json()["balloon_art"][bid] is None, field
+        assert "data-balloon-art" not in response.json()["svg"], field
+    for text, detection in (("가" * 200, "fallback_vector"), ("네.", "accepted")):
+        page = copy.deepcopy(original)
+        page["panels"][0]["lines"][0]["text"] = text
+        response = c.post(f"/comics/{ep['id']}/preview", json={"page": page})
+        assert response.status_code == 200, response.text
+        g = response.json()["balloon_art"][bid]
+        assert g["art_id"] == art["art_id"] and g["detection"] == detection
+    fresh = get(c, ep)
+    assert fresh["pages"][0] == original and fresh["revision"] == ep["revision"]
+    assert len(paint.requests) == 1
 
 
 def test_generated_late_result_cannot_replace_an_edited_box(generated_app):

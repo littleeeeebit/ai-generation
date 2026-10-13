@@ -14,7 +14,7 @@ import {
   addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
-  hinted, moveLine, newSfx, owners, panelState, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
+  hinted, moveLine, newSfx, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
   seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, type UnifySettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
@@ -112,6 +112,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // the render inputs they were made from (a hash counts only while those still hold) and each
   // panel's request as a render would send it.
   const [preview, setPreview] = useState<{
+    key: string; balloon_art: Record<string, Bubble['generated']>
     page: string; sheets: string; svg: string; hashes: Record<string, string>; inputs: Record<string, string>; lettered: Record<string, Lettered>
     resolved: Record<string, Resolved>; problems: string[]
   } | null>(null)
@@ -190,6 +191,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     Object.entries(doc.base.panels).map(([k, s]) => [k, s.status, s.input_hash, s.detail_stale, s.source_stale]),
     library.data?.map((e) => [e.id, e.revision]), Object.entries(doc.base.colour).map(([k, t]) => [k, t.result?.hash ?? null, t.result?.matched_id ?? null]),
     Object.entries(doc.base.unify).map(([k, u]) => [k, u.result?.hash ?? null, u.result?.unified_id ?? null])]) : ''
+  const previewKey = JSON.stringify([id, pageKey, sheetsKey])
   useEffect(() => {
     if (!pageKey) return
     const aborted = new AbortController() // a newer edit or another page replaces this preview
@@ -205,7 +207,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           const all = pages.flatMap((pg) => inOrder(pg.panels))
           const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings, hinted(p, scenes, all))]))
           const lettered = Object.fromEntries((body.objects as Lettered[]).map((o) => [o.id, o]))
-          setPreview({ page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved, problems: body.problems })
+          setPreview({ key: previewKey, balloon_art: body.balloon_art, page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved, problems: body.problems })
           setPreviewError(null)
         } else {
           setPreviewError(detail(body))
@@ -218,7 +220,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       clearTimeout(t)
       aborted.abort()
     }
-  }, [pageKey, sheetsKey, id])
+  }, [pageKey, sheetsKey, id, previewKey])
 
   /** One edit to the draft, remembered for undo; edits sharing `key` within a second are one command.
    *  A continuation to a panel the edit deleted goes with it, and so does a scene's staging of
@@ -1112,7 +1114,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         {chosen && chosenLine && selected?.kind === 'bubble' && (
           <LineInspector
             key={chosen.id}
-            bubble={chosen as Bubble}
+            bubble={previewBalloon(chosen as Bubble, previewKey, previewError ? null : preview)}
+            artworkChecking={preview?.key !== previewKey || !!previewError}
+            artworkError={previewError}
             artworkBusy={busy || base.balloon_art_run?.status === 'running'}
             artworkStatus={base.balloon_art_run?.targets.includes(chosen.id) ? base.balloon_art_run : null}
             artworkJob={base.balloon_art_run ? jobs.get(base.balloon_art_run.job_id) : undefined}
@@ -1766,7 +1770,7 @@ function PoseFields({ panel, poses, resolved, stage, episodeId, onChange }: {
 /** The selected line: what it says (text, emotion, panel) and how its balloon draws it (font
  *  override, box, rotation, tail). The status row under the text is the preview's lettering:
  *  the size it fits at, a balloon grown to fit, or an overflow that blocks the export. */
-function LineInspector({ bubble, line, owner, panels, limits, lettered, who, placement, placementStatus, onLine, onBubble, onMove, onDelete, artworkBusy, artworkStatus, artworkJob, onCancelArt, pageSvg, onGenerate, onInterior }: {
+function LineInspector({ bubble, line, owner, panels, limits, lettered, who, placement, placementStatus, onLine, onBubble, onMove, onDelete, artworkBusy, artworkChecking, artworkError, artworkStatus, artworkJob, onCancelArt, pageSvg, onGenerate, onInterior }: {
   bubble: Bubble
   line: Line
   owner: Panel
@@ -1781,6 +1785,8 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, who, pla
   onMove: (panelId: string) => void
   onDelete: () => void
   artworkBusy: boolean
+  artworkChecking: boolean
+  artworkError: string | null
   artworkStatus?: components['schemas']['BalloonArtRun'] | null
   artworkJob?: JobState
   onCancelArt: () => void
@@ -1788,9 +1794,11 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, who, pla
   onGenerate: () => void
   onInterior: (polygon: Point[]) => void
 }) {
-  const [drawing, setDrawing] = useState(false)
+  const [drawing, setDrawing] = useState<string | null>(null)
   const [polygon, setPolygon] = useState<Point[]>([])
   const [coordinates, setCoordinates] = useState('')
+  const artworkKey = bubble.generated ? `${bubble.generated.art_id}:${bubble.generated.hash}` : null
+  const drawingCurrent = artworkKey !== null && drawing === artworkKey
   const coordinatePoints = coordinates.trim().split('\n').filter(Boolean).map((s) => s.split(',').map(Number))
   const validCoordinates = coordinatePoints.length >= 3 && coordinatePoints.length <= 512 && coordinatePoints.every((p) => p.length === 2 && p.every((v) => Number.isFinite(v) && v >= 0 && v <= 100))
   const repairArt = artRect(owner, bubble.generated?.size ?? owner.render_size ?? [W,H])
@@ -1814,15 +1822,16 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, who, pla
         <p role="status" className="text-xs text-muted-foreground break-words">
           {artworkStatus?.status === 'running' ? `${artworkStatus.cancelling ? 'Cancelling' : 'Generating'}${artworkJob ? ` · ${Math.round(artworkJob.progress * 100)}%` : ''}`
             : artworkStatus?.status === 'failed' ? `Failed: ${artworkStatus.error}`
+            : artworkChecking ? artworkError ? `Artwork unavailable: ${artworkError}` : 'Checking artwork…'
             : bubble.generated ? `${bubble.generated.detection} · ${bubble.generated.reason ?? `confidence ${Math.round(bubble.generated.confidence * 100)}%`}` : 'Generate an empty balloon after placing its box. Text stays editable.'}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" disabled={artworkBusy || !owner.image_id} onClick={onGenerate}>{bubble.generated ? 'Retry' : 'Generate artwork'}</Button>
-          <Button size="sm" variant="ghost" disabled={artworkBusy || !bubble.generated} onClick={() => { setDrawing(!drawing); setPolygon([]); setCoordinates('') }}>Draw interior</Button>
+          <Button size="sm" variant="ghost" disabled={artworkBusy || !bubble.generated} onClick={() => { setDrawing(drawingCurrent ? null : artworkKey); setPolygon([]); setCoordinates('') }}>Draw interior</Button>
           <Button size="sm" variant="ghost" disabled={artworkBusy} onClick={() => onBubble({ mode: 'vector' }, null)}>Use vector</Button>
           {artworkStatus?.status === 'running' && <Button size="sm" variant="ghost" disabled={artworkStatus.cancelling} onClick={onCancelArt}>Cancel artwork</Button>}
         </div>
-        {drawing && <div className="flex flex-col gap-2">
+        {drawingCurrent && bubble.generated && <div className="flex flex-col gap-2">
           <p className="text-xs text-muted-foreground">Click the interior corners in order. Coordinates below also work with the keyboard.</p>
           <svg role="img" aria-label="Draw balloon interior" viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md border border-border cursor-crosshair"
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); const points: Point[] = [...polygon, [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]]; setPolygon(points); setCoordinates(points.map(([x,y]) => `${(x*100).toFixed(2)},${(y*100).toFixed(2)}`).join('\n')) }}>
@@ -1838,7 +1847,7 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, who, pla
             <Textarea aria-label="Interior coordinates" rows={4} value={coordinates}
               onChange={(e) => { setCoordinates(e.target.value); const pts = e.target.value.split('\n').filter(Boolean).map((s) => s.split(',').map(Number)); if (pts.every((p) => p.length === 2 && p.every((v) => Number.isFinite(v) && v >= 0 && v <= 100))) setPolygon(pts.map(([x,y]) => [x/100,y/100])) }} />
           </label>
-          <div className="flex gap-2"><Button size="sm" disabled={artworkBusy || !validCoordinates} onClick={() => onInterior(polygon)}>Save interior</Button>
+          <div className="flex gap-2"><Button size="sm" disabled={artworkBusy || !bubble.generated || !validCoordinates} onClick={() => onInterior(polygon)}>Save interior</Button>
             <Button size="sm" variant="ghost" onClick={() => { setPolygon([]); setCoordinates('') }}>Clear points</Button></div>
         </div>}
       </div>}

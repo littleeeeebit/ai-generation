@@ -172,6 +172,12 @@ function editable(d: Snapshot): string {
 
 export const dirty = (base: Doc, draft: Doc) => editable(base) !== editable(draft)
 
+/** Repair controls read the same validated artwork as the current preview; cached draft art is for undo. */
+export function previewBalloon(bubble: Bubble, key: string,
+  preview: { key: string; balloon_art?: Record<string, Bubble['generated']> } | null): Bubble {
+  return { ...bubble, generated: preview?.key === key ? preview.balloon_art?.[bubble.id] ?? null : null }
+}
+
 /**
  * Move a local draft (edited from `base`) onto a newer `server` document. When the server changed
  * only what it owns (a render or import set a panel's image), the draft keeps its edits on the new

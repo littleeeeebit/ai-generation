@@ -43,6 +43,7 @@ from studio.comic.models import (
     MAX_SCENES,
     Beats,
     EpisodeSettings,
+    GeneratedBalloon,
     Page,
     PageSplit,
     PanelCandidates,
@@ -813,6 +814,7 @@ class Lettered(BaseModel):
 
 class PreviewOut(BaseModel):
     svg: str
+    balloon_art: dict[str, GeneratedBalloon | None]  # bubble id -> artwork validated for this draft
     input_hashes: dict[str, str]  # panel id -> the draft panel's input hash, as service.input_hash
     resolved: dict[str, Resolved]  # panel id -> its request as a render would send it
     objects: list[Lettered]  # every bubble and SFX that draws text
@@ -1404,6 +1406,7 @@ def router(settings: Settings) -> APIRouter:
         kinds = {str(b.id): "bubble" for b in draft.bubbles}
         return {
             "svg": svg,
+            "balloon_art": {str(b.id): b.generated for b in drawn.bubbles},
             "input_hashes": {str(p.id): service.input_hash(p, sc, es, ps) for p in draft.panels},
             "resolved": resolved,
             "objects": [

@@ -1344,6 +1344,25 @@ export interface components {
             /** Cancelling */
             cancelling: boolean;
         };
+        /** BalloonCrop */
+        BalloonCrop: {
+            /** Rect */
+            rect: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Scale */
+            scale: [
+                number,
+                number
+            ];
+            /** Crop Id */
+            crop_id: number;
+            /** Inpaint Id */
+            inpaint_id: number;
+        };
         /**
          * Beat
          * @description One story beat, in Korean. `cast_refs`: character sheet ids of the leads in it.
@@ -2097,6 +2116,77 @@ export interface components {
                 number,
                 boolean
             ][];
+        };
+        /** GeneratedBalloon */
+        GeneratedBalloon: {
+            /** Source Id */
+            source_id: number;
+            /** Mask Id */
+            mask_id: number;
+            /** Art Id */
+            art_id: number;
+            /** Size */
+            size?: [
+                number,
+                number
+            ] | null;
+            /** Roi */
+            roi: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /**
+             * Protected
+             * @default []
+             */
+            protected: [
+                number,
+                number,
+                number,
+                number
+            ][];
+            crop: components["schemas"]["BalloonCrop"];
+            /**
+             * Interior Polygon
+             * @default []
+             */
+            interior_polygon: [
+                number,
+                number
+            ][];
+            /** Interior */
+            interior?: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /**
+             * Confidence
+             * @default 0
+             */
+            confidence: number;
+            /** Seed */
+            seed: number;
+            /**
+             * Detection
+             * @enum {string}
+             */
+            detection: "accepted" | "manual" | "fallback_vector";
+            /** Interior Detection */
+            interior_detection?: ("accepted" | "manual") | null;
+            /** Reason */
+            reason?: string | null;
+            /** Hash */
+            hash: string;
+            /** Prompt */
+            prompt: string;
+            /** Seconds */
+            seconds?: number | null;
+            /** Peak Mib */
+            peak_mib?: number | null;
         };
         /**
          * GeneratedLayout
@@ -3537,6 +3627,10 @@ export interface components {
         PreviewOut: {
             /** Svg */
             svg: string;
+            /** Balloon Art */
+            balloon_art: {
+                [key: string]: components["schemas"]["GeneratedBalloon"] | null;
+            };
             /** Input Hashes */
             input_hashes: {
                 [key: string]: string;
