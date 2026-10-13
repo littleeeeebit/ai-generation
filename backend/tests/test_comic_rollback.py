@@ -27,7 +27,7 @@ def base_backend(tmp_path_factory):
     return checkout / "backend"
 
 
-def start_reader(base_backend, settings, episode_id, edit=False, restore_id=None):
+def start_reader(base_backend, settings, episode_id, edit=False, restore_id=None, mutation=None):
     code = """
 import json, sys
 from pathlib import Path
@@ -44,8 +44,30 @@ with TestClient(create_app(settings, registry(), ModelRegistry({})), base_url='h
     response = client.get(path)
     assert response.status_code == 200, response.text
     episode = response.json()
-    if sys.argv[4] == 'edit':
+    if sys.argv[4] == 'edit' or sys.argv[4].startswith('mutate:'):
+        change = sys.argv[4].split(':')[-1]
+        panel = episode['pages'][0]['panels'][0]
+        bubble = episode['pages'][0]['bubbles'][0]
         episode['pages'][0]['panels'][0]['lines'][0]['text'] = '네.'
+        if change == 'box':
+            bubble['box']['x'] += .02
+        elif change == 'crop':
+            panel['crop']['focal'] = [.3, .4]
+        elif change == 'frame':
+            panel['polygon'][1][0] = .95
+        elif change == 'emotion':
+            panel['lines'][0]['emotion'] = 'shout'
+        elif change == 'overflow':
+            panel['lines'][0]['text'] = '가' * 200
+        elif change == 'source':
+            import io
+            from PIL import Image
+            image = io.BytesIO()
+            Image.new('RGB', (1702,2400), '#7298a8').save(image, 'PNG')
+            response = client.post(path + '/imports', files={'file': ('new-source.png', image.getvalue(), 'image/png')},
+                                   data={'panel_id': panel['id'], 'expected_revision': str(episode['revision'])})
+            assert response.status_code == 200, response.text
+            episode = response.json()
         response = client.patch(path, json={'expected_revision': episode['revision'], 'pages': episode['pages']})
         assert response.status_code == 200, response.text
         episode = response.json()
@@ -57,7 +79,7 @@ with TestClient(create_app(settings, registry(), ModelRegistry({})), base_url='h
     print(json.dumps({'status': response.status_code, 'pages': episode['pages']}))
 """
     return subprocess.run([sys.executable, "-c", code, str(base_backend), str(settings.data_dir), episode_id,
-                           "restore:" + restore_id if restore_id else "edit" if edit else "read"], env={**os.environ, "PYTHONPATH": str(base_backend)},
+                           "restore:" + restore_id if restore_id else "mutate:" + mutation if mutation else "edit" if edit else "read"], env={**os.environ, "PYTHONPATH": str(base_backend)},
                           capture_output=True, text=True, encoding="utf-8", timeout=60)
 
 
@@ -90,6 +112,56 @@ def test_generated_extension_survives_base_save_and_current_restart(generated_ap
     assert fresh["pages"][0]["bubbles"][0]["mode"] == "generated"
     assert fresh["pages"][0]["bubbles"][0]["generated"] == original
     assert len(paint.requests) == 1
+    store = client.app.state.store
+    restart = start_reader(Path(service.__file__).resolve().parents[2], settings, episode["id"])
+    assert restart.returncode == 0, restart.stderr
+    assert json.loads(restart.stdout)["pages"] == fresh["pages"]
+    assert store.get(Episode, episode["id"]).revision == fresh["revision"]
+
+
+def test_base_capacity_edits_reletter_on_read_without_regeneration(generated_app, settings, base_backend):
+    client, paint = generated_app
+    episode = balloon_run(client, generated_episode(client))
+    original = episode["pages"][0]["bubbles"][0]["generated"]
+    result = start_reader(base_backend, settings, episode["id"], mutation="overflow")
+    assert result.returncode == 0, result.stderr
+    first = client.get(f"/comics/{episode['id']}").json()
+    g = first["pages"][0]["bubbles"][0]["generated"]
+    assert g["detection"] == "fallback_vector" and "minimum" in g["reason"]
+    assert g["art_id"] == original["art_id"]
+    result = start_reader(base_backend, settings, episode["id"], edit=True)
+    assert result.returncode == 0, result.stderr
+    restored = client.get(f"/comics/{episode['id']}").json()["pages"][0]["bubbles"][0]["generated"]
+    assert restored == original and len(paint.requests) == 1
+
+
+def test_page_read_validates_against_the_displayed_source(generated_app, settings):
+    from PIL import Image
+
+    client, paint = generated_app
+    episode = balloon_run(client, generated_episode(client))
+    original = episode["pages"][0]["bubbles"][0]["generated"]
+    panel_id = episode["pages"][0]["panels"][0]["id"]
+    buf = io.BytesIO()
+    Image.new("RGB", (1702, 2400), "#7298a8").save(buf, "PNG")
+    response = client.post(f"/comics/{episode['id']}/imports", files={"file": ("alternate-source.png", buf.getvalue(), "image/png")},
+                           data={"panel_id": panel_id, "expected_revision": str(episode["revision"])})
+    assert response.status_code == 200, response.text
+    store = client.app.state.store
+    row = store.get(Episode, episode["id"])
+    raw, st = json.loads(row.pages_json), service.state(row)
+    panel = raw[0]["panels"][0]
+    assert panel["image_id"] != original["source_id"]
+    panel["mirror"] = True
+    st["mirror"] = {panel_id: {"source_id": panel["image_id"], "copy_id": original["source_id"], "run_id": "scratch-mirror"}}
+    store.update_episode(row.id, row.revision, pages_json=json.dumps(raw), stage_state_json=json.dumps(st))
+    fresh = client.get(f"/comics/{row.id}").json()
+    assert fresh["pages"][0]["bubbles"][0]["generated"] == original
+    row = store.get(Episode, row.id)
+    page = service.pages(row)[0]
+    shown = service.showing(page, {}, service.state(row), service.settings(row))
+    assert shown.panels[0].image_id == original["source_id"]
+    assert shown.bubbles[0].generated.art_id == original["art_id"] and len(paint.requests) == 1
     store = client.app.state.store
     restart = start_reader(Path(service.__file__).resolve().parents[2], settings, episode["id"])
     assert restart.returncode == 0, restart.stderr
@@ -156,3 +228,32 @@ def test_base_can_restore_removed_generated_pages_without_losing_the_extension(g
     restored = client.get(f"/comics/{row.id}").json()["pages"][1]
     assert restored["bubbles"][0]["mode"] == "generated"
     assert restored["bubbles"][0]["generated"] == original["bubbles"][0]["generated"]
+
+
+@pytest.mark.parametrize("mutation", ["box", "crop", "frame", "emotion", "source"])
+def test_base_edits_invalidate_artwork_on_first_current_read_and_startup(generated_app, settings, base_backend, mutation):
+    client, paint = generated_app
+    episode = balloon_run(client, generated_episode(client))
+    old = episode["pages"][0]["bubbles"][0]["generated"]
+    old_art = old["art_id"]
+    result = start_reader(base_backend, settings, episode["id"], mutation=mutation)
+    assert result.returncode == 0, result.stderr
+    first = client.get(f"/comics/{episode['id']}").json()
+    assert first["pages"][0]["bubbles"][0]["mode"] == "generated"
+    assert first["pages"][0]["bubbles"][0]["generated"] is None, (mutation, old_art, first["pages"][0]["bubbles"][0])
+    preview = client.post(f"/comics/{episode['id']}/preview", json={"page": first["pages"][0]})
+    assert preview.status_code == 200, preview.text
+    assert "data-balloon-art" not in preview.json()["svg"]
+    repair = client.post(f"/comics/{episode['id']}/bubbles/{first['pages'][0]['bubbles'][0]['id']}/interior",
+                         json={"expected_revision": first["revision"], "polygon": old["interior_polygon"]})
+    assert repair.status_code == 422 and "generate current" in repair.text
+    assert client.app.state.store.get(Episode, episode["id"]).revision == first["revision"], "reads do not write"
+    restart = start_reader(Path(service.__file__).resolve().parents[2], settings, episode["id"])
+    assert restart.returncode == 0, restart.stderr
+    assert json.loads(restart.stdout)["pages"] == first["pages"]
+    row = client.app.state.store.get(Episode, episode["id"])
+    assert row.revision == first["revision"] + 1
+    assert service.state(row)["balloon_art"]["bubbles"][first["pages"][0]["bubbles"][0]["id"]]["generated"] is None
+    service.recover(client.app.state.store)
+    assert client.app.state.store.get(Episode, episode["id"]).revision == row.revision
+    assert len(paint.requests) == 1

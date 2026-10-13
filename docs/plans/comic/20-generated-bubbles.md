@@ -268,3 +268,71 @@ tests in 551.38 seconds, including all seven frozen-reader rollback cases. The s
 debt check passed with exit 0. Frontend code is unchanged, so its earlier build/lint and
 58 passing tests were not repeated; the running browser check above verifies the storage
 change through the editor. Verified cleanup left no listeners on ports 8765 or 5173.
+
+### Review round 3: validate restored artwork before exposing pages (2026-10-13)
+
+Reproduced F6 before changing production code by running the actual pinned base backend
+against five scratch episodes with accepted artwork. Its saves changed the box, crop,
+frame, emotion or source image. All five first current-version reads incorrectly exposed
+the old accepted artwork: the new parameterized rollback regression failed five cases
+in 53.72 seconds. Shorter dialogue alone preserves the artwork hash and did not exercise
+this defect in the prior round's regression.
+
+The shared `pages` reader now synchronizes hydrated artwork against the current inputs
+and the actual displayed source, including mirror and post-stage selection, before
+returning the page model. A hash mismatch clears the generated block while retaining
+Generated mode, so the inspector offers generation and the preview/export use Vector.
+Valid interiors are re-lettered for the current text, retaining capacity recovery and
+the existing artwork. Reads do not write. Startup persists any changed extension through
+the atomic page-projection boundary once before reconciliation; a second recovery leaves
+the revision unchanged. Existing artifacts and retained-page history remain available.
+
+Separately counted related paths with an AST scan of production Python: 38 calls to the
+canonical page reader, including `view` and 37 other calls; two other raw hydration uses
+in retained-snapshot projection and removed-page restoration; four other synchronization
+boundaries in save, showing, balloon adoption and placement. The retained snapshots are
+historical inputs, not public current pages; their restored pages pass through the same
+canonical reader. Existing synchronization boundaries remain necessary for edited drafts
+and rendering context. No separate public reader bypass was found.
+
+All 14 frozen-reader cases passed in 421.32 seconds. The five invalidation cases check
+the first GET, matching Vector preview, refusal of stale manual-interior repair, read-only
+revision behavior, actual current startup, persisted invalidation and idempotent recovery.
+Two additional cases preserve temporary capacity failure/recovery without regeneration
+and validate against a displayed mirrored source rather than the panel's underlying image.
+The focused rollback and balloon run also passed 66 tests before those two cases were added.
+
+After the final code, test cleanup audited the rollback, generated/placement, episode,
+script/restoration, staging, post-stage, lettering and API queue regressions, plus the
+other comic suites for layout/choice, candidate recovery, continuity, colour, pose and
+prompt consumers of the shared reader. Current
+save and first-read cases guard different boundaries; create/save/retained-page rollback
+cases still guard distinct storage producers. No obsolete routes/formats, superseded
+duplicates, invalid skips or xfails were found, and no tests were removed.
+
+Chrome verification used a fresh agent-authored scratch database at
+`artifacts/phase20-review3/data`, synthetic 1702 × 2400 panels and the real queue/recipes
+with stub inpaint. Generated accepted artwork #7 and #12 in the editor, then ran the
+actual base backend against that database. Saved a box X change from 20% to 22% through
+the editor. Chrome's extension blocked the source file upload because file access is
+disabled; imported the authored replacement through the same scratch API endpoint and
+reloaded the editor to verify it. Both base documents saved as Vector at revision 8.
+
+Returned to the current backend: startup completed and each document advanced once to
+revision 9. Before any current-version save, both inspectors showed Generated with
+Generate artwork enabled, Draw interior disabled and no old accepted/retry state. Both
+previews exactly matched explicit Vector previews, and both editor PNG exports were
+1702 × 2400. The inspected original empty ovals contained no pseudo-text and changed
+zero pixels outside their masks. This verifies rollback state consistency with synthetic
+inpaint; the original RTX 3080 measurements remain unchanged. Closed the verification
+tab and stopped owned servers by verified PID/command line; ports 8765 and 5173 had no
+listeners afterward. Frontend code is unchanged, so its earlier build/lint and 58 passing
+tests were not repeated.
+
+![Box edit under base invalidates artwork on the first current read](assets/phase20-review3/box.png)
+
+![Source replacement under base invalidates artwork on the first current read](assets/phase20-review3/source.png)
+
+After the final code and test cleanup pass, the configured Conda repository gate passed
+all 791 tests in 885.56 seconds, including the 14 rollback regressions. No test was skipped
+or expected to fail.

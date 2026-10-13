@@ -205,7 +205,14 @@ class Invalid(ValueError):
 
 
 def pages(ep: Episode) -> list[Page]:
-    return Pages.model_validate({"pages": _page_data(json.loads(ep.pages_json), state(ep))}).pages
+    st = state(ep)
+    ps = Pages.model_validate({"pages": _page_data(json.loads(ep.pages_json), st)}).pages
+    if any(b.generated is not None for p in ps for b in p.bubbles):
+        es = settings(ep)
+        shown = shown_ids(ps, st, post_view(ps, st, script(ep), es)[2])
+        for page in ps:
+            sync_balloon_art(page, es, shown)
+    return ps
 
 
 def _page_data(raw: list[dict], st: dict) -> list[dict]:
@@ -3229,4 +3236,9 @@ def recover(store: Store) -> None:
         if any("generated" in b or b.get("mode", "vector") != "vector"
                for p in [*json.loads(ep.pages_json), *snapshots] for b in p["bubbles"]):
             ep = _write(store, ep, ep.revision, pages_json=_dump(pages(ep)))
+        if state(ep).get("balloon_art"):
+            full = _dump(pages(ep))
+            stored = _page_storage(json.loads(full), state(ep))
+            if json.loads(stored["stage_state_json"]) != state(ep):
+                ep = _write(store, ep, ep.revision, pages_json=full)
         reconcile(store, ep)
