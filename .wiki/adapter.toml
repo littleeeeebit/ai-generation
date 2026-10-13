@@ -2,7 +2,7 @@ agents = ["claude", "codex"]
 
 [slots]
 review_dir = "artifacts/review"
-gate_cmd = "python -m pytest"
+gate_cmd = '"%USERPROFILE%\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest'
 live_cmd = "백엔드를 띄우고 해당 파이프라인 API를 실제로 호출해 산출물을 확인한다"
 server_stop = "직접 실행한 터미널에서 Ctrl+C"
 scratch_dirs = "artifacts/"

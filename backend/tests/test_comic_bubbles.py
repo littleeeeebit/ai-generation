@@ -1,6 +1,7 @@
 """Phase 19: balloon placement and speaker anchors. The placement on synthetic occupancy, and the
 bubbles stage through the app: imported synthetic art, fake detectors, the real comic.bubbles recipe."""
 
+import copy
 import io
 import threading
 import uuid
@@ -9,9 +10,7 @@ import numpy as np
 import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
-from PIL import Image
-from test_comic import get, new_episode, save
-
+from PIL import Image, ImageDraw
 from studio.api.app import create_app
 from studio.comic import bubbles, lettering, models, service
 from studio.comic.lettering import H, W
@@ -27,8 +26,16 @@ from studio.comic.models import (
     rect,
 )
 from studio.engine.registry import ModelRegistry
-from studio.pipelines.base import registry
-from studio.recipes.comic import ComicBubbles
+from studio.jobs.store import Artifact, Episode
+from studio.pipelines.base import Output, registry
+from studio.pipelines.inpaint_anima import InpaintAnimaRequest
+from studio.recipes.comic import (
+    ComicBalloonArt,
+    ComicBalloonComposite,
+    ComicBalloonCrop,
+    ComicBubbles,
+)
+from test_comic import get, new_episode, save
 
 SIZE = [1344, 768]  # the art's pixels: wider than the frame below, so `cover` cuts its sides
 FRAME = (0.06, 0.05, 0.88, 0.4)
@@ -565,3 +572,431 @@ def test_a_target_page_deleted_while_detecting_leaves_the_others_placed(held):
     wait_for(c, run["job_id"], "done")
     ep = get(c, ep)
     assert ep["bubbles_run"]["status"] == "review" and ep["bubbles"][kept]["status"] == "current"
+
+
+# --- generated artwork
+
+
+@pytest.mark.parametrize("kind", ["outlined", "blank", "open", "open_colour", "dark", "protected", "protected_hole", "outside_mask"])
+def test_generated_interior_is_bounded_and_rejects_unusable_regions(kind):
+    image = Image.new("RGB", (300, 220), "#7890a0")
+    draw = ImageDraw.Draw(image)
+    roi = (20, 20, 280, 200)
+    if kind != "blank":
+        draw.ellipse((35, 35, 265, 185), fill="black" if kind == "dark" else "white", outline="black", width=5)
+    if kind == "open":
+        draw.rectangle((130, 20, 160, 60), fill="white")
+    if kind == "open_colour":
+        draw.rectangle((130, 30, 160, 55), fill="#e8c9be")
+    if kind == "protected_hole":
+        draw.rectangle((130, 80, 160, 120), fill="#7890a0")
+    guards = [(130, 80, 160, 120)] if kind in ("protected", "protected_hole") else []
+    mask = Image.new("L", image.size, 0) if kind == "outside_mask" else None
+    polygon, confidence, reason = bubbles.detect_interior(image, roi, guards, mask)
+    assert bool(polygon) == (kind == "outlined")
+    assert (confidence > 0) == (kind == "outlined")
+    assert (reason is None) == (kind == "outlined")
+
+
+class BalloonInpaint:
+    name = "inpaint.anima"
+    Request = InpaintAnimaRequest
+
+    def __init__(self):
+        self.requests, self.blank = [], False
+        self.gate, self.asked = threading.Event(), threading.Event()
+        self.gate.set()
+
+    def run(self, req, ctx):
+        self.requests.append(req)
+        self.asked.set()
+        self.gate.wait(10)
+        ctx.check_cancel()
+        with Image.open(req._source.path) as im:
+            image = im.convert("RGB").resize(req.size())
+        with Image.open(req._mask.path) as im:
+            box = im.getbbox()
+        if not self.blank and box:
+            x0, y0, x1, y1 = box
+            inset = max(8, int(min(x1 - x0, y1 - y0) * .05))
+            ImageDraw.Draw(image).ellipse((x0 + inset, y0 + inset, x1 - inset, y1 - inset), fill="white", outline="black", width=5)
+        return [Output(image=image, seed=req.seed, params=req.model_dump(), parents=[req.source, req.mask])]
+
+
+@pytest.fixture
+def generated_app(settings):
+    paint = BalloonInpaint()
+    class Tags:
+        available = True
+        calls = 0
+
+        def tag(self, image):
+            self.calls += 1
+            return []
+
+    with TestClient(create_app(settings, registry(ComicBalloonArt(settings.data_dir), ComicBalloonCrop(),
+                    ComicBalloonComposite(), ComicBubbles(Faces([]), Bodies([])), paint), ModelRegistry({}), tagger=Tags()), base_url="http://127.0.0.1") as c:
+        yield c, paint
+
+
+def generated_episode(c, box=None):
+    ep = new_episode(c, page_count=1)
+    page = ep["pages"][0]
+    p = page["panels"][0]
+    p["polygon"] = [list(v) for v in rect(0, 0, 1, 1)]
+    p["lines"][0]["text"] = "안녕하세요."
+    page["bubbles"][0].update(mode="generated", box=box or {"x": .15, "y": .1, "w": .6, "h": .45})
+    ep["settings"].update(max_chars=200, colour_match=False)
+    ep["settings"]["unify"]["enabled"] = False
+    ep = save(c, ep, settings=ep["settings"]).json()
+    rng = np.random.default_rng(20)
+    image = Image.fromarray(rng.integers(60, 160, (2400, 1702, 3), dtype=np.uint8))
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    r = c.post(f"/comics/{ep['id']}/imports", files={"file": ("synthetic.png", buf.getvalue(), "image/png")},
+               data={"panel_id": p["id"], "expected_revision": str(ep["revision"])})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def balloon_run(c, ep):
+    r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()),
+               "stage": "balloon_art", "bubble_ids": [ep["pages"][0]["bubbles"][0]["id"]]})
+    assert r.status_code == 202, r.text
+    wait_for(c, r.json()["job_id"], "done", timeout=30)
+    return get(c, ep)
+
+
+def artifact_image(c, id):
+    return Image.open(io.BytesIO(c.get(f"/artifacts/{id}/file").content))
+
+
+def exported(c, ep):
+    r = c.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "page_ids": [ep["pages"][0]["id"]], "format": "png"})
+    assert r.status_code == 200, r.text
+    return c.get(f"/comics/{ep['id']}/exports/{r.json()[0]['id']}").content
+
+
+def test_generated_upscaled_panel_bounds_prompt_pixels_retries_and_vector_restore(generated_app):
+    c, paint = generated_app
+    ep = generated_episode(c)
+    ep["pages"][0]["bubbles"][0]["mode"] = "vector"
+    ep = save(c, ep).json()
+    baseline = exported(c, ep)
+    baseline_id = get(c, ep)["exports"][0]["id"]
+    ep["pages"][0]["bubbles"][0]["mode"] = "generated"
+    ep = save(c, ep).json()
+    ep = balloon_run(c, ep)
+    g = ep["pages"][0]["bubbles"][0]["generated"]
+    assert c.app.state.queue.tagger.calls == 1, "only the source import is tagged, never balloon layers"
+    assert g["detection"] == "accepted", g
+    assert g["interior_polygon"] and g["interior"] and 0 < g["confidence"] <= 1
+    assert g["size"] == [1702, 2400]
+    page = Page.model_validate(ep["pages"][0])
+    page.bubbles[0].position_locked = False
+    placed_page, _ = bubbles.place(page, {str(page.panels[0].id): rec(size=(1702, 2400))}, {})
+    assert placed_page.bubbles[0].box == page.bubbles[0].box, "placement only re-letters generated artwork"
+    req = paint.requests[-1]
+    w, h = req.size()
+    assert g["roi"] == [255, 240, 1277, 1320]
+    assert g["crop"]["rect"] == [0, 0, 1533, 1590]
+    assert w * h <= 1_000_000 and max(w, h) <= 2048 and w % 16 == h % 16 == 0
+    assert req.strength == .55 and req.batch == 1 and req.grow == req.feather == 0
+    assert "안녕하세요" not in req.prompt and "text" in req.negative_prompt and "empty" in req.prompt
+    source, result, mask = [artifact_image(c, g[k]) for k in ("source_id", "art_id", "mask_id")]
+    assert result.size == source.size == (1702, 2400)
+    outside = np.asarray(mask) == 0
+    assert np.array_equal(np.asarray(source)[outside], np.asarray(result)[outside])
+    assert not np.array_equal(np.asarray(Image.open(io.BytesIO(exported(c, ep)))), np.asarray(Image.open(io.BytesIO(baseline))))
+    ep = balloon_run(c, ep)
+    again = ep["pages"][0]["bubbles"][0]["generated"]
+    assert again["source_id"] == g["source_id"] and again["art_id"] != g["art_id"]
+    assert np.array_equal(np.asarray(artifact_image(c, again["art_id"])), np.asarray(result))
+    ep["pages"][0]["bubbles"][0]["mode"] = "vector"
+    ep = save(c, ep).json()
+    assert np.array_equal(np.asarray(Image.open(io.BytesIO(exported(c, ep)))), np.asarray(Image.open(io.BytesIO(baseline))))
+    assert not next(e for e in ep["exports"] if e["id"] == baseline_id)["stale"]
+
+
+@pytest.mark.parametrize("interior_kind", ["accepted", "manual"])
+def test_generated_line_edits_reletter_or_fall_back_and_shape_edits_invalidate(generated_app, interior_kind):
+    c, paint = generated_app
+    ep = balloon_run(c, generated_episode(c, {"x": .2, "y": .1, "w": .15, "h": .1}))
+    b = ep["pages"][0]["bubbles"][0]
+    assert b["generated"]["detection"] == "accepted"
+    if interior_kind == "manual":
+        r = c.post(f"/comics/{ep['id']}/bubbles/{b['id']}/interior", json={
+            "expected_revision": ep["revision"], "polygon": b["generated"]["interior_polygon"]})
+        assert r.status_code == 200, r.text
+        ep = r.json()
+        b = ep["pages"][0]["bubbles"][0]
+    art_id = b["generated"]["art_id"]
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "네."
+    ep = save(c, ep).json()
+    assert ep["pages"][0]["bubbles"][0]["generated"]["art_id"] == art_id and len(paint.requests) == 1
+    box = ep["pages"][0]["bubbles"][0]["box"].copy()
+    ep["pages"][0]["bubbles"][0]["position_locked"] = False
+    ep = save(c, ep).json()
+    _, ep = placed_ep(c, ep)
+    assert ep["pages"][0]["bubbles"][0]["generated"]["art_id"] == art_id
+    assert ep["pages"][0]["bubbles"][0]["box"] == box and len(paint.requests) == 1
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "가" * 200
+    ep = save(c, ep).json()
+    assert ep["pages"][0]["bubbles"][0]["generated"]["detection"] == "fallback_vector"
+    assert "minimum" in ep["pages"][0]["bubbles"][0]["generated"]["reason"]
+    assert len(paint.requests) == 1
+    legacy = Page.model_validate(ep["pages"][0])
+    legacy.bubbles[0].generated.interior_detection = None
+    legacy.panels[0].lines[0].text = "네."
+    service.sync_balloon_art(legacy, models.EpisodeSettings.model_validate(ep["settings"]))
+    assert legacy.bubbles[0].generated.detection == interior_kind
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "네."
+    ep = save(c, ep).json()
+    recovered = ep["pages"][0]["bubbles"][0]["generated"]
+    assert recovered["detection"] == interior_kind
+    assert recovered["reason"] is None and recovered["art_id"] == art_id and len(paint.requests) == 1
+    ep["pages"][0]["panels"][0]["lines"][0]["emotion"] = "shout"
+    ep = save(c, ep).json()
+    assert ep["pages"][0]["bubbles"][0]["generated"] is None
+
+
+def test_generated_failed_roi_manual_validation_and_repair(generated_app):
+    c, paint = generated_app
+    paint.blank = True
+    ep = balloon_run(c, generated_episode(c))
+    b = ep["pages"][0]["bubbles"][0]
+    assert b["generated"]["detection"] == "fallback_vector"
+    polygon = [[.25, .2], [.55, .2], [.55, .4], [.25, .4]]
+    path = f"/comics/{ep['id']}/bubbles/{b['id']}/interior"
+    def mark(pts, revision=None):
+        return c.post(path, json={"expected_revision": ep["revision"] if revision is None else revision, "polygon": pts})
+    assert mark([polygon[0], polygon[2], polygon[1], polygon[3]]).status_code == 422
+    assert mark([[.01, .01], [.99, .01], [.99, .99]]).status_code == 422
+    assert mark([[.3, .3], [.301, .3], [.301, .301], [.3, .301]]).status_code == 422
+    assert mark(polygon, ep["revision"] - 1).status_code == 409
+    r = mark(polygon)
+    assert r.status_code == 200, r.text
+    assert r.json()["pages"][0]["bubbles"][0]["generated"]["detection"] == "manual"
+
+
+def test_generated_protected_face_falls_back_and_manual_interior_cannot_cross_it(generated_app):
+    c, _ = generated_app
+    ep = generated_episode(c)
+    ep["pages"][0]["panels"][0]["protected"] = [{"x": .35, "y": .1, "w": .15, "h": .45}]
+    ep = save(c, ep).json()
+    ep = balloon_run(c, ep)
+    b = ep["pages"][0]["bubbles"][0]
+    g = b["generated"]
+    assert g["detection"] == "fallback_vector"
+    source, result = [np.asarray(artifact_image(c, g[k])) for k in ("source_id", "art_id")]
+    assert np.array_equal(source[240:1320,596:851], result[240:1320,596:851])
+    r = c.post(f"/comics/{ep['id']}/bubbles/{b['id']}/interior", json={"expected_revision": ep["revision"],
+               "polygon": [[.25,.2],[.55,.2],[.55,.4],[.25,.4]]})
+    assert r.status_code == 422 and "protected" in r.text
+
+
+def test_generated_box_edit_invalidates_only_its_bubble_and_client_cannot_replace_artwork(generated_app):
+    c, _ = generated_app
+    ep = generated_episode(c)
+    line = Line(text="두 번째")
+    ep["pages"][0]["panels"][0]["lines"].append(line.model_dump(mode="json"))
+    ep["pages"][0]["bubbles"].append(Bubble(line_id=line.id, mode="generated", box=Box(x=.05,y=.65,w=.2,h=.2)).model_dump(mode="json"))
+    ep = save(c, ep).json()
+    r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision":ep["revision"], "request_id":str(uuid.uuid4()),
+               "stage":"balloon_art", "bubble_ids":[b["id"] for b in ep["pages"][0]["bubbles"]]})
+    assert r.status_code == 202, r.text
+    wait_for(c, r.json()["job_id"], "done", timeout=30)
+    ep = get(c, ep)
+    other_art = ep["pages"][0]["bubbles"][1]["generated"]["art_id"]
+    b = ep["pages"][0]["bubbles"][0]
+    source_id = b["generated"]["source_id"]
+    b["generated"]["art_id"] = source_id
+    ep = save(c, ep).json()
+    assert ep["pages"][0]["bubbles"][0]["generated"]["art_id"] != source_id
+    ep["pages"][0]["bubbles"][0]["box"]["x"] += .02
+    preview = c.post(f"/comics/{ep['id']}/preview", json={"page": ep["pages"][0]})
+    assert preview.status_code == 200, preview.text
+    artwork = preview.json()["balloon_art"]
+    assert artwork[ep["pages"][0]["bubbles"][0]["id"]] is None
+    assert artwork[ep["pages"][0]["bubbles"][1]["id"]]["art_id"] == other_art
+    assert get(c, ep)["pages"][0]["bubbles"][0]["generated"] is not None, "draft preview does not save"
+    ep = save(c, ep).json()
+    assert ep["pages"][0]["bubbles"][0]["generated"] is None
+    assert ep["pages"][0]["bubbles"][1]["generated"]["art_id"] == other_art
+    assert ep["pages"][0]["panels"][0]["image_id"] == source_id
+    ep = balloon_run(c, ep)
+    g = ep["pages"][0]["bubbles"][0]["generated"]
+    outside = np.asarray(artifact_image(c, g["mask_id"])) == 0
+    source, result = [np.asarray(artifact_image(c, g[k])) for k in ("source_id", "art_id")]
+    assert np.array_equal(source[outside], result[outside]), "moving and rerunning restores the old ROI"
+
+
+def test_generated_preview_metadata_tracks_unsaved_hash_and_capacity_edits(generated_app):
+    c, paint = generated_app
+    ep = balloon_run(c, generated_episode(c))
+    original = copy.deepcopy(ep["pages"][0])
+    bid = original["bubbles"][0]["id"]
+    art = original["bubbles"][0]["generated"]
+    for field in ("width", "rotation", "tail", "emotion", "frame", "crop", "protected", "monochrome", "retarget"):
+        page = copy.deepcopy(original)
+        b, p = page["bubbles"][0], page["panels"][0]
+        if field == "width":
+            b["box"]["w"] -= .02
+        elif field == "rotation":
+            b["rotation"] = 15
+        elif field == "tail":
+            b["tail"] = [.8, .8]
+        elif field == "emotion":
+            p["lines"][0]["emotion"] = "shout"
+        elif field == "frame":
+            p["polygon"][1][0] = .95
+        elif field == "crop":
+            p["crop"]["focal"] = [.3, .4]
+        elif field == "protected":
+            p["protected"] = [Region(x=.8, y=.8, w=.05, h=.05).model_dump(mode="json")]
+        elif field == "monochrome":
+            p["colour_mode"] = "monochrome"
+        elif field == "retarget":
+            owner = copy.deepcopy(p)
+            owner.update(id=str(uuid.uuid4()), order=1, polygon=[[0,.5],[1,.5],[1,1],[0,1]])
+            p["polygon"] = [[0,0],[1,0],[1,.45],[0,.45]]
+            p["lines"] = []
+            page["panels"].append(owner)
+        response = c.post(f"/comics/{ep['id']}/preview", json={"page": page})
+        assert response.status_code == 200, (field, response.text)
+        assert response.json()["balloon_art"][bid] is None, field
+        assert "data-balloon-art" not in response.json()["svg"], field
+    for text, detection in (("가" * 200, "fallback_vector"), ("네.", "accepted")):
+        page = copy.deepcopy(original)
+        page["panels"][0]["lines"][0]["text"] = text
+        response = c.post(f"/comics/{ep['id']}/preview", json={"page": page})
+        assert response.status_code == 200, response.text
+        g = response.json()["balloon_art"][bid]
+        assert g["art_id"] == art["art_id"] and g["detection"] == detection
+    fresh = get(c, ep)
+    assert fresh["pages"][0] == original and fresh["revision"] == ep["revision"]
+    assert len(paint.requests) == 1
+
+
+def test_generated_late_result_cannot_replace_an_edited_box(generated_app):
+    c, paint = generated_app
+    ep = generated_episode(c)
+    paint.gate.clear()
+    r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision":ep["revision"], "request_id":str(uuid.uuid4()),
+               "stage":"balloon_art", "bubble_ids":[ep["pages"][0]["bubbles"][0]["id"]]})
+    assert r.status_code == 202 and paint.asked.wait(10)
+    ep = get(c, ep)
+    ep["pages"][0]["bubbles"][0]["box"]["x"] += .02
+    ep = save(c, ep).json()
+    paint.gate.set()
+    wait_for(c, r.json()["job_id"], "done", timeout=30)
+    ep = get(c, ep)
+    assert ep["pages"][0]["bubbles"][0]["generated"] is None
+    assert len(c.get(f"/jobs/{r.json()['job_id']}/artifacts").json()) == 5, "late artwork remains available"
+
+
+def test_generated_manual_interior_stays_inside_shaped_panel(generated_app):
+    c, paint = generated_app
+    paint.blank = True
+    ep = generated_episode(c, {"x": .05, "y": .6, "w": .3, "h": .3})
+    ep["pages"][0]["panels"][0]["polygon"] = [[0, 0], [1, 0], [.6, 1], [.4, 1]]
+    ep["pages"][0]["panels"][0]["lines"][0]["text"] = "네."
+    ep = balloon_run(c, save(c, ep).json())
+    b = ep["pages"][0]["bubbles"][0]
+    polygon = [[.1, .65], [.2, .65], [.2, .8], [.1, .8]]
+    geometry = bubbles.balloon_geometry(Bubble.model_validate(b), Panel.model_validate(ep["pages"][0]["panels"][0]), (1702, 2400), None)
+    ax, ay, sx, sy = geometry["mapping"]
+    mask = np.asarray(artifact_image(c, b["generated"]["mask_id"]))
+    assert all(mask[round((y * H - ay) / sy), round((x * W - ax) / sx)] == 0 for x, y in polygon)
+    r = c.post(f"/comics/{ep['id']}/bubbles/{b['id']}/interior", json={
+        "expected_revision": ep["revision"], "polygon": polygon})
+    assert r.status_code == 422, r.text
+
+
+def test_generated_cancel_after_final_composite_does_not_adopt(generated_app, monkeypatch):
+    c, _ = generated_app
+    ep = generated_episode(c)
+    entered, release = threading.Event(), threading.Event()
+    detect = bubbles.detect_interior
+    def held(*args, **kwargs):
+        entered.set()
+        assert release.wait(10)
+        return detect(*args, **kwargs)
+    monkeypatch.setattr(bubbles, "detect_interior", held)
+    r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()),
+               "stage": "balloon_art", "bubble_ids": [ep["pages"][0]["bubbles"][0]["id"]]})
+    assert r.status_code == 202
+    run = r.json()
+    try:
+        assert entered.wait(10)
+        assert len(c.get(f"/jobs/{run['job_id']}/artifacts").json()) == 5
+        assert c.post(f"/comics/{ep['id']}/runs/{run['run_id']}/cancel").status_code == 202
+    finally:
+        release.set()
+    wait_for(c, run["job_id"], "cancelled", timeout=30)
+    ep = get(c, ep)
+    assert ep["balloon_art_run"]["status"] == "cancelled"
+    assert ep["pages"][0]["bubbles"][0]["generated"] is None
+
+
+def test_generated_pending_cancellation_is_reported(generated_app):
+    c, paint = generated_app
+    ep = generated_episode(c)
+    paint.gate.clear()
+    r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()),
+               "stage": "balloon_art", "bubble_ids": [ep["pages"][0]["bubbles"][0]["id"]]})
+    assert r.status_code == 202
+    run = r.json()
+    try:
+        assert paint.asked.wait(10)
+        assert c.post(f"/comics/{ep['id']}/runs/{run['run_id']}/cancel").status_code == 202
+        pending = get(c, ep)["balloon_art_run"]
+        assert pending["status"] == "running" and pending["cancelling"] is True
+    finally:
+        paint.gate.set()
+    wait_for(c, run["job_id"], "cancelled", timeout=30)
+    terminal = get(c, ep)["balloon_art_run"]
+    assert terminal["status"] == "cancelled" and terminal["cancelling"] is False
+
+
+@pytest.mark.parametrize("mask_fault", ["hole", "missing", "wrong_size"])
+def test_generated_manual_interior_requires_the_whole_saved_mask(generated_app, settings, mask_fault):
+    c, paint = generated_app
+    paint.blank = True
+    ep = balloon_run(c, generated_episode(c))
+    b = ep["pages"][0]["bubbles"][0]
+    mask_id = b["generated"]["mask_id"]
+    path = settings.data_dir / c.app.state.store.get(Artifact, mask_id).path
+    if mask_fault == "missing":
+        path.unlink()
+    else:
+        with Image.open(path) as im:
+            mask = im.copy()
+        if mask_fault == "hole":
+            ImageDraw.Draw(mask).rectangle((650, 600, 680, 650), fill=0)
+        else:
+            mask = mask.resize((16, 16))
+        mask.save(path)
+    # All four vertices are painted; the filled interior crosses an unpainted hole.
+    polygon = [[.25, .2], [.55, .2], [.55, .4], [.25, .4]]
+    r = c.post(f"/comics/{ep['id']}/bubbles/{b['id']}/interior", json={
+        "expected_revision": ep["revision"], "polygon": polygon})
+    assert r.status_code == 422 and "mask" in r.text
+
+
+@pytest.mark.parametrize("boundary", ["balloon_painted", "finish_balloon_art"])
+def test_generated_cancel_at_store_boundary_cannot_complete(generated_app, monkeypatch, boundary):
+    c, _ = generated_app
+    ep = generated_episode(c)
+    callback = getattr(service, boundary)
+    def cancel_at_boundary(store, episode_id, run_id, *args):
+        service.cancel(store, c.app.state.queue.cancel, store.get(Episode, episode_id), run_id)
+        return callback(store, episode_id, run_id, *args)
+    monkeypatch.setattr(service, boundary, cancel_at_boundary)
+    r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()),
+               "stage": "balloon_art", "bubble_ids": [ep["pages"][0]["bubbles"][0]["id"]]})
+    assert r.status_code == 202, r.text
+    wait_for(c, r.json()["job_id"], "cancelled", timeout=30)
+    ep = get(c, ep)
+    assert ep["balloon_art_run"]["status"] == "cancelled"
+    assert (ep["pages"][0]["bubbles"][0]["generated"] is None) == (boundary == "balloon_painted")

@@ -321,8 +321,7 @@ def test_a_page_with_nothing_to_ask_is_refused_alone_and_recorded_in_a_run(clien
 
 def test_every_panel_count_fits_the_budget_with_its_frame_positions():
     lib = L.Library()
-    if not lib.records:
-        pytest.skip("no layout library imported")
+    assert lib.records, "the bundled layout library must be present"
     for n in range(1, 9):
         want = {"count": n, "shots": ["wide"] * n, "lines": [3] * n, "emphasis": [0.5] * n}
         intent = {"side": "left", "turn_hook": "가" * 200, "emphasis_hint": "나" * 200,

@@ -2,7 +2,11 @@
 .claude/
 .codex/
 
-# Wiki: share only the adapter and the pinned revision; the rest is personal records
+# Local workspace settings and command notes
+/.idea/
+/cli.txt
+
+# Wiki: share the adapter, pinned revision and PR decisions; ignore personal records
 .wiki/*
 !.wiki/adapter.toml
 !.wiki/wiki-revision

@@ -311,8 +311,7 @@ def test_no_library_is_an_empty_answer_and_pages_stay_editable(client, tmp_path,
 
 def test_the_shipped_library_is_nonempty_and_matches_its_manifest():
     lib = L.Library()
-    if not lib.records:
-        pytest.skip("no layout library imported")
+    assert lib.records, "the bundled layout library must be present"
     assert lib.manifest["counts"]["layouts"] == len(lib.records)
     assert lib.manifest["source"]["revision"] == tool.REVISION and lib.manifest["source"]["sha256"] == tool.SHA256
     raw = (L.LAYOUTS_DIR / "layouts.json").read_bytes()

@@ -37,6 +37,9 @@ from studio.pipelines.tag_backfill import TagBackfill
 from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
 from studio.recipes.comic import (
+    ComicBalloonArt,
+    ComicBalloonComposite,
+    ComicBalloonCrop,
     ComicBeats,
     ComicBubbles,
     ComicColour,
@@ -122,6 +125,9 @@ def main() -> None:
             ComicColour(),
             ComicColourMatch(),
             ComicUnify(),
+            ComicBalloonArt(settings.data_dir, detailer.detector, rtmw),
+            ComicBalloonCrop(),
+            ComicBalloonComposite(),
             ComicBubbles(detailer.detector, rtmw, tagger),
             ComicBeats(expander),
             ComicPages(expander),

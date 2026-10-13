@@ -24,7 +24,16 @@ export type Line = { id: string; speaker_ref?: string | null; emotion: Emotion; 
 /** Where and how a line is drawn; `rotation` in degrees about the box centre. `position_locked`
  *  (phase 19): placed by hand, so Place balloons keeps its box and tail until Reset placement. */
 export type Bubble = {
-  id: string; line_id: string; mode: 'vector'; box: Box; tail: Point | null; rotation: number; style_overrides: { font_id: FontId | null }
+  id: string; line_id: string; mode: 'vector' | 'generated'; box: Box; tail: Point | null; rotation: number; style_overrides: { font_id: FontId | null }
+  generated?: {
+    source_id: number; mask_id: number; art_id: number; roi: number[]
+    size?: [number, number] | null
+    crop: { rect: number[]; scale: number[]; crop_id: number; inpaint_id: number }
+    interior_polygon: Point[]; interior: number[] | null; confidence: number; seed: number
+    detection: 'accepted' | 'manual' | 'fallback_vector'; reason: string | null
+    interior_detection?: 'accepted' | 'manual' | null
+    hash: string; prompt: string; seconds: number | null; peak_mib: number | null
+  } | null
   position_locked?: boolean
 }
 /** Where a speaker is in a panel's art (phase 19): `point` a fraction of the art; `single_face` is
@@ -157,11 +166,17 @@ function editable(d: Snapshot): string {
     title: d.title,
     settings: d.settings,
     scenes: d.scenes,
-    pages: d.pages.map((p) => ({ ...p, panels: p.panels.map(({ image_id: _i, seed: _s, render_size: _r, mirror: _m, ...rest }) => rest) })),
+    pages: d.pages.map((p) => ({ ...p, bubbles: p.bubbles.map(({ generated: _g, ...rest }) => rest), panels: p.panels.map(({ image_id: _i, seed: _s, render_size: _r, mirror: _m, ...rest }) => rest) })),
   })
 }
 
 export const dirty = (base: Doc, draft: Doc) => editable(base) !== editable(draft)
+
+/** Repair controls read the same validated artwork as the current preview; cached draft art is for undo. */
+export function previewBalloon(bubble: Bubble, key: string,
+  preview: { key: string; balloon_art?: Record<string, Bubble['generated']> } | null): Bubble {
+  return { ...bubble, generated: preview?.key === key ? preview.balloon_art?.[bubble.id] ?? null : null }
+}
 
 /**
  * Move a local draft (edited from `base`) onto a newer `server` document. When the server changed
@@ -531,6 +546,7 @@ const flipX = (x: number) => Math.round((1 - x) * 1e6) / 1e6
  * point, and the focus of every panel continuing from it.
  */
 export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
+  const artwork = new Map(current.pages.flatMap((p) => p.bubbles).map((b) => [b.id, b.generated]))
   const owned = new Map(current.pages.flatMap((p) => p.panels).map((p) => [p.id, p]))
   const flipped = new Set(snapshot.pages.flatMap((page) => page.panels)
     .filter((p) => owned.has(p.id) && !!p.mirror !== !!owned.get(p.id)!.mirror).map((p) => p.id))
@@ -547,6 +563,7 @@ export function withOwned<D extends Doc>(snapshot: Snapshot, current: D): D {
     scenes: snapshot.scenes,
     pages: snapshot.pages.map((page) => ({
       ...page,
+      bubbles: page.bubbles.map((b) => ({ ...b, generated: artwork.get(b.id) ?? null })),
       panels: page.panels.map((p) => {
         const s = owned.get(p.id)
         let q = flipped.has(p.id) ? flip(p) : p

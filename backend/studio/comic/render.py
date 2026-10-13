@@ -147,6 +147,26 @@ def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str
                 f'<image x="{num(ix)}" y="{num(iy)}" width="{num(iw)}" height="{num(ih)}" '
                 f'preserveAspectRatio="none" clip-path="url(#{clip})" href="{href}"/>'
             )
+            for b in page.bubbles:
+                g = b.generated
+                if b.mode != "generated" or g is None or g.detection == "fallback_vector" or g.source_id != p.image_id:
+                    continue
+                if not any(line.id == b.line_id for line in p.lines):
+                    continue
+                art, mask = image(g.art_id), image(g.mask_id)
+                if art is None or mask is None:
+                    continue
+                with Image.open(io.BytesIO(art)) as im:
+                    layer = im.convert("RGBA")
+                with Image.open(io.BytesIO(mask)) as im:
+                    # The saved composite already has feathered edges; alpha only selects its ROI.
+                    layer.putalpha(im.convert("L").point(lambda v: 255 if v else 0))
+                buf = io.BytesIO()
+                layer.save(buf, "PNG")
+                data = greyscale(buf.getvalue()) if p.id in grey else buf.getvalue()
+                href = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+                body.append(f'<image data-balloon-art="{b.id}" x="{num(ix)}" y="{num(iy)}" width="{num(iw)}" '
+                            f'height="{num(ih)}" preserveAspectRatio="none" clip-path="url(#{clip})" href="{href}"/>')
         body.append(outline(p))
     layouts = lettering.page(page) if layouts is None else layouts
     bubbles = [f'<g data-id="{b.id}">{lettering.bubble_svg(layouts[str(b.id)])}</g>' for b in page.bubbles if str(b.id) in layouts]

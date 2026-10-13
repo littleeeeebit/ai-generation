@@ -56,6 +56,7 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
+from PIL import Image, ImageChops, ImageFilter
 
 from studio.comic import lettering, render
 from studio.comic.lettering import H, W
@@ -520,6 +521,9 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
     balloon's record: {cost, attention, explain, px, anchor, locked, tail}. `staged`: panel id -> its
     staging proposals (propose)."""
     page = page.model_copy(deep=True)
+    for b in page.bubbles:
+        if b.mode == "generated" and b.generated and b.generated.detection != "fallback_vector":
+            b.position_locked = True  # re-letter existing artwork; never move its ROI by placement
     drawn = {b.line_id: b for b in page.bubbles}
     occ, points = {}, {}
     for p in page.panels:
@@ -608,3 +612,113 @@ def inputs(page: Page, shown: dict[str, int | None], recs: dict[str, dict | None
         ],
         "sfx": [s.model_dump(mode="json") for s in page.sfx],
     }  # fmt: skip
+
+
+# --- optional generated artwork (phase 20) ---------------------------------------------------
+
+BALLOON_SHAPES = {"normal": "oval speech balloon", "shout": "jagged burst speech balloon",
+                  "thought": "cloud thought balloon", "whisper": "delicate speech balloon",
+                  "narration": "rectangular narration box"}
+BALLOON_NEGATIVE = "text, letters, words, dialogue, typography, glyphs, symbols, watermark, signature"
+
+
+def balloon_prompt(emotion: str, mono: bool) -> str:
+    return ("manga, one large empty white " + BALLOON_SHAPES[emotion]
+            + ", centered in the masked area, filling the masked area, black outline, blank interior, no text"
+            + (", monochrome, greyscale, screentone" if mono else ""))
+
+
+def balloon_geometry(b: Bubble, p: Panel, size: tuple[int, int], detected: dict | None) -> dict:
+    """Page coordinates mapped through the existing art crop, masks confined to the panel frame."""
+    ax, ay, aw, ah = art_rect(p, size)
+    sx, sy = size[0] / aw, size[1] / ah
+    corners = [(b.box.x * W, b.box.y * H), ((b.box.x + b.box.w) * W, (b.box.y + b.box.h) * H)]
+    if b.rotation:
+        cx, cy = b.box.x * W + b.box.w * W / 2, b.box.y * H + b.box.h * H / 2
+        corners = [lettering._rotate(v, (cx, cy), b.rotation) for v in
+                   [(corners[0][0], corners[0][1]), (corners[1][0], corners[0][1]),
+                    (corners[1][0], corners[1][1]), (corners[0][0], corners[1][1])]]
+    xs, ys = [(x - ax) * sx for x, _ in corners], [(y - ay) * sy for _, y in corners]
+    roi = (max(0, math.floor(min(xs))), max(0, math.floor(min(ys))),
+           min(size[0], math.ceil(max(xs))), min(size[1], math.ceil(max(ys))))
+    if roi[2] <= roi[0] or roi[3] <= roi[1]:
+        raise ValueError("the balloon box lies outside the panel art")
+    guards = [(r.x * size[0], r.y * size[1], (r.x + r.w) * size[0], (r.y + r.h) * size[1]) for r in p.protected]
+    for kind in ("faces", "bodies"):
+        for d in (detected or {}).get(kind, []):
+            x0, y0, x1, y1 = d["box"]
+            guards.append((x0 * size[0], y0 * size[1], x1 * size[0], y1 * size[1]))
+    return {"roi": roi, "protected": guards,
+            "frame": [((x * W - ax) * sx, (y * H - ay) * sy) for x, y in p.polygon],
+            "mapping": (ax, ay, aw / size[0], ah / size[1])}
+
+
+def balloon_crop(size: tuple[int, int], roi) -> tuple[tuple[int, int, int, int], tuple[int, int]]:
+    x0, y0, x1, y1 = roi
+    mx, my = (x1 - x0) * .25, (y1 - y0) * .25
+    rect = (max(0, math.floor(x0 - mx)), max(0, math.floor(y0 - my)),
+            min(size[0], math.ceil(x1 + mx)), min(size[1], math.ceil(y1 + my)))
+    w, h = rect[2] - rect[0], rect[3] - rect[1]
+    k = min(1, math.sqrt(1_000_000 / (w * h)), 2048 / max(w, h))
+    rw, rh = [max(256, min(2048, int(s * k) // 16 * 16)) for s in (w, h)]
+    while rw * rh > 1_000_000:
+        if rw >= rh:
+            rw -= 16
+        else:
+            rh -= 16
+    return rect, (rw, rh)
+
+
+def balloon_mask(size, roi, protected, frame) -> Image.Image:
+    a = np.zeros((size[1], size[0]), np.uint8)
+    x0, y0, x1, y1 = roi
+    a[y0:y1, x0:x1] = 255
+    inside = np.zeros_like(a)
+    cv2.fillPoly(inside, [np.round(frame).astype(np.int32)], 255)
+    a &= inside
+    for gx0, gy0, gx1, gy1 in protected:
+        a[max(0, math.floor(gy0)):min(size[1], math.ceil(gy1)),
+          max(0, math.floor(gx0)):min(size[0], math.ceil(gx1))] = 0
+    mask = Image.fromarray(a)
+    return ImageChops.multiply(mask.filter(ImageFilter.GaussianBlur(6)), mask)
+
+
+def detect_interior(image: Image.Image, roi, protected=(), mask: Image.Image | None = None) -> tuple[list[tuple[float, float]], float, str | None]:
+    """Only closed light, low-saturation regions in this ROI are candidates, never semantic proof."""
+    x0, y0, x1, y1 = roi
+    rgb = np.asarray(image.convert("RGB"))[y0:y1, x0:x1]
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+    light = ((hsv[:, :, 1] < 45) & (hsv[:, :, 2] >= 205)).astype(np.uint8)
+    # A light region alone is insufficient: even a coloured background can hide an open outline.
+    traversable = np.pad((hsv[:, :, 2] >= 150).astype(np.uint8), 1, constant_values=1)
+    cv2.floodFill(traversable, None, (0, 0), 2)
+    enclosed = traversable[1:-1, 1:-1] != 2
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(light, 8)
+    target = (x1 - x0) * (y1 - y0)
+    for i in sorted(range(1, n), key=lambda i: -stats[i, cv2.CC_STAT_AREA]):
+        x, y, w, h, area = stats[i]
+        if x == 0 or y == 0 or x + w >= light.shape[1] or y + h >= light.shape[0] or area < .3 * target:
+            continue
+        region = (labels == i).astype(np.uint8)
+        if not enclosed[region.astype(bool)].all():
+            continue
+        contours, _ = cv2.findContours(region, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contour = max(contours, key=cv2.contourArea)
+        filled = np.zeros_like(region)
+        cv2.drawContours(filled, [contour], -1, 1, cv2.FILLED)
+        if mask is not None and not (np.asarray(mask)[y0:y1, x0:x1] > 0)[filled.astype(bool)].all():
+            continue
+        if any(filled[max(0, math.floor(gy0 - y0)):min(region.shape[0], math.ceil(gy1 - y0)),
+                      max(0, math.floor(gx0 - x0)):min(region.shape[1], math.ceil(gx1 - x0))].any()
+               for gx0, gy0, gx1, gy1 in protected):
+            continue
+        contour = cv2.approxPolyDP(contour, .002 * cv2.arcLength(contour, True), True)
+        pts = [(float(px + x0), float(py + y0)) for px, py in contour[:, 0]]
+        return pts, min(1.0, float(area / target)), None
+    return [], 0, "no closed light interior covering 30% of the ROI without touching its edge or protected regions"
+
+
+def generated_room(polygon) -> tuple[float, float, float, float]:
+    pts = [(x * W, y * H) for x, y in polygon]
+    xs, ys = zip(*pts)
+    return lettering.interior(pts, (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
