@@ -1,0 +1,563 @@
+{
+ "ns": "repo",
+ "repo": "ai-generation",
+ "nodes_from": ".wiki/corpus.json",
+ "edges": [
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/1-manual-episode.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/10-layout-geometry.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/11-jev-choice.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/12-mica-comparison.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/13-candidates.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/14-continuity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/15-pose-benchmark.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/16-pose-library.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/17-colour-match.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/18-unifying-pass.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/19-bubble-placement.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/19.5-speaker-staging.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/2-editor-state.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/20-generated-bubbles.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/21-panel-upscale.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/22-exports.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/23-automation.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/3-lettering.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/4-locations.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/5-script-beats.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/6-script-pages.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/7-script-panels.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/8-monochrome.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/9-mangazero.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/1-manual-episode.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/10-layout-geometry.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/10-layout-geometry.md",
+   "b": "docs/plans/comic/9-mangazero.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/10-layout-geometry.md",
+   "b": "docs/knowledge/manga-craft.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/11-jev-choice.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/11-jev-choice.md",
+   "b": "docs/plans/comic/10-layout-geometry.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/12-mica-comparison.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/12-mica-comparison.md",
+   "b": "docs/plans/comic/11-jev-choice.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/12-mica-comparison.md",
+   "b": "docs/knowledge/manga-craft.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/13-candidates.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/13-candidates.md",
+   "b": "docs/plans/comic/12-mica-comparison.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/14-continuity.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/14-continuity.md",
+   "b": "docs/plans/comic/13-candidates.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/15-pose-benchmark.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/15-pose-benchmark.md",
+   "b": "docs/plans/comic/14-continuity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/16-pose-library.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/16-pose-library.md",
+   "b": "docs/plans/comic/15-pose-benchmark.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/17-colour-match.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/17-colour-match.md",
+   "b": "docs/plans/comic/16-pose-library.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/18-unifying-pass.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/18-unifying-pass.md",
+   "b": "docs/plans/comic/17-colour-match.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/19-bubble-placement.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/19-bubble-placement.md",
+   "b": "docs/plans/comic/18-unifying-pass.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/19-bubble-placement.md",
+   "b": "docs/plans/comic/19.5-speaker-staging.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/19-bubble-placement.md",
+   "b": "docs/knowledge/manga-craft.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/19.5-speaker-staging.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/19.5-speaker-staging.md",
+   "b": "docs/plans/comic/19-bubble-placement.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/19.5-speaker-staging.md",
+   "b": "docs/knowledge/manga-craft.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/2-editor-state.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/2-editor-state.md",
+   "b": "docs/plans/comic/1-manual-episode.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/20-generated-bubbles.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/20-generated-bubbles.md",
+   "b": "docs/plans/comic/19.5-speaker-staging.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/21-panel-upscale.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/21-panel-upscale.md",
+   "b": "docs/plans/comic/20-generated-bubbles.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/22-exports.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/22-exports.md",
+   "b": "docs/plans/comic/21-panel-upscale.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/23-automation.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/23-automation.md",
+   "b": "docs/plans/comic/22-exports.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/3-lettering.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/3-lettering.md",
+   "b": "docs/plans/comic/2-editor-state.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/4-locations.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/4-locations.md",
+   "b": "docs/plans/comic/3-lettering.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/5-script-beats.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/5-script-beats.md",
+   "b": "docs/plans/comic/4-locations.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/6-script-pages.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/6-script-pages.md",
+   "b": "docs/plans/comic/5-script-beats.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/7-script-panels.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/7-script-panels.md",
+   "b": "docs/plans/comic/6-script-pages.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/8-monochrome.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/8-monochrome.md",
+   "b": "docs/plans/comic/7-script-panels.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/9-mangazero.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/9-mangazero.md",
+   "b": "docs/plans/comic/10-layout-geometry.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/9-mangazero.md",
+   "b": "docs/plans/comic/8-monochrome.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/1-t2i-slice.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/10-screens.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/11-characters.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/2-ratios-lora.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/3-prompt-expansion.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/4-engine-parity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/5-image-editing.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/6-control-detailer.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/7-upscale.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/8-video-wan.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/studio/9-video-h3.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/0-overview.md",
+   "b": "docs/plans/comic/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/1-t2i-slice.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/1-t2i-slice.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/10-screens.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/11-characters.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/11-characters.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/2-ratios-lora.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/2-ratios-lora.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/3-prompt-expansion.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/3-prompt-expansion.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/4-engine-parity.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/5-image-editing.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/5-image-editing.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/6-control-detailer.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/7-upscale.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/8-video-wan.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/8-video-wan.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/studio/9-video-h3.md",
+   "b": "docs/plans/studio/0-overview.md",
+   "kind": "link"
+  },
+  {
+   "a": ".wiki/manga-craft",
+   "b": "docs/knowledge/manga-craft.md",
+   "kind": "reads",
+   "cross": true
+  }
+ ],
+ "orphans": [],
+ "counts": {
+  "docs": 39,
+  "linked": 38,
+  "read": 1,
+  "orphans": 0,
+  "pages": 4,
+  "decisions": 42,
+  "injectable_decisions": 5
+ }
+}
