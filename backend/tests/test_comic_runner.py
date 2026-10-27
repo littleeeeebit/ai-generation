@@ -272,6 +272,23 @@ def test_review_mode_pauses_at_each_gate_and_continue_takes_the_edit(world):
     assert all(v["status"] == "accepted" for v in ep["panels"].values())
 
 
+def test_a_layout_picked_by_hand_at_the_gate_stays_manual(world):
+    w = world
+    ep = run_to(w, episode(w, candidates=1), mode="review")
+    while ep["run"]["current_stage"] != "layout":
+        ep = resume(w, ep)
+    page = ep["pages"][0]
+    assert ep["layouts"][page["id"]]["status"] == "review" and page["layout_id"] is None
+    page["layout_id"] = "hand-picked"  # another layout than the answer, applied in the editor
+    ep = save(w.c, ep).json()
+    ep = resume(w, ep)
+    assert ep["run"]["current_stage"] == "render", ep["run"]
+    assert ep["pages"][0]["layout_id"] == "hand-picked" and ep["layouts"][page["id"]]["source"] == "manual"
+    while ep["run"]["status"] == "paused":
+        ep = resume(w, ep)
+    assert ep["run"]["status"] == "done" and ep["pages"][0]["layout_id"] == "hand-picked"
+
+
 def test_preflight_shows_defaults_and_counts_and_refuses_without_reading_secrets(world, monkeypatch):
     w = world
     ep = episode(w, pages=4)

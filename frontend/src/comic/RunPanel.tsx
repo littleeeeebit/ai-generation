@@ -152,7 +152,8 @@ export function RunPanel({ episode, beatsDraft, save, onServer, onReload, onSent
 
       <section aria-label="Run" className="flex min-w-0 flex-1 flex-col gap-3 lg:max-w-[720px] lg:overflow-y-auto">
         {!run ? <p className="text-sm text-muted-foreground">No run yet. Each stage can still be run by hand from Script and Pages.</p> : (
-          <RunView run={run} busy={busy} onResume={() => void resume()} onCancel={() => void cancel()}
+          <RunView run={run} busy={busy} kept={{ beats: episode.script.beats_replaced.length, pages: episode.script.split_replaced.length, panels: episode.script.panels_replaced.length }}
+            onResume={() => void resume()} onCancel={() => void cancel()}
             onReopen={(s) => void reopen(s)} onReset={(s) => void reset(s)} onOpen={onOpen} />
         )}
       </section>
@@ -195,9 +196,10 @@ function Preflight({ pre, situation }: { pre: Preflight | null; situation: boole
   )
 }
 
-function RunView({ run, busy, onResume, onCancel, onReopen, onReset, onOpen }: {
+function RunView({ run, busy, kept, onResume, onCancel, onReopen, onReset, onOpen }: {
   run: Run
   busy: boolean
+  kept: Record<string, number> // a script stage's earlier versions: none, nothing to reset to
   onResume: () => void
   onCancel: () => void
   onReopen: (stage: Gate) => void
@@ -207,7 +209,7 @@ function RunView({ run, busy, onResume, onCancel, onReopen, onReset, onOpen }: {
   const idle = run.status !== 'running'
   const ended = ['stopped', 'cancelled', 'interrupted'].includes(run.status)
   const jobs = (run.actual_metrics.jobs as unknown[] | undefined)?.length ?? 0
-  const wall = run.actual_metrics.wall_seconds as number | undefined
+  const took = run.actual_metrics.seconds as number | undefined // every drive's stage time, gates' waits excluded
   const notices = run.attention.filter((a) => !a.blocking)
   return (
     <>
@@ -218,7 +220,7 @@ function RunView({ run, busy, onResume, onCancel, onReopen, onReset, onOpen }: {
         </p>
         <span className="text-xs text-muted-foreground tabular-nums">
           {run.mode === 'review' ? 'Review' : 'To end'} · {run.formats.map((f) => FORMATS.find((x) => x.id === f)?.label ?? f).join(', ')}
-          {' '}· estimated {range(run.estimate.low, run.estimate.high)}{wall != null && ` · took ${seconds(wall)}`} · {jobs} job{jobs === 1 ? '' : 's'}
+          {' '}· estimated {range(run.estimate.low, run.estimate.high)}{took ? ` · took ${seconds(took)}` : ''} · {jobs} job{jobs === 1 ? '' : 's'}
         </span>
         <div className="ml-auto flex gap-2">
           {run.status === 'paused' && <Button size="sm" className="text-sm" disabled={busy} onClick={onResume}><Play />Continue</Button>}
@@ -258,7 +260,7 @@ function RunView({ run, busy, onResume, onCancel, onReopen, onReset, onOpen }: {
                   <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} title="Send what this stage accepted back to review and pause the run here"
                     onClick={() => onReopen(s.stage as Gate)}><Undo2 />Reopen review</Button>
                 )}
-                {idle && RESETS.includes(s.stage) && (s.status === 'done' || s.status === 'review') && (
+                {idle && RESETS.includes(s.stage) && (s.status === 'done' || s.status === 'review') && kept[s.stage] !== 0 && (
                   <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} title="Put back what this stage replaced (an earlier script version, the frames before the layout, each panel's previous render)"
                     onClick={() => onReset(s.stage)}>Reset to previous</Button>
                 )}

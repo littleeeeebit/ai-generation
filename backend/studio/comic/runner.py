@@ -151,9 +151,10 @@ def renders_in_review(ep: Episode) -> list[tuple[str, dict]]:
 def layout_todo(ep: Episode) -> dict[str, list[str]]:
     """Pages by what their layout needs: `ask` (no layout, or its answer is stale, failed or was
     cancelled), `review` (an answer to apply and accept), `wait` (being asked). A page laid out by
-    hand is left as the user's explicit manual path; so is a page still laid out as its accepted
-    answer whose question went stale with an edit (a line's text weighs in it) while its panel count
-    stayed: the accepted layout is not asked again on its own."""
+    hand on another layout than its answer is left as the user's explicit manual path, an answer in
+    review included; so is a page still laid out as its accepted answer whose question went stale
+    with an edit (a line's text weighs in it) while its panel count stayed: the accepted layout is
+    not asked again on its own."""
     ps, st = service.pages(ep), service.state(ep)
     views = service._layouts_view(ep, ps, st)
     out = {"ask": [], "review": [], "wait": []}
@@ -161,7 +162,8 @@ def layout_todo(ep: Episode) -> dict[str, list[str]]:
         v = views.get(str(page.id))
         status = v and v["status"]
         kept = v is not None and status == "stale" and v["source"] in ("jev", "mica") and len((v["result"] or {}).get("frames") or []) == len(page.panels)
-        if status == "accepted" or kept or (v is not None and v["source"] == "manual" and status not in ("review", "running")):
+        manual = v is not None and page.layout_id is not None and v["source"] == "manual" and page.layout_id != (v["result"] or {}).get("layout_id")
+        if status == "accepted" or kept or (manual and status != "running"):
             continue
         if status == "review":
             out["review"].append(str(page.id))
@@ -702,7 +704,7 @@ class Runner:
         stand; review mode pauses."""
         run = self._run(episode_id, run_id)
         if run["mode"] != "to_end" and run.get("continue") != stage:
-            return "review", f"paused for review at {stage}", None
+            return "review", None, None
         try:
             self._accept(episode_id, run_id, stage)
         except (service.Invalid, service.Conflict, ValueError) as e:
@@ -724,21 +726,27 @@ class Runner:
                 service.accept(self.store, ep, ep.revision, "render", r["id"], r["input_hash"])
 
     def _apply_layouts(self, episode_id: str, run_id: str) -> None:
-        """Each page's answer in review applied (the frames, as the editor applies them), saved and
-        accepted; the frames it replaced are kept on the run for Reset (the earliest per page: a
-        reopened layout applied again keeps what the run first replaced)."""
+        """Each page's answer in review accepted as the page stands: a page with no layout yet takes
+        the answer's frames (as the editor applies them) and is saved first, the frames it replaced
+        kept on the run for Reset (the earliest per page: a reopened layout applied again keeps what
+        the run first replaced); a page already on the answer's layout keeps its frames as edited; a
+        page laid out by hand on another layout stays manual (layout_todo leaves it)."""
         ep = self.store.get(Episode, episode_id)
         ps, st = service.pages(ep), service.state(ep)
         views = service._layouts_view(ep, ps, st)
-        picks = {pid: v["result"] for pid, v in views.items() if v["status"] == "review" and v["result"]}
+        by_id = {str(p.id): p for p in ps}
+        picks = {pid: v["result"] for pid, v in views.items() if v["status"] == "review" and v["result"]
+                 and by_id[pid].layout_id in (None, v["result"]["layout_id"])}  # fmt: skip
         if not picks:
             return
-        before = {str(p.id): {"layout_id": p.layout_id, "bubbles": [b.model_dump(mode="json") for b in p.bubbles],
-                              "panels": [{"id": str(q.id), "polygon": [list(v) for v in q.polygon], "bleed_edges": list(q.bleed_edges)} for q in p.panels]}
-                  for p in ps if str(p.id) in picks}  # fmt: skip
-        new = [apply_frames(p, picks[str(p.id)]["layout_id"], picks[str(p.id)]["frames"]) if str(p.id) in picks else p for p in ps]
-        ep = service.save(self.store, ep, ep.revision, [p.model_dump(mode="json") for p in new], None)
-        self._record(episode_id, run_id, lambda r: _stage_rec(r, "layout").update(before={**before, **(_stage_rec(r, "layout").get("before") or {})}))
+        apply = {pid for pid in picks if by_id[pid].layout_id is None}
+        if apply:
+            before = {str(p.id): {"layout_id": p.layout_id, "bubbles": [b.model_dump(mode="json") for b in p.bubbles],
+                                  "panels": [{"id": str(q.id), "polygon": [list(v) for v in q.polygon], "bleed_edges": list(q.bleed_edges)} for q in p.panels]}
+                      for p in ps if str(p.id) in apply}  # fmt: skip
+            new = [apply_frames(p, picks[str(p.id)]["layout_id"], picks[str(p.id)]["frames"]) if str(p.id) in apply else p for p in ps]
+            ep = service.save(self.store, ep, ep.revision, [p.model_dump(mode="json") for p in new], None)
+            self._record(episode_id, run_id, lambda r: _stage_rec(r, "layout").update(before={**before, **(_stage_rec(r, "layout").get("before") or {})}))
         ep = self.store.get(Episode, episode_id)
         service.accept_layouts(self.store, ep, ep.revision, [{"page_id": pid, "question_hash": res["question_hash"]} for pid, res in picks.items()])
 
