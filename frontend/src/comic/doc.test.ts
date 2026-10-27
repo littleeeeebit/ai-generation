@@ -5,7 +5,7 @@ import {
   addLine, addPanel, blankPage, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds, unlink, unifyTargets, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
+  type StageView, estimateText, seconds, unlink, unifyTargets, upscaleTargets, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
@@ -424,6 +424,13 @@ test('Unify runs what the draft needs, not what the saved episode needed', () =>
   assert.deepEqual(unifyTargets(ids, views, off, off), { wanted: [], waiting: [] })
   // A knob edited in the draft reruns current passes as well.
   assert.deepEqual(unifyTargets(ids, views, { ...on, strength: 0.3 }, on).wanted, ['a', 'c'])
+})
+
+test('Upscale runs the required panels not done, a failed one again, and holds those waiting on a stage', () => {
+  const views = { a: { required: true, status: null, error: null }, b: { required: true, status: 'done', error: null },
+    c: { required: false, status: 'skipped_sufficient', error: null }, d: { required: true, status: 'failed', error: 'SeedVR2 exited' },
+    e: { required: true, status: null, error: 'its unifying pass is not current' } }
+  assert.deepEqual(upscaleTargets(['a', 'b', 'c', 'd', 'e', 'x'], views), { wanted: ['a', 'd'], waiting: ['e'] })
 })
 
 test('the art is placed in its frame as render.placement places it, and points map both ways', () => {

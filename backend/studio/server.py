@@ -54,6 +54,7 @@ from studio.recipes.comic import (
     ComicPoseSamples,
     ComicRender,
     ComicUnify,
+    ComicUpscale,
 )
 from studio.recipes.t2v_anima_h3 import T2VAnimaH3
 from studio.recipes.t2v_anima_wan import T2VAnimaWan
@@ -125,6 +126,7 @@ def main() -> None:
             ComicColour(),
             ComicColourMatch(),
             ComicUnify(),
+            ComicUpscale(),
             ComicBalloonArt(settings.data_dir, detailer.detector, rtmw),
             ComicBalloonCrop(),
             ComicBalloonComposite(),

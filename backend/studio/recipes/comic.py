@@ -42,6 +42,9 @@ the CPU, from each panel's art, never from an earlier match.
 comic.unify (phase 18) redraws panels by a light i2i.anima step each, from each panel's current
 colour match or art, never from an earlier pass.
 
+comic.upscale (phase 21) enlarges panels by an upscale.seedvr2 step each, one at a time, from what
+each panel's page shows after colour and unify (never the lettered page), never from an earlier upscale.
+
 comic.bubbles (phase 19) detects the faces and bodies of the panels whose shown image has no
 detection yet, then places the run's pages' balloons (studio.comic.bubbles). It saves nothing.
 """
@@ -323,6 +326,56 @@ class ComicUnify:
             took = time.monotonic() - began
             ctx.with_store(lambda store, it=it, ids=ids, took=took: service.unified(store, req.episode_id, req.run_id, it.panel_id, ids, took))
         ctx.with_store(lambda store: service.finish_unify(store, req.episode_id, req.run_id))
+        return []
+
+
+class UpscaleItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    panel_id: str
+    request: dict  # an upscale.seedvr2 request (service.start_upscale), checked and stored as it stores it
+
+
+class ComicUpscaleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    episode_id: str
+    run_id: str
+    items: list[UpscaleItem] = Field(min_length=1, max_length=MAX_PAGES * MAX_PANELS)
+
+    @model_validator(mode="after")
+    def _steps(self, info: ValidationInfo):
+        # Every source checked before anything runs; an image at batch 1, colour kept to the source.
+        for it in self.items:
+            it.request = check_step(info, "upscale.seedvr2", {**it.request, "batch_size": 1})
+        return self
+
+
+class ComicUpscale:
+    """comic.upscale (phase 21): a panel's art enlarged by an upscale.seedvr2 step, one panel after
+    another (the pipeline offloads Anima first), each recorded as soon as it is saved
+    (service.upscaled). A step that fails is recorded as the panel's failure before the job fails;
+    a cancel keeps what was recorded, and a rerun upscales only the panels still missing."""
+
+    name = "comic.upscale"
+    Request = ComicUpscaleRequest
+
+    def run(self, req: ComicUpscaleRequest, ctx: RunContext) -> list[Output]:
+        n = len(req.items)
+        for k, it in enumerate(req.items):
+            ctx.check_cancel()
+            ctx.with_store(lambda store, it=it: service.upscale_at(store, req.episode_id, req.run_id, it.panel_id))
+            began = time.monotonic()
+            try:
+                ids = ctx.step("upscale.seedvr2", it.request, (k / n, (k + 1) / n))
+            except Cancelled:
+                raise
+            except Exception as e:
+                ctx.with_store(lambda store, it=it, e=e: service.upscale_failed(store, req.episode_id, req.run_id, it.panel_id, str(e)))
+                raise
+            took = time.monotonic() - began
+            ctx.with_store(lambda store, it=it, ids=ids, took=took: service.upscaled(store, req.episode_id, req.run_id, it.panel_id, ids, took))
+        ctx.with_store(lambda store: service.finish_upscale(store, req.episode_id, req.run_id))
         return []
 
 

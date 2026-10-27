@@ -167,13 +167,27 @@ class UnifySettings(Doc):
     original: list[uuid.UUID] = Field([], max_length=MAX_PAGES * MAX_PANELS)
 
 
+class UpscaleSettings(Doc):
+    """Per-panel SeedVR2 (phase 21; service.upscale_view): off by default, so a default export never
+    loads SeedVR2. `panels`: a panel's override of `enabled` (panel id -> on or off). `original`:
+    panels that show their source, the upscaled image kept (the before/after choice). Stored in the
+    stage metadata, not the settings column, so the phase 19.5 base still reads it (service._settings_storage)."""
+
+    enabled: bool = False
+    panels: dict[uuid.UUID, bool] = Field({}, max_length=MAX_PAGES * MAX_PANELS)
+    original: list[uuid.UUID] = Field([], max_length=MAX_PAGES * MAX_PANELS)
+
+    def on(self, panel_id: uuid.UUID) -> bool:
+        return self.panels.get(panel_id, self.enabled)
+
+
 class EpisodeSettings(Doc):
     """The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...);
-    (phase 18) the unifying pass."""
+    (phase 18) the unifying pass; (phase 21) per-panel upscaling."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
@@ -185,6 +199,7 @@ class EpisodeSettings(Doc):
     colour_match: bool = True
     scene_colour: dict[uuid.UUID, SceneColour] = Field({}, max_length=MAX_SCENES)
     unify: UnifySettings = UnifySettings()
+    upscale: UpscaleSettings = UpscaleSettings()
 
     def colour_of(self, scene_id: uuid.UUID) -> SceneColour:
         return self.scene_colour.get(scene_id) or SceneColour()
@@ -229,6 +244,30 @@ class PanelUnify(Doc):
     request_hash: str
     hash: str
     run_id: str
+    seconds: float | None = None
+
+
+class PanelUpscale(Doc):
+    """A panel's SeedVR2 upscale (phase 21). Stored by a run as `done` (`output_id` made from
+    `source_id`, what the page shows after colour and unify) or `failed` (`error`; the source stays
+    shown); the view adds `skipped_disabled` and `skipped_sufficient` (the source already covers
+    `target_size`), and None for a panel still to run. `target_size` is the estimate from the frame
+    and crop, `output_size` the saved Artifact's pixels; `shortfall`: the part of the needed scale
+    the 2400-pixel cap leaves out. `hash`: the plan it carried out (service.upscale_plan)."""
+
+    enabled_override: bool | None = None
+    source_id: int
+    target_size: tuple[int, int]
+    scale: float | None = None  # the request's (1.5–4); None when nothing is upscaled
+    max_resolution: int = 2400
+    output_id: int | None = None
+    output_size: tuple[int, int] | None = None
+    shortfall: float | None = None
+    status: Literal["done", "skipped_disabled", "skipped_sufficient", "failed"] | None = None
+    active: Literal["source", "upscaled"] = "upscaled"
+    error: str | None = None
+    hash: str | None = None
+    run_id: str | None = None
     seconds: float | None = None
 
 

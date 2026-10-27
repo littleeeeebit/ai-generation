@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Blend, Check, Crosshair, Download, FlipHorizontal2, ImageUp, LayoutGrid, LockOpen, MessageSquare, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Blend, Check, Crosshair, Download, FlipHorizontal2, ImageUp, LayoutGrid, LockOpen, Maximize2, MessageSquare, Palette, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Sparkles, Trash2, Undo2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, locationsQuery, loraLabel, MAX_CONTROLS, onEvent, posesQuery, posterUrl, runJob, type Location, type Provider } from '../api'
 import type { components } from '../api/schema'
@@ -15,7 +15,7 @@ import {
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   hinted, moveLine, newSfx, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
-  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, type UnifySettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
@@ -33,6 +33,8 @@ type SceneColourView = components['schemas']['SceneColourView']
 type PanelColourView = components['schemas']['PanelColourView']
 type PanelUnifyView = components['schemas']['PanelUnifyView']
 type UnifyRun = components['schemas']['UnifyRun']
+type PanelUpscaleView = components['schemas']['PanelUpscaleView']
+type UpscaleRun = components['schemas']['UpscaleRun']
 type PagePlacement = components['schemas']['PagePlacement']
 type Placement = components['schemas']['Placement']
 type PanelOccupancy = components['schemas']['PanelOccupancy']
@@ -159,7 +161,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       setJobs((prev) => advance(prev.has(e.id) ? prev : new Map(prev).set(e.id, seen), e.id, seen))
       if (['done', 'failed', 'cancelled'].includes(e.status)) void reload()
       // ponytail: a timed re-read, one GET per CANDIDATE_READ_MS while rendering; an event per recorded candidate if that shows
-      else if ((e.pipeline === 'comic.render' || e.pipeline === 'comic.unify' || e.pipeline === 'comic.balloon_art') && !trailing.current) {
+      else if (['comic.render', 'comic.unify', 'comic.upscale', 'comic.balloon_art'].includes(e.pipeline) && !trailing.current) {
         const wait = Math.max(0, lastRead.current + CANDIDATE_READ_MS - Date.now())
         trailing.current = setTimeout(() => {
           trailing.current = undefined
@@ -185,12 +187,14 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // panel's image and run (a panel continues from one that may sit on another page), and the pose
   // library (an Auto panel takes whatever fits it now), and each panel's stored colour match: the
   // preview draws it under the draft's settings, so the saved `shown_id` (under the saved ones) can
-  // miss a match the draft would show; the same for each panel's stored unifying pass (phase 18).
+  // miss a match the draft would show; the same for each panel's stored unifying pass (phase 18) and
+  // its stored upscale (phase 21).
   const library = useQuery(posesQuery)
   const sheetsKey = doc ? JSON.stringify([doc.base.sheets.map((s) => s.hash), doc.base.pages.map((pg) => pg.panels.map((q) => q.image_id)),
     Object.entries(doc.base.panels).map(([k, s]) => [k, s.status, s.input_hash, s.detail_stale, s.source_stale]),
     library.data?.map((e) => [e.id, e.revision]), Object.entries(doc.base.colour).map(([k, t]) => [k, t.result?.hash ?? null, t.result?.matched_id ?? null]),
-    Object.entries(doc.base.unify).map(([k, u]) => [k, u.result?.hash ?? null, u.result?.unified_id ?? null])]) : ''
+    Object.entries(doc.base.unify).map(([k, u]) => [k, u.result?.hash ?? null, u.result?.unified_id ?? null]),
+    Object.entries(doc.base.upscale).map(([k, u]) => [k, u.result?.hash ?? null, u.result?.output_id ?? null, u.result?.status ?? null])]) : ''
   const previewKey = JSON.stringify([id, pageKey, sheetsKey])
   useEffect(() => {
     if (!pageKey) return
@@ -363,6 +367,27 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     const { data, error } = await api.POST('/comics/{id}/runs', {
       params: { path: { id } },
       body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'unify', panel_ids: ids },
+    })
+    if (error || !data) return setNote({ text: detail(error), error: true })
+    const job = data.job_id
+    if (job != null) setJobs((prev) => (prev.has(job) ? prev : new Map(prev).set(job, { status: 'queued', progress: 0 })))
+    await reload()
+  })
+
+  /** Per-panel SeedVR2 (phase 21) over the named panels, with the draft saved first; the panels are
+   *  chosen from the episode as saved (its overrides and sources), as Unify's are. */
+  const upscalePanels = (panelIds?: string[]) => act(async () => {
+    const revision = await save()
+    if (revision === null) return
+    const { data: saved } = await api.GET('/comics/{id}', { params: { path: { id } } })
+    if (!saved) return
+    const ep = saved as Episode
+    const ids = upscaleTargets(ep.pages.flatMap((pg) => inOrder(pg.panels).map((p) => p.id)).filter((pid) => !panelIds || panelIds.includes(pid)),
+      ep.upscale).wanted
+    if (!ids.length) return absorb(ep)
+    const { data, error } = await api.POST('/comics/{id}/runs', {
+      params: { path: { id } },
+      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'upscale', panel_ids: ids },
     })
     if (error || !data) return setNote({ text: detail(error), error: true })
     const job = data.job_id
@@ -647,9 +672,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const badges = Object.fromEntries(panels.flatMap((p) => {
     const tint = base.colour[p.id]
     const pass = base.unify[p.id]
+    const up = base.upscale[p.id]
     const label = [states[p.id] && badge(states[p.id]), p.colour_mode && p.colour_mode !== draft.settings.colour_mode && (p.colour_mode === 'monochrome' ? 'mono' : 'colour'),
       tint?.required && !tint.current && (tint.result ? 'colour stale' : 'colour to match'),
       pass?.required && !pass.current && (pass.result ? 'pass stale' : 'to unify'),
+      up?.required && up.status !== 'done' && (up.status === 'failed' ? 'upscale failed' : up.result ? 'upscale stale' : 'to upscale'),
       base.staging[p.id]?.attention && 'staging']
       .filter(Boolean).join(' · ')
     return label ? [[p.id, label]] : []
@@ -852,6 +879,19 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             busy={busy}
             onChange={(patch, key) => setSettings({ unify: { ...draft.settings.unify, ...patch } }, key && `unify-${key}`)}
             onRun={() => void unifyPanels()}
+            onCancel={(runId) => void cancelRun(runId)}
+          />
+          <UpscaleControls
+            settings={draft.settings.upscale}
+            views={base.upscale}
+            order={draft.pages.flatMap((pg) => inOrder(pg.panels).map((p) => [p.id, `Page ${pg.index + 1}, panel ${p.order + 1}`] as const))}
+            run={base.upscale_run}
+            estimate={base.upscale_estimate}
+            job={base.upscale_run?.job_id != null ? jobs.get(base.upscale_run.job_id) : undefined}
+            unsaved={JSON.stringify(draft.settings.upscale) !== JSON.stringify(base.settings.upscale)}
+            busy={busy}
+            onChange={(patch) => setSettings({ upscale: { ...draft.settings.upscale, ...patch } })}
+            onRun={() => void upscalePanels()}
             onCancel={(runId) => void cancelRun(runId)}
           />
         </fieldset>
@@ -1109,6 +1149,19 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onOriginal={(on) => setSettings({ unify: { ...draft.settings.unify,
               original: on ? [...draft.settings.unify.original, chosen.id] : draft.settings.unify.original.filter((x) => x !== chosen.id) } })}
             onRun={() => void unifyPanels([chosen.id])}
+          />
+        )}
+        {chosen && selected?.kind === 'panel' && base.upscale[chosen.id] && (
+          <PanelUpscaleControl
+            key={`upscale-${chosen.id}`}
+            view={base.upscale[chosen.id]}
+            settings={draft.settings.upscale}
+            panelId={chosen.id}
+            unsaved={JSON.stringify(draft.settings.upscale) !== JSON.stringify(base.settings.upscale)}
+            mono={colourMode(chosen as Panel, draft.settings) === 'monochrome'}
+            busy={busy || base.upscale_run?.status === 'running'}
+            onChange={(patch) => setSettings({ upscale: { ...draft.settings.upscale, ...patch } })}
+            onRun={() => void upscalePanels([chosen.id])}
           />
         )}
         {chosen && chosenLine && selected?.kind === 'bubble' && (
@@ -2352,6 +2405,152 @@ function PanelPass({ view, settings, original, mono, busy, onOriginal, onRun }: 
         </label>
         {settings.enabled && !original && !view.error && !view.current && (
           <Button size="sm" variant="ghost" className="text-sm" disabled={busy} onClick={onRun}><Blend />Unify this panel</Button>
+        )}
+      </div>
+    </fieldset>
+  )
+}
+
+/** Per-panel SeedVR2 in Renders (phase 21): off by default (no SeedVR2 load), and the run over every
+ *  panel that needs it, one at a time, with its cost before and its progress during. */
+function UpscaleControls({ settings, views, order, run, estimate, job, unsaved, busy, onChange, onRun, onCancel }: {
+  settings: UpscaleSettings // the draft's
+  views: Record<string, PanelUpscaleView> // the saved episode's
+  order: (readonly [string, string])[] // every draft panel's id and label, in reading order
+  run?: UpscaleRun | null
+  estimate?: Estimate | null
+  job?: JobState
+  unsaved: boolean // the draft's upscale settings differ from the saved ones `views` were read under
+  busy: boolean
+  onChange: (patch: Partial<UpscaleSettings>) => void
+  onRun: () => void // saves, then upscales what the saved episode needs
+  onCancel: (runId: string) => void
+}) {
+  const label = new Map(order)
+  const withArt = order.filter(([pid]) => views[pid])
+  const { wanted, waiting } = upscaleTargets(withArt.map(([pid]) => pid), views)
+  const running = run?.status === 'running'
+  const overrides = Object.entries(settings.panels).filter(([pid, on]) => label.has(pid) && on !== settings.enabled).length
+  const cost = estimateText(wanted.length, estimate, ['upscale', 'upscales'])
+  const status = running
+    ? (run.cancelling ? 'Cancelling'
+      : `Upscaling ${Math.min(run.done + 1, run.targets.length)} of ${run.targets.length}${run.at ? `: ${label.get(run.at) ?? 'a panel'}` : ''}${job?.status === 'running' ? ` · ${Math.round(job.progress * 100)}%` : ''}`)
+    : run?.status === 'failed' ? `Failed: ${run.error ?? 'unknown error'}; each panel not upscaled keeps its source`
+    : run?.status === 'cancelled' ? `Cancelled after ${run.done} of ${run.targets.length}; Upscale runs the rest`
+    : unsaved ? 'Upscale saves the changed settings first, then runs what they need.'
+    : wanted.length ? `${wanted.length} panel${wanted.length === 1 ? '' : 's'} to upscale · ${cost ?? 'time not measured yet'}`
+    : withArt.some(([pid]) => views[pid].required) ? 'Every panel that needs it is upscaled.'
+    : 'Nothing to upscale: pages show and export each panel as it is.'
+  return (
+    <>
+      <Button size="sm" variant={settings.enabled ? 'secondary' : 'ghost'} aria-pressed={settings.enabled} className="self-start text-sm"
+        onClick={() => onChange({ enabled: !settings.enabled })}>
+        <Maximize2 />Panel upscale
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        {settings.enabled ? 'Panels with fewer pixels than their frame are enlarged by SeedVR2 before balloons. Each costs a GPU run; pages stay 2400 px tall.'
+          : 'Off: SeedVR2 is never loaded. Turn it on here, or for one panel in its inspector.'}
+        {overrides > 0 && ` ${overrides} panel${overrides === 1 ? ' overrides' : 's override'} this.`}
+      </p>
+      {waiting.length > 0 && (
+        <p className="text-xs font-medium break-words text-foreground">
+          {waiting.map((pid) => label.get(pid)).join(', ')} {waiting.length === 1 ? 'waits' : 'wait'}: {views[waiting[0]].error}
+        </p>
+      )}
+      {(settings.enabled || overrides > 0 || running || wanted.length > 0) && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || (!unsaved && !wanted.length)} onClick={onRun}>
+            <Maximize2 />Upscale
+          </Button>
+          {running && (
+            <Button size="icon" variant="ghost" className="size-7" aria-label="Cancel the upscale" onClick={() => onCancel(run.id)}><X /></Button>
+          )}
+        </div>
+      )}
+      <p role="status" className={`text-xs font-medium tabular-nums break-words ${run?.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{status}</p>
+    </>
+  )
+}
+
+/** A panel's upscale (phase 21): the episode default or this panel's override, the estimated target,
+ *  before and after, and Use source (the page shows and exports the source; the upscale is kept). */
+function PanelUpscaleControl({ view, settings, panelId, unsaved, mono, busy, onChange, onRun }: {
+  view: PanelUpscaleView // the saved episode's
+  settings: UpscaleSettings // the draft's
+  panelId: string
+  unsaved: boolean
+  mono: boolean
+  busy: boolean
+  onChange: (patch: Partial<UpscaleSettings>) => void
+  onRun: () => void
+}) {
+  const [after, setAfter] = useState(true)
+  const override = settings.panels[panelId] as boolean | undefined
+  const on = override ?? settings.enabled
+  const useSource = settings.original.includes(panelId)
+  const done = view.status === 'done' && view.output_id != null
+  const src = done && after ? view.output_id : view.source_id
+  const [tw, th] = view.target_size
+  const short = view.shortfall ? `; ${Math.round(view.shortfall * 100)}% short of the frame under the 2400 px cap` : ''
+  const target = view.scale == null ? `Its ${tw} × ${th} art covers the frame${short}.` : `Estimated ${tw} × ${th} at ×${view.scale}${short}.`
+  const failed = view.status === 'failed'
+  const text = !on ? 'Off: the page shows the source and SeedVR2 is not loaded.'
+    : !view.enabled ? 'On once saved: Upscale this panel saves first.'
+    : view.status === 'skipped_sufficient' ? 'Not needed: the source covers its frame.'
+    : failed ? `Failed: ${view.error ?? 'unknown error'}. The page shows the source; upscale again, or use the source.`
+    : view.error ? `Waits: ${view.error}`
+    : done ? `Upscaled · #${view.output_id}${view.output_size ? ` at ${view.output_size[0]} × ${view.output_size[1]}` : ''} from #${view.source_id}${view.seconds != null ? ` in ${seconds(view.seconds)}` : ''}${useSource ? '; the page shows the source' : ''}`
+    : view.result ? 'Stale: upscale again. The page shows the source.'
+    : 'Not upscaled yet.'
+  const runnable = on && !useSource && view.status !== 'skipped_sufficient' && !done && (!view.error || failed || !view.enabled)
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Upscale</legend>
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className="sr-only">Upscale this panel</span>
+        <select aria-label="Upscale this panel" className={SELECT} value={override === undefined ? '' : override ? 'on' : 'off'}
+          onChange={(e) => {
+            const panels = { ...settings.panels }
+            if (e.target.value === '') delete panels[panelId]
+            else panels[panelId] = e.target.value === 'on'
+            onChange({ panels })
+          }}>
+          <option value="">As the episode ({settings.enabled ? 'On' : 'Off'})</option>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <div className="flex items-center gap-2">
+        <span className="grid h-16 w-12 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-muted">
+          {src != null && <img src={posterUrl(src)} alt={done && after ? 'After the upscale' : 'Before the upscale'} className={`size-full object-cover ${mono ? 'grayscale' : ''}`} />}
+        </span>
+        <div className="flex min-w-0 flex-auto flex-col gap-0.5">
+          <p role={failed && on ? 'alert' : undefined}
+            className={`text-xs tabular-nums break-words ${failed && on ? 'font-medium text-destructive' : view.required && !done ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+            {text}
+          </p>
+          <p className="text-xs tabular-nums text-muted-foreground">{target}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {done && (
+          <div role="group" aria-label="Upscale view" className="flex h-7 shrink-0 rounded-[6px] bg-muted p-0.5">
+            {([false, true] as const).map((v) => (
+              <button key={String(v)} type="button" aria-pressed={after === v}
+                className="rounded-[4px] px-2 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => setAfter(v)}>
+                {v ? 'After' : 'Before'}
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="flex items-center gap-1 text-xs font-medium text-muted-foreground" title="The page shows and exports the source; the upscale is kept">
+          <input type="checkbox" className="size-4 accent-primary" checked={useSource} disabled={!on}
+            onChange={(e) => onChange({ original: e.target.checked ? [...settings.original, panelId] : settings.original.filter((x) => x !== panelId) })} />
+          Use source
+        </label>
+        {runnable && (
+          <Button size="sm" variant="ghost" className="text-sm" disabled={busy} onClick={onRun}><Maximize2 />{unsaved ? 'Save and upscale' : 'Upscale this panel'}</Button>
         )}
       </div>
     </fieldset>

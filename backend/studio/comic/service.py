@@ -26,6 +26,9 @@ Stage state (`stage_state_json`):
     unify:    {panel_id: {run_id, result: models.PanelUnify}}
               the panel's latest unifying run and its stored pass (phase 18)
     unify_run: run_id                        the episode's latest unifying run
+    upscale:  {panel_id: {run_id, result: models.PanelUpscale}}
+              the panel's latest upscale run and its stored upscale (phase 21)
+    upscale_run: run_id                      the episode's latest upscale run
     occupancy: {panel_id: {image_id, v, run_id, size, faces, bodies, errors}}
               what the detectors found in the image the page showed for the panel (phase 19;
               bubbles.detect): boxes as fractions of that image, each with its confidence
@@ -88,6 +91,14 @@ what the page shows before the pass (its current colour match, else its art) and
 it (models.PanelUnify). Its hash is the plan it carried out (unify_plan): a new art, match, prompt,
 LoRA or setting reads it stale. The page shows a pass only while it is current, the pass is on and
 the panel is not set to its original (unify_view); nothing upstream ever draws from a pass.
+
+Phase 21: an upscale run (stage `upscale`) targets panels. Each one whose upscale is on and whose
+source (what the page shows after colour and unify) does not cover its frame is enlarged by an
+upscale.seedvr2 step, one at a time, and stored apart from its source (models.PanelUpscale). The
+page shows it only while it is current and active (upscale_view); since every later stage reads the
+page's image (shown_ids), a new image there re-runs detection and placement and stales balloon
+artwork and exports, while renders, matches and passes keep their ids. Nothing upstream ever draws
+from an upscale. Off by default, so a default episode never loads SeedVR2.
 
 Phase 19: a bubbles run (stage `bubbles`) targets pages. Each panel whose shown image has no
 detection gets a comic.detect step (no image saved); then the pages' balloons are placed on the
@@ -155,10 +166,12 @@ from studio.comic.models import (
     PanelPose,
     PanelsScript,
     PanelUnify,
+    PanelUpscale,
     Score,
     Script,
     Selection,
     Sfx,
+    UpscaleSettings,
     blank_page,
     length,
     overlaps,
@@ -209,7 +222,7 @@ def pages(ep: Episode) -> list[Page]:
     ps = Pages.model_validate({"pages": _page_data(json.loads(ep.pages_json), st)}).pages
     if any(b.generated is not None for p in ps for b in p.bubbles):
         es = settings(ep)
-        shown = shown_ids(ps, st, post_view(ps, st, script(ep), es)[2])
+        shown = shown_ids(ps, st, post_view(ps, st, script(ep), es)[3])
         for page in ps:
             sync_balloon_art(page, es, shown)
     return ps
@@ -248,8 +261,22 @@ def _page_storage(raw: list[dict], st: dict) -> dict:
     return {"pages_json": json.dumps(raw, ensure_ascii=False), "stage_state_json": json.dumps(st)}
 
 
+def _settings_storage(raw: dict, st: dict) -> dict:
+    """Keep the settings readable by the phase 19.5 base, whose settings forbid unknown fields:
+    per-panel upscaling (phase 21) is held in the stage metadata, and only when it is not the default."""
+    up = raw.pop("upscale", None)
+    if up is not None and UpscaleSettings.model_validate(up) != UpscaleSettings():
+        st["upscale_settings"] = up
+    else:
+        st.pop("upscale_settings", None)
+    return {"settings_json": json.dumps(raw), "stage_state_json": json.dumps(st)}
+
+
 def settings(ep: Episode) -> EpisodeSettings:
-    return EpisodeSettings.model_validate_json(ep.settings_json)
+    raw = json.loads(ep.settings_json)
+    if (up := json.loads(ep.stage_state_json).get("upscale_settings")) is not None:
+        raw["upscale"] = up
+    return EpisodeSettings.model_validate(raw)
 
 
 def state(ep: Episode) -> dict:
@@ -264,8 +291,10 @@ _hash = prompts.digest
 
 
 def _write(store: Store, ep: Episode, revision: int, **values) -> Episode:
+    st = json.loads(values.get("stage_state_json", ep.stage_state_json))
+    if "settings_json" in values:
+        values.update(_settings_storage(json.loads(values["settings_json"]), st))
     if "pages_json" in values:
-        st = json.loads(values.get("stage_state_json", ep.stage_state_json))
         values.update(_page_storage(json.loads(values["pages_json"]), st))
     row = store.update_episode(ep.id, revision, **values)
     if row is None:
@@ -332,21 +361,24 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     server_fields(ps, st, new)
     for page in new:
         sync_balloon_art(page, settings_=new_settings or settings(ep),
-                         sources=shown_ids(new, st, post_view(new, st, sc, new_settings or settings(ep))[2]))
+                         sources=shown_ids(new, st, post_view(new, st, sc, new_settings or settings(ep))[3]))
     values = {"pages_json": _dump(new), "script_json": sc.model_dump_json()}
     if _keep_removed(ps, st, new):
         values["stage_state_json"] = json.dumps(st)
     if title is not None:
         values["title"] = title
     # A deleted scene's colour settings go with it, so they never fill the settings' cap; that holds
-    # for a save carrying only the scenes too. So does a deleted panel's Use original (phase 18).
+    # for a save carrying only the scenes too. So does a deleted panel's Use original (phase 18) and
+    # its upscale override and source choice (phase 21).
     es = new_settings if new_settings is not None else settings(ep)
     kept = {k: v for k, v in es.scene_colour.items() if k in {s.id for s in sc.scenes}}
     ids = {p.id for page in new for p in page.panels}
     original = [i for i in es.unify.original if i in ids]
-    if new_settings is not None or len(kept) != len(es.scene_colour) or len(original) != len(es.unify.original):
+    up = es.upscale.model_copy(update={"panels": {k: v for k, v in es.upscale.panels.items() if k in ids},
+                                       "original": [i for i in es.upscale.original if i in ids]})  # phase 21, the same
+    if new_settings is not None or len(kept) != len(es.scene_colour) or len(original) != len(es.unify.original) or up != es.upscale:
         unify = es.unify.model_copy(update={"original": original})
-        values["settings_json"] = es.model_copy(update={"scene_colour": kept, "unify": unify}).model_dump_json()
+        values["settings_json"] = es.model_copy(update={"scene_colour": kept, "unify": unify, "upscale": up}).model_dump_json()
     return _write(store, ep, revision, **values)
 
 
@@ -1595,11 +1627,12 @@ def unify_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, tints:
     return out
 
 
-def post_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tuple[dict, dict, dict]:
-    """The post stages as the page draws them: colour_view's scenes and panels, then unify_view's
-    panels, whose `shown_id` is what the page shows (showing)."""
+def post_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tuple[dict, dict, dict, dict]:
+    """The post stages as the page draws them: colour_view's scenes and panels, unify_view's panels,
+    then upscale_view's (phase 21), whose `shown_id` is what the page shows (showing, shown_ids)."""
     scenes, tints = colour_view(ps, st, sc, es)
-    return scenes, tints, unify_view(ps, st, sc, es, tints)
+    passes = unify_view(ps, st, sc, es, tints)
+    return scenes, tints, passes, upscale_view(ps, st, es, tints, passes)
 
 
 def unify_unfinished(page: Page, passes: dict) -> str | None:
@@ -1732,6 +1765,230 @@ def _unify_run_view(st: dict) -> dict | None:
     }  # fmt: skip
 
 
+# --- per-panel upscaling (phase 21)
+
+UPSCALE_STEP = "upscale.seedvr2"
+UPSCALE_VERSION = 1  # of the plan: a change here stales every upscale
+UPSCALE_MAX = 2400  # px, an upscale's long side at most: the page is 2400 tall
+UPSCALE_SCALE = (1.5, 4.0)  # what upscale.seedvr2 takes
+
+
+def upscale_seed(p: Panel) -> int:
+    """The panel's SeedVR2 seed: the same on every run."""
+    return int(_hash({"upscale": str(p.id)})[:8], 16)
+
+
+def upscale_target(p: Panel, size: tuple[int, int]) -> dict:
+    """What an upscale of an image of `size` (px) in p's frame needs: the scale the frame draws it
+    at (render.placement's, cover or contain), so the source pixels the frame shows cover their page
+    pixels; within that `need`, a request `scale` of 1.5–4 and its long side capped at UPSCALE_MAX
+    (the target), and the part of the need the cap leaves out (`shortfall`). `sufficient` when the
+    source covers the frame already, or the cap leaves nothing to gain."""
+    _, _, w, h = p.bounds
+    iw, ih = size
+    need = (max if p.crop.mode == "cover" else min)(w * render.W / iw, h * render.H / ih)
+    scale = max(UPSCALE_SCALE[0], min(UPSCALE_SCALE[1], need))
+    k = min(scale, UPSCALE_MAX / max(iw, ih))  # what the source is enlarged by
+    sufficient = need <= 1 or k <= 1
+    return {
+        "need": round(need, 3), "sufficient": sufficient, "scale": None if sufficient else round(scale, 3),
+        "target_size": (iw, ih) if sufficient else (round(iw * k), round(ih * k)),
+        "shortfall": round(1 - max(k, 1) / need, 3) if need > max(k, 1) else None,
+    }  # fmt: skip
+
+
+def upscale_plan(p: Panel, source: int | None, waits: str | None) -> dict | None:
+    """What an upscale of p sends now, with its hash (a stored upscale is current while it carries
+    the same one): None for a panel with no art. The source is what the page shows after colour
+    and unify (`source`), never an earlier upscale; its size is the art's (render_size: a match or
+    pass keeps it). `waits`: why the source is not final yet (a stale match or pass), an error."""
+    if p.image_id is None or source is None:
+        return None
+    size = p.render_size or (1024, 1024)  # ponytail: a panel stored without render_size; the request's scale is relative anyway
+    target = upscale_target(p, tuple(size))
+    request = None if target["sufficient"] else {
+        "source": source, "scale": target["scale"], "max_resolution": UPSCALE_MAX, "seed": upscale_seed(p)}
+    plan = {"v": UPSCALE_VERSION, "model": "seedvr2_ema_3b_fp8_e4m3fn", "request": request}
+    return {**target, "request": request, "error": waits, "hash": _hash(plan)}
+
+
+def upscale_view(ps: list[Page], st: dict, es: EpisodeSettings, tints: dict, passes: dict) -> dict:
+    """Per panel with art: models.PanelUpscale as the page stands now, with `enabled` (the episode's
+    default or the panel's override), `current` (the stored upscale was made by the plan as it is
+    now), `required` (on, not sufficient and not set to its source: an export needs it done and
+    current), `result` (the stored one, current or not) and the image the page shows (`shown_id`:
+    the upscale while done, current and active, else its source). A stale or failed upscale is never
+    shown: the source stays the page's art."""
+    held, out, u = st.get("upscale", {}), {}, es.upscale
+    for page in ps:
+        for p in page.in_order():
+            pid, before, tint = str(p.id), passes.get(str(p.id)), tints.get(str(p.id))
+            source = before["shown_id"] if before else art_id(p, st)
+            waits = (f"its unifying pass is not current ({before['error'] or 'unify it first'})" if before and before["required"] and not before["current"]
+                     else "its scene colour match is not current: match the scene's colours first" if tint and tint["required"] and not tint["current"]
+                     else None)  # fmt: skip
+            if (plan := upscale_plan(p, source, waits)) is None:
+                continue
+            rec = held.get(pid, {}).get("result")
+            current = rec is not None and rec["hash"] == plan["hash"] and rec["source_id"] == source
+            on, active = u.on(p.id), "source" if p.id in u.original else "upscaled"
+            done = current and rec["status"] == "done"
+            status = ("skipped_disabled" if not on else "skipped_sufficient" if plan["sufficient"]
+                      else rec["status"] if current else None)  # fmt: skip
+            view = PanelUpscale(
+                enabled_override=u.panels.get(p.id), source_id=source, target_size=plan["target_size"], scale=plan["scale"],
+                max_resolution=UPSCALE_MAX, output_id=rec["output_id"] if done else None,
+                output_size=rec.get("output_size") if done else None, shortfall=plan["shortfall"], status=status, active=active,
+                error=plan["error"] or (rec.get("error") if current else None), hash=plan["hash"],
+                run_id=rec["run_id"] if rec else None, seconds=rec.get("seconds") if done else None,
+            ).model_dump(mode="json")  # fmt: skip
+            required = on and not plan["sufficient"] and active == "upscaled"
+            out[pid] = {**view, "enabled": on, "current": current, "required": required, "result": rec,
+                        "shown_id": rec["output_id"] if required and done else source}  # fmt: skip
+    return out
+
+
+def upscale_unfinished(page: Page, ups: dict) -> str | None:
+    """Why the page cannot be exported for its upscales, or None: a panel that needs one whose
+    upscale failed, is stale or never ran. Showing the source or turning it off exports the source."""
+    for p in page.in_order():
+        v = ups.get(str(p.id))
+        if v and v["required"] and v["status"] != "done":
+            what = (f"its upscale failed ({v['error']})" if v["status"] == "failed"
+                    else "its upscale is stale" if v["result"] else "its upscale was never run")  # fmt: skip
+            return (f"page {page.index + 1}, panel {p.order + 1}: {what}; run Upscale, show the panel's source, "
+                    f"or turn upscaling off for it")  # fmt: skip
+    return None
+
+
+def upscale_estimate(st: dict) -> dict | None:
+    """What one panel's upscale has taken in this episode (render_estimate's rule)."""
+    times = [s for r in st["runs"].values() if r["stage"] == "upscale" for s in r.get("seconds", {}).values()]
+    recent = times[-ESTIMATE_SAMPLES:]
+    return {"low": min(recent), "high": max(recent), "samples": len(recent)} if recent else None
+
+
+def start_upscale(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
+                  panel_ids: list[str], missing: str | None = None) -> dict:
+    """Queue comic.upscale for the named panels whose upscale is on, needed and not done, in
+    reading order: an upscale.seedvr2 step each, one at a time. Invalid when SeedVR2's files are
+    `missing` (the preflight: nothing is queued, nothing loads), an upscale is running, a panel is
+    unknown, rendering, has no art or waits on its colour match or pass, or nothing named needs one.
+    Off, sufficient and source-shown panels are skipped, never sent. Submit and the stage write
+    happen with no await between them."""
+    st = state(ep)
+    if request_id in st["requests"]:
+        run = st["runs"][st["requests"][request_id]]
+        return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
+    if ep.revision != revision:
+        raise Conflict(f"the episode changed since revision {revision}; reload it")
+    if missing:
+        raise Invalid(f"SeedVR2 cannot run: {missing}. The pages keep showing each panel's source")
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    if (running := st["runs"].get(st.get("upscale_run") or "")) is not None and running["status"] == "running":
+        raise Invalid("an upscale is running; cancel it first")
+    ups, held, at = post_view(ps, st, sc, es)[3], st.setdefault("upscale", {}), _positions(ps)
+    items, plans = [], {}
+    for pid in sorted(dict.fromkeys(panel_ids), key=lambda i: at[i][0] if i in at else (-1, -1)):
+        if pid not in at:
+            raise Invalid(f"no panel {pid} in this episode")
+        pos, p = at[pid]
+        if (run := _current_run(st, pid)) is not None and run["status"] == "running":
+            raise Invalid(f"{_where(pos)} is rendering: upscale it once its image is made")
+        if (v := ups.get(pid)) is None:
+            raise Invalid(f"{_where(pos)} has no image to upscale")
+        if not v["required"] or v["status"] == "done":
+            continue
+        if v["error"] and v["status"] != "failed":
+            raise Invalid(f"{_where(pos)}: {v['error']}")
+        plans[pid] = {"hash": v["hash"], "source_id": v["source_id"], "target_size": v["target_size"], "scale": v["scale"],
+                      "shortfall": v["shortfall"], "enabled_override": v["enabled_override"]}  # fmt: skip
+        items.append({"panel_id": pid, "request": {"source": v["source_id"], "scale": v["scale"], "max_resolution": UPSCALE_MAX,
+                                                   "seed": upscale_seed(p)}})  # fmt: skip
+    if not items:
+        raise Invalid("no panel named needs an upscale now: each is off, sufficient, set to its source or upscaled")
+    run_id = str(uuid.uuid4())
+    job = submit("comic.upscale", {"episode_id": ep.id, "run_id": run_id, "items": items})
+    sent = {it["panel_id"]: it["request"] for it in json.loads(job.request_json)["items"]}  # as upscale.seedvr2 stores them
+    st["runs"][run_id] = {
+        "id": run_id, "stage": "upscale", "targets": list(plans), "request_id": request_id, "input_hash": _hash(plans),
+        "job_id": job.id, "status": "running", "outputs": [], "error": None, "attention": None, "plans": plans,
+        "seconds": {}, "at": None,
+        "steps": [{"target": pid, "pipeline": UPSCALE_STEP, "request_hash": _hash(sent[pid]), "seed": sent[pid]["seed"],
+                   "options": sent[pid], "parents": [sent[pid]["source"]], "outputs": None} for pid in plans],
+    }  # fmt: skip
+    st["requests"][request_id] = run_id
+    st["upscale_run"] = run_id
+    for pid in plans:
+        held[pid] = {**held.get(pid, {}), "run_id": run_id}
+    ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
+    return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
+
+
+def upscale_at(store: Store, episode_id: str, run_id: str, panel_id: str) -> None:
+    """The panel a running upscale is on now (the editor's progress line)."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    run["at"] = panel_id
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def _upscale_record(store: Store, episode_id: str, run_id: str, panel_id: str, ids: list[int] | None = None, **result) -> None:
+    """A panel's upscale outcome, stored while this run is the panel's latest and the panel's plan
+    is still the one the run was given (unified's rule); otherwise the image stays an episode asset."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    plan = run["plans"][panel_id]
+    if ids:
+        step = next(s for s in run["steps"] if s["target"] == panel_id)
+        step["outputs"] = ids
+        run["outputs"] += ids
+        run["seconds"][panel_id] = result["seconds"]
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    entry, now = st.get("upscale", {}).get(panel_id), post_view(ps, st, sc, es)[3].get(panel_id)
+    if entry is not None and entry["run_id"] == run_id and now and now["hash"] == plan["hash"] and now["source_id"] == plan["source_id"]:
+        entry["result"] = PanelUpscale(**plan, max_resolution=UPSCALE_MAX, run_id=run_id, **result).model_dump(mode="json")
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+
+
+def upscaled(store: Store, episode_id: str, run_id: str, panel_id: str, ids: list[int], seconds: float) -> None:
+    """A panel's upscale, from its job as soon as its step saved it, with the saved Artifact's own
+    pixels (never the estimate). A cancel after it keeps it: a rerun upscales only the rest."""
+    art = store.get(Artifact, ids[0])
+    _upscale_record(store, episode_id, run_id, panel_id, ids, status="done", output_id=ids[0],
+                    output_size=(art.width, art.height) if art else None, seconds=round(seconds, 2))  # fmt: skip
+
+
+def upscale_failed(store: Store, episode_id: str, run_id: str, panel_id: str, error: str) -> None:
+    """A panel whose upscale failed (a missing model, the CLI's exit): recorded as failed, so it is
+    never reported done; its source stays the page's art."""
+    _upscale_record(store, episode_id, run_id, panel_id, status="failed", error=error[-500:])
+
+
+def finish_upscale(store: Store, episode_id: str, run_id: str) -> None:
+    """An upscale run whose every step was recorded."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    run.update(status="review", at=None)
+    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def _upscale_run_view(st: dict) -> dict | None:
+    """The episode's latest upscale run: its state, how many of its panels are done, where it is."""
+    run = st["runs"].get(st.get("upscale_run") or "")
+    if run is None:
+        return None
+    return {
+        "id": run["id"], "job_id": run["job_id"], "status": run["status"], "error": run["error"],
+        "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
+        "targets": run["targets"], "done": sum(s["outputs"] is not None for s in run["steps"]),
+        "at": run.get("at") if run["status"] == "running" else None,
+    }  # fmt: skip
+
+
 # --- balloon placement (phase 19)
 
 
@@ -1780,7 +2037,7 @@ def start_balloon_art(store: Store, submit: Callable[[str, dict], Job], ep: Epis
     if any(r["stage"] == "balloon_art" and r["status"] == "running" for r in st["runs"].values()):
         raise Invalid("balloon artwork is running; cancel it first")
     ps, sc, es = pages(ep), script(ep), settings(ep)
-    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[3])
     recs = detections(st, shown)
     owned = {str(b.id): (b, p, line) for page in ps for b in page.bubbles
              for p in page.panels for line in p.lines if line.id == b.line_id}
@@ -1829,7 +2086,7 @@ def balloon_painted(store: Store, episode_id: str, run_id: str, bubble_id: str, 
     ps, sc, es = pages(ep), script(ep), settings(ep)
     run["outputs"].append(result["art_id"])
     run.setdefault("results", {})[bubble_id] = result
-    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[3])
     for page in ps:
         for b in page.bubbles:
             if str(b.id) != bubble_id or b.mode != "generated":
@@ -1853,7 +2110,7 @@ def manual_interior(store: Store, ep: Episode, revision: int, bubble_id: str, po
     if not simple(polygon):
         raise Invalid("the interior polygon intersects itself or is degenerate")
     ps, st, sc, es = pages(ep), state(ep), script(ep), settings(ep)
-    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[3])
     for page in ps:
         for b in page.bubbles:
             if str(b.id) != bubble_id:
@@ -1962,7 +2219,7 @@ def start_bubbles(store: Store, submit: Callable[[str, dict], Job], ep: Episode,
     targets = list(dict.fromkeys(page_ids))
     if not targets or (bad := next((i for i in targets if i not in known), None)):
         raise Invalid(f"no page {bad} in this episode" if targets else "name the pages to place")
-    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[3])
     recs = detections(st, shown)
     items = [{"panel_id": str(p.id), "source": shown[str(p.id)]}
              for page in ps if str(page.id) in targets for p in page.in_order()
@@ -1987,7 +2244,7 @@ def start_bubbles(store: Store, submit: Callable[[str, dict], Job], ep: Episode,
 
 def _place(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, run: dict) -> None:
     """Place the run's pages in `ps` as they are now, store each page's placement and settle the run."""
-    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[2])
+    shown = shown_ids(ps, st, post_view(ps, st, sc, es)[3])
     recs = detections(st, shown)
     checks = staging_view(ps, sc, es, recs)
     held = st.setdefault("bubbles", {})
@@ -2914,9 +3171,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             }  # fmt: skip
             if run["attention"] and status in ("review", "failed"):
                 attention.append({"target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {run['attention']}"})
-    colour_scenes, colour_panels, passes = post_view(ps, st, sc, es)
-    placed, occupancy, checks = bubbles_view(ps, st, sc, es, passes)
-    hashes = {str(p.id): page_hash(showing(p, passes, st, es), es) for p in ps}
+    colour_scenes, colour_panels, passes, ups = post_view(ps, st, sc, es)
+    placed, occupancy, checks = bubbles_view(ps, st, sc, es, ups)
+    hashes = {str(p.id): page_hash(showing(p, ups, st, es), es) for p in ps}
     exports = [
         {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
          "stale": hashes.get(e["page_id"]) != e.get("page_hash")}
@@ -2949,6 +3206,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "unify": passes,
         "unify_run": _unify_run_view(st),
         "unify_estimate": unify_estimate(st),
+        "upscale": ups,
+        "upscale_run": _upscale_run_view(st),
+        "upscale_estimate": upscale_estimate(st),
         "balloon_art_run": next(({"id": r["id"], "job_id": r["job_id"], "status": r["status"], "error": r["error"],
                                    "targets": r["targets"], "done": len(r.get("results", {})), "cancelling": r["status"] == "running" and r.get("cancel_requested", False)}
                                   for r in reversed(list(st["runs"].values())) if r["stage"] == "balloon_art"), None),
