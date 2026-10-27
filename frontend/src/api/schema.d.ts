@@ -22,6 +22,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comics/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Episode
+         * @description A layered package (an export) as a new episode: the archive is checked whole before
+         *     anything is stored; its images become the new episode's assets, their ids remapped.
+         */
+        post: operations["import_episode_comics_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}": {
         parameters: {
             query?: never;
@@ -354,6 +375,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comics/{id}/exports/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Preflight
+         * @description What an export of the pages would refuse, what it asks the user's say on, and how large
+         *     a layered package would be. Nothing is written.
+         */
+        post: operations["export_preflight_comics__id__exports_preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}/exports": {
         parameters: {
             query?: never;
@@ -364,10 +406,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Export
-         * @description Each page as a W × H PNG, written below the data directory; download by the ids.
+         * Start Export
+         * @description Export the pages (every page by default) as the revision read: checked and frozen now,
+         *     written by a thread one page bitmap at a time; poll GET .../exports/{export_id}. A repeated
+         *     request_id returns its export; the same request at the same revision reuses a ready one.
          */
-        post: operations["export_comics__id__exports_post"];
+        post: operations["start_export_comics__id__exports_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -381,8 +425,50 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export File */
-        get: operations["export_file_comics__id__exports__export_id__get"];
+        /** Export Info */
+        get: operations["export_info_comics__id__exports__export_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/exports/{export_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Export
+         * @description Stop a running export at its next page or file; its temporary folder is removed. An ended
+         *     export is left as it is.
+         */
+        post: operations["cancel_export_comics__id__exports__export_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/exports/{export_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Export
+         * @description An export's file (`file`: its index, for one page of several pages' PNGs), from below the
+         *     episode's export folder only.
+         */
+        get: operations["download_export_comics__id__exports__export_id__download_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1472,6 +1558,11 @@ export interface components {
             /** Cancelling */
             cancelling: boolean;
         };
+        /** Body_import_episode_comics_import_post */
+        Body_import_episode_comics_import_post: {
+            /** File */
+            file: string;
+        };
         /** Body_import_image_comics__id__imports_post */
         Body_import_image_comics__id__imports_post: {
             /** File */
@@ -2051,14 +2142,19 @@ export interface components {
         ExportEntry: {
             /** Id */
             id: string;
-            /** Page Id */
-            page_id: string;
             /** Format */
             format: string;
-            /** Width */
-            width: number;
-            /** Height */
-            height: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "ready" | "failed" | "cancelled";
+            /** Page Ids */
+            page_ids: string[];
+            /** Bytes */
+            bytes: number | null;
+            /** Error */
+            error: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2067,30 +2163,115 @@ export interface components {
             /** Stale */
             stale: boolean;
         };
+        /** ExportFile */
+        ExportFile: {
+            /** Path */
+            path: string;
+            /** Sha256 */
+            sha256: string;
+            /** Bytes */
+            bytes: number;
+        };
+        /** ExportFileOut */
+        ExportFileOut: {
+            /** Name */
+            name: string | null;
+            /** Page Id */
+            page_id: string | null;
+            /** Bytes */
+            bytes: number | null;
+            /** Sha256 */
+            sha256: string | null;
+            /** Download Url */
+            download_url: string;
+        };
         /** ExportIn */
         ExportIn: {
             /** Expected Revision */
             expected_revision: number;
+            /** Request Id */
+            request_id: string;
             /**
              * Format
-             * @constant
+             * @enum {string}
              */
-            format: "png";
+            format: "png" | "layered" | "pdf" | "cbz";
             /** Page Ids */
-            page_ids: string[];
+            page_ids?: string[] | null;
+            /**
+             * Override Attention
+             * @default false
+             */
+            override_attention: boolean;
         };
-        /** ExportOut */
-        ExportOut: {
+        /**
+         * ExportManifest
+         * @description What an export holds: the episode revision and the hash of the document it was made from,
+         *     and every file with its hash and size. Stored on the export; manifest.json of a layered package.
+         */
+        ExportManifest: {
+            /** Schema Version */
+            schema_version: number;
+            /** Episode Revision */
+            episode_revision: number;
+            /** Document Hash */
+            document_hash: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "png" | "layered" | "pdf" | "cbz";
+            /** Files */
+            files: components["schemas"]["ExportFile"][];
+            /**
+             * Overrides
+             * @default []
+             */
+            overrides: string[];
+        };
+        /** ExportStarted */
+        ExportStarted: {
+            /** Export Id */
+            export_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "ready" | "failed" | "cancelled";
+            /** Revision */
+            revision: number;
+        };
+        /** ExportStatus */
+        ExportStatus: {
             /** Id */
             id: string;
-            /** Page Id */
-            page_id: string;
             /** Format */
             format: string;
-            /** Width */
-            width: number;
-            /** Height */
-            height: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "ready" | "failed" | "cancelled";
+            /** Page Ids */
+            page_ids: string[];
+            /** Bytes */
+            bytes: number | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Stale */
+            stale: boolean;
+            /** Download Url */
+            download_url: string | null;
+            /** Files */
+            files: components["schemas"]["ExportFileOut"][];
+            /** Overrides */
+            overrides: string[];
+            manifest: components["schemas"]["ExportManifest"] | null;
         };
         /**
          * Extra
@@ -2249,6 +2430,15 @@ export interface components {
             };
             /** Tag Seconds */
             tag_seconds: number | null;
+        };
+        /** ImportOut */
+        ImportOut: {
+            /** Episode Id */
+            episode_id: string;
+            /** Revision */
+            revision: number;
+            /** Warnings */
+            warnings: string[];
         };
         /** InteriorIn */
         InteriorIn: {
@@ -3731,6 +3921,25 @@ export interface components {
             /** Split */
             split: ("calibration" | "test") | null;
         };
+        /** PreflightIn */
+        PreflightIn: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "png" | "layered" | "pdf" | "cbz";
+            /** Page Ids */
+            page_ids?: string[] | null;
+        };
+        /** PreflightOut */
+        PreflightOut: {
+            /** Blocking */
+            blocking: string[];
+            /** Attention */
+            attention: string[];
+            /** Estimate Bytes */
+            estimate_bytes: number | null;
+        };
         /** PreviewIn */
         PreviewIn: {
             /** Page */
@@ -4516,6 +4725,39 @@ export interface operations {
             };
         };
     };
+    import_episode_comics_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_episode_comics_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_episode_comics__id__get: {
         parameters: {
             query?: never;
@@ -5130,7 +5372,42 @@ export interface operations {
             };
         };
     };
-    export_comics__id__exports_post: {
+    export_preflight_comics__id__exports_preflight_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreflightIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreflightOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_export_comics__id__exports_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5146,12 +5423,12 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ExportOut"][];
+                    "application/json": components["schemas"]["ExportStarted"];
                 };
             };
             /** @description Validation Error */
@@ -5165,9 +5442,75 @@ export interface operations {
             };
         };
     };
-    export_file_comics__id__exports__export_id__get: {
+    export_info_comics__id__exports__export_id__get: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                id: string;
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_export_comics__id__exports__export_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_export_comics__id__exports__export_id__download_get: {
+        parameters: {
+            query?: {
+                file?: number;
+            };
             header?: never;
             path: {
                 id: string;

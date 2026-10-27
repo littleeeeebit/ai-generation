@@ -6,6 +6,7 @@ import type { components } from './api/schema'
 import { MAX_PAGES } from './comic/doc'
 import { ChoiceCompare } from './comic/ChoiceCompare'
 import { EpisodeEditor } from './comic/EpisodeEditor'
+import { ImportEpisode } from './comic/ExportPanel'
 import { LayoutPicker, type Filters } from './comic/LayoutPicker'
 import { Locations } from './comic/Locations'
 import { PoseBenchmark } from './comic/PoseBenchmark'
@@ -18,12 +19,15 @@ type Summary = components['schemas']['EpisodeSummary']
 const episodesQuery = { queryKey: ['comics'], queryFn: async () => (await api.GET('/comics')).data! }
 const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
 
-/** Episodes, newest first, one opening in the editor; or the location sheets their scenes use, the
+/** Episodes, newest first, one opening in the editor, and a layered package imported as a new one
+ * (phase 22); or the location sheets their scenes use, the
  * layout library, the layout chooser comparison (phase 12), the pose library (phase 16) and the pose
  * benchmark (phase 15). */
 export function Comics() {
   const { data: episodes = [], isSuccess } = useQuery(episodesQuery)
+  const qc = useQueryClient()
   const [open, setOpen] = useState<string | null>(null)
+  const [imported, setImported] = useState<{ id: string; warnings: string[] } | null>(null)
   const [tab, setTab] = useState<'episodes' | 'locations' | 'layouts' | 'chooser' | 'poses' | 'pose'>('episodes')
   const [filters, setFilters] = useState<Filters>({ count: null, shape: null, order: null })
   if (open) return <EpisodeEditor key={open} id={open} onBack={() => setOpen(null)} />
@@ -39,7 +43,23 @@ export function Comics() {
         ))}
       </div>
       {tab === 'pose' ? <PoseBenchmark /> : tab === 'poses' ? <PoseLibrary /> :tab === 'chooser' ? <ChoiceCompare /> : tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} /> : tab === 'locations' ? <Locations /> : <>
-      <NewEpisode onCreated={setOpen} />
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+        <NewEpisode onCreated={setOpen} />
+        <ImportEpisode onImported={(episodeId, warnings) => {
+          void qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
+          setImported({ id: episodeId, warnings })
+        }} />
+      </div>
+      {imported && (
+        <div role="status" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium">
+          <p>Imported as a new episode.{imported.warnings.length > 0 && ' Worth knowing:'}</p>
+          {imported.warnings.length > 0 && <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">{imported.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+          <div className="flex gap-2">
+            <Button size="sm" className="text-sm" onClick={() => { setImported(null); setOpen(imported.id) }}>Open it</Button>
+            <Button size="sm" variant="ghost" className="text-sm" onClick={() => setImported(null)}>Dismiss</Button>
+          </div>
+        </div>
+      )}
       {isSuccess && episodes.length === 0 ? (
         <p className="pt-24 text-center text-sm text-muted-foreground">No episodes yet. Name one above and create it.</p>
       ) : (
