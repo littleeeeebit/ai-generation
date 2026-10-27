@@ -4,6 +4,7 @@ pages, stage acceptance, reconciliation and restart recovery (phase 2)."""
 import io
 import json
 import threading
+import time
 import uuid
 
 import numpy as np
@@ -129,6 +130,33 @@ def get(client, ep):
     return client.get(f"/comics/{ep['id']}").json()
 
 
+def wait_export(client, ep_id, export_id, timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        st = client.get(f"/comics/{ep_id}/exports/{export_id}").json()
+        if st["status"] != "running":
+            return st
+        time.sleep(0.02)
+    raise AssertionError(f"export {export_id} still running")
+
+
+def export_page(client, ep, page_ids=None, fmt="png", override=True):
+    """Start an export (the first page's PNG by default) and, when it started, wait for it to end.
+    Past the attention flags unless `override` is off: these tests check what blocks."""
+    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "format": fmt, "override_attention": override,
+            "page_ids": [ep["pages"][0]["id"]] if page_ids is None else page_ids}  # fmt: skip
+    r = client.post(f"/comics/{ep['id']}/exports", json=body)
+    if r.status_code == 202:
+        assert wait_export(client, ep["id"], r.json()["export_id"])["status"] == "ready"
+    return r
+
+
+def export_file(client, ep, r, k=0):
+    """The k-th file of the export `r` started."""
+    st = client.get(f"/comics/{ep['id']}/exports/{r.json()['export_id']}").json()
+    return client.get(st["files"][k]["download_url"]).content
+
+
 def with_prompt(client, ep, prompt="1girl, cafe, holding cup"):
     ep["pages"][0]["panels"][0]["prompt"] = prompt
     r = save(client, ep)
@@ -244,20 +272,22 @@ def test_export_png_size_and_unfinished_pages(client, settings):
     ep["pages"][0]["panels"][0]["lines"][0]["text"] = "안녕"
     ep = save(client, ep).json()
     pages = [p["id"] for p in ep["pages"]]
-    r = client.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "format": "png", "page_ids": pages})
+    r = export_page(client, ep, pages)
     assert r.status_code == 422 and "page 1 is unfinished" in r.json()["detail"]
     run = render_panel(client, ep).json()
     wait_for(client, run["job_id"], "done")
     ep = client.get(f"/comics/{ep['id']}").json()
-    stale = client.post(f"/comics/{ep['id']}/exports", json={"expected_revision": 1, "format": "png", "page_ids": pages[:1]})
+    stale = export_page(client, {**ep, "revision": 1}, pages[:1])
     assert stale.status_code == 409
-    r = client.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "format": "png", "page_ids": pages[:1]})
-    assert r.status_code == 200, r.text
-    [out] = r.json()
-    png = client.get(f"/comics/{ep['id']}/exports/{out['id']}")
+    r = export_page(client, ep, pages[:1])
+    assert r.status_code == 202, r.text
+    out = client.get(f"/comics/{ep['id']}/exports/{r.json()['export_id']}").json()
+    png = client.get(out["download_url"])
     assert png.status_code == 200 and png.headers["content-type"] == "image/png"
+    assert "Scratch%20episode-p1.png" in png.headers["content-disposition"]
     assert Image.open(io.BytesIO(png.content)).size == (1702, 2400)
     assert client.get(f"/comics/{ep['id']}/exports/../../studio.db").status_code == 404
+    assert client.get(f"{out['download_url']}?file=1").status_code == 404
     client.delete(f"/comics/{ep['id']}")
     assert client.get(f"/comics/{ep['id']}").status_code == 404
     assert not (settings.data_dir / "comics" / ep["id"]).exists()
@@ -277,10 +307,13 @@ def test_an_export_keeps_a_run_started_while_it_rendered(client, monkeypatch):
         return page_png(svg)
 
     monkeypatch.setattr(render, "page_png", meanwhile)
-    body = {"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]}
-    [out] = client.post(f"/comics/{ep['id']}/exports", json=body).json()
-    st = json.loads(store.get(Episode, ep["id"]).stage_state_json)
-    assert "other-tab" in st["runs"] and out["id"] in st["exports"]
+    body = {"expected_revision": ep["revision"], "request_id": "x", "format": "png", "page_ids": [ep["pages"][0]["id"]]}
+    out = client.post(f"/comics/{ep['id']}/exports", json=body).json()
+    deadline = time.monotonic() + 10
+    while (st := json.loads(store.get(Episode, ep["id"]).stage_state_json))["exports"][out["export_id"]]["status"] == "running":
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    assert "other-tab" in st["runs"] and st["exports"][out["export_id"]]["status"] == "ready"
 
 
 # --- render ------------------------------------------------------------------------------------------
@@ -742,8 +775,7 @@ def test_exports_show_stale_once_their_page_changes(client):
     ep = with_prompt(client, new_episode(client, page_count=1))
     wait_for(client, render_panel(client, ep).json()["job_id"], "done")
     ep = get(client, ep)
-    body = {"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]}
-    assert client.post(f"/comics/{ep['id']}/exports", json=body).status_code == 200
+    assert export_page(client, ep).status_code == 202
     ep = get(client, ep)
     assert [e["stale"] for e in ep["exports"]] == [False]
     ep["pages"][0]["panels"][0]["crop"]["focal"] = [0.5, 0.1]
@@ -823,8 +855,7 @@ def test_an_overflowing_line_blocks_the_export(client):
     ep["pages"][0]["bubbles"][0]["box"] = {"x": 0.5, "y": 0.1, "w": 0.05, "h": 0.03}
     ep["pages"][0]["panels"][0]["polygon"] = models.rect(0.45, 0.05, 0.2, 0.1)
     ep = save(client, ep).json()  # an overflow is saved (it is the user's to fix), never exported
-    body = {"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]}
-    r = client.post(f"/comics/{ep['id']}/exports", json=body)
+    r = export_page(client, ep)
     assert r.status_code == 422 and "does not fit its balloon" in r.json()["detail"]
 
 

@@ -50,6 +50,10 @@ imageio-ffmpeg==0.6.0
 resvg_py==0.5.0
 # subsets the font embedded in the preview SVG (also a matplotlib dependency)
 fonttools==4.66.0
+# --- comic PDF export (studio/comic/export.py): img2pdf embeds the page PNGs (it pulls pikepdf),
+# pypdf sets /ViewerPreferences /Direction /R2L, the title and the page labels
+img2pdf==0.6.3
+pypdf==6.19.0
 
 # --- WD tagger (engine/tagger.py): loads the model from its local folder
 timm==1.0.30

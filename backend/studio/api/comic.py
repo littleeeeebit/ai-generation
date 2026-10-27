@@ -1,10 +1,13 @@
-"""/comics: episodes, their render runs, imports, preview SVGs and PNG exports (studio.comic);
+"""/comics: episodes, their render runs, imports, preview SVGs, exports (PNG, layered, PDF, CBZ) and
+the layered package's import (studio.comic);
 /locations: the location sheets their scenes bind (phase 4); /comic-layouts: the page layout
 library (phase 9); /comic-poses: the pose library (phase 16)."""
 
 import asyncio
+import io
 import json
 import shutil
+import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -25,6 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from studio import storage
 from studio.comic import (
     choice,
+    export,
     layouts,
     lettering,
     mica,
@@ -37,12 +41,15 @@ from studio.comic import (
 )
 from studio.comic.models import (
     DEFAULT_PAGES,
+    EXPORT_SCHEMA,
     MAX_CANDIDATES,
     MAX_PAGES,
     MAX_PANELS,
     MAX_SCENES,
     Beats,
     EpisodeSettings,
+    ExportFormat,
+    ExportManifest,
     GeneratedBalloon,
     Page,
     PageSplit,
@@ -210,12 +217,13 @@ class Attention(BaseModel):
 
 class ExportEntry(BaseModel):
     id: str
-    page_id: str
     format: str
-    width: int
-    height: int
+    status: Literal["running", "ready", "failed", "cancelled"]
+    page_ids: list[str]  # in sequence
+    bytes: int | None  # every file together, once ready (None for a PNG from before phase 22)
+    error: str | None
     created_at: datetime
-    stale: bool  # the page changed since
+    stale: bool  # a page it holds changed since (another image, frame or line)
 
 
 class BoundSheet(BaseModel):
@@ -854,16 +862,50 @@ class PreviewOut(BaseModel):
 class ExportIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
-    format: Literal["png"]
-    page_ids: list[str] = Field(min_length=1, max_length=MAX_PAGES)
+    request_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]  # a repeat returns its export
+    format: ExportFormat
+    page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # None: every page
+    # Export past the attention flags preflight lists (recorded in the manifest); never past a blocking reason.
+    override_attention: bool = False
 
 
-class ExportOut(BaseModel):
-    id: str
-    page_id: str
-    format: str
-    width: int
-    height: int
+class ExportStarted(BaseModel):
+    export_id: str
+    status: Literal["running", "ready", "failed", "cancelled"]
+    revision: int
+
+
+class ExportFileOut(BaseModel):
+    name: str | None  # what it downloads as
+    page_id: str | None  # a PNG's page
+    bytes: int | None
+    sha256: str | None
+    download_url: str
+
+
+class ExportStatus(ExportEntry):
+    download_url: str | None  # the one file; None while running, or for several pages' PNGs (each file has its own)
+    files: list[ExportFileOut]
+    overrides: list[str]
+    manifest: ExportManifest | None  # None while running, and for a PNG from before phase 22
+
+
+class PreflightIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    format: ExportFormat
+    page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)
+
+
+class PreflightOut(BaseModel):
+    blocking: list[str]  # what stops the export
+    attention: list[str]  # what an export goes past only with override_attention
+    estimate_bytes: int | None  # a layered package's size, about; None for the other formats
+
+
+class ImportOut(BaseModel):
+    episode_id: str
+    revision: int
+    warnings: list[str]
 
 
 class LayoutSource(BaseModel):
@@ -1204,6 +1246,28 @@ def router(settings: Settings) -> APIRouter:
         ep = service.create(store(request), body.title, body.page_count)
         return view(request, ep)
 
+    @r.post("/import", response_model=ImportOut, status_code=201)
+    async def import_episode(request: Request, file: UploadFile):
+        """A layered package (an export) as a new episode: the archive is checked whole before
+        anything is stored; its images become the new episode's assets, their ids remapped."""
+        if file.size is not None and file.size > export.MAX_ARCHIVE_BYTES:
+            raise HTTPException(413, f"the archive is over {export.MAX_ARCHIVE_BYTES // 1024**3} GB")
+        try:
+            pkg = await asyncio.to_thread(export.read_package, file.file)
+        except export.Rejected as e:
+            raise HTTPException(422, str(e))
+        new_id, ids = str(uuid.uuid4()), {}
+        for old, a in sorted(pkg.episode.assets.items()):
+            image = await asyncio.to_thread(lambda name=a["path"]: Image.open(io.BytesIO(pkg.read(name))))
+            params = {"filename": a["path"].rsplit("/", 1)[-1], "kind": a.get("kind", "image")}
+            art, _ = await request.app.state.queue.upload(
+                Output(image=image, seed=None, params=params, kind=a.get("kind", "image")),
+                pipeline="comic.import", request={**params, "episode_id": new_id, "package": pkg.manifest.document_hash}, tag=False,
+            )  # fmt: skip
+            ids[old] = art.id
+        ep, warnings = call(export.build, store(request), new_id, pkg, ids)
+        return {"episode_id": ep.id, "revision": ep.revision, "warnings": warnings}
+
     @r.get("/{id}", response_model=EpisodeDoc)
     async def get_episode(id: str, request: Request):
         """The episode with its ended runs reconciled against their jobs and saved images."""
@@ -1484,43 +1548,134 @@ def router(settings: Settings) -> APIRouter:
                     body.scene_ids, body.lead_ids, body.apply, lambda loras: lora_warnings(loras, context),
                     body.review)  # fmt: skip
 
-    @r.post("/{id}/exports", response_model=list[ExportOut])
-    async def export(id: str, body: ExportIn, request: Request):
-        """Each page as a W × H PNG, written below the data directory; download by the ids."""
+    # --- exports (phase 22, studio.comic.export) ---
+    running: dict[str, export.Job] = {}  # export id -> its job while a thread writes it
+
+    def export_pages(ep: Episode, fmt: str, page_ids: list[str] | None) -> list[str]:
+        every = [str(p.id) for p in service.pages(ep)]
+        if fmt == "layered" and page_ids is not None and sorted(page_ids) != sorted(every):
+            raise HTTPException(422, "a layered package holds the whole episode: leave out page_ids")
+        if page_ids is not None:
+            for pid in page_ids:
+                call(service.page_of, ep, pid)
+            if len(set(page_ids)) != len(page_ids):
+                raise HTTPException(422, "a page is named twice")
+            return sorted(page_ids, key=every.index)  # the reading sequence, whatever order they were named in
+        return every
+
+    def export_status(ep: Episode, e: dict) -> dict:
+        e = service.export_entry(e)
+        st, es = service.state(ep), service.settings(ep)
+        ps = service.pages(ep)
+        shown = service.post_view(ps, st, service.script(ep), es)[3]
+        hashes = {str(p.id): service.page_hash(service.showing(p, shown, st, es), es) for p in ps}
+        index = {str(p.id): p.index for p in ps}
+        ready = e["status"] == "ready"
+        files = [
+            {"name": f["name"] or f"{export.filename(ep.title)}-p{index.get(f['page_id'], -1) + 1}.png", "page_id": f["page_id"],
+             "bytes": f["bytes"], "sha256": f["sha256"], "download_url": f"/comics/{ep.id}/exports/{e['id']}/download?file={k}"}
+            for k, f in enumerate(e["files"])
+        ] if ready else []  # fmt: skip
+        manifest = None
+        if ready and e["document_hash"]:
+            manifest = ExportManifest(schema_version=EXPORT_SCHEMA, episode_revision=e["revision"], document_hash=e["document_hash"],
+                                      format=e["format"], overrides=e["overrides"],
+                                      files=[{"path": f["path"].rsplit("/", 1)[-1], "sha256": f["sha256"], "bytes": f["bytes"]} for f in e["files"]])  # fmt: skip
+        return {
+            **{k: e[k] for k in ("id", "format", "status", "page_ids", "bytes", "error", "created_at", "overrides")},
+            "stale": any(hashes.get(pid) != h for pid, h in e["page_hashes"].items()),
+            "download_url": files[0]["download_url"].split("?")[0] if len(files) == 1 else None,
+            "files": files, "manifest": manifest,
+        }  # fmt: skip
+
+    async def write_export(app_store: Store, job: export.Job) -> None:
+        try:
+            values = await asyncio.to_thread(export.run, job)
+        except export.Cancelled:
+            values = {"status": "cancelled", "finished_at": datetime.now().astimezone().isoformat()}
+        except Exception as e:  # noqa: BLE001 - a writer's failure is the export's, recorded on it
+            values = {"status": "failed", "error": str(e) or repr(e), "finished_at": datetime.now().astimezone().isoformat()}
+        finally:
+            running.pop(job.id, None)
+        if values["status"] != "ready":
+            export.discard(job)
+        if not export.record(app_store, job.episode_id, job.id, values):  # the episode was deleted meanwhile
+            shutil.rmtree(service.exports_dir(settings.data_dir, job.episode_id), ignore_errors=True)
+
+    @r.post("/{id}/exports/preflight", response_model=PreflightOut)
+    async def export_preflight(id: str, body: PreflightIn, request: Request):
+        """What an export of the pages would refuse, what it asks the user's say on, and how large
+        a layered package would be. Nothing is written."""
         ep = episode(request, id)
+        page_ids = export_pages(ep, body.format, body.page_ids)
+        blocking, attention = call(export.preflight, store(request), ep, page_ids, settings.data_dir)
+        size = await asyncio.to_thread(export.estimate, store(request), ep, settings.data_dir) if body.format == "layered" else None
+        return {"blocking": blocking, "attention": attention, "estimate_bytes": size}
+
+    @r.post("/{id}/exports", response_model=ExportStarted, status_code=202)
+    async def start_export(id: str, body: ExportIn, request: Request):
+        """Export the pages (every page by default) as the revision read: checked and frozen now,
+        written by a thread one page bitmap at a time; poll GET .../exports/{export_id}. A repeated
+        request_id returns its export; the same request at the same revision reuses a ready one."""
+        ep = episode(request, id)
+        st = service.state(ep)
+        if (seen := next((e for e in st["exports"].values() if e.get("request_id") == body.request_id), None)) is not None:
+            return {"export_id": seen["id"], "status": seen["status"], "revision": ep.revision}
         if ep.revision != body.expected_revision:
             raise HTTPException(409, f"the episode changed since revision {body.expected_revision}; save or reload first")
-        wanted = [call(service.page_of, ep, pid) for pid in body.page_ids]
-        sc, es = service.script(ep), service.settings(ep)
-        st = service.state(ep)
-        _, tints, passes, shown = service.post_view(service.pages(ep), st, sc, es)
-        for page in wanted:
-            why = (service.unfinished(page) or service.colour_unfinished(page, tints, sc) or service.unify_unfinished(page, passes)
-                   or service.upscale_unfinished(page, shown))  # fmt: skip
-            if why is not None:
-                raise HTTPException(422, why)
-        wanted = [service.showing(page, shown, st, es) for page in wanted]  # a current upscale, pass or colour match is the art
-        read = service.artifact_bytes(store(request), settings.data_dir, *wanted)
+        page_ids = export_pages(ep, body.format, body.page_ids)
+        blocking, attention = call(export.preflight, store(request), ep, page_ids, settings.data_dir)
+        if blocking:
+            raise HTTPException(422, blocking[0])
+        if attention and not body.override_attention:
+            raise HTTPException(422, {"message": "the pages need attention: export anyway to record it in the manifest",
+                                      "attention": attention})  # fmt: skip
+        if (same := export.reusable(st, body.format, page_ids, ep.revision, attention, settings.data_dir)) is not None:
+            return {"export_id": same["id"], "status": "ready", "revision": ep.revision}
+        job = call(export.snapshot, store(request), ep, settings.data_dir, body.format, page_ids, attention)
+        export.record(store(request), id, job.id, export.entry(job, body.request_id))
+        running[job.id] = job
+        job.task = asyncio.create_task(write_export(store(request), job))
+        return {"export_id": job.id, "status": "running", "revision": ep.revision}
 
-        def make(page):
-            svg = render.page_svg(page, read, None, service.mono_panels(page, es))
-            return service.export_png(ep, page, render.page_png(svg), settings.data_dir)
-
-        entries = [await asyncio.to_thread(make, page) for page in wanted]
-        if not service.record_exports(store(request), id, entries):  # deleted while rendering
-            shutil.rmtree(service.exports_dir(settings.data_dir, id), ignore_errors=True)
-            raise HTTPException(404, "episode not found")
-        return entries
-
-    @r.get("/{id}/exports/{export_id}")
-    async def export_file(id: str, export_id: str, request: Request):
-        entry = service.state(episode(request, id))["exports"].get(export_id)
-        if entry is None:
-            raise HTTPException(404, "export not found")
+    def export_of(request: Request, id: str, export_id: str) -> tuple[Episode, dict]:
         ep = episode(request, id)
-        page = next((p for p in service.pages(ep) if str(p.id) == entry["page_id"]), None)
-        name = f"{ep.title}-p{page.index + 1 if page else 0}.png"
-        return FileResponse(settings.data_dir / entry["path"], media_type="image/png", filename=name)
+        e = service.state(ep)["exports"].get(export_id)
+        if e is None:
+            raise HTTPException(404, "export not found")
+        return ep, e
+
+    @r.get("/{id}/exports/{export_id}", response_model=ExportStatus)
+    async def export_info(id: str, export_id: str, request: Request):
+        return export_status(*export_of(request, id, export_id))
+
+    @r.post("/{id}/exports/{export_id}/cancel", response_model=ExportStatus)
+    async def cancel_export(id: str, export_id: str, request: Request):
+        """Stop a running export at its next page or file; its temporary folder is removed. An ended
+        export is left as it is."""
+        export_of(request, id, export_id)
+        if (job := running.get(export_id)) is not None:
+            job.cancel.set()
+            await asyncio.wait({job.task})
+        return export_status(*export_of(request, id, export_id))
+
+    @r.get("/{id}/exports/{export_id}/download")
+    async def download_export(id: str, export_id: str, request: Request, file: int = Query(0, ge=0)):
+        """An export's file (`file`: its index, for one page of several pages' PNGs), from below the
+        episode's export folder only."""
+        ep, e = export_of(request, id, export_id)
+        st = export_status(ep, e)
+        if st["status"] != "ready":
+            raise HTTPException(409, f"the export is {st['status']}")
+        if file >= len(st["files"]):
+            raise HTTPException(404, "no such file in the export")
+        try:
+            path = export.confined(service.exports_dir(settings.data_dir, id), settings.data_dir / service.export_entry(e)["files"][file]["path"])
+        except ValueError:
+            raise HTTPException(404, "export file not found")
+        if not path.is_file():
+            raise HTTPException(404, "the export's file is gone; export again")
+        return FileResponse(path, media_type=export.MIME[st["format"]], filename=st["files"][file]["name"])
 
     loc = APIRouter(prefix="/locations", tags=["locations"])
 

@@ -47,8 +47,13 @@ def _subset(font_id: str, chars: str) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def font_face(layouts: list[Layout]) -> str:
-    """@font-face rules for the characters each font draws on the page."""
+def data_uri(data: bytes) -> str:
+    return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+
+
+def font_face(layouts: list[Layout], src: Callable[[str, str], str] | None = None) -> str:
+    """@font-face rules for the characters each font draws on the page. `src(font_id, chars)`: the
+    rule's url() target (the layered package's relative font file); a subset data URI otherwise."""
     chars: dict[str, set[str]] = {}
     for lay in layouts:
         for text in lay.lines:
@@ -58,8 +63,8 @@ def font_face(layouts: list[Layout]) -> str:
     rules = []
     for fid, cs in sorted(chars.items()):
         kind = "otf" if lettering.manifest()[fid]["file"].endswith(".otf") else "ttf"
-        src = f"url(data:font/{kind};base64,{_subset(fid, ''.join(sorted(cs)))})"
-        rules.append(f"@font-face{{font-family:{quoteattr(lettering.font(fid).family)};src:{src}}}")
+        url = src(fid, "".join(sorted(cs))) if src else f"data:font/{kind};base64,{_subset(fid, ''.join(sorted(cs)))}"
+        rules.append(f"@font-face{{font-family:{quoteattr(lettering.font(fid).family)};src:url({url})}}")
     return "".join(rules)
 
 
@@ -121,11 +126,14 @@ def outline(p: Panel) -> str:
 
 
 def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str, Layout] | None = None,
-             grey: Collection = frozenset()) -> str:
+             grey: Collection = frozenset(), href: Callable[[bytes], str] = data_uri,
+             font_src: Callable[[str, str], str] | None = None) -> str:
     """`image(id)`: an artifact's PNG bytes, None when it is gone (the panel shows empty).
     Panels are drawn in their reading order, each clipped to its frame; the art of those in `grey`
     (panel ids: the monochrome ones) greyscaled. `layouts`: the page's lettering when the caller
-    already has it (the preview returns it too), laid out here otherwise."""
+    already has it (the preview returns it too), laid out here otherwise. `href(png)` and
+    `font_src`: where an image and a font are referenced from (phase 22's layered SVG points at
+    packaged files); embedded as data URIs otherwise."""
     from PIL import Image
 
     body = []
@@ -142,10 +150,10 @@ def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str
             x, y, w, h = p.bounds
             with Image.open(io.BytesIO(data)) as im:  # reads the header only
                 ix, iy, iw, ih = placement((x * W, y * H, w * W, h * H), im.size, p.crop)
-            href = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+            ref = href(data)
             body.append(
                 f'<image x="{num(ix)}" y="{num(iy)}" width="{num(iw)}" height="{num(ih)}" '
-                f'preserveAspectRatio="none" clip-path="url(#{clip})" href="{href}"/>'
+                f'preserveAspectRatio="none" clip-path="url(#{clip})" href="{ref}"/>'
             )
             for b in page.bubbles:
                 g = b.generated
@@ -164,9 +172,9 @@ def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str
                 buf = io.BytesIO()
                 layer.save(buf, "PNG")
                 data = greyscale(buf.getvalue()) if p.id in grey else buf.getvalue()
-                href = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+                ref = href(data)
                 body.append(f'<image data-balloon-art="{b.id}" x="{num(ix)}" y="{num(iy)}" width="{num(iw)}" '
-                            f'height="{num(ih)}" preserveAspectRatio="none" clip-path="url(#{clip})" href="{href}"/>')
+                            f'height="{num(ih)}" preserveAspectRatio="none" clip-path="url(#{clip})" href="{ref}"/>')
         body.append(outline(p))
     layouts = lettering.page(page) if layouts is None else layouts
     bubbles = [f'<g data-id="{b.id}">{lettering.bubble_svg(layouts[str(b.id)])}</g>' for b in page.bubbles if str(b.id) in layouts]
@@ -177,7 +185,7 @@ def page_svg(page: Page, image: Callable[[int], bytes | None], layouts: dict[str
     body += sfx.get(True, []) + bubbles + sfx.get(False, [])
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">'
-        f"<style>{font_face(list(layouts.values()))}</style>"
+        f"<style>{font_face(list(layouts.values()), font_src)}</style>"
         f'<rect width="{W}" height="{H}" fill="#fff"/>'
         + "".join(body)
         + "</svg>"

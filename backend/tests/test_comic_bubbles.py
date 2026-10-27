@@ -35,7 +35,7 @@ from studio.recipes.comic import (
     ComicBalloonCrop,
     ComicBubbles,
 )
-from test_comic import get, new_episode, save
+from test_comic import export_file, export_page, get, new_episode, save
 
 SIZE = [1344, 768]  # the art's pixels: wider than the frame below, so `cover` cuts its sides
 FRAME = (0.06, 0.05, 0.88, 0.4)
@@ -672,9 +672,9 @@ def artifact_image(c, id):
 
 
 def exported(c, ep):
-    r = c.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "page_ids": [ep["pages"][0]["id"]], "format": "png"})
-    assert r.status_code == 200, r.text
-    return c.get(f"/comics/{ep['id']}/exports/{r.json()[0]['id']}").content
+    r = export_page(c, ep)
+    assert r.status_code == 202, r.text
+    return export_file(c, ep, r)
 
 
 def test_generated_upscaled_panel_bounds_prompt_pixels_retries_and_vector_restore(generated_app):

@@ -15,7 +15,7 @@ import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
-from test_comic import FakeDetail, FakeI2I, FakeT2I, get, save
+from test_comic import FakeDetail, FakeI2I, FakeT2I, export_file, get, save
 from test_comic_bubbles import Bodies, Faces, placed_ep, two_speakers
 from test_comic_colour import (
     art,
@@ -125,7 +125,7 @@ def test_the_default_pass_redraws_what_the_page_shows_at_low_strength(c, i2i, de
     kept = json.loads(c.get(f"/jobs/{r.json()['job_id']}").json()["request_json"])["items"]
     assert [it["request"]["prompt"] for it in kept] == [q["prompt"] for q in sent]  # the exact prompts, in the job
     assert ep["unify_run"]["status"] == "review" and ep["unify_run"]["done"] == 2 and ep["unify_estimate"]["samples"] == 2
-    assert export(c, ep).status_code == 200
+    assert export(c, ep).status_code == 202
     # Nothing changed: nothing to run.
     r, _ = run_unify(c, ep, [a, b])
     assert r.status_code == 422 and "nothing to run" in r.json()["detail"]
@@ -173,14 +173,14 @@ def test_use_original_and_off_keep_both_images_and_run_nothing(c):
     view = ep["unify"][b]
     assert view["active"] == "original" and not view["required"] and view["shown_id"] == rec["pre_unify_id"]
     assert view["result"] == rec and view["current"]  # kept, not deleted
-    assert export(c, ep).status_code == 200
+    assert export(c, ep).status_code == 202
     ep = unify_settings(c, ep, original=[])
     assert ep["unify"][b]["shown_id"] == rec["unified_id"]
     ep = unify_settings(c, ep, enabled=False)
     assert all(not ep["unify"][p]["required"] and ep["unify"][p]["shown_id"] == ep["colour"][p]["shown_id"] for p in (a, b))
     r, _ = run_unify(c, ep, [a])
     assert r.status_code == 422 and "off" in r.json()["detail"]
-    assert export(c, ep).status_code == 200
+    assert export(c, ep).status_code == 202
     ep = unify_settings(c, ep, enabled=True)
     assert all(ep["unify"][p]["current"] for p in (a, b)) and ep["unify"][b]["shown_id"] == rec["unified_id"]
     assert ep["unify_run"]["id"] == ran  # no pass ran for any of it
@@ -210,8 +210,8 @@ def test_monochrome_is_passed_with_its_mono_prompt_and_drawn_grey(c, i2i):
     assert q["prompt"].startswith("monochrome, greyscale, screentone") and "blue sky" not in q["prompt"]
     assert q["source"] == art(c, ep, 1)  # colour matching skips monochrome
     r = export(c, ep)
-    assert r.status_code == 200, r.text
-    png = c.get(f"/comics/{ep['id']}/exports/{r.json()[0]['id']}").content
+    assert r.status_code == 202, r.text
+    png = export_file(c, ep, r)
     px = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
     x, y = render.W // 2, round(render.H * 0.25)  # inside panel 1 (the pass made it green)
     assert px[y, x, 0] == px[y, x, 1] == px[y, x, 2]
@@ -359,7 +359,7 @@ def test_an_upscale_is_off_by_default_shown_in_place_and_reversible(uc, upscaler
     _, ep = placed_ep(uc, ep)
     before, placed = panel_image(uc, ep, page_id), boxed(ep)
     first = export(uc, ep)
-    assert first.status_code == 200, first.text
+    assert first.status_code == 202, first.text
     view = ep["upscale"][pid]
     # Off by default: the estimate is there, nothing runs and SeedVR2 is never called.
     assert ep["settings"]["upscale"] == {"enabled": False, "panels": {}, "original": []}
@@ -388,25 +388,25 @@ def test_an_upscale_is_off_by_default_shown_in_place_and_reversible(uc, upscaler
     assert ep["pages"][0]["panels"][0]["image_id"] == art_id
     assert ep["occupancy"][pid]["image_id"] == view["output_id"] and ep["occupancy"][pid]["detected"] is None
     assert ep["bubbles"][page_id]["status"] == "stale"
-    assert next(e for e in ep["exports"] if e["id"] == first.json()[0]["id"])["stale"]
+    assert next(e for e in ep["exports"] if e["id"] == first.json()["export_id"])["stale"]
     # Placed from normalized coordinates: the art sits where it did, the balloons go where they went.
     assert panel_image(uc, ep, page_id) == before
     _, ep = placed_ep(uc, ep)
     assert faces.calls == 2 and boxed(ep) == placed
     r = export(uc, ep)
-    assert r.status_code == 200, r.text
-    png = Image.open(io.BytesIO(uc.get(f"/comics/{ep['id']}/exports/{r.json()[0]['id']}").content))
+    assert r.status_code == 202, r.text
+    png = Image.open(io.BytesIO(export_file(uc, ep, r)))
     assert png.size == (render.W, render.H) == (1702, 2400)
     # Turned off: the source returns and the export made from it reads current again; the upscale is
     # kept. A detection is of the image shown, so placing again detects the source again, to the same boxes.
     ep = upscale_settings(uc, ep, panels={pid: False})
     view = ep["upscale"][pid]
     assert view["status"] == "skipped_disabled" and view["shown_id"] == art_id and view["result"]["output_id"] == out["id"]
-    assert not next(e for e in ep["exports"] if e["id"] == first.json()[0]["id"])["stale"]
+    assert not next(e for e in ep["exports"] if e["id"] == first.json()["export_id"])["stale"]
     assert ep["occupancy"][pid]["image_id"] == art_id and ep["bubbles"][page_id]["status"] == "stale"
     _, ep = placed_ep(uc, ep)
     assert faces.calls == 3 and boxed(ep) == placed and panel_image(uc, ep, page_id) == before
-    assert export(uc, ep).status_code == 200 and len(upscaler.calls) == 1
+    assert export(uc, ep).status_code == 202 and len(upscaler.calls) == 1
 
 
 def test_the_source_is_the_pass_and_a_cancel_keeps_the_upscaled_panel(uc, upscaler):
@@ -460,7 +460,7 @@ def test_a_failed_or_missing_model_keeps_the_source_usable_and_never_reports_suc
     assert ep["upscale"][a]["waits"] is None and ep["upscale"][a]["status"] == "failed"
     # Skipping explicitly exports the source: showing it, or turning the panels off.
     ep = upscale_settings(uc, ep, original=[a], panels={b: False})
-    assert ep["upscale"][a]["active"] == "source" and export(uc, ep).status_code == 200
+    assert ep["upscale"][a]["active"] == "source" and export(uc, ep).status_code == 202
     # The preflight: with a weight gone nothing is queued, and the source stays shown.
     (weights / DIT).unlink()
     ep = upscale_settings(uc, ep, original=[])
@@ -483,7 +483,7 @@ def test_a_source_covering_its_frame_is_skipped_as_sufficient(uc, upscaler):
     assert view["status"] == "skipped_sufficient" and not view["required"] and view["scale"] is None
     r, _ = run_upscale(uc, ep, [a, b])
     assert r.status_code == 422 and upscaler.calls == []
-    assert export(uc, ep).status_code == 200
+    assert export(uc, ep).status_code == 202
 
 
 def test_the_target_is_from_the_pass_s_own_pixels_not_the_art_it_was_drawn_from(uc, upscaler):

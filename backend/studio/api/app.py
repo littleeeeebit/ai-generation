@@ -39,6 +39,7 @@ from studio import settings as settings_mod
 from studio import storage
 from studio.api import comic as comic_api
 from studio.api.events import Hub
+from studio.comic import export as comic_export
 from studio.comic import service as comic_service
 from studio.engine import attention, catalogue, lora
 from studio.engine import tagger as tagger_mod
@@ -47,7 +48,15 @@ from studio.engine.llm import Expander
 from studio.engine.registry import gpu_name
 from studio.engine.tagger import Tagger
 from studio.jobs.queue import JobQueue, load_still
-from studio.jobs.store import Artifact, ArtifactTag, Character, Job, LoraMeta, Store, now
+from studio.jobs.store import (
+    Artifact,
+    ArtifactTag,
+    Character,
+    Job,
+    LoraMeta,
+    Store,
+    now,
+)
 from studio.pipelines import cast
 from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
 from studio.pipelines.base import Output, Pipeline
@@ -256,6 +265,7 @@ def create_app(
         app.state.gpu = await asyncio.to_thread(gpu_name)
         await queue.start()
         comic_service.recover(store)  # after the queue marked what the last process lost
+        comic_export.recover(store, settings.data_dir)  # an export the last process was writing failed
         app.state.store, app.state.queue = store, queue
         try:
             yield

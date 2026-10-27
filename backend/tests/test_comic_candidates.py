@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from test_comic import (
     FakeDetail,
     FakeT2I,
+    export_page,
     get,
     new_episode,
     render_panel,
@@ -204,8 +205,8 @@ def test_keeping_another_candidate_keeps_every_image(c, scorer):
     assert panel["image_id"] == first
     accept = {"expected_revision": doc["revision"], "run_id": stage["run_id"], "input_hash": stage["input_hash"]}
     doc = c.post(f"/comics/{doc['id']}/stages/render/accept", json=accept).json()
-    export = c.post(f"/comics/{doc['id']}/exports", json={"expected_revision": doc["revision"], "format": "png", "page_ids": [doc["pages"][0]["id"]]})
-    assert export.status_code == 200, export.text
+    export = export_page(c, doc)
+    assert export.status_code == 202, export.text
     assert not get(c, doc)["exports"][0]["stale"]
     doc = keep(c, doc, panel["id"], 1)
     stage = doc["panels"][panel["id"]]
