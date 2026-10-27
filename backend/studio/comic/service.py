@@ -46,6 +46,9 @@ Stage state (`stage_state_json`):
               the panel's mirrored copy and the image it mirrors (phase 19.5)
     removed:  {panel_id: {image_id, seed, render_size}}  a removed panel's server fields, so an undo
               that brings the panel back brings its image back (server_fields; REMOVED_KEPT)
+    layers:   {panel_id: [artifact_id]}      an imported episode's rollback images, which no run
+              holds (phase 22; export.history packages them again)
+    imported: {title, revision, document_hash, at}  the layered package it was imported from
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,

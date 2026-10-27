@@ -1248,25 +1248,42 @@ def router(settings: Settings) -> APIRouter:
 
     @r.post("/import", response_model=ImportOut, status_code=201)
     async def import_episode(request: Request, file: UploadFile):
-        """A layered package (an export) as a new episode: the archive is checked whole before
-        anything is stored; its images become the new episode's assets, their ids remapped."""
+        """A layered package (an export) as a new episode: the archive and the import itself are
+        checked whole before anything is stored (export.rehearse); its images become the new
+        episode's assets, their ids remapped. An import that fails once storing began takes back
+        what it stored: the images, their files and their jobs."""
         if file.size is not None and file.size > export.MAX_ARCHIVE_BYTES:
             raise HTTPException(413, f"the archive is over {export.MAX_ARCHIVE_BYTES // 1024**3} GB")
         try:
             pkg = await asyncio.to_thread(export.read_package, file.file)
+            export.rehearse(store(request), pkg)
         except export.Rejected as e:
             raise HTTPException(422, str(e))
         new_id, ids = str(uuid.uuid4()), {}
-        for old, a in sorted(pkg.episode.assets.items()):
-            image = await asyncio.to_thread(lambda name=a["path"]: Image.open(io.BytesIO(pkg.read(name))))
-            params = {"filename": a["path"].rsplit("/", 1)[-1], "kind": a.get("kind", "image")}
-            art, _ = await request.app.state.queue.upload(
-                Output(image=image, seed=None, params=params, kind=a.get("kind", "image")),
-                pipeline="comic.import", request={**params, "episode_id": new_id, "package": pkg.manifest.document_hash}, tag=False,
-            )  # fmt: skip
-            ids[old] = art.id
-        ep, warnings = call(export.build, store(request), new_id, pkg, ids)
+        try:
+            for old, a in sorted(pkg.episode.assets.items()):
+                image = await asyncio.to_thread(lambda name=a["path"]: Image.open(io.BytesIO(pkg.read(name))))
+                params = {"filename": a["path"].rsplit("/", 1)[-1], "kind": a.get("kind", "image")}
+                art, _ = await request.app.state.queue.upload(
+                    Output(image=image, seed=None, params=params, kind=a.get("kind", "image")),
+                    pipeline="comic.import", request={**params, "episode_id": new_id, "package": pkg.manifest.document_hash}, tag=False,
+                )  # fmt: skip
+                ids[old] = art.id
+            ep, warnings = call(export.build, store(request), new_id, pkg, ids)
+        except BaseException:
+            unimport(store(request), new_id)
+            raise
         return {"episode_id": ep.id, "revision": ep.revision, "warnings": warnings}
+
+    def unimport(s: Store, episode_id: str) -> None:
+        """Take back what a failed import stored: each comic.import job naming its episode, the
+        image the job saved and that image's file."""
+        for job in s.jobs("queued", "running", "done", "failed", "cancelled"):
+            if job.pipeline == "comic.import" and json.loads(job.request_json).get("episode_id") == episode_id:
+                for art in s.job_artifacts(job.id):
+                    (settings.data_dir / art.path).unlink(missing_ok=True)
+                    s.delete(Artifact, art.id)
+                s.delete(Job, job.id)
 
     @r.get("/{id}", response_model=EpisodeDoc)
     async def get_episode(id: str, request: Request):

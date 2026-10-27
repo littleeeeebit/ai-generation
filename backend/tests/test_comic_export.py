@@ -33,10 +33,22 @@ from test_comic_bubbles import (  # noqa: F401 - generated_app: a fixture
     generated_app,
     generated_episode,
     placed_ep,
+    two_speakers,
 )
 from test_comic_colour import episode as colour_episode
 from test_comic_colour import imported, run_colour
-from test_comic_post import lit, run_unify
+from test_comic_post import (  # noqa: F401 - detail, faces, i2i, uc, upscaler, weights: fixtures
+    detail,
+    faces,
+    i2i,
+    lit,
+    run_unify,
+    run_upscale,
+    uc,
+    upscale_settings,
+    upscaler,
+    weights,
+)
 
 from studio import storage
 from studio.api.app import create_app
@@ -240,6 +252,35 @@ def test_a_layered_package_round_trips_into_an_empty_store_with_its_stage_result
             return canonical(cl, {k: v for k, v in s.items() if k != "colour_refs"}), sizes
 
         assert state(back, o) == state(first, c)
+        # The rollback layers (here b's raw render, behind its face detail) survive the import:
+        # exported again with no run to read them from, the package still holds them.
+        assert layers(back, o) == layers(first, c) and layers(first, c)[b]
+
+
+def test_an_earlier_post_image_stays_in_the_package_as_a_rollback_layer(uc, tmp_path):  # noqa: F811
+    ep = two_speakers(uc)
+    pid = ep["pages"][0]["panels"][0]["id"]
+    ep = upscale_settings(uc, ep, panels={pid: True})
+    r, ep = run_upscale(uc, ep, [pid])
+    assert r.status_code == 202, r.text
+    up = ep["upscale"][pid]["output_id"]
+    ep = upscale_settings(uc, ep, panels={pid: False})  # the source is shown again: the upscale is history
+    _, ep = placed_ep(uc, ep)  # and no detection names it any more
+    assert ep["upscale"][pid]["shown_id"] != up and ep["occupancy"][pid]["image_id"] != up
+    data = layered(uc, ep)
+    pixels = canonical(uc, {"image_id": up})["image_id"]
+    assert pixels in layers(zipfile.ZipFile(io.BytesIO(data)), uc)[pid]
+    with other_app(tmp_path) as o:  # imported, it is still there to roll back to, and exports again
+        r = import_zip(o, data)
+        assert r.status_code == 201, r.text
+        new = o.get(f"/comics/{r.json()['episode_id']}").json()
+        assert pixels in layers(zipfile.ZipFile(io.BytesIO(layered(o, new))), o)[pid]
+
+
+def layers(z: zipfile.ZipFile, client) -> dict:
+    """A package's rollback layers, each image as its pixels' hash (equal across stores)."""
+    held = json.loads(z.read("episode.json"))["layers"]
+    return {pid: sorted(canonical(client, {"image_id": i})["image_id"] for i in v) for pid, v in held.items()}
 
 
 def test_an_imported_episode_takes_an_edit_and_exports_again(client, tmp_path):
@@ -287,7 +328,12 @@ def test_import_refuses_unsafe_or_inconsistent_archives_before_storing_anything(
     wide["assets"][first]["width"] += 1
     flipped = bytearray(src.read(asset))
     flipped[-20] ^= 0xFF
-    svg = src.read("pages/0001.svg").decode().replace('href="../assets/', 'href="file:///C:/Windows/', 1).encode()
+    page_svg = src.read("pages/0001.svg").decode()
+    svg = page_svg.replace('href="../assets/', 'href="file:///C:/Windows/', 1).encode()
+    css = lambda rule: page_svg.replace("<style>", f"<style>{rule}", 1).encode()
+    page_id = json.loads(src.read("pages/0001.json"))["id"]
+    panel_id = json.loads(src.read("pages/0001.json"))["panels"][0]["id"]
+    staged = lambda **s: json.dumps({**episode_json, "state": {**episode_json["state"], **s}}).encode()
     cases = {
         "unsafe path": repack(data, add=[("../evil.txt", b"x")], relist=False),
         "unsafe path ": repack(data, add=[("C:/evil.txt", b"x")], relist=False),
@@ -299,7 +345,16 @@ def test_import_refuses_unsafe_or_inconsistent_archives_before_storing_anything(
         "unsupported layered package version 2": repack(data, manifest={"schema_version": 2}),
         "not a layered package": repack(data, manifest={"format": "cbz"}),
         "outside resource": repack(data, change={"pages/0001.svg": svg}),
-        "the package says": repack(data, change={"episode.json": json.dumps(wide).encode()}),
+        "outside resource ": repack(data, change={"pages/0001.svg": css('@import "https://example.com/outside.css";')}),
+        "outside resource  ": repack(data, change={"pages/0001.svg": css("@import 'https://example.com/outside.css';")}),
+        "outside resource   ": repack(data, change={"pages/0001.svg": css('g{fill:image-set("https://example.com/a.png" 1x)}')}),
+        "outside resource    ": repack(data, change={"pages/0001.svg": css(r"g{fill:\75rl(https://example.com/a.png)}")}),
+        "outside resource     ": repack(data, change={"pages/0001.svg": page_svg.replace(
+            "<svg", '<?xml-stylesheet type="text/css" href="https://example.com/a.css"?><svg', 1).encode()}),
+        "stage state": repack(data, change={"episode.json": staged(bubbles={page_id: {}})}),
+        "stage state ": repack(data, change={"episode.json": staged(unify={panel_id: {}})}),
+        "stage state  ": repack(data, change={"episode.json": staged(sizes={"not an id": [1, 1]})}),
+        "the package says":repack(data, change={"episode.json": json.dumps(wide).encode()}),
         "not a ZIP": b"not a zip",
     }
     with other_app(tmp_path) as o:
@@ -313,10 +368,22 @@ def test_import_refuses_unsafe_or_inconsistent_archives_before_storing_anything(
         assert "expands past" in import_zip(o, data).json()["detail"]
         monkeypatch.setattr(export, "MAX_ARCHIVE_BYTES", 100)
         assert import_zip(o, data).status_code == 413
-        assert o.get("/comics").json() == [] and o.app.state.store.jobs(*ALL) == []  # nothing stored
-        monkeypatch.setattr(export, "MAX_EXPANDED", 8 * 1024**3)
         monkeypatch.setattr(export, "MAX_ARCHIVE_BYTES", 2 * 1024**3)
+        monkeypatch.setattr(export, "MAX_EXPANDED", 8 * 1024**3)
+        build = export.build
+
+        def fails(*a, **k):  # a failure past the checks, once the images are stored
+            raise RuntimeError("disk full")
+
+        monkeypatch.setattr(export, "build", fails)
+        with pytest.raises(RuntimeError):
+            import_zip(o, data)
+        monkeypatch.setattr(export, "build", build)
+        assert o.get("/comics").json() == [] and o.app.state.store.jobs(*ALL) == []  # nothing stored
+        assert not [p for p in (tmp_path / "other").rglob("*") if p.is_file() and p.suffix != ".db" and "models" not in p.parts]
         assert import_zip(o, data).status_code == 201
+        said = page_svg.replace("</svg>", "<text>url(https://example.com/a.css) @import \\</text></svg>")  # a line, not a reference
+        assert import_zip(o, repack(data, change={"pages/0001.svg": said.encode()})).status_code == 201
 
 
 def test_a_request_repeats_reuses_and_goes_stale_by_revision(client):

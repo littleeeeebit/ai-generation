@@ -18,9 +18,13 @@ manifest.json (models.ExportManifest), episode.json (models.LayeredEpisode), pag
 page document) and pages/NNNN.svg (the page as drawn, its images and fonts referenced relatively),
 assets/<sha256>.png (each image once, by content) and fonts/ (the fonts the pages use, their OFL
 notices and the font manifest). No absolute local path is ever written. Import checks the archive
-before anything is stored (read_package), then stores each asset as a comic.import artifact of the
-new episode and remaps every artifact id; page, panel, line and bubble UUIDs stay. Runs are not
-carried, so nothing resumes; the stage results current at export are adopted as current (adopt).
+and its stage state (read_package), then does the import in memory (rehearse), all before anything
+is stored; then stores each asset as a comic.import artifact of the new episode and remaps every
+artifact id (a failure from there takes back what it stored); page, panel, line and bubble UUIDs
+stay. Runs are not carried, so nothing resumes; the stage results current at export are adopted
+as current (adopt), and each panel's rollback history (history: candidates, earlier passes and
+upscales, current or not) is kept in the episode's stage state as `layers`, so a reexport packages
+it again.
 """
 
 import hashlib
@@ -35,6 +39,7 @@ import uuid
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 from PIL import Image
@@ -47,6 +52,7 @@ from studio.comic.models import (
     ExportFile,
     ExportManifest,
     LayeredEpisode,
+    LayeredState,
     Page,
     Pages,
     Script,
@@ -211,7 +217,7 @@ def _package(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> dict:
     """What a layered package holds besides its files: the page documents, the stage results
     current now (a stale one is history, not packaged; its images still are, as layers), each
     scene's colour reference the accepted render chose (import pins it: runs are not carried) and
-    each panel's candidates."""
+    each panel's rollback history (history)."""
     scenes, tints, passes, ups = service.post_view(ps, st, sc, es)
     placed = service.bubbles_view(ps, st, sc, es, ups)[0]
     state = {
@@ -226,16 +232,32 @@ def _package(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> dict:
         "colour_refs": {sid: s["reference_panel_id"] for sid, s in scenes.items() if s["reference_by"] == "accepted" and s["reference_panel_id"]},
         "script": {k: {"accepted": v["accepted"]} for k, v in st.get("script", {}).items() if isinstance(v, dict) and v.get("accepted")},
     }  # fmt: skip
-    layers = {}
+    return {"pages": [p.model_dump(mode="json") for p in ps], "state": state, "layers": history(ps, st),
+            "settings": es.model_dump(mode="json"), "script": sc.model_dump(mode="json")}  # fmt: skip
+
+
+def history(ps: list[Page], st: dict) -> dict[str, list[int]]:
+    """Each panel's images kept for rolling back, current or not: every candidate and output its
+    render runs made, every colour match, unifying pass, upscale and mirrored copy recorded for it
+    (a stale one too: its result is not adopted, its image is still one to go back to) and the
+    layers an import brought, which no run holds."""
+    out = {}
     for page in ps:
         for p in page.panels:
-            run = service._current_run(st, str(p.id))
-            items = (run or {}).get("candidates", {}).get("items", []) if run and run.get("candidates") else []
-            found = [i for c in items for i in (c.get("raw_artifact_id"), (c.get("detail") or {}).get("artifact_id")) if i is not None]
-            if found:
-                layers[str(p.id)] = found
-    return {"pages": [p.model_dump(mode="json") for p in ps], "state": state, "layers": layers,
-            "settings": es.model_dump(mode="json"), "script": sc.model_dump(mode="json")}  # fmt: skip
+            pid = str(p.id)
+            held = set(st.get("layers", {}).get(pid, []))
+            for run in st["runs"].values():
+                if run.get("panel_id") == pid:
+                    held |= set(run.get("outputs", []))
+                    for c in (run.get("candidates") or {}).get("items", []):
+                        held |= {i for i in (c.get("raw_artifact_id"), (c.get("detail") or {}).get("artifact_id")) if i is not None}
+            for e in st.get("colour", {}).values():
+                held |= ids_in(e.get("panels", {}).get(pid, {}))
+            for key in ("unify", "upscale", "mirror"):
+                held |= ids_in(st.get(key, {}).get(pid, {}))
+            if held:
+                out[pid] = sorted(held)
+    return out
 
 
 def _prune(doc: dict, have: set[int]) -> dict:
@@ -513,7 +535,10 @@ def estimate(store: Store, ep: Episode, data_dir: Path) -> int:
 # --- import -----------------------------------------------------------------------------------------
 
 DRIVE = re.compile(r"^[A-Za-z]:")
-REF = re.compile(r"""(?:href|src)\s*=\s*["']([^"']*)["']|url\(\s*["']?([^)"']*)""", re.IGNORECASE)
+CSS_URL = re.compile(r"""url\(\s*(['"]?)(.*?)\1\s*\)""", re.IGNORECASE | re.DOTALL)
+# CSS that fetches with no url(): an import (a bare string is enough), an image set, or an escape
+# that spells url( or @import some other way. A package's SVGs write none of these.
+CSS_FETCH = re.compile(r"@import|image-set\s*\(|\\", re.IGNORECASE)
 ASSET = re.compile(r"^assets/[0-9a-f]{64}\.png$")
 
 
@@ -564,15 +589,38 @@ def _json(zf: zipfile.ZipFile, names: dict, name: str):
 
 
 def _svg_refs(svg: str, here: str, names: dict) -> None:
-    if re.search(r"<!(DOCTYPE|ENTITY)|<script", svg, re.IGNORECASE):
-        raise Rejected(f"{here} declares entities or a script")
-    for m in REF.finditer(svg):
-        ref = (m.group(1) if m.group(1) is not None else m.group(2)).strip()
-        if ref.startswith("#"):
-            continue
-        target = "pages/" + ref if not ref.startswith("../") else ref[3:]
+    """Every resource the SVG can load is a packaged file: each element's attributes (href, src
+    and any CSS value), its style sheets and no style sheet instruction. Text a balloon draws is
+    not read as a reference."""
+    if re.search(r"<!(DOCTYPE|ENTITY)|<\?xml-stylesheet", svg, re.IGNORECASE):
+        raise Rejected(f"{here} declares entities or an outside resource")
+    try:
+        root = ElementTree.fromstring(svg)  # safe here: no DOCTYPE, so no entity to expand or fetch
+    except ElementTree.ParseError as e:
+        raise Rejected(f"{here} is not an SVG document: {e}")
+
+    def ref(r: str) -> None:
+        r = r.strip()
+        if r.startswith("#"):
+            return
+        target = "pages/" + r if not r.startswith("../") else r[3:]
         if not re.fullmatch(r"(assets/[0-9a-f]{64}\.png|fonts/[\w.-]+)", target) or target not in names:
-            raise Rejected(f"{here} references an outside resource: {ref[:80]!r}")
+            raise Rejected(f"{here} references an outside resource: {r[:80]!r}")
+
+    def css(text: str) -> None:
+        if m := CSS_FETCH.search(text):
+            raise Rejected(f"{here} references an outside resource: {text[m.start():m.start() + 80]!r}")
+        for m in CSS_URL.finditer(text):
+            ref(m.group(2))
+
+    for el in root.iter():
+        tag = el.tag.rsplit("}", 1)[-1].lower() if isinstance(el.tag, str) else ""
+        if tag in ("script", "foreignobject"):
+            raise Rejected(f"{here} holds a {tag} element")
+        if tag == "style":
+            css("".join(el.itertext()))
+        for k, v in el.attrib.items():
+            ref(v) if k.rsplit("}", 1)[-1].lower() in ("href", "src") else css(v)
 
 
 def read_package(source) -> Package:
@@ -624,6 +672,10 @@ def read_package(source) -> Package:
         Script.model_validate(doc.script)
     except ValueError as e:
         raise Rejected(f"the package's documents do not validate: {e}")
+    try:
+        LayeredState.model_validate(doc.state)
+    except ValueError as e:
+        raise Rejected(f"the package's stage state does not read: {e}")
     named = ids_in([p.model_dump(mode="json") for p in pages]) | ids_in(
         {k: doc.state.get(k, {}) for k in ("colour", "unify", "upscale", "mirror", "occupancy")})
     named |= {int(k) for k in doc.state.get("sizes", {})} | {i for v in doc.layers.values() for i in v}
@@ -692,7 +744,26 @@ def adopt(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> None:
 
 def build(store: Store, episode_id: str, pkg: Package, ids: dict[int, int]) -> tuple[Episode, list[str]]:
     """The new episode from a checked package whose assets are stored (`ids`: packaged artifact id
-    -> the new one): every id remapped, the results current at export adopted, no runs."""
+    -> the new one), stored."""
+    ep, warnings = compose(store, episode_id, pkg, ids)
+    return store.add(ep), warnings
+
+
+def rehearse(store: Store, pkg: Package) -> None:
+    """The import done in memory under the package's own ids, before any image is stored: the
+    episode composed, viewed and packaged as the app will once it is stored. A state that does not
+    read is Rejected here, so a refused import stores nothing."""
+    try:
+        ep, _ = compose(store, str(uuid.uuid4()), pkg, {i: i for i in pkg.episode.assets})
+        service.view(store, ep)
+        _package(service.pages(ep), service.state(ep), service.script(ep), service.settings(ep))
+    except Exception as e:  # noqa: BLE001 - whatever a malformed stage record breaks
+        raise Rejected(f"the package's stage state does not read: {type(e).__name__}: {e}")
+
+
+def compose(store: Store, episode_id: str, pkg: Package, ids: dict[int, int]) -> tuple[Episode, list[str]]:
+    """The new episode, not stored: every id remapped, the results current at export adopted, the
+    rollback layers kept, no runs."""
     d = pkg.episode
     m = ids.__getitem__
     raw_pages = _walk([p.model_dump(mode="json") for p in pkg.pages], m)
@@ -706,6 +777,7 @@ def build(store: Store, episode_id: str, pkg: Package, ids: dict[int, int]) -> t
         "occupancy": s["occupancy"],
         "bubbles": {pid: {"run_id": None, "hash": None, "placements": v["placements"]} for pid, v in d.state.get("bubbles", {}).items()},
         "script": d.state.get("script", {}),
+        "layers": {pid: sorted({ids[i] for i in v}) for pid, v in d.layers.items()},
         "imported": {"title": d.title, "revision": d.revision, "document_hash": pkg.manifest.document_hash, "at": now().isoformat()},
     }  # fmt: skip
     es = EpisodeSettings.model_validate(d.settings)
@@ -726,10 +798,11 @@ def build(store: Store, episode_id: str, pkg: Package, ids: dict[int, int]) -> t
             if row is None or row.name != copy.name:
                 warnings.append(f"{kind} {copy.name} (#{sid}) is not in this app: the episode renders from its copy")
     adopt(ps, st, sc, es)
-    if (n := sum(len(v) for v in d.layers.values())) and d.layers:
-        warnings.append(f"{n} candidate image{'s' if n != 1 else ''} came along as episode assets, for rolling back")
+    shown = ids_in({"pages": raw_pages, "state": s})
+    if n := len({i for v in st["layers"].values() for i in v} - shown):
+        warnings.append(f"{n} earlier image{'s' if n != 1 else ''} (candidates and earlier passes) came along as episode assets, for rolling back")
     settings_ = service._settings_storage(es.model_dump(mode="json"), st)
     stored = service._page_storage(json.loads(service._dump(ps)), json.loads(settings_["stage_state_json"]))
-    ep = store.add(Episode(id=episode_id, title=d.title, schema_version=SCHEMA_VERSION, script_json=sc.model_dump_json(),
-                           settings_json=settings_["settings_json"], **stored))  # fmt: skip
+    ep = Episode(id=episode_id, title=d.title, schema_version=SCHEMA_VERSION, script_json=sc.model_dump_json(),
+                 settings_json=settings_["settings_json"], **stored)  # fmt: skip
     return ep, warnings
