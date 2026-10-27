@@ -167,32 +167,32 @@ preserved. The 2026-09-24 rows originated in the studio plan.
 
 ## Phases
 
-| Phase | Working increment |
-| --- | --- |
-| 1 | [Manual episode to PNG](1-manual-episode.md) |
-| 2 | [Page editing and durable stage state](2-editor-state.md) |
-| 3 | [Korean lettering, emotion shapes and SFX](3-lettering.md) |
-| 4 | [Location sheets and render snapshots](4-locations.md) |
-| 5 | [Situation to story beats](5-script-beats.md) |
-| 6 | [Beats to page split](6-script-pages.md) |
-| 7 | [Page split to panel script](7-script-panels.md) |
-| 8 | [Monochrome prompt resolution](8-monochrome.md) |
-| 9 | [MangaZero layout library](9-mangazero.md) |
-| 10 | [Layout filtering, fallback and geometry](10-layout-geometry.md) |
-| 11 | [Hosted layout Choice](11-jev-choice.md) |
-| 12 | [Local Mica and the adoption comparison](12-mica-comparison.md) |
-| 13 | [Panel candidates and provisional scoring](13-candidates.md) |
-| 14 | [Face detail and previous-panel continuity](14-continuity.md) |
-| 15 | [Measure anime pose extraction](15-pose-benchmark.md) |
-| 16 | [Generated pose library and render controls](16-pose-library.md) |
-| 17 | [Scene colour matching](17-colour-match.md) |
-| 18 | [Default low-strength unifying pass](18-unifying-pass.md) |
-| 19 | [Automatic bubble placement and speaker anchors](19-bubble-placement.md) |
-| 19.5 | [Speaker staging](19.5-speaker-staging.md) |
-| 20 | [Optional generated balloon artwork](20-generated-bubbles.md) |
-| 21 | [Optional per-panel SeedVR2](21-panel-upscale.md) |
-| 22 | [Layered, PDF and CBZ export](22-exports.md) |
-| 23 | [Run to end, recovery and episode acceptance](23-automation.md) |
+| Phase | Working increment | Status |
+| --- | --- | --- |
+| 1 | [Manual episode to PNG](1-manual-episode.md) | |
+| 2 | [Page editing and durable stage state](2-editor-state.md) | |
+| 3 | [Korean lettering, emotion shapes and SFX](3-lettering.md) | |
+| 4 | [Location sheets and render snapshots](4-locations.md) | |
+| 5 | [Situation to story beats](5-script-beats.md) | |
+| 6 | [Beats to page split](6-script-pages.md) | |
+| 7 | [Page split to panel script](7-script-panels.md) | |
+| 8 | [Monochrome prompt resolution](8-monochrome.md) | |
+| 9 | [MangaZero layout library](9-mangazero.md) | |
+| 10 | [Layout filtering, fallback and geometry](10-layout-geometry.md) | |
+| 11 | [Hosted layout Choice](11-jev-choice.md) | |
+| 12 | [Local Mica and the adoption comparison](12-mica-comparison.md) | |
+| 13 | [Panel candidates and provisional scoring](13-candidates.md) | |
+| 14 | [Face detail and previous-panel continuity](14-continuity.md) | |
+| 15 | [Measure anime pose extraction](15-pose-benchmark.md) | |
+| 16 | [Generated pose library and render controls](16-pose-library.md) | |
+| 17 | [Scene colour matching](17-colour-match.md) | |
+| 18 | [Default low-strength unifying pass](18-unifying-pass.md) | |
+| 19 | [Automatic bubble placement and speaker anchors](19-bubble-placement.md) | |
+| 19.5 | [Speaker staging](19.5-speaker-staging.md) | |
+| 20 | [Optional generated balloon artwork](20-generated-bubbles.md) | |
+| 21 | [Optional per-panel SeedVR2](21-panel-upscale.md) | Complete — PR #44 |
+| 22 | [Layered, PDF and CBZ export](22-exports.md) | |
+| 23 | [Run to end, recovery and episode acceptance](23-automation.md) | |
 
 Phase 13 introduces a provisional scorer and a replaceable scoring function. Write `13.1`
 only after phase 13 is implemented, to settle aesthetic criteria using actual results.
