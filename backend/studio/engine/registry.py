@@ -69,6 +69,10 @@ class ModelRegistry:
         self.loads: Counter[str] = Counter()
         self.moves: Counter[str] = Counter()
 
+    def has(self, name: str) -> bool:
+        """Whether this registry loads `name` (a test's registry loads nothing)."""
+        return name in self._groups
+
     def get(self, name: str) -> Any:
         if name == self.loaded and not self._offloaded:
             self._models.move_to_end(name)

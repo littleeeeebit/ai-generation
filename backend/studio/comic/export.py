@@ -27,6 +27,7 @@ upscales, current or not) is kept in the episode's stage state as `layers`, so a
 it again.
 """
 
+import asyncio
 import hashlib
 import io
 import json
@@ -387,6 +388,39 @@ def run(job: Job) -> dict:
     os.replace(tmp, final)
     return {"status": "ready", "document_hash": document_hash, "files": files, "bytes": sum(f["bytes"] for f in files),
             "finished_at": now().isoformat()}  # fmt: skip
+
+
+RUNNING: dict[str, Job] = {}  # export id -> its job while a thread writes it (this process's)
+
+
+async def write(store: Store, data_dir: Path, job: Job) -> None:
+    """Write the export in a thread and record how it ended; a failed or cancelled one leaves nothing."""
+    try:
+        values = await asyncio.to_thread(run, job)
+    except Cancelled:
+        values = {"status": "cancelled", "finished_at": now().isoformat()}
+    except Exception as e:  # noqa: BLE001 - a writer's failure is the export's, recorded on it
+        values = {"status": "failed", "error": str(e) or repr(e), "finished_at": now().isoformat()}
+    finally:
+        RUNNING.pop(job.id, None)
+    if values["status"] != "ready":
+        discard(job)
+    if not record(store, job.episode_id, job.id, values):  # the episode was deleted meanwhile
+        shutil.rmtree(service.exports_dir(data_dir, job.episode_id), ignore_errors=True)
+
+
+def begin(store: Store, ep: Episode, data_dir: Path, fmt: str, page_ids: list[str], overrides: list[str],
+          request_id: str) -> dict:
+    """Start an export its caller checked (preflight): a ready identical one is reused, else it is
+    frozen now and written by a task on the event loop; the Export panel and the episode runner
+    (phase 23) alike. Returns {export_id, status, revision}."""
+    if (same := reusable(service.state(ep), fmt, page_ids, ep.revision, overrides, data_dir)) is not None:
+        return {"export_id": same["id"], "status": "ready", "revision": ep.revision}
+    job = snapshot(store, ep, data_dir, fmt, page_ids, overrides)
+    record(store, ep.id, job.id, entry(job, request_id))
+    RUNNING[job.id] = job
+    job.task = asyncio.create_task(write(store, data_dir, job))
+    return {"export_id": job.id, "status": "running", "revision": ep.revision}
 
 
 def _page_png(job: Job, k: int) -> bytes:

@@ -40,6 +40,7 @@ from studio import storage
 from studio.api import comic as comic_api
 from studio.api.events import Hub
 from studio.comic import export as comic_export
+from studio.comic import runner as comic_runner
 from studio.comic import service as comic_service
 from studio.engine import attention, catalogue, lora
 from studio.engine import tagger as tagger_mod
@@ -266,10 +267,13 @@ def create_app(
         await queue.start()
         comic_service.recover(store)  # after the queue marked what the last process lost
         comic_export.recover(store, settings.data_dir)  # an export the last process was writing failed
-        app.state.store, app.state.queue = store, queue
+        runner = comic_runner.Runner(store, queue, settings)
+        runner.recover()  # an episode run the last process was driving reads interrupted
+        app.state.store, app.state.queue, app.state.runner = store, queue, runner
         try:
             yield
         finally:
+            await runner.stop()
             await queue.stop()
             store.close()
 

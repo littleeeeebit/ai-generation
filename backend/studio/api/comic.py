@@ -36,6 +36,7 @@ from studio.comic import (
     poses,
     prompts,
     render,
+    runner,
     scoring,
     service,
 )
@@ -598,6 +599,7 @@ class EpisodeDoc(BaseModel):
     occupancy: dict[str, PanelOccupancy]  # panel id -> what was detected in the image the page shows
     staging: dict[str, PanelStaging]  # panel id -> its staging check (phase 19.5); panels with no art left out
     mirror: dict[str, PanelMirror]  # panel id -> its mirrored copy; panels never mirrored left out
+    run: "EpisodeRun | None"  # phase 23: the episode's latest run to the end (or through its gates)
 
 
 class ComparisonIn(BaseModel):
@@ -755,6 +757,108 @@ class RunOut(BaseModel):
     run_id: str
     job_id: int | None  # None: nothing to compute (a colour run leaving every panel as rendered, a placement with every panel detected)
     revision: int
+
+
+# --- the episode run (phase 23, studio.comic.runner)
+
+ALL_FORMATS: list[ExportFormat] = ["png", "layered", "pdf", "cbz"]
+
+
+class RunPreflightIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    formats: list[ExportFormat] = Field(default_factory=lambda: list(ALL_FORMATS), min_length=1, max_length=4)
+    input: BeatsInput | None = None  # the situation, leads and locations; None: the latest beats run's
+    layout_provider: Literal["jev", "mica"] | None = None  # None: the adopted one (LayoutChooser.provider)
+
+    @model_validator(mode="after")
+    def _formats(self):
+        if len(set(self.formats)) != len(self.formats):
+            raise ValueError("a format is named twice")
+        return self
+
+
+class RunToEndIn(RunPreflightIn):
+    expected_revision: int
+    request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
+    mode: Literal["review", "to_end"] = "review"  # review pauses at each gate in review; to_end accepts them
+    target: Literal["export"] = "export"
+
+
+class RunRevisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+
+
+class RunEstimate(BaseModel):
+    """Seconds, as a range: the sum of `parts` (stage -> [low, high])."""
+
+    low: float
+    high: float
+    parts: dict[str, list[float]]
+
+
+class StageRun(BaseModel):
+    stage: str
+    status: Literal["pending", "running", "review", "done", "skipped", "stopped", "cancelled", "interrupted"]
+    run_ids: list[str]  # the stage runs it started, in order (each in the episode's runs)
+    job_ids: list[int]
+    attempts: int
+    seconds: float
+    note: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    exports: dict[str, str]  # export: format -> export id
+
+
+class RunAttention(BaseModel):
+    stage: str
+    target: str | None  # a panel or page id
+    message: str
+    blocking: bool  # true: the run stopped here until it is repaired; false: a notice
+
+
+class EpisodeRun(BaseModel):
+    id: str
+    request_id: str
+    mode: Literal["review", "to_end"]
+    target: str
+    formats: list[str]
+    input: dict[str, Any] | None
+    layout_provider: str | None
+    status: Literal["running", "paused", "stopped", "done", "cancelled", "interrupted"]
+    current_stage: str | None
+    stage_runs: list[StageRun]
+    attention: list[RunAttention]
+    estimate: RunEstimate
+    actual_metrics: dict[str, Any]  # seconds, wall_seconds, per-stage seconds and every job it queued
+    passed: list[str]  # the gates passed in this run
+    start_revision: int
+    resumed_revision: int | None
+    created_at: datetime
+    updated_at: datetime
+    finished_at: datetime | None
+    error: str | None
+    cancelling: bool
+
+
+class RunPreflightOut(BaseModel):
+    blocking: list[str]  # what stops a run from starting
+    notices: list[str]  # what it runs with and what it lists without stopping
+    counts: dict[str, int]
+    defaults: dict[str, Any]
+    providers: dict[str, str]  # script, layout
+    estimate: RunEstimate
+    disk: dict[str, int]  # free_bytes, need_bytes
+
+
+class RunToEndOut(BaseModel):
+    run_id: str
+    status: str
+    current_stage: str | None
+    estimate: RunEstimate
+
+
+EpisodeDoc.model_rebuild()
 
 
 class LayoutAcceptItem(BaseModel):
@@ -1223,7 +1327,13 @@ def router(settings: Settings) -> APIRouter:
         return ep
 
     def view(request: Request, ep: Episode) -> dict:
-        return service.view(store(request), ep, mica.missing(settings), scoring.missing(settings))
+        return {**service.view(store(request), ep, mica.missing(settings), scoring.missing(settings)), "run": run_view(runner.latest(ep))}
+
+    def run_view(run: dict | None) -> dict | None:
+        return run and {**run, "cancelling": run["status"] == "running" and run.get("cancel_requested", False)}
+
+    def runs_of(request: Request) -> runner.Runner:
+        return request.app.state.runner
 
     def call(fn, *a):
         try:
@@ -1385,9 +1495,58 @@ def router(settings: Settings) -> APIRouter:
     @r.post("/{id}/runs/{run_id}/cancel", response_model=EpisodeDoc, status_code=202)
     async def cancel_run(id: str, run_id: str, request: Request):
         """Idempotent: a run that already ended stays as it is. A running job stops at its next
-        step, so the run may still read `running` in this response."""
-        ep = call(service.cancel, store(request), request.app.state.queue.cancel, episode(request, id), run_id)
+        step, so the run may still read `running` in this response. An episode run (phase 23)
+        cancels the stage job it waits on; what its finished stages made stays."""
+        ep = episode(request, id)
+        if run_id in runner.runs(ep):
+            call(runs_of(request).cancel, ep, run_id)
+            return view(request, episode(request, id))
+        ep = call(service.cancel, store(request), request.app.state.queue.cancel, ep, run_id)
         return view(request, ep)
+
+    # --- the episode run (phase 23)
+
+    def run_call(fn, *a):
+        try:
+            return call(fn, *a)
+        except runner.Refused as e:
+            raise HTTPException(422, str(e)) from None
+
+    def started(run: dict) -> dict:
+        return {"run_id": run["id"], "status": run["status"], "current_stage": run["current_stage"], "estimate": run["estimate"]}
+
+    @r.post("/{id}/run-to-end/preflight", response_model=RunPreflightOut)
+    async def run_preflight(id: str, body: RunPreflightIn, request: Request):
+        """What a run would do and what stops it: checks, counts, defaults and a time range. Nothing is changed."""
+        ep = episode(request, id)
+        return runs_of(request).preflight(ep, body.formats, body.input and body.input.model_dump(), body.layout_provider)
+
+    @r.post("/{id}/run-to-end", response_model=RunToEndOut, status_code=202)
+    async def run_to_end(id: str, body: RunToEndIn, request: Request):
+        """Run the episode from where it stands through the selected exports: `review` pauses at each
+        gate in review, `to_end` accepts them. 422 with the preflight's first blocking reason; 409
+        while another run is active or the episode changed; a repeated request_id returns its run."""
+        run = run_call(runs_of(request).start, episode(request, id), body.expected_revision, body.request_id, body.mode,
+                       list(body.formats), body.input and body.input.model_dump(), body.layout_provider)  # fmt: skip
+        return started(run)
+
+    @r.post("/{id}/runs/{run_id}/resume", response_model=RunToEndOut, status_code=202)
+    async def resume_run(id: str, run_id: str, body: RunRevisionIn, request: Request):
+        """Continue a paused run (its gate's outputs accepted as they stand) or resume a stopped,
+        cancelled or interrupted one: only missing or stale work is submitted."""
+        return started(run_call(runs_of(request).resume, episode(request, id), run_id, body.expected_revision))
+
+    @r.post("/{id}/runs/{run_id}/stages/{stage}/reopen", response_model=EpisodeDoc)
+    async def reopen_stage(id: str, run_id: str, stage: Literal["beats", "pages", "panels", "layout", "render", "bubbles"],
+                           body: RunRevisionIn, request: Request):  # fmt: skip
+        """Send a gate's accepted output back to review and pause the run there."""
+        return view(request, run_call(runs_of(request).reopen, episode(request, id), run_id, stage, body.expected_revision))
+
+    @r.post("/{id}/runs/{run_id}/stages/{stage}/reset", response_model=EpisodeDoc)
+    async def reset_stage(id: str, run_id: str, stage: str, body: RunRevisionIn, request: Request):
+        """Put a stage's previous output back (a script document's earlier version, the frames a
+        layout replaced, each panel's previous render); 422 where the stage keeps none."""
+        return view(request, run_call(runs_of(request).reset, episode(request, id), run_id, stage, body.expected_revision))
 
     @r.post("/{id}/stages/{stage}/accept", response_model=EpisodeDoc)
     async def accept_stage(id: str, stage: Literal["render", "beats", "pages", "panels", "layout"], body: AcceptIn, request: Request):
@@ -1566,8 +1725,6 @@ def router(settings: Settings) -> APIRouter:
                     body.review)  # fmt: skip
 
     # --- exports (phase 22, studio.comic.export) ---
-    running: dict[str, export.Job] = {}  # export id -> its job while a thread writes it
-
     def export_pages(ep: Episode, fmt: str, page_ids: list[str] | None) -> list[str]:
         every = [str(p.id) for p in service.pages(ep)]
         if fmt == "layered" and page_ids is not None and sorted(page_ids) != sorted(every):
@@ -1605,20 +1762,6 @@ def router(settings: Settings) -> APIRouter:
             "files": files, "manifest": manifest,
         }  # fmt: skip
 
-    async def write_export(app_store: Store, job: export.Job) -> None:
-        try:
-            values = await asyncio.to_thread(export.run, job)
-        except export.Cancelled:
-            values = {"status": "cancelled", "finished_at": datetime.now().astimezone().isoformat()}
-        except Exception as e:  # noqa: BLE001 - a writer's failure is the export's, recorded on it
-            values = {"status": "failed", "error": str(e) or repr(e), "finished_at": datetime.now().astimezone().isoformat()}
-        finally:
-            running.pop(job.id, None)
-        if values["status"] != "ready":
-            export.discard(job)
-        if not export.record(app_store, job.episode_id, job.id, values):  # the episode was deleted meanwhile
-            shutil.rmtree(service.exports_dir(settings.data_dir, job.episode_id), ignore_errors=True)
-
     @r.post("/{id}/exports/preflight", response_model=PreflightOut)
     async def export_preflight(id: str, body: PreflightIn, request: Request):
         """What an export of the pages would refuse, what it asks the user's say on, and how large
@@ -1647,13 +1790,7 @@ def router(settings: Settings) -> APIRouter:
         if attention and not body.override_attention:
             raise HTTPException(422, {"message": "the pages need attention: export anyway to record it in the manifest",
                                       "attention": attention})  # fmt: skip
-        if (same := export.reusable(st, body.format, page_ids, ep.revision, attention, settings.data_dir)) is not None:
-            return {"export_id": same["id"], "status": "ready", "revision": ep.revision}
-        job = call(export.snapshot, store(request), ep, settings.data_dir, body.format, page_ids, attention)
-        export.record(store(request), id, job.id, export.entry(job, body.request_id))
-        running[job.id] = job
-        job.task = asyncio.create_task(write_export(store(request), job))
-        return {"export_id": job.id, "status": "running", "revision": ep.revision}
+        return call(export.begin, store(request), ep, settings.data_dir, body.format, page_ids, attention, body.request_id)
 
     def export_of(request: Request, id: str, export_id: str) -> tuple[Episode, dict]:
         ep = episode(request, id)
@@ -1671,7 +1808,7 @@ def router(settings: Settings) -> APIRouter:
         """Stop a running export at its next page or file; its temporary folder is removed. An ended
         export is left as it is."""
         export_of(request, id, export_id)
-        if (job := running.get(export_id)) is not None:
+        if (job := export.RUNNING.get(export_id)) is not None:
             job.cancel.set()
             await asyncio.wait({job.task})
         return export_status(*export_of(request, id, export_id))
