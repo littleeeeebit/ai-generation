@@ -125,10 +125,10 @@ export type UpscaleSettings = { enabled: boolean; panels: Record<string, boolean
 
 /** Which panels Upscale runs (the saved views: `required` and not done) and which wait on an error
  *  (a stale colour match or pass); a failed one runs again. `ids` in reading order. */
-export function upscaleTargets(ids: string[], views: Record<string, { required: boolean; status?: string | null; error?: string | null }>):
+export function upscaleTargets(ids: string[], views: Record<string, { required: boolean; status?: string | null; waits: string | null }>):
   { wanted: string[]; waiting: string[] } {
   const needed = ids.filter((pid) => views[pid]?.required && views[pid].status !== 'done')
-  const waits = (pid: string) => !!views[pid].error && views[pid].status !== 'failed'
+  const waits = (pid: string) => !!views[pid].waits
   return { wanted: needed.filter((pid) => !waits(pid)), waiting: needed.filter(waits) }
 }
 /** The unifying pass (models.UnifySettings): a light i2i per scene panel, strength 0.2–0.35;

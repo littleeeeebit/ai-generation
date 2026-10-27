@@ -455,6 +455,7 @@ class PanelUpscaleView(PanelUpscale):
     enabled: bool  # the episode's default, or the panel's override
     current: bool  # the stored upscale was made from this source at this target
     required: bool  # on, needed and not set to its source: an export needs it done
+    waits: str | None  # why a run cannot start now: its colour match or pass is not current
     result: PanelUpscale | None  # the stored upscale, current or not
     shown_id: int | None  # the image the page draws: the upscale while done, current and active, else the source
 

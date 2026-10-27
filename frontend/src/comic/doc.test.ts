@@ -427,10 +427,12 @@ test('Unify runs what the draft needs, not what the saved episode needed', () =>
 })
 
 test('Upscale runs the required panels not done, a failed one again, and holds those waiting on a stage', () => {
-  const views = { a: { required: true, status: null, error: null }, b: { required: true, status: 'done', error: null },
-    c: { required: false, status: 'skipped_sufficient', error: null }, d: { required: true, status: 'failed', error: 'SeedVR2 exited' },
-    e: { required: true, status: null, error: 'its unifying pass is not current' } }
-  assert.deepEqual(upscaleTargets(['a', 'b', 'c', 'd', 'e', 'x'], views), { wanted: ['a', 'd'], waiting: ['e'] })
+  const unify = 'its unifying pass is not current'
+  const views = { a: { required: true, status: null, waits: null }, b: { required: true, status: 'done', waits: null },
+    c: { required: false, status: 'skipped_sufficient', waits: null }, d: { required: true, status: 'failed', waits: null },
+    e: { required: true, status: null, waits: unify }, f: { required: true, status: 'failed', waits: unify } }
+  // f failed before its pass went stale: it waits on the pass like e, never retried on the pre-unify image
+  assert.deepEqual(upscaleTargets(['a', 'b', 'c', 'd', 'e', 'f', 'x'], views), { wanted: ['a', 'd'], waiting: ['e', 'f'] })
 })
 
 test('the art is placed in its frame as render.placement places it, and points map both ways', () => {

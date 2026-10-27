@@ -450,6 +450,14 @@ def test_a_failed_or_missing_model_keeps_the_source_usable_and_never_reports_suc
     assert view["status"] == "failed" and "exited with code 3" in view["error"] and view["output_id"] is None
     assert view["shown_id"] == arts[0] and [art(uc, ep, 0), art(uc, ep, 1)] == arts and ep["upscale_run"]["status"] == "failed"
     assert "upscale failed" in export(uc, ep).json()["detail"]
+    # A pass turned on after the failure, not run: the retry waits for it, never sent the pre-unify image.
+    ep = unify_settings(uc, ep, enabled=True)
+    view = ep["upscale"][a]
+    assert view["status"] == "failed" and "unifying pass is not current" in view["waits"]
+    r, ep = run_upscale(uc, ep, [a])
+    assert r.status_code == 422 and "unifying pass is not current" in r.json()["detail"] and len(upscaler.calls) == 1
+    ep = unify_settings(uc, ep, enabled=False)
+    assert ep["upscale"][a]["waits"] is None and ep["upscale"][a]["status"] == "failed"
     # Skipping explicitly exports the source: showing it, or turning the panels off.
     ep = upscale_settings(uc, ep, original=[a], panels={b: False})
     assert ep["upscale"][a]["active"] == "source" and export(uc, ep).status_code == 200
@@ -476,6 +484,30 @@ def test_a_source_covering_its_frame_is_skipped_as_sufficient(uc, upscaler):
     r, _ = run_upscale(uc, ep, [a, b])
     assert r.status_code == 422 and upscaler.calls == []
     assert export(uc, ep).status_code == 200
+
+
+def test_the_target_is_from_the_pass_s_own_pixels_not_the_art_it_was_drawn_from(uc, upscaler):
+    ep, _, [a, b] = setup(uc, colour=False)
+    buf = io.BytesIO()
+    Image.new("RGB", (2400, 1600), (30, 60, 90)).save(buf, "PNG")  # covers its 1532 × 1032 px frame
+    r = uc.post(f"/comics/{ep['id']}/imports", files={"file": ("big.png", buf.getvalue(), "image/png")},
+                data={"panel_id": a, "expected_revision": str(ep["revision"])})  # fmt: skip
+    assert r.status_code == 200, r.text
+    ep = upscale_settings(uc, r.json(), enabled=True, panels={b: False})
+    _, ep = run_unify(uc, ep, [a])
+    # The pass (the fake i2i's 64 × 90) is what an upscale enlarges: far short of the frame.
+    view = ep["upscale"][a]
+    assert view["source_id"] == ep["unify"][a]["result"]["unified_id"] and view["required"] and view["status"] is None
+    assert view["scale"] == 4 and view["target_size"] == [256, 360] and view["shortfall"] > 0.8
+    r, ep = run_upscale(uc, ep, [a])
+    assert r.status_code == 202 and upscaler.calls[0]["scale"] == 4
+    assert ep["upscale"][a]["output_size"] == [256, 360] and ep["upscale"][a]["status"] == "done"
+    # A pass recorded before its size was: i2i's own rule, a side rounded to 16 within 256–2048.
+    p = frame(0, 0, 1, 1)
+    p.render_size = (3000, 1000)
+    assert service.upscale_source_size(p, {}, 5, {"result": {"unified_id": 5}}) == (2048, 992)
+    assert service.upscale_source_size(p, {"sizes": {"5": [64, 90]}}, 5, {"result": {"unified_id": 5}}) == (64, 90)
+    assert service.upscale_source_size(p, {}, 4, {"result": {"unified_id": 5}}) == (3000, 1000)  # its original
 
 
 def test_a_deleted_panel_leaves_its_upscale_settings(uc):

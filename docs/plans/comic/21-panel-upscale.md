@@ -94,6 +94,8 @@ Implemented as one post layer after colour and unify: `service.post_view` now re
 - The settings are stored in stage metadata (`upscale_settings`), not in `settings_json`. The phase 19.5 rollback reader forbids unknown settings fields; this keeps a rolled-back app able to open and save episodes, and a base save keeps the upscale settings.
 - `PanelUpscale.status` is None for a panel that is on and needs a run but has no current result. The four named statuses keep their meanings.
 - A detection is stored per panel for the image shown, so switching between source and upscale re-runs detection on the next Place balloons. With the same fractional detections, placement returns the same balloons.
+- The target is computed from the source's own pixels (`upscale_source_size`). A unifying pass may resize its source: i2i rounds each side to 16 within 256–2048, so a 3000 × 3000 import comes back from Unify as 2048 × 2048. `unified` therefore records the pass Artifact's size in stage metadata (`sizes`). A pass recorded before this falls back to i2i's rule, and any other source keeps `render_size`, since a colour match or mirror does not change the size.
+- The view's `waits` field gives the reason a run cannot start: the colour match or unifying pass is stale. It is kept apart from the panel's own last `error`, so a failed upscale is retried only once its source is final. Both the server and the editor check `waits`, never `status != "failed"`.
 
 ### Scratch app measurements
 
@@ -133,7 +135,8 @@ SeedVR2 sharpened line work (eyes, mouth, scarf outline) against a Lanczos enlar
 - an identical art rectangle and identical balloons after re-placing, and a 1702 × 2400 export;
 - reversal by turning the panel off;
 - the pass as source, reading order, cancel and resume per panel, and a source change reading stale;
-- a waiting colour match, a CLI failure kept as `failed` with the source shown and export refused until Use source or Off, and the missing-weights preflight;
+- a waiting colour match, a CLI failure kept as `failed` with the source shown and export refused until Use source or Off, a retry refused while a pass turned on after the failure is not yet run, and the missing-weights preflight;
+- a pass smaller than the art it was drawn from: the target comes from the pass's pixels, so a large import that covers its frame still needs an upscale once unified;
 - sufficient skips, and pruning of deleted panels.
 
 `test_comic_rollback.py` checks that upscale settings stay out of the base settings and survive a base save. `doc.test.ts` covers the editor's target selection.

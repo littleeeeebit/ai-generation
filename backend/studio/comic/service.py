@@ -26,6 +26,7 @@ Stage state (`stage_state_json`):
     unify:    {panel_id: {run_id, result: models.PanelUnify}}
               the panel's latest unifying run and its stored pass (phase 18)
     unify_run: run_id                        the episode's latest unifying run
+    sizes:    {artifact_id: [w, h]}          a recorded pass's pixels (an upscale's source size)
     upscale:  {panel_id: {run_id, result: models.PanelUpscale}}
               the panel's latest upscale run and its stored upscale (phase 21)
     upscale_run: run_id                      the episode's latest upscale run
@@ -186,7 +187,7 @@ from studio.jobs.store import Artifact, Character, Episode, Job, Location, Store
 from studio.pipelines import cast
 from studio.pipelines.anima_base import MAX_SIDE as MAX_PX
 from studio.pipelines.anima_base import MIN_SIDE as MIN_PX
-from studio.pipelines.anima_base import AnimaRequest
+from studio.pipelines.anima_base import AnimaRequest, round16
 from studio.pipelines.t2i_anima import size as t2i_size
 from studio.settings import Settings
 
@@ -1733,6 +1734,8 @@ def unified(store: Store, episode_id: str, run_id: str, panel_id: str, ids: list
     ps, sc, es = pages(ep), script(ep), settings(ep)
     p, entry = panel(ps, panel_id), st.get("unify", {}).get(panel_id)
     now = p and unify_plan(ps, st, sc, es, p, colour_view(ps, st, sc, es)[1].get(panel_id))
+    if (art := store.get(Artifact, ids[0])) is not None:  # upscale_source_size: i2i may resize its source
+        st.setdefault("sizes", {})[str(art.id)] = [art.width, art.height]
     if entry is not None and entry["run_id"] == run_id and now and now["hash"] == plan["hash"]:
         entry["result"] = PanelUnify(
             status="done", pre_unify_id=plan["request"]["source"], unified_id=ids[0], seed=step["seed"],
@@ -1797,15 +1800,26 @@ def upscale_target(p: Panel, size: tuple[int, int]) -> dict:
     }  # fmt: skip
 
 
-def upscale_plan(p: Panel, source: int | None, waits: str | None) -> dict | None:
+def upscale_source_size(p: Panel, st: dict, source: int, before: dict | None) -> tuple[int, int]:
+    """The pixels of an upscale's `source`: a unifying pass's own (its Artifact's, which unified
+    records: i2i rounds a side to 16 within 256–2048), else the art's (render_size: a colour match
+    or a mirror keeps it)."""
+    base = tuple(p.render_size or (1024, 1024))  # ponytail: a panel stored without render_size
+    if before is None or source != (before["result"] or {}).get("unified_id"):
+        return base
+    if held := st.get("sizes", {}).get(str(source)):
+        return tuple(held)
+    return tuple(min(max(round16(s), MIN_PX), MAX_PX) for s in base)  # a pass stored before sizes were: i2i's rule
+
+
+def upscale_plan(p: Panel, source: int | None, size: tuple[int, int], waits: str | None) -> dict | None:
     """What an upscale of p sends now, with its hash (a stored upscale is current while it carries
     the same one): None for a panel with no art. The source is what the page shows after colour
-    and unify (`source`), never an earlier upscale; its size is the art's (render_size: a match or
-    pass keeps it). `waits`: why the source is not final yet (a stale match or pass), an error."""
+    and unify (`source`, of `size` px), never an earlier upscale. `waits`: why the source is not
+    final yet (a stale match or pass), an error."""
     if p.image_id is None or source is None:
         return None
-    size = p.render_size or (1024, 1024)  # ponytail: a panel stored without render_size; the request's scale is relative anyway
-    target = upscale_target(p, tuple(size))
+    target = upscale_target(p, size)
     request = None if target["sufficient"] else {
         "source": source, "scale": target["scale"], "max_resolution": UPSCALE_MAX, "seed": upscale_seed(p)}
     plan = {"v": UPSCALE_VERSION, "model": "seedvr2_ema_3b_fp8_e4m3fn", "request": request}
@@ -1816,7 +1830,8 @@ def upscale_view(ps: list[Page], st: dict, es: EpisodeSettings, tints: dict, pas
     """Per panel with art: models.PanelUpscale as the page stands now, with `enabled` (the episode's
     default or the panel's override), `current` (the stored upscale was made by the plan as it is
     now), `required` (on, not sufficient and not set to its source: an export needs it done and
-    current), `result` (the stored one, current or not) and the image the page shows (`shown_id`:
+    current), `waits` (why a run cannot start now: a stale colour match or pass, whatever the stored
+    result), `result` (the stored one, current or not) and the image the page shows (`shown_id`:
     the upscale while done, current and active, else its source). A stale or failed upscale is never
     shown: the source stays the page's art."""
     held, out, u = st.get("upscale", {}), {}, es.upscale
@@ -1827,7 +1842,7 @@ def upscale_view(ps: list[Page], st: dict, es: EpisodeSettings, tints: dict, pas
             waits = (f"its unifying pass is not current ({before['error'] or 'unify it first'})" if before and before["required"] and not before["current"]
                      else "its scene colour match is not current: match the scene's colours first" if tint and tint["required"] and not tint["current"]
                      else None)  # fmt: skip
-            if (plan := upscale_plan(p, source, waits)) is None:
+            if source is None or (plan := upscale_plan(p, source, upscale_source_size(p, st, source, before), waits)) is None:
                 continue
             rec = held.get(pid, {}).get("result")
             current = rec is not None and rec["hash"] == plan["hash"] and rec["source_id"] == source
@@ -1843,7 +1858,7 @@ def upscale_view(ps: list[Page], st: dict, es: EpisodeSettings, tints: dict, pas
                 run_id=rec["run_id"] if rec else None, seconds=rec.get("seconds") if done else None,
             ).model_dump(mode="json")  # fmt: skip
             required = on and not plan["sufficient"] and active == "upscaled"
-            out[pid] = {**view, "enabled": on, "current": current, "required": required, "result": rec,
+            out[pid] = {**view, "enabled": on, "current": current, "required": required, "waits": waits, "result": rec,
                         "shown_id": rec["output_id"] if required and done else source}  # fmt: skip
     return out
 
@@ -1899,8 +1914,8 @@ def start_upscale(store: Store, submit: Callable[[str, dict], Job], ep: Episode,
             raise Invalid(f"{_where(pos)} has no image to upscale")
         if not v["required"] or v["status"] == "done":
             continue
-        if v["error"] and v["status"] != "failed":
-            raise Invalid(f"{_where(pos)}: {v['error']}")
+        if v["waits"]:  # a stage before it, whatever its own last result: a failure is retried only on a final source
+            raise Invalid(f"{_where(pos)}: {v['waits']}")
         plans[pid] = {"hash": v["hash"], "source_id": v["source_id"], "target_size": v["target_size"], "scale": v["scale"],
                       "shortfall": v["shortfall"], "enabled_override": v["enabled_override"]}  # fmt: skip
         items.append({"panel_id": pid, "request": {"source": v["source_id"], "scale": v["scale"], "max_resolution": UPSCALE_MAX,

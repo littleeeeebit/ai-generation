@@ -2454,7 +2454,7 @@ function UpscaleControls({ settings, views, order, run, estimate, job, unsaved, 
       </p>
       {waiting.length > 0 && (
         <p className="text-xs font-medium break-words text-foreground">
-          {waiting.map((pid) => label.get(pid)).join(', ')} {waiting.length === 1 ? 'waits' : 'wait'}: {views[waiting[0]].error}
+          {waiting.map((pid) => label.get(pid)).join(', ')} {waiting.length === 1 ? 'waits' : 'wait'}: {views[waiting[0]].waits}
         </p>
       )}
       {(settings.enabled || overrides > 0 || running || wanted.length > 0) && (
@@ -2497,12 +2497,12 @@ function PanelUpscaleControl({ view, settings, panelId, unsaved, mono, busy, onC
   const text = !on ? 'Off: the page shows the source and SeedVR2 is not loaded.'
     : !view.enabled ? 'On once saved: Upscale this panel saves first.'
     : view.status === 'skipped_sufficient' ? 'Not needed: the source covers its frame.'
+    : view.waits ? `Waits: ${view.waits}`
     : failed ? `Failed: ${view.error ?? 'unknown error'}. The page shows the source; upscale again, or use the source.`
-    : view.error ? `Waits: ${view.error}`
     : done ? `Upscaled · #${view.output_id}${view.output_size ? ` at ${view.output_size[0]} × ${view.output_size[1]}` : ''} from #${view.source_id}${view.seconds != null ? ` in ${seconds(view.seconds)}` : ''}${useSource ? '; the page shows the source' : ''}`
     : view.result ? 'Stale: upscale again. The page shows the source.'
     : 'Not upscaled yet.'
-  const runnable = on && !useSource && view.status !== 'skipped_sufficient' && !done && (!view.error || failed || !view.enabled)
+  const runnable = on && !useSource && view.status !== 'skipped_sufficient' && !done && (!view.waits || !view.enabled)
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Upscale</legend>

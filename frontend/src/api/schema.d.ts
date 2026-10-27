@@ -3229,6 +3229,8 @@ export interface components {
             current: boolean;
             /** Required */
             required: boolean;
+            /** Waits */
+            waits: string | null;
             result: components["schemas"]["PanelUpscale"] | null;
             /** Shown Id */
             shown_id: number | null;
@@ -4417,7 +4419,8 @@ export interface components {
          * UpscaleSettings
          * @description Per-panel SeedVR2 (phase 21; service.upscale_view): off by default, so a default export never
          *     loads SeedVR2. `panels`: a panel's override of `enabled` (panel id -> on or off). `original`:
-         *     panels that show their source, the upscaled image kept (the before/after choice).
+         *     panels that show their source, the upscaled image kept (the before/after choice). Stored in the
+         *     stage metadata, not the settings column, so the phase 19.5 base still reads it (service._settings_storage).
          */
         UpscaleSettings: {
             /**
