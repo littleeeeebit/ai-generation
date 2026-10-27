@@ -80,3 +80,87 @@ All chosen formats are downloadable, ordered and reproducible. Layered output ca
 ## Risks
 
 Layered candidate history can be large; show estimated bytes before exporting and stream files. Reader RTL support varies. Archive validation is required because reimport crosses a file trust boundary.
+
+## Outcome (2026-10-27)
+
+Implemented in `backend/studio/comic/export.py`, with schemas in `models.py`, routes in `api/comic.py`, and the editor's `ExportPanel.tsx` plus `exports.ts`. Every export, PNG included, now runs through one path: preflight, snapshot, a background writer, then an atomic rename. The pre-phase-22 synchronous PNG route is gone.
+
+- Frozen revision (work item 1): `preflight` reads the stored episode.
+  - It blocks on: an unfinished panel or line, which is the rule the PNG export already used; a colour match, unifying pass or upscale that is not final; and an image file a page draws that is missing on disk. Missing art stays blocking, with no blank-panel override.
+  - It flags for attention: a panel image made for an earlier prompt or setting; a run's attention messages; balloons placed for an earlier version of the page; per-line placement flags such as "its balloon has no tail"; and staging messages. These export only with `override_attention`, and the list is written into the manifest (`overrides`).
+  - `snapshot` freezes the drawn pages, the image bytes' hashes and the revision. `run` writes in `asyncio.to_thread`, drawing one page bitmap at a time. PDF parts are spilled to disk, and img2pdf embeds their PNG streams without decoding them.
+  - Cancel sets an event checked between pages. `discard` then removes only `.<export_id>.tmp`, after `confined()` checks the absolute path is under `data/comics/<episode>/`.
+  - `recover` runs at startup: it marks an export cut off by a restart as failed and removes its temporary folder.
+- Formats (work item 2):
+  - PNG is `render.page_png`, unchanged and byte-identical.
+  - PDF: img2pdf 0.6.3 at a fixed 300 DPI (408.48 × 576 pt for 1702 × 2400), then pypdf 6.19.0 sets `/ViewerPreferences /Direction /R2L`, `/Title` and decimal page labels 1..N.
+  - CBZ: `0001.png`… then `ComicInfo.xml` with `Manga=YesAndRightToLeft`, `LanguageISO=ko` and the page list. Entries carry a fixed 1980-01-01 timestamp, so the same document gives the same bytes.
+  - Layered ZIP:
+    - `assets/<sha256>.png`, deduplicated by content;
+    - `pages/NNNN.json` (the page document) and `pages/NNNN.svg`, whose images point to `../assets/` and whose `@font-face` points to `../fonts/`;
+    - `fonts/` with the fonts used, their OFL texts and the font manifest;
+    - `episode.json`, holding the settings, the script, the asset table, the stage state current at export and the rollback `layers` (`export.history`: per panel, every candidate and output of its render runs and every colour match, unifying pass, upscale and mirrored copy recorded for it, current or stale);
+    - `manifest.json`, written last.
+
+    `render.page_svg` gained `href` and `font_src` hooks. Their defaults reproduce the old data-URI SVG exactly.
+- Downloads (work item 3):
+  - Exports live under `data/comics/<episode>/<export_id>/`, never in Artifacts or `Output.file`; a test asserts the queue is never called.
+  - The episode's stage metadata keeps one entry per export: format, status, page ids, page hashes, files (relative path, name, sha256, bytes), the revision and `document_hash`, overrides, bytes, error and created time.
+  - `GET …/download?file=k` serves a ready file with its MIME type and download name, after the confinement check.
+  - A repeated `request_id` returns its own export. An identical ready export (same format, pages, overrides and page hashes) is reused. A stale `expected_revision` gives 409.
+  - Multi-page PNG lists per-page files.
+- Reimport (work item 4): `POST /comics/import` takes the ZIP as multipart.
+  - `read_package` enforces 2 GB, 4096 entries and 8 GB expanded. It rejects absolute paths, drive letters, `..`, symlinks, duplicate names, unlisted or missing entries, wrong hashes or sizes, an unsupported `schema_version` or format, a wrong asset kind or dimensions, and any SVG that holds a DOCTYPE, entity, script, foreign object or style-sheet instruction, or loads anything outside the archive. The SVG is parsed: every `href`/`src` and every CSS value (style sheets and attributes) must name a packaged file, and CSS that fetches without `url()` (`@import`, `image-set()`, escapes) is refused. Text a balloon draws is not read as a reference.
+  - The stage state is checked whole against `models.LayeredState`, the shape the app writes each record in. `export.rehearse` then does the import in memory under the package's own ids: composed, viewed and packaged as the stored episode will be. All of this happens before anything is stored.
+  - Assets are uploaded as comic-owned Artifacts (`comic.import`, untagged), and every image id in the documents and state is remapped. Page, panel, line and scene UUIDs are kept. Stage results current at export are adopted by recomputing their plan hashes, so they read current in the new store. A failure once storing began takes back what it stored: the import's jobs, their images and the files.
+  - Runs are not imported, so nothing auto-resumes. The rollback layers are kept in the episode's stage state (`layers`), so exporting the imported episode packages them again.
+
+### Decisions made while implementing
+
+- A layered package always holds every page; a page subset gives 422. The editor shows the size estimate for layered only, since only layered carries history.
+- The colour reference was the scene's first accepted render. Renders are not imported, so the import pins that panel as the reference and says so in a warning. A second warning counts the earlier images (candidates and earlier passes) that came along for rolling back.
+- Export entries recorded by the old app (one per page, PNG) are normalised on read. They still list, download and go stale.
+- The toolbar's quick Export PNG never overrides attention. Only the export panel's checkbox does, and the flags it overrides are recorded.
+
+### Live check in the app
+
+- Setup: backend on 8765, Vite on 5173, headless Chrome driven over CDP with DOM events only. Scratch data was in `artifacts/phase22/data`. The episode "Phase 22 export check" was written by the agent: 2 pages, one Korean line each. It was rendered by Anima and finished through the app's API (accepted, colour matched, unified, balloons placed).
+- Baseline: before switching to this branch, the pre-phase-22 app (main at 9d3062b, in a worktree) exported both pages as baseline PNGs.
+- PNG: with the override ticked (both balloons have no tail, because the lines name no speaker), PNG for both pages downloaded as two 1702 × 2400 files. Both are byte-identical to the baselines.
+- PDF: 2 pages, each 408.48 × 576 pt holding a 1702 × 2400 image with the same pixels as that page's PNG. `/Direction /R2L`, title "Phase 22 export check", labels 1 and 2.
+- CBZ: `0001.png`, `0002.png`, `ComicInfo.xml` (`Manga=YesAndRightToLeft`). Both pages have the same pixels as the PNGs.
+- Layered: 16 entries: 7 assets (each panel's raw render and face-detail layer, panel 2's colour match, both unify passes), 2 page JSON, 2 SVG, the font, its OFL text, the font manifest, `episode.json`, then `manifest.json`. Every listed hash matches. No local path appears anywhere. All 4 SVG references resolve inside the archive. The estimate read about 10.3 MB; the file was 9.4 MB.
+- SVG: opened from the extracted folder in Chrome, both pages drew their art with Noto Sans KR loaded from `../fonts/`. They match the PNG except for antialiasing: under 0.08 % of pixels differ by more than 32 levels.
+- Staleness: ticking Use original on panel 1 and saving marked Layered, CBZ, PDF, the new PNG and the old page 1 PNG stale. The old page 2 PNG stayed current. Unticking and saving made them all current again.
+- Import: after a restart on an empty `data2`, Import layered package (the file set over CDP) created the episode at rev 1. It warned that the colour reference is now pinned and that 4 candidate images came along. It opened with its art, detections and balloons.
+- Edit after import: editing line 1 made the placement read stale. Place balloons cleared it, and page 1 exported again at 1702 × 2400. The only change from the original is the balloon with the new text.
+
+![PNG pages, layered SVGs in Chrome, the PDF in Chrome's two-page view, and the edited line after import](assets/phase22/exports.png)
+
+Reader RTL support: Chrome's PDF viewer showed the title, labels and order. Its two-page view puts page 1 on the left: it does not apply `/R2L`, although the file sets it. No CBZ reader is installed on this machine, so ComicInfo's RTL flag is verified in the file only.
+
+### Review round 1 (2026-10-28)
+
+- A malformed stage record (a page's placement without `placements`) passed the checks; its assets were uploaded and the import then failed with a 500, leaving the jobs and files behind. The stage state is now checked against `LayeredState` and rehearsed before anything is stored, and a later failure takes back what was stored. The other stage sections (colour, unify, upscale, mirror, sizes, detections, colour references, script) are typed the same way.
+- An imported episode's rollback layers were counted for a warning but not kept, so its reexport carried none. They are now kept in the stage state.
+- Only current stage results and the current run's candidates reached the package. A stale upscale (turned off again) was lost, and so were stale colour matches and unifying passes and earlier render runs' images. `export.history` now packages all of them as layers.
+- `@import "…"` in a packaged SVG's style sheet was accepted. The scan is now done on the parsed SVG. It also refuses `image-set()`, CSS escapes and style-sheet instructions, and it no longer reads balloon text as a reference.
+
+### Automated checks
+
+`backend/tests/test_comic_export.py` has 12 tests:
+
+- every format's order, dimensions, RTL metadata, labels, fonts and hashes;
+- no queue and no MP4 path;
+- a layered round trip into an empty store, comparing canonical documents after remapping, byte-equal PNG pages and the same rollback layers in the package the imported episode exports;
+- an upscale turned off again (stale, named by no detection) kept as a rollback layer, through an import and a reexport;
+- an imported episode taking an edit and exporting again;
+- import refusing traversal, a drive letter, an absolute path, a symlink, duplicates, unlisted entries, a wrong hash, schema 2, a wrong format, an outside SVG resource (an `href`, a quoted or bare `@import`, `image-set()`, an escaped `url(` and a style-sheet instruction), malformed stage records, wrong dimensions, a non-zip, and the entry, expanded-size and archive-size limits, with nothing stored; and a failure after the images are stored taking them back (no job, artifact or file left);
+- request repeat, reuse, stale revision, the layered subset refusal and a reproducible CBZ;
+- an active-image change staling every format;
+- attention needing an override, which is recorded, and blocking reasons that are never overridden;
+- a cancel removing only its folder, and a discard refusing an escape;
+- recovery after a restart;
+- generated balloon art and placements staying current through a round trip.
+
+The existing comic tests use the new export flow. The frontend build, oxlint and `node --test` pass.

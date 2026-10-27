@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 from test_characters import upload
-from test_comic import FakeDetail, FakeT2I, get, new_episode, render_panel, save
+from test_comic import FakeDetail, FakeT2I, export_file, export_page, get, new_episode, render_panel, save
 from test_lora import kohya, write
 
 from studio.api.app import create_app
@@ -481,8 +481,8 @@ def test_switching_the_mode_stales_only_the_panels_it_changes(c, t2i):
         r = render_panel(c, ep, panel=pid)
         wait_for(c, r.json()["job_id"], "done")
         ep = get(c, ep)
-    before = c.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]})
-    assert before.status_code == 200, before.text
+    before = export_page(c, ep)
+    assert before.status_code == 202, before.text
     # the second panel keeps colour by an explicit override; the episode turns monochrome
     ep["pages"][0]["panels"][1]["colour_mode"] = "colour"
     colour_hashes = {pid: get(c, ep)["panels"][pid]["input_hash"] for pid in (one, two)}
@@ -532,8 +532,7 @@ def test_a_monochrome_page_exports_grey_pixels_only(c, t2i):
     ep = get(c, ep)
 
     def export():
-        [out] = c.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]}).json()
-        return np.asarray(Image.open(io.BytesIO(c.get(f"/comics/{ep['id']}/exports/{out['id']}").content)).convert("RGB")).astype(int)
+        return np.asarray(Image.open(io.BytesIO(export_file(c, ep, export_page(c, ep)))).convert("RGB")).astype(int)
 
     px = export()  # the fake t2i draws flat blue (30, 90, 220)
     assert (px[..., 0] == px[..., 1]).all() and (px[..., 1] == px[..., 2]).all()

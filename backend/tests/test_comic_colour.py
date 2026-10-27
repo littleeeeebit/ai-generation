@@ -11,7 +11,7 @@ import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
-from test_comic import FakeDetail, FakeT2I, accept, get, new_episode, render_panel, save
+from test_comic import FakeDetail, FakeT2I, accept, export_page, get, new_episode, render_panel, save
 
 from studio.api.app import create_app
 from studio.comic import colour, models
@@ -183,7 +183,7 @@ def run_colour(c, ep, scene_ids, done=True):
 
 
 def export(c, ep):
-    return c.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "format": "png", "page_ids": [ep["pages"][0]["id"]]})
+    return export_page(c, ep)
 
 
 def art(c, ep, i):
@@ -211,7 +211,7 @@ def test_a_scene_is_matched_to_its_reference_and_the_page_draws_the_match(c):
     t = cb["result"]["transform"]
     assert t["blend"] == 0.5 and len(t["source_sha256"]) == 64 and len(t["reference_sha256"]) == 64
     assert c.get("/artifacts").json()["items"] == []  # an episode asset, never the gallery's
-    assert export(c, ep).status_code == 200
+    assert export(c, ep).status_code == 202
     # A rerun with nothing changed computes nothing.
     again, _ = run_colour(c, ep, [s])
     assert again["job_id"] is None
@@ -263,7 +263,7 @@ def test_a_late_match_never_replaces_the_current_one(settings, fake):
         ep = get(c, ep)
         view = ep["colour"][b]
         assert view["current"] and view["result"]["matched_id"] == first and view["shown_id"] == first, view
-        assert export(c, ep).status_code == 200
+        assert export(c, ep).status_code == 202
         # Round 2: nor may it replace a stale record. Run at 0.8, save 0.9 before it lands: the
         # 0.8 result is made for neither, so the 0.5 record stays and is current again at 0.5.
         gated.gate.clear()
@@ -288,7 +288,7 @@ def test_zero_strength_needs_no_reference(c):
     assert out["job_id"] is None
     assert [ep["colour"][p]["result"]["status"] for p in (a, b)] == ["identity", "identity"]
     assert all(ep["colour"][p]["current"] and not ep["colour"][p]["required"] for p in (a, b))
-    assert export(c, ep).status_code == 200
+    assert export(c, ep).status_code == 202
 
 
 def test_a_rerun_draws_from_the_art_never_from_the_match(c):
@@ -355,7 +355,7 @@ def test_monochrome_and_excluded_panels_schedule_no_lab_job(c):
     out, ep = run_colour(c, ep, [s])
     assert out["job_id"] is None and not any(j["pipeline"] == "comic.colour" for j in c.get("/jobs").json())
     assert {ep["colour"][p]["result"]["status"] for p in (a, b)} == {"skipped_mono"}
-    assert export(c, ep).status_code == 200
+    assert export(c, ep).status_code == 202
     ep = with_settings(c, ep, colour_mode="colour", scene_colour={s: {"reference_panel_id": a, "strength": 0.5, "excluded": [b]}})
     out, ep = run_colour(c, ep, [s])
     assert out["job_id"] is None and ep["colour"][b]["result"]["status"] == "excluded" and not ep["colour"][b]["required"]
@@ -364,7 +364,7 @@ def test_monochrome_and_excluded_panels_schedule_no_lab_job(c):
 def test_colour_matching_off_exports_the_art_and_refuses_a_run(c):
     ep, [s], _ = episode(c)
     ep = with_settings(c, ep, colour_match=False)
-    assert export(c, ep).status_code == 200
+    assert export(c, ep).status_code == 202
     r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": "x", "stage": "colour", "scene_ids": [s]})
     assert r.status_code == 422 and "off" in r.json()["detail"]
 

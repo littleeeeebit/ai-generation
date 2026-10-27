@@ -974,3 +974,106 @@ class Script(Doc):
             raise ValueError("a scene id is used twice")
         _unique_names(self.extras)
         return self
+
+
+# --- phase 22: exports ---------------------------------------------------------------------------
+
+EXPORT_SCHEMA = 1  # of the layered package (manifest.json, episode.json); import reads this one only
+ExportFormat = Literal["png", "layered", "pdf", "cbz"]
+
+
+class ExportFile(Doc):
+    path: str  # relative: below the export's folder, or inside the layered archive
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    bytes: int = Field(ge=0)
+
+
+class ExportManifest(Doc):
+    """What an export holds: the episode revision and the hash of the document it was made from,
+    and every file with its hash and size. Stored on the export; manifest.json of a layered package."""
+
+    schema_version: int
+    episode_revision: int
+    document_hash: str
+    format: ExportFormat
+    files: list[ExportFile]
+    overrides: list[str] = []  # attention flags the user exported past, as messages
+
+
+class LayeredEpisode(Doc):
+    """episode.json of a layered package: the episode's own documents (its pages are pages/NNNN.json),
+    each artifact id they name with its packaged file (`assets`: id -> path, width, height), the
+    stage results current at export (`state`, LayeredState's shape) and, per panel, the images kept
+    for rolling back (`layers`: its candidates and every colour match, pass, upscale and mirrored
+    copy recorded for it, current or not; export.history)."""
+
+    schema_version: int
+    title: str
+    revision: int
+    settings: dict
+    script: dict
+    pages: list[str] = Field(min_length=1, max_length=MAX_PAGES)
+    assets: dict[int, dict]
+    state: dict
+    layers: dict[str, list[int]] = {}
+
+
+class _Stored(BaseModel):
+    """A stored record checked for the fields the app reads; the rest it keeps as written."""
+
+    model_config = ConfigDict(extra="allow", allow_inf_nan=False)
+
+
+class Detected(_Stored):
+    """A panel's detection (service: occupancy): bubbles.detect's boxes for one image."""
+
+    image_id: int
+    v: int
+    size: tuple[int, int]
+    faces: list[dict]
+    bodies: list[dict]
+    errors: dict
+
+
+class Placed(_Stored):
+    """One balloon's placement record (bubbles.place)."""
+
+    attention: list[str]
+    explain: dict
+    locked: bool
+
+
+class LayeredColour(Doc):
+    panels: dict[str, PanelColour]
+
+
+class LayeredUnify(Doc):
+    result: PanelUnify
+
+
+class LayeredUpscale(Doc):
+    result: PanelUpscale
+
+
+class LayeredMirror(Doc):
+    copy_id: int
+    source_id: int
+
+
+class LayeredPlacement(Doc):
+    placements: dict[str, Placed]
+
+
+class LayeredState(Doc):
+    """episode.json's `state`, checked whole before an import stores anything: each stage's
+    records in the shape the app writes them (export._package)."""
+
+    colour: dict[str, LayeredColour] = {}
+    unify: dict[str, LayeredUnify] = {}
+    upscale: dict[str, LayeredUpscale] = {}
+    mirror: dict[str, LayeredMirror] = {}
+    sizes: dict[int, tuple[int, int]] = {}
+    occupancy: dict[str, Detected] = {}
+    bubbles: dict[str, LayeredPlacement] = {}
+    colour_refs: dict[str, uuid.UUID] = {}
+    script: dict[str, dict] = {}

@@ -17,7 +17,12 @@ Stage state (`stage_state_json`):
               accepted from) and the documents overwritten by a generation or, when they were a
               generated draft, by hand; newest first (phase 5). `removed`: the edited page
               documents accepting a split removed (phase 6)
-    exports:  {export_id: {page_id, page_hash, format, path, revision, width, height, created_at}}
+    exports:  {export_id: {id, format, request_id, status, revision, page_ids, page_hashes, overrides,
+                           document_hash, files: [{path, name, page_id, sha256, bytes}], bytes, error,
+                           created_at, finished_at}}
+              each export and its files (phase 22, studio.comic.export); an entry from before phase
+              22 is {page_id, page_hash, format, path, revision, width, height, created_at}
+              (export_entry reads it as phase 22's)
     layouts:  {page_id: {run_id, accepted: {run_id, provider, layout_id, choice, question_hash, revision}}}
               the page's current layout run and the Choice answer accepted for it (phase 11;
               `provider` from phase 12, absent meaning jev)
@@ -41,6 +46,9 @@ Stage state (`stage_state_json`):
               the panel's mirrored copy and the image it mirrors (phase 19.5)
     removed:  {panel_id: {image_id, seed, render_size}}  a removed panel's server fields, so an undo
               that brings the panel back brings its image back (server_fields; REMOVED_KEPT)
+    layers:   {panel_id: [artifact_id]}      an imported episode's rollback images, which no run
+              holds (phase 22; export.history packages them again)
+    imported: {title, revision, document_hash, at}  the layered package it was imported from
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
@@ -119,7 +127,6 @@ import hashlib
 import io
 import json
 import math
-import os
 import secrets
 import uuid
 from collections.abc import Callable, Sequence
@@ -3190,9 +3197,9 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     placed, occupancy, checks = bubbles_view(ps, st, sc, es, ups)
     hashes = {str(p.id): page_hash(showing(p, ups, st, es), es) for p in ps}
     exports = [
-        {**{k: e[k] for k in ("id", "page_id", "format", "width", "height", "created_at")},
-         "stale": hashes.get(e["page_id"]) != e.get("page_hash")}
-        for e in st["exports"].values()
+        {**{k: e[k] for k in ("id", "format", "status", "page_ids", "bytes", "error", "created_at")},
+         "stale": any(hashes.get(pid) != h for pid, h in e["page_hashes"].items())}
+        for e in map(export_entry, st["exports"].values())
     ]  # fmt: skip
     return {
         "id": ep.id,
@@ -3371,39 +3378,17 @@ def exports_dir(data_dir: Path, ep_id: str) -> Path:
     return data_dir / "comics" / ep_id
 
 
-def export_png(ep: Episode, page: Page, png: bytes, data_dir: Path) -> dict:
-    """Write one rendered page atomically (a temporary file renamed into place); the manifest
-    entry to record. Its id is what the download route takes, never a path."""
-    export_id = str(uuid.uuid4())
-    folder = exports_dir(data_dir, ep.id)
-    folder.mkdir(parents=True, exist_ok=True)
-    tmp = folder / f".{export_id}.tmp"
-    tmp.write_bytes(png)
-    os.replace(tmp, folder / f"{export_id}.png")
+def export_entry(e: dict) -> dict:
+    """An export's manifest entry in phase 22's shape (studio.comic.export): an entry from before
+    it is one page's PNG, ready."""
+    if "status" in e:
+        return e
     return {
-        "id": export_id,
-        "page_id": str(page.id),
-        "page_hash": page_hash(page, settings(ep)),
-        "format": "png",
-        "path": f"comics/{ep.id}/{export_id}.png",
-        "revision": ep.revision,
-        "width": render.W,
-        "height": render.H,
-        "created_at": now().isoformat(),
-    }
-
-
-def record_exports(store: Store, episode_id: str, entries: list[dict]) -> bool:
-    """Exports change no document, so the revision stays; the manifest is only added to. The row
-    is read here, not before rendering: a run or export started meanwhile stays recorded (the
-    event loop: nothing writes between this read and write). False when the episode is gone."""
-    ep = store.get(Episode, episode_id)
-    if ep is None:
-        return False
-    st = state(ep)
-    st["exports"].update({e["id"]: e for e in entries})
-    store.update(Episode, ep.id, stage_state_json=json.dumps(st))
-    return True
+        "id": e["id"], "format": "png", "request_id": None, "status": "ready", "revision": e.get("revision"),
+        "page_ids": [e["page_id"]], "page_hashes": {e["page_id"]: e["page_hash"]}, "overrides": [], "document_hash": None,
+        "files": [{"path": e["path"], "name": None, "page_id": e["page_id"], "sha256": None, "bytes": None}],
+        "bytes": None, "error": None, "created_at": e["created_at"], "finished_at": e["created_at"],
+    }  # fmt: skip
 
 
 def _v2_pages(raw: list) -> None:

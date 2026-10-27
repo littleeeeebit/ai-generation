@@ -20,6 +20,8 @@ import {
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
+import { ExportPanel } from './ExportPanel'
+import { downloadFiles, runExport } from './exports'
 import { LayoutPicker, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Occupancy, type Target } from './PageCanvas'
@@ -510,26 +512,18 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     setDoc((d) => d && { ...d, base: server, draft: land(draft, d.draft, server) })
   })
 
+  /** This page's PNG, at once; what needs attention goes through the Export section, which asks. */
   const exportPage = () => act(async () => {
     const revision = await save()
     if (revision === null) return
-    const { data, error } = await api.POST('/comics/{id}/exports', {
-      params: { path: { id } },
-      body: { expected_revision: revision, format: 'png', page_ids: [page.id] },
-    })
-    if (error || !data) return setNote({ text: detail(error), error: true })
-    for (const x of data) {
-      const response = await fetch(`${baseUrl}/comics/${id}/exports/${x.id}`)
-      if (!response.ok) return setNote({ text: `PNG download failed (${response.status}). The export is kept.`, error: true })
-      const url = URL.createObjectURL(await response.blob())
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${draft.title}-p${page.index + 1}.png`
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    try {
+      await downloadFiles(await runExport(id, { expected_revision: revision, request_id: crypto.randomUUID(), format: 'png', page_ids: [page.id], override_attention: false }))
+      setNote({ text: `Exported page ${page.index + 1} · ${W} × ${H}`, error: false })
+    } catch (e) {
+      setNote({ text: `${(e as Error).message} (Export below lets you export anyway.)`, error: true })
+    } finally {
+      await reload()
     }
-    await reload()
-    setNote({ text: `Exported page ${page.index + 1} · ${W} × ${H}`, error: false })
   })
 
   // --- the episode's copies of its sheets: replaced only here, after the user saw what goes stale ---
@@ -685,7 +679,6 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     selected.kind === 'panel' ? page.panels.find((p) => p.id === selected.id)
     : selected.kind === 'bubble' ? page.bubbles.find((b) => b.id === selected.id)
     : page.sfx.find((s) => s.id === selected.id))
-  const exports = [...base.exports].reverse()
   const diff = conflict ? differences(snapshot(draft), snapshot(conflict)) : []
   const lettered = (preview?.page === page.id ? preview.lettered : undefined) ?? {} // the server's state never changes it: no flicker while it is read again
   const lineOf = owners(page)
@@ -1201,21 +1194,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         )}
         </>}
 
-        {exports.length > 0 && (
-          <ul aria-label="Exports" className="space-y-1 text-xs font-medium">
-            {exports.map((x) => {
-              const n = draft.pages.findIndex((p) => p.id === x.page_id)
-              return (
-                <li key={x.id} className="flex items-center gap-2">
-                  <a className="text-muted-foreground underline hover:text-foreground" href={`${baseUrl}/comics/${id}/exports/${x.id}`}>
-                    {n < 0 ? 'A deleted page' : `Page ${n + 1}`} PNG · {new Date(x.created_at).toLocaleTimeString()}
-                  </a>
-                  {x.stale && <span className="rounded-[4px] bg-muted px-1.5 text-muted-foreground">stale</span>}
-                </li>
-              )
-            })}
-          </ul>
-        )}
+        <ExportPanel id={id} pageId={page.id} pageIndex={pageIx} pages={draft.pages} exports={base.exports} revision={base.revision}
+          disabled={busy} save={save} onExported={reload} />
       </section>
     </div>
     </>
