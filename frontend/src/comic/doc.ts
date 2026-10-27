@@ -6,6 +6,11 @@ export const MAX_PAGES = 16
 export const MAX_PANELS = 8
 export const MAX_SFX = 8
 export const MIN_SIDE = 0.02 // of the page, a frame's narrowest side
+/** An episode run's stages (runner.STAGES), as the Run view names them. */
+export const RUN_STAGES: Record<string, string> = {
+  beats: 'Beats', pages: 'Page split', panels: 'Panels', layout: 'Layouts', render: 'Renders', colour: 'Scene colours',
+  unify: 'Unifying pass', upscale: 'Upscale', bubbles: 'Balloons', balloon_art: 'Balloon art', lettering: 'Lettering', export: 'Exports',
+}
 
 export const EMOTIONS = ['normal', 'shout', 'thought', 'whisper', 'narration'] as const
 export type Emotion = (typeof EMOTIONS)[number]

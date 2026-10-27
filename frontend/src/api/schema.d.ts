@@ -33,8 +33,10 @@ export interface paths {
         put?: never;
         /**
          * Import Episode
-         * @description A layered package (an export) as a new episode: the archive is checked whole before
-         *     anything is stored; its images become the new episode's assets, their ids remapped.
+         * @description A layered package (an export) as a new episode: the archive and the import itself are
+         *     checked whole before anything is stored (export.rehearse); its images become the new
+         *     episode's assets, their ids remapped. An import that fails once storing began takes back
+         *     what it stored: the images, their files and their jobs.
          */
         post: operations["import_episode_comics_import_post"];
         delete?: never;
@@ -137,9 +139,114 @@ export interface paths {
         /**
          * Cancel Run
          * @description Idempotent: a run that already ended stays as it is. A running job stops at its next
-         *     step, so the run may still read `running` in this response.
+         *     step, so the run may still read `running` in this response. An episode run (phase 23)
+         *     cancels the stage job it waits on; what its finished stages made stays.
          */
         post: operations["cancel_run_comics__id__runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/run-to-end/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Preflight
+         * @description What a run would do and what stops it: checks, counts, defaults and a time range. Nothing is changed.
+         */
+        post: operations["run_preflight_comics__id__run_to_end_preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/run-to-end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run To End
+         * @description Run the episode from where it stands through the selected exports: `review` pauses at each
+         *     gate in review, `to_end` accepts them. 422 with the preflight's first blocking reason; 409
+         *     while another run is active or the episode changed; a repeated request_id returns its run.
+         */
+        post: operations["run_to_end_comics__id__run_to_end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/runs/{run_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Run
+         * @description Continue a paused run (its gate's outputs accepted as they stand) or resume a stopped,
+         *     cancelled or interrupted one: only missing or stale work is submitted.
+         */
+        post: operations["resume_run_comics__id__runs__run_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/runs/{run_id}/stages/{stage}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Stage
+         * @description Send a gate's accepted output back to review and pause the run there.
+         */
+        post: operations["reopen_stage_comics__id__runs__run_id__stages__stage__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/runs/{run_id}/stages/{stage}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Stage
+         * @description Put a stage's previous output back (a script document's earlier version, the frames a
+         *     layout replaced, each panel's previous render); 422 where the stage keeps none.
+         */
+        post: operations["reset_stage_comics__id__runs__run_id__stages__stage__reset_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2022,6 +2129,7 @@ export interface components {
             mirror: {
                 [key: string]: components["schemas"]["PanelMirror"];
             };
+            run: components["schemas"]["EpisodeRun"] | null;
         };
         /** EpisodeIn */
         EpisodeIn: {
@@ -2048,6 +2156,66 @@ export interface components {
             scenes?: {
                 [key: string]: unknown;
             }[] | null;
+        };
+        /** EpisodeRun */
+        EpisodeRun: {
+            /** Id */
+            id: string;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "review" | "to_end";
+            /** Target */
+            target: string;
+            /** Formats */
+            formats: string[];
+            /** Input */
+            input: {
+                [key: string]: unknown;
+            } | null;
+            /** Layout Provider */
+            layout_provider: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "paused" | "stopped" | "done" | "cancelled" | "interrupted";
+            /** Current Stage */
+            current_stage: string | null;
+            /** Stage Runs */
+            stage_runs: components["schemas"]["StageRun"][];
+            /** Attention */
+            attention: components["schemas"]["RunAttention"][];
+            estimate: components["schemas"]["RunEstimate"];
+            /** Actual Metrics */
+            actual_metrics: {
+                [key: string]: unknown;
+            };
+            /** Passed */
+            passed: string[];
+            /** Start Revision */
+            start_revision: number;
+            /** Resumed Revision */
+            resumed_revision: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Error */
+            error: string | null;
+            /** Cancelling */
+            cancelling: boolean;
         };
         /**
          * EpisodeSettings
@@ -4153,6 +4321,31 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** RunAttention */
+        RunAttention: {
+            /** Stage */
+            stage: string;
+            /** Target */
+            target: string | null;
+            /** Message */
+            message: string;
+            /** Blocking */
+            blocking: boolean;
+        };
+        /**
+         * RunEstimate
+         * @description Seconds, as a range: the sum of `parts` (stage -> [low, high]).
+         */
+        RunEstimate: {
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
+            /** Parts */
+            parts: {
+                [key: string]: number[];
+            };
+        };
         /** RunIn */
         RunIn: {
             /** Expected Revision */
@@ -4193,6 +4386,77 @@ export interface components {
             job_id: number | null;
             /** Revision */
             revision: number;
+        };
+        /** RunPreflightIn */
+        RunPreflightIn: {
+            /** Formats */
+            formats?: ("png" | "layered" | "pdf" | "cbz")[];
+            input?: components["schemas"]["BeatsInput"] | null;
+            /** Layout Provider */
+            layout_provider?: ("jev" | "mica") | null;
+        };
+        /** RunPreflightOut */
+        RunPreflightOut: {
+            /** Blocking */
+            blocking: string[];
+            /** Notices */
+            notices: string[];
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Defaults */
+            defaults: {
+                [key: string]: unknown;
+            };
+            /** Providers */
+            providers: {
+                [key: string]: string;
+            };
+            estimate: components["schemas"]["RunEstimate"];
+            /** Disk */
+            disk: {
+                [key: string]: number;
+            };
+        };
+        /** RunRevisionIn */
+        RunRevisionIn: {
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /** RunToEndIn */
+        RunToEndIn: {
+            /** Formats */
+            formats?: ("png" | "layered" | "pdf" | "cbz")[];
+            input?: components["schemas"]["BeatsInput"] | null;
+            /** Layout Provider */
+            layout_provider?: ("jev" | "mica") | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Mode
+             * @default review
+             * @enum {string}
+             */
+            mode: "review" | "to_end";
+            /**
+             * Target
+             * @default export
+             * @constant
+             */
+            target: "export";
+        };
+        /** RunToEndOut */
+        RunToEndOut: {
+            /** Run Id */
+            run_id: string;
+            /** Status */
+            status: string;
+            /** Current Stage */
+            current_stage: string | null;
+            estimate: components["schemas"]["RunEstimate"];
         };
         /**
          * Scene
@@ -4506,6 +4770,34 @@ export interface components {
             crop_artifact_id: number | null;
             /** Strength */
             strength: number;
+        };
+        /** StageRun */
+        StageRun: {
+            /** Stage */
+            stage: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "review" | "done" | "skipped" | "stopped" | "cancelled" | "interrupted";
+            /** Run Ids */
+            run_ids: string[];
+            /** Job Ids */
+            job_ids: number[];
+            /** Attempts */
+            attempts: number;
+            /** Seconds */
+            seconds: number;
+            /** Note */
+            note: string | null;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Exports */
+            exports: {
+                [key: string]: string;
+            };
         };
         /** TagSuggestion */
         TagSuggestion: {
@@ -4974,6 +5266,186 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_preflight_comics__id__run_to_end_preflight_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPreflightIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPreflightOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_to_end_comics__id__run_to_end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunToEndIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunToEndOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_run_comics__id__runs__run_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRevisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunToEndOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reopen_stage_comics__id__runs__run_id__stages__stage__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                run_id: string;
+                stage: "beats" | "pages" | "panels" | "layout" | "render" | "bubbles";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRevisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_stage_comics__id__runs__run_id__stages__stage__reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                run_id: string;
+                stage: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRevisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
