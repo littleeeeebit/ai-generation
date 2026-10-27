@@ -50,6 +50,7 @@ from studio.comic.models import (
     PanelColour,
     PanelsScript,
     PanelUnify,
+    PanelUpscale,
     Point,
     Scene,
     Script,
@@ -61,6 +62,7 @@ from studio.pipelines import cast
 from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
 from studio.pipelines.base import Output
 from studio.pipelines.control_extract import ControlExtractRequest
+from studio.pipelines.upscale_seedvr2 import missing as seedvr2_missing
 from studio.settings import Settings
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -447,6 +449,30 @@ class UnifyRun(BaseModel):
     settings: dict[str, float] | None  # strength and steps it runs at
 
 
+class PanelUpscaleView(PanelUpscale):
+    """A panel's upscale (phase 21; service.upscale_view): models.PanelUpscale as the page stands now."""
+
+    enabled: bool  # the episode's default, or the panel's override
+    current: bool  # the stored upscale was made from this source at this target
+    required: bool  # on, needed and not set to its source: an export needs it done
+    waits: str | None  # why a run cannot start now: its colour match or pass is not current
+    result: PanelUpscale | None  # the stored upscale, current or not
+    shown_id: int | None  # the image the page draws: the upscale while done, current and active, else the source
+
+
+class UpscaleRun(BaseModel):
+    """The episode's latest upscale run and where it is."""
+
+    id: str
+    job_id: int
+    status: str  # running | review | failed | cancelled
+    error: str | None
+    cancelling: bool
+    targets: list[str]  # its panels, in reading order
+    done: int  # of them, upscaled so far
+    at: str | None  # the panel it is upscaling now
+
+
 class BalloonArtRun(BaseModel):
     id: str
     job_id: int
@@ -556,6 +582,9 @@ class EpisodeDoc(BaseModel):
     unify_run: UnifyRun | None
     balloon_art_run: BalloonArtRun | None
     unify_estimate: RenderEstimate | None  # one panel's pass so far; None before any
+    upscale: dict[str, PanelUpscaleView]  # panel id -> its upscale (phase 21); panels with no art left out
+    upscale_run: UpscaleRun | None
+    upscale_estimate: RenderEstimate | None  # one panel's upscale so far; None before any
     bubbles: dict[str, PagePlacement]  # page id -> its balloon placement (phase 19)
     bubbles_run: BubblesRun | None
     occupancy: dict[str, PanelOccupancy]  # panel id -> what was detected in the image the page shows
@@ -656,9 +685,9 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
     request_id: str = Field(min_length=1, max_length=64)  # a client UUID: a repeat returns the same run
-    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify", "bubbles", "mirror", "balloon_art"]
+    stage: Literal["render", "beats", "pages", "panels", "layout", "colour", "unify", "upscale", "bubbles", "mirror", "balloon_art"]
     bubble_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS * 8)
-    panel_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS)  # render: one panel per run; unify, mirror: the panels
+    panel_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES * MAX_PANELS)  # render: one panel per run; unify, upscale, mirror: the panels
     page_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_PAGES)  # layout: the pages to ask about; bubbles: to place
     scene_ids: list[str] | None = Field(None, min_length=1, max_length=MAX_SCENES)  # colour: the scenes to match
     provider: Literal["jev", "mica"] | None = None  # layout: who to ask; None: the current one (LayoutChooser.provider)
@@ -669,10 +698,10 @@ class RunIn(BaseModel):
 
     @model_validator(mode="after")
     def _stage(self):
-        kind = {"render": "panel_ids", "unify": "panel_ids", "mirror": "panel_ids", "layout": "page_ids", "bubbles": "page_ids",
+        kind = {"render": "panel_ids", "unify": "panel_ids", "upscale": "panel_ids", "mirror": "panel_ids", "layout": "page_ids", "bubbles": "page_ids",
                 "colour": "scene_ids", "balloon_art": "bubble_ids"}.get(self.stage, "input")  # fmt: skip
         if any((getattr(self, f) is not None) != (f == kind) for f in ("panel_ids", "page_ids", "scene_ids", "bubble_ids", "input")):
-            raise ValueError("a render, unify or mirror run names panel_ids, a layout or bubbles run page_ids, a colour run scene_ids, "
+            raise ValueError("a render, unify, upscale or mirror run names panel_ids, a layout or bubbles run page_ids, a colour run scene_ids, "
                              "a script run its input, and none the others")  # fmt: skip
         if (self.mirror is None) != (self.stage != "mirror"):
             raise ValueError("a mirror run, and only it, says whether to mirror (mirror: true or false)")
@@ -1218,6 +1247,12 @@ def router(settings: Settings) -> APIRouter:
         if body.stage == "unify":
             return call(service.start_unify, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.panel_ids)  # fmt: skip
+        if body.stage == "upscale":
+            # The preflight (phase 21): SeedVR2's weights, read from the pipeline the queue runs.
+            up = request.app.state.queue.pipelines.get("upscale.seedvr2")
+            why = seedvr2_missing(up.weights_dir) if up is not None else "upscale.seedvr2 is not installed on this server"
+            return call(service.start_upscale, store(request), submit, episode(request, id), body.expected_revision,
+                        body.request_id, body.panel_ids, why)  # fmt: skip
         if body.stage == "bubbles":
             # ponytail: with nothing to detect the pages are placed here, on the event loop (~0.2 s a page)
             return call(service.start_bubbles, store(request), submit, episode(request, id), body.expected_revision,
@@ -1344,7 +1379,7 @@ def router(settings: Settings) -> APIRouter:
         ep = episode(request, id)
         page = call(service.page_of, ep, page_id)
         st = service.state(ep)
-        _, _, shown = service.post_view(service.pages(ep), st, service.script(ep), service.settings(ep))
+        shown = service.post_view(service.pages(ep), st, service.script(ep), service.settings(ep))[3]
         page = service.showing(page, shown, st, service.settings(ep))
         read = service.artifact_bytes(store(request), settings.data_dir, page)
         grey = service.mono_panels(page, service.settings(ep))
@@ -1395,7 +1430,7 @@ def router(settings: Settings) -> APIRouter:
             except service.Invalid as e:
                 resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e), "removed_tags": [], **common}
         # Drawn as the draft settings show it: a colour match or a pass only while it is current for them.
-        drawn = service.showing(draft, service.post_view(ps, st, sc, es)[2], st, es)
+        drawn = service.showing(draft, service.post_view(ps, st, sc, es)[3], st, es)
         read = service.artifact_bytes(store(request), settings.data_dir, drawn)
 
         def make():
@@ -1458,12 +1493,13 @@ def router(settings: Settings) -> APIRouter:
         wanted = [call(service.page_of, ep, pid) for pid in body.page_ids]
         sc, es = service.script(ep), service.settings(ep)
         st = service.state(ep)
-        _, tints, shown = service.post_view(service.pages(ep), st, sc, es)
+        _, tints, passes, shown = service.post_view(service.pages(ep), st, sc, es)
         for page in wanted:
-            why = service.unfinished(page) or service.colour_unfinished(page, tints, sc) or service.unify_unfinished(page, shown)
+            why = (service.unfinished(page) or service.colour_unfinished(page, tints, sc) or service.unify_unfinished(page, passes)
+                   or service.upscale_unfinished(page, shown))  # fmt: skip
             if why is not None:
                 raise HTTPException(422, why)
-        wanted = [service.showing(page, shown, st, es) for page in wanted]  # a current pass or colour match is the art
+        wanted = [service.showing(page, shown, st, es) for page in wanted]  # a current upscale, pass or colour match is the art
         read = service.artifact_bytes(store(request), settings.data_dir, *wanted)
 
         def make(page):

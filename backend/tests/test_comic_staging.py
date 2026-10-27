@@ -333,12 +333,12 @@ def test_art_id_feeds_continuation_colour_unify_detection_and_export_but_not_the
     assert service.input_hash(p, sc, es, ps) == before[0], "a mirror never stales its own render"
     assert service.input_hash(q, sc, es, ps) != before[1], "it stales every panel continuing from it"
     assert service.source(ps, st, sc, es, q) == (p, 11)
-    _, tints, passes = service.post_view(ps, st, sc, es)
+    _, tints, _, passes = service.post_view(ps, st, sc, es)
     assert tints[str(p.id)]["shown_id"] == 11 and service.colour_plan(p, None, es, st)["source_id"] == 11
     assert service.unify_plan(ps, st, sc, es, p, tints[str(p.id)])["request"]["source"] == 11
     assert service.shown_ids(ps, st, passes)[str(p.id)] == 11 and service.shown_ids(ps, st, passes)[str(lone.id)] == 20
     assert [x.image_id for x in service.showing(page, passes, st).panels] == [11, None, 20]
-    unmirrored = service.showing(page, service.post_view(ps, plain, sc, es)[2], plain)
+    unmirrored = service.showing(page, service.post_view(ps, plain, sc, es)[3], plain)
     assert service.page_hash(service.showing(page, passes, st), es) != service.page_hash(unmirrored, es)
     # A copy of an older image is not the art: the page shows the image, and a continuation waits.
     st["mirror"][str(p.id)]["source_id"] = 9

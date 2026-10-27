@@ -1908,6 +1908,12 @@ export interface components {
             unify_run: components["schemas"]["UnifyRun"] | null;
             balloon_art_run: components["schemas"]["BalloonArtRun"] | null;
             unify_estimate: components["schemas"]["RenderEstimate"] | null;
+            /** Upscale */
+            upscale: {
+                [key: string]: components["schemas"]["PanelUpscaleView"];
+            };
+            upscale_run: components["schemas"]["UpscaleRun"] | null;
+            upscale_estimate: components["schemas"]["RenderEstimate"] | null;
             /** Bubbles */
             bubbles: {
                 [key: string]: components["schemas"]["PagePlacement"];
@@ -1959,7 +1965,7 @@ export interface components {
          *     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
          *     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
          *     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...);
-         *     (phase 18) the unifying pass.
+         *     (phase 18) the unifying pass; (phase 21) per-panel upscaling.
          */
         EpisodeSettings: {
             /**
@@ -2016,6 +2022,14 @@ export interface components {
              *     }
              */
             unify: components["schemas"]["UnifySettings"];
+            /**
+             * @default {
+             *       "enabled": false,
+             *       "panels": {},
+             *       "original": []
+             *     }
+             */
+            upscale: components["schemas"]["UpscaleSettings"];
         };
         /** EpisodeSummary */
         EpisodeSummary: {
@@ -3111,6 +3125,116 @@ export interface components {
             /** Shown Id */
             shown_id: number | null;
         };
+        /**
+         * PanelUpscale
+         * @description A panel's SeedVR2 upscale (phase 21). Stored by a run as `done` (`output_id` made from
+         *     `source_id`, what the page shows after colour and unify) or `failed` (`error`; the source stays
+         *     shown); the view adds `skipped_disabled` and `skipped_sufficient` (the source already covers
+         *     `target_size`), and None for a panel still to run. `target_size` is the estimate from the frame
+         *     and crop, `output_size` the saved Artifact's pixels; `shortfall`: the part of the needed scale
+         *     the 2400-pixel cap leaves out. `hash`: the plan it carried out (service.upscale_plan).
+         */
+        PanelUpscale: {
+            /** Enabled Override */
+            enabled_override?: boolean | null;
+            /** Source Id */
+            source_id: number;
+            /** Target Size */
+            target_size: [
+                number,
+                number
+            ];
+            /** Scale */
+            scale?: number | null;
+            /**
+             * Max Resolution
+             * @default 2400
+             */
+            max_resolution: number;
+            /** Output Id */
+            output_id?: number | null;
+            /** Output Size */
+            output_size?: [
+                number,
+                number
+            ] | null;
+            /** Shortfall */
+            shortfall?: number | null;
+            /** Status */
+            status?: ("done" | "skipped_disabled" | "skipped_sufficient" | "failed") | null;
+            /**
+             * Active
+             * @default upscaled
+             * @enum {string}
+             */
+            active: "source" | "upscaled";
+            /** Error */
+            error?: string | null;
+            /** Hash */
+            hash?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Seconds */
+            seconds?: number | null;
+        };
+        /**
+         * PanelUpscaleView
+         * @description A panel's upscale (phase 21; service.upscale_view): models.PanelUpscale as the page stands now.
+         */
+        PanelUpscaleView: {
+            /** Enabled Override */
+            enabled_override?: boolean | null;
+            /** Source Id */
+            source_id: number;
+            /** Target Size */
+            target_size: [
+                number,
+                number
+            ];
+            /** Scale */
+            scale?: number | null;
+            /**
+             * Max Resolution
+             * @default 2400
+             */
+            max_resolution: number;
+            /** Output Id */
+            output_id?: number | null;
+            /** Output Size */
+            output_size?: [
+                number,
+                number
+            ] | null;
+            /** Shortfall */
+            shortfall?: number | null;
+            /** Status */
+            status?: ("done" | "skipped_disabled" | "skipped_sufficient" | "failed") | null;
+            /**
+             * Active
+             * @default upscaled
+             * @enum {string}
+             */
+            active: "source" | "upscaled";
+            /** Error */
+            error?: string | null;
+            /** Hash */
+            hash?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /** Seconds */
+            seconds?: number | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Current */
+            current: boolean;
+            /** Required */
+            required: boolean;
+            /** Waits */
+            waits: string | null;
+            result: components["schemas"]["PanelUpscale"] | null;
+            /** Shown Id */
+            shown_id: number | null;
+        };
         /** PanelsIn */
         PanelsIn: {
             /** Expected Revision */
@@ -3830,7 +3954,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify" | "bubbles" | "mirror" | "balloon_art";
+            stage: "render" | "beats" | "pages" | "panels" | "layout" | "colour" | "unify" | "upscale" | "bubbles" | "mirror" | "balloon_art";
             /** Bubble Ids */
             bubble_ids?: string[] | null;
             /** Panel Ids */
@@ -4268,6 +4392,54 @@ export interface components {
             artifact: components["schemas"]["Artifact"];
             /** Suggested Prompt */
             suggested_prompt: string | null;
+        };
+        /**
+         * UpscaleRun
+         * @description The episode's latest upscale run and where it is.
+         */
+        UpscaleRun: {
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: number;
+            /** Status */
+            status: string;
+            /** Error */
+            error: string | null;
+            /** Cancelling */
+            cancelling: boolean;
+            /** Targets */
+            targets: string[];
+            /** Done */
+            done: number;
+            /** At */
+            at: string | null;
+        };
+        /**
+         * UpscaleSettings
+         * @description Per-panel SeedVR2 (phase 21; service.upscale_view): off by default, so a default export never
+         *     loads SeedVR2. `panels`: a panel's override of `enabled` (panel id -> on or off). `original`:
+         *     panels that show their source, the upscaled image kept (the before/after choice). Stored in the
+         *     stage metadata, not the settings column, so the phase 19.5 base still reads it (service._settings_storage).
+         */
+        UpscaleSettings: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Panels
+             * @default {}
+             */
+            panels: {
+                [key: string]: boolean;
+            };
+            /**
+             * Original
+             * @default []
+             */
+            original: string[];
         };
         /** ValidationError */
         ValidationError: {

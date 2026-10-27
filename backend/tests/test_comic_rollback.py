@@ -101,6 +101,23 @@ def test_base_startup_reads_current_episode(generated_app, settings, base_backen
     assert all(b["mode"] == "vector" and "generated" not in b for p in old["pages"] for b in p["bubbles"])
 
 
+def test_upscale_settings_stay_out_of_the_base_settings_and_survive_its_save(generated_app, settings, base_backend):
+    """Phase 21: the base's settings forbid unknown fields, so upscaling is held in the stage metadata."""
+    client, _ = generated_app
+    episode = new_episode(client, page_count=1)
+    pid = episode["pages"][0]["panels"][0]["id"]
+    upscale = {"enabled": True, "panels": {pid: False}, "original": [pid]}
+    episode = save(client, episode, settings={**episode["settings"], "upscale": upscale}).json()
+    row = client.app.state.store.get(Episode, episode["id"])
+    assert "upscale" not in json.loads(row.settings_json) and json.loads(row.stage_state_json)["upscale_settings"] == upscale
+    result = start_reader(base_backend, settings, episode["id"], edit=True)
+    assert result.returncode == 0, result.stderr
+    fresh = client.get(f"/comics/{episode['id']}").json()
+    assert fresh["pages"][0]["panels"][0]["lines"][0]["text"] == "네." and fresh["settings"]["upscale"] == upscale
+    episode = save(client, fresh, settings={**fresh["settings"], "upscale": {"enabled": False, "panels": {}, "original": []}}).json()
+    assert "upscale_settings" not in json.loads(client.app.state.store.get(Episode, episode["id"]).stage_state_json)  # the default: nothing held
+
+
 def test_generated_extension_survives_base_save_and_current_restart(generated_app, settings, base_backend):
     client, paint = generated_app
     episode = balloon_run(client, generated_episode(client))

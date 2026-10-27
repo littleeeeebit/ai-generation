@@ -88,9 +88,8 @@ class UpscaleSeedVR2:
         src = req._source
         if not src.path.is_file():
             raise FileNotFoundError(f"source #{req.source} is gone")
-        missing = [f for f in (DIT, VAE) if not (self.weights_dir / f).is_file()]
-        if missing:
-            raise FileNotFoundError(f"SeedVR2 weights missing in {self.weights_dir}: {', '.join(missing)}")
+        if why := missing(self.weights_dir):
+            raise FileNotFoundError(f"SeedVR2 {why}")
         # A subprocess cannot share Anima's VRAM; the gate refuses while a local LLM holds it. A
         # clip (Wan's, most often) runs with nothing resident at all (user, 2026-09-26): Wan's
         # 34 GiB and Anima leave RAM and VRAM first, and load again when next asked for.
@@ -195,6 +194,12 @@ def kill_tree(pid: int) -> None:
         except psutil.NoSuchProcess:
             pass
     psutil.wait_procs(procs, timeout=10)
+
+
+def missing(weights_dir: Path) -> str | None:
+    """Why an upscale cannot run, checked before anything is queued or loaded (run's own check), or None."""
+    gone = [f for f in (DIT, VAE) if not (weights_dir / f).is_file()]
+    return f"its weights are missing in {weights_dir}: {', '.join(gone)}" if gone else None
 
 
 def cli_command(code_dir: Path) -> list[str]:

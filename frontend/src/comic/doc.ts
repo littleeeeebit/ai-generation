@@ -117,6 +117,19 @@ export type Settings = {
   colour_match: boolean // phase 17: scenes' panels matched to their reference (default on)
   scene_colour: Record<string, SceneColour> // scene id -> its colour settings; absent: the defaults
   unify: UnifySettings // phase 18: the unifying pass (default on)
+  upscale: UpscaleSettings // phase 21: per-panel SeedVR2 (default off)
+}
+/** Per-panel SeedVR2 (models.UpscaleSettings): the episode's default, each panel's override and the
+ *  panels shown as their source. */
+export type UpscaleSettings = { enabled: boolean; panels: Record<string, boolean>; original: string[] }
+
+/** Which panels Upscale runs (the saved views: `required` and not done) and which wait on an error
+ *  (a stale colour match or pass); a failed one runs again. `ids` in reading order. */
+export function upscaleTargets(ids: string[], views: Record<string, { required: boolean; status?: string | null; waits: string | null }>):
+  { wanted: string[]; waiting: string[] } {
+  const needed = ids.filter((pid) => views[pid]?.required && views[pid].status !== 'done')
+  const waits = (pid: string) => !!views[pid].waits
+  return { wanted: needed.filter((pid) => !waits(pid)), waiting: needed.filter(waits) }
 }
 /** The unifying pass (models.UnifySettings): a light i2i per scene panel, strength 0.2–0.35;
  *  `original`: panels shown as before the pass. */
@@ -667,6 +680,7 @@ function entries(d: Snapshot): Map<string, [string, string]> {
   out.set('settings:candidates', ['Candidates per render', show(d.settings.candidates)])
   out.set('settings:colour_match', ['Colour matching', show(d.settings.colour_match)])
   out.set('settings:unify', ['Unifying pass', show(d.settings.unify)])
+  out.set('settings:upscale', ['Panel upscale', show(d.settings.upscale)])
   d.scenes.forEach((s, i) => {
     out.set(`scene:${s.id}`, [`Scene ${i + 1}`, show({ ...s, id: undefined })])
     out.set(`scene:${s.id}:colour`, [`Scene ${i + 1} · colour match`, show(d.settings.scene_colour?.[s.id] ?? DEFAULT_SCENE_COLOUR)])

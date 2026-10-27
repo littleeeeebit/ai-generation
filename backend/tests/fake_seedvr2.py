@@ -18,6 +18,7 @@ ap.add_argument("input")
 ap.add_argument("--output")
 ap.add_argument("--output_format")
 ap.add_argument("--resolution", type=int)
+ap.add_argument("--max_resolution", type=int, default=0)  # any side, as the CLI caps it (0: none)
 ap.add_argument("--chunk_size", type=int, default=0)
 args, _ = ap.parse_known_args()
 mode = os.environ.get("FAKE_SEEDVR2", "ok")
@@ -43,6 +44,8 @@ for c in range(1, chunks + 1):
 if args.output_format == "png":
     with Image.open(args.input) as im:
         k = args.resolution / min(im.size)
+        if args.max_resolution:
+            k = min(k, args.max_resolution / max(im.size))
         im.resize((round(im.width * k), round(im.height * k))).save(args.output)
 else:  # frames only, MPEG-4 part 2, as the CLI's OpenCV writer leaves them
     subprocess.run(
