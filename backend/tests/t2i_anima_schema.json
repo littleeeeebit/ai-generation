@@ -84,6 +84,7 @@
      "default": "gemini",
      "enum": [
       "gemini",
+      "deepseek",
       "local"
      ],
      "title": "Provider",
