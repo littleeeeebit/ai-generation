@@ -354,6 +354,9 @@ class FakeTagger:
         self.gate.set()
         self.hold_at = None
 
+    def vocabulary(self):
+        return frozenset()
+
     def tag(self, image):
         self.calls += 1
         if self.calls == self.hold_at:
@@ -418,6 +421,58 @@ def test_a_tag_storing_failure_keeps_the_job_and_the_upload(settings, fake):
 def test_a_tagger_failure_keeps_the_job_and_the_artifact(settings, fake):
     with TestClient(create_app(settings, registry(fake), ModelRegistry({}), tagger=FakeTagger(fail=True)), base_url="http://127.0.0.1") as c:
         assert len(run_jobs(c, 1)) == 1  # run_jobs waited for "done"
+
+
+class Expanded:
+    """An expanded image: its origin names the tags the expansion asked for."""
+
+    name = "expanded"
+    Request = FakeRequest
+
+    def run(self, req, ctx):
+        origin = {"idea": "x", "requested": ["1girl", "red_scarf", "cinematic_composition", "smile", "1girl"]}
+        yield Output(image=Image.new("RGB", (16, 16)), seed=1, params={**req.model_dump(), "origin": origin})
+
+
+def test_an_expanded_images_adherence_is_read_from_the_tags_the_queue_stored(settings, fake):
+    class Tagger(FakeTagger):
+        def vocabulary(self):
+            return frozenset({"1girl", "smile", "red_scarf"})
+
+    tagger = Tagger()
+    with TestClient(create_app(settings, registry(Expanded(), fake), ModelRegistry({}), tagger=tagger), base_url="http://127.0.0.1") as c:
+        for pipeline in ("expanded", "fake"):
+            wait_for(c, c.post("/jobs", json={"pipeline": pipeline, "request": {"prompt": "x"}}).json()["id"], "done")
+        expanded, plain = sorted(c.get("/artifacts").json()["items"], key=lambda a: a["pipeline"])
+        assert tagger.calls == 2, "no second tagger call"
+        # Found / in vocabulary (2 / 3), the tag PixAI cannot output counted apart, a repeat once
+        assert expanded["adherence"] == {"found": ["1girl", "smile"], "missed": ["red_scarf"], "outside": ["cinematic_composition"]}
+        assert plain["adherence"] is None  # nothing was requested of it
+
+
+def test_an_older_database_gains_the_adherence_column(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "studio.db"
+    Store(db).close()
+    con = sqlite3.connect(db)
+    con.execute("ALTER TABLE artifacts DROP COLUMN adherence")
+    con.execute("INSERT INTO artifacts (job_id, kind, path, parent_ids, pipeline, request_json, width, height, created_at) "
+                "VALUES (1, 'image', 'a.png', '[]', 'fake', '{}', 8, 8, '2026-01-01')")
+    con.commit()
+    con.close()
+    store = Store(db)
+    assert store.get(Artifact, 1).adherence is None
+    store.close()
+
+
+def test_the_tagger_vocabulary_comes_from_its_config_alone(tmp_path):
+    from studio.engine.tagger import Tagger
+
+    (tmp_path / "config.json").write_text(json.dumps({"tags": ["1girl", "hatsune_miku"]}))
+    assert Tagger(tmp_path).vocabulary() == frozenset(), "not installed: no weights"
+    (tmp_path / "model.safetensors").write_bytes(b"")
+    assert Tagger(tmp_path).vocabulary() == {"1girl", "hatsune_miku"}
 
 
 class Held:

@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search as SearchIcon, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api, charactersQuery, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type CastMember, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
+import { api, charactersQuery, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Adherence, type Artifact, type CastMember, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
 import { CharacterThumb } from './CharacterChips'
 import { MakeCharacter } from './Characters'
 import { Button } from './components/ui/button'
@@ -388,6 +388,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
   const copyable = !upload && MODES.some((m) => m.pipeline === modeOf(artifact.pipeline))
   const loras = (request.loras as (LoraRef & WanLoraRef)[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
+  const adherence = artifact.adherence as Adherence | null | undefined
   // Shown in their own sections or the header, or (expand) always null on a stored image.
   // `characters` is always empty on a result: `cast` says who it was made with.
   const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand', 'video', 'cast', 'characters'].includes(k))
@@ -551,6 +552,19 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
               <p className="text-sm break-words">
                 <span className="text-xs font-medium text-muted-foreground">Rare </span>
                 {origin.rare.map(([tag, posts]) => `${tag} (${posts} posts)`).join(', ')}
+              </p>
+            )}
+            {adherence && (
+              <p className="text-sm tabular-nums" title={adherence.outside.length ? `Outside: ${adherence.outside.map(tagLabel).join(', ')}` : undefined}>
+                <span className="text-xs font-medium text-muted-foreground">Adherence </span>
+                {adherence.found.length} / {adherence.found.length + adherence.missed.length} requested tags found
+                {adherence.outside.length > 0 && ` · ${adherence.outside.length} outside the tagger's vocabulary`}
+              </p>
+            )}
+            {adherence && adherence.missed.length > 0 && (
+              <p className="text-sm break-words">
+                <span className="text-xs font-medium text-muted-foreground">Missed </span>
+                {adherence.missed.map(tagLabel).join(', ')}
               </p>
             )}
             <Button variant="secondary" className="w-full" onClick={() => expandAgain(origin)}>Expand again</Button>

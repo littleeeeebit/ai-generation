@@ -4,6 +4,7 @@ Lifecycle: one Store per running app, created and closed by the app lifespan. On
 thread touches it (the GPU thread reports progress through call_soon_threadsafe).
 """
 
+import json
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -13,6 +14,8 @@ from sqlalchemy import JSON, Column, and_, delete, func, or_, text, update
 from sqlalchemy.dialects import sqlite
 from sqlalchemy.schema import CreateTable
 from sqlmodel import Field, Session, SQLModel, create_engine, select
+
+from studio.engine.tagger import adherence
 
 
 def now() -> datetime:
@@ -44,6 +47,9 @@ class Artifact(SQLModel, table=True):
     width: int
     height: int
     created_at: datetime = Field(default_factory=now)
+    # An expanded image's requested tags as the tagger saw them (engine.tagger.adherence), written
+    # with its tags; None before that or for an image with no request to compare.
+    adherence: dict | None = Field(None, sa_column=Column(JSON))
 
 
 class LoraMeta(SQLModel, table=True):
@@ -224,8 +230,10 @@ class Store:
         )
         _rebuild_sheet_tables(db_path)
         SQLModel.metadata.create_all(self._engine)
-        with self._engine.begin() as c:  # create_all adds no index to a table that exists
+        with self._engine.begin() as c:  # create_all adds no index or column to a table that exists
             c.execute(text("CREATE INDEX IF NOT EXISTS ix_artifact_tag_search ON artifact_tag (tag, artifact_id)"))
+            if "adherence" not in {r[1] for r in c.execute(text("PRAGMA table_info(artifacts)"))}:
+                c.execute(text("ALTER TABLE artifacts ADD COLUMN adherence JSON"))
 
     def close(self) -> None:
         self._engine.dispose()
@@ -437,8 +445,9 @@ class Store:
         with Session(self._engine) as s:
             return list(s.exec(q.order_by(ArtifactTag.category.desc(), ArtifactTag.score.desc())))
 
-    def set_tags(self, artifact_id: int, tags) -> None:
-        """`tags`: the tagger's (name, category, score) objects; they replace the stored ones."""
+    def set_tags(self, artifact_id: int, tags, vocabulary: frozenset[str] = frozenset()) -> None:
+        """`tags`: the tagger's (name, category, score) objects; they replace the stored ones. With
+        the tagger's `vocabulary`, an expanded image's adherence is read from them too."""
         with Session(self._engine) as s:
             for old in s.exec(select(ArtifactTag).where(ArtifactTag.artifact_id == artifact_id)):
                 s.delete(old)
@@ -446,4 +455,9 @@ class Store:
                 ArtifactTag(artifact_id=artifact_id, tag=t.name, category=t.category, score=t.score)
                 for t in tags
             )
+            art = s.get(Artifact, artifact_id)
+            requested = vocabulary and art and (json.loads(art.request_json).get("origin") or {}).get("requested")
+            if requested:
+                art.adherence = adherence(requested, {t.name for t in tags}, vocabulary)
+                s.add(art)
             s.commit()

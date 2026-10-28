@@ -27,6 +27,9 @@ export type Origin = {
   dropped?: [string, string][]
   rare?: [string, number][]
 }
+/** An expanded image's requested tags as the tagger saw them (Artifact.adherence): found or
+ *  missed in the render, or outside the tagger's vocabulary (not counted). */
+export type Adherence = { found: string[]; missed: string[]; outside: string[] }
 /** One entry of a request's `loras`; strengths left out take the backend's default (1.0). */
 export type LoraRef = { name: string; strength_model?: number; strength_te?: number }
 export type SchemaProp = {

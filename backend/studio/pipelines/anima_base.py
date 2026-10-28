@@ -147,6 +147,8 @@ class Origin(BaseModel):
     repaired: list[tuple[str, str]] = []  # unknown tags the repair call matched to the dictionary
     dropped: list[tuple[str, str]] = []
     rare: list[tuple[str, int]] = []  # kept tags with under tags.FLOOR posts, and their posts
+    # The kept general and character tags, normalised: what the tagger's adherence is read against
+    requested: list[str] = []
 
 
 def _own_fields_first(schema: dict, cls: type[BaseModel]) -> None:
@@ -240,7 +242,8 @@ def expand(expander: Expander | None, tags_path: Path | None, locked: str, e: Ex
         prompts.append(prompt)
         origins.append(
             Origin(idea=e.idea, idea_en=idea_en, provider=e.provider, model=model, variant=i, locked=locked,
-                   fixed=c.fixed, repaired=c.repaired, dropped=c.dropped, rare=c.rare)
+                   fixed=c.fixed, repaired=c.repaired, dropped=c.dropped, rare=c.rare,
+                   requested=[tags.normalise(t) for k in (tags.GENERAL, tags.CHARACTER) for t in c.by_type.get(k, [])])
         )
     return prompts, origins
 

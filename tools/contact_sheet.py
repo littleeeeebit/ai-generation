@@ -1,7 +1,7 @@
 """One grid image of results, for the user to look at: a row per artifact with its source, the
 mask drawn over the source (magenta, as the editor shows it; SAM's click points as dots), each
 control map, the original a face-detailed copy came from, the result, and the prompt and
-settings written underneath. An upscale row adds the same centre crop of source and result, the
+settings written underneath (an expanded image adds its idea, adherence and missed tags). An upscale row adds the same centre crop of source and result, the
 source enlarged by Lanczos, so the detail shows at grid size; a video shows its poster.
 `--comic EPISODE` adds a row per page of a comic episode: each panel's art with what its balloons
 avoid drawn over it, the page's latest export, and every line with its placement written in.
@@ -109,6 +109,12 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
             "sampler", "scheduler", "seed"]
     settings = " · ".join(f"{k} {req[k]}" for k in keys if req.get(k) is not None)
     lines = [f"#{id} {pipeline} · {settings}", f"prompt: {req.get('prompt', '')}"]
+    if origin := req.get("origin"):  # an expanded image: the idea, and what the tagger found of its request
+        lines.insert(1, f"idea ({origin['provider']} · {origin['model']}): {origin['idea']}")
+        if a := art.get("adherence"):
+            outside = f" · {len(a['outside'])} outside PixAI's vocabulary" if a["outside"] else ""
+            lines.append(f"adherence: {len(a['found'])} / {len(a['found']) + len(a['missed'])} found{outside}")
+            lines.append("missed: " + (", ".join(t.replace("_", " ") for t in a["missed"]) or "none"))
     if "reference" in req:  # a colour match has no prompt of its own: write in both panels'
         lines[1:] = [f"{k} #{req[k]} prompt: {json.loads(get(api, f'/artifacts/{req[k]}')['request_json']).get('prompt', '')}"
                      for k in ("source", "reference")]

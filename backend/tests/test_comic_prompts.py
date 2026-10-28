@@ -581,6 +581,7 @@ def test_an_expanded_render_is_expanded_once_then_filtered_again(cx, t2i):
     assert locked == f"{MONO}, holding cup, aoi" and idea == "holding cup"  # locked tags already filtered
     assert req["prompt"] == f"{MONO}, holding cup, aoi, safe, 1girl, smile. under a clear sky." and req.get("expand") is None
     assert req["origin"]["provider"] == "gemini" and req["characters"] == []
+    assert req["origin"]["requested"] == ["1girl", "smile"]  # monochrome took the colour tags out of the request too
     snap = doc["panels"][ep["pages"][0]["panels"][0]["id"]]["snapshot"]
     assert snap["expanded"] and snap["prompt"] == req["prompt"] and snap["expand"]["idea"] == "holding cup"
     assert snap["mono"]["removed_tags"] == ["blue hair", "red eyes", "blue sky", "A girl with red eyes smiles"]

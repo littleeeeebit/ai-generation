@@ -654,6 +654,9 @@ def generated_app(settings):
         available = True
         calls = 0
 
+        def vocabulary(self):
+            return frozenset()
+
         def tag(self, image):
             self.calls += 1
             return []

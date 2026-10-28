@@ -44,7 +44,7 @@ class TagBackfill:
                 ctx.check_cancel()
                 try:
                     found = self.tagger.tag(load_still(self.data_dir / art.path))
-                    ctx.with_store(lambda s: s.set_tags(art.id, found))  # noqa: B023
+                    ctx.with_store(lambda s: s.set_tags(art.id, found, self.tagger.vocabulary()))  # noqa: B023
                 except Exception:  # a missing or unreadable file: skipped, the rest go on
                     log.exception("tagging artifact %s failed", art.id)
                     missed.append(art.id)

@@ -118,6 +118,9 @@ def test_a_jobs_artifacts_masks_included_can_be_read_back(client):
 class FakeTagger:
     available = True
 
+    def vocabulary(self):
+        return frozenset()
+
     def tag(self, image):
         return [Tag("rating:g", RATING, 0.9), Tag("1girl", GENERAL, 0.99), Tag("vocaloid", COPYRIGHT, 0.6),
                 Tag("bkub", STYLE, 0.7), Tag("smile", GENERAL, 0.5)]

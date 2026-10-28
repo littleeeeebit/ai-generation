@@ -220,7 +220,7 @@ class JobQueue:
     def _store_tags(self, art: Artifact, found: list) -> None:
         """On the event loop. A failure is logged, the job and the artifact kept."""
         try:
-            self.store.set_tags(art.id, found)
+            self.store.set_tags(art.id, found, self.tagger.vocabulary())
         except Exception:
             log.exception("storing the tags of artifact %s failed", art.id)
 

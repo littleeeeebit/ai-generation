@@ -82,6 +82,7 @@ from studio.comic import (
     staging,
 )
 from studio.comic.models import MAX_CANDIDATES, MAX_PAGES, MAX_PANELS, ColourMode, Frac
+from studio.engine import tags
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import ExpandError
 from studio.pipelines import anima_base
@@ -600,6 +601,8 @@ class ComicRender:
         if req.expand is not None and req.candidates:
             [expanded], [origin] = anima_base.expand(self.expander, self.tags_path, image["prompt"], req.expand, 1, True, ctx)
             fin = prompts.finalise(expanded, req.colour_mode, "render", req.hint)  # locked tags that balanced, escaped tags; the hint last
+            gone = {tags.normalise(t.replace("\\", "")) for t in fin.removed}  # not asked of the render either
+            origin.requested = [t for t in origin.requested if t not in gone]
             image = {**image, "prompt": fin.positive, "origin": origin.model_dump()}
             hashes = {c.index: service._hash(service.candidate_step(image, cont, drawn, c.seed)[1]) for c in req.candidates}
             ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, hashes))

@@ -300,7 +300,7 @@ def create_app(
     async def tag(store: Store, art_id: int, image) -> list[tagger_mod.Tag]:
         """Run the tagger off the event loop and store what it found."""
         found_tags = await asyncio.to_thread(tagger.tag, image)
-        store.set_tags(art_id, found_tags)
+        store.set_tags(art_id, found_tags, tagger.vocabulary())
         return found_tags
 
     def idle(request: Request) -> None:

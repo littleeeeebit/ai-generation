@@ -715,3 +715,37 @@ call (0.9–1.0 s), then sampled a 1024² image. Image #4's inspector read "Fixe
 "Repaired petals on wind → petals in wind", "Dropped fluffy clouds (unknown), warm light
 (unknown)", "Rare afternoon (51 posts)"; image #3 had two repairs (`swirling petals` →
 `falling petals`, `warm lighting` → `warm colors`). The four images match the idea.
+
+### Tag adherence (2026-10-28)
+
+Each expanded image now records how much of its request the render shows. `origin.requested`
+holds the kept general and character tags (normalised; a comic render leaves out what
+monochrome removed). When the queue stores an image's PixAI tags, `Store.set_tags` compares
+them with that list and writes `Artifact.adherence`: found, missed, and outside, which means
+not in PixAI's vocabulary (`Tagger.vocabulary()`, from its `config.json`) and so not counted.
+The same tags the gallery searches are used, so no second tagger call runs. The backfill and the
+on-demand tagging write it the same way. The inspector shows "Adherence 19 / 28 requested tags
+found · 2 outside the tagger's vocabulary" under Expanded from, followed by the missed tags.
+Images made before this have no `requested` and show no line.
+
+`tools/eval_expand.py render` draws `SUBSET` through the running app. That is 8 safe ideas (one
+character, two, Korean, none), one image each with the same seed for every provider.
+`adherence` prints the table. Run on 2026-10-28 on the scratch data dir:
+
+| Run | Images | Found / in vocabulary | Per-image mean | Outside the vocabulary |
+| --- | --- | --- | --- | --- |
+| `deepseek-flash` | 8 / 8 | 138 / 208 (66.3 %) | 66.6 % | 20 / 228 (8.8 %) |
+| `gemini-3.5-flash-lite` | 7 / 8 | 101 / 115 (87.8 %) | 87.8 % | 10 / 125 (8.0 %) |
+
+- Gemini asks for fewer tags (18 per image against 28), so its share is higher.
+  DeepSeek still has more tags found per image (17 against 14). The share alone does not rank
+  the providers.
+- DeepSeek's misses are mostly framing and light that the tagger rarely reports above its
+  threshold (`wide shot` 4, `sunlight` 3, `from side` 3, `cowboy shot` 2). Its other misses are
+  contradictions inside one prompt: `closed eyes` with `aqua eyes`, and `eyes closed` with `red
+  eyes`.
+- `cinematic composition` is outside PixAI's vocabulary (6 of DeepSeek's 20 outside), and so are
+  some characters (`loid forger`) and some actions (`crouching`). That is why the outside count
+  stays apart from the denominator.
+- Gemini refused `ko-neon-umbrella` (a girl with a clear umbrella on a neon street) twice. The job
+  failed with "did not return 1 valid variants", and the row has no adherence.
