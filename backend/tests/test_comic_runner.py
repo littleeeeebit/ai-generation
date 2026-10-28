@@ -329,6 +329,11 @@ def test_preflight_shows_defaults_and_counts_and_refuses_without_reading_secrets
     r = start(w, ep)
     assert r.status_code == 422 and "GEMINI_API_KEY is not set" in r.json()["detail"]
     monkeypatch.setenv("GEMINI_API_KEY", GEMINI_KEY)
+    # DeepSeek chosen: its own key is the one checked.
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    r = w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": {**w.input, "provider": "deepseek"}})
+    assert r.json()["providers"]["script"] == "deepseek"
+    assert any("DEEPSEEK_API_KEY is not set: the script stages ask DeepSeek" in b for b in r.json()["blocking"])
     (scoring.model_dir(w.settings) / scoring.MANIFEST).unlink()
     assert "2 candidates need the scorer" in start(w, ep).json()["detail"]
     assert "nothing to run from" in start(w, ep, given=False).json()["detail"]

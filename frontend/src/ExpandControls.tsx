@@ -3,11 +3,13 @@ import { llmQuery, type ExpandValue, type Provider } from './api'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 import { Textarea } from './components/ui/textarea'
 
-// What leaves the machine, said where the choice is made.
-const PROVIDERS: Record<Provider, string> = {
+// What leaves the machine, said where the choice is made. The local model's translator is a setting.
+export const HOSTED: Record<string, string> = { gemini: 'Gemini', deepseek: 'DeepSeek' }
+const providers = (translator = 'gemini'): Record<Provider, string> => ({
   gemini: 'Gemini (sends the idea to Google)',
-  local: 'Local (Korean ideas are translated by Gemini)',
-}
+  deepseek: 'DeepSeek (sends the idea to DeepSeek, China)',
+  local: `Local (Korean ideas are translated by ${HOSTED[translator] ?? translator})`,
+})
 const DEFAULT = 'default' // Radix Select has no empty value; this one means "the provider's default"
 /** "hf.co/HauhauCS/Gemma-4-E4B-…:Q4_K_M" -> "Gemma-4-E4B-…:Q4_K_M" */
 const modelLabel = (m: string) => m.split('/').at(-1)!
@@ -20,6 +22,7 @@ export function ExpandControls({ value, onChange, onSubmit, placeholder = 'Idea,
   placeholder?: string
 }) {
   const set = (patch: Partial<ExpandValue>) => onChange({ ...value, ...patch })
+  const translator = useQuery(llmQuery).data?.local.translates_with ?? undefined
   return (
     <div className="space-y-3">
       <Textarea
@@ -31,7 +34,7 @@ export function ExpandControls({ value, onChange, onSubmit, placeholder = 'Idea,
         onChange={(e) => set({ idea: e.target.value })}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSubmit() } }}
       />
-      <LlmPicker value={value} onChange={set} labels={PROVIDERS} label="Expand with" />
+      <LlmPicker value={value} onChange={set} labels={providers(translator)} label="Expand with" />
     </div>
   )
 }

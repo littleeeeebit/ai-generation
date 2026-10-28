@@ -17,12 +17,12 @@ from studio import settings as settings_mod
 from studio.api.app import create_app
 from studio.engine import tags
 from studio.engine.llm import (
-    GEMINI_MODELS,
     LOCAL_MODELS,
     Expander,
     ExpandError,
     Variant,
 )
+from studio.settings import DEEPSEEK_MODELS, DEEPSEEK_OUTPUT, GEMINI_MODELS
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.base import RunContext, registry
 from studio.pipelines.t2i_anima import T2IAnima, T2IAnimaRequest
@@ -114,6 +114,9 @@ def test_request_prompt_rules():
         assert req(expand={**idea, "provider": "local", "model": m}).expand.model == m
     with pytest.raises(ValidationError, match="local model"):
         req(expand={**idea, "provider": "local", "model": "qwen2.5:7b-instruct-q5_K_M"})
+    assert req(expand={**idea, "provider": "deepseek", "model": "deepseek-flash"}).expand.model == "deepseek-flash"
+    with pytest.raises(ValidationError, match="deepseek model"):
+        req(expand={**idea, "provider": "deepseek", "model": "gemini-3.5-flash-lite"})
     with pytest.raises(ValidationError):
         req(expand={"idea": "   "})
 
@@ -232,8 +235,9 @@ def test_korean_idea_is_translated_only_for_local(tmp_path):
     outs, log, ex = run(tmp_path, {"expand": {"idea": "a girl", "provider": "local"}})
     assert "translate" not in log and outs[0].params["origin"]["idea_en"] is None
 
-    outs, log, ex = run(tmp_path, {"expand": {"idea": "비 오는 날의 소녀"}})
-    assert "translate" not in log and ex.seen == ["비 오는 날의 소녀"]
+    for provider in ("gemini", "deepseek"):  # hosted models read the Korean idea as written
+        outs, log, ex = run(tmp_path, {"expand": {"idea": "비 오는 날의 소녀", "provider": provider}})
+        assert "translate" not in log and ex.seen == ["비 오는 날의 소녀"]
 
 
 def test_missing_dictionary_fails_before_any_llm_call(tmp_path):
@@ -397,6 +401,76 @@ def test_translate(tmp_path, server, key):
     assert body["messages"][1]["content"] == "비 오는 날의 소녀"
 
 
+@pytest.fixture
+def ds_key(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-ds-secret-456")
+    return "sk-ds-secret-456"
+
+
+def test_deepseek_json_mode_retry_and_one_client(tmp_path, server, ds_key):
+    # A cut answer, then an empty one (DeepSeek documents both in JSON mode), then the right count.
+    answers = iter(['{"variants": [', "", variants_json(2), variants_json(1)])
+    ds = server(lambda path, body: (200, completion(next(answers))))
+    ex = Expander(Settings(tmp_path), deepseek_url=ds.url)
+    with pytest.raises(ExpandError, match="deepseek model deepseek-flash did not return 2 valid.*another provider"):
+        ex.expand("", "비 오는 날", 2, "deepseek", "deepseek-flash")
+    client = ex._clients["deepseek"]
+    assert len(ex.expand("", "비 오는 날", 2, "deepseek", "deepseek-flash")) == 2
+    assert ex._clients["deepseek"] is client  # made once, kept for the process
+    assert client.timeout == 300  # a long panel script outlasts Gemini's 60 s
+    path, body = ds.calls[0]
+    assert path == "/chat/completions" and body["model"] == "deepseek-flash"
+    assert body["response_format"] == {"type": "json_object"}  # json_schema is refused with HTTP 400
+    assert body["max_tokens"] == DEEPSEEK_OUTPUT and body["thinking"] == {"type": "disabled"}
+    system, rule, user = body["messages"]
+    assert system["role"] == rule["role"] == "system" and '"variants"' in rule["content"] and "JSON" in rule["content"]
+    assert "비 오는 날" in user["content"]  # read as written: no translation call
+    assert ex.default_model("deepseek") == DEEPSEEK_MODELS[0]
+
+
+def test_deepseek_errors_name_the_fix_and_never_carry_the_key(tmp_path, server, ds_key, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    errs = []
+    for status, data, want in [
+        (200, completion(None, "content_filter"), "deepseek blocked the idea.*another provider"),
+        (200, completion("{", "insufficient_system_resource"), "lack of capacity"),
+        (401, {"error": {"message": f"bad key {ds_key}"}}, "HTTP 401.*check DEEPSEEK_API_KEY in Settings"),
+        (402, {"error": {"message": "Insufficient Balance"}}, "HTTP 402.*no balance"),
+    ]:
+        s = server(lambda path, body, st=status, d=data: (st, d))
+        with pytest.raises(ExpandError, match=want) as e:
+            Expander(Settings(tmp_path), deepseek_url=s.url).video_prompt("wan", None, None, "run", "deepseek", "deepseek-flash")
+        errs.append(e)
+    with pytest.raises(ExpandError, match="cannot reach DeepSeek"):
+        Expander(Settings(tmp_path), deepseek_url=closed_port_url()).expand("", "rain", 1, "deepseek", "deepseek-flash")
+    for e in errs:
+        assert ds_key not in str(e.value) and ds_key not in repr(e.value)
+    assert all(ds_key not in r.getMessage() for r in caplog.records)
+    monkeypatch.delenv("DEEPSEEK_API_KEY")
+    with pytest.raises(ExpandError, match="DEEPSEEK_API_KEY is not set; set it in Settings"):
+        Expander(Settings(tmp_path)).expand("", "rain", 1, "deepseek", "deepseek-flash")
+    with pytest.raises(ExpandError, match="DEEPSEEK_API_KEY.*DeepSeek to translate a Korean idea"):
+        Expander(Settings(tmp_path, translate_provider="deepseek")).translate("비")
+
+
+def test_translate_with_deepseek_when_set(tmp_path, server, ds_key):
+    ds = server(lambda path, body: (200, completion("she says, [[Q1]] in the rain")))
+    ex = Expander(Settings(tmp_path, translate_provider="deepseek"), deepseek_url=ds.url)
+    assert ex.translate('비 속에서 "안녕" 이라고 말한다') == 'she says, "안녕" in the rain'
+    [(_, body)] = ds.calls
+    assert body["model"] == "deepseek-flash" and body["thinking"] == {"type": "disabled"}
+    assert "response_format" not in body
+
+
+@pytest.mark.parametrize("provider", ["deepseek", "gemini"])
+@pytest.mark.parametrize("finish", ["insufficient_system_resource", "length"])
+def test_translation_cut_short_fails_instead_of_dropping_part_of_the_idea(tmp_path, server, key, ds_key, provider, finish):
+    s = server(lambda path, body: (200, completion("a girl", finish)))
+    ex = Expander(Settings(tmp_path, translate_provider=provider), gemini_url=s.url + "/", deepseek_url=s.url)
+    with pytest.raises(ExpandError, match=f"{provider} stopped the translation before it finished \\({finish}\\).*English"):
+        ex.translate("비 오는 날 우산을 든 소녀")
+
+
 # --- .env
 
 
@@ -440,15 +514,19 @@ def test_env_example_lists_every_variable_the_code_reads():
 
 def test_llm_status_without_key_or_ollama(tmp_path, monkeypatch, fake):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     settings = Settings(tmp_path / "data", local_llm_url=closed_port_url())
     app = create_app(settings, registry(fake), FakeEngine([]), Expander(settings))
     with TestClient(app, base_url="http://127.0.0.1") as c:
         body = c.get("/llm").json()
         assert not body["gemini"]["ready"] and "GEMINI_API_KEY" in body["gemini"]["reason"]
+        assert not body["deepseek"]["ready"] and "DEEPSEEK_API_KEY" in body["deepseek"]["reason"]
         assert not body["local"]["ready"] and "not reachable" in body["local"]["reason"]
         monkeypatch.setenv("GEMINI_API_KEY", "sk-test-secret-123")
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-ds-secret-456")
         r = c.get("/llm")
-        assert r.json()["gemini"]["ready"] and "sk-test-secret-123" not in r.text
+        assert r.json()["gemini"]["ready"] and r.json()["deepseek"]["ready"]
+        assert "sk-test-secret-123" not in r.text and "sk-ds-secret-456" not in r.text
 
 
 def test_default_local_model_resolves_to_an_installed_one(tmp_path, server):
@@ -534,6 +612,7 @@ def test_llm_status_lists_only_the_allowed_models(tmp_path, server):
     status = Expander(Settings(tmp_path, local_llm_url=ollama.url)).status()
     assert status["local"]["models"] == [LOCAL_MODELS[0], LOCAL_MODELS[2]]  # allowlist order
     assert status["local"]["ready"] and status["gemini"]["models"] == list(GEMINI_MODELS)
+    assert status["deepseek"]["models"] == ["deepseek-flash"] == [status["deepseek"]["default_model"]]
 
     none = server(lambda path, body: (200, {"models": [{"name": "qwen2.5:7b-instruct-q5_K_M"}]}))
     status = Expander(Settings(tmp_path, local_llm_url=none.url)).status()

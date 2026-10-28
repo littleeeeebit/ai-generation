@@ -12,6 +12,7 @@ import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 import dotenv
 
@@ -19,8 +20,8 @@ import dotenv
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-# The allowed values of STUDIO_GEMINI_MODEL and STUDIO_LOCAL_MODEL; engine/llm.py and requests
-# take them from here. Local: uncensored builds only, picked by the phase 3 bake-off (user,
+# The allowed values of STUDIO_GEMINI_MODEL and STUDIO_LOCAL_MODEL, and DeepSeek's one model (on
+# its own API, chosen by the user 2026-10-28); engine/llm.py and requests take them from here. Local: uncensored builds only, picked by the phase 3 bake-off (user,
 # 2026-09-25); Ollama tags, `ollama pull` each one.
 GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
 LOCAL_MODELS = (
@@ -32,6 +33,15 @@ LOCAL_MODELS = (
 # flash-lite models' published limits). A panel script checks its worst case against these.
 GEMINI_CONTEXT = 1_048_576
 GEMINI_OUTPUT = 65_536
+DEEPSEEK_MODELS = ("deepseek-flash",)
+# deepseek-flash, from api-docs.deepseek.com (Models & Pricing, read 2026-10-28): context "1M",
+# read as the smaller 10^6; output 384K, which the API states as max_tokens in [1, 393216].
+DEEPSEEK_CONTEXT = 1_000_000
+DEEPSEEK_OUTPUT = 393_216
+# Who may write: the hosted providers send the text out, local stays on this PC.
+Provider = Literal["gemini", "deepseek", "local"]
+MODELS = {"gemini": GEMINI_MODELS, "deepseek": DEEPSEEK_MODELS, "local": LOCAL_MODELS}
+HOSTED_LIMITS = {"gemini": (GEMINI_CONTEXT, GEMINI_OUTPUT), "deepseek": (DEEPSEEK_CONTEXT, DEEPSEEK_OUTPUT)}
 
 
 @dataclass(frozen=True)
@@ -55,6 +65,8 @@ class Settings:
     gemini_model: str = "gemini-3.5-flash-lite"
     local_model: str = "hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M"
     local_llm_url: str = "http://127.0.0.1:11434"
+    # The hosted provider that translates a Korean idea for the local model.
+    translate_provider: str = "gemini"
     # The context (prompt and answer, in tokens) a panel script call asks Ollama for. Measured
     # 2026-09-27 at 32768 with a 1.1 GiB desktop: Gemma-4-E4B 6.05 GiB, Qwen3.5-9B 8.49 GiB of 10.
     local_context: int = 32768
@@ -194,6 +206,7 @@ def load() -> Settings:
         gemini_model=os.environ.get("STUDIO_GEMINI_MODEL") or Settings.gemini_model,
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
+        translate_provider=os.environ.get("STUDIO_TRANSLATE_PROVIDER") or Settings.translate_provider,
         local_context=int(os.environ.get("STUDIO_LOCAL_CONTEXT") or Settings.local_context),
         mica_port=int(os.environ.get("STUDIO_MICA_PORT") or Settings.mica_port),
         ram_budget_gb=float(os.environ.get("STUDIO_RAM_BUDGET_GB") or Settings.ram_budget_gb),
@@ -230,15 +243,18 @@ KNOWN = {
         Var("STUDIO_SAGE", "bool", "SageAttention; off is PyTorch SDPA, closer to ComfyUI's images, slower", _on(Settings.sage)),
         Var("STUDIO_RAM_BUDGET_GB", "float", "System RAM (GiB) models may stay in between jobs", str(Settings.ram_budget_gb)),
         Var("STUDIO_H3_MEMTRACE", "file", "Diagnosis: each H3 job dumps a CUDA memory snapshot here"),
-        Var("GEMINI_API_KEY", "secret", "Gemini, for expansion and translating Korean ideas"),
+        Var("GEMINI_API_KEY", "secret", "Gemini, for expansion, comic scripts, video prompts and translating Korean ideas"),
+        Var("DEEPSEEK_API_KEY", "secret", "DeepSeek (api.deepseek.com), for expansion, comic scripts, video prompts and translating Korean ideas"),
         Var("TYPESAFE_API_KEY", "secret", "TypeSafe, for Jev's layout choice in comics (studio.comic.choice)"),
         Var("STUDIO_GEMINI_MODEL", "choice", "Default Gemini model", Settings.gemini_model, GEMINI_MODELS),
         Var("STUDIO_LOCAL_MODEL", "choice", "Default local model (Ollama)", Settings.local_model, LOCAL_MODELS),
         Var("STUDIO_LOCAL_LLM_URL", "url", "Ollama base URL", Settings.local_llm_url),
+        Var("STUDIO_TRANSLATE_PROVIDER", "choice", "Who translates a Korean idea for the local model (the idea is sent there)",
+            Settings.translate_provider, ("gemini", "deepseek")),
         Var("STUDIO_LOCAL_CONTEXT", "int", "Tokens a local panel-script call may hold (Ollama num_ctx); more takes more VRAM", str(Settings.local_context)),
         Var("STUDIO_MICA_PORT", "int", "Loopback port of the local Mica helper for comic layouts (only while it answers)", str(Settings.mica_port)),
         # A proxy URL can carry a password.
-        Var("HTTPS_PROXY", "secret", "HTTP proxy for the tag dictionary tool; the backend's Gemini calls use it too"),
+        Var("HTTPS_PROXY", "secret", "HTTP proxy for the tag dictionary tool; the backend's Gemini and DeepSeek calls use it too"),
         Var("GELBOORU_API_KEY", "secret", "Gelbooru, for tools/fetch_gelbooru_tags.py"),
         Var("GELBOORU_USER_ID", "int", "Gelbooru user id, for tools/fetch_gelbooru_tags.py"),
         Var("CIVITAI_TOKEN", "secret", "Civitai, for tools/convert_anima29b.py and the Wan experts (tools/fetch_models.py)"),

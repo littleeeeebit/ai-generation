@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import type { components } from '../api/schema'
 import { Button } from '../components/ui/button'
+import { HOSTED } from '../ExpandControls'
 import { RUN_STAGES, seconds } from './doc'
 import type { Episode } from './EpisodeEditor'
 import { FORMATS, type Format } from './exports'
@@ -179,7 +180,7 @@ function Preflight({ pre, situation }: { pre: Preflight | null; situation: boole
       <p className="text-xs text-muted-foreground">
         Face detail {d.detail_faces ? 'on' : 'off'} · scene colours {d.colour_match ? 'on' : 'off'} · unifying pass {d.unify ? 'on' : 'off'}
         {' '}· upscale {d.upscale || c.upscale > 0 ? `${c.upscale} panel${c.upscale === 1 ? '' : 's'}` : 'off'} · {d.colour_mode === 'monochrome' ? 'monochrome' : 'colour'}
-        {' '}· script by {pre.providers.script === 'gemini' ? 'Gemini' : 'the local model'}{!situation && ' (from the last beats run)'}
+        {' '}· script by {HOSTED[pre.providers.script] ?? 'the local model'}{!situation && ' (from the last beats run)'}
       </p>
       <p className="text-sm tabular-nums">About {range(pre.estimate.low, pre.estimate.high)}</p>
       <details className="text-xs text-muted-foreground">

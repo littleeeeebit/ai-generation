@@ -22,17 +22,12 @@ from pydantic import (
 )
 
 from studio.engine import lllite, lora, tags
-from studio.engine.llm import (
-    GEMINI_MODELS,
-    LOCAL_MODELS,
-    Expander,
-    ExpandError,
-    has_hangul,
-)
+from studio.engine.llm import Expander, ExpandError, has_hangul
 from studio.engine.registry import ANIMA
 from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
 from studio.pipelines.base import ArtifactRef, RunContext
 from studio.pipelines.cast import WithCharacters
+from studio.settings import MODELS, Provider
 
 # Recommended negative from the base Anima model card; the 2.9B card defers to base Anima prompting.
 NEGATIVE = (
@@ -125,12 +120,12 @@ class Expand(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     idea: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
-    provider: Literal["gemini", "local"] = "gemini"
+    provider: Provider = "gemini"  # the bar sends deepseek by default for images, gemini for video
     model: str | None = None  # None: the provider's default in Settings, resolved at run time
 
     @model_validator(mode="after")
     def _known_model(self):
-        allowed = GEMINI_MODELS if self.provider == "gemini" else LOCAL_MODELS
+        allowed = MODELS[self.provider]
         if self.model not in (None, *allowed):
             raise ValueError(f"{self.provider} model must be one of {', '.join(allowed)}")
         return self

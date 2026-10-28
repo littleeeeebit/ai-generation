@@ -176,12 +176,14 @@ class LoraPatch(BaseModel):
 class LlmProvider(BaseModel):
     ready: bool
     default_model: str
-    models: list[str]  # gemini: the ids it accepts; local: installed in Ollama
+    models: list[str]  # gemini, deepseek: the ids it accepts; local: installed in Ollama
     reason: str | None  # why it is not ready
+    translates_with: str | None = None  # local: the hosted provider a Korean idea is sent to first
 
 
 class LlmInfo(BaseModel):
     gemini: LlmProvider
+    deepseek: LlmProvider
     local: LlmProvider
 
 

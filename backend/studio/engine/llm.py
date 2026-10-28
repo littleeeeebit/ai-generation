@@ -1,8 +1,9 @@
 """Prompt expansion by an LLM, for images (Anima tags) and for video (a motion paragraph for Wan):
-Gemini through its OpenAI-compatible endpoint, or a local model
+Gemini through its OpenAI-compatible endpoint, DeepSeek through its own (api.deepseek.com, the
+same openai client), or a local model
 through Ollama's native /api/chat (only it takes keep_alive). The local model runs on the GPU while
 Anima waits in system RAM (ModelRegistry.offload), and is unloaded as soon as it answers.
-Both answer the same schema, so everything after the call is shared.
+All answer the same schema, so everything after the call is shared.
 
 Logs carry provider, model, latency and token counts, never the idea, the prompt or the key.
 """
@@ -23,15 +24,26 @@ from studio.engine.tags import RATINGS
 
 # The only models a request may name (LOCAL_MODELS: uncensored builds only), kept in settings so
 # the settings screen offers the same list.
-from studio.settings import GEMINI_MODELS, LOCAL_MODELS, Settings
+from studio.settings import DEEPSEEK_MODELS, DEEPSEEK_OUTPUT, LOCAL_MODELS, MODELS, Settings
 
 log = logging.getLogger(__name__)
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-KEY = "GEMINI_API_KEY"
+DEEPSEEK_URL = "https://api.deepseek.com"
+# The hosted providers: their key variables and the names messages use.
+KEYS = {"gemini": "GEMINI_API_KEY", "deepseek": "DEEPSEEK_API_KEY"}
+NAMES = {"gemini": "Gemini", "deepseek": "DeepSeek"}
+# Seconds one hosted call may take. DeepSeek wrote a 4-page panel script (3080 tokens) in 16 s,
+# about 190 tokens/s (2026-10-28): 60 s would cut a 16-page one (~12K tokens), 300 s holds ~57K.
+TIMEOUTS = {"gemini": 60, "deepseek": 300}
 # No safety settings are sent: the OpenAI-compatible endpoint rejects them in every form
 # (measured 2026-09-25), and Google documents the default block threshold as Off for Gemini 2.5
 # and 3 models, the lowest level there is.
+# DeepSeek answers response_format json_schema with HTTP 400 "This response_format type is
+# unavailable now" (measured 2026-10-28): it runs JSON Output mode, the schema rides in the system
+# message (its docs ask for the word json and the shape), and pydantic checks the answer as it
+# checks Ollama's. Thinking is off: the default high effort is slow for a tag list.
+JSON_REPLY = "\nReply with one JSON object that validates against this JSON schema:\n{schema}\n"
 HANGUL = re.compile("[가-힣]")
 # Local calls never go through a proxy set for the dictionary tool.
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -135,8 +147,8 @@ class ExpandError(RuntimeError):
     """A failure a person can act on; the job fails with this message."""
 
 
-def _key() -> str | None:
-    return os.environ.get("GEMINI_API_KEY")  # read per call: .env is loaded by settings.load()
+def _key(provider: str) -> str | None:
+    return os.environ.get(KEYS[provider])  # read per call: .env is loaded by settings.load()
 
 
 def has_hangul(text: str) -> bool:
@@ -144,12 +156,15 @@ def has_hangul(text: str) -> bool:
 
 
 class Expander:
-    """One per server process, called only from the GPU worker thread. The openai client is made
-    on the first Gemini call and lives until the process exits (see phase 3 plan, item 4)."""
+    """One per server process, called only from the GPU worker thread. Each hosted provider's
+    openai client is made on its first call, in that thread, kept in `_clients` by provider and
+    owned by this Expander; it is never closed and lives until the process exits, which frees its
+    connection pool (see phase 3 plan, item 4). One thread calls, so no lock."""
 
-    def __init__(self, settings: Settings, gemini_url: str = GEMINI_URL):
-        self.settings, self.gemini_url = settings, gemini_url
-        self._client: openai.OpenAI | None = None
+    def __init__(self, settings: Settings, gemini_url: str = GEMINI_URL, deepseek_url: str = DEEPSEEK_URL):
+        self.settings = settings
+        self.urls = {"gemini": gemini_url, "deepseek": deepseek_url}
+        self._clients: dict[str, openai.OpenAI] = {}
         self.unload_timeout = 15.0  # seconds for Ollama to free the GPU after answering
 
     def default_model(self, provider: str) -> str:
@@ -158,6 +173,8 @@ class Expander:
         model Ollama lacks."""
         if provider == "gemini":
             return self.settings.gemini_model
+        if provider == "deepseek":
+            return DEEPSEEK_MODELS[0]
         try:
             installed = self._installed()
         except ExpandError:
@@ -192,7 +209,8 @@ class Expander:
             if out is not None and len(out.variants) == n:
                 return out.variants
         raise ExpandError(
-            f"{provider} model {model} did not return {n} valid variants, after one retry"
+            f"{provider} model {model} did not return {n} valid variants, after one retry; if it refused "
+            "the idea, reword it or choose another provider"
         )
 
     def video_prompt(
@@ -228,7 +246,8 @@ class Expander:
                 continue
             if out is not None and out.prompt.strip():
                 return out.prompt.strip()
-        raise ExpandError(f"{provider} model {model} did not return a video prompt, after one retry")
+        raise ExpandError(f"{provider} model {model} did not return a video prompt, after one retry; if it "
+                          "refused the idea, reword it or choose another provider")
 
     def generate_structured(self, messages: list[dict], provider: str, model: str, schema: type[BaseModel],
                             context: int | None = None):
@@ -238,11 +257,14 @@ class Expander:
         local call asks Ollama for (num_ctx); None keeps Ollama's default."""
         if provider == "gemini":
             return self._gemini_parse(messages, model, schema)
+        if provider == "deepseek":
+            return self._deepseek_parse(messages, model, schema)
         return self._local_parse(messages, model, schema, context)
 
     def translate(self, idea: str) -> str:
-        """A Korean idea to English for the local model, by the default Gemini model. Text in
-        double quotes is dialogue and comes back verbatim, untranslated."""
+        """A Korean idea to English for the local model, by the default model of the provider
+        Settings.translate_provider names. Text in double quotes is dialogue and comes back
+        verbatim, untranslated."""
         spans: list[str] = []
 
         def hold(m: re.Match) -> str:
@@ -250,8 +272,9 @@ class Expander:
             return f"[[Q{len(spans)}]]"
 
         masked = QUOTED.sub(hold, idea)
-        model = self.settings.gemini_model
-        client = self._gemini(translating=True)
+        provider = self.settings.translate_provider
+        model = self.default_model(provider)
+        client = self._hosted(provider, translating=True)
         start = time.monotonic()
         try:
             r = client.chat.completions.create(
@@ -260,13 +283,17 @@ class Expander:
                     {"role": "system", "content": TRANSLATE + (KEEP_PLACEHOLDERS if spans else "")},
                     {"role": "user", "content": masked},
                 ],
+                **({"extra_body": {"thinking": {"type": "disabled"}}} if provider == "deepseek" else {}),
             )
         except openai.OpenAIError as e:
-            raise self._gemini_error(e, translating=True) from None
+            raise self._error(provider, e, translating=True) from None
         choice = r.choices[0]
         if choice.finish_reason == "content_filter" or not choice.message.content:
-            raise self._blocked(choice.finish_reason, translating=True)
-        self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
+            raise self._blocked(provider, choice.finish_reason, translating=True)
+        if choice.finish_reason != "stop":  # cut short (length, insufficient_system_resource): part of the idea is lost
+            raise ExpandError(f"{provider} stopped the translation before it finished ({choice.finish_reason}); "
+                              "try again, or write the idea in English")
+        self._log(provider, model, start, r.usage and r.usage.prompt_tokens,
                   r.usage and r.usage.completion_tokens)
         out = choice.message.content.strip()
         for i, span in enumerate(spans, 1):
@@ -277,15 +304,11 @@ class Expander:
 
     def status(self) -> dict:
         """Per provider: ready, default model, installed models, and why not ready."""
-        key = bool(_key())
-        out = {
-            "gemini": {
-                "ready": key,
-                "default_model": self.settings.gemini_model,
-                "models": list(GEMINI_MODELS),
-                "reason": None if key else f"{KEY} is not set",
-            }
-        }
+        out = {}
+        for p, var in KEYS.items():
+            key = bool(_key(p))
+            out[p] = {"ready": key, "default_model": self.default_model(p), "models": list(MODELS[p]),
+                      "reason": None if key else f"{var} is not set"}
         try:
             models = self._installed()
             local = {"ready": bool(models), "models": models,
@@ -297,29 +320,55 @@ class Expander:
         default = self.settings.local_model
         if local["models"] and default not in local["models"]:
             default = local["models"][0]
-        out["local"] = {**local, "default_model": default}
+        out["local"] = {**local, "default_model": default, "translates_with": self.settings.translate_provider}
         return out
 
-    # --- Gemini
+    # --- hosted (Gemini, DeepSeek)
 
-    def _gemini(self, translating: bool = False) -> openai.OpenAI:
-        key = _key()
+    def _hosted(self, provider: str, translating: bool = False) -> openai.OpenAI:
+        key, var = _key(provider), KEYS[provider]
         if not key:
             raise ExpandError(
-                f"{KEY} is not set; the local model needs Gemini to translate a Korean idea. "
-                "Set it in .env at the repository root, or write the idea in English"
+                f"{var} is not set; the local model needs {NAMES[provider]} to translate a Korean idea. "
+                "Set it in Settings (or .env at the repository root) and restart, or write the idea in English"
                 if translating
-                else f"{KEY} is not set; set it in the environment or in .env at the repository root"
+                else f"{var} is not set; set it in Settings (or .env at the repository root) and restart"
             )
-        if self._client is None:
-            self._client = openai.OpenAI(
-                api_key=key, base_url=self.gemini_url, timeout=60, max_retries=2
+        if provider not in self._clients:
+            self._clients[provider] = openai.OpenAI(
+                api_key=key, base_url=self.urls[provider], timeout=TIMEOUTS[provider], max_retries=2
             )
-        return self._client
+        return self._clients[provider]
+
+    def _deepseek_parse(self, messages: list[dict], model: str, schema: type[BaseModel]):
+        """As _gemini_parse, in JSON Output mode (see JSON_REPLY): None when the answer is empty,
+        which DeepSeek documents for this mode; a cut or non-JSON answer raises ValidationError."""
+        client = self._hosted("deepseek")
+        rule = {"role": "system", "content": JSON_REPLY.format(schema=json.dumps(schema.model_json_schema()))}
+        start = time.monotonic()
+        try:
+            r = client.chat.completions.create(
+                model=model,
+                messages=[*messages, rule] if messages[0]["role"] != "system" else [messages[0], rule, *messages[1:]],
+                response_format={"type": "json_object"},
+                max_tokens=DEEPSEEK_OUTPUT,  # unset, non-thinking mode stops at 8K: a panel script needs more
+                extra_body={"thinking": {"type": "disabled"}},
+            )
+        except openai.OpenAIError as e:
+            raise self._error("deepseek", e) from None
+        choice = r.choices[0]
+        if choice.finish_reason == "content_filter":
+            raise self._blocked("deepseek", choice.finish_reason)
+        if choice.finish_reason == "insufficient_system_resource":
+            raise ExpandError("DeepSeek stopped mid-answer for lack of capacity on its side; try again shortly")
+        usage = self._log("deepseek", model, start, r.usage and r.usage.prompt_tokens,
+                          r.usage and r.usage.completion_tokens)
+        content = choice.message.content
+        return (schema.model_validate_json(content) if content and content.strip() else None), usage
 
     def _gemini_parse(self, messages: list[dict], model: str, schema: type[BaseModel]):
         """The parsed answer (None when the model answered without one) and the usage."""
-        client = self._gemini()
+        client = self._hosted("gemini")
         start = time.monotonic()
         try:
             r = client.chat.completions.parse(
@@ -329,33 +378,40 @@ class Expander:
                 reasoning_effort="low",
             )
         except openai.ContentFilterFinishReasonError:
-            raise self._blocked("content_filter") from None
+            raise self._blocked("gemini", "content_filter") from None
         except openai.OpenAIError as e:
-            raise self._gemini_error(e) from None
+            raise self._error("gemini", e) from None
         choice = r.choices[0]
         if choice.finish_reason == "content_filter":
-            raise self._blocked(choice.finish_reason)
+            raise self._blocked("gemini", choice.finish_reason)
         usage = self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
                           r.usage and r.usage.completion_tokens)
         return choice.message.parsed, usage
 
-    def _blocked(self, reason, translating: bool = False) -> ExpandError:
+    @staticmethod
+    def _blocked(provider: str, reason, translating: bool = False) -> ExpandError:
         if translating:
             return ExpandError(
-                f"gemini blocked the translation ({reason}); write that idea in English for the "
-                "local model"
+                f"{provider} blocked the translation ({reason}); write that idea in English for the "
+                "local model, or set STUDIO_TRANSLATE_PROVIDER to the other provider"
             )
-        return ExpandError(f"gemini blocked the idea ({reason}); the other provider is local")
+        return ExpandError(f"{provider} blocked the idea ({reason}); reword it, or choose another provider or local")
 
-    def _gemini_error(self, e: openai.OpenAIError, translating: bool = False) -> ExpandError:
+    def _error(self, provider: str, e: openai.OpenAIError, translating: bool = False) -> ExpandError:
         what = "translation" if translating else "request"  # expansion, a video prompt or a comic script
         if isinstance(e, openai.APIStatusError):
-            msg = f"gemini {what} failed with HTTP {e.status_code}: {e.message}"
+            hint = {401: f"check {KEYS[provider]} in Settings", 402: f"the {NAMES[provider]} account has no balance left",
+                    429: "rate limited; wait and try again"}.get(e.status_code)
+            if hint is None and e.status_code >= 500:
+                hint = f"{NAMES[provider]} is failing or overloaded; try again later"
+            # The provider's own words, not the SDK's dump of the whole body.
+            detail = e.body.get("message") if isinstance(e.body, dict) and e.body.get("message") else e.message
+            msg = f"{provider} {what} failed with HTTP {e.status_code}" + (f" ({hint})" if hint else "") + f": {detail}"
         elif isinstance(e, openai.APIConnectionError):
-            msg = f"cannot reach Gemini at {self.gemini_url} ({type(e).__name__})"
+            msg = f"cannot reach {NAMES[provider]} at {self.urls[provider]} ({type(e).__name__})"
         else:
-            msg = f"gemini {what} failed: {e}"
-        key = _key()
+            msg = f"{provider} {what} failed: {e}"
+        key = _key(provider)
         return ExpandError(msg.replace(key, "[key]") if key else msg)
 
     # --- local (Ollama)
