@@ -751,7 +751,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       <div role="group" aria-label="Episode view" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
         {(['pages', 'script', 'run'] as const).map((v) => (
           <button key={v} type="button" aria-pressed={view === v}
-            className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="rounded-[4px] px-2 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => setView(v)}>
             {v === 'pages' ? 'Pages' : v === 'script' ? 'Script' : 'Run'}
           </button>

@@ -56,13 +56,15 @@ export function RunPanel({ episode, beatsDraft, save, onServer, onReload, onSent
   const key = JSON.stringify([id, episode.revision, formats, sent])
 
   useEffect(() => { // what a run would do now, re-read as the episode, the formats or the situation change
+    // read back from the key: `sent` is a new object on every poll of a running run
+    const [, , f, s] = JSON.parse(key) as [string, number, Format[], BeatsInput | null]
     let current = true
     const t = setTimeout(() => {
-      void api.POST('/comics/{id}/run-to-end/preflight', { params: { path: { id } }, body: { formats, input: sent } })
+      void api.POST('/comics/{id}/run-to-end/preflight', { params: { path: { id } }, body: { formats: f, input: s } })
         .then(({ data }) => { if (current && data) setPre({ key, data }) })
     }, 300)
     return () => { current = false; clearTimeout(t) }
-  }, [id, key, formats, sent])
+  }, [id, key])
 
   const running = run?.status === 'running'
   useEffect(() => {
