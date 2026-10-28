@@ -209,9 +209,14 @@ Peaks over the whole session, sampled each second:
 - Reopen and Reset of an earlier run could take over an episode while another run was running or paused. They now wait for that run like Start and Resume, and Reopen makes the reopened run the episode's run.
 - A layout the runner generated (no Choice, or NONE) skipped the layout gate in review mode and had nothing to reset to. It now pauses at the gate, with its earlier frames kept for Reset.
 
+### Review round 2 (2026-10-28)
+
+- Beats generated again at the gate with another page count or model were followed by the beats but not by the run: Continue split them with the input the run was started with. Every script stage now reads the input that the current beats were written from, when it needs it: the beats run whose result is the current beats, not a later regeneration that failed. Start's check compares a given input with the same one.
+- Balloon artwork dropped as stale because its balloon moved meanwhile was never drawn again by the run, which then exported a vector balloon still set to Generated. Attempts are now kept per balloon and input hash. A moved balloon is drawn again where it is, and one that failed at its current input stays a nonblocking "drawn as vector" notice in every later sweep.
+
 ### Automated checks
 
-`backend/tests/test_comic_runner.py` has 22 tests. They drive fake Gemini, Jev, T2I, I2I, detail, scorer and detection pipelines through the real queue and service:
+`backend/tests/test_comic_runner.py` has 25 tests. They drive fake Gemini, Jev, T2I, I2I, detail, scorer and detection pipelines through the real queue and service:
 
 - the whole sequence for 1, 4 and 16 pages (the 16-page case bounded: 1 candidate, unify off), checking export order, PDF pages, CBZ names and layered pages; that the submitting thread is never a queue worker; and that a second run makes no job and reuses the exports;
 - review pauses at every gate, with an edit taken at the beats gate; a hand-picked layout staying manual;
@@ -228,4 +233,6 @@ Peaks over the whole session, sampled each second:
 - a balloon collision stopping the run at the balloons until it is moved;
 - a changed situation refused once beats exist;
 - Reopen and Reset of an earlier run waiting for the active one;
-- a generated layout pausing at the layout gate, then resetting.
+- a generated layout pausing at the layout gate, then resetting;
+- the split following beats generated again at the gate (four pages, another model), and keeping the run's input when that regeneration failed;
+- a balloon moved while its artwork is drawn, drawn again where it is.

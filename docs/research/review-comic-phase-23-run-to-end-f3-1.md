@@ -104,7 +104,7 @@ Add a backend test next to test_a_changed_situation_is_refused_once_beats_exist.
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Observed (draft, not verified beyond these tests), in the round 2 fix commit "fix: comic phase 23 — review round 2: …", which also carries this page. The experiment is `backend/tests/test_comic_runner.py::test_the_split_follows_the_input_the_current_beats_were_written_from`, parametrized as `written` and `failed`. On the round-1 runner (a HEAD worktree at cfcf3a7 with the new test), `[written]` failed: the run stopped instead of pausing at the page split. Gemini was asked with the run's original model, `gemini-3.5-flash-lite`, not the regeneration's `gemini-3.1-flash-lite`, and the split was refused: "gave no valid page split after one repair". `[failed]` passed there too, because the old copy matches the unchanged beats. With the fix, `_script_input` reads, once beats exist, the input of the beats run whose result is the current beats (`_written_from`; for beats edited by hand, the newest run that wrote any). Start's preflight compares a given input with that same input. Both cases pass: the split run's input has 4 pages and the new model, and the split has 4 pages. After a failed regeneration it keeps 1 page and the original model. The plain review run (`test_review_mode_pauses_at_each_gate_and_continue_takes_the_edit`) and the whole file still pass (25 passed). The limits named below (a regeneration still running when Continue is pressed, hand-written beats with no generating run) were not exercised.
 
 ## Unresolved limits
 

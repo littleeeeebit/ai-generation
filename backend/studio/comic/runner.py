@@ -215,6 +215,21 @@ def apply_frames(page: Page, layout_id: str, frames: list) -> Page:
     return Page.model_validate(raw)
 
 
+def _undrawn(ep: Episode) -> dict[str, str]:
+    """Generated balloons the page shows without artwork -> the input hash artwork for them is made
+    at (service.balloon_hash, as start_balloon_art plans it)."""
+    ps, st, sc, es = service.pages(ep), service.state(ep), service.script(ep), service.settings(ep)
+    ups = service.post_view(ps, st, sc, es)[3]
+    shown, out = service.shown_ids(ps, st, ups), {}
+    for page in ps:
+        owners, art = page.owners(), {b.id: b.generated for b in service.showing(page, ups, st, es).bubbles}
+        for b in page.bubbles:
+            if b.mode == "generated" and art.get(b.id) is None and b.line_id in owners:
+                p, line = owners[b.line_id]
+                out[str(b.id)] = service.balloon_hash(b, p, line, shown[str(p.id)], es)
+    return out
+
+
 def notices(ep: Episode) -> list[dict]:
     """What a run lists: placement flags (a tail-less balloon among them), staging checks, renders
     that found no pose in the library, generated balloons drawn as vector. None of them stops a run
@@ -253,12 +268,27 @@ def notices(ep: Episode) -> list[dict]:
 
 
 def _script_input(ep: Episode, given: dict | None) -> dict | None:
-    """The beats input a run generates from: the one it was given, else the latest beats run's."""
+    """The situation input every script stage of a run follows, read when the stage needs it. Before
+    beats exist, the one the run was given, else the latest beats run's. Once they exist, the one they
+    were written from (`_written_from`), however the beats changed since the run began."""
+    st, sc = service.state(ep), service.script(ep)
+    if service.status(st, sc, "beats") != "empty" and (written := _written_from(ep)) is not None:
+        return written
     if given is not None:
         return given
-    st = service.state(ep)
     run = st["runs"].get(service._stage(st, "beats").get("run_id") or "")
     return run and run.get("input")
+
+
+def _written_from(ep: Episode) -> dict | None:
+    """The input of the beats run whose result is the current beats; for beats edited by hand since,
+    the newest that wrote any. Not merely the latest submitted: a regeneration that failed, went stale
+    or is still running did not write what the episode shows."""
+    st, sc = service.state(ep), service.script(ep)
+    doc = service._doc(sc, "beats")
+    wrote = [r for r in st["runs"].values() if r["stage"] == "beats" and r.get("result") and r["status"] != "stale"]
+    current = [r for r in wrote if doc is not None and service.doc_hash(type(doc).model_validate(r["result"])) == service.doc_hash(doc)]
+    return (current or wrote or [{}])[-1].get("input")
 
 
 def _same_input(given: dict, written: dict | None) -> bool:
@@ -287,7 +317,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         blocking.append(f"the situation input is not valid: {e.errors()[0]['msg']}")
         beats_in = None
     if given is not None and beats_in is not None and service.status(service.state(ep), sc, "beats") != "empty" \
-            and not _same_input(given, _script_input(ep, None)):
+            and not _same_input(given, _written_from(ep)):
         blocking.append("the situation, leads or locations differ from the ones these beats were written from: generate the beats "
                         "again in Script › Beats to run from them, or put the form back as the beats were written")  # fmt: skip
     todo_script = {s: script_todo(ep, s) for s in SCRIPT}
@@ -435,7 +465,7 @@ class Runner:
         self.store, self.queue, self.settings = store, queue, settings
         self.tasks: dict[str, asyncio.Task] = {}  # run id -> its drive
         self.waiting: dict[str, tuple[str, str, str]] = {}  # run id -> (episode id, "run" | "export", the id it waits on)
-        self.drawn: dict[str, set[str]] = {}  # run id -> balloons its drive sent for artwork: never twice in one drive
+        self.drawn: dict[str, dict[tuple[str, str], str]] = {}  # run id -> (balloon, input hash) its drive sent for artwork -> why it has none
 
     # --- requests (on the event loop)
 
@@ -1140,27 +1170,27 @@ class Runner:
 
     async def _balloon_art(self, episode_id: str, run_id: str):
         ep = self._ep(episode_id)
-        ps, st, sc, es = service.pages(ep), service.state(ep), service.script(ep), service.settings(ep)
-        ups = service.post_view(ps, st, sc, es)[3]
-        generated = [b for page in ps for b in page.bubbles if b.mode == "generated"]
-        if not generated:
+        if not any(b.mode == "generated" for page in service.pages(ep) for b in page.bubbles):
             return "skipped", "no balloon is set to Generated", None
-        drawn = self.drawn.setdefault(run_id, set())  # a failed artwork is drawn as vector, not sent again by a later sweep
-        need = [str(b.id) for page in ps for b in service.showing(page, ups, st, es).bubbles
-                if b.mode == "generated" and b.generated is None and str(b.id) not in drawn]  # fmt: skip
-        drawn.update(need)
+        # Tried once per balloon and input: a result dropped because its balloon moved meanwhile is drawn
+        # again for where it is now; one that failed at this input is drawn as vector and said so.
+        drawn = self.drawn.setdefault(run_id, {})
+        missing = _undrawn(ep)
+        need = [bid for bid, h in missing.items() if (bid, h) not in drawn]
         if need:
             ended = await self._op(episode_id, run_id, "balloon_art", lambda e: service.start_balloon_art(
                 self.store, self.submit, e, e.revision, str(uuid.uuid4()), need))
             if self._stopping(episode_id, run_id) or (isinstance(ended, dict) and ended["status"] == "cancelled"):
                 return "cancelled", None, None
-            if isinstance(ended, str) or ended["status"] == "failed":
-                why = ended if isinstance(ended, str) else ended["error"]
-                self._attend(episode_id, run_id, "balloon_art", [{"stage": "balloon_art", "target": None, "blocking": False,
-                                                                  "message": f"generated balloon artwork failed ({why}): those balloons are drawn as vector"}])  # fmt: skip
-                return "done", "drawn as vector", None
-        self._attend(episode_id, run_id, "balloon_art", [n for n in notices(self._ep(episode_id)) if n["stage"] == "balloon_art"])
-        return "done", None, None
+            why = ended if isinstance(ended, str) else ended["error"] or "no artwork came back"
+            drawn.update({(bid, missing[bid]): why for bid in need})  # keyed by the input it was sent at
+        ep = self._ep(episode_id)
+        failed = {why for bid, h in _undrawn(ep).items() if (why := drawn.get((bid, h)))}
+        self._attend(episode_id, run_id, "balloon_art", [
+            *[n for n in notices(ep) if n["stage"] == "balloon_art"],
+            *[{"stage": "balloon_art", "target": None, "blocking": False,
+               "message": f"generated balloon artwork failed ({why}): those balloons are drawn as vector"} for why in sorted(failed)]])  # fmt: skip
+        return "done", "drawn as vector" if failed else None, None
 
     async def _lettering(self, episode_id: str, run_id: str):
         ep = self._ep(episode_id)

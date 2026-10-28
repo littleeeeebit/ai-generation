@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfReader
 from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode, save
-from test_comic_bubbles import Bodies, Faces
+from test_comic_bubbles import BalloonInpaint, Bodies, Faces
 from test_comic_candidates import Scorer, install_scorer
 from test_comic_choice import KEY, Jev, reply
 from test_comic_layouts import SIDE, STACK, small_library
@@ -34,6 +34,9 @@ from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Job
 from studio.pipelines.base import registry
 from studio.recipes.comic import (
+    ComicBalloonArt,
+    ComicBalloonComposite,
+    ComicBalloonCrop,
     ComicBeats,
     ComicBubbles,
     ComicColour,
@@ -45,7 +48,7 @@ from studio.recipes.comic import (
     ComicRender,
     ComicUnify,
 )
-from studio.settings import Settings
+from studio.settings import GEMINI_MODELS, Settings
 
 GEMINI_KEY = "sk-test-secret-123"
 ALL = ["png", "layered", "pdf", "cbz"]
@@ -114,7 +117,7 @@ def world(tmp_path, monkeypatch):
         return 200, completion(w.answers.pop(0))
 
     w.gemini = FakeServer(gemini)
-    w.jev, w.t2i, w.i2i, w.detail, w.scorer = AnyJev(), T2I(), FakeI2I(), FakeDetail(), Scorer()
+    w.jev, w.t2i, w.i2i, w.detail, w.scorer, w.paint = AnyJev(), T2I(), FakeI2I(), FakeDetail(), Scorer(), BalloonInpaint()
     w.scorer.values = [0.3, 0.8]  # the second candidate is kept
     w.settings = Settings(data_dir=tmp_path / "data")
     install_scorer(w.settings)
@@ -124,7 +127,8 @@ def world(tmp_path, monkeypatch):
     w.app = lambda: create_app(w.settings, registry(
         ComicBeats(expander), ComicPages(expander), ComicPanels(expander), ComicLayout(w.jev.transport),
         ComicRender(None, None, w.settings, w.scorer), ComicCrop(), w.t2i, w.i2i, w.detail, ComicColour(), ComicColourMatch(),
-        ComicUnify(), ComicBubbles(faces, bodies)), ModelRegistry({}), expander)  # fmt: skip
+        ComicUnify(), ComicBubbles(faces, bodies), ComicBalloonArt(w.settings.data_dir), ComicBalloonCrop(), ComicBalloonComposite(),
+        w.paint), ModelRegistry({}), expander)  # fmt: skip
     try:
         with TestClient(w.app(), base_url="http://127.0.0.1") as c:
             w.c = c
@@ -612,3 +616,55 @@ def test_a_generated_layout_pauses_at_the_layout_gate_in_review(world):
     assert ep["run"]["status"] == "done", ep["run"]
     r = w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/stages/layout/reset", json={"expected_revision": ep["revision"]})
     assert r.status_code == 200 and r.json()["pages"][0]["layout_id"] is None
+
+
+# --- review round 2
+
+
+@pytest.mark.parametrize("regenerated", ["written", "failed"])
+def test_the_split_follows_the_input_the_current_beats_were_written_from(world, regenerated):
+    """Beats generated again at the gate with four pages and another model: Continue splits four pages
+    with that model. A regeneration that failed wrote nothing, so the split keeps the run's one page."""
+    w = world
+    ep = run_to(w, episode(w, candidates=1), mode="review")
+    assert ep["run"]["current_stage"] == "beats"
+    model = GEMINI_MODELS[-1]
+    w.answers[:] = script_answers(4) if regenerated == "written" else []  # nothing to answer: the regeneration fails
+    body = {"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()), "stage": "beats",
+            "input": {**w.input, "page_count": 4, "model": model}}  # fmt: skip
+    r = w.c.post(f"/comics/{ep['id']}/runs", json=body)
+    assert r.status_code == 202, r.text
+    deadline = time.monotonic() + 60
+    while get(w.c, ep)["script"]["beats_run"]["status"] == "running":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    if regenerated == "failed":
+        w.answers[:] = script_answers(1)[1:]
+    ep = resume(w, get(w.c, ep))
+    assert ep["run"]["status"] == "paused" and ep["run"]["current_stage"] == "pages", ep["run"]
+    split_in = ep["script"]["split_run"]["input"]
+    want = (4, model) if regenerated == "written" else (1, w.input.get("model"))
+    assert (split_in["page_count"], split_in["model"]) == want and len(ep["script"]["split"]["pages"]) == want[0]
+
+
+def test_a_balloon_moved_while_its_artwork_is_drawn_is_drawn_again_where_it_is(world):
+    w = world
+    ep = run_to(w, episode(w, candidates=1, colour_match=False, unify={"enabled": False}), mode="review")
+    while ep["run"]["current_stage"] != "bubbles":
+        ep = resume(w, ep)
+    ep["pages"][0]["bubbles"][0]["mode"] = "generated"
+    ep = save(w.c, ep).json()
+    w.paint.gate.clear()  # the artwork waits in its inpaint
+    r = w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/resume", json={"expected_revision": ep["revision"]})
+    assert r.status_code == 202, r.text
+    assert w.paint.asked.wait(60)
+    ep = get(w.c, ep)
+    b = ep["pages"][0]["bubbles"][0]
+    b.update(box={**b["box"], "x": b["box"]["x"] + 0.01}, position_locked=True)  # moved by hand, still clear
+    ep = save(w.c, ep).json()
+    w.paint.gate.set()
+    ep = settle(w, ep)
+    assert ep["run"]["status"] == "done", ep["run"]
+    # The first artwork was dropped as stale; the balloon was drawn again where it is now.
+    assert len(w.paint.requests) == 2 and ep["pages"][0]["bubbles"][0]["generated"] is not None
+    assert not [a for a in ep["run"]["attention"] if "artwork failed" in a["message"]]
