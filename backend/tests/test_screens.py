@@ -8,9 +8,10 @@ import subprocess
 import sys
 import threading
 import urllib.request
+import weakref
 
 import pytest
-from conftest import wait_for
+from conftest import FakeRequest, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from studio import settings as settings_mod
@@ -19,7 +20,7 @@ from studio.engine import catalogue, tags
 from studio.engine.registry import Group, ModelRegistry
 from studio.engine.tagger import Tag
 from studio.jobs.store import Artifact, Job, Store
-from studio.pipelines.base import registry
+from studio.pipelines.base import Cancelled, Output, registry
 from studio.pipelines.tag_backfill import TagBackfill
 from studio.settings import Settings, write_env
 
@@ -419,6 +420,46 @@ def test_a_tagger_failure_keeps_the_job_and_the_artifact(settings, fake):
         assert len(run_jobs(c, 1)) == 1  # run_jobs waited for "done"
 
 
+class Held:
+    pass
+
+
+class SavesThenStops:
+    """Yields an image, then stops mid-step while its frame holds something (a sampler's tensors)."""
+
+    name = "stops"
+    Request = FakeRequest
+
+    def __init__(self, error):
+        self.error, self.held = error, None
+
+    def run(self, req, ctx):
+        yield Output(image=Image.new("RGB", (16, 16), "white"), seed=1, params=req.model_dump())
+        held = Held()
+        self.held = weakref.ref(held)
+        raise self.error
+
+
+@pytest.mark.parametrize("error, status", [(Cancelled(), "cancelled"), (RuntimeError("sampler broke"), "failed")])
+def test_a_stopped_jobs_frames_are_freed_before_what_it_saved_is_tagged(settings, error, status):
+    pipe = SavesThenStops(error)
+
+    class Tagger(FakeTagger):
+        alive = []
+
+        def tag(self, image):
+            self.alive.append(pipe.held() is not None)
+            return super().tag(image)
+
+    tagger = Tagger()
+    with TestClient(create_app(settings, registry(pipe), ModelRegistry({}), tagger=tagger), base_url="http://127.0.0.1") as c:
+        job = c.post("/jobs", json={"pipeline": "stops", "request": {"prompt": "x"}}).json()
+        assert wait_for(c, job["id"], "cancelled", "failed", "done")["status"] == status
+        [art] = c.get("/artifacts").json()["items"]
+        assert tagger.alive == [False], "the tagger ran while the stopped step's frame still held its memory"
+        assert len(c.app.state.store.tags(art["id"])) == 3
+
+
 def test_backfill_tags_only_the_untagged_and_cancel_keeps_rows(settings, fake):
     with TestClient(create_app(settings, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         ids = sorted(run_jobs(c, 4))  # no tagger installed: none tagged
@@ -486,6 +527,33 @@ def test_retag_replaces_every_tagged_artifacts_rows_and_cancel_keeps_what_was_do
         job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {"retag": True}}).json()
         assert wait_for(c, job["id"], "done", "failed")["status"] == "done"
     assert names() == [new] * 4
+
+
+def test_a_retag_that_cannot_tag_one_image_keeps_its_rows_and_fails_naming_it(settings, fake):
+    with TestClient(create_app(settings, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ids = sorted(run_jobs(c, 2))
+    store = Store(settings.db_path)
+    for i in ids:
+        store.set_tags(i, [Tag("general", 9, 0.9)])  # an earlier tagger's rows
+    store.close()
+
+    class Breaks(FakeTagger):
+        def tag(self, image):
+            self.calls += 1
+            if self.calls == 1:
+                raise OSError("unreadable image")
+            return [Tag("rating:g", tags.RATING, 0.9), Tag("1girl", 0, 0.95)]
+
+    tagger = Breaks()
+    app = create_app(settings, registry(fake, TagBackfill(tagger, settings.data_dir)), ModelRegistry({}), tagger=tagger)
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {"retag": True}}).json()
+        end = wait_for(c, job["id"], "done", "failed")
+    assert end["status"] == "failed", "an incomplete re-tag never reads as done"
+    assert f"1 of 2 could not be tagged and keep their earlier tags: #{ids[0]}" in end["error"]
+    store = Store(settings.db_path)
+    assert [{t.tag for t in store.tags(i)} for i in ids] == [{"general"}, {"rating:g", "1girl"}]
+    store.close()
 
 
 def test_search_and_exclude_with_scores_and_paging(settings):

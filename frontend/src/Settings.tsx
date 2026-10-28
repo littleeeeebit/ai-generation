@@ -158,6 +158,11 @@ function Backfill() {
     }),
     [],
   )
+  // A pass that could not tag some images fails and names them (their earlier tags are kept).
+  useEffect(() => {
+    if (job?.status !== 'failed') return
+    void api.GET('/jobs/{id}', { params: { path: { id: job.id } } }).then(({ data }) => setError(data?.error ?? 'failed'))
+  }, [job?.id, job?.status])
   async function start(retag: boolean) {
     setError(null)
     const { data, error: err } = await api.POST('/jobs', { body: { pipeline: 'tags.backfill', request: { retag } } })

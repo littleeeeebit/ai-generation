@@ -137,21 +137,27 @@ class JobQueue:
         ctx.with_store = lambda fn: self._on_loop(loop, lambda: fn(self.store))
         self._running[id] = ctx.cancel
         try:
-            pipeline = self.pipelines[job.pipeline]
-            req = self._validate(pipeline, json.loads(job.request_json))
             try:
+                pipeline = self.pipelines[job.pipeline]
+                req = self._validate(pipeline, json.loads(job.request_json))
                 await asyncio.to_thread(self._drain, job, loop, pipeline, req, ctx)
-            finally:  # what was saved is tagged, however the job ends, before it is reported
+                end = {"status": "done", "progress": 1.0}
+            except Cancelled as e:
+                _free(e)
+                end = {"status": "cancelled"}
+            except Exception as e:
+                log.exception("job %s failed", id)
+                _free(e)
+                end = {"status": "failed", "error": repr(e)}
+            # What was saved is tagged however the job ended, once a stopped job's frames have let
+            # go of what they held on the GPU, and before the job is reported.
+            try:
                 await asyncio.to_thread(self._tag_saved, loop, self._saved.pop(id, []))
-            self._set(id, status="done", progress=1.0)
-        except Cancelled as e:
-            _free(e)
-            self._set(id, status="cancelled")
-        except Exception as e:
-            log.exception("job %s failed", id)
-            _free(e)
-            self._set(id, status="failed", error=repr(e))
+            except Exception:
+                log.exception("tagging what job %s saved failed", id)  # the job keeps its ending
+            self._set(id, **end)
         finally:
+            self._saved.pop(id, None)
             del self._running[id]
             shutil.rmtree(ctx.scratch, ignore_errors=True)
 
