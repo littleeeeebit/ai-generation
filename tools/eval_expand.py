@@ -10,7 +10,10 @@ validate), then, for the tags still unknown after the fixer, the repair call. It
 the offers, the picks, seconds and tokens in tools/eval_expand/runs/<provider>-<model>.json.
 
 `score` reads only those files and the dictionary, so it reruns offline whenever the tag module
-changes. Per run it prints two rows, without and with the repair round:
+changes. The no-repair rows always follow the current module. The repair rows rest on the
+recorded offers and the picks made from them, so `score` recomputes every offer: one that differs
+marks the repair row stale and is named on stderr, and that run is recorded again. Per run it
+prints two rows, without and with the repair round:
 
 - schema: ideas whose first answer validated with the right count (without the retry)
 - hit / fixed / repaired / unknown: of every tag the LLM wrote; unknown is what the pipeline drops
@@ -107,14 +110,26 @@ def cost(model: str, usage: dict | None) -> float:
     return ((usage["tokens_in"] or 0) * pin + (usage["tokens_out"] or 0) * pout) / 1e6
 
 
+def stale_offers(d: tags.Dictionary, row: dict) -> list[str]:
+    """The tags whose offer the current tag module would make differently from the recorded one.
+    The picks answered the recorded offer, so a repair row resting on a stale one describes an
+    earlier pipeline."""
+    if not row["variants"]:
+        return []
+    fresh = tags.offers(d, [t for v in row["variants"] for t in v["characters"] + v["series"] + v["general"]])
+    return sorted(t for t in fresh.keys() | row["offers"].keys() if fresh.get(t) != row["offers"].get(t))
+
+
 def score_run(d: tags.Dictionary, run: dict, items: dict, repair: bool) -> dict:
     n, model = run["n"], run["model"]
     k = {"hit": 0, "fixed": 0, "repaired": 0, "unknown": 0, "rare": 0, "total": 0}
     named = named_ok = rating_ok = 0
     valid = 0
     seconds, dollars = [], 0.0
+    stale = 0
     for row in run["rows"]:
         it = items[row["id"]]
+        stale += len(stale_offers(d, row)) if repair else 0
         first = row["calls"][0]
         valid += first["error"] is None and row["variants"] is not None and len(row["calls"]) == 1
         seconds.append(first["seconds"])
@@ -142,7 +157,7 @@ def score_run(d: tags.Dictionary, run: dict, items: dict, repair: bool) -> dict:
     ideas_n = len(run["rows"])
     pct = lambda a, b: f"{100 * a / b:.1f} %" if b else "—"
     return {
-        "row": f"{model}{' + repair' if repair else ''}",
+        "row": f"{model}{' + repair' if repair else ''}{f' (stale: {stale} offers differ)' if stale else ''}",
         "schema": pct(valid, ideas_n),
         # No answer validated (every idea blocked): no tag shares, but schema, time and cost still count
         "hit / fixed / repaired / unknown": " / ".join(f"{100 * k[x] / k['total']:.1f}" for x in
@@ -163,6 +178,10 @@ def score(args) -> None:
     out = []
     for path in args.runs:
         run = json.loads(Path(path).read_text(encoding="utf-8"))
+        for row in run["rows"]:
+            if bad := stale_offers(d, row):
+                print(f"{path}: {row['id']}: offers recorded under another tag module: {', '.join(bad)}; "
+                      "record again", file=sys.stderr)
         out += [score_run(d, run, items, False), score_run(d, run, items, True)]
     cols = list(out[0])
     print("| " + " | ".join(cols) + " |\n|" + " --- |" * len(cols))

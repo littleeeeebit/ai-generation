@@ -647,7 +647,10 @@ series, 6 with two characters, 9 in Korean, and every rating (17 safe, 3 sensiti
 explicit). `tools/eval_expand.py record` calls a provider through the app's `Expander` as a job
 would (4 variants per idea, empty locked tags, the adapter's one retry, then the repair call)
 and stores the answers in `tools/eval_expand/runs/`; `score` reads only those files and the
-dictionary, so a change to `engine/tags.py` is re-scored without a call or a GPU.
+dictionary, so a change to `engine/tags.py` re-scores the no-repair rows without a call or a GPU.
+The repair rows rest on the recorded offers and the picks made from them, so `score` recomputes
+every offer with the current module; one that differs marks the repair row stale and names the
+tag, and that run is recorded again.
 
 What changed in `engine/tags.py`, each from what the eval set showed:
 
@@ -669,36 +672,40 @@ or invalid call only leaves the tags dropped, so the image never fails for it. R
 `origin.repaired` as `[from, to]` and the inspector lists them under Repaired, beside Fixed,
 Dropped and Rare.
 
-Real calls, 2026-10-28, all 25 ideas × 4 variants per row. The no-repair rows already use the
-new fixer (the shipped one wrote the wrong fixes above). DeepSeek is priced at its peak rate:
+Real calls, 2026-10-28, recorded after the last change to `engine/tags.py` and `engine/llm.py`
+(review round 2), all 25 ideas × 4 variants per row; `score` finds no stale offer in either run
+and prints the same table under two string hash seeds. The no-repair rows use the new fixer (the
+shipped one wrote the wrong fixes above). Every billed call is charged, refused and blocked
+answers included; DeepSeek at its peak rate:
 
 | Row | Schema | Hit / fixed / repaired / unknown | Rare | Char + series | Rating | s / call | $ / 1k ideas |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gemini-3.5-flash-lite` | 96.0 % | 68.3 / 2.9 / 0.0 / 28.8 % | 0.8 % | 64.7 % | 88.0 % | 2.4 | 1.47 |
-| `gemini-3.5-flash-lite` + repair | 96.0 % | 68.3 / 2.9 / 17.6 / 11.2 % | 1.2 % | 76.5 % | 88.0 % | 3.8 | 2.39 |
-| `deepseek-flash` | 100.0 % | 82.1 / 2.5 / 0.0 / 15.4 % | 0.7 % | 64.7 % | 95.0 % | 4.3 | 0.95 |
-| `deepseek-flash` + repair | 100.0 % | 82.1 / 2.5 / 9.9 / 5.5 % | 0.9 % | 88.2 % | 95.0 % | 5.5 | 1.29 |
+| `gemini-3.5-flash-lite` | 92.0 % | 69.9 / 3.2 / 0.0 / 26.8 % | 0.6 % | 70.6 % | 88.0 % | 2.5 | 1.57 |
+| `gemini-3.5-flash-lite` + repair | 92.0 % | 69.9 / 3.2 / 16.9 / 9.9 % | 0.8 % | 82.4 % | 88.0 % | 3.9 | 2.41 |
+| `deepseek-flash` | 100.0 % | 81.9 / 2.3 / 0.0 / 15.7 % | 0.8 % | 76.5 % | 94.0 % | 4.4 | 0.96 |
+| `deepseek-flash` + repair | 100.0 % | 81.9 / 2.3 / 10.5 / 5.2 % | 1.1 % | 88.2 % | 94.0 % | 5.6 | 1.33 |
 
-- The repair call took 1.1 s (DeepSeek) and 1.4 s (Gemini) on average and picked 159 of 264
-  (DeepSeek) and 260 of 403 (Gemini) offered tags. In the committed DeepSeek run most picks are
-  the Danbooru form or a plainer one (`saber` → `saber (fate)`, `makima` → `makima (chainsaw
-  man)`, `hand on hip` → `hand on own hip`, `side view` → `from side`, `legs dangling` →
-  `dangling legs`, `large tree` → `tree`). The wrong ones are the only candidate sharing a word:
-  `soft`, `dramatic` and `atmospheric lighting` → `dim lighting`, `winking` → `winking
-  (animated)`, `braided hair` → `braided hair rings`, `sword forward` → `planted sword`. A
-  repaired tag is in the inspector, so a wrong one is visible; tightening the repair is the next
-  step if the images show it.
-- DeepSeek + repair scored 88.2 % character + series in all three recordings made after the
-  repair round existed. The no-repair rows moved between recordings (DeepSeek 64.7–82.4 %, the
-  fixer changing in between too), as one idea's alias flips four variants at once. The remaining
-  misses are characters whose tag shares no word with what the LLM wrote (`2b (nier:automata)`
-  for `yorha no. 2 type b`) or a live but rare alias (`yor forger`, 286 posts, for `yor briar`).
+- The repair call took 1.2 s (DeepSeek) and 1.5 s (Gemini) on average and picked 183 of 294
+  (DeepSeek) and 236 of 362 (Gemini) offered tags. In the committed DeepSeek run most picks are
+  the Danbooru form or a plainer one (`excalibur (fate)` → `excalibur (fate/stay night)`,
+  `ankles crossed` → `crossed ankles`, `back to back` → `back-to-back`, `maid outfit` → `maid`,
+  `narrow alley` → `alley`, `large tree` → `tree`). The wrong ones are a neighbour sharing a
+  word: `soft` and `warm lighting` → `dim lighting`, `soft glow` → `outer glow`, `playful
+  expression` → `lustful expression`, `kirisame reimu` → `hakurei reimu`. A repaired tag is in
+  the inspector, so a wrong one is visible; tightening the repair is the next step if the images
+  show it.
+- DeepSeek + repair scored 88.2 % character + series in every recording made since the repair
+  round existed, four in all. The no-repair rows moved between recordings (DeepSeek
+  64.7–82.4 %), as one idea's alias flips four variants at once. The remaining misses are a
+  character whose tag shares no word with what the LLM wrote (`2b (nier:automata)` for `yorha
+  no. 2 type b`), a bare name that is another dictionary tag (`fern` is the plant, a hit, so it
+  is never repaired to `fern (sousou no frieren)`), and on Gemini live but rare or other aliases
+  (`yor forger`, 286 posts, for `yor briar`; `anya forger` for `anya (spy x family)`).
 - Gemini answered the explicit Korean idea with a choice that has no message at all, twice. The
   SDK's parser raised `AttributeError` on it; the adapter now reads it as no answer, so the job
-  fails with "did not return … valid variants" like the other silent blocks. Those two calls were
-  recorded before a failed answer kept its usage (`Expander.last_usage`, review round 1), so the
-  Gemini cost leaves them out: about 400 input tokens each, under $0.01 per 1k ideas.
-- Dictionary retrieval before generation stays out while the default provider leaves 5.5 % of
+  fails with "did not return … valid variants" like the other silent blocks. Both calls are
+  charged: the usage is read off the raw body before the parse (420 input tokens each).
+- Dictionary retrieval before generation stays out while the default provider leaves 5.2 % of
   its tags unknown.
 
 Live check in the app (scratch data dir with model junctions and no LoRAs, DeepSeek, headless

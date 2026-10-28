@@ -3,6 +3,7 @@
 import importlib.util
 import json
 
+import pytest
 from studio.engine import tags
 from studio.engine.llm import Expander, Variants, expand_messages, has_hangul
 from studio.settings import REPO_ROOT, Settings
@@ -76,6 +77,35 @@ def test_an_answer_that_fails_the_schema_is_still_charged(tmp_path, monkeypatch)
     d = tags.Dictionary({"1girl": 0})
     sky = {"sky": {"rating": "safe", "characters": [], "series": []}}
     assert tool.score_run(d, run, sky, False)["$ / 1k ideas"] == "1.80"  # both calls, not only the valid one
+
+
+@pytest.mark.parametrize("finish", ["content_filter", "insufficient_system_resource"])
+def test_a_refused_deepseek_answer_is_still_charged(tmp_path, monkeypatch, finish):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    paid = {"prompt_tokens": 1000, "completion_tokens": 0, "total_tokens": 1000}
+    server = FakeServer(lambda path, body: (200, {**completion(None, finish), "usage": paid}))
+    try:
+        ex = Expander(Settings(tmp_path), deepseek_url=server.url)
+        _, call = tool.timed(ex, expand_messages("", "rain", 1), "deepseek", "deepseek-flash", Variants)
+    finally:
+        server.close()
+    assert call["error"] and tool.cost("deepseek-flash", call["usage"]) == pytest.approx(0.0003)
+
+
+def test_a_stale_offer_marks_the_repair_row():
+    d = tags.Dictionary({"long_hair": 0, "hair": 0}, {"long_hair": 900, "hair": 100})
+    row = {"id": "x", "calls": [{"seconds": 1.0, "usage": None, "error": None}],
+           "variants": [{"rating": "safe", "characters": [], "series": [], "general": ["flowing long hair"],
+                         "caption": ""}],
+           "offers": {"flowing_long_hair": ["long_hair", "hair"]}, "picks": {"flowing_long_hair": "long_hair"},
+           "repair": {"seconds": 1.0, "usage": None}}
+    run = {"provider": "deepseek", "model": "deepseek-flash", "n": 1, "rows": [row]}
+    x = {"x": {"rating": "safe", "characters": [], "series": []}}
+    assert tool.stale_offers(d, row) == [] and "stale" not in tool.score_run(d, run, x, True)["row"]
+    row["offers"] = {"flowing_long_hair": ["hair"]}  # what an earlier candidates() offered
+    assert tool.stale_offers(d, row) == ["flowing_long_hair"]
+    assert tool.score_run(d, run, x, True)["row"] == "deepseek-flash + repair (stale: 1 offers differ)"
+    assert "stale" not in tool.score_run(d, run, x, False)["row"]  # the no-repair row follows the current module
 
 
 def test_a_run_where_every_answer_failed_still_scores():

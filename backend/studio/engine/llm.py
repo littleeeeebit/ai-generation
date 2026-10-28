@@ -337,14 +337,15 @@ class Expander:
             )
         except openai.OpenAIError as e:
             raise self._error(provider, e, translating=True) from None
+        # Logged before any refusal below, as for structured calls: a blocked or cut answer is billed too
+        self._log(provider, model, start, r.usage and r.usage.prompt_tokens,
+                  r.usage and r.usage.completion_tokens)
         choice = r.choices[0]
         if choice.finish_reason == "content_filter" or not choice.message.content:
             raise self._blocked(provider, choice.finish_reason, translating=True)
         if choice.finish_reason != "stop":  # cut short (length, insufficient_system_resource): part of the idea is lost
             raise ExpandError(f"{provider} stopped the translation before it finished ({choice.finish_reason}); "
                               "try again, or write the idea in English")
-        self._log(provider, model, start, r.usage and r.usage.prompt_tokens,
-                  r.usage and r.usage.completion_tokens)
         out = choice.message.content.strip()
         for i, span in enumerate(spans, 1):
             if f"[[Q{i}]]" not in out:
@@ -406,13 +407,14 @@ class Expander:
             )
         except openai.OpenAIError as e:
             raise self._error("deepseek", e) from None
+        # Logged (and kept in last_usage) before any refusal below: a blocked or cut answer is billed too
+        usage = self._log("deepseek", model, start, r.usage and r.usage.prompt_tokens,
+                          r.usage and r.usage.completion_tokens)
         choice = r.choices[0]
         if choice.finish_reason == "content_filter":
             raise self._blocked("deepseek", choice.finish_reason)
         if choice.finish_reason == "insufficient_system_resource":
             raise ExpandError("DeepSeek stopped mid-answer for lack of capacity on its side; try again shortly")
-        usage = self._log("deepseek", model, start, r.usage and r.usage.prompt_tokens,
-                          r.usage and r.usage.completion_tokens)
         content = choice.message.content
         return (schema.model_validate_json(content) if content and content.strip() else None), usage
 

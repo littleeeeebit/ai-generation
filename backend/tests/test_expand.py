@@ -105,6 +105,9 @@ def test_fixer_prefers_the_most_used_near_match_repairs_apply_after_it_and_rare_
     assert tags.check(many, ["hands on railings with flowers"]).fixed == [
         ("hands on railings with flowers", "hand on railing with flower")]
     # A face has no word to keep: a near miss of one is dropped, never fixed, and never raises
+    # Candidates tied on overlap, words and posts come in name order, not in the process's set order
+    tied = tags.Dictionary({"snowy_owl": 0, "mountain_lion": 0, "mountain": 0}, {"snowy_owl": 5, "mountain_lion": 5})
+    assert tied.candidates("snowy_mountain") == ["mountain", "mountain_lion", "snowy_owl"]
     faces = tags.Dictionary({"^_^": 0})
     assert tags.check(faces, ["^__^"]).dropped == [("^__^", "unknown")] and tags.offers(faces, ["^__^"]) == {}
     assert tags.closeness("spiky_hair", "spiked_hair") == 1 and tags.closeness("cherries", "cherry") == 0
@@ -470,6 +473,7 @@ def test_gemini_block_and_errors_never_carry_the_key(tmp_path, server, key, monk
         ex.expand("", "rain", 1, "gemini", "m")
     with pytest.raises(ExpandError, match="English") as e2:
         ex.translate("비")
+    assert (ex.last_usage["tokens_in"], ex.last_usage["tokens_out"]) == (3, 5)  # the blocked call was billed and logged
 
     echo = server(lambda path, body: (400, {"error": {"message": f"bad key {key}", "code": 400}}))
     ex = Expander(Settings(tmp_path), gemini_url=echo.url + "/")

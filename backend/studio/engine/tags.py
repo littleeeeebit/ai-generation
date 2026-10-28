@@ -51,10 +51,12 @@ class Dictionary:
     def candidates(self, name: str, k: int = 8) -> list[str]:
         """The repair round's offer for an unknown tag: names sharing the most words with it, from
         every first letter; among equal overlap the one with fewer other words, then the most
-        posts. (Overlap and posts alone offered `street_fighter` before `street`.)"""
+        posts, then the name. (Overlap and posts alone offered `street_fighter` before `street`.
+        Without the name, ties followed set order, which changes with each process's string hash
+        seed: `snowy_owl` and `mountain_climbing` swapped places, review round 2.)"""
         shared = Counter(n for t in set(TOKEN.findall(normalise(name))) for n in self.tokens.get(t, ()))
         return sorted(shared, key=lambda n: (-shared[n], -shared[n] / len(set(TOKEN.findall(n))),
-                                             -self.counts.get(n, 0)))[:k]
+                                             -self.counts.get(n, 0), n))[:k]
 
 
 @cache
