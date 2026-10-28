@@ -15,11 +15,11 @@ from annotated_types import MaxLen
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, model_validator
 
 from studio.engine import prompt, tags
-from studio.engine.tagger import CHARACTER, GENERAL
+from studio.engine.tags import CHARACTER, GENERAL
 
 MAX_CHARACTERS = 3
 
-# The WD tags a sheet made from an image keeps: general tags with one of these words in their name
+# The tagger's tags a sheet made from an image keeps: general tags with one of these words in their name
 # (hair, eyes, skin, body, clothing, accessories), unless one of DROP is there too (a hand in the
 # hair, closed eyes). Characters are kept whole; rating, counts, pose, background and composition go.
 # ponytail: a fixed word list, a starting point the user edits; a tag-group table if it misfires.

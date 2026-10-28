@@ -423,7 +423,7 @@ before the characters' own. H3 Ref2VA's Generate needs references or a character
 carries the image's chips to the clip, so they are shown once, on the image part.
 
 Detail drawer: "Make character" (a full-width ghost button under the action grid, secondary
-while open) unfolds a small form in place: name, the tags the WD tagger's appearance filter kept
+while open) unfolds a small form in place: name, the tags the tagger's appearance filter kept
 (editable), the image's Anima LoRAs as checkboxes, "Save character". The image becomes the first
 reference. A result made with characters lists them under "Characters" (chips like the bar's),
 above LoRAs; `characters` and `cast` stay out of the parameter list.

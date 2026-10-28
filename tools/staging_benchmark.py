@@ -12,14 +12,16 @@ four variants, four seeds each at one candidate and no face detail (64 renders):
        variant-A render that came out staged (any two-face one when none did)
 
 Every render is then detected and identified by Place balloons (comic.bubbles: the face detector
-and the WD tagger) and checked against the scene's staging (the first person stands right).
+and the tagger) and checked against the scene's staging (the first person stands right).
 
-    python tools/staging_benchmark.py run --out artifacts/staging-benchmark [--api http://127.0.0.1:8765]
+    python tools/staging_benchmark.py run --out artifacts/staging-benchmark [--api http://127.0.0.1:8765] [--hinted]
     python tools/staging_benchmark.py score --out artifacts/staging-benchmark --eye eye.json
 
 It measured phase 19.5's backend before the render hint it decided was added (no commit holds
 that build): once the app appends the hint, A and B carry it as well and C and D twice, so `run`
-refuses a build whose preview has one. `score` still works on the files a run left.
+refuses a build whose preview has one. `--hinted` runs it there anyway, to measure the
+identification again (two faces, identified, agreement with the eye, time per face), not the hint
+decision. `score` still works on the files a run left.
 
 `run` resumes where it stopped (state.json) and writes renders.json, staging-report.json and
 contact-sheet.png. `score` adds the agent's eye check: eye.json maps each render's key to the
@@ -49,7 +51,7 @@ PAIRS = {
         "people": [("Mina", "1girl, blonde hair, long hair, blue eyes, white blouse", "the girl with long blonde hair"),
                    ("Hana", "1girl, black hair, short hair, red eyes, navy sweater", "the girl with short black hair")],
     },
-    # The plan's silver hair is grey here: the WD tagger has no silver_hair, only grey_hair and white_hair.
+    # The plan's silver hair is grey here: the tagger has no silver_hair, only grey_hair and white_hair.
     "boy_girl": {
         "count": "1boy, 1girl",
         "people": [("Yuna", "1girl, grey hair, long hair, purple eyes, green dress", "the girl with long grey hair"),
@@ -352,6 +354,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--api", default="http://127.0.0.1:8765")
     ap.add_argument("--eye", type=Path)
+    ap.add_argument("--hinted", action="store_true", help="run on a build that appends the render hint")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     path = a.out / "state.json"
@@ -361,10 +364,11 @@ def main() -> None:
         path.write_text(json.dumps(state, indent=1))
 
     if a.mode == "run":
-        if "hint" in call(a.api, "GET", "/openapi.json")["components"]["schemas"]["Resolved"]["properties"]:
+        if not a.hinted and "hint" in call(a.api, "GET", "/openapi.json")["components"]["schemas"]["Resolved"]["properties"]:
             raise SystemExit("this build appends the render hint to every render of two staged people, so A and B "
                              "would carry it too and C and D twice; the comparison ran on phase 19.5 before the hint, "
-                             "which no commit holds (its results: docs/plans/comic/19.5-speaker-staging.md, Outcome)")
+                             "which no commit holds (its results: docs/plans/comic/19.5-speaker-staging.md, Outcome); "
+                             "--hinted measures the identification on this build")
         vram = Vram()
         setup(a.api, state)
         save()

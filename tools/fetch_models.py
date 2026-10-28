@@ -1,6 +1,6 @@
 """Download a model the backend reads from <data_dir>/models, at a pinned revision.
 
-python tools/fetch_models.py sam2.1-hiera-large wd-eva02-large-tagger-v3
+python tools/fetch_models.py sam2.1-hiera-large pixai-tagger-v1.0
 python tools/fetch_models.py lllite-inpainting lllite-pose lllite-depth lllite-any dwpose depth-anything-v2 face-yolo
 python tools/fetch_models.py seedvr2 seedvr2-code
 python tools/fetch_models.py wan22-high wan22-low wan22-umt5 wan21-vae

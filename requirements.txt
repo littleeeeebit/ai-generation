@@ -55,7 +55,8 @@ fonttools==4.66.0
 img2pdf==0.6.3
 pypdf==6.19.0
 
-# --- WD tagger (engine/tagger.py): loads the model from its local folder
+# --- PixAI Tagger (engine/pixai_model.py, vendored): its blocks use timm's DropPath, Mlp and
+# trunc_normal_
 timm==1.0.30
 # --- DWPose on the CPU (engine/preprocess.py)
 onnxruntime==1.30.0

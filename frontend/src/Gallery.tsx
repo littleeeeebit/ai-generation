@@ -327,7 +327,7 @@ function SearchBar({ value, onChange }: { value: Search; onChange: (s: Search) =
   )
 }
 
-/** The WD tagger's tags of an image or a video's poster, each a search. */
+/** The tagger's tags of an image or a video's poster, each a search. */
 function Tags({ artifact, onTag }: { artifact: Artifact; onTag: (tag: string) => void }) {
   const { data: tags = [] } = useQuery({
     queryKey: ['artifact-tags', artifact.id],

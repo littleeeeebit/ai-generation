@@ -199,7 +199,7 @@ class Expander:
         self,
         target: str,
         source_prompt: str | None,
-        wd_tags: str | None,
+        source_tags: str | None,
         idea: str,
         provider: str,
         model: str,
@@ -207,7 +207,7 @@ class Expander:
         subject: str | None = None,
     ) -> str:
         """One English paragraph for a video model (`target`: "wan" or "h3"), written from the
-        source image's own prompt, its WD tags and a short idea; `references`: how many reference
+        source image's own prompt, its tagger tags and a short idea; `references`: how many reference
         images an H3 Ref2VA clip has; `subject`: the tags of the characters in it (phase 11). On
         the local path the caller translates a Korean idea first, as for images."""
         refs = f"References: {references} images, in order\n" if references else ""
@@ -218,7 +218,7 @@ class Expander:
             {
                 "role": "user",
                 "content": f"Source image prompt: {(source_prompt or '').strip() or '(none)'}\n"
-                f"Source image tags: {(wd_tags or '').strip() or '(none)'}\n{refs}Idea: {idea}",
+                f"Source image tags: {(source_tags or '').strip() or '(none)'}\n{refs}Idea: {idea}",
             },
         ]
         for _ in range(2):  # one retry on a schema mismatch or an empty prompt

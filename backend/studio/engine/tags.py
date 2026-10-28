@@ -16,6 +16,8 @@ from studio.engine import prompt
 
 # Gelbooru tag types.
 GENERAL, ARTIST, COPYRIGHT, CHARACTER, METADATA, DEPRECATED = 0, 1, 3, 4, 5, 6
+# The tagger's two categories with no Gelbooru type (stored tag rows only).
+STYLE, RATING = 7, 8
 RATINGS = ("safe", "sensitive", "nsfw", "explicit")
 COUNT = re.compile(r"^(\d\+?|6\+|multiple )(girl|boy|other)s?$")
 

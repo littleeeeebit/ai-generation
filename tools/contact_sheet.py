@@ -82,7 +82,7 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
     if pipeline == "upload":
         tags = [t["tag"] for t in get(api, f"/artifacts/{id}/tags")]
         return [(f"#{id} upload", image(api, id))], [
-            f"#{id} upload · {req.get('filename') or 'pasted'} · WD tagger, {len(tags)} tags",
+            f"#{id} upload · {req.get('filename') or 'pasted'} · tagger, {len(tags)} tags",
             "tags: " + ", ".join(tags),
         ]
     cells = []

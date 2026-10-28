@@ -1500,7 +1500,7 @@ export interface components {
         };
         /**
          * ArtifactTag
-         * @description WD tagger output per image (phase 5: uploads; phase 10 searches it). The tag is the raw
+         * @description Tagger output per image (phase 5: uploads; phase 10 searches it). The tag is the raw
          *     Danbooru name; the rating is stored too, so a tagged image always has a row.
          */
         ArtifactTag: {

@@ -487,6 +487,30 @@ def test_placing_detects_once_and_a_text_edit_reflows_with_no_job(c, faces):
     assert ep["bubbles"][page_id]["status"] == "current"
 
 
+def test_a_panel_whose_faces_could_not_be_tagged_is_detected_again(settings, faces):
+    from studio.engine.tagger import Tag, TaggerUnavailable
+
+    class Tagger:
+        last_seconds, missing = 0.1, True
+
+        def tag(self, image):
+            if self.missing:
+                raise TaggerUnavailable("PixAI Tagger not found")
+            return [Tag("smile", 0, 0.9)]
+
+    tagger = Tagger()
+    with TestClient(create_app(settings, registry(ComicBubbles(faces, None, tagger)), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ep = two_speakers(c)
+        _, ep = placed_ep(c, ep)
+        pid = ep["pages"][0]["panels"][0]["id"]
+        assert "not found" in ep["occupancy"][pid]["detected"]["tag_error"] and faces.calls == 1
+        tagger.missing = False  # fetched since
+        run, ep = placed_ep(c, ep)
+        assert run["job_id"] is not None and faces.calls == 2 and ep["occupancy"][pid]["detected"]["tag_error"] is None
+        run, ep = placed_ep(c, ep)
+        assert run["job_id"] is None and faces.calls == 2, "tagged: detected once"
+
+
 def test_a_dragged_balloon_stays_on_a_rerun_and_locking_leaves_exports_current(c):
     ep = two_speakers(c)
     _, ep = placed_ep(c, ep)

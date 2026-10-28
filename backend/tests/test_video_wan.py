@@ -640,6 +640,39 @@ class FakeEngine:
     def offload(self):
         self.log.append("offload")
 
+    def lend_if_cheap(self):
+        self.log.append("lend")
+
+
+def test_wan_and_h3_prompt_writers_read_the_source_tags_on_a_lent_gpu(tmp_path, server, key):  # noqa: F811
+    from studio.engine.tagger import Tag
+    from studio.engine.tags import COPYRIGHT, GENERAL, RATING, STYLE
+    from studio.pipelines import h3
+
+    class Tagger:
+        available = True
+
+        def tag(self, image):
+            return [Tag("rating:g", RATING, 0.9), Tag("1girl", GENERAL, 0.9), Tag("vocaloid", COPYRIGHT, 0.5),
+                    Tag("bkub", STYLE, 0.5)]
+
+    gemini = server(lambda path, body: (200, completion(json.dumps({"prompt": "She waves."}))))
+    ex = Expander(Settings(tmp_path), gemini_url=gemini.url + "/")
+    ex.default_model = lambda provider: "m"
+    image = tmp_path / "a.png"
+    Image.new("RGB", (32, 32)).save(image)
+    context = {"artifacts": lambda id: ArtifactRef("image", image, 32, 32), "loras_dir": None}
+    expand = {"idea": "a wave", "provider": "gemini", "model": None}
+    log = []
+    ctx = RunContext(engine=FakeEngine(log), progress=lambda _: None)
+    wan = i2v.I2VRequest.model_validate({"source": 1, "expand": expand}, context=context)
+    assert i2v.I2VWan22(ex, Tagger()).motion_prompt(wan, ctx, Image.open(image))[0] == "She waves."
+    i2va = h3.I2VARequest.model_validate({"source": 1, "expand": expand}, context=context)
+    assert h3.I2VAH3(ex, Tagger()).write_prompt(i2va, ctx, [Image.open(image)])[0] == "She waves."
+    assert log == ["lend", "lend"]
+    for _, body in gemini.calls:
+        assert "Source image tags: safe, 1girl, vocaloid\n" in body["messages"][1]["content"]
+
 
 def test_korean_idea_is_translated_on_the_local_path(tmp_path, server, key):  # noqa: F811
     gemini = server(lambda path, body: (200, completion("a quick spin")))

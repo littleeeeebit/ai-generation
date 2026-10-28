@@ -245,8 +245,9 @@ class FakeTagger:
 
     def tag(self, image):
         from studio.engine.tagger import Tag
+        from studio.engine.tags import GENERAL, RATING
 
-        return [Tag("general", 9, 0.9), Tag("1girl", 0, 0.99)]
+        return [Tag("rating:g", RATING, 0.9), Tag("1girl", GENERAL, 0.99)]
 
 
 @pytest.fixture

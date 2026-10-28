@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import JSON, Column, delete, func, text, update
+from sqlalchemy import JSON, Column, and_, delete, func, or_, text, update
 from sqlalchemy.dialects import sqlite
 from sqlalchemy.schema import CreateTable
 from sqlmodel import Field, Session, SQLModel, create_engine, select
@@ -57,13 +57,13 @@ class LoraMeta(SQLModel, table=True):
 
 
 class ArtifactTag(SQLModel, table=True):
-    """WD tagger output per image (phase 5: uploads; phase 10 searches it). The tag is the raw
+    """Tagger output per image (phase 5: uploads; phase 10 searches it). The tag is the raw
     Danbooru name; the rating is stored too, so a tagged image always has a row."""
 
     __tablename__ = "artifact_tag"
     artifact_id: int = Field(primary_key=True)
     tag: str = Field(primary_key=True, index=True)
-    category: int  # 9 rating, 0 general, 4 character (selected_tags.csv)
+    category: int  # engine/tags.py: Gelbooru's types, STYLE and RATING
     score: float
 
 
@@ -321,24 +321,23 @@ class Store:
         with Session(self._engine) as s:
             return list(s.exec(q))
 
-    def untagged(self, after: int, limit: int) -> list[Artifact]:
-        """Images and videos with no tag rows, oldest first, past id `after`: the backfill's next
-        batch."""
-        tagged = select(ArtifactTag.artifact_id).where(ArtifactTag.artifact_id == Artifact.id)
-        q = (
-            select(Artifact)
-            .where(Artifact.kind.in_(("image", "video")), Artifact.id > after, ~tagged.exists(), text(NOT_COMIC))
-            .order_by(Artifact.id)
-            .limit(limit)
-        )
+    @staticmethod
+    def _to_tag(every: bool):
+        """The backfill's artifacts: images and videos outside a comic with no tag rows; with
+        `every` (a re-tag), also every image and video holding rows, a comic's included."""
+        tagged = select(ArtifactTag.artifact_id).where(ArtifactTag.artifact_id == Artifact.id).exists()
+        todo = and_(~tagged, text(NOT_COMIC))
+        return and_(Artifact.kind.in_(("image", "video")), or_(tagged, todo) if every else todo)
+
+    def untagged(self, after: int, limit: int, every: bool = False) -> list[Artifact]:
+        """The backfill's next batch past id `after`, oldest first (_to_tag)."""
+        q = select(Artifact).where(self._to_tag(every), Artifact.id > after).order_by(Artifact.id).limit(limit)
         with Session(self._engine) as s:
             return list(s.exec(q))
 
-    def count_untagged(self) -> int:
-        tagged = select(ArtifactTag.artifact_id).where(ArtifactTag.artifact_id == Artifact.id)
-        q = select(func.count()).where(Artifact.kind.in_(("image", "video")), ~tagged.exists(), text(NOT_COMIC))
+    def count_untagged(self, every: bool = False) -> int:
         with Session(self._engine) as s:
-            return s.exec(q).one()
+            return s.exec(select(func.count()).where(self._to_tag(every))).one()
 
     def job_artifacts(self, job_id: int) -> list[Artifact]:
         """What one job made, masks and control maps included (the gallery leaves those out)."""

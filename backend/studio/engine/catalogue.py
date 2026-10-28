@@ -32,12 +32,14 @@ ENTRIES = {
         ("config.json", "model.safetensors", "preprocessor_config.json", "processor_config.json"),
         "segmentation/sam2.1-hiera-large",
     ),
-    # Apache-2.0. timm's local-dir layout: config.json + model.safetensors, and the tag list.
-    "wd-eva02-large-tagger-v3": Entry(
-        "SmilingWolf/wd-eva02-large-tagger-v3",
-        "b25b82a03f7282e41aa2f257a52c7583b710bd1c",
-        ("config.json", "model.safetensors", "selected_tags.csv"),
-        "taggers/wd-tagger",
+    # Apache-2.0. config.json holds the architecture, the tag list and the per-category
+    # thresholds; the model code is vendored (engine/pixai_model.py), so tagger_pipeline.py is not
+    # fetched and nothing runs remote code.
+    "pixai-tagger-v1.0": Entry(
+        "pixai-labs/pixai-tagger-v1.0",
+        "9fe10addf9326e292da8a85a98ea74cd91b41771",
+        ("config.json", "model.safetensors"),
+        "taggers/pixai-tagger-v1.0",
     ),
     # Control and inpainting LLLites: circlestone-labs non-commercial licence (personal use). All
     # are 28-block weights, placed on 2.9B through the block map.
@@ -207,7 +209,7 @@ ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.an
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
 H3_PIPES = ("i2va.h3", "fl2va.h3", "t2va.h3", "ref2va.h3", "t2v.anima_h3")
 FAMILIES = ("image", "control", "video", "upscale", "llm")
-TAGGER = "wd-tagger"  # the registry's name for the tagger, a small model
+TAGGER = "pixai-tagger"  # the registry's name for the tagger, a small model
 
 
 @dataclass(frozen=True)
@@ -246,7 +248,7 @@ def specs(s: Settings) -> list[Spec]:
         # Read only by the converter, for the block map.
         Spec("anima-base", "Anima base, for the block map", "image", (m / ANIMA_BASE_FOLDER,), (), convert),
         fetched("face-yolo", "Face detector (YOLOv9c)", "image", ("detail.face",)),
-        fetched("wd-eva02-large-tagger-v3", "WD tagger (EVA02 large v3)", "image", ("tags.backfill",), TAGGER),
+        fetched("pixai-tagger-v1.0", "PixAI Tagger v1.0", "image", ("tags.backfill",), TAGGER),
         fetched("lllite-inpainting", "LLLite inpainting", "control", ("inpaint.anima", "detail.face")),
         fetched("lllite-pose", "LLLite pose control", "control"),
         fetched("lllite-depth", "LLLite depth control", "control"),

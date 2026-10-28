@@ -55,7 +55,8 @@ from studio.comic.models import (
     rect,
 )
 from studio.engine.registry import ModelRegistry
-from studio.engine.tagger import GENERAL, Tag
+from studio.engine.tagger import Tag
+from studio.engine.tags import CHARACTER, GENERAL
 from studio.jobs.store import Artifact
 from studio.pipelines.base import registry
 from studio.recipes.comic import ComicBubbles
@@ -215,7 +216,7 @@ def test_the_tagger_sees_each_face_grown_by_a_third_and_keeps_identifying_tags()
 
         def tag(self, image):
             seen.append(image.size)
-            return [Tag("long_hair", GENERAL, 0.8), Tag("smile", GENERAL, 0.9), Tag("blonde_hair", GENERAL, 0.7), Tag("mina", 4, 0.9)]
+            return [Tag("long_hair", GENERAL, 0.8), Tag("smile", GENERAL, 0.9), Tag("blonde_hair", GENERAL, 0.7), Tag("mina", CHARACTER, 0.9)]
 
     found = rec(faces=[(0.25, 0.25, 0.75, 0.75), (0.0, 0.0, 0.1, 0.1)], size=(1000, 800))
     staging.tag_faces(Image.new("RGB", (1000, 800)), found, Tagger())
@@ -226,9 +227,10 @@ def test_the_tagger_sees_each_face_grown_by_a_third_and_keeps_identifying_tags()
     assert found["tag_error"] == "this server has no tagger to tell faces apart" and "tags" not in found["faces"][0]
 
 
-def test_detect_version_2_detects_every_panel_again():
-    assert bubbles.DETECT_VERSION == 2
-    st = {"occupancy": {"a": {"image_id": 5, "v": 1, **rec()}, "b": {"image_id": 5, "v": 2, **rec()}}}
+def test_detect_version_3_detects_every_panel_again():
+    """Version 3: the faces' tags are PixAI's, not the WD tagger's."""
+    assert bubbles.DETECT_VERSION == 3
+    st = {"occupancy": {"a": {"image_id": 5, "v": 2, **rec()}, "b": {"image_id": 5, "v": 3, **rec()}}}
     assert service.detections(st, {"a": 5, "b": 5}) == {"a": None, "b": st["occupancy"]["b"]}
 
 

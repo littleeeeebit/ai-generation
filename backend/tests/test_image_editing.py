@@ -17,6 +17,7 @@ from studio.engine import lllite, lora, parity
 from studio.engine.registry import ANIMA, ModelRegistry
 from studio.engine.sampling import SAMPLERS, Inpaint, KSampler, schedule
 from studio.engine.tagger import Tag, pick, to_prompt
+from studio.engine.tags import CHARACTER, COPYRIGHT, GENERAL, METADATA, RATING, STYLE
 from studio.pipelines.base import ArtifactRef, registry
 from studio.pipelines.i2i_anima import I2IAnima, I2IAnimaRequest
 from studio.pipelines.inpaint_anima import InpaintAnima, InpaintAnimaRequest, composite
@@ -118,27 +119,64 @@ class FakeTagger:
     available = True
 
     def tag(self, image):
-        return [Tag("general", 9, 0.9), Tag("1girl", 0, 0.99), Tag("smile", 0, 0.5)]
+        return [Tag("rating:g", RATING, 0.9), Tag("1girl", GENERAL, 0.99), Tag("vocaloid", COPYRIGHT, 0.6),
+                Tag("bkub", STYLE, 0.7), Tag("smile", GENERAL, 0.5)]
 
 
 def test_upload_fills_the_prompt_and_stores_tags(settings, fake):
     app = create_app(settings, registry(fake), ModelRegistry({}), tagger=FakeTagger())
     with TestClient(app, base_url="http://127.0.0.1") as c:
         r = upload(c, encoded(Image.new("RGB", (64, 64)))).json()
-        assert r["suggested_prompt"] == "safe, 1girl, smile"
+        assert r["suggested_prompt"] == "safe, 1girl, vocaloid, smile"
         tags = c.get(f"/artifacts/{r['artifact']['id']}/tags").json()
-        assert [(t["tag"], t["category"]) for t in tags] == [("general", 9), ("1girl", 0), ("smile", 0)]
+        assert [(t["tag"], t["category"]) for t in tags] == [
+            ("rating:g", RATING), ("bkub", STYLE), ("vocaloid", COPYRIGHT), ("1girl", GENERAL), ("smile", GENERAL)]
 
 
-def test_tagger_order_rating_counts_characters_general():
-    names = ["general", "sensitive", "questionable", "explicit", "1girl", "smile", "long_hair",
-             "hatsune_miku", "rem_(re:zero)", "solo", "no_humans", "low", "other_char"]
-    cats = [9, 9, 9, 9, 0, 0, 0, 4, 4, 0, 0, 0, 4]
-    probs = [0.1, 0.7, 0.2, 0.0, 0.99, 0.5, 0.9, 0.95, 0.86, 0.98, 0.4, 0.2, 0.8]
-    found = pick(names, cats, probs)
+def test_tagger_thresholds_and_prompt_order():
+    """Each category over the model card's threshold; the best rating alone; the prompt is rating,
+    counts, characters, copyright, general, with style and meta stored but left out."""
+    rows = [("rating:g", RATING, 0.1), ("rating:s", RATING, 0.7), ("rating:q", RATING, 0.5), ("rating:e", RATING, 0.0),
+            ("1girl", GENERAL, 0.99), ("smile", GENERAL, 0.5), ("long_hair", GENERAL, 0.9), ("solo", GENERAL, 0.98),
+            ("no_humans", GENERAL, 0.4), ("low", GENERAL, 0.16), ("hatsune_miku", CHARACTER, 0.95),
+            ("rem_(re:zero)", CHARACTER, 0.3), ("other_char", CHARACTER, 0.26), ("vocaloid", COPYRIGHT, 0.25),
+            ("re:zero_kara_hajimeru_isekai_seikatsu", COPYRIGHT, 0.9), ("bkub", STYLE, 0.16), ("ebifurya", STYLE, 0.14),
+            ("highres", METADATA, 0.9), ("lowres", METADATA, 0.1)]  # fmt: skip
+    found = pick(*map(list, zip(*rows)))
+    assert {(t.name, t.category) for t in found} >= {("bkub", STYLE), ("highres", METADATA), ("vocaloid", COPYRIGHT)}
+    assert not {t.name for t in found} & {"rating:g", "rating:q", "rating:e", "low", "other_char", "ebifurya", "lowres"}
     assert to_prompt(found) == (
-        "sensitive, 1girl, no humans, hatsune miku, rem \\(re:zero\\), solo, long hair, smile"
+        "sensitive, 1girl, no humans, hatsune miku, rem \\(re:zero\\), re:zero kara hajimeru isekai seikatsu, vocaloid, "
+        "solo, long hair, smile"
     )
+    assert [to_prompt([Tag(r, RATING, 1.0)]) for r in ("rating:g", "rating:s", "rating:q", "rating:e")] == [
+        "safe", "sensitive", "nsfw", "explicit"]
+
+
+def test_tagger_builds_the_vendored_model_from_safetensors(tmp_path):
+    """A PixAI-shaped model in miniature, saved as its config.json and model.safetensors: the
+    Tagger builds it with the vendored code (no remote code), every output in its category."""
+    from studio.engine import pixai_model
+    from studio.engine.tagger import Tagger
+
+    split = [["general", 2], ["character", 1], ["copyright", 1], ["style", 1], ["meta", 1], ["rating", 4]]
+    names = ["1girl", "smile", "hatsune_miku", "vocaloid", "bkub", "highres", "rating:s", "rating:g", "rating:q", "rating:e"]
+    cfg = {"num_classes": len(names), "img_size": 56, "patch_size": 14, "embed_dim": 32, "depth": 2, "num_heads": 2,
+           "mlp_ratio": 2.0, "window_size": 2, "global_att_blocks": [1], "rel_pos_blocks": [], "use_rope": True,
+           "use_interp_rope": True, "pretrain_img_size": 28, "retain_cls_token": False, "ln_pre": True,
+           "bias_patch_embed": False, "tags": names, "tags_split": split, "architectures": ["ViTDetCls"]}  # fmt: skip
+    torch.manual_seed(0)
+    model = pixai_model.ViTDetCls(pixai_model.ViTDetClsConfig(**cfg))
+    torch.nn.init.constant_(model.head.bias, 4.0)  # every score near 1: each category's tags kept
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    save_file(model.state_dict(), tmp_path / "model.safetensors")
+    t = Tagger(tmp_path)
+    found = t.tag(Image.new("RGBA", (80, 40), (200, 30, 30, 128)))
+    assert t.residency() == "ram" and t.last_seconds is not None
+    assert {(x.name, x.category) for x in found} == {
+        ("1girl", GENERAL), ("smile", GENERAL), ("hatsune_miku", CHARACTER), ("vocaloid", COPYRIGHT), ("bkub", STYLE),
+        ("highres", METADATA), (found[0].name, RATING)}  # fmt: skip
+    assert found[0].name.startswith("rating:") and sum(x.category == RATING for x in found) == 1
 
 
 # --- sources in requests ---------------------------------------------------------------------
