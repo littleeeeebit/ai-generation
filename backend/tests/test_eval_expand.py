@@ -1,10 +1,12 @@
 """tools/eval_expand.py: the committed eval set and the offline scorer, on a synthetic run."""
 
 import importlib.util
+import json
 
 from studio.engine import tags
-from studio.engine.llm import has_hangul
-from studio.settings import REPO_ROOT
+from studio.engine.llm import Expander, Variants, expand_messages, has_hangul
+from studio.settings import REPO_ROOT, Settings
+from test_expand import FakeServer, completion
 
 spec = importlib.util.spec_from_file_location("eval_expand", REPO_ROOT / "tools" / "eval_expand.py")
 tool = importlib.util.module_from_spec(spec)
@@ -52,3 +54,34 @@ def test_score_counts_tags_characters_and_the_repair_round():
     assert (plain["s / call"], repaired["s / call"]) == ("1.5", "2.0")
     # Dollars: two answered calls of $0.0009 at the peak price, plus the repair's $0.000042, per idea
     assert (plain["$ / 1k ideas"], repaired["$ / 1k ideas"]) == ("0.90", "0.92")
+
+
+def test_an_answer_that_fails_the_schema_is_still_charged(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    valid = json.dumps({"variants": [{"rating": "safe", "characters": [], "series": [], "general": ["1girl"],
+                                      "caption": ""}]})
+    answers = iter(["{not json", valid])
+    paid = {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500}
+    server = FakeServer(lambda path, body: (200, {**completion(next(answers)), "usage": paid}))
+    try:
+        ex = Expander(Settings(tmp_path), deepseek_url=server.url)
+        calls = [tool.timed(ex, expand_messages("", "rain", 1), "deepseek", "deepseek-flash", Variants)[1]
+                 for _ in range(2)]
+    finally:
+        server.close()
+    assert calls[0]["error"] == "invalid" and calls[0]["usage"]["tokens_in"] == 1000
+    run = {"provider": "deepseek", "model": "deepseek-flash", "n": 1, "rows": [
+        {"id": "sky", "calls": calls, "variants": json.loads(valid)["variants"], "offers": {}, "picks": {},
+         "repair": None}]}
+    d = tags.Dictionary({"1girl": 0})
+    sky = {"sky": {"rating": "safe", "characters": [], "series": []}}
+    assert tool.score_run(d, run, sky, False)["$ / 1k ideas"] == "1.80"  # both calls, not only the valid one
+
+
+def test_a_run_where_every_answer_failed_still_scores():
+    blocked = {"seconds": 0.3, "usage": None, "error": "invalid"}
+    run = {"provider": "gemini", "model": "gemini-3.5-flash-lite", "n": 4, "rows": [
+        {"id": "x", "calls": [blocked, blocked], "variants": None, "offers": {}, "picks": {}, "repair": None}]}
+    row = tool.score_run(tags.Dictionary({}), run, {"x": {"rating": "explicit", "characters": [], "series": []}}, True)
+    assert (row["schema"], row["hit / fixed / repaired / unknown"], row["rare"]) == ("0.0 %", "—", "—")
+    assert (row["s / call"], row["$ / 1k ideas"]) == ("0.3", "0.00")

@@ -97,6 +97,16 @@ def test_fixer_prefers_the_most_used_near_match_repairs_apply_after_it_and_rare_
     assert tags.check(w, ["plants", "wrinkled sheets", "doggy style", "sandwiches"]).fixed == [
         ("plants", "plant"), ("doggy style", "doggystyle"), ("sandwiches", "sandwich")]
     assert tags.closeness("tiled_wall", "tile_wall") == 1 and tags.closeness("lnog_hair", "long_hair") == 0
+    # Every match over the cutoff is ranked, not difflib's top five: seven equally close spellings
+    names = {f"{h}_on_{r}_with_{f}" for h in ("hand", "hands") for r in ("railing", "railings")
+             for f in ("flower", "flowers")} - {"hands_on_railings_with_flowers"}
+    many = tags.Dictionary(dict.fromkeys(names, 0),
+                           {n: 1_000_000 if n == "hand_on_railing_with_flower" else 100 for n in names})
+    assert tags.check(many, ["hands on railings with flowers"]).fixed == [
+        ("hands on railings with flowers", "hand on railing with flower")]
+    # A face has no word to keep: a near miss of one is dropped, never fixed, and never raises
+    faces = tags.Dictionary({"^_^": 0})
+    assert tags.check(faces, ["^__^"]).dropped == [("^__^", "unknown")] and tags.offers(faces, ["^__^"]) == {}
     assert tags.closeness("spiky_hair", "spiked_hair") == 1 and tags.closeness("cherries", "cherry") == 0
     for a, b in [("man", "mane"), ("sitting_on_root", "sitting_on_roof"), ("seashore", "seahorse"),
                  ("moody", "moodyz"), ("tree_shadow", "tree_shade"), ("hair_blowing", "hair_ornament")]:
@@ -441,6 +451,8 @@ def test_gemini_variants_and_retry(tmp_path, server, key):
     with pytest.raises(ExpandError, match="gemini model m did not return 1 valid"):
         ex.expand("", "rain", 1, "gemini", "m")
     assert len(bad.calls) == 2
+    # The answer failed the schema, but its billed tokens were read before the parse
+    assert (ex.last_usage["tokens_in"], ex.last_usage["tokens_out"]) == (3, 5)
 
     # A silent block can come as a choice with no message at all, which the SDK's parser trips on
     silent = server(lambda path, body: (200, {**completion(None, None), "choices": [
@@ -522,7 +534,9 @@ def test_repair_keeps_only_picks_among_the_offered_candidates(tmp_path, server, 
     assert got == {"flowing_long_hair": "long_hair"} and usage["tokens_out"] == 5
     user = ds.calls[0][1]["messages"][-1]["content"]
     assert "Idea: rain" in user and "- flowing long hair: long hair, hair" in user  # one call, shown with spaces
-    assert ex.repair("rain", offers, "deepseek", "deepseek-flash") == ({}, None)  # an invalid answer repairs nothing
+    # An invalid answer repairs nothing, and its billed usage still comes back
+    got, usage = ex.repair("rain", offers, "deepseek", "deepseek-flash")
+    assert got == {} and (usage["tokens_in"], usage["tokens_out"]) == (3, 5)
 
 
 def test_deepseek_errors_name_the_fix_and_never_carry_the_key(tmp_path, server, ds_key, monkeypatch, caplog):

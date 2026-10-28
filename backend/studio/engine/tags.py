@@ -111,7 +111,9 @@ def closeness(a: str, b: str) -> int | None:
     `wrinkled sheets` to `wrinkled feet`, and the most used match `sandwiches` to `sandwiched`
     (eval set and live check, 2026-10-28)."""
     wa, wb = TOKEN.findall(a), TOKEN.findall(b)
-    if wa and "".join(wa) == "".join(wb):
+    if not wa or not wb:  # a face such as `^__^` has no word to keep: never fixed, so it is dropped
+        return None
+    if "".join(wa) == "".join(wb):
         return 0
     if len(wa) != len(wb):
         return None
@@ -165,8 +167,11 @@ def check(d: Dictionary, tags: list[str], repairs: dict[str, str] | None = None)
         if kind in (None, DEPRECATED):
             # ponytail: difflib over one first-letter bucket; rapidfuzz if a miss costs over 50 ms.
             # 0.85, not the plan's 0.9: a transposition in a 9-letter tag (lnog_hair) scores 0.889.
+            # Every name over the cutoff, not difflib's top few: the ranking is closeness and
+            # posts, and a top five by letters can leave out the most used spelling.
+            bucket = d.buckets.get(name[:1], [])
             near = [(c, -d.counts.get(n, 0), n) for n in
-                    difflib.get_close_matches(name, d.buckets.get(name[:1], []), n=5, cutoff=0.85)
+                    difflib.get_close_matches(name, bucket, n=max(len(bucket), 1), cutoff=0.85)
                     if (c := closeness(name, n)) is not None]
             if near:
                 name = min(near)[2]

@@ -695,7 +695,9 @@ new fixer (the shipped one wrote the wrong fixes above). DeepSeek is priced at i
   for `yorha no. 2 type b`) or a live but rare alias (`yor forger`, 286 posts, for `yor briar`).
 - Gemini answered the explicit Korean idea with a choice that has no message at all, twice. The
   SDK's parser raised `AttributeError` on it; the adapter now reads it as no answer, so the job
-  fails with "did not return … valid variants" like the other silent blocks.
+  fails with "did not return … valid variants" like the other silent blocks. Those two calls were
+  recorded before a failed answer kept its usage (`Expander.last_usage`, review round 1), so the
+  Gemini cost leaves them out: about 400 input tokens each, under $0.01 per 1k ideas.
 - Dictionary retrieval before generation stays out while the default provider leaves 5.5 % of
   its tags unknown.
 

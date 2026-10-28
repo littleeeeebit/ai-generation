@@ -217,7 +217,8 @@ def generate(expander, base: list[dict], draft_schema, make, what: str, provider
             draft, used = expander.generate_structured(sent, provider, model, draft_schema, context)
         except ValidationError as e:
             errors = reasons(e)
-            usage.append({"refused": errors})
+            # The refused answer was billed: keep its usage beside the reasons
+            usage.append({**(getattr(expander, "last_usage", None) or {}), "refused": errors})
             continue
         usage.append(used)
         try:

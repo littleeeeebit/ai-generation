@@ -56,10 +56,10 @@ def timed(ex: Expander, messages, provider, model, schema):
     try:
         out, usage = ex.generate_structured(messages, provider, model, schema)
         error = None
-    except ValidationError:
-        out, usage, error = None, None, "invalid"
+    except ValidationError:  # billed all the same: the usage was logged before the answer was checked
+        out, usage, error = None, ex.last_usage, "invalid"
     except ExpandError as e:
-        out, usage, error = None, None, str(e)
+        out, usage, error = None, ex.last_usage, str(e)
     return out, {"seconds": round(time.monotonic() - start, 2), "usage": usage, "error": error}
 
 
@@ -89,7 +89,8 @@ def record(args) -> None:
                 picks, usage = ex.repair(it["idea"], row["offers"], args.provider, args.model)
                 row["picks"], row["repair"] = picks, {"seconds": round(time.monotonic() - start, 2), "usage": usage}
             except ExpandError as e:
-                row["repair"] = {"seconds": round(time.monotonic() - start, 2), "usage": None, "error": str(e)}
+                row["repair"] = {"seconds": round(time.monotonic() - start, 2), "usage": ex.last_usage,
+                                 "error": str(e)}
         rows.append(row)
         print(f"{it['id']}: {'ok' if variants else 'failed'}, {len(row['offers'])} offered, {len(row['picks'])} repaired",
               file=sys.stderr)
@@ -143,13 +144,15 @@ def score_run(d: tags.Dictionary, run: dict, items: dict, repair: bool) -> dict:
     return {
         "row": f"{model}{' + repair' if repair else ''}",
         "schema": pct(valid, ideas_n),
+        # No answer validated (every idea blocked): no tag shares, but schema, time and cost still count
         "hit / fixed / repaired / unknown": " / ".join(f"{100 * k[x] / k['total']:.1f}" for x in
-                                                        ("hit", "fixed", "repaired", "unknown")) + " %",
+                                                        ("hit", "fixed", "repaired", "unknown")) + " %"
+        if k["total"] else "—",
         "rare": pct(k["rare"], k["total"]),
         "char + series": pct(named_ok, named),
         "rating": pct(rating_ok, n * ideas_n),
-        "s / call": f"{sum(seconds) / ideas_n:.1f}",
-        "$ / 1k ideas": f"{1000 * dollars / ideas_n:.2f}",
+        "s / call": f"{sum(seconds) / ideas_n:.1f}" if ideas_n else "—",
+        "$ / 1k ideas": f"{1000 * dollars / ideas_n:.2f}" if ideas_n else "—",
     }
 
 
