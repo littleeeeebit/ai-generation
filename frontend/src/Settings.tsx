@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, errorText, inTauri, onEvent, restartBackend, type Setting } from './api'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
@@ -158,14 +158,23 @@ function Backfill() {
     }),
     [],
   )
+  // Each start is an attempt; an answer belongs to the attempt that asked, and one arriving after
+  // a newer start or after the screen closed is dropped.
+  const attempt = useRef(0)
+  useEffect(() => () => void attempt.current++, [])
   // A pass that could not tag some images fails and names them (their earlier tags are kept).
   useEffect(() => {
     if (job?.status !== 'failed') return
-    void api.GET('/jobs/{id}', { params: { path: { id: job.id } } }).then(({ data }) => setError(data?.error ?? 'failed'))
+    const mine = attempt.current
+    void api.GET('/jobs/{id}', { params: { path: { id: job.id } } }).then(({ data }) => {
+      if (attempt.current === mine) setError(data?.error ?? 'failed')
+    })
   }, [job?.id, job?.status])
   async function start(retag: boolean) {
+    const mine = ++attempt.current
     setError(null)
     const { data, error: err } = await api.POST('/jobs', { body: { pipeline: 'tags.backfill', request: { retag } } })
+    if (attempt.current !== mine) return
     if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
     setJob({ id: data.id, status: data.status ?? 'queued', progress: 0 })
   }
