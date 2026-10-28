@@ -63,7 +63,9 @@ const snapshot = (d: Doc): Snapshot => ({ title: d.title, settings: d.settings, 
 const SELECT = 'h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 const EMOTION_LABEL: Record<Line['emotion'], string> = { normal: 'Normal', shout: 'Shout', thought: 'Thought', whisper: 'Whisper', narration: 'Narration' }
 // What leaves the machine, said where the choice is made.
-const EXPAND_WITH: Record<Provider, string> = { gemini: "Gemini (sends each panel's tags to Google)", local: 'Local (stays on this PC)' }
+const EXPAND_WITH: Record<Provider, string> = {
+  gemini: "Gemini (sends each panel's tags to Google)", deepseek: "DeepSeek (sends each panel's tags to DeepSeek, China)", local: 'Local (stays on this PC)',
+}
 const MODE_LABEL: Record<ColourMode, string> = { colour: 'Colour', monochrome: 'Monochrome' }
 // How comic.crop placed a continuation's cut (service.crop_box), as the last-source row says it.
 const CROP_PLACED: Record<string, string> = { faces: 'around its faces ', focus: 'on your point ', centre: 'at the centre (no face found) ' }

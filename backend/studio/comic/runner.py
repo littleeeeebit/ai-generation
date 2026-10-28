@@ -325,8 +325,9 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     if "beats" in generates and beats_in is None:
         blocking.append("write the situation, leads and locations (Script › Beats) or the beats first: there is nothing to run from")
     provider = beats_in.provider if beats_in else "gemini"
-    if generates and provider == "gemini" and not os.environ.get(llm.KEY, "").strip():
-        blocking.append(f"{llm.KEY} is not set: the script stages ask Gemini (set it in .env and restart, or choose Local)")
+    if generates and provider in llm.KEYS and not os.environ.get(llm.KEYS[provider], "").strip():
+        blocking.append(f"{llm.KEYS[provider]} is not set: the script stages ask {llm.NAMES[provider]} "
+                        "(set it in Settings and restart, or choose another provider)")
     for s in generates:
         if f"comic.{s}" not in pipelines:
             blocking.append(f"this server does not run comic.{s}")

@@ -35,7 +35,9 @@ type StageProps = {
 const MAX_SITUATION = 2000
 const MAX_CAST = 8
 // What leaves the machine, said where the choice is made. Nothing is translated for the local model.
-const PROVIDERS: Record<Provider, string> = { gemini: 'Gemini (sends the situation to Google)', local: 'Local (stays on this PC)' }
+const PROVIDERS: Record<Provider, string> = {
+  gemini: 'Gemini (sends the situation to Google)', deepseek: 'DeepSeek (sends the situation to DeepSeek, China)', local: 'Local (stays on this PC)',
+}
 const SOURCES = { written: 'Written by hand', generated: 'A generated draft', accepted: 'Accepted' } as const
 const TEMPLATE ={ beats: [{ summary: '', scene_hint: '', purpose: '', cast_refs: [] }] }
 const pretty = (v: unknown) => JSON.stringify(v, null, 2)

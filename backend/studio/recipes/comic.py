@@ -88,7 +88,7 @@ from studio.pipelines import anima_base
 from studio.pipelines.anima_base import Expand
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, RunContext
 from studio.recipes.base import check_step
-from studio.settings import Settings
+from studio.settings import Provider, Settings
 
 log = logging.getLogger(__name__)
 
@@ -666,7 +666,7 @@ class ComicBeatsRequest(BaseModel):
     episode_id: str
     run_id: str
     input_hash: str
-    provider: Literal["gemini", "local"]
+    provider: Provider
     model: str | None  # checked against the allowlist at submit (script.BeatsInput)
     snapshot: dict  # script.snapshot: all the prompt is made from
 

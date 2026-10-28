@@ -44,7 +44,7 @@ from pydantic import (
     model_validator,
 )
 
-from studio.settings import GEMINI_MODELS, LOCAL_MODELS
+from studio.settings import MODELS, Provider
 
 MAX_PAGES = 16
 DEFAULT_PAGES = 4
@@ -128,12 +128,12 @@ class RenderExpand(Doc):
     """An LLM expanding each panel's prompt as it renders (phase 8): the panel's own prompt is the
     idea, the resolved tags are locked; None in the request picks the provider's default model."""
 
-    provider: Literal["gemini", "local"] = "gemini"
+    provider: Provider = "gemini"
     model: str | None = None
 
     @model_validator(mode="after")
     def _known_model(self):
-        allowed = GEMINI_MODELS if self.provider == "gemini" else LOCAL_MODELS
+        allowed = MODELS[self.provider]
         if self.model not in (None, *allowed):
             raise ValueError(f"{self.provider} model must be one of {', '.join(allowed)}")
         return self

@@ -1,6 +1,6 @@
 import { SlidersHorizontal, Sparkles, VolumeX, Zap } from 'lucide-react'
 import { useState } from 'react'
-import { EXPAND_OFF, type ExpandValue, type H3LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { VIDEO_EXPAND_OFF, type ExpandValue, type H3LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Button } from './components/ui/button'
 import { Textarea } from './components/ui/textarea'
 import { ExpandControls } from './ExpandControls'
@@ -37,7 +37,7 @@ export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = fals
 }) {
   const [advanced, setAdvanced] = useState(false)
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
-  const expand = typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : EXPAND_OFF
+  const expand = typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : VIDEO_EXPAND_OFF
   const h3 = 'seconds' in schema.properties
   const minutes = h3 ? h3Minutes(values) : null
   const tooBig = h3 && h3Size(values) > H3_MAX_SIZE

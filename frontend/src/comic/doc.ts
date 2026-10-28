@@ -115,7 +115,7 @@ export type ColourMode = 'colour' | 'monochrome'
 /** The episode's lettering limits and render defaults (models.EpisodeSettings). */
 export type Settings = {
   max_chars: number; bubbles_per_panel: number; colour_mode: ColourMode
-  expand?: { provider: 'gemini' | 'local'; model?: string | null } | null
+  expand?: { provider: 'gemini' | 'deepseek' | 'local'; model?: string | null } | null
   candidates: number // phase 13: images a render makes, 1 unscored (default 2)
   detail_faces: boolean // phase 14: the kept candidate's faces redrawn (default on)
   detail_strength: number // its denoise, 0.05–1 (default 0.4)

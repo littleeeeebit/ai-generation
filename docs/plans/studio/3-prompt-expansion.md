@@ -608,3 +608,30 @@ transposition.
 
 Ollama: 0.34.4 (latest, 2026-09-23) after the app's model location was pointed back at
 `~/.ollama/models`; no update needed.
+
+### DeepSeek provider (2026-10-28)
+
+The user added DeepSeek as a second hosted provider beside Gemini, called on its own API, and
+made it the default for the bar's image expansion only (decision log, `0-overview.md`).
+
+| Item | Fact | Effect |
+| --- | --- | --- |
+| Endpoint and model | `https://api.deepseek.com`, model `deepseek-flash` (served as DeepSeek-V4.1-Flash-1017), OpenAI format; key `DEEPSEEK_API_KEY` | Same pinned `openai` client as Gemini; one client per provider per process, made on first use |
+| Limits | api-docs.deepseek.com, Models & Pricing (read 2026-10-28): context "1M", maximum output 384K; the chat API states `max_tokens` in [1, 393216] and answered 393217 with HTTP 400 | `DEEPSEEK_CONTEXT = 1_000_000` (the smaller reading of "1M"), `DEEPSEEK_OUTPUT = 393_216`; the panel-script budget uses them, and the 16 × 8 schema ceiling (107,802 answer tokens at worst) fits |
+| Structured output | `response_format` with a JSON schema (the SDK's `parse`) answers HTTP 400 "This response_format type is unavailable now"; `{"type": "json_object"}` works | JSON Output mode with the pydantic schema in an extra system message, validated by pydantic; a cut, empty or invalid answer goes through the existing retry or repair |
+| Answer length | Unset, `max_tokens` is 8K in non-thinking mode | Every structured call sends `max_tokens = 393216` |
+| Thinking | On by default at high effort | Sent `thinking: disabled`; a tag list answered in 1.6 s |
+| Speed | A 4-page panel script: 3,080 answer tokens in 16.1 s (about 190 tokens/s) | Client timeout 300 s for DeepSeek (60 s would cut a 16-page panel script); Gemini keeps 60 s |
+| Korean | Read directly, as Gemini does | No translation step; the local path's translator is `STUDIO_TRANSLATE_PROVIDER` (`gemini` by default, or `deepseek`) |
+
+Live check in the app (scratch data dir, agent-written ideas, Chrome over CDP):
+
+| Flow | Result |
+| --- | --- |
+| Settings, DeepSeek key | A dummy key typed on the screen was written to the scratch env file and shown only as "set"; the value never came back in the page or the API |
+| Bar, dummy key | The job failed with "deepseek request failed with HTTP 401 (check DEEPSEEK_API_KEY in Settings): Authentication Fails, Your api key: ****0000 is invalid" (the mask is DeepSeek's) |
+| Bar, Korean idea, DeepSeek (the default) | Expansion 1.6 s, 673 tokens in, 167 out, no translation; checked tags and a 1024² image that fits the idea; the drawer names deepseek · deepseek-flash |
+| Bar, Korean idea, Gemini | A second idea (a cat asleep by a window): 1.5 s, 236 tokens out, no translation. The first idea failed: Gemini answers some ideas with no content and `finish_reason` None (a silent block, also on `main` and for the English wording of the same idea); the job then fails with "did not return 1 valid variants … reword it or choose another provider" |
+| Comic beats, pages, panels with DeepSeek | 10 beats in 7.2 s; page split 3.8 s; panel script 16.1 s, 3,080 tokens; Run preflight says "script by DeepSeek" |
+| Comic beats with Gemini | 5 beats after one repair, 2.0 + 1.8 s |
+| Wan and H3 prompts, translation (direct calls) | A Wan motion paragraph (1.5 s), an H3 paragraph that keeps the Korean dialogue verbatim (1.3 s), a translation that keeps a quoted line (0.8 s) |

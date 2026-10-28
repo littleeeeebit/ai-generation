@@ -10,7 +10,9 @@ export type LlmInfo = components['schemas']['LlmInfo']
 export type Provider = keyof LlmInfo
 /** The bar's Expand state. `on` is the switch; it stays in the bar and is never sent. */
 export type ExpandValue = { on: boolean; idea: string; provider: Provider; model?: string | null }
-export const EXPAND_OFF: ExpandValue = { on: false, idea: '', provider: 'gemini' }
+/** Image tags expand with DeepSeek by default (user, 2026-10-28); video prompts keep Gemini. */
+export const EXPAND_OFF: ExpandValue = { on: false, idea: '', provider: 'deepseek' }
+export const VIDEO_EXPAND_OFF: ExpandValue = { ...EXPAND_OFF, provider: 'gemini' }
 /** What an expanded prompt came from: t2i.anima's `origin`, or i2v.wan22's, which has one
  *  variant and no tag fixes. */
 export type Origin = {

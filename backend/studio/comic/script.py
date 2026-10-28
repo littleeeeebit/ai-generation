@@ -13,7 +13,7 @@ import itertools
 import json
 import unicodedata
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import (
     AfterValidator,
@@ -50,7 +50,7 @@ from studio.comic.models import (
     turns,
 )
 from studio.engine.llm import ExpandError
-from studio.settings import GEMINI_CONTEXT, GEMINI_MODELS, GEMINI_OUTPUT, LOCAL_MODELS
+from studio.settings import HOSTED_LIMITS, MODELS, Provider
 
 MIN_BEATS = 5
 MAX_SITUATION = 2000  # code points
@@ -66,7 +66,7 @@ class BeatsInput(BaseModel):
     page_count: int = Field(DEFAULT_PAGES, ge=1, le=MAX_PAGES)
     lead_ids: list[int] = Field([], max_length=MAX_CAST)  # character sheets, in the order they are introduced
     location_ids: list[int] = Field([], max_length=MAX_LOCATIONS)
-    provider: Literal["gemini", "local"] = "gemini"
+    provider: Provider = "gemini"
     model: str | None = None  # None: the provider's default, resolved when the job runs
 
     @model_validator(mode="after")
@@ -76,7 +76,7 @@ class BeatsInput(BaseModel):
             raise ValueError(f"the situation holds at most {MAX_SITUATION} characters")
         if len(set(self.lead_ids)) != len(self.lead_ids) or len(set(self.location_ids)) != len(self.location_ids):
             raise ValueError("a lead or location is chosen twice")
-        allowed = GEMINI_MODELS if self.provider == "gemini" else LOCAL_MODELS
+        allowed = MODELS[self.provider]
         if self.model not in (None, *allowed):
             raise ValueError(f"{self.provider} model must be one of {', '.join(allowed)}")
         return self
@@ -241,12 +241,12 @@ class PanelsInput(BaseModel):
     episode's accepted ones."""
 
     model_config = ConfigDict(extra="forbid")
-    provider: Literal["gemini", "local"] = "gemini"
+    provider: Provider = "gemini"
     model: str | None = None
 
     @model_validator(mode="after")
     def _check(self):
-        allowed = GEMINI_MODELS if self.provider == "gemini" else LOCAL_MODELS
+        allowed = MODELS[self.provider]
         if self.model not in (None, *allowed):
             raise ValueError(f"{self.provider} model must be one of {', '.join(allowed)}")
         return self
@@ -817,11 +817,11 @@ def budget(snap: dict, provider: str, local_context: int) -> dict:
     # The prompt of the repair call, the larger of the two: the messages and the longest repair.
     worst = repair(["가" * REPAIR_CHARS] * (REPAIR_REASONS + 1))
     prompt = sum(tokens(m["content"]) + 8 for m in [*panel_messages(snap), {"content": worst}])
-    context, answer = (GEMINI_CONTEXT, GEMINI_OUTPUT) if provider == "gemini" else (local_context, local_context)
+    context, answer = HOSTED_LIMITS.get(provider, (local_context, local_context))
     out = {"prompt": prompt, "output": output, "panels": n, "context": context, "output_limit": answer}
     if prompt + output > context or output > answer:
         holds = f"{answer} answer tokens" if output > answer else f"{context} tokens"
-        other = "; or write with Gemini" if provider == "local" else ""
+        other = "; or write with Gemini or DeepSeek" if provider == "local" else ""
         raise ValueError(
             f"the panel script of {n} panels needs up to {prompt + output} tokens ({prompt} prompt, {output} answer at "
             f"worst) and the {provider} model holds {holds}: lower the pages' panel counts or the line limits{other}"

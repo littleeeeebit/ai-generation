@@ -1637,7 +1637,7 @@ export interface components {
              * @default gemini
              * @enum {string}
              */
-            provider: "gemini" | "local";
+            provider: "gemini" | "deepseek" | "local";
             /** Model */
             model?: string | null;
         };
@@ -2956,6 +2956,7 @@ export interface components {
         /** LlmInfo */
         LlmInfo: {
             gemini: components["schemas"]["LlmProvider"];
+            deepseek: components["schemas"]["LlmProvider"];
             local: components["schemas"]["LlmProvider"];
         };
         /** LlmProvider */
@@ -2968,6 +2969,8 @@ export interface components {
             models: string[];
             /** Reason */
             reason: string | null;
+            /** Translates With */
+            translates_with?: string | null;
         };
         /** LocationInfo */
         LocationInfo: {
@@ -3142,7 +3145,7 @@ export interface components {
              * @default gemini
              * @enum {string}
              */
-            provider: "gemini" | "local";
+            provider: "gemini" | "deepseek" | "local";
             /** Model */
             model?: string | null;
             /**
@@ -3613,7 +3616,7 @@ export interface components {
              * @default gemini
              * @enum {string}
              */
-            provider: "gemini" | "local";
+            provider: "gemini" | "deepseek" | "local";
             /** Model */
             model?: string | null;
         };
@@ -4223,7 +4226,7 @@ export interface components {
              * @default gemini
              * @enum {string}
              */
-            provider: "gemini" | "local";
+            provider: "gemini" | "deepseek" | "local";
             /** Model */
             model?: string | null;
         };

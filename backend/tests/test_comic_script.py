@@ -708,11 +708,14 @@ def test_panel_budget_is_checked_before_anything_is_sent():
     spent = script.budget(small, "local", 32768)
     assert spent["panels"] == 18 and spent["prompt"] + spent["output"] <= 32768
     assert script.budget(small, "gemini", 32768)["output_limit"] == 65536
+    ds = script.budget(small, "deepseek", 32768)  # DeepSeek's own limits, not the local num_ctx
+    assert (ds["context"], ds["output_limit"]) == (1_000_000, 393_216)
     full = psnap(counts=(8,) * 16)
     for provider in ("local", "gemini"):  # 16 × 8 is a schema ceiling, not something either writes at once
         with pytest.raises(ValueError, match="lower the pages' panel counts or the line limits"):
             script.budget(full, provider, 32768)
-    with pytest.raises(ValueError, match="or write with Gemini"):
+    assert script.budget(full, "deepseek", 32768)["output"] > 65536  # holds what Gemini's answer cannot
+    with pytest.raises(ValueError, match="or write with Gemini or DeepSeek"):
         script.budget(psnap(counts=(8,) * 6), "local", 32768)
     assert script.budget(psnap(counts=(8,) * 6), "gemini", 32768)
     assert script.budget(psnap(counts=(4, 5, 4, 5), max_chars=20, bubbles=1), "local", 32768)["output"] < spent["output"]
