@@ -147,7 +147,8 @@ function Secret({ setting: s, onSave }: { setting: Setting; onSave: (v: string |
   )
 }
 
-/** tags.backfill: tags every image and video made before tagging ran in the queue. */
+/** tags.backfill: tags every image and video made before tagging ran in the queue, or
+ *  (Re-tag all) tags every one again, replacing its tags. */
 function Backfill() {
   const [job, setJob] = useState<{ id: number; status: string; progress: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -157,9 +158,9 @@ function Backfill() {
     }),
     [],
   )
-  async function start() {
+  async function start(retag: boolean) {
     setError(null)
-    const { data, error: err } = await api.POST('/jobs', { body: { pipeline: 'tags.backfill', request: {} } })
+    const { data, error: err } = await api.POST('/jobs', { body: { pipeline: 'tags.backfill', request: { retag } } })
     if (err || !data?.id) return setError(errorText((err as { detail?: unknown })?.detail))
     setJob({ id: data.id, status: data.status ?? 'queued', progress: 0 })
   }
@@ -169,12 +170,16 @@ function Backfill() {
       <h2 className="text-sm font-medium">Tag older images</h2>
       <p className="text-sm text-muted-foreground">
         New images and videos are tagged as they are made. This tags the ones made before, so gallery search finds them too.
+        Re-tag all replaces every image's tags with the current tagger's.
       </p>
       <div className="flex items-center gap-3">
         {active ? (
           <Button size="sm" variant="secondary" onClick={() => void api.DELETE('/jobs/{id}', { params: { path: { id: job.id } } })}>Cancel</Button>
         ) : (
-          <Button size="sm" onClick={() => void start()}>Tag untagged</Button>
+          <>
+            <Button size="sm" onClick={() => void start(false)}>Tag untagged</Button>
+            <Button size="sm" variant="secondary" onClick={() => void start(true)}>Re-tag all</Button>
+          </>
         )}
         {job && (
           <p className="text-xs font-medium text-muted-foreground tabular-nums" role="status">

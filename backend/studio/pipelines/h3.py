@@ -286,6 +286,7 @@ class H3Base:
         first = images[0] if images and req.anchors else None  # a keyframe; references are not a frame
         tags = None
         if first is not None and self.tagger is not None and self.tagger.available:
+            ctx.engine.lend_if_cheap()  # before H3's get(), which drops Anima anyway
             tags = tagger_mod.to_prompt(self.tagger.tag(first))
         source = _stored_prompt(req._source.path) if first is not None else None
         if local:

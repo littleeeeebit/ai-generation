@@ -403,7 +403,7 @@ class ComicBubblesRequest(BaseModel):
 class ComicBubbles:
     """comic.bubbles (phase 19): each named panel's shown image run through the face detector (the
     face detail's, on the GPU worker) and the body detector (RTMW's HumanArt person boxes, on the
-    CPU), each face tagged for who it is (phase 19.5, staging.tag_faces: the WD tagger, wherever the
+    CPU), each face tagged for who it is (phase 19.5, staging.tag_faces: the tagger, wherever the
     registry lets it run), each detection recorded as soon as it is made (service.detected); then
     the run's pages are placed (service.finish_bubbles). A detector this server lacks, or one that
     fails, is recorded as such and flags the panel uncertain; a tagger that fails identifies no one.
@@ -417,6 +417,8 @@ class ComicBubbles:
 
     def run(self, req: ComicBubblesRequest, ctx: RunContext) -> list[Output]:
         n = len(req.items)
+        if self.tagger is not None:
+            ctx.engine.lend_if_cheap()  # no group runs in this job: the tagger keeps the GPU for every face
         for k, (it, ref) in enumerate(zip(req.items, req._sources)):
             ctx.check_cancel()
             if not ref.path.is_file():

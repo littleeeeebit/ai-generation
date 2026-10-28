@@ -18,7 +18,7 @@ from studio.api.app import create_app
 from studio.engine import catalogue, tags
 from studio.engine.registry import Group, ModelRegistry
 from studio.engine.tagger import Tag
-from studio.jobs.store import Artifact, Store
+from studio.jobs.store import Artifact, Job, Store
 from studio.pipelines.base import registry
 from studio.pipelines.tag_backfill import TagBackfill
 from studio.settings import Settings, write_env
@@ -227,9 +227,9 @@ def test_catalogue_presence_fetch_and_location(tmp_path):
     by = {m["name"]: m for m in catalogue.report(s, {"wan22-i2v": "ram"}, installed=[settings_mod.LOCAL_MODELS[1]])}
     sam = by["sam2.1-hiera-large"]
     assert sam["present"] and sam["fetch"] is None and sam["size"] == 40 and sam["location"] == "data"
-    tagger = by["wd-eva02-large-tagger-v3"]
-    assert not tagger["present"] and tagger["fetch"] == "python tools/fetch_models.py wd-eva02-large-tagger-v3"
-    assert tagger["resident"] == "wd-tagger" and tagger["residency"] is None
+    tagger = by["pixai-tagger-v1.0"]
+    assert not tagger["present"] and tagger["fetch"] == "python tools/fetch_models.py pixai-tagger-v1.0"
+    assert tagger["title"] == "PixAI Tagger v1.0" and tagger["resident"] == "pixai-tagger" and tagger["residency"] is None
     wan = by["wan22-i2v"]
     assert [f["present"] for f in wan["files"]] == [True, False, False, False]
     assert not wan["present"] and wan["location"] == "data" and wan["residency"] == "ram"
@@ -240,7 +240,7 @@ def test_catalogue_presence_fetch_and_location(tmp_path):
     control = {e: catalogue.ENTRIES[f"lllite-{e}"] for e in ("pose", "depth", "any")}
     assert {k: s.models_dir / e.dir / e.files[0] for k, e in control.items()} == s.control_weights
     for name, where in (("wan22-umt5", s.umt5_path), ("wan21-vae", s.wan_vae_path), ("face-yolo", s.face_detector_path),
-                        ("sam2.1-hiera-large", s.sam_dir), ("wd-eva02-large-tagger-v3", s.tagger_dir),
+                        ("sam2.1-hiera-large", s.sam_dir), ("pixai-tagger-v1.0", s.tagger_dir),
                         ("dwpose", s.dwpose_dir), ("depth-anything-v2", s.depth_dir), ("h3-vae", s.h3_dir)):
         e = catalogue.ENTRIES[name]
         assert where in (s.models_dir / e.dir / e.saved(e.files[0]), s.models_dir / e.dir), name
@@ -288,9 +288,10 @@ def test_registry_status_unload_and_smalls():
         reg.unload("nope")
 
 
-def test_small_models_use_the_gpu_only_beside_anima_or_when_lent_it(monkeypatch):
-    """Not while the GPU is cleared for another process (a local LLM expanding a prompt), not
-    while a video group loads, not beside one; beside Anima, or for a backfill that asked."""
+def test_small_models_use_the_gpu_only_when_lent_it(monkeypatch):
+    """Never beside a group (PixAI does not fit beside Anima on 10 GB), nor while a video group
+    loads; lent for a backfill, or inside a job when what holds the GPU moves cheaply (Anima),
+    never a video group, and the CPU when another process holds the GPU."""
     import torch
 
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
@@ -307,16 +308,27 @@ def test_small_models_use_the_gpu_only_beside_anima_or_when_lent_it(monkeypatch)
     )
     assert not reg.small_on_gpu()  # nothing known about the GPU yet
     reg.get("a")
-    assert reg.small_on_gpu()
-    reg.offload()  # anima_base before a local LLM call
     assert not reg.small_on_gpu()
-    reg.get("a")
+    reg.lend_if_cheap()
+    assert reg.small_on_gpu() and reg.status()["a"] == "ram"
+    reg.get("a")  # Anima back: the small ones leave
+    assert not reg.small_on_gpu()
     reg.get("v")
     assert seen == [False] and not reg.small_on_gpu()
+    reg.lend_if_cheap()
+    assert not reg.small_on_gpu() and reg.status()["v"] == "gpu", "a video group is not moved for a tag"
     gate = []
     reg.before_gpu = lambda: gate.append(1)
     reg.lend_to_smalls()
     assert reg.small_on_gpu() and gate == [1] and reg.status()["v"] == "ram"
+    reg.get("a")
+
+    def held():
+        raise RuntimeError("a local LLM holds the GPU")
+
+    reg.before_gpu = held
+    reg.lend_if_cheap()
+    assert not reg.small_on_gpu() and reg.status()["a"] == "ram"
 
 
 def test_unload_is_refused_while_a_job_runs(client, fake):
@@ -348,7 +360,7 @@ class FakeTagger:
             self.gate.wait(10)
         if self.fail:
             raise RuntimeError("tagger broke")
-        return [Tag("general", 9, 0.9), Tag("1girl", 0, 0.95), Tag("smile", 0, 0.4)]
+        return [Tag("rating:g", tags.RATING, 0.9), Tag("1girl", 0, 0.95), Tag("smile", 0, 0.4)]
 
 
 def run_jobs(c, n):
@@ -361,7 +373,7 @@ def test_the_queue_tags_each_image_after_saving(settings, fake):
     with TestClient(create_app(settings, registry(fake), ModelRegistry({}), tagger=FakeTagger()), base_url="http://127.0.0.1") as c:
         [art] = run_jobs(c, 1)
         rows = c.app.state.store.tags(art)  # not GET .../tags: that would tag on demand
-        assert {r.tag for r in rows} == {"general", "1girl", "smile"}
+        assert {r.tag for r in rows} == {"rating:g", "1girl", "smile"}
 
 
 def test_tags_are_stored_before_the_job_is_reported_done(settings, fake):
@@ -434,6 +446,46 @@ def test_backfill_tags_only_the_untagged_and_cancel_keeps_rows(settings, fake):
     store = Store(settings.db_path)
     assert [len(store.tags(i)) for i in ids] == [3, 1, 3, 3]
     store.close()
+
+
+def test_retag_replaces_every_tagged_artifacts_rows_and_cancel_keeps_what_was_done(settings, fake):
+    with TestClient(create_app(settings, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        ids = sorted(run_jobs(c, 3))  # no tagger installed: none tagged
+    old = [Tag("general", 9, 0.9), Tag("smile", 0, 0.7)]  # an earlier tagger's rows and numbering
+    store = Store(settings.db_path)
+    for i in ids[:2]:
+        store.set_tags(i, old)
+    # A comic's render is tagged by the queue, though the plain backfill never takes it.
+    job = store.add(Job(pipeline="comic.render", request_json="{}", status="done"))
+    path = store.get(Artifact, ids[0]).path
+    comic = store.add_artifact(Artifact(job_id=job.id, pipeline="comic.render", request_json="{}", width=8, height=8),
+                               lambda _: path).id  # fmt: skip
+    store.set_tags(comic, old)
+    store.close()
+    tagger = FakeTagger()
+    tagger.hold_at = 2
+    app = create_app(settings, registry(fake, TagBackfill(tagger, settings.data_dir)), ModelRegistry({}), tagger=tagger)
+
+    def names():
+        store = Store(settings.db_path)
+        try:
+            return [{t.tag for t in store.tags(i)} for i in [*ids, comic]]
+        finally:
+            store.close()
+
+    new = {"rating:g", "1girl", "smile"}
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        tagger.gate.clear()
+        job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {"retag": True}}).json()
+        assert tagger.reached.wait(10)
+        c.delete(f"/jobs/{job['id']}")
+        tagger.gate.set()
+        assert wait_for(c, job["id"], "cancelled", "done")["status"] == "cancelled"
+        assert names() == [new, new, set(), {"general", "smile"}], "oldest first; the rest keep theirs"
+        tagger.hold_at = None
+        job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {"retag": True}}).json()
+        assert wait_for(c, job["id"], "done", "failed")["status"] == "done"
+    assert names() == [new] * 4
 
 
 def test_search_and_exclude_with_scores_and_paging(settings):

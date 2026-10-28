@@ -101,7 +101,7 @@ class Settings:
 
     @property
     def tagger_dir(self) -> Path:
-        return self.models_dir / "taggers" / "wd-tagger"
+        return self.models_dir / "taggers" / "pixai-tagger-v1.0"
 
     @property
     def sam_dir(self) -> Path:

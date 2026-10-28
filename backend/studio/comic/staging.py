@@ -8,7 +8,7 @@ it is derived (`of`): the scene's cast in the order they first speak, in reading
 first speaker stands right and reads first; then its leads who never speak. Extras who never speak
 are left out. Placement never guesses who is who: the staging comes from the script, reviewed there.
 
-Identification. comic.bubbles tags each detected face with the WD tagger (`face_tags`: a crop of the
+Identification. comic.bubbles tags each detected face with the tagger (`face_tags`: a crop of the
 face box grown by CROP_GROW of its size a side) and keeps its identifying tags (`kind`): hair length,
 and a hair or eye colour (the colour dictionary's words). Only a distinguishing tag is evidence: an
 identifying tag of one cast member of the panel (their sheet's, or an extra's tags) that no other
@@ -35,7 +35,7 @@ from studio.comic import bubbles
 from studio.comic.models import Panel, Scene, Script
 from studio.comic.prompts import names_colour, split
 from studio.engine import tags
-from studio.engine.tagger import GENERAL
+from studio.engine.tags import GENERAL
 
 LENGTHS = frozenset({"very_short_hair", "short_hair", "medium_hair", "long_hair", "very_long_hair", "absurdly_long_hair"})
 CROP_GROW = 0.3  # of the face box's width and height, added on each side before tagging

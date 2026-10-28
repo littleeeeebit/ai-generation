@@ -95,8 +95,6 @@ class ModelRegistry:
             self.loads[name] += 1
         self._models.move_to_end(name)
         self.loaded, self._offloaded = name, False
-        # Beside Anima's 7 GB there is room; a video group fills the card.
-        self._small_gpu = family == "anima" and _cuda()
         return self._models[name]
 
     def offload(self) -> None:
@@ -165,9 +163,24 @@ class ModelRegistry:
             self.before_gpu()
         self._small_gpu = _cuda()
 
+    def lend_if_cheap(self) -> None:
+        """Inside a job, between its models (never while one is mid-run): the GPU for the small
+        models when what holds it moves cheaply, nothing or an Anima group (about 2.5 s to system
+        RAM, 1.5 s back on the next get()). A video group stays, and so does a GPU another process
+        holds (before_gpu refuses); the small models then run on the CPU."""
+        if self._small_gpu:
+            return
+        if self.loaded is not None and not self._offloaded and self._groups[self.loaded].family != "anima":
+            return
+        try:
+            self.lend_to_smalls()
+        except Exception as e:  # noqa: BLE001 - a local LLM holds the GPU: the CPU, and the job goes on
+            log.info("small models stay on the CPU: %s", e)
+
     def small_on_gpu(self) -> bool:
-        """Whether a small model may run on the GPU now: beside Anima, or lent it; never while
-        it is cleared for something else or a video group is on it or loading."""
+        """Whether a small model may run on the GPU now: only while it is lent to them
+        (lend_to_smalls). Never beside a group: PixAI's 1 GB beside Anima's 8 GB spilled past the
+        10 GB card (a render stalled at its first step, a tag took 189 s instead of 1)."""
         return self._small_gpu
 
     def status(self) -> dict[str, str]:

@@ -238,6 +238,7 @@ class I2VWan22:
         idea_en = self.expander.translate(e.idea) if local and has_hangul(e.idea) else None
         tags = None
         if self.tagger is not None and self.tagger.available:
+            ctx.engine.lend_if_cheap()  # before Wan's get(), which drops Anima anyway
             tags = tagger_mod.to_prompt(self.tagger.tag(first))
         if local:
             ctx.engine.offload()

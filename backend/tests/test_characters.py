@@ -14,7 +14,8 @@ from test_video_wan import wan_lora
 
 from studio.api.app import create_app
 from studio.engine.registry import ModelRegistry
-from studio.engine.tagger import CHARACTER, GENERAL, RATING, Tag
+from studio.engine.tagger import Tag
+from studio.engine.tags import CHARACTER, GENERAL, RATING
 from studio.jobs.store import Artifact
 from studio.pipelines import cast
 from studio.pipelines.base import Output, registry
@@ -152,7 +153,7 @@ def test_ref2va_takes_the_characters_references_first_and_caps_them():
 
 
 def test_appearance_keeps_the_character_and_its_look():
-    found = [Tag("general", RATING, 0.9), Tag("1girl", GENERAL, 0.99), Tag("aoi_(x)", CHARACTER, 0.9),
+    found = [Tag("rating:g", RATING, 0.9), Tag("1girl", GENERAL, 0.99), Tag("aoi_(x)", CHARACTER, 0.9),
              Tag("long_hair", GENERAL, 0.9), Tag("blue_eyes", GENERAL, 0.8), Tag("closed_eyes", GENERAL, 0.7),
              Tag("hand_in_own_hair", GENERAL, 0.6), Tag("school_uniform", GENERAL, 0.8), Tag("sitting", GENERAL, 0.9),
              Tag("outdoors", GENERAL, 0.9), Tag("hair_ribbon", GENERAL, 0.5), Tag("upper_body", GENERAL, 0.9),

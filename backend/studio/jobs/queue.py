@@ -52,6 +52,7 @@ class JobQueue:
         tagger=None,  # engine.tagger.Tagger: tags each image and video poster once saved
     ):
         self.tagger = tagger
+        self._saved: dict[int, list[Artifact]] = {}  # per running job: what it saved, to tag at its end
         self.store, self.pipelines, self.engine, self.hub, self.data_dir = (
             store,
             pipelines,
@@ -138,7 +139,10 @@ class JobQueue:
         try:
             pipeline = self.pipelines[job.pipeline]
             req = self._validate(pipeline, json.loads(job.request_json))
-            await asyncio.to_thread(self._drain, job, loop, pipeline, req, ctx)
+            try:
+                await asyncio.to_thread(self._drain, job, loop, pipeline, req, ctx)
+            finally:  # what was saved is tagged, however the job ends, before it is reported
+                await asyncio.to_thread(self._tag_saved, loop, self._saved.pop(id, []))
             self._set(id, status="done", progress=1.0)
         except Cancelled as e:
             _free(e)
@@ -190,11 +194,22 @@ class JobQueue:
             if out.derived_from is not None:
                 out.parents = [saved[out.derived_from].id, *out.parents]
             saved.append(asyncio.run_coroutine_threadsafe(self._save(job, out, name), loop).result())
-            art = saved[-1]
             # Balloon crops and masks are intermediate comic layers; tagging them competes for VRAM.
-            if job.pipeline != "comic.balloon_art" and (found := self._find_tags(art, out.image)) is not None:
-                self._on_loop(loop, lambda: self._store_tags(art, found))  # noqa: B023
+            if job.pipeline != "comic.balloon_art":
+                self._saved.setdefault(job.id, []).append(saved[-1])
         return [a.id for a in saved]
+
+    def _tag_saved(self, loop, arts: list[Artifact]) -> None:
+        """On the GPU thread, once the job's pipeline is done with its models: its images and
+        video posters tagged, on the GPU lent for it when that is cheap (engine.lend_if_cheap;
+        PixAI does not fit beside Anima on a 10 GB card), else on the CPU."""
+        arts = [a for a in arts if a.kind in ("image", "video")]
+        if not arts or self.tagger is None or not self.tagger.available:
+            return
+        self.engine.lend_if_cheap()
+        for art in arts:
+            if (found := self._find_tags(art, None)) is not None:
+                self._on_loop(loop, lambda: self._store_tags(art, found))  # noqa: B023
 
     def _store_tags(self, art: Artifact, found: list) -> None:
         """On the event loop. A failure is logged, the job and the artifact kept."""

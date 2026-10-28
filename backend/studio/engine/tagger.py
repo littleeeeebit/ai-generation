@@ -1,13 +1,13 @@
-"""WD tagger (SmilingWolf/wd-eva02-large-tagger-v3, Apache-2.0) through timm: an image's tags,
-and a prompt made of them in Anima's order.
+"""PixAI Tagger v1.0 (pixai-labs/pixai-tagger-v1.0, Apache-2.0): an image's tags in six
+categories, and a prompt made of them in Anima's order.
 
-Preprocessing as SmilingWolf's wdv3-timm: alpha flattened onto white, padded to a white square,
-the model's own timm transform (448², bicubic, normalised), then RGB -> BGR.
+The model and its preprocessing (scaled into a 1008² square, padded black) are vendored in
+engine/pixai_model.py and built from the folder's config.json and model.safetensors; no remote
+code runs.
 """
 
-import copy
-import csv
 import gc
+import json
 import sys
 import threading
 import time
@@ -17,12 +17,20 @@ from pathlib import Path
 from PIL import Image
 
 from studio.engine import prompt, tags
+from studio.engine.tags import CHARACTER, COPYRIGHT, GENERAL, METADATA, RATING, STYLE
 
-GENERAL, CHARACTER, RATING = 0, 4, 9  # selected_tags.csv categories
-THRESHOLDS = {GENERAL: 0.35, CHARACTER: 0.85}
-# WD's ratings -> the ones Anima was trained with (engine/tags.py RATINGS).
-RATINGS = {"general": "safe", "sensitive": "sensitive", "questionable": "nsfw", "explicit": "explicit"}
-FILES = ("config.json", "model.safetensors", "selected_tags.csv")
+# The model's categories (config.json tags_split) -> the stored numbers (engine/tags.py).
+CATEGORIES = {
+    "general": GENERAL, "character": CHARACTER, "copyright": COPYRIGHT,
+    "style": STYLE, "meta": METADATA, "rating": RATING,
+}  # fmt: skip
+# The model card's per-category defaults (config.json category_best_threshold). Rating takes
+# the best of its four instead, so every tagged image has a row and a prompt one rating.
+THRESHOLDS = {GENERAL: 0.17, CHARACTER: 0.27, COPYRIGHT: 0.24, STYLE: 0.15, METADATA: 0.17}
+# PixAI's ratings -> the ones Anima was trained with (engine/tags.py RATINGS).
+RATINGS = {"rating:g": "safe", "rating:s": "sensitive", "rating:q": "nsfw", "rating:e": "explicit"}
+FILES = ("config.json", "model.safetensors")
+FETCH = "python tools/fetch_models.py pixai-tagger-v1.0"
 
 
 class TaggerUnavailable(Exception):
@@ -32,12 +40,12 @@ class TaggerUnavailable(Exception):
 @dataclass
 class Tag:
     name: str  # Danbooru spelling, underscores
-    category: int
+    category: int  # engine/tags.py
     score: float
 
 
 def pick(names: list[str], categories: list[int], probs: list[float]) -> list[Tag]:
-    """The best rating, then characters and general tags over their thresholds, by score."""
+    """The best rating, then each category's tags over its threshold, by score."""
     ratings = [Tag(n, c, p) for n, c, p in zip(names, categories, probs) if c == RATING]
     out = [max(ratings, key=lambda t: t.score)] if ratings else []
     for cat, threshold in THRESHOLDS.items():
@@ -47,38 +55,60 @@ def pick(names: list[str], categories: list[int], probs: list[float]) -> list[Ta
 
 
 def to_prompt(found: list[Tag]) -> str:
-    """Rating, counts, characters, then general, as tags.assemble orders them; rendered with
-    spaces and escaped for the engine 2 weight syntax, since the prompt fills a new request."""
-    rating = [RATINGS.get(t.name, t.name) for t in found if t.category == RATING]
-    general = [tags.render(t.name) for t in found if t.category == GENERAL]
+    """Rating, counts, characters, copyright, then general, as tags.assemble orders them; style
+    and meta stay out (stored for search only). Rendered with spaces and escaped for the engine 2
+    weight syntax, since the prompt fills a new request."""
+    def of(cat):
+        return [tags.render(t.name) for t in found if t.category == cat]
+
+    general = of(GENERAL)
     counts = [t for t in general if tags.COUNT.match(t) or t == "no humans"]
     ordered = [
-        *rating,
+        *(RATINGS.get(t.name, t.name) for t in found if t.category == RATING),
         *counts,
-        *(tags.render(t.name) for t in found if t.category == CHARACTER),
+        *of(CHARACTER),
+        *of(COPYRIGHT),
         *(t for t in general if t not in counts),
     ]
     return ", ".join(prompt.escape(t) for t in ordered)
 
 
-def _square(image: Image.Image) -> Image.Image:
-    image = image.convert("RGBA")
-    side = max(image.size)
-    canvas = Image.new("RGB", (side, side), (255, 255, 255))
-    canvas.paste(image, ((side - image.width) // 2, (side - image.height) // 2), image)
-    return canvas
+def _model(cfg: dict, weights: dict):
+    """The model built on the meta device (no random init of 486M weights) with `weights`
+    assigned; its rope tables, complex buffers outside the file, made again on the CPU."""
+    import torch
+
+    from studio.engine import pixai_model
+
+    with torch.device("meta"):
+        model = pixai_model.ViTDetCls(pixai_model.ViTDetClsConfig(**cfg))
+    model.load_state_dict(weights, strict=True, assign=True)
+    for m in model.modules():
+        if isinstance(m, pixai_model.Attention) and m.use_rope:
+            m._setup_rope_freqs()
+    return model.eval()
+
+
+def _build(folder: Path):
+    """The fp32 model, its config, and each output's name and category."""
+    from safetensors.torch import load_file
+
+    cfg = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    categories = [CATEGORIES[c] for c, n in cfg["tags_split"] for _ in range(n)]
+    return _model(cfg, load_file(folder / "model.safetensors")), cfg, cfg["tags"], categories
 
 
 class Tagger:
-    """Loaded on first use and kept in system RAM (fp32, 1.3 GB); tag() may be called from
-    several threads. When the model registry allows it (`gpu_ok`, set by ModelRegistry for its
-    small models), an fp16 copy (0.6 GB) runs on the GPU and stays there until release()."""
+    """Loaded on first use and kept in system RAM (fp32, 1.9 GB); tag() may be called from
+    several threads. While the model registry allows it (`gpu_ok`, set by ModelRegistry for its
+    small models: the GPU lent to them), a bf16 copy (1 GB) runs on the GPU and stays there until
+    release()."""
 
     def __init__(self, model_dir: Path):
         self.dir = model_dir
         self._lock = threading.Lock()
         self._loaded = None
-        self._gpu = None  # the fp16 copy on the GPU
+        self._gpu = None  # the bf16 copy on the GPU
         self.gpu_ok = lambda: False
         self.last_seconds: float | None = None  # the last tag() call, for /health
 
@@ -90,35 +120,26 @@ class Tagger:
         """Called with the lock held."""
         if self._loaded is None:
             if not self.available:
-                raise TaggerUnavailable(
-                    f"WD tagger not found in {self.dir}; run `python tools/fetch_models.py wd-eva02-large-tagger-v3`"
-                )
-            import timm
-
-            model = timm.create_model(f"local-dir:{self.dir}", pretrained=True).eval()
-            cfg = timm.data.resolve_data_config(model.pretrained_cfg, model=model)
-            with (self.dir / "selected_tags.csv").open(encoding="utf-8", newline="") as f:
-                rows = list(csv.DictReader(f))
-            self._loaded = (
-                model,
-                timm.data.create_transform(**cfg),
-                [r["name"] for r in rows],
-                [int(r["category"]) for r in rows],
-            )
+                raise TaggerUnavailable(f"PixAI Tagger not found in {self.dir}; run `{FETCH}`")
+            self._loaded = _build(self.dir)
         return self._loaded
 
     def tag(self, image: Image.Image) -> list[Tag]:
         import torch
 
+        from studio.engine import pixai_model
+
         with self._lock:
             start = time.perf_counter()
-            model, transform, names, categories = self._load()
-            x = transform(_square(image))[None][:, [2, 1, 0]]
+            model, cfg, names, categories = self._load()
+            x = pixai_model.preprocess(image, cfg["img_size"])
             if self.gpu_ok():
                 if self._gpu is None:
-                    # A copy: the fp32 weights in RAM stay exact for CPU runs.
-                    self._gpu = copy.deepcopy(model).to("cuda", torch.float16)
-                model, x = self._gpu, x.to("cuda", torch.float16)
+                    # A copy: the fp32 weights in RAM stay exact for CPU runs. Weights only
+                    # become bf16; Module.to(dtype) would drop the rope tables' imaginary part.
+                    weights = {k: v.to("cuda", torch.bfloat16) for k, v in model.state_dict().items()}
+                    self._gpu = _model(cfg, weights).to("cuda")
+                model, x = self._gpu, x.to("cuda", torch.bfloat16)
             else:
                 self._release()
             with torch.inference_mode():

@@ -55,7 +55,8 @@ from studio.comic.models import (
     rect,
 )
 from studio.engine.registry import ModelRegistry
-from studio.engine.tagger import GENERAL, Tag
+from studio.engine.tagger import Tag
+from studio.engine.tags import CHARACTER, GENERAL
 from studio.jobs.store import Artifact
 from studio.pipelines.base import registry
 from studio.recipes.comic import ComicBubbles
@@ -215,7 +216,7 @@ def test_the_tagger_sees_each_face_grown_by_a_third_and_keeps_identifying_tags()
 
         def tag(self, image):
             seen.append(image.size)
-            return [Tag("long_hair", GENERAL, 0.8), Tag("smile", GENERAL, 0.9), Tag("blonde_hair", GENERAL, 0.7), Tag("mina", 4, 0.9)]
+            return [Tag("long_hair", GENERAL, 0.8), Tag("smile", GENERAL, 0.9), Tag("blonde_hair", GENERAL, 0.7), Tag("mina", CHARACTER, 0.9)]
 
     found = rec(faces=[(0.25, 0.25, 0.75, 0.75), (0.0, 0.0, 0.1, 0.1)], size=(1000, 800))
     staging.tag_faces(Image.new("RGB", (1000, 800)), found, Tagger())

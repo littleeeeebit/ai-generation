@@ -158,7 +158,7 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
 }
 
 /** The drawer's "Make character": the image as the first reference, its character and appearance
- *  tags prefilled (the WD tagger's, by a fixed word list), its Anima LoRAs offered to keep. */
+ *  tags prefilled (the tagger's, by a fixed word list), its Anima LoRAs offered to keep. */
 export function MakeCharacter({ artifact, loras, onDone }: { artifact: number; loras: LoraRef[]; onDone: (c: Character) => void }) {
   const qc = useQueryClient()
   const [name, setName] = useState('')

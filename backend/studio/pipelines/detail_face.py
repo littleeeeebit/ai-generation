@@ -196,7 +196,7 @@ def spans(req, b: int) -> tuple[tuple[float, float], tuple[float, float]]:
 
 class DetailFaceRequest(base.AnimaRequest, FaceKnobs):
     """The client copies the source's own settings (prompt, LoRAs, sampler, seed) from its
-    stored request; a blank prompt is the WD tagger's for the source (an upload has none)."""
+    stored request; a blank prompt is the tagger's for the source (an upload has none)."""
 
     source: int = Field(title="Source")
     steps: int = Field(20, ge=1, le=100)
@@ -235,7 +235,8 @@ class DetailFace(base.AnimaPipeline):
             raise ValueError(f"no face found in #{req.source} at confidence {MIN_CONFIDENCE} or more")
         if not req.prompt.strip() and req.expand is None:
             if self.tagger is None:
-                raise RuntimeError("a blank prompt needs the WD tagger, which this server lacks")
+                raise RuntimeError("a blank prompt needs the tagger, which this server lacks")
+            ctx.engine.lend_if_cheap()  # before self.model(): Anima comes back on its get()
             req = req.model_copy(update={"prompt": tagger_mod.to_prompt(self.tagger.tag(image))})
         prompts, origins = self.expand(req, ctx)
         pipe = self.model(req, ctx)

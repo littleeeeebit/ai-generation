@@ -187,7 +187,7 @@ class LlmInfo(BaseModel):
 
 class Uploaded(BaseModel):
     artifact: Artifact
-    # The WD tagger's prompt for an image; None for a mask or when the tagger is not installed.
+    # The tagger's prompt for an image; None for a mask or when the tagger is not installed.
     suggested_prompt: str | None
 
 
@@ -398,7 +398,7 @@ def create_app(
         if art.kind not in ("image", "video"):
             raise HTTPException(422, f"artifact #{id} is a {art.kind}")
         if not tagger.available:
-            raise HTTPException(503, "the WD tagger is not installed (tools/fetch_models.py)")
+            raise HTTPException(503, f"the tagger is not installed; run `{tagger_mod.FETCH}`")
         image = await asyncio.to_thread(load_still, settings.data_dir / art.path)
         await tag(store(request), id, image)
         return store(request).tags(id)
