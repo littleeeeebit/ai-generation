@@ -242,6 +242,7 @@ def test_batch_gets_one_variant_per_image_and_params_reproduce(tmp_path):
         "score_7", "gemini", "gemini-default", None,
     )
     assert o["fixed"] == [("lnog hair", "long hair")]
+    assert o["requested"] == ["1girl", "smile", "long_hair"]  # as kept, normalised: the tagger's spelling
 
     again, log2, expander = run(tmp_path, outs[1].params)
     assert again[0].params["prompt"] == prompts[1]

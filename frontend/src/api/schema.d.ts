@@ -1490,6 +1490,10 @@ export interface components {
              * Format: date-time
              */
             created_at?: string;
+            /** Adherence */
+            adherence?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** ArtifactPage */
         ArtifactPage: {

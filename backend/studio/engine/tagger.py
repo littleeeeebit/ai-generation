@@ -73,6 +73,15 @@ def to_prompt(found: list[Tag]) -> str:
     return ", ".join(prompt.escape(t) for t in ordered)
 
 
+def adherence(requested: list[str], found: set[str], vocabulary: frozenset[str]) -> dict:
+    """How much of an expansion's request the render shows: each requested tag (normalised) the
+    tagger found, missed, or could not have found (outside its vocabulary: not counted)."""
+    out = {"found": [], "missed": [], "outside": []}
+    for t in dict.fromkeys(requested):
+        out["outside" if t not in vocabulary else "found" if t in found else "missed"].append(t)
+    return out
+
+
 def _model(cfg: dict, weights: dict):
     """The model built on the meta device (no random init of 486M weights) with `weights`
     assigned; its rope tables, complex buffers outside the file, made again on the CPU."""
@@ -109,6 +118,7 @@ class Tagger:
         self._lock = threading.Lock()
         self._loaded = None
         self._gpu = None  # the bf16 copy on the GPU
+        self._vocabulary: frozenset[str] | None = None
         self.gpu_ok = lambda: False
         self.last_seconds: float | None = None  # the last tag() call, for /health
 
@@ -146,6 +156,13 @@ class Tagger:
                 probs = torch.sigmoid(model(x).float())[0].tolist()
             self.last_seconds = time.perf_counter() - start
         return pick(names, categories, probs)
+
+    def vocabulary(self) -> frozenset[str]:
+        """Every name the model can output, from config.json alone; empty when not installed."""
+        if self._vocabulary is None and self.available:
+            cfg = json.loads((self.dir / "config.json").read_text(encoding="utf-8"))
+            self._vocabulary = frozenset(cfg["tags"])
+        return self._vocabulary or frozenset()
 
     def residency(self) -> str:
         return "gpu" if self._gpu is not None else "ram" if self._loaded is not None else "disk"

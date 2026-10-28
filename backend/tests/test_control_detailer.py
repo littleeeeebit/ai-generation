@@ -243,6 +243,9 @@ class FakeDWPose:
 class FakeTagger:
     available = True
 
+    def vocabulary(self):
+        return frozenset()
+
     def tag(self, image):
         from studio.engine.tagger import Tag
         from studio.engine.tags import GENERAL, RATING

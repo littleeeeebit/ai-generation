@@ -1,0 +1,363 @@
+{
+ "provider": "deepseek",
+ "model": "deepseek-flash",
+ "seed": 20261028,
+ "rows": [
+  {
+   "id": "miku-stage",
+   "job": 2,
+   "status": "done",
+   "error": null,
+   "artifact": 2,
+   "prompt": "safe, 1girl, hatsune miku, vocaloid, solo, aqua hair, long hair, twintails, aqua eyes, hair ribbon, black dress, sleeveless dress, detached sleeves, black thighhighs, singing, open mouth, closed eyes, holding microphone, microphone stand, standing, stage, rooftop, night, city lights, crowd, stage lights, night sky, full moon, cinematic composition, dynamic angle, wide shot, backlighting, spotlight, lens flare. Hatsune Miku sings into a microphone on a rooftop stage at night, her twintails flowing as spotlights sweep over her. Far below, a sea of crowd lights glitters across the city. The night sky and a full moon frame the illuminated performance.",
+   "adherence": {
+    "found": [
+     "1girl",
+     "solo",
+     "aqua_hair",
+     "long_hair",
+     "twintails",
+     "hair_ribbon",
+     "black_dress",
+     "sleeveless_dress",
+     "detached_sleeves",
+     "singing",
+     "open_mouth",
+     "closed_eyes",
+     "holding_microphone",
+     "microphone_stand",
+     "standing",
+     "stage",
+     "night",
+     "city_lights",
+     "crowd",
+     "full_moon",
+     "spotlight",
+     "hatsune_miku"
+    ],
+    "missed": [
+     "aqua_eyes",
+     "black_thighhighs",
+     "rooftop",
+     "stage_lights",
+     "wide_shot",
+     "backlighting",
+     "lens_flare"
+    ],
+    "outside": [
+     "night_sky",
+     "cinematic_composition",
+     "dynamic_angle"
+    ]
+   }
+  },
+  {
+   "id": "frieren-grimoire",
+   "job": 3,
+   "status": "done",
+   "error": null,
+   "artifact": 3,
+   "prompt": "safe, 1girl, frieren, sousou no frieren, pointy ears, elf, white hair, long hair, twintails, green eyes, blunt bangs, hair between eyes, long sleeves, white dress, capelet, blue capelet, gold trim, holding book, grimoire, reading, sitting, closed mouth, calm, sitting on ground, under tree, tree, grass, fallen down, autumn leaves, falling leaves, forest, sunlight, dappled sunlight, cinematic composition, wide shot. Frieren sits calmly beneath a massive tree, holding an old grimoire open in her lap as she reads. Autumn leaves drift down around her in the shafts of dappled sunlight.",
+   "adherence": {
+    "found": [
+     "1girl",
+     "pointy_ears",
+     "elf",
+     "white_hair",
+     "long_hair",
+     "twintails",
+     "green_eyes",
+     "long_sleeves",
+     "capelet",
+     "holding_book",
+     "reading",
+     "sitting",
+     "closed_mouth",
+     "tree",
+     "grass",
+     "autumn_leaves",
+     "falling_leaves",
+     "forest",
+     "frieren"
+    ],
+    "missed": [
+     "blunt_bangs",
+     "hair_between_eyes",
+     "white_dress",
+     "blue_capelet",
+     "gold_trim",
+     "grimoire",
+     "under_tree",
+     "fallen_down",
+     "sunlight",
+     "dappled_sunlight",
+     "wide_shot"
+    ],
+    "outside": [
+     "calm",
+     "sitting_on_ground",
+     "cinematic_composition"
+    ]
+   }
+  },
+  {
+   "id": "ko-rem-maid",
+   "job": 4,
+   "status": "done",
+   "error": null,
+   "artifact": 4,
+   "prompt": "safe, 1girl, rem (re:zero), re:zero kara hajimeru isekai seikatsu, blue hair, short hair, hair over one eye, blue eyes, maid, maid headdress, maid apron, black dress, white apron, frilled apron, long sleeves, white thighhighs, standing, from side, holding cloth, cleaning, wiping, looking at object, focused, indoors, mansion, corridor, window, sunlight, light rays, day, cinematic composition, full body. Rem from Re:Zero wears her maid uniform while wiping a tall window in her mansion's corridor. She stands in side view, focused on the cloth in her hand as sunlight streams through the glass.",
+   "adherence": {
+    "found": [
+     "1girl",
+     "blue_hair",
+     "short_hair",
+     "blue_eyes",
+     "maid",
+     "maid_headdress",
+     "black_dress",
+     "white_apron",
+     "long_sleeves",
+     "white_thighhighs",
+     "standing",
+     "from_side",
+     "cleaning",
+     "indoors",
+     "window",
+     "sunlight",
+     "full_body",
+     "rem_(re:zero)"
+    ],
+    "missed": [
+     "hair_over_one_eye",
+     "maid_apron",
+     "frilled_apron",
+     "holding_cloth",
+     "wiping",
+     "looking_at_object",
+     "mansion",
+     "light_rays",
+     "day"
+    ],
+    "outside": [
+     "focused",
+     "corridor",
+     "cinematic_composition"
+    ]
+   }
+  },
+  {
+   "id": "multi-rem-ram",
+   "job": 5,
+   "status": "done",
+   "error": null,
+   "artifact": 5,
+   "prompt": "safe, 2girls, rem (re:zero), ram (re:zero), re:zero kara hajimeru isekai seikatsu, blue hair, short hair, x hair ornament, hair over one eye, blue eyes, pink hair, red eyes, maid, maid headdress, white dress, apron, holding hands, back-to-back, sitting, eyes closed, light smile, garden, flower field, day, sunlight, depth of field, cowboy shot, from side. Rem and Ram sit back to back in a blooming flower garden, their hands clasped together between them. Both wear their maid outfits, eyes closed with gentle smiles in the warm daylight.",
+   "adherence": {
+    "found": [
+     "2girls",
+     "blue_hair",
+     "short_hair",
+     "x_hair_ornament",
+     "hair_over_one_eye",
+     "blue_eyes",
+     "pink_hair",
+     "maid",
+     "maid_headdress",
+     "apron",
+     "holding_hands",
+     "back-to-back",
+     "sitting",
+     "flower_field",
+     "day",
+     "depth_of_field",
+     "from_side",
+     "rem_(re:zero)",
+     "ram_(re:zero)"
+    ],
+    "missed": [
+     "red_eyes",
+     "white_dress",
+     "light_smile",
+     "garden",
+     "sunlight",
+     "cowboy_shot"
+    ],
+    "outside": [
+     "eyes_closed"
+    ]
+   }
+  },
+  {
+   "id": "ko-multi-anya-loid",
+   "job": 6,
+   "status": "done",
+   "error": null,
+   "artifact": 6,
+   "prompt": "safe, 1girl, 1boy, anya (spy x family), loid forger, spy x family, child, father and daughter, holding hands, walking, smile, open mouth, happy, pink hair, short hair, twintails, green eyes, black hair, blonde hair, blue eyes, black suit, white shirt, dress, cotton candy, food, holding food, amusement park, ferris wheel, roller coaster, carousel, crowd, day, blue sky, cloud, wide shot, full body, from side, cinematic composition, depth of field. Anya and Lloyd walk hand in hand through a sunny amusement park, with a ferris wheel and rides rising behind the crowd. Anya holds a fluffy pink cotton candy and beams happily while her father smiles down beside her.",
+   "adherence": {
+    "found": [
+     "1girl",
+     "child",
+     "holding_hands",
+     "walking",
+     "smile",
+     "open_mouth",
+     "pink_hair",
+     "short_hair",
+     "green_eyes",
+     "black_hair",
+     "blonde_hair",
+     "black_suit",
+     "dress",
+     "cotton_candy",
+     "food",
+     "holding_food",
+     "amusement_park",
+     "ferris_wheel",
+     "roller_coaster",
+     "blue_sky",
+     "anya_(spy_x_family)"
+    ],
+    "missed": [
+     "1boy",
+     "father_and_daughter",
+     "happy",
+     "twintails",
+     "blue_eyes",
+     "white_shirt",
+     "carousel",
+     "crowd",
+     "day",
+     "cloud",
+     "wide_shot",
+     "full_body",
+     "from_side",
+     "depth_of_field"
+    ],
+    "outside": [
+     "cinematic_composition",
+     "loid_forger"
+    ]
+   }
+  },
+  {
+   "id": "cat-window",
+   "job": 7,
+   "status": "done",
+   "error": null,
+   "artifact": 7,
+   "prompt": "safe, no humans, cat, sleeping, closed eyes, lying, curled up, windowsill, window, rain, potted plant, plant, indoors, afternoon, sunlight, dim lighting, depth of field, close-up, from side. A cat lies curled up asleep on a wooden windowsill on a rainy afternoon. Potted plants sit beside it as raindrops streak the glass. Soft afternoon light filters through the window, giving the cozy indoor scene a gentle glow.",
+   "adherence": {
+    "found": [
+     "no_humans",
+     "cat",
+     "sleeping",
+     "closed_eyes",
+     "lying",
+     "window",
+     "rain",
+     "potted_plant",
+     "plant",
+     "indoors",
+     "depth_of_field"
+    ],
+    "missed": [
+     "curled_up",
+     "windowsill",
+     "sunlight",
+     "dim_lighting",
+     "close-up",
+     "from_side"
+    ],
+    "outside": [
+     "afternoon"
+    ]
+   }
+  },
+  {
+   "id": "knight-campfire",
+   "job": 8,
+   "status": "done",
+   "error": null,
+   "artifact": 8,
+   "prompt": "safe, 1boy, solo, short hair, brown hair, brown eyes, stubble, armor, breastplate, gauntlets, greaves, scratches, torn cape, fur trim, sitting, leaning back, hand on own knee, looking at viewer, tired (fatigue), serious, fire light, campfire, snow, pine tree, forest, night, dark sky, cinematic composition, wide shot, from side, embers, warm colors. A battle-worn knight in scratched and dented armor rests cross-legged by a small campfire in a snowy pine forest at night. Warm firelight flickers across his tired face as stars glimmer above the dark treeline.",
+   "adherence": {
+    "found": [
+     "1boy",
+     "solo",
+     "short_hair",
+     "brown_hair",
+     "armor",
+     "gauntlets",
+     "greaves",
+     "fur_trim",
+     "sitting",
+     "looking_at_viewer",
+     "campfire",
+     "snow",
+     "pine_tree",
+     "forest",
+     "night"
+    ],
+    "missed": [
+     "brown_eyes",
+     "stubble",
+     "breastplate",
+     "scratches",
+     "torn_cape",
+     "leaning_back",
+     "hand_on_own_knee",
+     "serious",
+     "wide_shot",
+     "from_side",
+     "embers"
+    ],
+    "outside": [
+     "tired_(fatigue)",
+     "fire_light",
+     "dark_sky",
+     "cinematic_composition",
+     "warm_colors"
+    ]
+   }
+  },
+  {
+   "id": "ko-neon-umbrella",
+   "job": 9,
+   "status": "done",
+   "error": null,
+   "artifact": 9,
+   "prompt": "safe, 1girl, black hair, long hair, brown eyes, raincoat, hood down, holding umbrella, transparent umbrella, standing, looking up, from below, cowboy shot, wet, neon sign, rain, night, city, puddle, reflection, cinematic composition, blue light. A girl in a raincoat stands on a neon-lit street at night, holding a transparent umbrella as rain falls around her. She looks up from below as colorful signs reflect in the puddles, blue light rimming her silhouette.",
+   "adherence": {
+    "found": [
+     "1girl",
+     "black_hair",
+     "long_hair",
+     "brown_eyes",
+     "raincoat",
+     "holding_umbrella",
+     "transparent_umbrella",
+     "standing",
+     "looking_up",
+     "from_below",
+     "rain",
+     "night",
+     "city"
+    ],
+    "missed": [
+     "hood_down",
+     "cowboy_shot",
+     "wet",
+     "puddle",
+     "reflection",
+     "blue_light"
+    ],
+    "outside": [
+     "neon_sign",
+     "cinematic_composition"
+    ]
+   }
+  }
+ ]
+}

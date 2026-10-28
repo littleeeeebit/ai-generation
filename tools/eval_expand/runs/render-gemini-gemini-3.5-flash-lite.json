@@ -1,0 +1,251 @@
+{
+ "provider": "gemini",
+ "model": "gemini-3.5-flash-lite",
+ "seed": 20261028,
+ "rows": [
+  {
+   "id": "miku-stage",
+   "job": 10,
+   "status": "done",
+   "error": null,
+   "artifact": 10,
+   "prompt": "safe, 1girl, hatsune miku, vocaloid, solo, long hair, twintails, aqua hair, blue eyes, sleeveless shirt, belt, skirt, boots, headphones, microphone, singing, open mouth, holding microphone, dynamic pose, on stage, rooftop, night, cityscape, concert, spotlight. Hatsune Miku performs energetically on a glowing rooftop stage at night, singing into a microphone as the vibrant lights of the city and a cheering crowd stretch out below her.",
+   "adherence": {
+    "found": [
+     "1girl",
+     "solo",
+     "long_hair",
+     "twintails",
+     "aqua_hair",
+     "blue_eyes",
+     "sleeveless_shirt",
+     "belt",
+     "skirt",
+     "boots",
+     "headphones",
+     "microphone",
+     "singing",
+     "open_mouth",
+     "holding_microphone",
+     "night",
+     "cityscape",
+     "concert",
+     "spotlight",
+     "hatsune_miku"
+    ],
+    "missed": [
+     "dynamic_pose",
+     "rooftop"
+    ],
+    "outside": [
+     "on_stage"
+    ]
+   }
+  },
+  {
+   "id": "frieren-grimoire",
+   "job": 11,
+   "status": "done",
+   "error": null,
+   "artifact": 11,
+   "prompt": "safe, 1girl, frieren, sousou no frieren, solo, elf, long hair, white hair, pointy ears, green eyes, twintails, cape, white dress, long sleeves, holding, book, reading, sitting, tree, nature, forest, sunlight, dappled sunlight, outdoors, day. Frieren sits peacefully under the sprawling branches of a massive ancient tree, deeply engrossed in reading an old, thick grimoire while golden autumn leaves gently drift down around her.",
+   "adherence": {
+    "found": [
+     "1girl",
+     "solo",
+     "elf",
+     "long_hair",
+     "white_hair",
+     "pointy_ears",
+     "green_eyes",
+     "twintails",
+     "long_sleeves",
+     "holding",
+     "book",
+     "reading",
+     "sitting",
+     "tree",
+     "nature",
+     "forest",
+     "sunlight",
+     "dappled_sunlight",
+     "outdoors",
+     "day",
+     "frieren"
+    ],
+    "missed": [
+     "cape",
+     "white_dress"
+    ],
+    "outside": []
+   }
+  },
+  {
+   "id": "ko-rem-maid",
+   "job": 12,
+   "status": "done",
+   "error": null,
+   "artifact": 12,
+   "prompt": "safe, 1girl, rem (re:zero), re:zero kara hajimeru isekai seikatsu, blue hair, short hair, maid, maid headdress, maid apron, maid unfiorm, long sleeves, cleaning, cleaning windows, rags, holding rag, standing, from behind, looking back, smile, window, sunlight, indoors. Rem is cleaning a large window in the mansion hallway, holding a rag while looking back at the viewer with a gentle smile as sunlight streams through the glass.",
+   "adherence": {
+    "found": [
+     "1girl",
+     "blue_hair",
+     "short_hair",
+     "maid",
+     "maid_headdress",
+     "long_sleeves",
+     "cleaning",
+     "from_behind",
+     "looking_back",
+     "smile",
+     "window",
+     "indoors",
+     "rem_(re:zero)"
+    ],
+    "missed": [
+     "maid_apron",
+     "rags",
+     "standing",
+     "sunlight"
+    ],
+    "outside": [
+     "maid_unfiorm",
+     "cleaning_windows",
+     "holding_rag"
+    ]
+   }
+  },
+  {
+   "id": "multi-rem-ram",
+   "job": 13,
+   "status": "done",
+   "error": null,
+   "artifact": 13,
+   "prompt": "safe, 2girls, rem (re:zero), ram (re:zero), re:zero kara hajimeru isekai seikatsu, blue hair, short hair, pink hair, medium hair, maid, maid headdress, holding hands, sitting, back-to-back, sunflower, tulip, grass, outdoors, day, sunlight, cinematic composition. Rem and Ram sit back to back in a vibrant flower garden under the warm sunlight, gently holding hands with peaceful expressions.",
+   "adherence": {
+    "found": [
+     "2girls",
+     "blue_hair",
+     "short_hair",
+     "pink_hair",
+     "maid",
+     "maid_headdress",
+     "holding_hands",
+     "sitting",
+     "back-to-back",
+     "sunflower",
+     "tulip",
+     "grass",
+     "outdoors",
+     "day",
+     "sunlight",
+     "rem_(re:zero)",
+     "ram_(re:zero)"
+    ],
+    "missed": [
+     "medium_hair"
+    ],
+    "outside": [
+     "cinematic_composition"
+    ]
+   }
+  },
+  {
+   "id": "ko-multi-anya-loid",
+   "job": 14,
+   "status": "done",
+   "error": null,
+   "artifact": 14,
+   "prompt": "safe, 1boy, 1girl, loid forger, spy x family, holding hands, eating, walking, amusement park, ferris wheel, crowd, day, outdoors. Anya and Loid Forger walk hand in hand through a bustling amusement park on a sunny day, with Anya happily eating a large pink cotton candy.",
+   "adherence": {
+    "found": [
+     "1boy",
+     "1girl",
+     "holding_hands",
+     "walking",
+     "amusement_park",
+     "ferris_wheel",
+     "day",
+     "outdoors"
+    ],
+    "missed": [
+     "eating",
+     "crowd"
+    ],
+    "outside": [
+     "loid_forger"
+    ]
+   }
+  },
+  {
+   "id": "cat-window",
+   "job": 15,
+   "status": "done",
+   "error": null,
+   "artifact": 15,
+   "prompt": "safe, cat, sleeping, curled up, tabby cat, indoors, windowsill, window, rain, potted plant, leaves. A cute tabby cat is fast asleep, curled up on a wooden windowsill while rain gently taps against the glass. Lush potted plants sit nearby, illuminated by the soft, diffused daylight of a quiet rainy afternoon.",
+   "adherence": {
+    "found": [
+     "cat",
+     "sleeping",
+     "curled_up",
+     "tabby_cat",
+     "indoors",
+     "windowsill",
+     "window",
+     "rain",
+     "potted_plant"
+    ],
+    "missed": [],
+    "outside": [
+     "leaves"
+    ]
+   }
+  },
+  {
+   "id": "knight-campfire",
+   "job": 16,
+   "status": "done",
+   "error": null,
+   "artifact": 16,
+   "prompt": "safe, 1boy, male focus, knight, armor, plate armor, helmet removed, scar, sitting, resting, sword in ground, campfire, fire, fire light, forest, winter, pine tree, snow, night, darkness. A weary knight in dented and battered plate armor rests near a crackling campfire, seeking warmth amidst a dark and snowy pine forest at night.",
+   "adherence": {
+    "found": [
+     "1boy",
+     "male_focus",
+     "knight",
+     "armor",
+     "plate_armor",
+     "scar",
+     "sitting",
+     "campfire",
+     "fire",
+     "forest",
+     "pine_tree",
+     "snow",
+     "night"
+    ],
+    "missed": [
+     "resting",
+     "winter",
+     "darkness"
+    ],
+    "outside": [
+     "helmet_removed",
+     "sword_in_ground",
+     "fire_light"
+    ]
+   }
+  },
+  {
+   "id": "ko-neon-umbrella",
+   "job": 17,
+   "status": "failed",
+   "error": "ExpandError('gemini model gemini-3.5-flash-lite did not return 1 valid variants, after one retry; if it refused the idea, reword it or choose another provider')",
+   "artifact": null,
+   "prompt": null,
+   "adherence": null
+  }
+ ]
+}

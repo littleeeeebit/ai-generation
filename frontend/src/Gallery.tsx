@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search as SearchIcon, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api, charactersQuery, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Artifact, type CastMember, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
+import { api, charactersQuery, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Adherence, type Artifact, type CastMember, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
 import { CharacterThumb } from './CharacterChips'
 import { MakeCharacter } from './Characters'
 import { Button } from './components/ui/button'
@@ -80,18 +80,28 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
   })
   const searching = search.tags.length + search.exclude.length > 0
   const [selected, setSelected] = useState<Artifact | null>(null)
+  // The drawer reads its artifact as the server has it now: what a job stores after
+  // artifact.created (the adherence, with the tags) reaches a drawer that is already open.
+  const { data: current } = useQuery({
+    queryKey: ['artifacts', 'one', selected?.id],
+    queryFn: async () => (await api.GET('/artifacts/{id}', { params: { path: { id: selected!.id! } } })).data ?? null,
+    enabled: selected !== null,
+  })
+  const shown = current && current.id === selected?.id ? current : selected
   const sentinel = useRef<HTMLDivElement>(null)
 
   // Any job's artifact refreshes the gallery, whoever submitted it; so does a socket (re)open,
   // since artifacts created while it was down sent their event into nothing. A job's end does
   // too: its tags (generated, uploaded, the backfill's) are stored after artifact.created and
-  // before that, and a tag search only matches them then.
+  // before that, and a tag search only matches them then. So does an image tagged on demand (an
+  // open drawer's tag request, outside any job): artifact.tagged.
   useEffect(
     () =>
       onEvent((e) => {
         const ended = e.type === 'job.updated' && ['done', 'failed', 'cancelled'].includes(e.status)
-        if (e.type !== 'artifact.created' && e.type !== 'resync' && !ended) return
-        qc.invalidateQueries({ queryKey: ['artifacts'] })
+        if (!['artifact.created', 'artifact.tagged', 'resync'].includes(e.type) && !ended) return
+        qc.invalidateQueries({ queryKey: ['artifacts'] }) // the open drawer's artifact too (`shown`)
+        if (ended) qc.invalidateQueries({ queryKey: ['artifact-tags'] }) // an open drawer's tag list
         qc.invalidateQueries({ queryKey: lorasQuery.queryKey }) // a new image can become a LoRA's preview
       }),
     [qc],
@@ -141,10 +151,10 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
       <div ref={sentinel} />
       <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <SheetContent className="w-[420px] gap-0 overflow-y-auto sm:max-w-[420px]">
-          {selected && (
+          {selected && shown && (
             <Detail
               key={selected.id}
-              artifact={selected}
+              artifact={shown}
               onCopy={(params) => { onCopy(selected.pipeline, params); setSelected(null) }}
               onRedraw={(mode) => { onRedraw(mode, selected.id!); setSelected(null) }}
               onOpen={open}
@@ -388,6 +398,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
   const copyable = !upload && MODES.some((m) => m.pipeline === modeOf(artifact.pipeline))
   const loras = (request.loras as (LoraRef & WanLoraRef)[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
+  const adherence = artifact.adherence as Adherence | null | undefined
   // Shown in their own sections or the header, or (expand) always null on a stored image.
   // `characters` is always empty on a result: `cast` says who it was made with.
   const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand', 'video', 'cast', 'characters'].includes(k))
@@ -551,6 +562,19 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
               <p className="text-sm break-words">
                 <span className="text-xs font-medium text-muted-foreground">Rare </span>
                 {origin.rare.map(([tag, posts]) => `${tag} (${posts} posts)`).join(', ')}
+              </p>
+            )}
+            {adherence && (
+              <p className="text-sm tabular-nums" title={adherence.outside.length ? `Outside: ${adherence.outside.map(tagLabel).join(', ')}` : undefined}>
+                <span className="text-xs font-medium text-muted-foreground">Adherence </span>
+                {adherence.found.length} / {adherence.found.length + adherence.missed.length} requested tags found
+                {adherence.outside.length > 0 && ` · ${adherence.outside.length} outside the tagger's vocabulary`}
+              </p>
+            )}
+            {adherence && adherence.missed.length > 0 && (
+              <p className="text-sm break-words">
+                <span className="text-xs font-medium text-muted-foreground">Missed </span>
+                {adherence.missed.map(tagLabel).join(', ')}
               </p>
             )}
             <Button variant="secondary" className="w-full" onClick={() => expandAgain(origin)}>Expand again</Button>

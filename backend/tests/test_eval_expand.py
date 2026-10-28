@@ -115,3 +115,15 @@ def test_a_run_where_every_answer_failed_still_scores():
     row = tool.score_run(tags.Dictionary({}), run, {"x": {"rating": "explicit", "characters": [], "series": []}}, True)
     assert (row["schema"], row["hit / fixed / repaired / unknown"], row["rare"]) == ("0.0 %", "—", "—")
     assert (row["s / call"], row["$ / 1k ideas"]) == ("0.3", "0.00")
+
+
+def test_adherence_pools_found_over_the_vocabulary_and_counts_the_outside_apart(tmp_path, capsys):
+    assert set(tool.SUBSET) <= {i["id"] for i in tool.ideas()}
+    rows = [{"adherence": {"found": ["1girl", "smile"], "missed": ["red_scarf"], "outside": ["dynamic_angle"]}},
+            {"adherence": {"found": ["1girl"], "missed": [], "outside": []}},
+            {"adherence": None}]  # failed, or never tagged
+    run = tmp_path / "render.json"
+    run.write_text(json.dumps({"provider": "deepseek", "model": "deepseek-flash", "rows": rows}))
+    tool.adherence(type("Args", (), {"runs": [run]}))
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "| deepseek-flash | 2 / 3 | 3 / 4 (75.0 %) | 83.3 % | 1 / 5 (20.0 %) |")

@@ -23,12 +23,23 @@ prints two rows, without and with the repair round:
   the right type; rating: variants with the idea's rating
 - s / call: the expansion call; the repair row adds the repair call's mean over every idea
 - $ / 1k ideas: from the tokens at the provider's list price (DeepSeek at its peak rate)
+
+    python tools/eval_expand.py render --provider deepseek --model deepseek-flash [--api URL]
+    python tools/eval_expand.py adherence tools/eval_expand/runs/render-*.json
+
+`render` draws SUBSET through the running app (t2i.anima with the idea to expand, one image each,
+the same seed for every provider) and stores each image's adherence: the requested general and
+character tags PixAI found in it, as the queue stored them. `adherence` prints a row per run:
+found / in PixAI's vocabulary pooled over the images, the per-image mean, and the share of the
+requested tags outside that vocabulary (not counted). `tools/contact_sheet.py` with the printed
+ids draws the grid (idea, prompt, render, missed tags).
 """
 
 import argparse
 import json
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -40,6 +51,11 @@ HERE = Path(__file__).parent / "eval_expand"
 # USD per million tokens in / out: Gemini's list prices (phase 3 plan); DeepSeek's cache-miss peak
 # rate (api-docs.deepseek.com, read 2026-10-28; off-peak is half).
 PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3.1-flash-lite": (0.25, 1.50), "deepseek-flash": (0.30, 1.20)}
+# The ideas `render` draws: safe-rated only, so the grid opens anywhere; one character, two, Korean
+# and no character at all. Eight per provider keep a run near ten minutes on this machine.
+SUBSET = ("miku-stage", "frieren-grimoire", "ko-rem-maid", "multi-rem-ram", "ko-multi-anya-loid",
+          "cat-window", "knight-campfire", "ko-neon-umbrella")
+SEED = 20261028
 
 
 def ideas() -> list[dict]:
@@ -189,6 +205,56 @@ def score(args) -> None:
         print("| " + " | ".join(r[c] for c in cols) + " |")
 
 
+def call(api: str, path: str, body: dict | None = None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(api + path, data, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
+
+
+def render(args) -> None:
+    items = {it["id"]: it for it in ideas()}
+    jobs = []
+    for id in args.ideas.split(","):
+        expand = {"idea": items[id]["idea"], "provider": args.provider, "model": args.model}
+        jobs.append((id, call(args.api, "/jobs", {"pipeline": "t2i.anima", "request": {"expand": expand, "seed": SEED}})["id"]))
+    rows = []
+    for id, job in jobs:  # the queue runs them in order
+        while (j := call(args.api, f"/jobs/{job}"))["status"] not in ("done", "failed", "cancelled"):
+            time.sleep(2)
+        arts = call(args.api, f"/jobs/{job}/artifacts") if j["status"] == "done" else []
+        art = arts[0] if arts else {}
+        rows.append({"id": id, "job": job, "status": j["status"], "error": j["error"], "artifact": art.get("id"),
+                     "prompt": json.loads(art["request_json"])["prompt"] if art else None,
+                     "adherence": art.get("adherence")})
+        print(f"{id}: {j['status']}, #{art.get('id')}, {adherence_text(art.get('adherence'))}", file=sys.stderr)
+    out_path = args.out or HERE / "runs" / f"render-{args.provider}-{args.model}.json"
+    out_path.write_text(json.dumps({"provider": args.provider, "model": args.model, "seed": SEED, "rows": rows},
+                                   ensure_ascii=False, indent=1), encoding="utf-8")
+    print(out_path)
+    print(",".join(str(r["artifact"]) for r in rows if r["artifact"]))
+
+
+def adherence_text(a: dict | None) -> str:
+    if not a:
+        return "no adherence"
+    return f"{len(a['found'])} / {len(a['found']) + len(a['missed'])} found, {len(a['outside'])} outside"
+
+
+def adherence(args) -> None:
+    print("| run | images | found / in vocabulary | per-image mean | outside the vocabulary |\n| --- | --- | --- | --- | --- |")
+    for path in args.runs:
+        run = json.loads(Path(path).read_text(encoding="utf-8"))
+        got = [r["adherence"] for r in run["rows"] if r["adherence"]]
+        found = sum(len(a["found"]) for a in got)
+        known = sum(len(a["found"]) + len(a["missed"]) for a in got)
+        outside = sum(len(a["outside"]) for a in got)
+        means = [len(a["found"]) / (len(a["found"]) + len(a["missed"])) for a in got if a["found"] or a["missed"]]
+        pct = lambda a, b: f"{100 * a / b:.1f} %" if b else "—"
+        print(f"| {run['model']} | {len(got)} / {len(run['rows'])} | {found} / {known} ({pct(found, known)}) | "
+              f"{pct(sum(means), len(means))} | {outside} / {known + outside} ({pct(outside, known + outside)}) |")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = p.add_subparsers(required=True)
@@ -201,6 +267,16 @@ def main() -> None:
     s = sub.add_parser("score")
     s.add_argument("runs", nargs="+")
     s.set_defaults(func=score)
+    d = sub.add_parser("render")
+    d.add_argument("--provider", required=True, choices=("gemini", "deepseek", "local"))
+    d.add_argument("--model", required=True)
+    d.add_argument("--ideas", default=",".join(SUBSET))
+    d.add_argument("--api", default="http://127.0.0.1:8765")
+    d.add_argument("--out", type=Path)
+    d.set_defaults(func=render)
+    a = sub.add_parser("adherence")
+    a.add_argument("runs", nargs="+")
+    a.set_defaults(func=adherence)
     args = p.parse_args()
     args.func(args)
 

@@ -27,6 +27,9 @@ export type Origin = {
   dropped?: [string, string][]
   rare?: [string, number][]
 }
+/** An expanded image's requested tags as the tagger saw them (Artifact.adherence): found or
+ *  missed in the render, or outside the tagger's vocabulary (not counted). */
+export type Adherence = { found: string[]; missed: string[]; outside: string[] }
 /** One entry of a request's `loras`; strengths left out take the backend's default (1.0). */
 export type LoraRef = { name: string; strength_model?: number; strength_te?: number }
 export type SchemaProp = {
@@ -152,6 +155,8 @@ export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask
 export type ServerEvent =
   | { type: 'job.updated'; id: number; pipeline: string; status: string; progress: number }
   | { type: 'artifact.created'; id: number; job_id: number }
+  // An image tagged on demand (its tags endpoint, outside any job): its tags and adherence are in
+  | { type: 'artifact.tagged'; id: number }
   // Local, not from the server: the socket (re)opened, so anything sent while it was down is lost
   // and subscribers must re-read the state they care about.
   | { type: 'resync' }
