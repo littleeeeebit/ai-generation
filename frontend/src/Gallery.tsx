@@ -80,6 +80,14 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
   })
   const searching = search.tags.length + search.exclude.length > 0
   const [selected, setSelected] = useState<Artifact | null>(null)
+  // The drawer reads its artifact as the server has it now: what a job stores after
+  // artifact.created (the adherence, with the tags) reaches a drawer that is already open.
+  const { data: current } = useQuery({
+    queryKey: ['artifacts', 'one', selected?.id],
+    queryFn: async () => (await api.GET('/artifacts/{id}', { params: { path: { id: selected!.id! } } })).data ?? null,
+    enabled: selected !== null,
+  })
+  const shown = current && current.id === selected?.id ? current : selected
   const sentinel = useRef<HTMLDivElement>(null)
 
   // Any job's artifact refreshes the gallery, whoever submitted it; so does a socket (re)open,
@@ -91,7 +99,8 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
       onEvent((e) => {
         const ended = e.type === 'job.updated' && ['done', 'failed', 'cancelled'].includes(e.status)
         if (e.type !== 'artifact.created' && e.type !== 'resync' && !ended) return
-        qc.invalidateQueries({ queryKey: ['artifacts'] })
+        qc.invalidateQueries({ queryKey: ['artifacts'] }) // the open drawer's artifact too (`shown`)
+        if (ended) qc.invalidateQueries({ queryKey: ['artifact-tags'] }) // an open drawer's tag list
         qc.invalidateQueries({ queryKey: lorasQuery.queryKey }) // a new image can become a LoRA's preview
       }),
     [qc],
@@ -141,10 +150,10 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
       <div ref={sentinel} />
       <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <SheetContent className="w-[420px] gap-0 overflow-y-auto sm:max-w-[420px]">
-          {selected && (
+          {selected && shown && (
             <Detail
               key={selected.id}
-              artifact={selected}
+              artifact={shown}
               onCopy={(params) => { onCopy(selected.pipeline, params); setSelected(null) }}
               onRedraw={(mode) => { onRedraw(mode, selected.id!); setSelected(null) }}
               onOpen={open}
