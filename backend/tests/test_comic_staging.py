@@ -227,9 +227,10 @@ def test_the_tagger_sees_each_face_grown_by_a_third_and_keeps_identifying_tags()
     assert found["tag_error"] == "this server has no tagger to tell faces apart" and "tags" not in found["faces"][0]
 
 
-def test_detect_version_2_detects_every_panel_again():
-    assert bubbles.DETECT_VERSION == 2
-    st = {"occupancy": {"a": {"image_id": 5, "v": 1, **rec()}, "b": {"image_id": 5, "v": 2, **rec()}}}
+def test_detect_version_3_detects_every_panel_again():
+    """Version 3: the faces' tags are PixAI's, not the WD tagger's."""
+    assert bubbles.DETECT_VERSION == 3
+    st = {"occupancy": {"a": {"image_id": 5, "v": 2, **rec()}, "b": {"image_id": 5, "v": 3, **rec()}}}
     assert service.detections(st, {"a": 5, "b": 5}) == {"a": None, "b": st["occupancy"]["b"]}
 
 

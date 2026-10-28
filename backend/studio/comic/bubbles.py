@@ -66,7 +66,7 @@ from studio.comic.poses import head_count
 log = logging.getLogger(__name__)
 
 VERSION = 2  # of the placement rules (2: a tail's way avoids other bodies too): a change here stales every page's placement
-DETECT_VERSION = 2  # of what a detection record holds (2: each face's identifying tags): a change here detects every panel again
+DETECT_VERSION = 3  # of what a detection record holds (2: each face's identifying tags; 3: PixAI's): a change here detects every panel again
 FACE_GROW, BODY_GROW = 0.10, 0.05  # of a box's width and height, added on each side
 UNCERTAIN = 0.5  # a detection under this confidence is kept and makes its panel uncertain
 GRID = 64  # positions per side of the panel

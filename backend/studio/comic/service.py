@@ -2243,9 +2243,10 @@ def start_bubbles(store: Store, submit: Callable[[str, dict], Job], ep: Episode,
         raise Invalid(f"no page {bad} in this episode" if targets else "name the pages to place")
     shown = shown_ids(ps, st, post_view(ps, st, sc, es)[3])
     recs = detections(st, shown)
+    # A panel is detected once per shown image, and again while its faces' tagging had failed.
     items = [{"panel_id": str(p.id), "source": shown[str(p.id)]}
              for page in ps if str(page.id) in targets for p in page.in_order()
-             if shown[str(p.id)] is not None and recs[str(p.id)] is None]  # fmt: skip
+             if shown[str(p.id)] is not None and (recs[str(p.id)] is None or recs[str(p.id)].get("tag_failed"))]  # fmt: skip
     run_id = str(uuid.uuid4())
     job = submit("comic.bubbles", {"episode_id": ep.id, "run_id": run_id, "items": items}) if items else None
     st["runs"][run_id] = {

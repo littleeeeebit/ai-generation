@@ -112,7 +112,9 @@ def face_tags(image, box, tagger) -> dict[str, float]:
 def tag_faces(image, found: dict, tagger) -> None:
     """Each face bubbles.detect found in `image` gets its identifying tags (face_tags); `tag_seconds`
     holds what each took (Tagger.last_seconds), `tag_error` why there are none: no tagger, or it
-    could not run (its faces then identify no one; the detection itself stands)."""
+    could not run (its faces then identify no one; the detection itself stands). A tagger that
+    could not run sets `tag_failed` too, so the next placement detects that panel again (the
+    weights may have been fetched since)."""
     if tagger is None:
         found["tag_error"] = "this server has no tagger to tell faces apart"
         return
@@ -123,7 +125,7 @@ def tag_faces(image, found: dict, tagger) -> None:
             took.append(round(tagger.last_seconds or 0.0, 3))
     except Exception as e:  # noqa: BLE001 - files missing, or it failed: no one is identified, nothing else is lost
         log.warning("comic.bubbles: the tagger failed: %s", e)
-        found["tag_error"] = f"the tagger could not run: {e}"
+        found["tag_error"], found["tag_failed"] = f"the tagger could not run: {e}", True
     found["tag_seconds"] = took
 
 
