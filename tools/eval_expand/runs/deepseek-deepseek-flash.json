@@ -1,0 +1,6941 @@
+{
+ "provider": "deepseek",
+ "model": "deepseek-flash",
+ "n": 4,
+ "rows": [
+  {
+   "id": "miku-stage",
+   "calls": [
+    {
+     "seconds": 5.53,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 5.4,
+      "tokens_in": 664,
+      "tokens_out": 750
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "hatsune miku"
+     ],
+     "series": [
+      "vocaloid"
+     ],
+     "general": [
+      "1girl",
+      "solo",
+      "aqua hair",
+      "very long hair",
+      "twintails",
+      "aqua eyes",
+      "hair ornament",
+      "sleeveless dress",
+      "detached sleeves",
+      "necktie",
+      "black footwear",
+      "singing",
+      "open mouth",
+      "holding microphone",
+      "microphone stand",
+      "standing",
+      "arm up",
+      "dynamic pose",
+      "from below",
+      "cowboy shot",
+      "rooftop",
+      "night",
+      "cityscape",
+      "crowd",
+      "glowstick",
+      "city lights",
+      "spotlight",
+      "backlighting",
+      "blue lighting"
+     ],
+     "caption": "Hatsune Miku sings into a microphone stand on a rooftop stage at night, one arm raised toward the crowd. Below her, a sea of glowsticks and city lights glitters. A blue spotlight backlights her figure against the dark skyline."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hatsune miku"
+     ],
+     "series": [
+      "vocaloid"
+     ],
+     "general": [
+      "1girl",
+      "solo",
+      "aqua hair",
+      "very long hair",
+      "twintails",
+      "aqua eyes",
+      "headset",
+      "sleeveless shirt",
+      "neck ribbon",
+      "pleated skirt",
+      "black thighhighs",
+      "singing",
+      "closed eyes",
+      "holding microphone",
+      "leaning forward",
+      "outstretched hand",
+      "dynamic angle",
+      "from side",
+      "full body",
+      "rooftop",
+      "stage",
+      "speaker",
+      "monitor screen",
+      "night",
+      "crowd",
+      "glowstick",
+      "city lights",
+      "stage lights",
+      "rim lighting",
+      "lens flare"
+     ],
+     "caption": "Side view of Hatsune Miku leaning forward on a rooftop stage, eyes closed as she belts out a note with her hand outstretched. Speakers and a glowing monitor screen frame her. Stage lights and lens flare cut through the night air above the crowd below."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hatsune miku"
+     ],
+     "series": [
+      "vocaloid"
+     ],
+     "general": [
+      "1girl",
+      "solo",
+      "aqua hair",
+      "very long hair",
+      "twintails",
+      "aqua eyes",
+      "hair ribbons",
+      "sleeveless dress",
+      "detached sleeves",
+      "singing",
+      "open mouth",
+      "holding microphone",
+      "winking",
+      "hand on own chest",
+      "standing",
+      "from above",
+      "dutch angle",
+      "upper body",
+      "rooftop",
+      "railing",
+      "night",
+      "cityscape",
+      "crowd",
+      "glowstick",
+      "light particles",
+      "moon",
+      "moonlight",
+      "stage lights",
+      "glowing"
+     ],
+     "caption": "Hatsune Miku winks and sings into her microphone near the rooftop railing, one hand on her chest. Seen from a tilted high angle, the moon and drifting light particles hang over the glittering crowd below. Stage lights glow across the night scene."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hatsune miku"
+     ],
+     "series": [
+      "vocaloid"
+     ],
+     "general": [
+      "1girl",
+      "solo",
+      "aqua hair",
+      "very long hair",
+      "twintails",
+      "aqua eyes",
+      "hair ornament",
+      "sleeveless top",
+      "detached sleeves",
+      "short shorts",
+      "black thighhighs",
+      "singing",
+      "open mouth",
+      "holding microphone",
+      "jumping",
+      "one eye closed",
+      "spread arms",
+      "dynamic pose",
+      "dynamic angle",
+      "from below",
+      "wide shot",
+      "rooftop",
+      "stage",
+      "truss",
+      "night",
+      "clouds",
+      "crowd",
+      "glowstick",
+      "city lights",
+      "fireworks",
+      "stage lights",
+      "spotlight",
+      "colorful lighting"
+     ],
+     "caption": "Hatsune Miku leaps mid-song across the rooftop stage, arms spread as she sings under a wide night sky. Trusses and spotlights surround the stage while fireworks bloom behind her. Below, the crowd waves colorful glowsticks amid the city lights."
+    }
+   ],
+   "offers": {
+    "black_footwear": [
+     "black_hair",
+     "black_gloves",
+     "black_thighhighs",
+     "black_skirt",
+     "black_eyes",
+     "black_dress",
+     "black_jacket",
+     "black_shirt"
+    ],
+    "monitor_screen": [
+     "monitor",
+     "screen",
+     "computer_monitor",
+     "split_screen",
+     "through_screen",
+     "holographic_monitor",
+     "screen_light",
+     "folding_screen"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ],
+    "winking": [
+     "winking_(animated)"
+    ],
+    "sleeveless_top": [
+     "sleeveless_turtleneck_crop_top",
+     "sleeveless",
+     "sleeveless_shirt",
+     "sleeveless_dress",
+     "crop_top",
+     "tank_top",
+     "top_hat",
+     "tube_top"
+    ],
+    "colorful_lighting": [
+     "colorful",
+     "colorful_clouds",
+     "colorful_background",
+     "dim_lighting",
+     "lighting_cigarette",
+     "surtr_(colorful_wonderland)_(arknights)",
+     "colorful_festival_(project_sekai)",
+     "colorful_x_melody_(vocaloid)"
+    ]
+   },
+   "picks": {
+    "monitor_screen": "monitor",
+    "winking": "winking_(animated)",
+    "sleeveless_top": "sleeveless_shirt"
+   },
+   "repair": {
+    "seconds": 1.08,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.1,
+     "tokens_in": 499,
+     "tokens_out": 76
+    }
+   }
+  },
+  {
+   "id": "frieren-grimoire",
+   "calls": [
+    {
+     "seconds": 4.12,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.1,
+      "tokens_in": 664,
+      "tokens_out": 616
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "frieren"
+     ],
+     "series": [
+      "sousou no frieren"
+     ],
+     "general": [
+      "1girl",
+      "elf",
+      "pointy ears",
+      "long hair",
+      "white hair",
+      "green eyes",
+      "hair ornament",
+      "earrings",
+      "white dress",
+      "black cloak",
+      "high collar",
+      "long sleeves",
+      "holding book",
+      "open book",
+      "reading",
+      "serious expression",
+      "sitting",
+      "against tree",
+      "from side",
+      "cowboy shot",
+      "tree",
+      "large tree",
+      "falling leaves",
+      "grass",
+      "day",
+      "dappled sunlight",
+      "forest"
+     ],
+     "caption": "Frieren sits against the trunk of a huge tree, an open grimoire resting in her hands as autumn leaves drift down around her. Dappled sunlight filters through the canopy onto her white hair and black cloak."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "frieren"
+     ],
+     "series": [
+      "sousou no frieren"
+     ],
+     "general": [
+      "1girl",
+      "elf",
+      "pointy ears",
+      "long hair",
+      "white hair",
+      "green eyes",
+      "hair ornament",
+      "earrings",
+      "white dress",
+      "black cloak",
+      "high collar",
+      "holding book",
+      "reading",
+      "focused expression",
+      "sitting",
+      "crossed legs",
+      "from above",
+      "full body",
+      "fallen leaves",
+      "tree roots",
+      "large tree",
+      "autumn",
+      "sunlight",
+      "god rays"
+     ],
+     "caption": "Seen from above, Frieren crosses her legs among the roots of a towering tree and reads an ancient grimoire. Golden god rays pierce the branches while leaves flutter to the leaf-strewn ground."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "frieren"
+     ],
+     "series": [
+      "sousou no frieren"
+     ],
+     "general": [
+      "1girl",
+      "elf",
+      "pointy ears",
+      "long hair",
+      "white hair",
+      "green eyes",
+      "hair ornament",
+      "earrings",
+      "white dress",
+      "black cloak",
+      "long sleeves",
+      "holding book",
+      "reading",
+      "calm expression",
+      "sitting",
+      "leaning back",
+      "from below",
+      "low angle",
+      "wide shot",
+      "large tree",
+      "canopy",
+      "falling leaves",
+      "twilight",
+      "cloudy sky",
+      "soft lighting"
+     ],
+     "caption": "From a low angle, Frieren leans back against the great tree with her grimoire open on her lap as twilight settles. Leaves spiral down against a soft cloudy sky."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "frieren"
+     ],
+     "series": [
+      "sousou no frieren"
+     ],
+     "general": [
+      "1girl",
+      "elf",
+      "pointy ears",
+      "long hair",
+      "white hair",
+      "green eyes",
+      "hair ornament",
+      "earrings",
+      "white dress",
+      "black cloak",
+      "high collar",
+      "holding book",
+      "turning pages",
+      "gentle smile",
+      "sitting",
+      "kneeling",
+      "from behind",
+      "depth of field",
+      "tree",
+      "large tree",
+      "falling leaves",
+      "meadow",
+      "clear sky",
+      "morning",
+      "backlighting",
+      "lens flare"
+     ],
+     "caption": "Kneeling in a meadow beneath an enormous tree, Frieren turns a page of her old grimoire with a gentle smile. Morning backlight glows through drifting leaves, softened by a shallow depth of field."
+    }
+   ],
+   "offers": {
+    "serious_expression": [
+     "serious",
+     "gloom_(expression)",
+     "spoken_expression",
+     "expression_chart",
+     "relief_(expression)",
+     "comically_serious",
+     "expression_35",
+     "expression_request"
+    ],
+    "large_tree": [
+     "tree",
+     "large_breasts",
+     "large_areolae",
+     "large_penis",
+     "large_pectorals",
+     "palm_tree",
+     "christmas_tree",
+     "large_nipples"
+    ],
+    "focused_expression": [
+     "focused",
+     "gloom_(expression)",
+     "spoken_expression",
+     "expression_chart",
+     "relief_(expression)",
+     "expression_35",
+     "expression_request",
+     "lustful_expression"
+    ],
+    "fallen_leaves": [
+     "leaves",
+     "autumn_leaves",
+     "falling_leaves",
+     "fall_leaves",
+     "fallen_angel",
+     "flying_leaves",
+     "fallen_down",
+     "blowing_leaves"
+    ],
+    "god_rays": [
+     "light_rays",
+     "god_eater",
+     "rat_god",
+     "god_gundam",
+     "god_nadeko",
+     "god_hand",
+     "getter_rays",
+     "god_eater_burst"
+    ],
+    "calm_expression": [
+     "calm",
+     "gloom_(expression)",
+     "spoken_expression",
+     "expression_chart",
+     "relief_(expression)",
+     "expression_35",
+     "expression_request",
+     "lustful_expression"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "gentle_smile": [
+     "smile",
+     "light_smile",
+     "soft_smile",
+     "slight_smile",
+     "seductive_smile",
+     "evil_smile",
+     "nervous_smile",
+     "smile_precure!"
+    ]
+   },
+   "picks": {
+    "serious_expression": "serious",
+    "large_tree": "tree",
+    "focused_expression": "focused",
+    "fallen_leaves": "fallen_down",
+    "god_rays": "light_rays",
+    "calm_expression": "calm",
+    "low_angle": "angle",
+    "soft_lighting": "dim_lighting",
+    "gentle_smile": "soft_smile"
+   },
+   "repair": {
+    "seconds": 1.09,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.1,
+     "tokens_in": 582,
+     "tokens_out": 107
+    }
+   }
+  },
+  {
+   "id": "2b-ruins",
+   "calls": [
+    {
+     "seconds": 4.03,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.0,
+      "tokens_in": 665,
+      "tokens_out": 587
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "2b (nier:automata)"
+     ],
+     "series": [
+      "nier:automata"
+     ],
+     "general": [
+      "1girl",
+      "short hair",
+      "white hair",
+      "blindfold",
+      "black dress",
+      "black gloves",
+      "thighhighs",
+      "black boots",
+      "holding sword",
+      "katana",
+      "standing",
+      "serious",
+      "full body",
+      "wide shot",
+      "cinematic composition",
+      "ruins",
+      "overgrown",
+      "vines",
+      "moss",
+      "broken buildings",
+      "daylight",
+      "soft lighting"
+     ],
+     "caption": "2B stands alone amid overgrown city ruins with her sword drawn, surveying the area. Vines and moss climb the crumbling buildings around her. Soft daylight filters through the broken structures."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "2b (nier:automata)"
+     ],
+     "series": [
+      "nier:automata"
+     ],
+     "general": [
+      "1girl",
+      "short hair",
+      "white hair",
+      "blindfold",
+      "black dress",
+      "black gloves",
+      "thighhighs",
+      "black boots",
+      "holding sword",
+      "katana",
+      "dynamic pose",
+      "from below",
+      "cowboy shot",
+      "dynamic angle",
+      "ruins",
+      "overgrown",
+      "grass",
+      "rubble",
+      "trees",
+      "cloudy sky",
+      "dramatic lighting",
+      "backlighting"
+     ],
+     "caption": "A low dramatic angle shows 2B lunging forward with her katana in the ruins of an overgrown city. Grass and rubble fill the fractured street behind her. Backlight from a cloudy sky outlines her silhouette."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "2b (nier:automata)"
+     ],
+     "series": [
+      "nier:automata"
+     ],
+     "general": [
+      "1girl",
+      "short hair",
+      "white hair",
+      "blindfold",
+      "black dress",
+      "black gloves",
+      "thighhighs",
+      "black boots",
+      "holding sword",
+      "katana",
+      "looking back",
+      "standing",
+      "from behind",
+      "full body",
+      "ruins",
+      "overgrown",
+      "ivy",
+      "crumbling wall",
+      "fog",
+      "mist",
+      "atmospheric lighting",
+      "muted colors"
+     ],
+     "caption": "Seen from behind, 2B pauses with her sword lowered in a fog-filled ruined city overtaken by ivy. She glances back over her shoulder toward the viewer. Mist softens the crumbling walls and muted colors."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "2b (nier:automata)"
+     ],
+     "series": [
+      "nier:automata"
+     ],
+     "general": [
+      "1girl",
+      "short hair",
+      "white hair",
+      "blindfold",
+      "black dress",
+      "black gloves",
+      "thighhighs",
+      "black boots",
+      "holding sword",
+      "katana",
+      "walking",
+      "serious",
+      "upper body",
+      "cinematic composition",
+      "ruins",
+      "overgrown",
+      "fallen leaves",
+      "broken pillars",
+      "sunlight",
+      "god rays",
+      "lens flare",
+      "warm lighting"
+     ],
+     "caption": "2B walks through overgrown ruins with her katana ready, broken pillars and fallen leaves scattered around her. Warm sunlight breaks through the canopy in god rays. The glow catches her white hair and black dress."
+    }
+   ],
+   "offers": {
+    "broken_buildings": [
+     "broken",
+     "broken_glass",
+     "broken_horn",
+     "broken_heart",
+     "broken_halo",
+     "broken_chain",
+     "broken_weapon",
+     "broken_mirror"
+    ],
+    "daylight": [
+     "dead_by_daylight",
+     "david_king_(dead_by_daylight)",
+     "the_legion_(dead_by_daylight)",
+     "the_huntress_(dead_by_daylight)",
+     "ukinami_yuzuha_(tanuki_in_broad_daylight)"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "dramatic_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "win_variation_(dramatic_tutu)_(umamusume)"
+    ],
+    "crumbling_wall": [
+     "crumbling",
+     "against_wall",
+     "brick_wall",
+     "tile_wall",
+     "through_wall",
+     "wooden_wall",
+     "stone_wall",
+     "fourth_wall"
+    ],
+    "mist": [
+     "mist_(fire_emblem)",
+     "mist_train_girls",
+     "mist_(rune_factory)",
+     "mist_(radiant_dawn)_(fire_emblem)",
+     "mist_(path_of_radiance)_(fire_emblem)",
+     "ender_magnolia_bloom_in_the_mist"
+    ],
+    "atmospheric_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "atmospheric_perspective",
+     "atmospheric_entry",
+     "atmospheric_layer"
+    ],
+    "fallen_leaves": [
+     "leaves",
+     "autumn_leaves",
+     "falling_leaves",
+     "fall_leaves",
+     "fallen_angel",
+     "flying_leaves",
+     "fallen_down",
+     "blowing_leaves"
+    ],
+    "god_rays": [
+     "light_rays",
+     "god_eater",
+     "rat_god",
+     "god_gundam",
+     "god_nadeko",
+     "god_hand",
+     "getter_rays",
+     "god_eater_burst"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ]
+   },
+   "picks": {
+    "broken_buildings": "broken",
+    "soft_lighting": "dim_lighting",
+    "dramatic_lighting": "dim_lighting",
+    "crumbling_wall": "crumbling",
+    "atmospheric_lighting": "dim_lighting",
+    "fallen_leaves": "autumn_leaves",
+    "god_rays": "light_rays",
+    "warm_lighting": "dim_lighting"
+   },
+   "repair": {
+    "seconds": 1.2,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.2,
+     "tokens_in": 596,
+     "tokens_out": 116
+    }
+   }
+  },
+  {
+   "id": "asuka-plugsuit",
+   "calls": [
+    {
+     "seconds": 4.2,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.2,
+      "tokens_in": 664,
+      "tokens_out": 591
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "souryuu asuka langley"
+     ],
+     "series": [
+      "neon genesis evangelion"
+     ],
+     "general": [
+      "1girl",
+      "long hair",
+      "orange hair",
+      "blue eyes",
+      "red plugsuit",
+      "skin tight",
+      "interface headset",
+      "leaning forward",
+      "arms on railing",
+      "looking at viewer",
+      "smile",
+      "sunset",
+      "railing",
+      "cityscape",
+      "skyscraper",
+      "clouds",
+      "orange sky",
+      "lens flare",
+      "from side",
+      "cowboy shot",
+      "cinematic composition",
+      "backlighting"
+     ],
+     "caption": "Asuka in her red plugsuit leans on a railing at sunset, smiling toward the camera. Skyscrapers and orange clouds stretch behind her in the warm evening glow."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "souryuu asuka langley"
+     ],
+     "series": [
+      "neon genesis evangelion"
+     ],
+     "general": [
+      "1girl",
+      "long hair",
+      "orange hair",
+      "blue eyes",
+      "red plugsuit",
+      "interface headset",
+      "leaning on railing",
+      "looking away",
+      "pensive",
+      "wind",
+      "hair blowing",
+      "sunset",
+      "rooftop",
+      "railing",
+      "ocean",
+      "horizon",
+      "orange sky",
+      "purple sky",
+      "dusk",
+      "from behind",
+      "wide shot",
+      "cinematic composition",
+      "rim lighting"
+     ],
+     "caption": "Asuka gazes out over the ocean from a rooftop railing as the sun sets, her hair blowing in the wind. Purple and orange dusk colors paint the horizon."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "souryuu asuka langley"
+     ],
+     "series": [
+      "neon genesis evangelion"
+     ],
+     "general": [
+      "1girl",
+      "long hair",
+      "orange hair",
+      "blue eyes",
+      "red plugsuit",
+      "interface headset",
+      "hands on railing",
+      "head rest on arms",
+      "closed eyes",
+      "relaxed",
+      "sunset",
+      "bridge",
+      "railing",
+      "river",
+      "city lights",
+      "clouds",
+      "orange sky",
+      "from above",
+      "dynamic angle",
+      "close-up",
+      "cinematic composition",
+      "golden hour"
+     ],
+     "caption": "Seen from above, Asuka rests her head on her arms over a bridge railing at golden hour. River reflections and city lights shine beneath the sunset sky."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "souryuu asuka langley"
+     ],
+     "series": [
+      "neon genesis evangelion"
+     ],
+     "general": [
+      "1girl",
+      "long hair",
+      "orange hair",
+      "blue eyes",
+      "red plugsuit",
+      "interface headset",
+      "leaning back on railing",
+      "crossed arms",
+      "confident",
+      "smirk",
+      "sunset",
+      "balcony",
+      "railing",
+      "potted plant",
+      "apartment building",
+      "orange sky",
+      "sun",
+      "clouds",
+      "low angle",
+      "full body",
+      "cinematic composition",
+      "backlighting",
+      "long shadows"
+     ],
+     "caption": "From a low angle, Asuka leans back against a balcony railing with crossed arms and a confident smirk. The setting sun throws long shadows across the terrace behind her."
+    }
+   ],
+   "offers": {
+    "red_plugsuit": [
+     "red_eyes",
+     "red_hair",
+     "red_bow",
+     "red_ribbon",
+     "red_skirt",
+     "red_dress",
+     "red_shirt",
+     "red_necktie"
+    ],
+    "interface_headset": [
+     "interface_headset_(evangelion)",
+     "headset",
+     "camcorder_interface",
+     "user_interface",
+     "game_interface",
+     "holographic_interface",
+     "vr_headset",
+     "digicore_interface"
+    ],
+    "arms_on_railing": [
+     "on_railing",
+     "hand_on_railing",
+     "arms_on_knees",
+     "arms_on_table",
+     "cum_on_arms",
+     "arms_on_head",
+     "freckles_on_arms",
+     "hands_on_own_arms"
+    ],
+    "looking_away": [
+     "looking_back",
+     "looking_down",
+     "looking_up",
+     "looking_ahead",
+     "facing_away",
+     "looking_afar",
+     "looking_outside",
+     "spirited_away"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ],
+    "head_rest_on_arms": [
+     "arms_on_head",
+     "head_rest",
+     "on_head",
+     "head-on",
+     "head_on_head",
+     "head_arms",
+     "arms_above_head",
+     "eyewear_on_head"
+    ],
+    "leaning_back_on_railing": [
+     "on_back",
+     "leaning_back",
+     "on_railing",
+     "lying_on_back",
+     "weapon_on_back",
+     "leaning_on_person",
+     "sword_on_back",
+     "leaning_on_object"
+    ],
+    "apartment_building": [
+     "building",
+     "apartment",
+     "burning_building",
+     "building_snowman",
+     "model_building",
+     "stone_building",
+     "abandoned_building",
+     "building_sand_sculpture"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ]
+   },
+   "picks": {
+    "interface_headset": "interface_headset_(evangelion)",
+    "arms_on_railing": "on_railing",
+    "looking_away": "facing_away",
+    "leaning_back_on_railing": "on_railing",
+    "apartment_building": "building"
+   },
+   "repair": {
+    "seconds": 1.2,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.2,
+     "tokens_in": 622,
+     "tokens_out": 115
+    }
+   }
+  },
+  {
+   "id": "saber-field",
+   "calls": [
+    {
+     "seconds": 4.95,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 5.0,
+      "tokens_in": 664,
+      "tokens_out": 693
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "saber"
+     ],
+     "series": [
+      "fate/stay night"
+     ],
+     "general": [
+      "1girl",
+      "solo",
+      "blonde hair",
+      "hair bun",
+      "green eyes",
+      "ahoge",
+      "armor",
+      "breastplate",
+      "gauntlets",
+      "blue dress",
+      "holding sword",
+      "holding weapon",
+      "excalibur (fate)",
+      "two-handed sword",
+      "wind",
+      "closed mouth",
+      "serious",
+      "standing",
+      "from side",
+      "full body",
+      "grass field",
+      "meadow",
+      "green grass",
+      "hills",
+      "day",
+      "cloudy sky",
+      "cinematic composition",
+      "wind lift",
+      "depth of field",
+      "natural lighting"
+     ],
+     "caption": "Saber stands in a wide grassy meadow, gripping Excalibur with both hands as the wind sweeps through the field. Her armor gleams beneath a cloudy sky, and her calm, serious gaze stays fixed ahead."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "saber"
+     ],
+     "series": [
+      "fate/stay night"
+     ],
+     "general": [
+      "1girl",
+      "solo",
+      "blonde hair",
+      "hair bun",
+      "green eyes",
+      "ahoge",
+      "armor",
+      "silver armor",
+      "blue dress",
+      "holding sword",
+      "holding weapon",
+      "excalibur (fate)",
+      "sword raised",
+      "one-handed sword",
+      "looking at viewer",
+      "confident",
+      "wind",
+      "grass field",
+      "meadow",
+      "tall grass",
+      "rolling hills",
+      "sunny",
+      "blue sky",
+      "day",
+      "from below",
+      "low angle",
+      "cowboy shot",
+      "dynamic angle",
+      "cinematic composition",
+      "sunlight",
+      "lens flare"
+     ],
+     "caption": "Seen from a low angle, Saber raises Excalibur high over a sunlit field of tall grass. The wind tugs at her hair and dress while distant hills roll under a clear blue sky."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "saber"
+     ],
+     "series": [
+      "fate/stay night"
+     ],
+     "general": [
+      "1girl",
+      "solo",
+      "blonde hair",
+      "hair bun",
+      "green eyes",
+      "ahoge",
+      "armor",
+      "armored boots",
+      "blue dress",
+      "holding sword",
+      "holding weapon",
+      "excalibur (fate)",
+      "sword pointed down",
+      "resting",
+      "serious",
+      "wind",
+      "grass field",
+      "meadow",
+      "flowers",
+      "wildflowers",
+      "trees",
+      "forest edge",
+      "day",
+      "from above",
+      "high angle",
+      "full body",
+      "wide shot",
+      "cinematic composition",
+      "golden hour",
+      "backlighting"
+     ],
+     "caption": "From a high vantage point, Saber rests the tip of Excalibur near the ground amid a flower-dotted meadow at the forest's edge. Golden light spills across the field as the wind bends the grass around her."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "saber"
+     ],
+     "series": [
+      "fate/stay night"
+     ],
+     "general": [
+      "1girl",
+      "solo",
+      "blonde hair",
+      "hair bun",
+      "green eyes",
+      "ahoge",
+      "armor",
+      "breastplate",
+      "blue dress",
+      "holding sword",
+      "holding weapon",
+      "excalibur (fate)",
+      "sword forward",
+      "combat stance",
+      "fierce",
+      "wind",
+      "grass field",
+      "meadow",
+      "grass",
+      "blowing grass",
+      "leaf",
+      "day",
+      "dusk",
+      "side view",
+      "profile",
+      "cowboy shot",
+      "cinematic composition",
+      "dramatic lighting",
+      "rim lighting"
+     ],
+     "caption": "In profile, Saber takes a combat stance with Excalibur leveled forward as gusts tear across the darkening field. Dusk rim light outlines her armor and the swirling blades of grass."
+    }
+   ],
+   "offers": {
+    "saber": [
+     "saber_(fate)",
+     "saber_alter",
+     "saber_extra",
+     "sakura_saber",
+     "saber_lily",
+     "saber_(weapon)",
+     "z_saber",
+     "majin_saber"
+    ],
+    "excalibur_(fate)": [
+     "excalibur_morgan_(fate)",
+     "excalibur_(fate/prototype)",
+     "excalibur_galatine_(fate)",
+     "excalibur_(fate/stay_night)",
+     "fate_(series)",
+     "fate/extra",
+     "saber_(fate)",
+     "fate/apocrypha"
+    ],
+    "grass_field": [
+     "grass",
+     "field",
+     "flower_field",
+     "sunflower_field",
+     "wheat_field",
+     "tall_grass",
+     "long_grass",
+     "field_cap"
+    ],
+    "green_grass": [
+     "grass",
+     "green_green",
+     "green_eyes",
+     "green_hair",
+     "green_skirt",
+     "green_background",
+     "green_jacket",
+     "green_bow"
+    ],
+    "natural_lighting": [
+     "dim_lighting",
+     "natural_wedgie",
+     "lighting_cigarette",
+     "furfrou_(natural)",
+     "unthinkable_natural_law",
+     "hatsune_miku_(natural)",
+     "natural_high_(av)",
+     "satono_diamond_(natural_brilliance)_(umamusume)"
+    ],
+    "sword_raised": [
+     "sword",
+     "holding_sword",
+     "raised_eyebrows",
+     "tail_raised",
+     "raised_eyebrow",
+     "sword_sheath",
+     "sheath_(sword)",
+     "energy_sword"
+    ],
+    "one-handed_sword": [
+     "two-handed_sword",
+     "sword",
+     "holding_sword",
+     "one_piece",
+     "one-eyed",
+     "one_wing",
+     "sword_sheath",
+     "sheath_(sword)"
+    ],
+    "rolling_hills": [
+     "rolling",
+     "rolling_eyes",
+     "rolling_suitcase",
+     "rolling_bubbles",
+     "rolling_pin",
+     "celia_hills",
+     "rolling_star",
+     "rolling_girl_(vocaloid)"
+    ],
+    "sunny": [
+     "sunny_(omori)",
+     "sunny_milk",
+     "cure_sunny",
+     "thousand_sunny",
+     "sunny_emmerich",
+     "sunny_gurlukovich",
+     "castform_(sunny)",
+     "sunny_meel"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ],
+    "sword_pointed_down": [
+     "sword",
+     "holding_sword",
+     "looking_down",
+     "hood_down",
+     "aged_down",
+     "hair_down",
+     "upside-down",
+     "sword_sheath"
+    ],
+    "forest_edge": [
+     "forest",
+     "bamboo_forest",
+     "edge_geraldine",
+     "cross_edge",
+     "edge_(ff4)",
+     "edge_maverick",
+     "sleeping_forest",
+     "canopy_(forest)"
+    ],
+    "high_angle": [
+     "angle",
+     "high_heels",
+     "dutch_angle",
+     "high_ponytail",
+     "high_collar",
+     "high_contrast",
+     "high_kick",
+     "high_belt"
+    ],
+    "sword_forward": [
+     "sword",
+     "leaning_forward",
+     "holding_sword",
+     "sword_sheath",
+     "sheath_(sword)",
+     "energy_sword",
+     "planted_sword",
+     "beam_sword"
+    ],
+    "combat_stance": [
+     "fighting_stance",
+     "combat_helmet",
+     "combat_boots",
+     "combat_knife",
+     "ace_combat",
+     "sunrise_stance",
+     "wide_stance",
+     "combat_maid"
+    ],
+    "fierce": [
+     "fierce_deity"
+    ],
+    "blowing_grass": [
+     "grass",
+     "blowing",
+     "blowing_bubbles",
+     "blowing_kiss",
+     "bubble_blowing",
+     "blowing_bubble",
+     "tall_grass",
+     "hair_blowing"
+    ],
+    "side_view": [
+     "side-view_mirror",
+     "from_side",
+     "side_ponytail",
+     "on_side",
+     "side_braid",
+     "side_slit",
+     "side_braids",
+     "side-by-side"
+    ],
+    "dramatic_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "win_variation_(dramatic_tutu)_(umamusume)"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ]
+   },
+   "picks": {
+    "saber": "saber_(fate)",
+    "excalibur_(fate)": "excalibur_(fate/stay_night)",
+    "grass_field": "field",
+    "green_grass": "grass",
+    "forest_edge": "forest",
+    "sword_forward": "planted_sword",
+    "combat_stance": "fighting_stance",
+    "blowing_grass": "grass",
+    "side_view": "from_side"
+   },
+   "repair": {
+    "seconds": 1.34,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.3,
+     "tokens_in": 952,
+     "tokens_out": 226
+    }
+   }
+  },
+  {
+   "id": "raiden-beach",
+   "calls": [
+    {
+     "seconds": 3.69,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 3.7,
+      "tokens_in": 669,
+      "tokens_out": 636
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "sensitive",
+     "characters": [
+      "raiden shogun"
+     ],
+     "series": [
+      "genshin impact"
+     ],
+     "general": [
+      "1girl",
+      "purple hair",
+      "long hair",
+      "braided hair",
+      "purple eyes",
+      "hair ornament",
+      "purple bikini",
+      "bikini",
+      "swimsuit",
+      "wet hair",
+      "wet",
+      "bare shoulders",
+      "cleavage",
+      "navel",
+      "looking at viewer",
+      "standing",
+      "beach",
+      "ocean",
+      "palm tree",
+      "blue sky",
+      "day",
+      "sunlight",
+      "full body"
+     ],
+     "caption": "Raiden Shogun stands on a sunny beach in a purple bikini, her long wet hair dripping over her shoulders. She looks straight at the viewer with a calm expression, the ocean and palm trees behind her under a bright blue sky."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "raiden shogun"
+     ],
+     "series": [
+      "genshin impact"
+     ],
+     "general": [
+      "1girl",
+      "purple hair",
+      "long hair",
+      "braided hair",
+      "purple eyes",
+      "hair ornament",
+      "purple bikini",
+      "bikini",
+      "swimsuit",
+      "wet hair",
+      "wet",
+      "glistening skin",
+      "bare shoulders",
+      "cleavage",
+      "looking at viewer",
+      "hand on hip",
+      "cowboy shot",
+      "beach",
+      "shoreline",
+      "waves",
+      "sunset",
+      "orange sky",
+      "backlighting",
+      "lens flare"
+     ],
+     "caption": "At sunset, Raiden Shogun poses by the shoreline in a purple bikini, her wet hair catching the orange light. She rests one hand on her hip and gazes at the viewer as gentle waves roll in behind her."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "raiden shogun"
+     ],
+     "series": [
+      "genshin impact"
+     ],
+     "general": [
+      "1girl",
+      "purple hair",
+      "long hair",
+      "braided hair",
+      "purple eyes",
+      "hair ornament",
+      "purple bikini",
+      "bikini",
+      "swimsuit",
+      "wet hair",
+      "wet",
+      "bare shoulders",
+      "navel",
+      "looking at viewer",
+      "lying down",
+      "on side",
+      "beach towel",
+      "beach",
+      "sand",
+      "seashell",
+      "parasol",
+      "from above",
+      "day",
+      "soft lighting"
+     ],
+     "caption": "Raiden Shogun lies on her side on a beach towel, her wet hair spread across the sand. She looks up at the viewer from a high angle, a striped parasol and scattered seashells framing the scene."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "raiden shogun"
+     ],
+     "series": [
+      "genshin impact"
+     ],
+     "general": [
+      "1girl",
+      "purple hair",
+      "long hair",
+      "braided hair",
+      "purple eyes",
+      "hair ornament",
+      "purple bikini",
+      "bikini",
+      "swimsuit",
+      "wet hair",
+      "wet",
+      "bare shoulders",
+      "cleavage",
+      "looking at viewer",
+      "walking",
+      "from behind",
+      "looking back",
+      "beach",
+      "ocean",
+      "rocks",
+      "wave",
+      "overcast",
+      "cloudy sky",
+      "dramatic lighting"
+     ],
+     "caption": "Raiden Shogun walks along a rocky coastline in a purple bikini, her wet hair flowing as she glances back at the viewer. Dark clouds gather overhead, giving the ocean a dramatic, moody contrast."
+    }
+   ],
+   "offers": {
+    "braided_hair": [
+     "braided_hair_rings",
+     "low-braided_long_hair",
+     "long_hair",
+     "short_hair",
+     "black_hair",
+     "blonde_hair",
+     "brown_hair",
+     "hair_ornament"
+    ],
+    "glistening_skin": [
+     "dark_skin",
+     "shiny_skin",
+     "colored_skin",
+     "skin_fang",
+     "pale_skin",
+     "skin_tight",
+     "white_skin",
+     "blue_skin"
+    ],
+    "hand_on_hip": [
+     "hand_on_own_hip",
+     "hand_on_another's_hip",
+     "hand_on_own_opposite_hip",
+     "hand_on_hand",
+     "hand_on_headwear",
+     "blood_on_hand",
+     "hand_on_lips",
+     "bird_on_hand"
+    ],
+    "lying_down": [
+     "lying_upside-down",
+     "lying",
+     "looking_down",
+     "hood_down",
+     "aged_down",
+     "hair_down",
+     "upside-down",
+     "ears_down"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "dramatic_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "win_variation_(dramatic_tutu)_(umamusume)"
+    ]
+   },
+   "picks": {
+    "braided_hair": "braided_hair_rings",
+    "glistening_skin": "shiny_skin",
+    "hand_on_hip": "hand_on_own_hip",
+    "lying_down": "lying"
+   },
+   "repair": {
+    "seconds": 0.83,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 0.8,
+     "tokens_in": 499,
+     "tokens_out": 78
+    }
+   }
+  },
+  {
+   "id": "makima-office",
+   "calls": [
+    {
+     "seconds": 4.53,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.5,
+      "tokens_in": 664,
+      "tokens_out": 707
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "nsfw",
+     "characters": [
+      "makima"
+     ],
+     "series": [
+      "chainsaw man"
+     ],
+     "general": [
+      "1girl",
+      "red hair",
+      "medium hair",
+      "yellow eyes",
+      "ringed eyes",
+      "mole under eye",
+      "black lace lingerie",
+      "black bra",
+      "black panties",
+      "lace trim",
+      "cleavage",
+      "bare arms",
+      "bare legs",
+      "smirk",
+      "looking at viewer",
+      "sitting",
+      "sitting on desk",
+      "legs crossed",
+      "hands on desk",
+      "office",
+      "desk",
+      "chair",
+      "window",
+      "cityscape",
+      "night",
+      "blinds",
+      "warm lighting",
+      "cinematic composition",
+      "cowboy shot"
+     ],
+     "caption": "Makima sits on an office desk in black lace lingerie, legs crossed and hands resting on the polished surface. She smirks toward the viewer, city lights glowing through the blinds behind her under warm golden lighting."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [
+      "makima"
+     ],
+     "series": [
+      "chainsaw man"
+     ],
+     "general": [
+      "1girl",
+      "red hair",
+      "medium hair",
+      "yellow eyes",
+      "ringed eyes",
+      "mole under eye",
+      "black lace lingerie",
+      "black bra",
+      "black panties",
+      "lace trim",
+      "cleavage",
+      "bare shoulders",
+      "bare legs",
+      "smirk",
+      "half-closed eyes",
+      "sitting",
+      "sitting on desk",
+      "leaning back",
+      "hand on desk",
+      "office",
+      "paper stack",
+      "cables",
+      "desk lamp",
+      "dim lighting",
+      "volumetric lighting",
+      "low angle",
+      "from below",
+      "full body"
+     ],
+     "caption": "A low-angle view of Makima leaning back on an office desk in black lace lingerie, surrounded by paper stacks and tangled cables. She smirks with half-closed eyes while the desk lamp casts dim, volumetric light."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [
+      "makima"
+     ],
+     "series": [
+      "chainsaw man"
+     ],
+     "general": [
+      "1girl",
+      "red hair",
+      "medium hair",
+      "braid",
+      "yellow eyes",
+      "ringed eyes",
+      "mole under eye",
+      "black lace lingerie",
+      "black bra",
+      "black panties",
+      "lace trim",
+      "bare arms",
+      "bare thighs",
+      "smirk",
+      "grin",
+      "head tilt",
+      "sitting",
+      "sitting on desk",
+      "legs dangling",
+      "hands behind back",
+      "office",
+      "blackboard",
+      "bookshelf",
+      "window",
+      "daytime",
+      "sunlight",
+      "sunbeam",
+      "dust",
+      "dutch angle",
+      "medium shot"
+     ],
+     "caption": "Makima tilts her head with a confident grin, perched on an office desk in black lace lingerie with her hands behind her back. Sunbeams cut through a dusty office with a blackboard and bookshelf, framed in a subtle dutch angle."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [
+      "makima"
+     ],
+     "series": [
+      "chainsaw man"
+     ],
+     "general": [
+      "1girl",
+      "red hair",
+      "medium hair",
+      "yellow eyes",
+      "ringed eyes",
+      "mole under eye",
+      "black lace lingerie",
+      "black bra",
+      "black panties",
+      "lace trim",
+      "garter belt",
+      "thighhighs",
+      "cleavage",
+      "bare shoulders",
+      "smirk",
+      "looking down",
+      "sitting",
+      "sitting on desk",
+      "legs crossed",
+      "hand on own cheek",
+      "office",
+      "desk",
+      "large window",
+      "night",
+      "moonlight",
+      "cityscape",
+      "neon lights",
+      "cool lighting",
+      "rim lighting",
+      "from above",
+      "close-up"
+     ],
+     "caption": "From above, Makima rests a hand on her cheek and smirks up toward the camera, legs crossed on the office desk in black lace lingerie. Moonlight and neon city glow rim her figure through the large window."
+    }
+   ],
+   "offers": {
+    "makima": [
+     "makima_(chainsaw_man)",
+     "makima_(chainsaw_man)_(cosplay)"
+    ],
+    "black_lace_lingerie": [
+     "black_lingerie",
+     "black_lace_trim",
+     "lingerie",
+     "lace",
+     "black_hair",
+     "black_gloves",
+     "black_thighhighs",
+     "black_skirt"
+    ],
+    "sitting_on_desk": [
+     "on_desk",
+     "sitting_on_person",
+     "sitting_on_lap",
+     "sitting_on_floor",
+     "sitting_on_face",
+     "sitting_on_ground",
+     "sitting_on_shoulders",
+     "sitting_on_stairs"
+    ],
+    "hands_on_desk": [
+     "on_desk",
+     "cum_on_hands",
+     "hands_on_lap",
+     "hands_on_headwear",
+     "hands_on_feet",
+     "hands_on_ground",
+     "hands_on_hilt",
+     "hands_on_breasts"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "hand_on_desk": [
+     "on_desk",
+     "hand_on_hand",
+     "hand_on_headwear",
+     "blood_on_hand",
+     "hand_on_lips",
+     "bird_on_hand",
+     "butterfly_on_hand",
+     "hand_on_eyewear"
+    ],
+    "volumetric_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "volumetric_flask"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ],
+    "bare_thighs": [
+     "thighs",
+     "bare_shoulders",
+     "thick_thighs",
+     "bare_legs",
+     "bare_arms",
+     "bare_back",
+     "bare_pectorals",
+     "bare_tree"
+    ],
+    "legs_dangling": [
+     "dangling_legs",
+     "legs",
+     "spread_legs",
+     "bare_legs",
+     "crossed_legs",
+     "cropped_legs",
+     "legs_up",
+     "legs_apart"
+    ],
+    "hands_behind_back": [
+     "hands_tied_behind_back",
+     "hands_behind",
+     "arms_behind_back",
+     "arm_behind_back",
+     "holding_behind_back",
+     "object_behind_back",
+     "hat_behind_back",
+     "sack_behind_back"
+    ],
+    "medium_shot": [
+     "shot",
+     "medium_breasts",
+     "cowboy_shot",
+     "medium_hair",
+     "photo_(medium)",
+     "card_(medium)",
+     "painting_(medium)",
+     "dakimakura_(medium)"
+    ],
+    "large_window": [
+     "window",
+     "large_breasts",
+     "large_areolae",
+     "large_penis",
+     "boob_window",
+     "large_pectorals",
+     "large_nipples",
+     "large_bow"
+    ],
+    "cool_lighting": [
+     "dim_lighting",
+     "cool_box",
+     "lighting_cigarette",
+     "cool_colors",
+     "cool_devices",
+     "cool_cool_toon",
+     "cool_s",
+     "cool_trainer_(pokemon)"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ]
+   },
+   "picks": {
+    "makima": "makima_(chainsaw_man)",
+    "black_lace_lingerie": "black_lingerie",
+    "sitting_on_desk": "on_desk",
+    "warm_lighting": "warm_colors",
+    "low_angle": "angle",
+    "bare_thighs": "thighs",
+    "legs_dangling": "dangling_legs",
+    "hands_behind_back": "arms_behind_back",
+    "medium_shot": "cowboy_shot",
+    "large_window": "window",
+    "cool_lighting": "cool_colors"
+   },
+   "repair": {
+    "seconds": 1.3,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.3,
+     "tokens_in": 767,
+     "tokens_out": 183
+    }
+   }
+  },
+  {
+   "id": "ko-rem-maid",
+   "calls": [
+    {
+     "seconds": 4.28,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.3,
+      "tokens_in": 669,
+      "tokens_out": 659
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "rem (re:zero)"
+     ],
+     "series": [
+      "re:zero kara hajimeru isekai seikatsu"
+     ],
+     "general": [
+      "1girl",
+      "blue hair",
+      "short hair",
+      "hair covering one eye",
+      "blue eyes",
+      "maid headdress",
+      "maid outfit",
+      "white apron",
+      "black dress",
+      "long sleeves",
+      "white pantyhose",
+      "black footwear",
+      "holding cloth",
+      "cleaning",
+      "wiping window",
+      "standing",
+      "smile",
+      "closed mouth",
+      "looking at viewer",
+      "cowboy shot",
+      "from side",
+      "window",
+      "mansion",
+      "corridor",
+      "indoor",
+      "daylight",
+      "sunlight",
+      "backlighting"
+     ],
+     "caption": "Rem in her maid uniform wipes a tall window in the mansion corridor. She stands in profile, cloth in hand, smiling softly toward the viewer as sunlight streams in behind her."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "rem (re:zero)"
+     ],
+     "series": [
+      "re:zero kara hajimeru isekai seikatsu"
+     ],
+     "general": [
+      "1girl",
+      "blue hair",
+      "short hair",
+      "hair covering one eye",
+      "blue eyes",
+      "maid headdress",
+      "maid outfit",
+      "white apron",
+      "black dress",
+      "holding cloth",
+      "cleaning",
+      "wiping window",
+      "leaning forward",
+      "reaching out",
+      "focused",
+      "full body",
+      "from behind",
+      "window",
+      "mansion",
+      "corridor",
+      "wooden floor",
+      "indoor",
+      "morning",
+      "soft lighting"
+     ],
+     "caption": "Seen from behind, Rem leans forward to scrub a high pane in the estate hallway. Her apron sways above the polished wooden floor in the quiet morning light."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "rem (re:zero)"
+     ],
+     "series": [
+      "re:zero kara hajimeru isekai seikatsu"
+     ],
+     "general": [
+      "1girl",
+      "blue hair",
+      "short hair",
+      "hair covering one eye",
+      "blue eyes",
+      "maid headdress",
+      "maid outfit",
+      "white apron",
+      "black dress",
+      "holding bucket",
+      "cleaning",
+      "wiping window",
+      "crouching",
+      "looking up",
+      "kneeling",
+      "from above",
+      "high angle",
+      "window",
+      "mansion",
+      "corridor",
+      "carpet",
+      "indoor",
+      "afternoon",
+      "warm lighting",
+      "lens flare"
+     ],
+     "caption": "From a high angle, Rem crouches beside a bucket while polishing the lower corner of a corridor window. Warm afternoon light and a faint lens flare fill the mansion hallway."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "rem (re:zero)"
+     ],
+     "series": [
+      "re:zero kara hajimeru isekai seikatsu"
+     ],
+     "general": [
+      "1girl",
+      "blue hair",
+      "short hair",
+      "hair covering one eye",
+      "blue eyes",
+      "maid headdress",
+      "maid outfit",
+      "white apron",
+      "black dress",
+      "holding cloth",
+      "cleaning",
+      "wiping window",
+      "turning around",
+      "surprised",
+      "wide eyes",
+      "upper body",
+      "close-up",
+      "dutch angle",
+      "window",
+      "mansion",
+      "corridor",
+      "indoor",
+      "evening",
+      "dusk",
+      "moonlight",
+      "shadow"
+     ],
+     "caption": "Rem glances back mid-wipe, startled, her cloth still pressed to the glass. Dusk settles over the corridor and cool moonlight casts long shadows across the hall."
+    }
+   ],
+   "offers": {
+    "hair_covering_one_eye": [
+     "covering_one_eye",
+     "hair_over_one_eye",
+     "one_eye_closed",
+     "one_eye_covered",
+     "one_eye_visible",
+     "one_eye_narrowed",
+     "covering_one_breast",
+     "eye_hair_ornament"
+    ],
+    "maid_outfit": [
+     "maid",
+     "maid_headdress",
+     "maid_apron",
+     "backless_outfit",
+     "adapted_outfit",
+     "unconventional_maid",
+     "reverse_outfit",
+     "male_maid"
+    ],
+    "black_footwear": [
+     "black_hair",
+     "black_gloves",
+     "black_thighhighs",
+     "black_skirt",
+     "black_eyes",
+     "black_dress",
+     "black_jacket",
+     "black_shirt"
+    ],
+    "wiping_window": [
+     "window",
+     "wiping",
+     "boob_window",
+     "window_blinds",
+     "window_shadow",
+     "wiping_face",
+     "open_window",
+     "window_(computing)"
+    ],
+    "daylight": [
+     "dead_by_daylight",
+     "david_king_(dead_by_daylight)",
+     "the_legion_(dead_by_daylight)",
+     "the_huntress_(dead_by_daylight)",
+     "ukinami_yuzuha_(tanuki_in_broad_daylight)"
+    ],
+    "reaching_out": [
+     "reaching",
+     "tongue_out",
+     "breasts_out",
+     "fang_out",
+     "pinky_out",
+     "peeking_out",
+     "penis_out",
+     "fangs_out"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "high_angle": [
+     "angle",
+     "high_heels",
+     "dutch_angle",
+     "high_ponytail",
+     "high_collar",
+     "high_contrast",
+     "high_kick",
+     "high_belt"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "wide_eyes": [
+     "wide_oval_eyes",
+     "_eyes",
+     "blue_eyes",
+     "red_eyes",
+     "green_eyes",
+     "purple_eyes",
+     "brown_eyes",
+     "yellow_eyes"
+    ]
+   },
+   "picks": {
+    "hair_covering_one_eye": "hair_over_one_eye",
+    "maid_outfit": "maid",
+    "wiping_window": "wiping",
+    "reaching_out": "reaching"
+   },
+   "repair": {
+    "seconds": 0.94,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 0.9,
+     "tokens_in": 612,
+     "tokens_out": 112
+    }
+   }
+  },
+  {
+   "id": "ko-marin-cosplay",
+   "calls": [
+    {
+     "seconds": 4.56,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.6,
+      "tokens_in": 673,
+      "tokens_out": 601
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "sensitive",
+     "characters": [
+      "kitagawa marin"
+     ],
+     "series": [
+      "sono bisque doll wa koi wo suru"
+     ],
+     "general": [
+      "1girl",
+      "blonde hair",
+      "long hair",
+      "pink eyes",
+      "cosplay",
+      "school uniform",
+      "serafuku",
+      "pleated skirt",
+      "black thighhighs",
+      "hair ornament",
+      "scrunchies",
+      "smile",
+      "open mouth",
+      "v sign",
+      "looking at viewer",
+      "standing",
+      "mirror",
+      "mirror selfie",
+      "indoor",
+      "bedroom",
+      "window",
+      "curtains",
+      "soft lighting",
+      "warm lighting",
+      "cowboy shot"
+     ],
+     "caption": "Kitagawa Marin stands in front of a mirror in her cosplay outfit, flashing a cheerful v sign. Her bedroom is softly lit with curtains framing the window behind her."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "kitagawa marin"
+     ],
+     "series": [
+      "sono bisque doll wa koi wo suru"
+     ],
+     "general": [
+      "1girl",
+      "blonde hair",
+      "long hair",
+      "pink eyes",
+      "cosplay",
+      "frilled dress",
+      "black thighhighs",
+      "hair ribbon",
+      "choker",
+      "blush",
+      "grin",
+      "v sign",
+      "hand up",
+      "from side",
+      "full body",
+      "mirror",
+      "vanity",
+      "indoor",
+      "dresser",
+      "cosmetics",
+      "pink lighting",
+      "rim lighting",
+      "depth of field"
+     ],
+     "caption": "A side view of Kitagawa Marin posing with a raised v sign before a vanity mirror full of cosmetics. She grins in her frilled cosplay dress under pink rim lighting."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "kitagawa marin"
+     ],
+     "series": [
+      "sono bisque doll wa koi wo suru"
+     ],
+     "general": [
+      "1girl",
+      "blonde hair",
+      "long hair",
+      "pink eyes",
+      "cosplay",
+      "bikini",
+      "sarashi",
+      "armband",
+      "hair flower",
+      "happy",
+      "v sign",
+      "leaning forward",
+      "from above",
+      "dynamic angle",
+      "mirror",
+      "indoor",
+      "clothing store",
+      "fitting room",
+      "mannequin",
+      "spotlight",
+      "bright lighting"
+     ],
+     "caption": "Kitagawa Marin leans toward a fitting-room mirror, making a playful v sign in her cosplay bikini outfit. Warm spotlights and clothing racks fill the shop behind her."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "kitagawa marin"
+     ],
+     "series": [
+      "sono bisque doll wa koi wo suru"
+     ],
+     "general": [
+      "1girl",
+      "blonde hair",
+      "long hair",
+      "pink eyes",
+      "cosplay",
+      "kimono",
+      "obi",
+      "floral print",
+      "hairpin",
+      "expression closed eyes",
+      "smile",
+      "v sign",
+      "kneeling",
+      "mirror",
+      "indoor",
+      "japanese room",
+      "tatami",
+      "shoji",
+      "lantern",
+      "evening",
+      "warm lighting",
+      "low angle"
+     ],
+     "caption": "Kitagawa Marin kneels before a mirror in a floral cosplay kimono, holding up a v sign with a soft smile. The Japanese room glows with lantern light in the evening."
+    }
+   ],
+   "offers": {
+    "v_sign": [
+     "v",
+     "sign",
+     ":v",
+     "v.v.",
+     "^v^",
+     "v_v",
+     "v/v",
+     "double_v"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "vanity": [
+     "vanity_table",
+     "vanity_searching",
+     "butcher_vanity_(synthesizer_v)"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ],
+    "bright_lighting": [
+     "bright_pupils",
+     "dim_lighting",
+     "estelle_bright",
+     "lighting_cigarette",
+     "joshua_bright",
+     "bright_background",
+     "bright_noa",
+     "norah_bright"
+    ],
+    "expression_closed_eyes": [
+     "closed_eyes",
+     "eyes_closed",
+     "half-closed_eyes",
+     "crying_with_eyes_closed",
+     "_eyes",
+     "blue_eyes",
+     "red_eyes",
+     "closed_mouth"
+    ],
+    "japanese_room": [
+     "room",
+     "japanese_clothes",
+     "japanese_text",
+     "japanese_armor",
+     "japanese_(nationality)",
+     "locker_room",
+     "japanese_teacup",
+     "japanese_flag"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ]
+   },
+   "picks": {
+    "vanity": "vanity_table",
+    "expression_closed_eyes": "closed_eyes"
+   },
+   "repair": {
+    "seconds": 1.11,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.1,
+     "tokens_in": 583,
+     "tokens_out": 95
+    }
+   }
+  },
+  {
+   "id": "ko-gojo-blindfold",
+   "calls": [
+    {
+     "seconds": 3.7,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 3.7,
+      "tokens_in": 675,
+      "tokens_out": 522
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "gojou satoru"
+     ],
+     "series": [
+      "jujutsu kaisen"
+     ],
+     "general": [
+      "1boy",
+      "short white hair",
+      "spiky hair",
+      "blue eyes",
+      "blindfold removed",
+      "black blindfold in one hand",
+      "black jacket",
+      "high collar",
+      "smile",
+      "open mouth",
+      "looking at viewer",
+      "upper body",
+      "portrait",
+      "cinematic composition",
+      "dark background",
+      "night",
+      "rim lighting",
+      "blue glow"
+     ],
+     "caption": "Satoru Gojou pulls his black blindfold away with one hand, smiling as his bright blue eyes shine in the dark. A night backdrop frames his upper body as cool blue light catches his white hair."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "gojou satoru"
+     ],
+     "series": [
+      "jujutsu kaisen"
+     ],
+     "general": [
+      "1boy",
+      "short white hair",
+      "spiky hair",
+      "blue eyes",
+      "blindfold removed",
+      "holding blindfold",
+      "black jacket",
+      "high collar",
+      "grin",
+      "looking at viewer",
+      "from above",
+      "close-up",
+      "dynamic angle",
+      "sunset",
+      "cityscape",
+      "backlighting",
+      "lens flare",
+      "glowing eyes"
+     ],
+     "caption": "A close-up from above captures Gojou removing his blindfold against a city sunset. His glowing blue eyes stand out as warm backlight rims his white hair."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "gojou satoru"
+     ],
+     "series": [
+      "jujutsu kaisen"
+     ],
+     "general": [
+      "1boy",
+      "short white hair",
+      "spiky hair",
+      "blue eyes",
+      "blindfold removed",
+      "black blindfold around neck",
+      "black jacket",
+      "smile",
+      "head tilt",
+      "cowboy shot",
+      "cinematic composition",
+      "classroom",
+      "window",
+      "daylight",
+      "soft lighting",
+      "depth of field"
+     ],
+     "caption": "Gojou tilts his head with a gentle smile, blindfold resting around his neck in a sunlit classroom. Soft daylight falls across his face and bright blue eyes."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "gojou satoru"
+     ],
+     "series": [
+      "jujutsu kaisen"
+     ],
+     "general": [
+      "1boy",
+      "short white hair",
+      "spiky hair",
+      "blue eyes",
+      "blindfold removed",
+      "blindfold falling",
+      "black jacket",
+      "laughing",
+      "teeth",
+      "looking at viewer",
+      "dynamic pose",
+      "dynamic angle",
+      "from below",
+      "starry sky",
+      "night",
+      "glowing eyes",
+      "blue particles",
+      "cinematic lighting"
+     ],
+     "caption": "From a low angle, Gojou laughs as his blindfold slips away beneath a starry night sky. Blue particles drift around his shining eyes in cinematic light."
+    }
+   ],
+   "offers": {
+    "gojou_satoru": [
+     "gojo_satoru",
+     "gojou_wakana",
+     "tsukada_satoru",
+     "fujinuma_satoru",
+     "toyama_satoru",
+     "kimijima_satoru",
+     "iwata_satoru",
+     "furuya_satoru"
+    ],
+    "short_white_hair": [
+     "short_hair",
+     "white_hair",
+     "very_short_hair",
+     "white_pubic_hair",
+     "white_facial_hair",
+     "short_hair_with_long_locks",
+     "short",
+     "long_hair"
+    ],
+    "black_blindfold_in_one_hand": [
+     "black_blindfold",
+     "hand_in_pocket",
+     "hand_in_pants",
+     "fist_in_hand",
+     "hand_in_mouth",
+     "head_in_hand",
+     "maiden_in_black",
+     "men_in_black"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ],
+    "blue_glow": [
+     "blue_eyes",
+     "blue_hair",
+     "blue_archive",
+     "blue_sky",
+     "blue_skirt",
+     "blue_background",
+     "blue_dress",
+     "blue_bow"
+    ],
+    "black_blindfold_around_neck": [
+     "black_blindfold",
+     "headphones_around_neck",
+     "arms_around_neck",
+     "towel_around_neck",
+     "goggles_around_neck",
+     "whistle_around_neck",
+     "arm_around_neck",
+     "mask_around_neck"
+    ],
+    "daylight": [
+     "dead_by_daylight",
+     "david_king_(dead_by_daylight)",
+     "the_legion_(dead_by_daylight)",
+     "the_huntress_(dead_by_daylight)",
+     "ukinami_yuzuha_(tanuki_in_broad_daylight)"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "blindfold_falling": [
+     "blindfold",
+     "falling",
+     "falling_petals",
+     "falling_snow",
+     "falling_leaves",
+     "falling_feathers",
+     "blindfold_mask",
+     "no_blindfold"
+    ],
+    "blue_particles": [
+     "particles",
+     "blue_eyes",
+     "blue_hair",
+     "blue_archive",
+     "blue_sky",
+     "blue_skirt",
+     "blue_background",
+     "blue_dress"
+    ],
+    "cinematic_lighting": [
+     "dim_lighting",
+     "lighting_cigarette"
+    ]
+   },
+   "picks": {
+    "gojou_satoru": "gojo_satoru",
+    "short_white_hair": "white_hair",
+    "black_blindfold_in_one_hand": "black_blindfold",
+    "black_blindfold_around_neck": "black_blindfold",
+    "blindfold_falling": "blindfold",
+    "blue_particles": "particles"
+   },
+   "repair": {
+    "seconds": 1.28,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.3,
+     "tokens_in": 705,
+     "tokens_out": 135
+    }
+   }
+  },
+  {
+   "id": "ko-yor-bath",
+   "calls": [
+    {
+     "seconds": 3.67,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 3.7,
+      "tokens_in": 670,
+      "tokens_out": 581
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "sensitive",
+     "characters": [
+      "yor forger"
+     ],
+     "series": [
+      "spy x family"
+     ],
+     "general": [
+      "1girl",
+      "adult",
+      "black hair",
+      "medium hair",
+      "red eyes",
+      "nude",
+      "bare shoulders",
+      "holding wine glass",
+      "wine glass",
+      "bubble bath",
+      "bathtub",
+      "bubbles",
+      "closed eyes",
+      "relaxed",
+      "lying",
+      "from side",
+      "cowboy shot",
+      "bathroom",
+      "tiles",
+      "steam",
+      "warm lighting",
+      "soft light"
+     ],
+     "caption": "Yor Forger relaxes in a bathtub full of bubbles, holding a glass of wine in one hand. Seen from the side in a bathroom of tiled walls and steam, her eyes closed in contentment."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "yor forger"
+     ],
+     "series": [
+      "spy x family"
+     ],
+     "general": [
+      "1girl",
+      "adult",
+      "black hair",
+      "medium hair",
+      "red eyes",
+      "nude",
+      "bare arms",
+      "holding wine glass",
+      "wine glass",
+      "bubble bath",
+      "bathtub",
+      "bubbles",
+      "smile",
+      "looking at viewer",
+      "leaning forward",
+      "from above",
+      "upper body",
+      "bathroom",
+      "candle",
+      "steam",
+      "candlelight",
+      "cinematic composition"
+     ],
+     "caption": "From above, Yor Forger leans forward in a bubble-filled tub with a wine glass raised toward the viewer. Candles glow through the steam of the bathroom."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "yor forger"
+     ],
+     "series": [
+      "spy x family"
+     ],
+     "general": [
+      "1girl",
+      "adult",
+      "black hair",
+      "medium hair",
+      "red eyes",
+      "nude",
+      "wet hair",
+      "towel on head",
+      "holding wine glass",
+      "wine glass",
+      "bubble bath",
+      "bathtub",
+      "bubbles",
+      "open mouth",
+      "happy",
+      "sitting",
+      "dynamic angle",
+      "full body",
+      "bathroom",
+      "window",
+      "night",
+      "night sky",
+      "moon",
+      "moonlight",
+      "backlighting"
+     ],
+     "caption": "Yor Forger sits happily in a bubble bath with a towel wrapped around her hair and wine in hand. A window behind her shows the night sky and moon, backlighting the steam."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [
+      "yor forger"
+     ],
+     "series": [
+      "spy x family"
+     ],
+     "general": [
+      "1girl",
+      "adult",
+      "black hair",
+      "medium hair",
+      "red eyes",
+      "nude",
+      "bare back",
+      "holding wine glass",
+      "wine glass",
+      "bubble bath",
+      "bathtub",
+      "bubbles",
+      "looking back",
+      "over shoulder",
+      "from behind",
+      "cowboy shot",
+      "bathroom",
+      "plants",
+      "steam",
+      "sunlight",
+      "sunbeam",
+      "soft lighting"
+     ],
+     "caption": "Seen from behind, Yor Forger glances over her shoulder while soaking in bubbles, wine glass in hand. Sunbeams fall through plants into the steamy bathroom."
+    }
+   ],
+   "offers": {
+    "adult": [
+     "adult_neptune",
+     "adult_baby",
+     "adult_swim",
+     "porom_(adult)",
+     "kama_(adult)_(fate)",
+     "rydia_(adult)_(ff4)",
+     "eris_greyrat_(adult)",
+     "asahina_mikuru_(adult)"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "soft_light": [
+     "light_blush",
+     "light_smile",
+     "soft_smile",
+     "light_particles",
+     "light_rays",
+     "lilith-soft",
+     "light_frown",
+     "street_light"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ]
+   },
+   "picks": {},
+   "repair": {
+    "seconds": 0.83,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 0.8,
+     "tokens_in": 437,
+     "tokens_out": 43
+    }
+   }
+  },
+  {
+   "id": "multi-rem-ram",
+   "calls": [
+    {
+     "seconds": 4.27,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.3,
+      "tokens_in": 662,
+      "tokens_out": 674
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "rem (re:zero)",
+      "ram (re:zero)"
+     ],
+     "series": [
+      "re:zero kara hajimeru isekai seikatsu"
+     ],
+     "general": [
+      "2girls",
+      "twins",
+      "blue hair",
+      "short hair",
+      "pink hair",
+      "red eyes",
+      "blue eyes",
+      "hair ornament",
+      "hair ribbon",
+      "maid headdress",
+      "maid outfit",
+      "white dress",
+      "apron",
+      "holding hands",
+      "back-to-back",
+      "eyes closed",
+      "gentle smile",
+      "sitting",
+      "flower garden",
+      "flowerbed",
+      "blooming flowers",
+      "day",
+      "soft lighting",
+      "depth of field",
+      "wide shot"
+     ],
+     "caption": "Rem and Ram sit back to back in a blooming flower garden, their hands clasped together between them. Both twins smile softly with closed eyes as sunlight warms the flowers around them."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "rem (re:zero)",
+      "ram (re:zero)"
+     ],
+     "series": [
+      "re:zero kara hajimeru isekai seikatsu"
+     ],
+     "general": [
+      "2girls",
+      "twins",
+      "blue hair",
+      "short hair",
+      "pink hair",
+      "red eyes",
+      "blue eyes",
+      "hair ribbon",
+      "maid headdress",
+      "maid outfit",
+      "apron",
+      "holding hands",
+      "back-to-back",
+      "looking at viewer",
+      "open mouth",
+      "light smile",
+      "sitting",
+      "flower garden",
+      "rose petals",
+      "falling petals",
+      "day",
+      "from above",
+      "sunlight",
+      "lens flare"
+     ],
+     "caption": "Seen from above, the twin maids sit back to back among rose petals and hold hands. Rem and Ram turn their smiling faces up toward the camera."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "rem (re:zero)",
+      "ram (re:zero)"
+     ],
+     "series": [
+      "re:zero kara hajimeru isekai seikatsu"
+     ],
+     "general": [
+      "2girls",
+      "twins",
+      "blue hair",
+      "short hair",
+      "pink hair",
+      "red eyes",
+      "blue eyes",
+      "hair flower",
+      "maid headdress",
+      "maid outfit",
+      "apron",
+      "holding hands",
+      "back-to-back",
+      "profile",
+      "serene expression",
+      "sitting",
+      "flower garden",
+      "tall grass",
+      "wildflowers",
+      "dusk",
+      "orange sky",
+      "backlighting",
+      "cinematic composition",
+      "cowboy shot"
+     ],
+     "caption": "At dusk Rem and Ram sit back to back in a meadow of wildflowers, holding hands against the orange sky. Their profiles are calm and serene in the fading light."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "rem (re:zero)",
+      "ram (re:zero)"
+     ],
+     "series": [
+      "re:zero kara hajimeru isekai seikatsu"
+     ],
+     "general": [
+      "2girls",
+      "twins",
+      "blue hair",
+      "short hair",
+      "pink hair",
+      "red eyes",
+      "blue eyes",
+      "hair ribbon",
+      "maid headdress",
+      "maid outfit",
+      "apron",
+      "holding hands",
+      "interlocked fingers",
+      "back-to-back",
+      "head turn",
+      "laughing",
+      "sitting",
+      "flower garden",
+      "sunflower field",
+      "summer",
+      "day",
+      "dynamic angle",
+      "dutch angle",
+      "bright lighting"
+     ],
+     "caption": "Rem and Ram lean back to back in a sunflower field, fingers interlaced, and laugh as they turn their heads toward each other. The summer sun fills the scene with bright gold."
+    }
+   ],
+   "offers": {
+    "maid_outfit": [
+     "maid",
+     "maid_headdress",
+     "maid_apron",
+     "backless_outfit",
+     "adapted_outfit",
+     "unconventional_maid",
+     "reverse_outfit",
+     "male_maid"
+    ],
+    "gentle_smile": [
+     "smile",
+     "light_smile",
+     "soft_smile",
+     "slight_smile",
+     "seductive_smile",
+     "evil_smile",
+     "nervous_smile",
+     "smile_precure!"
+    ],
+    "flower_garden": [
+     "flower",
+     "garden",
+     "hair_flower",
+     "white_flower",
+     "red_flower",
+     "pink_flower",
+     "blue_flower",
+     "yellow_flower"
+    ],
+    "blooming_flowers": [
+     "blooming",
+     "ramona_flowers",
+     "floating_flowers",
+     "stygian_flowers",
+     "coughing_flowers",
+     "looking_at_flowers",
+     "too_many_flowers",
+     "flowers_(innocent_grey)"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "serene_expression": [
+     "serene",
+     "gloom_(expression)",
+     "spoken_expression",
+     "expression_chart",
+     "relief_(expression)",
+     "expression_35",
+     "expression_request",
+     "lustful_expression"
+    ],
+    "head_turn": [
+     "head_tilt",
+     "head_wings",
+     "head_rest",
+     "on_head",
+     "head_wreath",
+     "head_fins",
+     "turning_head",
+     "patting_head"
+    ],
+    "bright_lighting": [
+     "bright_pupils",
+     "dim_lighting",
+     "estelle_bright",
+     "lighting_cigarette",
+     "joshua_bright",
+     "bright_background",
+     "bright_noa",
+     "norah_bright"
+    ]
+   },
+   "picks": {
+    "maid_outfit": "maid",
+    "gentle_smile": "light_smile",
+    "flower_garden": "garden",
+    "blooming_flowers": "blooming",
+    "serene_expression": "serene",
+    "head_turn": "turning_head",
+    "bright_lighting": "bright_background"
+   },
+   "repair": {
+    "seconds": 1.12,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.1,
+     "tokens_in": 543,
+     "tokens_out": 99
+    }
+   }
+  },
+  {
+   "id": "multi-frieren-fern",
+   "calls": [
+    {
+     "seconds": 4.39,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.4,
+      "tokens_in": 664,
+      "tokens_out": 682
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "frieren",
+      "fern (sousou no frieren)"
+     ],
+     "series": [
+      "sousou no frieren"
+     ],
+     "general": [
+      "2girls",
+      "frieren",
+      "fern (sousou no frieren)",
+      "pointy ears",
+      "elf",
+      "long hair",
+      "white hair",
+      "twintails",
+      "purple hair",
+      "hair between eyes",
+      "hair ribbon",
+      "black dress",
+      "white dress",
+      "black jacket",
+      "white cape",
+      "staff",
+      "wooden staff",
+      "walking",
+      "from behind",
+      "full body",
+      "wide shot",
+      "autumn",
+      "forest",
+      "fallen leaves",
+      "path",
+      "trees",
+      "daylight",
+      "sunlight",
+      "dappled sunlight"
+     ],
+     "caption": "Frieren and Fern walk side by side down a forest path covered in autumn leaves, both seen from behind. Tall trees line the trail as warm daylight filters through the branches."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "frieren",
+      "fern (sousou no frieren)"
+     ],
+     "series": [
+      "sousou no frieren"
+     ],
+     "general": [
+      "2girls",
+      "frieren",
+      "fern (sousou no frieren)",
+      "pointy ears",
+      "elf",
+      "long hair",
+      "white hair",
+      "twintails",
+      "purple hair",
+      "hair ribbon",
+      "black dress",
+      "white cape",
+      "black jacket",
+      "staff",
+      "holding staff",
+      "walking",
+      "from behind",
+      "back view",
+      "cowboy shot",
+      "autumn",
+      "forest",
+      "falling leaves",
+      "dirt road",
+      "trees",
+      "sunset",
+      "warm light",
+      "orange sky"
+     ],
+     "caption": "The two mages stroll away from the viewer along a dirt road through an autumn forest, holding their staffs. Sunset light bathes the falling leaves in orange."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "frieren",
+      "fern (sousou no frieren)"
+     ],
+     "series": [
+      "sousou no frieren"
+     ],
+     "general": [
+      "2girls",
+      "frieren",
+      "fern (sousou no frieren)",
+      "pointy ears",
+      "elf",
+      "long hair",
+      "white hair",
+      "twintails",
+      "purple hair",
+      "hair ribbon",
+      "black dress",
+      "white cape",
+      "black jacket",
+      "walking",
+      "from behind",
+      "low angle",
+      "full body",
+      "autumn",
+      "forest",
+      "fallen leaves",
+      "path",
+      "bare trees",
+      "overcast",
+      "diffuse lighting",
+      "cool colors"
+     ],
+     "caption": "Seen from behind at a low angle, Frieren and Fern walk along a quiet autumn road between bare trees. Soft overcast light gives the scene a calm, muted mood."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "frieren",
+      "fern (sousou no frieren)"
+     ],
+     "series": [
+      "sousou no frieren"
+     ],
+     "general": [
+      "2girls",
+      "frieren",
+      "fern (sousou no frieren)",
+      "pointy ears",
+      "elf",
+      "long hair",
+      "white hair",
+      "twintails",
+      "purple hair",
+      "hair ribbon",
+      "black dress",
+      "white cape",
+      "black jacket",
+      "staff",
+      "walking",
+      "from behind",
+      "dynamic angle",
+      "dutch angle",
+      "full body",
+      "autumn",
+      "forest",
+      "falling leaves",
+      "path",
+      "trees",
+      "cloudy sky",
+      "backlighting",
+      "rim light"
+     ],
+     "caption": "Frieren and Fern head off down an autumn forest road, glimpsed from behind with a slight tilt to the frame. Leaves drift through the air and backlight outlines their silhouettes."
+    }
+   ],
+   "offers": {
+    "fallen_leaves": [
+     "leaves",
+     "autumn_leaves",
+     "falling_leaves",
+     "fall_leaves",
+     "fallen_angel",
+     "flying_leaves",
+     "fallen_down",
+     "blowing_leaves"
+    ],
+    "daylight": [
+     "dead_by_daylight",
+     "david_king_(dead_by_daylight)",
+     "the_legion_(dead_by_daylight)",
+     "the_huntress_(dead_by_daylight)",
+     "ukinami_yuzuha_(tanuki_in_broad_daylight)"
+    ],
+    "back_view": [
+     "back_view_in_reflection",
+     "back",
+     "looking_back",
+     "on_back",
+     "back_bow",
+     "arched_back",
+     "leaning_back",
+     "bare_back"
+    ],
+    "warm_light": [
+     "light_blush",
+     "light_smile",
+     "light_particles",
+     "light_rays",
+     "light_frown",
+     "street_light",
+     "ceiling_light",
+     "light_trail"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ],
+    "diffuse_lighting": [
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "rim_light": [
+     "light_blush",
+     "light_smile",
+     "light_particles",
+     "light_rays",
+     "light_frown",
+     "street_light",
+     "ceiling_light",
+     "light_trail"
+    ]
+   },
+   "picks": {
+    "fallen_leaves": "autumn_leaves",
+    "back_view": "back"
+   },
+   "repair": {
+    "seconds": 0.72,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 0.7,
+     "tokens_in": 499,
+     "tokens_out": 75
+    }
+   }
+  },
+  {
+   "id": "multi-miku-rin",
+   "calls": [
+    {
+     "seconds": 4.19,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.2,
+      "tokens_in": 667,
+      "tokens_out": 704
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "hatsune miku",
+      "kagamine rin"
+     ],
+     "series": [
+      "vocaloid"
+     ],
+     "general": [
+      "2girls",
+      "twintails",
+      "very long hair",
+      "aqua hair",
+      "blonde hair",
+      "aqua eyes",
+      "blue eyes",
+      "hair ribbon",
+      "sleeveless dress",
+      "detached sleeves",
+      "thighhighs",
+      "boots",
+      "headset",
+      "microphone",
+      "holding microphone",
+      "singing",
+      "open mouth",
+      "smile",
+      "standing",
+      "dynamic pose",
+      "cinematic composition",
+      "cowboy shot",
+      "stage",
+      "confetti",
+      "concert hall",
+      "spotlight",
+      "stage lights",
+      "colorful lighting"
+     ],
+     "caption": "Hatsune Miku and Kagamine Rin stand side by side on a concert stage, singing a duet into their microphones as confetti rains down around them. The hall glows with colorful spotlights."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hatsune miku",
+      "kagamine rin"
+     ],
+     "series": [
+      "vocaloid"
+     ],
+     "general": [
+      "2girls",
+      "twintails",
+      "very long hair",
+      "aqua hair",
+      "blonde hair",
+      "aqua eyes",
+      "blue eyes",
+      "hair ribbon",
+      "sleeveless dress",
+      "detached sleeves",
+      "thighhighs",
+      "headset",
+      "microphone",
+      "holding microphone",
+      "singing",
+      "closed eyes",
+      "happy",
+      "outstretched arm",
+      "dynamic angle",
+      "from below",
+      "wide shot",
+      "confetti",
+      "confetti cannon",
+      "concert hall",
+      "audience",
+      "silhouette",
+      "stage lights",
+      "glowing"
+     ],
+     "caption": "Seen from a low angle, Miku and Rin belt out their duet with arms outstretched while confetti cannons fire across the packed concert hall. The audience is a dark silhouette against the glowing stage."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hatsune miku",
+      "kagamine rin"
+     ],
+     "series": [
+      "vocaloid"
+     ],
+     "general": [
+      "2girls",
+      "twintails",
+      "very long hair",
+      "aqua hair",
+      "blonde hair",
+      "aqua eyes",
+      "blue eyes",
+      "hair ribbon",
+      "sleeveless dress",
+      "detached sleeves",
+      "thighhighs",
+      "headset",
+      "microphone",
+      "holding microphone",
+      "singing",
+      "open mouth",
+      "looking at each other",
+      "leaning forward",
+      "close-up",
+      "profile",
+      "confetti",
+      "concert hall",
+      "bokeh",
+      "warm lighting",
+      "rim light"
+     ],
+     "caption": "A close-up profile shot of Miku and Rin leaning toward each other mid-duet, microphones raised as confetti drifts through the bokeh of the concert hall lights."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hatsune miku",
+      "kagamine rin"
+     ],
+     "series": [
+      "vocaloid"
+     ],
+     "general": [
+      "2girls",
+      "twintails",
+      "very long hair",
+      "aqua hair",
+      "blonde hair",
+      "aqua eyes",
+      "blue eyes",
+      "hair ribbon",
+      "sleeveless dress",
+      "detached sleeves",
+      "thighhighs",
+      "headset",
+      "microphone",
+      "holding microphone",
+      "singing",
+      "grin",
+      "jumping",
+      "energetic",
+      "full body",
+      "dynamic pose",
+      "from side",
+      "confetti",
+      "concert hall",
+      "stage",
+      "drum kit",
+      "speakers",
+      "stage lights",
+      "lens flare",
+      "backlighting"
+     ],
+     "caption": "Miku and Rin jump energetically across the stage in a full-body side view, still singing into their mics as confetti swirls around the speakers and drum kit. Lens flares streak from the backlit stage lights."
+    }
+   ],
+   "offers": {
+    "concert_hall": [
+     "concert",
+     "sports_hall",
+     "audrey_hall",
+     "school_hall",
+     "va-11_hall-a",
+     "kouyoku_senki_exs-tia_concert",
+     "fore_(va-11_hall-a)",
+     "south_dakota_(solo_concert)_(azur_lane)"
+    ],
+    "colorful_lighting": [
+     "colorful",
+     "colorful_clouds",
+     "colorful_background",
+     "dim_lighting",
+     "lighting_cigarette",
+     "surtr_(colorful_wonderland)_(arknights)",
+     "colorful_festival_(project_sekai)",
+     "colorful_x_melody_(vocaloid)"
+    ],
+    "confetti_cannon": [
+     "confetti",
+     "cannon",
+     "arm_cannon",
+     "energy_cannon",
+     "shoulder_cannon",
+     "beam_cannon",
+     "holding_cannon",
+     "chest_cannon"
+    ],
+    "looking_at_each_other": [
+     "looking_at_viewer",
+     "looking_at_another",
+     "looking_at_penis",
+     "looking_at_object",
+     "looking_at_animal",
+     "looking_at_phone",
+     "looking_at_mirror",
+     "looking_at_breasts"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "rim_light": [
+     "light_blush",
+     "light_smile",
+     "light_particles",
+     "light_rays",
+     "light_frown",
+     "street_light",
+     "ceiling_light",
+     "light_trail"
+    ],
+    "drum_kit": [
+     "drum",
+     "drum_set",
+     "drum_(container)",
+     "drum_magazine",
+     "oil_drum",
+     "kit_bodega",
+     "model_kit",
+     "kit_(gameoverse)"
+    ]
+   },
+   "picks": {
+    "concert_hall": "concert",
+    "colorful_lighting": "colorful",
+    "confetti_cannon": "confetti",
+    "looking_at_each_other": "looking_at_another",
+    "warm_lighting": "warm_colors",
+    "drum_kit": "drum_set"
+   },
+   "repair": {
+    "seconds": 1.08,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.1,
+     "tokens_in": 543,
+     "tokens_out": 89
+    }
+   }
+  },
+  {
+   "id": "multi-reimu-marisa",
+   "calls": [
+    {
+     "seconds": 4.83,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.8,
+      "tokens_in": 662,
+      "tokens_out": 665
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "hakurei reimu",
+      "kirisame marisa"
+     ],
+     "series": [
+      "touhou"
+     ],
+     "general": [
+      "2girls",
+      "brown hair",
+      "black hair",
+      "red eyes",
+      "yellow eyes",
+      "detached sleeves",
+      "red skirt",
+      "japanese clothes",
+      "hair bow",
+      "broom",
+      "teacup",
+      "holding teacup",
+      "sitting",
+      "seiza",
+      "smile",
+      "open mouth",
+      "talking",
+      "wooden floor",
+      "shrine",
+      "torii",
+      "day",
+      "sunlight",
+      "wide shot",
+      "from side"
+     ],
+     "caption": "Reimu and Marisa sit side by side on the wooden porch of the Hakurei Shrine, sharing tea. Marisa chats happily with a teacup in hand while Reimu listens. A torii gate stands in the bright daylight behind them."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hakurei reimu",
+      "kirisame marisa"
+     ],
+     "series": [
+      "touhou"
+     ],
+     "general": [
+      "2girls",
+      "brown hair",
+      "blonde hair",
+      "red eyes",
+      "yellow eyes",
+      "detached sleeves",
+      "red skirt",
+      "white apron",
+      "black dress",
+      "witch hat",
+      "hair bow",
+      "teacup",
+      "teapot",
+      "steam",
+      "sitting",
+      "crossed legs",
+      "leaning forward",
+      "grin",
+      "blush",
+      "porch",
+      "shrine",
+      "forest",
+      "dusk",
+      "warm lighting",
+      "cowboy shot",
+      "dynamic angle"
+     ],
+     "caption": "Marisa leans forward with a wide grin, teasing Reimu over a steaming teapot on the shrine porch. The Shrine maiden sips her tea with a slight blush as dusk colors the forest behind them."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hakurei reimu",
+      "kirisame marisa"
+     ],
+     "series": [
+      "touhou"
+     ],
+     "general": [
+      "2girls",
+      "brown hair",
+      "blonde hair",
+      "red eyes",
+      "yellow eyes",
+      "detached sleeves",
+      "red skirt",
+      "black dress",
+      "witch hat",
+      "hair bow",
+      "teacup",
+      "tray",
+      "sitting",
+      "arm support",
+      "looking at each other",
+      "laughing",
+      "open mouth",
+      "shrine",
+      "wooden floor",
+      "steps",
+      "sunset",
+      "orange sky",
+      "backlighting",
+      "from below",
+      "low angle",
+      "full body"
+     ],
+     "caption": "From a low angle, Reimu and Marisa sit laughing together on the shrine steps, tea tray set between them. The sunset sky glows orange behind the wooden building."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "hakurei reimu",
+      "kirisame marisa"
+     ],
+     "series": [
+      "touhou"
+     ],
+     "general": [
+      "2girls",
+      "brown hair",
+      "blonde hair",
+      "red eyes",
+      "yellow eyes",
+      "detached sleeves",
+      "red skirt",
+      "black dress",
+      "witch hat",
+      "hair bow",
+      "teacup",
+      "holding cup with both hands",
+      "sitting",
+      "kneeling",
+      "head tilt",
+      "closed eyes",
+      "peaceful",
+      "shrine",
+      "engawa",
+      "garden",
+      "flowers",
+      "bamboo",
+      "morning",
+      "soft lighting",
+      "depth of field",
+      "close-up",
+      "profile"
+     ],
+     "caption": "A close-up profile of Reimu and Marisa kneeling on the shrine engawa in the morning, both cradling warm teacups. Flowers and bamboo blur softly in the background as they enjoy the quiet moment."
+    }
+   ],
+   "offers": {
+    "holding_teacup": [
+     "holding",
+     "teacup",
+     "holding_weapon",
+     "holding_sword",
+     "holding_hands",
+     "holding_food",
+     "holding_cup",
+     "holding_gun"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "looking_at_each_other": [
+     "looking_at_viewer",
+     "looking_at_another",
+     "looking_at_penis",
+     "looking_at_object",
+     "looking_at_animal",
+     "looking_at_phone",
+     "looking_at_mirror",
+     "looking_at_breasts"
+    ],
+    "steps": [
+     "new_jersey_(exhilarating_steps!)_(azur_lane)"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ],
+    "holding_cup_with_both_hands": [
+     "holding_hands",
+     "holding_cup",
+     "holding_with_feet",
+     "holding_with_tail",
+     "holding_with_chopsticks",
+     "shouting_with_hands",
+     "holding_with_tongue",
+     "holding_hands_is_lewd"
+    ],
+    "peaceful": [
+     "wise_(peaceful_waves)_(zenless_zone_zero)",
+     "admiral_graf_spee_(peaceful_daily_life)_(azur_lane)",
+     "admiral_graf_spee_(daily_peaceful_life)_(azur_lane)"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ]
+   },
+   "picks": {
+    "holding_teacup": "holding_cup",
+    "warm_lighting": "warm_colors",
+    "looking_at_each_other": "looking_at_another",
+    "holding_cup_with_both_hands": "holding_cup"
+   },
+   "repair": {
+    "seconds": 1.16,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.2,
+     "tokens_in": 546,
+     "tokens_out": 94
+    }
+   }
+  },
+  {
+   "id": "ko-multi-anya-loid",
+   "calls": [
+    {
+     "seconds": 4.28,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.3,
+      "tokens_in": 675,
+      "tokens_out": 687
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "anya (spy x family)",
+      "lloyd forger"
+     ],
+     "series": [
+      "spy x family",
+      "spy x family"
+     ],
+     "general": [
+      "2girls",
+      "1boy",
+      "child",
+      "father and daughter",
+      "black hair",
+      "pink hair",
+      "short hair",
+      "twintails",
+      "red eyes",
+      "green eyes",
+      "white shirt",
+      "black jacket",
+      "red dress",
+      "sneakers",
+      "holding hands",
+      "walking",
+      "smile",
+      "open mouth",
+      "looking at each other",
+      "full body",
+      "wide shot",
+      "day",
+      "amusement park",
+      "ferris wheel",
+      "cotton candy",
+      "holding food",
+      "crowd",
+      "blue sky",
+      "clouds",
+      "bright lighting",
+      "sunlight"
+     ],
+     "caption": "Anya and Lloyd walk hand in hand through a lively amusement park, Anya clutching a fluffy pink cotton candy. The ferris wheel rises behind them under a bright blue sky."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "anya (spy x family)",
+      "lloyd forger"
+     ],
+     "series": [
+      "spy x family",
+      "spy x family"
+     ],
+     "general": [
+      "1girl",
+      "1boy",
+      "child",
+      "father and daughter",
+      "black hair",
+      "pink hair",
+      "short hair",
+      "twintails",
+      "red eyes",
+      "green eyes",
+      "black suit",
+      "red dress",
+      "white socks",
+      "black shoes",
+      "holding hands",
+      "walking",
+      "from behind",
+      "looking back",
+      "smile",
+      "cowboy shot",
+      "day",
+      "amusement park",
+      "candy apple",
+      "balloons",
+      "food stall",
+      "lantern",
+      "warm lighting",
+      "golden hour"
+     ],
+     "caption": "Seen from behind, Anya pulls Lloyd forward by the hand through a row of food stalls. Balloons and glowing lanterns line the path in the warm evening light."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "anya (spy x family)",
+      "lloyd forger"
+     ],
+     "series": [
+      "spy x family",
+      "spy x family"
+     ],
+     "general": [
+      "2girls",
+      "1boy",
+      "child",
+      "father and daughter",
+      "black hair",
+      "pink hair",
+      "short hair",
+      "twintails",
+      "red eyes",
+      "green eyes",
+      "white shirt",
+      "red dress",
+      "jacket",
+      "holding hands",
+      "walking",
+      "laughing",
+      "open mouth",
+      "dynamic angle",
+      "low angle",
+      "full body",
+      "day",
+      "amusement park",
+      "carousel",
+      "cotton candy",
+      "confetti",
+      "blue sky",
+      "sunlight",
+      "lens flare"
+     ],
+     "caption": "A low dynamic angle catches Anya laughing as she swings Lloyd's hand, cotton candy in her other grip. The carousel and drifting confetti fill the sunny park behind them."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "anya (spy x family)",
+      "lloyd forger"
+     ],
+     "series": [
+      "spy x family",
+      "spy x family"
+     ],
+     "general": [
+      "1girl",
+      "1boy",
+      "child",
+      "father and daughter",
+      "black hair",
+      "pink hair",
+      "short hair",
+      "twintails",
+      "red eyes",
+      "green eyes",
+      "black jacket",
+      "red dress",
+      "holding hands",
+      "walking",
+      "soft smile",
+      "side view",
+      "close-up",
+      "day",
+      "amusement park",
+      "ferris wheel",
+      "cotton candy",
+      "bokeh",
+      "depth of field",
+      "backlighting",
+      "soft lighting"
+     ],
+     "caption": "A close side view shows Anya and Lloyd strolling with their fingers laced, her cotton candy soft in the blurred background. The ferris wheel glows out of focus behind them."
+    }
+   ],
+   "offers": {
+    "lloyd_forger": [
+     "loid_forger",
+     "lloyd_irving",
+     "lloyd_bannings",
+     "yor_forger",
+     "lloyd_garmadon",
+     "lloyd_(mother)",
+     "lloyd_asplund",
+     "lloyd_de_saloum"
+    ],
+    "looking_at_each_other": [
+     "looking_at_viewer",
+     "looking_at_another",
+     "looking_at_penis",
+     "looking_at_object",
+     "looking_at_animal",
+     "looking_at_phone",
+     "looking_at_mirror",
+     "looking_at_breasts"
+    ],
+    "bright_lighting": [
+     "bright_pupils",
+     "dim_lighting",
+     "estelle_bright",
+     "lighting_cigarette",
+     "joshua_bright",
+     "bright_background",
+     "bright_noa",
+     "norah_bright"
+    ],
+    "food_stall": [
+     "food",
+     "holding_food",
+     "food_focus",
+     "food_print",
+     "chips_(food)",
+     "orange_(food)",
+     "food_request",
+     "egg_(food)"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ],
+    "side_view": [
+     "side-view_mirror",
+     "from_side",
+     "side_ponytail",
+     "on_side",
+     "side_braid",
+     "side_slit",
+     "side_braids",
+     "side-by-side"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ]
+   },
+   "picks": {
+    "lloyd_forger": "loid_forger",
+    "looking_at_each_other": "looking_at_another",
+    "side_view": "from_side"
+   },
+   "repair": {
+    "seconds": 0.97,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.0,
+     "tokens_in": 576,
+     "tokens_out": 92
+    }
+   }
+  },
+  {
+   "id": "ko-multi-tanjiro-nezuko",
+   "calls": [
+    {
+     "seconds": 5.02,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 5.0,
+      "tokens_in": 669,
+      "tokens_out": 692
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [
+      "kamado tanjirou",
+      "kamado nezuko"
+     ],
+     "series": [
+      "kimetsu no yaiba"
+     ],
+     "general": [
+      "1boy",
+      "1girl",
+      "piggyback",
+      "carrying",
+      "checkered haori",
+      "checkered pattern",
+      "hanafuda earrings",
+      "demon",
+      "bamboo muzzle",
+      "long hair",
+      "black hair",
+      "red eyes",
+      "closed eyes",
+      "snow",
+      "snowing",
+      "snowy mountain",
+      "mountain path",
+      "winter",
+      "daytime",
+      "wide shot",
+      "back view",
+      "from behind",
+      "overcast",
+      "soft lighting"
+     ],
+     "caption": "Tanjirou carries Nezuko on his back along a snow-covered mountain path, his checkered haori billowing slightly. Nezuko rests quietly with her bamboo muzzle, snow drifting around them. The overcast daylight softens the whole winter scene."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "kamado tanjirou",
+      "kamado nezuko"
+     ],
+     "series": [
+      "kimetsu no yaiba"
+     ],
+     "general": [
+      "1boy",
+      "1girl",
+      "piggyback",
+      "looking at viewer",
+      "smile",
+      "checkered haori",
+      "hanafuda earrings",
+      "demon",
+      "bamboo muzzle",
+      "pink kimono",
+      "long hair",
+      "black hair",
+      "orange eyes",
+      "snow",
+      "snowy mountain",
+      "pine tree",
+      "footprints in snow",
+      "medium shot",
+      "from below",
+      "low angle",
+      "dynamic angle",
+      "sunlight",
+      "lens flare"
+     ],
+     "caption": "Tanjirou glances toward the viewer with a warm smile while carrying Nezuko up a snowy slope. Nezuko peeks over his shoulder in her pink kimono. Pine trees and footprints mark the mountain trail under bright winter sunlight."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "kamado tanjirou",
+      "kamado nezuko"
+     ],
+     "series": [
+      "kimetsu no yaiba"
+     ],
+     "general": [
+      "1boy",
+      "1girl",
+      "piggyback",
+      "walking",
+      "breath of water",
+      "holding breath",
+      "checkered haori",
+      "hanafuda earrings",
+      "demon",
+      "bamboo muzzle",
+      "long hair",
+      "black hair",
+      "snow",
+      "blizzard",
+      "snowy mountain",
+      "cliff",
+      "wind",
+      "full body",
+      "profile",
+      "side view",
+      "cowboy shot",
+      "cold lighting",
+      "fog"
+     ],
+     "caption": "Tanjirou leans forward against a blizzard as he carries Nezuko along a narrow snowy cliff path. Snow whips past them and fog hides the peak ahead. The cold light makes the mountain feel vast and harsh."
+    },
+    {
+     "rating": "safe",
+     "characters": [
+      "kamado tanjirou",
+      "kamado nezuko"
+     ],
+     "series": [
+      "kimetsu no yaiba"
+     ],
+     "general": [
+      "1boy",
+      "1girl",
+      "piggyback",
+      "checkered haori",
+      "hanafuda earrings",
+      "demon",
+      "bamboo muzzle",
+      "long hair",
+      "black hair",
+      "snow",
+      "snowy mountain",
+      "summit",
+      "torii",
+      "stone lantern",
+      "dusk",
+      "sunset",
+      "orange sky",
+      "gradient sky",
+      "scenery",
+      "no humans",
+      "wide shot",
+      "panoramic",
+      "backlighting",
+      "dramatic lighting"
+     ],
+     "caption": "At the mountain summit, Tanjirou carries Nezuko past a snow-dusted torii gate as the sun sets. Their silhouettes stand out against the orange sky. The snowy ridge stretches out behind them in warm backlight."
+    }
+   ],
+   "offers": {
+    "bamboo_muzzle": [
+     "bamboo",
+     "bamboo_forest",
+     "bamboo_steamer",
+     "bamboo_broom",
+     "muzzle_flash",
+     "muzzle_(mask)",
+     "bamboo_shoot",
+     "bamboo_blade"
+    ],
+    "snowy_mountain": [
+     "mountain",
+     "mountain_(arknights)",
+     "mountain_dew",
+     "mountain_tim",
+     "mountain_lion",
+     "snowy_owl",
+     "mountain_climbing",
+     "sugar_mountain"
+    ],
+    "mountain_path": [
+     "mountain",
+     "path",
+     "mountain_(arknights)",
+     "stone_path",
+     "orbital_path",
+     "mountain_dew",
+     "mountain_tim",
+     "mountain_lion"
+    ],
+    "back_view": [
+     "back_view_in_reflection",
+     "back",
+     "looking_back",
+     "on_back",
+     "back_bow",
+     "arched_back",
+     "leaning_back",
+     "bare_back"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "footprints_in_snow": [
+     "in_snow_globe",
+     "h2o_footprints_in_the_sand",
+     "lumine_(night_hunt_in_snow)_(genshin_impact)",
+     "wa2000_(date_in_the_snow)_(girls'_frontline)",
+     "st._louis_(spirits_in_the_snow)_(azur_lane)",
+     "snow",
+     "footprints",
+     "falling_snow"
+    ],
+    "medium_shot": [
+     "shot",
+     "medium_breasts",
+     "cowboy_shot",
+     "medium_hair",
+     "photo_(medium)",
+     "card_(medium)",
+     "painting_(medium)",
+     "dakimakura_(medium)"
+    ],
+    "low_angle": [
+     "angle",
+     "dutch_angle",
+     "low_twintails",
+     "low_ponytail",
+     "low_wings",
+     "low-rise",
+     "low_neckline",
+     "low_drills"
+    ],
+    "breath_of_water": [
+     "breath_of_fire",
+     "bucket_of_water",
+     "breath_of_the_wild",
+     "breath_of_fire_ii",
+     "breath_of_fire_v",
+     "breath_of_fire_iv",
+     "katt_(breath_of_fire)",
+     "breath_of_fire_iii"
+    ],
+    "side_view": [
+     "side-view_mirror",
+     "from_side",
+     "side_ponytail",
+     "on_side",
+     "side_braid",
+     "side_slit",
+     "side_braids",
+     "side-by-side"
+    ],
+    "cold_lighting": [
+     "cold",
+     "cold_sweat",
+     "dim_lighting",
+     "lighting_cigarette",
+     "cold_pack",
+     "cold_compress",
+     "cold_war",
+     "whisperain_(tremble_cold)_(arknights)"
+    ],
+    "dramatic_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "win_variation_(dramatic_tutu)_(umamusume)"
+    ]
+   },
+   "picks": {
+    "bamboo_muzzle": "muzzle_(mask)",
+    "mountain_path": "path",
+    "back_view": "back_view_in_reflection",
+    "footprints_in_snow": "footprints",
+    "medium_shot": "cowboy_shot",
+    "side_view": "from_side",
+    "dramatic_lighting": "dim_lighting"
+   },
+   "repair": {
+    "seconds": 1.09,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.1,
+     "tokens_in": 730,
+     "tokens_out": 144
+    }
+   }
+  },
+  {
+   "id": "cat-window",
+   "calls": [
+    {
+     "seconds": 3.53,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 3.5,
+      "tokens_in": 663,
+      "tokens_out": 491
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "no humans",
+      "cat",
+      "sleeping",
+      "closed eyes",
+      "curled up",
+      "fur",
+      "tail",
+      "windowsill",
+      "potted plant",
+      "houseplant",
+      "rain",
+      "window",
+      "rainy day",
+      "indoors",
+      "soft light",
+      "natural light",
+      "cinematic composition",
+      "depth of field"
+     ],
+     "caption": "A cat sleeps curled up on a windowsill while rain streaks down the glass. Potted plants crowd the sill around it, and soft grey afternoon light fills the room."
+    },
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "no humans",
+      "cat",
+      "sleeping",
+      "closed eyes",
+      "lying",
+      "stretching",
+      "white fur",
+      "windowsill",
+      "window",
+      "rain",
+      "raindrops on glass",
+      "potted plant",
+      "flower pot",
+      "leaves",
+      "cowboy shot",
+      "from side",
+      "close-up",
+      "shallow depth of field",
+      "dim lighting",
+      "overcast"
+     ],
+     "caption": "Close side view of a white cat stretched along the windowsill, fast asleep as raindrops bead on the windowpane. Green potted plants frame the scene in the muted overcast light."
+    },
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "no humans",
+      "cat",
+      "sleeping",
+      "closed eyes",
+      "on back",
+      "paws up",
+      "orange cat",
+      "tabby",
+      "windowsill",
+      "cushion",
+      "potted plant",
+      "fern",
+      "succulent",
+      "rain",
+      "window",
+      "from above",
+      "dynamic angle",
+      "wide shot",
+      "indoors",
+      "backlighting",
+      "gloomy"
+     ],
+     "caption": "Seen from above, an orange tabby dozes on its back on a cushioned windowsill during a rainy afternoon. A fern and a succulent sit in pots, silhouetted against the rain-washed window."
+    },
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "no humans",
+      "cat",
+      "sleeping",
+      "closed eyes",
+      "black cat",
+      "curled up",
+      "windowsill",
+      "rain",
+      "window",
+      "potted plant",
+      "cactus",
+      "terracotta pot",
+      "cozy",
+      "indoors",
+      "from behind",
+      "close-up",
+      "cinematic composition",
+      "rim lighting",
+      "cool lighting",
+      "reflection"
+     ],
+     "caption": "A black cat is curled in a tight ball on the windowsill, reflected faintly in the rain-covered glass. Potted cacti line the edge of the sill in the cool, quiet afternoon light."
+    }
+   ],
+   "offers": {
+    "fur": [
+     "fur_trim",
+     "white_fur",
+     "fur_collar",
+     "body_fur",
+     "brown_fur",
+     "black_fur",
+     "yellow_fur",
+     "blue_fur"
+    ],
+    "rainy_day": [
+     "day",
+     "pocky_day",
+     "bunny_day",
+     "cat_day",
+     "miku_day",
+     "maid_day",
+     "koishi_day",
+     "white_day"
+    ],
+    "soft_light": [
+     "light_blush",
+     "light_smile",
+     "soft_smile",
+     "light_particles",
+     "light_rays",
+     "lilith-soft",
+     "light_frown",
+     "street_light"
+    ],
+    "natural_light": [
+     "light_blush",
+     "light_smile",
+     "light_particles",
+     "light_rays",
+     "light_frown",
+     "street_light",
+     "ceiling_light",
+     "light_trail"
+    ],
+    "raindrops_on_glass": [
+     "breasts_on_glass",
+     "hand_on_glass",
+     "ass_on_glass",
+     "pussy_on_glass",
+     "cheek_on_glass",
+     "water_on_glass",
+     "pectorals_on_glass",
+     "glass"
+    ],
+    "shallow_depth_of_field": [
+     "depth_of_field",
+     "field_of_blades",
+     "field",
+     "flower_field",
+     "sunflower_field",
+     "shallow_water",
+     "wheat_field",
+     "making-of"
+    ],
+    "tabby": [
+     "tabby_cat",
+     "tabby_(.hack//)"
+    ],
+    "succulent": [
+     "succulent_plant",
+     "ots-14_(sangria_succulent)_(girls'_frontline)"
+    ],
+    "terracotta_pot": [
+     "flower_pot",
+     "cooking_pot",
+     "pot_(plant)",
+     "coffee_pot",
+     "pot_(cooking)",
+     "in_pot",
+     "storage_pot",
+     "milk_pot"
+    ],
+    "cozy": [
+     "limealicious_(cozy)",
+     "laimu_(cozy)_(vtuber)"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ],
+    "cool_lighting": [
+     "dim_lighting",
+     "cool_box",
+     "lighting_cigarette",
+     "cool_colors",
+     "cool_devices",
+     "cool_cool_toon",
+     "cool_s",
+     "cool_trainer_(pokemon)"
+    ]
+   },
+   "picks": {
+    "fur": "body_fur",
+    "raindrops_on_glass": "water_on_glass",
+    "shallow_depth_of_field": "depth_of_field",
+    "tabby": "tabby_cat",
+    "succulent": "succulent_plant",
+    "terracotta_pot": "pot_(plant)"
+   },
+   "repair": {
+    "seconds": 1.27,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.3,
+     "tokens_in": 658,
+     "tokens_out": 140
+    }
+   }
+  },
+  {
+   "id": "knight-campfire",
+   "calls": [
+    {
+     "seconds": 4.53,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.5,
+      "tokens_in": 664,
+      "tokens_out": 559
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1boy",
+      "solo",
+      "knight",
+      "full armor",
+      "damaged armor",
+      "helmet",
+      "helmet removed",
+      "short hair",
+      "sweat",
+      "battered armor",
+      "gauntlets",
+      "armored boots",
+      "tired",
+      "expressionless",
+      "sitting",
+      "cross-legged",
+      "leaning back",
+      "hands on knees",
+      "campfire",
+      "snow",
+      "forest",
+      "trees",
+      "night",
+      "starry sky",
+      "firelight",
+      "warm lighting",
+      "cinematic composition",
+      "wide shot"
+     ],
+     "caption": "A lone knight in battered armor sits cross-legged by a campfire in a snowy forest at night. Their tired face is lit warmly by the flames while snow falls around the trees."
+    },
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1boy",
+      "solo",
+      "knight",
+      "full armor",
+      "damaged armor",
+      "helmet",
+      "armor",
+      "cape",
+      "long hair",
+      "messy hair",
+      "blank stare",
+      "looking at viewer",
+      "sitting",
+      "leaning against tree",
+      "knees up",
+      "sword",
+      "weapon on ground",
+      "campfire",
+      "snow",
+      "snowfall",
+      "forest",
+      "pine tree",
+      "night",
+      "moonlight",
+      "firelight",
+      "from side",
+      "cowboy shot"
+     ],
+     "caption": "The battered knight leans against a pine tree, sword resting on the snow beside the campfire. Moonlight and firelight mix across their damaged armor."
+    },
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1boy",
+      "solo",
+      "knight",
+      "full armor",
+      "damaged armor",
+      "helmet",
+      "broken helmet",
+      "scar",
+      "bandages",
+      "gauntlets",
+      "armored boots",
+      "serious",
+      "profile",
+      "sitting",
+      "warming hands",
+      "hands together",
+      "campfire",
+      "cooking pot",
+      "snow",
+      "forest",
+      "clearing",
+      "night",
+      "embers",
+      "glowing",
+      "from above",
+      "dynamic angle",
+      "close-up"
+     ],
+     "caption": "Seen from above, the knight warms their gauntleted hands over the campfire in a forest clearing. A cooking pot steams while embers drift up into the dark."
+    },
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1boy",
+      "solo",
+      "knight",
+      "full armor",
+      "damaged armor",
+      "cape",
+      "helmet",
+      "helmet removed",
+      "tousled hair",
+      "exhausted",
+      "eyes closed",
+      "lying on side",
+      "resting",
+      "head on arm",
+      "campfire",
+      "tent",
+      "snow",
+      "forest",
+      "night",
+      "soft lighting",
+      "rim light",
+      "full body",
+      "from side"
+     ],
+     "caption": "The exhausted knight lies on their side near the campfire, eyes closed and cape spread over the snow. A small tent and dark trees frame the quiet night scene."
+    }
+   ],
+   "offers": {
+    "damaged_armor": [
+     "armor",
+     "damaged",
+     "shoulder_armor",
+     "japanese_armor",
+     "bikini_armor",
+     "full_armor",
+     "black_armor",
+     "power_armor"
+    ],
+    "battered_armor": [
+     "armor",
+     "shoulder_armor",
+     "japanese_armor",
+     "bikini_armor",
+     "full_armor",
+     "black_armor",
+     "power_armor",
+     "red_armor"
+    ],
+    "tired": [
+     "tired_(drowsy)",
+     "tired_(fatigue)",
+     "tired_eyes",
+     "guy_tired_after_sex_(meme)"
+    ],
+    "cross-legged": [
+     "cross",
+     "cross-section",
+     "cross_necklace",
+     "cross_earrings",
+     "iron_cross",
+     "cross_scar",
+     "latin_cross",
+     "cross_print"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "leaning_against_tree": [
+     "against_tree",
+     "leaning_against_vehicle",
+     "leaning_against_motorcycle",
+     "leaning_against_railing",
+     "tree",
+     "leaning",
+     "leaning_forward",
+     "palm_tree"
+    ],
+    "weapon_on_ground": [
+     "on_ground",
+     "on_weapon",
+     "weapon_on_back",
+     "blood_on_weapon",
+     "sitting_on_ground",
+     "hand_on_ground",
+     "blood_on_ground",
+     "hands_on_ground"
+    ],
+    "snowfall": [
+     "aerith_gainsborough_(fairy_of_snowfall)",
+     "edelgard_von_hresvelg_(snowfall_future)"
+    ],
+    "hands_together": [
+     "own_hands_together",
+     "rubbing_hands_together",
+     "hands_up",
+     "holding_hands",
+     "clenched_hands",
+     "animal_hands",
+     "legs_together",
+     "pov_hands"
+    ],
+    "clearing": [
+     "cleaning_&_clearing_(blue_archive)"
+    ],
+    "tousled_hair": [
+     "long_hair",
+     "short_hair",
+     "black_hair",
+     "blonde_hair",
+     "brown_hair",
+     "hair_ornament",
+     "blue_hair",
+     "pink_hair"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "rim_light": [
+     "light_blush",
+     "light_smile",
+     "light_particles",
+     "light_rays",
+     "light_frown",
+     "street_light",
+     "ceiling_light",
+     "light_trail"
+    ]
+   },
+   "picks": {
+    "damaged_armor": "armor",
+    "tired": "tired_(fatigue)",
+    "warm_lighting": "warm_colors",
+    "leaning_against_tree": "against_tree",
+    "weapon_on_ground": "on_ground",
+    "hands_together": "own_hands_together",
+    "soft_lighting": "dim_lighting",
+    "rim_light": "light_rays"
+   },
+   "repair": {
+    "seconds": 0.97,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.0,
+     "tokens_in": 645,
+     "tokens_out": 154
+    }
+   }
+  },
+  {
+   "id": "ko-neon-umbrella",
+   "calls": [
+    {
+     "seconds": 4.51,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.5,
+      "tokens_in": 670,
+      "tokens_out": 555
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "black hair",
+      "long hair",
+      "brown eyes",
+      "raincoat",
+      "hooded jacket",
+      "clear umbrella",
+      "holding umbrella",
+      "standing",
+      "looking at viewer",
+      "smile",
+      "cowboy shot",
+      "from below",
+      "city street",
+      "neon lights",
+      "rain",
+      "night",
+      "puddle",
+      "reflection",
+      "wet pavement",
+      "storefront",
+      "cinematic composition",
+      "backlighting",
+      "neon glow"
+     ],
+     "caption": "A girl in a hooded raincoat stands on a neon-lit city street at night, holding a clear umbrella. Rain streaks through the glow of the signs and the wet pavement mirrors the light below her."
+    },
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "silver hair",
+      "short hair",
+      "blue eyes",
+      "oversized sweater",
+      "pleated skirt",
+      "clear umbrella",
+      "holding umbrella",
+      "walking",
+      "profile",
+      "looking away",
+      "full body",
+      "dynamic angle",
+      "city street",
+      "neon signs",
+      "rain",
+      "night",
+      "crosswalk",
+      "crowd",
+      "blurry",
+      "motion blur",
+      "cinematic composition",
+      "vibrant lighting",
+      "rim light"
+     ],
+     "caption": "A short-haired girl in an oversized sweater walks through a crowded neon street on a rainy night, clear umbrella tilted against the drizzle. Passing figures blur around her while the signage reflects on the asphalt."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "wet hair",
+      "black hair",
+      "long hair",
+      "bare legs",
+      "wet clothes",
+      "clear umbrella",
+      "holding umbrella",
+      "sitting",
+      "knees up",
+      "looking up",
+      "expressionless",
+      "close-up",
+      "from side",
+      "alley",
+      "neon lights",
+      "rain",
+      "night",
+      "rain drops",
+      "wet skin",
+      "shallow depth of field",
+      "dramatic lighting",
+      "blue lighting",
+      "light rays"
+     ],
+     "caption": "A rain-soaked girl sits in a narrow alley with her clear umbrella, gazing upward into falling drops lit by neon. Water clings to her hair and clothes as the light cuts through the night."
+    },
+    {
+     "rating": "safe",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "twintails",
+      "blonde hair",
+      "green eyes",
+      "school uniform",
+      "cardigan",
+      "clear umbrella",
+      "holding umbrella",
+      "running",
+      "laughing",
+      "open mouth",
+      "wide shot",
+      "from above",
+      "city street",
+      "neon lights",
+      "rain",
+      "night",
+      "streetlight",
+      "shop sign",
+      "water splash",
+      "puddle",
+      "dynamic composition",
+      "high contrast",
+      "neon glow",
+      "warm lighting"
+     ],
+     "caption": "A blonde twin-tailed girl dashes laughing through the neon street with her clear umbrella, splashing through puddles. Seen from above, the rain and glowing signs frame her movement."
+    }
+   ],
+   "offers": {
+    "clear_umbrella": [
+     "umbrella",
+     "holding_umbrella",
+     "beach_umbrella",
+     "closed_umbrella",
+     "folded_umbrella",
+     "red_umbrella",
+     "transparent_umbrella",
+     "white_umbrella"
+    ],
+    "city_street": [
+     "city",
+     "street",
+     "street_fighter",
+     "street_light",
+     "city_lights",
+     "street_sign",
+     "liver_city",
+     "city_hunter"
+    ],
+    "neon_glow": [
+     "neon",
+     "neon_trim",
+     "neon_lights",
+     "neon_(nikke)",
+     "neon_palette",
+     "outer_glow",
+     "neon_sign",
+     "stella_glow"
+    ],
+    "silver_hair": [
+     "silver_pubic_hair",
+     "silver_hair-chan_(ramchi)",
+     "silver",
+     "long_hair",
+     "short_hair",
+     "black_hair",
+     "blonde_hair",
+     "brown_hair"
+    ],
+    "looking_away": [
+     "looking_back",
+     "looking_down",
+     "looking_up",
+     "looking_ahead",
+     "facing_away",
+     "looking_afar",
+     "looking_outside",
+     "spirited_away"
+    ],
+    "vibrant_lighting": [
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "rim_light": [
+     "light_blush",
+     "light_smile",
+     "light_particles",
+     "light_rays",
+     "light_frown",
+     "street_light",
+     "ceiling_light",
+     "light_trail"
+    ],
+    "rain_drops": [
+     "rain",
+     "rain_boots",
+     "rain_mikamura",
+     "rain_world",
+     "after_rain",
+     "nanatsuiro_drops",
+     "hasumi_rain",
+     "money_rain"
+    ],
+    "wet_skin": [
+     "wet",
+     "dark_skin",
+     "shiny_skin",
+     "colored_skin",
+     "skin_fang",
+     "pale_skin",
+     "skin_tight",
+     "wet_clothes"
+    ],
+    "shallow_depth_of_field": [
+     "depth_of_field",
+     "field_of_blades",
+     "field",
+     "flower_field",
+     "sunflower_field",
+     "shallow_water",
+     "wheat_field",
+     "making-of"
+    ],
+    "dramatic_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "win_variation_(dramatic_tutu)_(umamusume)"
+    ],
+    "shop_sign": [
+     "sign",
+     "shop",
+     "road_sign",
+     "ok_sign",
+     "holding_sign",
+     "street_sign",
+     "warning_sign",
+     "coffee_shop"
+    ],
+    "water_splash": [
+     "water",
+     "water_drop",
+     "water_bottle",
+     "water_gun",
+     "in_water",
+     "reflective_water",
+     "water_reflection",
+     "water_pipe"
+    ],
+    "dynamic_composition": [
+     "headshot_(composition)",
+     "dynamic_pose",
+     "intricate_composition",
+     "busy_composition",
+     "cluttered_composition",
+     "absurdly_detailed_composition",
+     "social_media_composition",
+     "top/bottom_dynamic_annotated"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ]
+   },
+   "picks": {
+    "clear_umbrella": "transparent_umbrella",
+    "city_street": "street",
+    "neon_glow": "neon_lights",
+    "silver_hair": "silver_hair-chan_(ramchi)",
+    "looking_away": "looking_afar",
+    "rain_drops": "rain",
+    "wet_skin": "wet",
+    "shallow_depth_of_field": "depth_of_field",
+    "shop_sign": "sign",
+    "water_splash": "water",
+    "dynamic_composition": "dynamic_pose",
+    "warm_lighting": "warm_colors"
+   },
+   "repair": {
+    "seconds": 1.24,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.2,
+     "tokens_in": 706,
+     "tokens_out": 180
+    }
+   }
+  },
+  {
+   "id": "pool-stretch",
+   "calls": [
+    {
+     "seconds": 4.33,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.3,
+      "tokens_in": 668,
+      "tokens_out": 626
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "sensitive",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "solo",
+      "long hair",
+      "black hair",
+      "ponytail",
+      "brown eyes",
+      "one-piece swimsuit",
+      "competition swimsuit",
+      "wet skin",
+      "wet hair",
+      "water droplets",
+      "bare arms",
+      "bare legs",
+      "stretching",
+      "arms up",
+      "side stretch",
+      "standing",
+      "looking away",
+      "closed eyes",
+      "day",
+      "summer",
+      "outdoors",
+      "pool",
+      "poolside",
+      "tiled floor",
+      "blue sky",
+      "sunlight",
+      "backlighting",
+      "cinematic composition",
+      "full body"
+     ],
+     "caption": "A woman in a competition one-piece swimsuit stretches her arms overhead at the poolside on a bright summer day. Her wet hair and skin glisten under the strong sunlight, with the blue sky and pool water behind her."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "solo",
+      "short hair",
+      "wet hair",
+      "brown hair",
+      "green eyes",
+      "one-piece swimsuit",
+      "wet skin",
+      "water droplets",
+      "collarbone",
+      "bending forward",
+      "touching toes",
+      "stretching",
+      "from behind",
+      "ass",
+      "cowboy shot",
+      "day",
+      "summer",
+      "outdoors",
+      "swimming pool",
+      "pool ladder",
+      "towel",
+      "sunlight",
+      "lens flare",
+      "depth of field"
+     ],
+     "caption": "Seen from behind, a woman in a one-piece swimsuit bends forward to touch her toes during a poolside stretch. Summer light floods the scene, casting lens flare over the water and a towel resting nearby."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "solo",
+      "long hair",
+      "blonde hair",
+      "wet hair",
+      "blue eyes",
+      "one-piece swimsuit",
+      "wet skin",
+      "water droplets",
+      "arm up",
+      "stretching",
+      "leaning back",
+      "profile",
+      "sitting",
+      "poolside",
+      "chair",
+      "lounging chair",
+      "day",
+      "summer",
+      "outdoors",
+      "palm tree",
+      "sunlight",
+      "shadows",
+      "dynamic angle",
+      "from above"
+     ],
+     "caption": "From a high angle, a blonde woman in a one-piece swimsuit leans back with one arm raised in a stretch, seated on a poolside chair. Palm trees cast shadows across the warm summer sunlight."
+    },
+    {
+     "rating": "sensitive",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "solo",
+      "long hair",
+      "red hair",
+      "wet hair",
+      "tied hair",
+      "amber eyes",
+      "one-piece swimsuit",
+      "wet skin",
+      "water droplets",
+      "hands on hips",
+      "stretching",
+      "twisting",
+      "standing",
+      "looking at viewer",
+      "smile",
+      "day",
+      "summer",
+      "outdoors",
+      "swimming pool",
+      "diving board",
+      "poolside",
+      "clear sky",
+      "sunlight",
+      "rim lighting",
+      "cowboy shot",
+      "cinematic composition"
+     ],
+     "caption": "A red-haired woman in a one-piece swimsuit smiles at the viewer as she twists her torso with hands on her hips at the poolside. Clear summer sun rim-lights her wet figure against the pool and diving board."
+    }
+   ],
+   "offers": {
+    "wet_skin": [
+     "wet",
+     "dark_skin",
+     "shiny_skin",
+     "colored_skin",
+     "skin_fang",
+     "pale_skin",
+     "skin_tight",
+     "wet_clothes"
+    ],
+    "water_droplets": [
+     "water",
+     "droplets",
+     "water_drop",
+     "water_bottle",
+     "water_gun",
+     "in_water",
+     "reflective_water",
+     "water_reflection"
+    ],
+    "side_stretch": [
+     "from_side",
+     "side_ponytail",
+     "on_side",
+     "side_braid",
+     "side_slit",
+     "side_braids",
+     "side-by-side",
+     "side_bun"
+    ],
+    "looking_away": [
+     "looking_back",
+     "looking_down",
+     "looking_up",
+     "looking_ahead",
+     "facing_away",
+     "looking_afar",
+     "looking_outside",
+     "spirited_away"
+    ],
+    "bending_forward": [
+     "leaning_forward",
+     "fire_bending",
+     "water_bending",
+     "pointing_forward",
+     "charging_forward",
+     "element_bending",
+     "earth_bending",
+     "air_bending"
+    ],
+    "swimming_pool": [
+     "pool",
+     "swimming",
+     "cum_pool",
+     "pool_ladder",
+     "wading_pool",
+     "kiddie_pool",
+     "pool_table",
+     "swimming_goggles"
+    ],
+    "lounging_chair": [
+     "chair",
+     "lounging",
+     "on_chair",
+     "invisible_chair",
+     "swivel_chair",
+     "school_chair",
+     "office_chair",
+     "lounge_chair"
+    ],
+    "tied_hair": [
+     "hair_tied",
+     "multi-tied_hair",
+     "hair_tied_back",
+     "hair_tied_up",
+     "hair_tied_together",
+     "low-tied_long_hair",
+     "low-tied_hair_rings",
+     "low-tied_medium_hair"
+    ],
+    "amber_eyes": [
+     "_eyes",
+     "blue_eyes",
+     "red_eyes",
+     "green_eyes",
+     "purple_eyes",
+     "brown_eyes",
+     "yellow_eyes",
+     "closed_eyes"
+    ],
+    "hands_on_hips": [
+     "hands_on_own_hips",
+     "hands_on_another's_hips",
+     "cum_on_hands",
+     "hands_on_lap",
+     "hands_on_headwear",
+     "hands_on_feet",
+     "hands_on_ground",
+     "hands_on_hilt"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ]
+   },
+   "picks": {
+    "wet_skin": "wet",
+    "water_droplets": "droplets",
+    "looking_away": "looking_afar",
+    "bending_forward": "leaning_forward",
+    "swimming_pool": "pool",
+    "lounging_chair": "lounge_chair",
+    "tied_hair": "hair_tied",
+    "hands_on_hips": "hands_on_own_hips"
+   },
+   "repair": {
+    "seconds": 1.17,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.2,
+     "tokens_in": 664,
+     "tokens_out": 129
+    }
+   }
+  },
+  {
+   "id": "hotel-lingerie",
+   "calls": [
+    {
+     "seconds": 4.42,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.4,
+      "tokens_in": 665,
+      "tokens_out": 611
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "nsfw",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "adult woman",
+      "long hair",
+      "dark hair",
+      "half-closed eyes",
+      "parted lips",
+      "seductive gaze",
+      "red lingerie",
+      "lace bra",
+      "panties",
+      "lie on bed",
+      "on back",
+      "arm above head",
+      "white bed sheets",
+      "hotel room",
+      "soft pillows",
+      "close-up",
+      "from above",
+      "warm lighting",
+      "dim lighting"
+     ],
+     "caption": "An adult woman in red lace lingerie lies on crisp white hotel bed sheets, one arm above her head. She gives the camera a half-lidded, seductive look. Warm dim light and soft pillows surround her."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "adult woman",
+      "wavy hair",
+      "blonde hair",
+      "smile",
+      "seductive smile",
+      "fingers on lips",
+      "red lingerie",
+      "chemise",
+      "bare shoulders",
+      "bare legs",
+      "lying on stomach",
+      "legs up",
+      "crossed ankles",
+      "white bed sheets",
+      "wrinkled sheets",
+      "hotel bedroom",
+      "window",
+      "curtains",
+      "cowboy shot",
+      "side view",
+      "morning light"
+     ],
+     "caption": "A blonde adult woman in a red chemise lies on her stomach across white hotel sheets, legs raised and ankles crossed. She touches her lips with a fingertip and smiles seductively. Morning light filters through the curtains behind her."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "adult woman",
+      "short hair",
+      "black hair",
+      "red eyes",
+      "looking at viewer",
+      "head tilt",
+      "red lingerie",
+      "bralette",
+      "thighhighs",
+      "red thighhighs",
+      "sitting on bed",
+      "leaning back",
+      "white bed sheets",
+      "hotel room",
+      "headboard",
+      "bedside lamp",
+      "nightstand",
+      "full body",
+      "wide shot",
+      "cinematic composition",
+      "low light",
+      "lamp light"
+     ],
+     "caption": "An adult woman in a red bralette and red thighhighs sits on white hotel bed sheets, leaning back on her hands and tilting her head toward the viewer. The room is dim, lit by a bedside lamp. The bed and headboard fill the wide frame."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "adult woman",
+      "messy hair",
+      "brown hair",
+      "blush",
+      "half-closed eyes",
+      "red lingerie",
+      "slip",
+      "see-through",
+      "lying on side",
+      "propped up on elbow",
+      "hand on hip",
+      "white bed sheets",
+      "hotel room",
+      "pillow",
+      "crumpled sheets",
+      "profile",
+      "medium shot",
+      "shallow depth of field",
+      "backlighting",
+      "sunlight"
+     ],
+     "caption": "A brown-haired adult woman in a sheer red slip lies on her side on white hotel sheets, propped on one elbow with a hand on her hip. She looks back at the viewer with a flushed, seductive expression. Sunlight backlights her through the room."
+    }
+   ],
+   "offers": {
+    "adult_woman": [
+     "fat_woman",
+     "old_woman",
+     "mature_woman",
+     "wonder_woman",
+     "adult_neptune",
+     "adult_baby",
+     "splash_woman",
+     "spider-woman"
+    ],
+    "dark_hair": [
+     "dark",
+     "long_hair",
+     "short_hair",
+     "black_hair",
+     "blonde_hair",
+     "brown_hair",
+     "hair_ornament",
+     "blue_hair"
+    ],
+    "red_lingerie": [
+     "lingerie",
+     "red_eyes",
+     "red_hair",
+     "red_bow",
+     "red_ribbon",
+     "red_skirt",
+     "red_dress",
+     "red_shirt"
+    ],
+    "lie_on_bed": [
+     "on_bed",
+     "cum_on_bed",
+     "clothes_on_bed",
+     "hands_on_bed",
+     "blood_on_bed",
+     "hand_on_bed",
+     "bed",
+     "on_back"
+    ],
+    "white_bed_sheets": [
+     "bed",
+     "white_background",
+     "white_shirt",
+     "white_hair",
+     "white_dress",
+     "white_gloves",
+     "white_thighhighs",
+     "white_panties"
+    ],
+    "soft_pillows": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "monolith_soft",
+     "ail_soft"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "fingers_on_lips": [
+     "hand_on_lips",
+     "blood_on_fingers",
+     "cum_on_fingers",
+     "chocolate_on_fingers",
+     "cum_on_lips",
+     "pen_on_lips",
+     "pencil_on_lips",
+     "paint_on_fingers"
+    ],
+    "wrinkled_sheets": [
+     "wrinkled_skin",
+     "stained_sheets",
+     "wrinkled_fabric",
+     "grabbing_sheets",
+     "wrinkled_feet",
+     "cum_on_sheets",
+     "wrinkled_frown_(detective_pikachu)"
+    ],
+    "hotel_bedroom": [
+     "bedroom",
+     "hotel",
+     "hazbin_hotel",
+     "hotel_room",
+     "chaldea_bedroom",
+     "love_hotel",
+     "hotel_transylvania",
+     "haunted_hotel"
+    ],
+    "side_view": [
+     "side-view_mirror",
+     "from_side",
+     "side_ponytail",
+     "on_side",
+     "side_braid",
+     "side_slit",
+     "side_braids",
+     "side-by-side"
+    ],
+    "morning_light": [
+     "morning",
+     "light_blush",
+     "light_smile",
+     "light_particles",
+     "light_rays",
+     "light_frown",
+     "street_light",
+     "ceiling_light"
+    ],
+    "sitting_on_bed": [
+     "on_bed",
+     "sitting_on_person",
+     "sitting_on_lap",
+     "sitting_on_floor",
+     "sitting_on_face",
+     "sitting_on_ground",
+     "sitting_on_shoulders",
+     "sitting_on_stairs"
+    ],
+    "bedside_lamp": [
+     "lamp",
+     "bedside",
+     "desk_lamp",
+     "fluorescent_lamp",
+     "wall_lamp",
+     "oil_lamp",
+     "holding_lamp",
+     "bedside_table"
+    ],
+    "low_light": [
+     "low_twintails",
+     "light_blush",
+     "light_smile",
+     "low_ponytail",
+     "light_particles",
+     "low_wings",
+     "light_rays",
+     "light_frown"
+    ],
+    "lamp_light": [
+     "lamp",
+     "light_blush",
+     "light_smile",
+     "light_particles",
+     "light_rays",
+     "light_frown",
+     "street_light",
+     "ceiling_light"
+    ],
+    "slip": [
+     "areola_slip",
+     "strap_slip",
+     "nipple_slip",
+     "breast_slip",
+     "suspenders_slip",
+     "clitoris_slip",
+     "shirt_slip",
+     "bra_slip"
+    ],
+    "propped_up_on_elbow": [
+     "elbow_on_knee",
+     "elbow_on_table",
+     "elbow_on_thigh",
+     "elbow_on_arm",
+     "hand_on_elbow",
+     "elbow_on_leg",
+     "hand_on_own_elbow",
+     "elbow_on_own_hand"
+    ],
+    "hand_on_hip": [
+     "hand_on_own_hip",
+     "hand_on_another's_hip",
+     "hand_on_own_opposite_hip",
+     "hand_on_hand",
+     "hand_on_headwear",
+     "blood_on_hand",
+     "hand_on_lips",
+     "bird_on_hand"
+    ],
+    "crumpled_sheets": [
+     "stained_sheets",
+     "crumpled_paper",
+     "grabbing_sheets",
+     "cum_on_sheets"
+    ],
+    "medium_shot": [
+     "shot",
+     "medium_breasts",
+     "cowboy_shot",
+     "medium_hair",
+     "photo_(medium)",
+     "card_(medium)",
+     "painting_(medium)",
+     "dakimakura_(medium)"
+    ],
+    "shallow_depth_of_field": [
+     "depth_of_field",
+     "field_of_blades",
+     "field",
+     "flower_field",
+     "sunflower_field",
+     "shallow_water",
+     "wheat_field",
+     "making-of"
+    ]
+   },
+   "picks": {
+    "adult_woman": "mature_woman",
+    "dark_hair": "black_hair",
+    "red_lingerie": "lingerie",
+    "lie_on_bed": "on_bed",
+    "white_bed_sheets": "bed",
+    "fingers_on_lips": "hand_on_lips",
+    "hotel_bedroom": "hotel_room",
+    "side_view": "from_side",
+    "morning_light": "morning",
+    "sitting_on_bed": "on_bed",
+    "bedside_lamp": "lamp",
+    "lamp_light": "lamp",
+    "slip": "strap_slip",
+    "hand_on_hip": "hand_on_own_hip",
+    "medium_shot": "cowboy_shot",
+    "shallow_depth_of_field": "depth_of_field"
+   },
+   "repair": {
+    "seconds": 1.36,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.4,
+     "tokens_in": 977,
+     "tokens_out": 266
+    }
+   }
+  },
+  {
+   "id": "ko-shower",
+   "calls": [
+    {
+     "seconds": 4.3,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.3,
+      "tokens_in": 670,
+      "tokens_out": 569
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "nsfw",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "adult",
+      "long hair",
+      "black hair",
+      "wet hair",
+      "eyes closed",
+      "nude",
+      "bare shoulders",
+      "collarbone",
+      "standing",
+      "arms up",
+      "washing hair",
+      "steam",
+      "shower room",
+      "tiles",
+      "shower head",
+      "water droplets",
+      "from side",
+      "medium shot",
+      "cinematic composition",
+      "warm lighting",
+      "soft lighting"
+     ],
+     "caption": "An adult woman stands under a running shower head in a tiled shower room, hair slicked back as she washes it with both hands. Thick steam curls around her bare shoulders. Warm light diffuses through the mist."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "adult",
+      "short hair",
+      "brown hair",
+      "wet hair",
+      "eyes closed",
+      "nude",
+      "bare back",
+      "from behind",
+      "cowboy shot",
+      "washing hair",
+      "soap suds",
+      "steam",
+      "shower",
+      "tiles",
+      "drain",
+      "water droplets",
+      "condensation",
+      "dim lighting",
+      "backlighting",
+      "cinematic composition"
+     ],
+     "caption": "Seen from behind, an adult woman rinses soap from her short hair beneath a shower, back glistening with water. Steam fills the small tiled stall and fogs the glass door. Dim backlighting outlines her silhouette."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "adult",
+      "medium hair",
+      "wet hair",
+      "hair between eyes",
+      "eyes closed",
+      "nude",
+      "bare shoulders",
+      "leaning forward",
+      "head tilt",
+      "hands in own hair",
+      "lathering",
+      "soap suds",
+      "steam",
+      "shower room",
+      "frosted glass",
+      "water running",
+      "from below",
+      "close-up",
+      "dynamic angle",
+      "cool lighting",
+      "diffused lighting"
+     ],
+     "caption": "Leaning forward with a tilt of her head, an adult woman lathers her hair, suds sliding down her neck. The frosted glass behind her is streaked with condensation. Cool, diffused light glows through the steam."
+    },
+    {
+     "rating": "nsfw",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "adult",
+      "long hair",
+      "blonde hair",
+      "wet hair",
+      "open mouth",
+      "nude",
+      "bare arms",
+      "sitting",
+      "kneeling",
+      "crouching",
+      "washing hair",
+      "shower head",
+      "steam",
+      "bathroom",
+      "tiles",
+      "puddle",
+      "water droplets",
+      "wide shot",
+      "from above",
+      "high angle",
+      "moonlight",
+      "rim lighting"
+     ],
+     "caption": "An adult woman crouches on the tiled floor of a steamy bathroom, tilting her head back to rinse her long blonde hair under the shower. Water pools around her knees. Pale moonlight and rim light cut through the haze."
+    }
+   ],
+   "offers": {
+    "adult": [
+     "adult_neptune",
+     "adult_baby",
+     "adult_swim",
+     "porom_(adult)",
+     "kama_(adult)_(fate)",
+     "rydia_(adult)_(ff4)",
+     "eris_greyrat_(adult)",
+     "asahina_mikuru_(adult)"
+    ],
+    "shower_room": [
+     "tapioca_milk_-_addiction_of_the_shower_room",
+     "room",
+     "locker_room",
+     "shower_head",
+     "shower_(place)",
+     "messy_room",
+     "living_room",
+     "dark_room"
+    ],
+    "water_droplets": [
+     "water",
+     "droplets",
+     "water_drop",
+     "water_bottle",
+     "water_gun",
+     "in_water",
+     "reflective_water",
+     "water_reflection"
+    ],
+    "medium_shot": [
+     "shot",
+     "medium_breasts",
+     "cowboy_shot",
+     "medium_hair",
+     "photo_(medium)",
+     "card_(medium)",
+     "painting_(medium)",
+     "dakimakura_(medium)"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "soap_suds": [
+     "soap",
+     "soap_bubbles",
+     "soap_censor",
+     "soap_bottle",
+     "bar_soap",
+     "soap_dispenser",
+     "holding_soap",
+     "soap_school"
+    ],
+    "shower": [
+     "shower_head",
+     "shower_(place)",
+     "golden_shower",
+     "meteor_shower",
+     "shower_curtain",
+     "waterfall_shower",
+     "shower_cap",
+     "after_shower"
+    ],
+    "drain": [
+     "drain_(object)",
+     "energy_drain",
+     "color_drain",
+     "level_drain",
+     "storm_drain",
+     "kiss_kiss_drain",
+     "condom_drain",
+     "brain_drain_(skullgirls)"
+    ],
+    "water_running": [
+     "water",
+     "running",
+     "water_drop",
+     "water_bottle",
+     "water_gun",
+     "in_water",
+     "reflective_water",
+     "water_reflection"
+    ],
+    "cool_lighting": [
+     "dim_lighting",
+     "cool_box",
+     "lighting_cigarette",
+     "cool_colors",
+     "cool_devices",
+     "cool_cool_toon",
+     "cool_s",
+     "cool_trainer_(pokemon)"
+    ],
+    "diffused_lighting": [
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "high_angle": [
+     "angle",
+     "high_heels",
+     "dutch_angle",
+     "high_ponytail",
+     "high_collar",
+     "high_contrast",
+     "high_kick",
+     "high_belt"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ]
+   },
+   "picks": {
+    "shower_room": "shower_(place)",
+    "water_droplets": "water_drop",
+    "medium_shot": "shot",
+    "soap_suds": "soap_bubbles",
+    "shower": "shower_(place)",
+    "drain": "drain_(object)",
+    "high_angle": "angle"
+   },
+   "repair": {
+    "seconds": 1.31,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.3,
+     "tokens_in": 744,
+     "tokens_out": 156
+    }
+   }
+  },
+  {
+   "id": "futon-couple",
+   "calls": [
+    {
+     "seconds": 4.83,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 4.8,
+      "tokens_in": 665,
+      "tokens_out": 704
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "explicit",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1boy",
+      "1girl",
+      "hetero",
+      "sex",
+      "missionary",
+      "couple",
+      "adult couple",
+      "mature female",
+      "mature male",
+      "black hair",
+      "short hair",
+      "brown eyes",
+      "japanese clothes",
+      "yukata",
+      "partially undressed",
+      "bare shoulders",
+      "futon",
+      "bed sheet",
+      "tatami floor",
+      "indoor",
+      "ryokan",
+      "shoji",
+      "sliding door",
+      "morning",
+      "sunlight",
+      "sunbeams",
+      "warm lighting",
+      "from side",
+      "cowboy shot"
+     ],
+     "caption": "An adult couple makes love on a futon spread across a tatami floor in a traditional ryokan room. Morning sunlight streams through the shoji screens, casting warm bands across their bare shoulders and the rumpled sheets. The camera watches from the side at a low angle."
+    },
+    {
+     "rating": "explicit",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1boy",
+      "1girl",
+      "hetero",
+      "sex",
+      "girl on top",
+      "cowgirl position",
+      "couple",
+      "adult couple",
+      "mature female",
+      "mature male",
+      "long hair",
+      "black hair",
+      "sweat",
+      "closed eyes",
+      "blush",
+      "japanese clothes",
+      "open yukata",
+      "futon",
+      "pillow",
+      "tatami floor",
+      "indoor",
+      "ryokan",
+      "shoji",
+      "morning",
+      "sunlight",
+      "soft lighting",
+      "from above",
+      "dynamic angle",
+      "full body"
+     ],
+     "caption": "Above them, the woman straddles her partner on a futon in a ryokan room, both still half-wrapped in open yukata. Her long hair falls forward as she leans down, eyes closed, skin shining with a light sheen of sweat. Morning light spills over the tatami from the paper screens."
+    },
+    {
+     "rating": "explicit",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1boy",
+      "1girl",
+      "hetero",
+      "sex",
+      "spooning",
+      "from behind",
+      "couple",
+      "adult couple",
+      "mature female",
+      "mature male",
+      "short hair",
+      "brown hair",
+      "bare back",
+      "bare shoulders",
+      "neck",
+      "futon",
+      "blanket",
+      "tatami floor",
+      "indoor",
+      "ryokan",
+      "shoji",
+      "morning",
+      "sunlight",
+      "lens flare",
+      "backlighting",
+      "close-up",
+      "profile"
+     ],
+     "caption": "The couple lies tangled together on their sides beneath a loose blanket, the man pressed close behind his partner. A close profile view frames her bare back and neck against the glowing shoji screens. Morning sun flares softly through the paper, backlighting the room."
+    },
+    {
+     "rating": "explicit",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1boy",
+      "1girl",
+      "hetero",
+      "sex",
+      "couple",
+      "adult couple",
+      "mature female",
+      "mature male",
+      "messy hair",
+      "black hair",
+      "sweat",
+      "blush",
+      "open mouth",
+      "japanese clothes",
+      "yukata",
+      "undressed",
+      "futon",
+      "crumpled sheets",
+      "tatami floor",
+      "indoor",
+      "ryokan",
+      "shoji",
+      "morning",
+      "sunlight",
+      "dust motes",
+      "warm lighting",
+      "wide shot",
+      "from side"
+     ],
+     "caption": "A wide side view shows the couple mid-embrace on a futon in a spacious ryokan room, yukata slipped from their shoulders and sheets crumpled around them. Dust motes drift in the shafts of morning light falling through the shoji. Their faces are flushed and close together."
+    }
+   ],
+   "offers": {
+    "adult_couple": [
+     "couple",
+     "adult_neptune",
+     "adult_baby",
+     "reversible_couple",
+     "adult_swim",
+     "porom_(adult)",
+     "kama_(adult)_(fate)",
+     "rydia_(adult)_(ff4)"
+    ],
+    "tatami_floor": [
+     "tatami",
+     "floor",
+     "on_floor",
+     "wooden_floor",
+     "hardwood_floor",
+     "tile_floor",
+     "checkered_floor",
+     "reflective_floor"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ],
+    "soft_lighting": [
+     "soft_smile",
+     "lilith-soft",
+     "azarashi_soft",
+     "illusion_soft",
+     "alice_soft",
+     "soft_serve",
+     "dim_lighting",
+     "lighting_cigarette"
+    ],
+    "neck": [
+     "neck_ribbon",
+     "neck_bell",
+     "neck_ring",
+     "v-neck",
+     "neck_tattoo",
+     "bandaged_neck",
+     "neck_ruff",
+     "neck_fur"
+    ],
+    "undressed": [
+     "partially_undressed",
+     "dressed_and_undressed"
+    ],
+    "crumpled_sheets": [
+     "stained_sheets",
+     "crumpled_paper",
+     "grabbing_sheets",
+     "cum_on_sheets"
+    ],
+    "dust_motes": [
+     "dust",
+     "dust_particles",
+     "dust_cloud",
+     "angel_dust",
+     "fairy_dust",
+     "brown_dust",
+     "dust_514",
+     "dust_(konosuba)"
+    ]
+   },
+   "picks": {
+    "adult_couple": "couple",
+    "tatami_floor": "tatami",
+    "warm_lighting": "warm_colors",
+    "undressed": "partially_undressed",
+    "dust_motes": "dust_particles"
+   },
+   "repair": {
+    "seconds": 1.27,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.3,
+     "tokens_in": 514,
+     "tokens_out": 95
+    }
+   }
+  },
+  {
+   "id": "ko-bed-couple",
+   "calls": [
+    {
+     "seconds": 3.75,
+     "usage": {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "seconds": 3.8,
+      "tokens_in": 678,
+      "tokens_out": 548
+     },
+     "error": null
+    }
+   ],
+   "variants": [
+    {
+     "rating": "explicit",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "1boy",
+      "hetero",
+      "adult couple",
+      "sex",
+      "missionary",
+      "on bed",
+      "sweat",
+      "sweat on skin",
+      "wet skin",
+      "nude",
+      "spread legs",
+      "lying on back",
+      "cowboy shot",
+      "from side",
+      "dark room",
+      "bedroom",
+      "dim lighting",
+      "lamplight",
+      "cinematic composition",
+      "intimate"
+     ],
+     "caption": "An adult man and woman make love in missionary position on a bed in a dark bedroom. Their skin glistens with sweat under faint lamplight, seen in a side view cowboy shot."
+    },
+    {
+     "rating": "explicit",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "1boy",
+      "hetero",
+      "adult couple",
+      "sex",
+      "girl on top",
+      "straddling",
+      "sitting on lap",
+      "sweat",
+      "sweat on skin",
+      "wet skin",
+      "nude",
+      "bed sheet",
+      "arched back",
+      "closed eyes",
+      "upper body",
+      "from above",
+      "dark room",
+      "bedroom",
+      "moonlight",
+      "window",
+      "cinematic composition"
+     ],
+     "caption": "The woman straddles her male partner atop the bed, both adults sweating heavily. Moonlight from a window cuts across the dark bedroom as the camera looks down from above."
+    },
+    {
+     "rating": "explicit",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "1boy",
+      "hetero",
+      "adult couple",
+      "sex",
+      "doggystyle",
+      "on bed",
+      "all fours",
+      "sweat",
+      "sweat on skin",
+      "wet skin",
+      "nude",
+      "holding bed sheet",
+      "gripping sheet",
+      "open mouth",
+      "heavy breathing",
+      "full body",
+      "from behind",
+      "dynamic angle",
+      "dark room",
+      "bedroom",
+      "shadow",
+      "rim lighting",
+      "cinematic composition"
+     ],
+     "caption": "An adult couple in doggystyle position on the bed, the man behind the woman who grips the sheets. Sweat covers their bodies in a shadowy room with rim lighting and a dynamic angle from behind."
+    },
+    {
+     "rating": "explicit",
+     "characters": [],
+     "series": [],
+     "general": [
+      "1girl",
+      "1boy",
+      "hetero",
+      "adult couple",
+      "sex",
+      "spooning",
+      "lying on side",
+      "on bed",
+      "sweat",
+      "sweat on skin",
+      "wet skin",
+      "nude",
+      "face to face",
+      "tender",
+      "half-closed eyes",
+      "close-up",
+      "profile",
+      "dark room",
+      "bedroom",
+      "candlelight",
+      "warm lighting",
+      "cinematic composition"
+     ],
+     "caption": "A close-up profile of an adult couple making love while spooning on their sides. Their sweaty skin catches warm candlelight in the dark bedroom, faces close together."
+    }
+   ],
+   "offers": {
+    "adult_couple": [
+     "couple",
+     "adult_neptune",
+     "adult_baby",
+     "reversible_couple",
+     "adult_swim",
+     "porom_(adult)",
+     "kama_(adult)_(fate)",
+     "rydia_(adult)_(ff4)"
+    ],
+    "sweat_on_skin": [
+     "sand_on_skin",
+     "sweat",
+     "dark_skin",
+     "on_back",
+     "shiny_skin",
+     "colored_skin",
+     "on_bed",
+     "on_side"
+    ],
+    "wet_skin": [
+     "wet",
+     "dark_skin",
+     "shiny_skin",
+     "colored_skin",
+     "skin_fang",
+     "pale_skin",
+     "skin_tight",
+     "wet_clothes"
+    ],
+    "intimate": [
+     "gouden_leeuw_(an_intimate_cleaning)_(azur_lane)"
+    ],
+    "holding_bed_sheet": [
+     "bed_sheet",
+     "holding_sheet",
+     "print_bed_sheet",
+     "holding",
+     "bed",
+     "holding_weapon",
+     "on_bed",
+     "holding_sword"
+    ],
+    "gripping_sheet": [
+     "bed_sheet",
+     "reference_sheet",
+     "character_sheet",
+     "design_sheet",
+     "sheet_grab",
+     "sheet_music",
+     "naked_sheet",
+     "sheet_ghost"
+    ],
+    "rim_lighting": [
+     "dim_lighting",
+     "pacific_rim",
+     "lighting_cigarette",
+     "under-rim_eyewear",
+     "over-rim_eyewear",
+     "rim_(kamitsubaki_studio)",
+     "jaeger_(pacific_rim)",
+     "drivesuit_(pacific_rim)"
+    ],
+    "face_to_face": [
+     "face-to-face",
+     "face_to_breasts",
+     "finger_to_face",
+     "face_to_pecs",
+     "bulge_to_face",
+     "pencil_to_face",
+     "penis_close_to_face",
+     "naughty_face"
+    ],
+    "tender": [
+     "seaplane_tender_princess",
+     "seaplane_tender_water_princess"
+    ],
+    "warm_lighting": [
+     "dim_lighting",
+     "lighting_cigarette",
+     "warm_colors"
+    ]
+   },
+   "picks": {
+    "adult_couple": "couple",
+    "sweat_on_skin": "sweat",
+    "wet_skin": "wet",
+    "holding_bed_sheet": "holding_sheet",
+    "gripping_sheet": "sheet_grab",
+    "face_to_face": "face-to-face",
+    "warm_lighting": "warm_colors"
+   },
+   "repair": {
+    "seconds": 1.22,
+    "usage": {
+     "provider": "deepseek",
+     "model": "deepseek-flash",
+     "seconds": 1.2,
+     "tokens_in": 603,
+     "tokens_out": 121
+    }
+   }
+  }
+ ]
+}

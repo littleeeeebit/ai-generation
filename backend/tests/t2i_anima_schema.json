@@ -244,6 +244,24 @@
      "title": "Fixed",
      "type": "array"
     },
+    "repaired": {
+     "default": [],
+     "items": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "type": "array"
+     },
+     "title": "Repaired",
+     "type": "array"
+    },
     "dropped": {
      "default": [],
      "items": {
@@ -260,6 +278,24 @@
       "type": "array"
      },
      "title": "Dropped",
+     "type": "array"
+    },
+    "rare": {
+     "default": [],
+     "items": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "integer"
+       }
+      ],
+      "type": "array"
+     },
+     "title": "Rare",
      "type": "array"
     }
    },

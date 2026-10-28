@@ -210,8 +210,9 @@ Virtualisation waits until it is measured to be needed.
 - Generate needs the idea while Expand is on, and the prompt while it is off.
 
 Detail drawer: "Expanded from" follows the copy button: the idea (body), its English
-translation (body, muted) when one ran, `provider · model · variant n` (label), fixed tags as
-`from → to` and dropped tags with their reason, each introduced by a label. "Expand again"
+translation (body, muted) when one ran, `provider · model · variant n` (label), fixed and
+repaired tags as `from → to`, dropped tags with their reason and rare tags with their post
+count, each introduced by a label (Fixed, Repaired, Dropped, Rare). "Expand again"
 (secondary, below "Copy parameters") puts the locked tags and the idea back into the bar. The
 parameter list leaves out `origin` and `expand`, because a stored image always has
 `expand: null` and its prompt is already the assembled one. No new type level.

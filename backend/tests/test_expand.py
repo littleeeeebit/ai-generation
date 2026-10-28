@@ -69,6 +69,44 @@ def test_check_fixes_drops_and_places_by_dictionary_type():
     assert c.dropped == [("zzqx", "unknown"), ("old tag", "deprecated"), ("some artist", "artist")]
 
 
+def test_fixer_prefers_the_most_used_near_match_repairs_apply_after_it_and_rare_tags_are_flagged():
+    d = tags.Dictionary(
+        {"hand_on_railing": 0, "hands_on_railing": 0, "hand_on_railings": 6, "on_rooftop": 0, "sitting": 0,
+         "rooftop_x": 6, "saber": 6, "saber_(fate)": 4, "clouds": 6, "cloud": 0},
+        {"hand_on_railing": 900_000, "hands_on_railing": 60, "hand_on_railings": 9_000_000, "on_rooftop": 5000,
+         "sitting": 99})
+    # Both are plurals away; hand_on_railing has the posts. A heavily used deprecated alias is never a fix
+    c = tags.check(d, ["hands on railings", "sitting on rooftop edge", "zzqx", "sitting", "clouds", "saber"],
+                   repairs={"sitting_on_rooftop_edge": "on_rooftop", "zzqx": "not_in_dictionary"})
+    assert c.fixed == [("hands on railings", "hand on railing"), ("clouds", "cloud")]  # a deprecated spelling's live form
+    assert c.repaired == [("sitting on rooftop edge", "on rooftop")]
+    # a repair naming no dictionary tag is ignored
+    assert c.dropped == [("zzqx", "unknown"), ("saber", "deprecated")]
+    assert c.rare == [("sitting", 99)]
+    # Offers: unknown or deprecated after the fixer, once, by word overlap from any first letter;
+    # deprecated names are never offered
+    assert tags.offers(d, ["hands on railings", "Sitting On Rooftop Edge", "sitting on rooftop edge", "zzqx", "saber"]) == {
+        "sitting_on_rooftop_edge": ["on_rooftop", "sitting", "hand_on_railing", "hands_on_railing"],
+        "saber": ["saber_(fate)"]}
+    assert tags.check(d, ["saber"], {"saber": "saber_(fate)"}).by_type == {4: ["saber (fate)"]}
+    # A fix keeps every word, however used the near name with other words is, and a plural beats
+    # another inflection with more posts
+    w = tags.Dictionary({"pants": 0, "plant": 0, "wrinkled_feet": 0, "doggystyle": 0, "sandwich": 0, "sandwiched": 0},
+                        {"pants": 900_000, "plant": 90_000, "wrinkled_feet": 500, "doggystyle": 9000,
+                         "sandwich": 6972, "sandwiched": 13068})
+    assert tags.check(w, ["plants", "wrinkled sheets", "doggy style", "sandwiches"]).fixed == [
+        ("plants", "plant"), ("doggy style", "doggystyle"), ("sandwiches", "sandwich")]
+    assert tags.closeness("tiled_wall", "tile_wall") == 1 and tags.closeness("lnog_hair", "long_hair") == 0
+    assert tags.closeness("spiky_hair", "spiked_hair") == 1 and tags.closeness("cherries", "cherry") == 0
+    for a, b in [("man", "mane"), ("sitting_on_root", "sitting_on_roof"), ("seashore", "seahorse"),
+                 ("moody", "moodyz"), ("tree_shadow", "tree_shade"), ("hair_blowing", "hair_ornament")]:
+        assert tags.closeness(a, b) is None, (a, b)
+    # The model card's composition words stay, though no dictionary has them, and are never offered
+    assert tags.check(d, ["Dynamic Angle", "cinematic composition"]).by_type == {
+        0: ["dynamic angle", "cinematic composition"]}
+    assert tags.offers(d, ["dynamic angle"]) == {}
+
+
 def test_assemble_order():
     prompt, c = tags.assemble(
         dictionary(),
@@ -196,6 +234,44 @@ def test_batch_gets_one_variant_per_image_and_params_reproduce(tmp_path):
     assert again[0].params["prompt"] == prompts[1]
     assert again[0].params["origin"] == outs[1].params["origin"]
     assert "expand" not in log2 and expander.seen == []
+
+
+class RepairExpander(FakeExpander):
+    def __init__(self, log, fail=False):
+        super().__init__(log)
+        self.fail, self.offers = fail, []
+
+    def expand(self, locked, idea, n, provider, model):
+        self.log.append("expand")
+        return [Variant(rating="safe", characters=[], series=[], general=["1girl", "flowing long hair", "zzqx"],
+                        caption="Hi.")] * n
+
+    def repair(self, idea, offers, provider, model):
+        self.log.append("repair")
+        self.offers.append((idea, offers))
+        if self.fail:
+            raise ExpandError("deepseek request failed with HTTP 503")
+        return {"flowing_long_hair": "long_hair"}, None
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_unknown_tags_get_one_repair_call_per_job_and_a_failed_one_only_drops_them(tmp_path, fail):
+    log = []
+    expander = RepairExpander(log, fail)
+    p = T2IAnima(expander, write_csv(tmp_path / "tags.csv"))
+    outs = p.run(req(batch=2, expand={"idea": "비 오는 날", "provider": "local"}),
+                 RunContext(engine=FakeEngine(log), progress=lambda _: None))
+    assert log == ["translate", "offload", "expand", "repair", "get"]  # still before Anima comes back
+    # The English idea, and each unknown tag once with what the dictionary offers for it
+    assert expander.offers == [("a girl in the rain", {"flowing_long_hair": ["long_hair"]})]
+    o = outs[1].params["origin"]
+    if fail:
+        assert o["repaired"] == [] and ("flowing long hair", "unknown") in o["dropped"]
+        assert outs[1].params["prompt"] == "safe, 1girl. Hi."
+    else:
+        assert o["repaired"] == [("flowing long hair", "long hair")]
+        assert o["dropped"] == [("zzqx", "unknown")]
+        assert outs[1].params["prompt"] == "safe, 1girl, long hair. Hi."
 
 
 @pytest.mark.parametrize(
@@ -366,6 +442,13 @@ def test_gemini_variants_and_retry(tmp_path, server, key):
         ex.expand("", "rain", 1, "gemini", "m")
     assert len(bad.calls) == 2
 
+    # A silent block can come as a choice with no message at all, which the SDK's parser trips on
+    silent = server(lambda path, body: (200, {**completion(None, None), "choices": [
+        {"index": 0, "finish_reason": None, "message": None}]}))
+    ex = Expander(Settings(tmp_path), gemini_url=silent.url + "/")
+    with pytest.raises(ExpandError, match="did not return 1 valid.*another provider"):
+        ex.expand("", "rain", 1, "gemini", "m")
+
 
 def test_gemini_block_and_errors_never_carry_the_key(tmp_path, server, key, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
@@ -426,6 +509,20 @@ def test_deepseek_json_mode_retry_and_one_client(tmp_path, server, ds_key):
     assert system["role"] == rule["role"] == "system" and '"variants"' in rule["content"] and "JSON" in rule["content"]
     assert "비 오는 날" in user["content"]  # read as written: no translation call
     assert ex.default_model("deepseek") == DEEPSEEK_MODELS[0]
+
+
+def test_repair_keeps_only_picks_among_the_offered_candidates(tmp_path, server, ds_key):
+    picks = {"picks": [{"tag": "Flowing Long Hair", "pick": "long hair"}, {"tag": "neon city", "pick": "neon_genesis"},
+                       {"tag": "zz", "pick": None}]}
+    answers = iter([json.dumps(picks), "{not json"])
+    ds = server(lambda path, body: (200, completion(next(answers))))
+    ex = Expander(Settings(tmp_path), deepseek_url=ds.url)
+    offers = {"flowing_long_hair": ["long_hair", "hair"], "neon_city": ["city", "neon"], "zz": ["z"]}
+    got, usage = ex.repair("rain", offers, "deepseek", "deepseek-flash")
+    assert got == {"flowing_long_hair": "long_hair"} and usage["tokens_out"] == 5
+    user = ds.calls[0][1]["messages"][-1]["content"]
+    assert "Idea: rain" in user and "- flowing long hair: long hair, hair" in user  # one call, shown with spaces
+    assert ex.repair("rain", offers, "deepseek", "deepseek-flash") == ({}, None)  # an invalid answer repairs nothing
 
 
 def test_deepseek_errors_name_the_fix_and_never_carry_the_key(tmp_path, server, ds_key, monkeypatch, caplog):

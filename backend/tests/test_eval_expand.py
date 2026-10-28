@@ -1,0 +1,54 @@
+"""tools/eval_expand.py: the committed eval set and the offline scorer, on a synthetic run."""
+
+import importlib.util
+
+from studio.engine import tags
+from studio.engine.llm import has_hangul
+from studio.settings import REPO_ROOT
+
+spec = importlib.util.spec_from_file_location("eval_expand", REPO_ROOT / "tools" / "eval_expand.py")
+tool = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tool)
+
+
+def test_the_committed_set_covers_what_it_is_for():
+    ideas = tool.ideas()
+    assert len(ideas) >= 20 and len({i["id"] for i in ideas}) == len(ideas)
+    assert {i["rating"] for i in ideas} == set(tags.RATINGS)
+    assert sum(len(i["characters"]) == 1 for i in ideas) >= 8
+    assert sum(len(i["characters"]) > 1 for i in ideas) >= 4
+    assert all(i["series"] for i in ideas if i["characters"])
+    assert sum(has_hangul(i["idea"]) for i in ideas) >= 5
+
+
+def test_score_counts_tags_characters_and_the_repair_round():
+    d = tags.Dictionary({"hatsune_miku": 4, "vocaloid": 3, "1girl": 0, "cloud": 0, "clouds": 6},
+                        {"hatsune_miku": 150_000, "vocaloid": 200_000, "1girl": 9_000_000, "cloud": 400_000})
+    items = {"miku": {"rating": "safe", "characters": ["hatsune miku"], "series": ["vocaloid"]},
+             "sky": {"rating": "safe", "characters": [], "series": []}}
+
+    def variant(chars, general, rating="safe"):
+        return {"rating": rating, "characters": chars, "series": ["vocaloid"] if chars else [], "general": general,
+                "caption": ""}
+
+    call = {"seconds": 2.0, "usage": {"tokens_in": 1000, "tokens_out": 500}, "error": None}
+    run = {"provider": "deepseek", "model": "deepseek-flash", "n": 2, "rows": [
+        {"id": "miku", "calls": [call], "variants": [variant(["hatsune miku"], ["1girl"]),
+                                                     variant(["miku hatsune"], ["1girl"], "sensitive")],
+         "offers": {"miku_hatsune": ["hatsune_miku"]}, "picks": {"miku_hatsune": "hatsune_miku"},
+         "repair": {"seconds": 1.0, "usage": {"tokens_in": 100, "tokens_out": 10}}},
+        # The first answer did not validate: schema fails, the retry's answer is scored
+        {"id": "sky", "calls": [{"seconds": 1.0, "usage": None, "error": "invalid"}, call],
+         "variants": [variant([], ["clouds", "zzqx"]), variant([], ["cloud"])], "offers": {}, "picks": {},
+         "repair": None},
+    ]}
+    plain, repaired = (tool.score_run(d, run, items, r) for r in (False, True))
+    # 9 tags: miku hatsune unknown until repaired, clouds fixed, zzqx unknown
+    assert plain["hit / fixed / repaired / unknown"] == "66.7 / 11.1 / 0.0 / 22.2 %"
+    assert repaired["hit / fixed / repaired / unknown"] == "66.7 / 11.1 / 11.1 / 11.1 %"
+    assert (plain["schema"], plain["rating"]) == ("50.0 %", "75.0 %")
+    assert (plain["char + series"], repaired["char + series"]) == ("50.0 %", "100.0 %")
+    # Seconds: each idea's first call (2 and 1 s); the repair row adds the repair's 1 s over both ideas
+    assert (plain["s / call"], repaired["s / call"]) == ("1.5", "2.0")
+    # Dollars: two answered calls of $0.0009 at the peak price, plus the repair's $0.000042, per idea
+    assert (plain["$ / 1k ideas"], repaired["$ / 1k ideas"]) == ("0.90", "0.92")

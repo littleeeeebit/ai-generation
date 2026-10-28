@@ -20,7 +20,7 @@ from typing import Literal
 import openai
 from pydantic import BaseModel, ValidationError
 
-from studio.engine.tags import RATINGS
+from studio.engine.tags import RATINGS, normalise, render
 
 # The only models a request may name (LOCAL_MODELS: uncensored builds only), kept in settings so
 # the settings screen offers the same list.
@@ -127,6 +127,42 @@ QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
 KEEP_PLACEHOLDERS = "Copy every placeholder such as [[Q1]] exactly as it is, where it belongs in the sentence.\n"
 
 
+REPAIR = """\
+You fix the tags of an anime image prompt. Some tags another writer used are not Danbooru tags, \
+or are retired spellings. For each one you get Danbooru tags that share words with it, most used \
+first. Pick the candidate that names the same thing, or a plainer form of the same thing. Answer \
+null when every candidate names something else, even something related: a wrong tag is worse \
+than a dropped one. Copy a picked candidate exactly. Answer every given tag once.
+"""
+
+
+def expand_messages(locked: str, idea: str, n: int) -> list[dict]:
+    return [
+        {"role": "system", "content": INSTRUCTIONS},
+        {
+            "role": "user",
+            "content": f"Locked tags: {locked.strip() or '(none)'}\n"
+            f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
+        },
+    ]
+
+
+def repair_messages(idea: str, offers: dict[str, list[str]]) -> list[dict]:
+    """`offers`: normalised unknown tag -> its candidates (tags.offers), shown with spaces."""
+    lines = "\n".join(f"- {render(t)}: {', '.join(render(c) for c in cs)}" for t, cs in offers.items())
+    return [{"role": "system", "content": REPAIR},
+            {"role": "user", "content": f"Idea: {idea}\nTags and their candidates:\n{lines}"}]
+
+
+class Pick(BaseModel):
+    tag: str
+    pick: str | None
+
+
+class Picks(BaseModel):
+    picks: list[Pick]
+
+
 class Variant(BaseModel):
     rating: Literal[RATINGS]
     characters: list[str]
@@ -191,14 +227,7 @@ class Expander:
     def expand(
         self, locked: str, idea: str, n: int, provider: str, model: str
     ) -> list[Variant]:
-        messages = [
-            {"role": "system", "content": INSTRUCTIONS},
-            {
-                "role": "user",
-                "content": f"Locked tags: {locked.strip() or '(none)'}\n"
-                f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
-            },
-        ]
+        messages = expand_messages(locked, idea, n)
         # Whatever happens here, the GPU goes back to Anima only through ModelRegistry.get,
         # which calls free_gpu first.
         for _ in range(2):  # one retry on a schema mismatch or a wrong count
@@ -212,6 +241,21 @@ class Expander:
             f"{provider} model {model} did not return {n} valid variants, after one retry; if it refused "
             "the idea, reword it or choose another provider"
         )
+
+    def repair(self, idea: str, offers: dict[str, list[str]], provider: str, model: str):
+        """The repair round, one call for the whole job: (normalised unknown tag -> the candidate
+        picked for it, the call's usage). A pick outside the tag's candidates, an answer that
+        does not validate and a null all leave the tag unknown, so it is dropped as before."""
+        try:
+            out, usage = self.generate_structured(repair_messages(idea, offers), provider, model, Picks)
+        except ValidationError:
+            return {}, None
+        picks = {}
+        for p in out.picks if out else []:
+            tag, pick = normalise(p.tag), p.pick and normalise(p.pick)
+            if pick in offers.get(tag, ()):
+                picks[tag] = pick
+        return picks, usage
 
     def video_prompt(
         self,
@@ -381,6 +425,9 @@ class Expander:
             raise self._blocked("gemini", "content_filter") from None
         except openai.OpenAIError as e:
             raise self._error("gemini", e) from None
+        except AttributeError:  # a choice with no message at all (a silent block): the SDK's parser trips on it
+            self._log("gemini", model, start, None, None)
+            return None, None
         choice = r.choices[0]
         if choice.finish_reason == "content_filter":
             raise self._blocked("gemini", choice.finish_reason)

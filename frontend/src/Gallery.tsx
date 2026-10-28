@@ -535,10 +535,22 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
                 {origin.fixed.map(([from, to]) => `${from} → ${to}`).join(', ')}
               </p>
             )}
+            {origin.repaired && origin.repaired.length > 0 && (
+              <p className="text-sm break-words">
+                <span className="text-xs font-medium text-muted-foreground">Repaired </span>
+                {origin.repaired.map(([from, to]) => `${from} → ${to}`).join(', ')}
+              </p>
+            )}
             {origin.dropped && origin.dropped.length > 0 && (
               <p className="text-sm break-words">
                 <span className="text-xs font-medium text-muted-foreground">Dropped </span>
                 {origin.dropped.map(([tag, reason]) => `${tag} (${reason})`).join(', ')}
+              </p>
+            )}
+            {origin.rare && origin.rare.length > 0 && (
+              <p className="text-sm break-words">
+                <span className="text-xs font-medium text-muted-foreground">Rare </span>
+                {origin.rare.map(([tag, posts]) => `${tag} (${posts} posts)`).join(', ')}
               </p>
             )}
             <Button variant="secondary" className="w-full" onClick={() => expandAgain(origin)}>Expand again</Button>

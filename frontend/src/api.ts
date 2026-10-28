@@ -23,7 +23,9 @@ export type Origin = {
   variant?: number
   locked: string
   fixed?: [string, string][]
+  repaired?: [string, string][]
   dropped?: [string, string][]
+  rare?: [string, number][]
 }
 /** One entry of a request's `loras`; strengths left out take the backend's default (1.0). */
 export type LoraRef = { name: string; strength_model?: number; strength_te?: number }
