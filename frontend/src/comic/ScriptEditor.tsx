@@ -21,11 +21,15 @@ type PagesInput = components['schemas']['PagesInput']
 type PanelsInput = components['schemas']['PanelsInput']
 type PanelsDoc = components['schemas']['PanelsScript']
 type PanelScript = components['schemas']['PanelScript']
+export type ScriptStep = 'beats' | 'pages' | 'panels'
 type StageProps = {
   episode: Episode
   jobs: Map<number, JobState>
   onServer: (e: Episode) => void
   onReload: () => Promise<void>
+  // The Beats form's draft, held by the editor so a run (RunPanel) can start from it too.
+  beatsDraft: BeatsInput | null
+  setBeatsDraft: (fn: (d: BeatsInput | null) => BeatsInput | null) => void
 }
 
 const MAX_SITUATION = 2000
@@ -49,11 +53,15 @@ const detail = (e: unknown) => (e as { detail?: unknown } | undefined)?.detail
 
 const STATUS = { empty: 'empty', review: 'to review', accepted: 'accepted' } as const
 
+/** The Beats form as it stands: the user's draft, else the latest beats run's input, else empty. */
+const beatsForm = (episode: Episode, draft: BeatsInput | null): BeatsInput => draft ?? episode.script.beats_run?.input ?? {
+  situation: '', page_count: episode.pages.length, lead_ids: [], location_ids: [], provider: 'gemini', model: null,
+}
+
 /** The script, one stage at a time, each generated, edited and accepted before the next runs
  *  from it: a situation and its cast to story beats, then the beats to a page split. Both stages
  *  stay mounted, so a draft in either survives the switch. */
-export function ScriptEditor(props: StageProps) {
-  const [step, setStep] = useState<'beats' | 'pages' | 'panels'>('beats')
+export function ScriptEditor({ step, setStep, ...props }: StageProps & { step: ScriptStep; setStep: (s: ScriptStep) => void }) {
   const s = props.episode.script
   const shown = (v: typeof step) => (step === v ? 'flex' : 'hidden')
   return (
@@ -77,16 +85,13 @@ export function ScriptEditor(props: StageProps) {
 
 /** The script's first stage: a situation and its cast to story beats, edited and accepted here
  *  before any page work runs from them. */
-function BeatsStage({ episode, jobs, onServer, onReload, className }: StageProps & { className: string }) {
+function BeatsStage({ episode, jobs, onServer, onReload, beatsDraft: draft, setBeatsDraft: setDraft, className }: StageProps & { className: string }) {
   const { data: locations = [] } = useQuery(locationsQuery)
   const s = episode.script
   const run = s.beats_run
   // Untouched, the form follows the latest run's input (a run from another tab included); typing
-  // makes it the user's draft until a generation starts from it.
-  const [draft, setDraft] = useState<BeatsInput | null>(null)
-  const form: BeatsInput = draft ?? run?.input ?? {
-    situation: '', page_count: episode.pages.length, lead_ids: [], location_ids: [], provider: 'gemini', model: null,
-  }
+  // makes it the user's draft until a generation (or an episode run) starts from it.
+  const form = beatsForm(episode, draft)
   const set = (patch: Partial<BeatsInput>) => setDraft((f) => ({ ...(f ?? form), ...patch }))
   const doc = useStage(episode, onServer, 'beats', s.beats, pretty(TEMPLATE))
   const { mode, setText, shownText, edited, busy, act, fail, errorList, openJson } = doc

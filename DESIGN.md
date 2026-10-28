@@ -1373,6 +1373,69 @@ Canvas and object list: the badge gains "staging"
   twice (the detection line and phase 19's uncertain note, with a doubled full stop); it says it
   once now, and the staging line waits for the detection.
 
+## Comic phase 23: Run to end
+
+```
+Who:      the solo creator who has a situation and a cast, and wants an episode in every format
+To do:    run every stage in order, stop where their judgement is needed, fix what failed, resume
+Success:  the exports download, and every stop said where to go and what to do there
+```
+
+```
+Episode views: [Pages | Script | Run]   aside, in Pages and Script: "Paused for review at Layouts"
+                                         (or "Running: Renders", "Run stopped: needs a fix") → Run
+Run, left (400 px):
+  Mode  [Review each gate | Run to end]
+  "Pauses at the beats, page split, panels, layouts, renders and balloons: edit what is there,
+   then Continue."   (or "Accepts each review as it comes. Creative choices stay as the stages
+   make them; nothing is mirrored or redrawn on its own.")
+  Exports  [x] PNG [x] PDF [x] CBZ [x] Layered
+  ┌ Before it runs ─────────────────────────────────────────────┐
+  │ GEMINI_API_KEY is not set: …                     (destructive, one line per blocking reason)
+  │ 4 pages · 12–24 panels · 2 candidates each · 24 to render    │
+  │ Face detail on · scene colours on · unifying pass on · upscale off · colour · script by Gemini
+  │ About 43 min 35 s–105 min 21 s                               │
+  │ ▸ By stage                                                   │
+  │ layouts: Jev (Mica not adopted)                              │  (notices, foreground)
+  └──────────────────────────────────────────────────────────────┘
+  [▷ Run with review]  (or "Run to end"; disabled while blocked or a run is active)
+Run, right (≤ 720 px):
+  Paused for review at Layouts   Review · PNG, PDF, CBZ, Layered · estimated … · took 14 s · 5 jobs
+                                                                     [▷ Continue] [⊘ Cancel]
+  "Review it where it is edited, then Continue: what is in review there is accepted as it
+   stands. Open Layouts"
+  ┌ Beats          done                4 s     [Reopen review] [Reset to previous] [↗] ┐
+  │ Layouts        to review           2 s                                         [↗] │
+  │ Renders        stopped · page 1, panel 2 failed: …              [↻ Retry]     [↗] │
+  │ Scene colours  waiting                                                             │
+  └ …                                                                                  ┘
+  To look at (the run did not stop for these)
+  Balloons: Page 1, panel 1, line 1: its balloon has no tail …
+```
+
+- The Run view is a third view of the episode, not a dialog: a run takes an hour, and the
+  user moves between it and the stages it pauses at. Open (and the ↗ on each gate row) goes to
+  the view where that stage is edited: the script step, or the pages.
+- Continue is the one primary action while paused; its label says it carries on, and the line
+  under it says what Continue does to what is in review there (accepts it as it stands). Resume
+  replaces it after a stop, a cancel or a restart; Retry on the failed row does the same thing,
+  where the eye is.
+- Reset to previous puts back what the stage replaced: a script document's earlier version, the
+  frames this run's layouts replaced, each panel's previous render. A script stage shows it only
+  when it kept an earlier version; on layouts and renders the server either puts it back or says
+  in the error line why there is nothing to go back to.
+- Blocking reasons are destructive with role alert; notices are foreground, never amber: the run
+  went past them and they are for later, as the phase 19 status line treats them.
+- The estimate is a range by stage and says its basis: before the panel script a page counts as
+  3–6 panels, and the episode's own timings replace the measured priors once it has them.
+- Starting a run saves the page draft first, as Unify and Export do, so the run never works
+  from something other than what the user sees.
+- The view tabs fit the 160 px aside at `px-2`; at `px-2.5` the third tab was clipped (found in
+  the live check).
+- A stage row that had nothing to do says why in its note ("1 panel already as sharp as drawn",
+  "4 monochrome panels left as drawn"): a bare "done" next to a setting the user turned on reads
+  as if the run ignored it (found in the live check).
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

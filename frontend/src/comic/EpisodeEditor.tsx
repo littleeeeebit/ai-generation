@@ -15,7 +15,7 @@ import {
   estimateText, type Estimate,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   hinted, moveLine, newSfx, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
-  seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  RUN_STAGES, seconds, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
@@ -26,7 +26,8 @@ import { LayoutPicker, Suggestions, type Filters, type Generated, type LayoutSta
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Occupancy, type Target } from './PageCanvas'
 import { PoseCapture, Skeleton, type Entry, type Plan } from './PoseLibrary'
-import { ScriptEditor } from './ScriptEditor'
+import { RunPanel } from './RunPanel'
+import { ScriptEditor, type ScriptStep } from './ScriptEditor'
 
 type Stage = components['schemas']['PanelStage']
 type Refresh = components['schemas']['RefreshOut']
@@ -102,7 +103,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [stash, setStash] = useState<Snapshot | null>(null) // the draft set aside by "Load theirs"
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const [shownPage, setPageIx] = useState(0)
-  const [view, setView] = useState<'pages' | 'script'>('pages')
+  const [view, setView] = useState<'pages' | 'script' | 'run'>('pages')
+  const [scriptStep, setScriptStep] = useState<ScriptStep>('beats')
+  // The Beats form's draft: the Script view edits it, a run (phase 23) can start from it.
+  const [beatsDraft, setBeatsDraft] = useState<components['schemas']['BeatsInput'] | null>(null)
   const [selected, setSelectedObject] = useState<Target | null>(null)
   // The inspector shows the selected object, or a scene, or a sheet refresh to confirm: one at a time.
   const [sceneId, setSceneId] = useState<string | null>(null)
@@ -740,18 +744,36 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const setSettings = (patch: Partial<Settings>, key: string | null = null) => change((d) => ({ ...d, settings: { ...d.settings, ...patch } }), key)
   const overrides = draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.colour_mode && p.colour_mode !== draft.settings.colour_mode).length, 0)
   const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
-  // The script and the pages are two views of one episode; an unsaved page draft waits in this one.
+  // The script, the pages and the run are three views of one episode; an unsaved page draft waits in Pages.
+  const run = base.run
   const views = (
-    <div role="group" aria-label="Episode view" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
-      {(['pages', 'script'] as const).map((v) => (
-        <button key={v} type="button" aria-pressed={view === v}
-          className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          onClick={() => setView(v)}>
-          {v === 'pages' ? 'Pages' : 'Script'}
+    <>
+      <div role="group" aria-label="Episode view" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
+        {(['pages', 'script', 'run'] as const).map((v) => (
+          <button key={v} type="button" aria-pressed={view === v}
+            className="rounded-[4px] px-2 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            onClick={() => setView(v)}>
+            {v === 'pages' ? 'Pages' : v === 'script' ? 'Script' : 'Run'}
+          </button>
+        ))}
+      </div>
+      {run && (run.status === 'running' || run.status === 'paused' || run.status === 'stopped') && view !== 'run' && (
+        <button type="button" className="text-left text-xs font-medium text-foreground underline-offset-2 hover:underline" onClick={() => setView('run')}>
+          {run.status === 'running' ? `Running: ${RUN_STAGES[run.current_stage ?? ''] ?? 'starting'}`
+            : run.status === 'paused' ? `Paused for review at ${RUN_STAGES[run.current_stage ?? ''] ?? '…'}` : 'Run stopped: needs a fix'}
         </button>
-      ))}
-    </div>
+      )}
+    </>
   )
+  // Where a run's stage is reviewed and edited.
+  const openStage = (stage: string) => {
+    if (stage === 'beats' || stage === 'pages' || stage === 'panels') {
+      setScriptStep(stage)
+      setView('script')
+    } else {
+      setView('pages')
+    }
+  }
 
   // Both views stay mounted: switching hides one, so neither loses what is typed but unsaved.
   const shown = (v: typeof view) => (view === v ? 'flex' : 'hidden')
@@ -765,7 +787,18 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         <p className="text-sm break-words">{base.title}</p>
         {changed && <p className="text-xs font-medium text-muted-foreground">Unsaved page edits wait in Pages.</p>}
       </aside>
-      <ScriptEditor episode={base} jobs={jobs} onServer={absorb} onReload={reload} />
+      <ScriptEditor episode={base} jobs={jobs} onServer={absorb} onReload={reload} step={scriptStep} setStep={setScriptStep}
+        beatsDraft={beatsDraft} setBeatsDraft={setBeatsDraft} />
+    </div>
+    <div className={`${shown('run')} h-full flex-col gap-3 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden`}>
+      <aside className="flex shrink-0 flex-col gap-2 lg:w-40">
+        <Button variant="ghost" size="sm" className="self-start text-sm" onClick={onBack}><ArrowLeft />Comics</Button>
+        {views}
+        <p className="text-sm break-words">{base.title}</p>
+        {changed && <p className="text-xs font-medium text-muted-foreground">Unsaved page edits are saved when a run starts.</p>}
+      </aside>
+      <RunPanel episode={base} beatsDraft={beatsDraft} save={save} onServer={absorb} onReload={reload} onOpen={openStage}
+        onSent={(sent) => setBeatsDraft((d) => (d === sent ? null : d))} />
     </div>
     <div className={`${shown('pages')} h-full flex-col gap-3 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden`}>
       <aside className="flex shrink-0 flex-col gap-2 lg:w-40 lg:overflow-y-auto">

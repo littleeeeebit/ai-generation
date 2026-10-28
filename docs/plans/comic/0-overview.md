@@ -192,7 +192,7 @@ preserved. The 2026-09-24 rows originated in the studio plan.
 | 20 | [Optional generated balloon artwork](20-generated-bubbles.md) | |
 | 21 | [Optional per-panel SeedVR2](21-panel-upscale.md) | Complete — PR #44 |
 | 22 | [Layered, PDF and CBZ export](22-exports.md) | Complete — PR #45 |
-| 23 | [Run to end, recovery and episode acceptance](23-automation.md) | |
+| 23 | [Run to end, recovery and episode acceptance](23-automation.md) | Complete — PR #46 |
 
 Phase 13 introduces a provisional scorer and a replaceable scoring function. Write `13.1`
 only after phase 13 is implemented, to settle aesthetic criteria using actual results.
