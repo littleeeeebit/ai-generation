@@ -290,6 +290,9 @@ class Expander:
         choice = r.choices[0]
         if choice.finish_reason == "content_filter" or not choice.message.content:
             raise self._blocked(provider, choice.finish_reason, translating=True)
+        if choice.finish_reason != "stop":  # cut short (length, insufficient_system_resource): part of the idea is lost
+            raise ExpandError(f"{provider} stopped the translation before it finished ({choice.finish_reason}); "
+                              "try again, or write the idea in English")
         self._log(provider, model, start, r.usage and r.usage.prompt_tokens,
                   r.usage and r.usage.completion_tokens)
         out = choice.message.content.strip()

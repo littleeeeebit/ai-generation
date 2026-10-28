@@ -462,6 +462,15 @@ def test_translate_with_deepseek_when_set(tmp_path, server, ds_key):
     assert "response_format" not in body
 
 
+@pytest.mark.parametrize("provider", ["deepseek", "gemini"])
+@pytest.mark.parametrize("finish", ["insufficient_system_resource", "length"])
+def test_translation_cut_short_fails_instead_of_dropping_part_of_the_idea(tmp_path, server, key, ds_key, provider, finish):
+    s = server(lambda path, body: (200, completion("a girl", finish)))
+    ex = Expander(Settings(tmp_path, translate_provider=provider), gemini_url=s.url + "/", deepseek_url=s.url)
+    with pytest.raises(ExpandError, match=f"{provider} stopped the translation before it finished \\({finish}\\).*English"):
+        ex.translate("비 오는 날 우산을 든 소녀")
+
+
 # --- .env
 
 
