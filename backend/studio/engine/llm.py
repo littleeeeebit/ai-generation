@@ -20,7 +20,7 @@ from typing import Literal
 import openai
 from pydantic import BaseModel, ValidationError
 
-from studio.engine.tags import RATINGS
+from studio.engine.tags import RATINGS, normalise, render
 
 # The only models a request may name (LOCAL_MODELS: uncensored builds only), kept in settings so
 # the settings screen offers the same list.
@@ -127,6 +127,42 @@ QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
 KEEP_PLACEHOLDERS = "Copy every placeholder such as [[Q1]] exactly as it is, where it belongs in the sentence.\n"
 
 
+REPAIR = """\
+You fix the tags of an anime image prompt. Some tags another writer used are not Danbooru tags, \
+or are retired spellings. For each one you get Danbooru tags that share words with it, most used \
+first. Pick the candidate that names the same thing, or a plainer form of the same thing. Answer \
+null when every candidate names something else, even something related: a wrong tag is worse \
+than a dropped one. Copy a picked candidate exactly. Answer every given tag once.
+"""
+
+
+def expand_messages(locked: str, idea: str, n: int) -> list[dict]:
+    return [
+        {"role": "system", "content": INSTRUCTIONS},
+        {
+            "role": "user",
+            "content": f"Locked tags: {locked.strip() or '(none)'}\n"
+            f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
+        },
+    ]
+
+
+def repair_messages(idea: str, offers: dict[str, list[str]]) -> list[dict]:
+    """`offers`: normalised unknown tag -> its candidates (tags.offers), shown with spaces."""
+    lines = "\n".join(f"- {render(t)}: {', '.join(render(c) for c in cs)}" for t, cs in offers.items())
+    return [{"role": "system", "content": REPAIR},
+            {"role": "user", "content": f"Idea: {idea}\nTags and their candidates:\n{lines}"}]
+
+
+class Pick(BaseModel):
+    tag: str
+    pick: str | None
+
+
+class Picks(BaseModel):
+    picks: list[Pick]
+
+
 class Variant(BaseModel):
     rating: Literal[RATINGS]
     characters: list[str]
@@ -166,6 +202,9 @@ class Expander:
         self.urls = {"gemini": gemini_url, "deepseek": deepseek_url}
         self._clients: dict[str, openai.OpenAI] = {}
         self.unload_timeout = 15.0  # seconds for Ollama to free the GPU after answering
+        # The last generate_structured call's usage, also when its answer then failed the schema
+        # (ValidationError carries none); None when the call never got an answer.
+        self.last_usage: dict | None = None
 
     def default_model(self, provider: str) -> str:
         """The model a request without one runs. Locally, the configured default when it is
@@ -191,14 +230,7 @@ class Expander:
     def expand(
         self, locked: str, idea: str, n: int, provider: str, model: str
     ) -> list[Variant]:
-        messages = [
-            {"role": "system", "content": INSTRUCTIONS},
-            {
-                "role": "user",
-                "content": f"Locked tags: {locked.strip() or '(none)'}\n"
-                f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
-            },
-        ]
+        messages = expand_messages(locked, idea, n)
         # Whatever happens here, the GPU goes back to Anima only through ModelRegistry.get,
         # which calls free_gpu first.
         for _ in range(2):  # one retry on a schema mismatch or a wrong count
@@ -212,6 +244,22 @@ class Expander:
             f"{provider} model {model} did not return {n} valid variants, after one retry; if it refused "
             "the idea, reword it or choose another provider"
         )
+
+    def repair(self, idea: str, offers: dict[str, list[str]], provider: str, model: str):
+        """The repair round, one call for the whole job: (normalised unknown tag -> the candidate
+        picked for it, the call's usage). A pick outside the tag's candidates, an answer that
+        does not validate and a null all leave the tag unknown, so it is dropped as before; the
+        usage is there in every case the provider answered."""
+        try:
+            out, usage = self.generate_structured(repair_messages(idea, offers), provider, model, Picks)
+        except ValidationError:
+            return {}, self.last_usage
+        picks = {}
+        for p in out.picks if out else []:
+            tag, pick = normalise(p.tag), p.pick and normalise(p.pick)
+            if pick in offers.get(tag, ()):
+                picks[tag] = pick
+        return picks, usage
 
     def video_prompt(
         self,
@@ -253,8 +301,10 @@ class Expander:
                             context: int | None = None):
         """One call answering `schema`: (the parsed answer, or None when the model gave none; its
         usage). A schema mismatch raises pydantic.ValidationError and the caller decides on a
-        retry. Nothing is translated: the messages go out as written. `context`: the tokens a
-        local call asks Ollama for (num_ctx); None keeps Ollama's default."""
+        retry, reading the billed usage from last_usage. Nothing is translated: the messages go out
+        as written. `context`: the tokens a local call asks Ollama for (num_ctx); None keeps
+        Ollama's default."""
+        self.last_usage = None
         if provider == "gemini":
             return self._gemini_parse(messages, model, schema)
         if provider == "deepseek":
@@ -287,14 +337,15 @@ class Expander:
             )
         except openai.OpenAIError as e:
             raise self._error(provider, e, translating=True) from None
+        # Logged before any refusal below, as for structured calls: a blocked or cut answer is billed too
+        self._log(provider, model, start, r.usage and r.usage.prompt_tokens,
+                  r.usage and r.usage.completion_tokens)
         choice = r.choices[0]
         if choice.finish_reason == "content_filter" or not choice.message.content:
             raise self._blocked(provider, choice.finish_reason, translating=True)
         if choice.finish_reason != "stop":  # cut short (length, insufficient_system_resource): part of the idea is lost
             raise ExpandError(f"{provider} stopped the translation before it finished ({choice.finish_reason}); "
                               "try again, or write the idea in English")
-        self._log(provider, model, start, r.usage and r.usage.prompt_tokens,
-                  r.usage and r.usage.completion_tokens)
         out = choice.message.content.strip()
         for i, span in enumerate(spans, 1):
             if f"[[Q{i}]]" not in out:
@@ -356,36 +407,48 @@ class Expander:
             )
         except openai.OpenAIError as e:
             raise self._error("deepseek", e) from None
+        # Logged (and kept in last_usage) before any refusal below: a blocked or cut answer is billed too
+        usage = self._log("deepseek", model, start, r.usage and r.usage.prompt_tokens,
+                          r.usage and r.usage.completion_tokens)
         choice = r.choices[0]
         if choice.finish_reason == "content_filter":
             raise self._blocked("deepseek", choice.finish_reason)
         if choice.finish_reason == "insufficient_system_resource":
             raise ExpandError("DeepSeek stopped mid-answer for lack of capacity on its side; try again shortly")
-        usage = self._log("deepseek", model, start, r.usage and r.usage.prompt_tokens,
-                          r.usage and r.usage.completion_tokens)
         content = choice.message.content
         return (schema.model_validate_json(content) if content and content.strip() else None), usage
 
     def _gemini_parse(self, messages: list[dict], model: str, schema: type[BaseModel]):
-        """The parsed answer (None when the model answered without one) and the usage."""
+        """The parsed answer (None when the model answered without one) and the usage. The usage is
+        read off the raw body before the SDK parses it, so an answer that fails the schema (the
+        parse raises ValidationError) is still logged and left in last_usage: it was billed."""
         client = self._hosted("gemini")
         start = time.monotonic()
         try:
-            r = client.chat.completions.parse(
+            raw = client.chat.completions.with_raw_response.parse(
                 model=model,
                 messages=messages,
                 response_format=schema,
                 reasoning_effort="low",
             )
+        except openai.OpenAIError as e:
+            raise self._error("gemini", e) from None
+        try:
+            tokens = json.loads(raw.text).get("usage") or {}
+        except ValueError:
+            tokens = {}
+        usage = self._log("gemini", model, start, tokens.get("prompt_tokens"), tokens.get("completion_tokens"))
+        try:
+            r = raw.parse()
         except openai.ContentFilterFinishReasonError:
             raise self._blocked("gemini", "content_filter") from None
         except openai.OpenAIError as e:
             raise self._error("gemini", e) from None
+        except AttributeError:  # a choice with no message at all (a silent block): the SDK's parser trips on it
+            return None, usage
         choice = r.choices[0]
         if choice.finish_reason == "content_filter":
             raise self._blocked("gemini", choice.finish_reason)
-        usage = self._log("gemini", model, start, r.usage and r.usage.prompt_tokens,
-                          r.usage and r.usage.completion_tokens)
         return choice.message.parsed, usage
 
     @staticmethod
@@ -495,9 +558,10 @@ class Expander:
             # Chained: free_gpu tells a refused connection (no Ollama) from other failures.
             raise ExpandError(f"cannot reach Ollama at {base}; is Ollama running? ({e})") from e
 
-    @staticmethod
-    def _log(provider, model, start, tokens_in, tokens_out) -> dict:
-        """Logged, and returned as the call's usage."""
+    def _log(self, provider, model, start, tokens_in, tokens_out) -> dict:
+        """Logged, kept in last_usage, and returned as the call's usage."""
         seconds = round(time.monotonic() - start, 1)
         log.info("llm provider=%s model=%s %.1fs tokens in=%s out=%s", provider, model, seconds, tokens_in, tokens_out)
-        return {"provider": provider, "model": model, "seconds": seconds, "tokens_in": tokens_in, "tokens_out": tokens_out}
+        self.last_usage = {"provider": provider, "model": model, "seconds": seconds, "tokens_in": tokens_in,
+                           "tokens_out": tokens_out}
+        return self.last_usage

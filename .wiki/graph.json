@@ -551,15 +551,16 @@
   }
  ],
  "orphans": [
-  "docs/research/review-comic-phase-23-run-to-end-f3-1.md"
+  "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
+  "docs/research/review-tag-expansion-repair-f3-1.md"
  ],
  "counts": {
-  "docs": 40,
+  "docs": 41,
   "linked": 38,
   "read": 1,
-  "orphans": 1,
+  "orphans": 2,
   "pages": 4,
-  "decisions": 46,
-  "injectable_decisions": 5
+  "decisions": 48,
+  "injectable_decisions": 6
  }
 }

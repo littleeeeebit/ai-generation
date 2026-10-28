@@ -197,6 +197,9 @@ Validate each LLM tag, in order:
    `# ponytail: difflib over one first-letter bucket; rapidfuzz if a miss costs over 50 ms.`
 3. Otherwise drop, reason `unknown`.
 
+Since 2026-10-28 the fixer is word-preserving and count-aware, deprecated tags are fixed like
+misses, and a repair call follows; see Outcome, "Tag repair round".
+
 Then by type: `6` deprecated → drop (`deprecated`); `1` artist → drop (`artist`, see Out).
 The dictionary's type decides the slot, not the field the LLM put the tag in — a character the
 LLM filed under general moves to the character slot.
@@ -635,3 +638,80 @@ Live check in the app (scratch data dir, agent-written ideas, Chrome over CDP):
 | Comic beats, pages, panels with DeepSeek | 10 beats in 7.2 s; page split 3.8 s; panel script 16.1 s, 3,080 tokens; Run preflight says "script by DeepSeek" |
 | Comic beats with Gemini | 5 beats after one repair, 2.0 + 1.8 s |
 | Wan and H3 prompts, translation (direct calls) | A Wan motion paragraph (1.5 s), an H3 paragraph that keeps the Korean dialogue verbatim (1.3 s), a translation that keeps a quoted line (0.8 s) |
+
+### Tag repair round (2026-10-28)
+
+The phase 3 bake-off's 20 ideas were never committed, so its numbers could not be reproduced.
+`tools/eval_expand/ideas.json` now holds 25 agent-written ideas: 11 named characters with their
+series, 6 with two characters, 9 in Korean, and every rating (17 safe, 3 sensitive, 3 nsfw, 2
+explicit). `tools/eval_expand.py record` calls a provider through the app's `Expander` as a job
+would (4 variants per idea, empty locked tags, the adapter's one retry, then the repair call)
+and stores the answers in `tools/eval_expand/runs/`; `score` reads only those files and the
+dictionary, so a change to `engine/tags.py` re-scores the no-repair rows without a call or a GPU.
+The repair rows rest on the recorded offers and the picks made from them, so `score` recomputes
+every offer with the current module; one that differs marks the repair row stale and names the
+tag, and that run is recorded again.
+
+What changed in `engine/tags.py`, each from what the eval set showed:
+
+| Change | Why |
+| --- | --- |
+| A fix must keep every word (`closeness`): separators only (`doggy style` → `doggystyle`), one adjacent swap, a plural, or a word of four letters or more with an English suffix (`tiled` → `tile`) | At difflib 0.85 alone the fixer wrote `plants` → `pants`, `smiling` → `sailing`, `wrinkled sheets` → `wrinkled feet`, `seashore` → `seahorse` |
+| Among the fixes that pass, the closest tier wins (plural before another suffix), then the most posts | Posts alone turned `sandwiches` into `sandwiched` (13 068 posts) over `sandwich` (6 972) in the live check |
+| The fixer and the repair never land on a deprecated or artist tag | Deprecated typo aliases are heavily used: `1firl` has 8.5 M posts |
+| A deprecated tag is fixed or repaired like an unknown one, and dropped only after both | Gelbooru retires spellings the LLMs still write (`gojou satoru`, `saber`, `clouds`): 5.6 % (DeepSeek) and 6.1 % (Gemini) of all tags written |
+| `cinematic composition` and `dynamic angle` are kept as written | The 2.9B model card recommends them and the instructions ask for them; the repair turned them into `intricate composition` and `dutch angle` |
+| `origin.rare`: kept tags under 100 posts (`tags.FLOOR`), with their count | A third of the characters and a quarter of the general tags in the dictionary are under it, so it flags rather than drops |
+
+The repair round (`Expander.repair`, one call per job, on the job's provider and model): every
+tag still unknown or deprecated after the fixer gets up to 8 candidates (`Dictionary.candidates`:
+the names sharing the most words with it from every first letter, then the fewest other words,
+then the most posts; overlap and posts alone offered `street fighter` for `neon city street`).
+The model picks one candidate per tag or null; a pick outside the offer is ignored, and a failed
+or invalid call only leaves the tags dropped, so the image never fails for it. Repaired tags are
+`origin.repaired` as `[from, to]` and the inspector lists them under Repaired, beside Fixed,
+Dropped and Rare.
+
+Real calls, 2026-10-28, recorded after the last change to `engine/tags.py` and `engine/llm.py`
+(review round 2), all 25 ideas × 4 variants per row; `score` finds no stale offer in either run
+and prints the same table under two string hash seeds. The no-repair rows use the new fixer (the
+shipped one wrote the wrong fixes above). Every billed call is charged, refused and blocked
+answers included; DeepSeek at its peak rate:
+
+| Row | Schema | Hit / fixed / repaired / unknown | Rare | Char + series | Rating | s / call | $ / 1k ideas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `gemini-3.5-flash-lite` | 92.0 % | 69.9 / 3.2 / 0.0 / 26.8 % | 0.6 % | 70.6 % | 88.0 % | 2.5 | 1.57 |
+| `gemini-3.5-flash-lite` + repair | 92.0 % | 69.9 / 3.2 / 16.9 / 9.9 % | 0.8 % | 82.4 % | 88.0 % | 3.9 | 2.41 |
+| `deepseek-flash` | 100.0 % | 81.9 / 2.3 / 0.0 / 15.7 % | 0.8 % | 76.5 % | 94.0 % | 4.4 | 0.96 |
+| `deepseek-flash` + repair | 100.0 % | 81.9 / 2.3 / 10.5 / 5.2 % | 1.1 % | 88.2 % | 94.0 % | 5.6 | 1.33 |
+
+- The repair call took 1.2 s (DeepSeek) and 1.5 s (Gemini) on average and picked 183 of 294
+  (DeepSeek) and 236 of 362 (Gemini) offered tags. In the committed DeepSeek run most picks are
+  the Danbooru form or a plainer one (`excalibur (fate)` → `excalibur (fate/stay night)`,
+  `ankles crossed` → `crossed ankles`, `back to back` → `back-to-back`, `maid outfit` → `maid`,
+  `narrow alley` → `alley`, `large tree` → `tree`). The wrong ones are a neighbour sharing a
+  word: `soft` and `warm lighting` → `dim lighting`, `soft glow` → `outer glow`, `playful
+  expression` → `lustful expression`, `kirisame reimu` → `hakurei reimu`. A repaired tag is in
+  the inspector, so a wrong one is visible; tightening the repair is the next step if the images
+  show it.
+- DeepSeek + repair scored 88.2 % character + series in every recording made since the repair
+  round existed, four in all. The no-repair rows moved between recordings (DeepSeek
+  64.7–82.4 %), as one idea's alias flips four variants at once. The remaining misses are a
+  character whose tag shares no word with what the LLM wrote (`2b (nier:automata)` for `yorha
+  no. 2 type b`), a bare name that is another dictionary tag (`fern` is the plant, a hit, so it
+  is never repaired to `fern (sousou no frieren)`), and on Gemini live but rare or other aliases
+  (`yor forger`, 286 posts, for `yor briar`; `anya forger` for `anya (spy x family)`).
+- Gemini answered the explicit Korean idea with a choice that has no message at all, twice. The
+  SDK's parser raised `AttributeError` on it; the adapter now reads it as no answer, so the job
+  fails with "did not return … valid variants" like the other silent blocks. Both calls are
+  charged: the usage is read off the raw body before the parse (420 input tokens each).
+- Dictionary retrieval before generation stays out while the default provider leaves 5.2 % of
+  its tags unknown.
+
+Live check in the app (scratch data dir with model junctions and no LoRAs, DeepSeek, headless
+Chrome over CDP with DOM events only): Expand on, locked tags `masterpiece, best quality,
+score_7`, an agent-written picnic idea, batch 2. Each job ran expansion (1.8–2.1 s) and one repair
+call (0.9–1.0 s), then sampled a 1024² image. Image #4's inspector read "Fixed clouds → cloud",
+"Repaired petals on wind → petals in wind", "Dropped fluffy clouds (unknown), warm light
+(unknown)", "Rare afternoon (51 posts)"; image #3 had two repairs (`swirling petals` →
+`falling petals`, `warm lighting` → `warm colors`). The four images match the idea.

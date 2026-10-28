@@ -5,6 +5,7 @@ place of the shipped FlowMatchEulerDiscreteScheduler. Defaults follow the 2.9B m
 author's own pick: euler + sgm_uniform at the model's native shift 3.0.
 """
 
+import logging
 import math
 import secrets
 from pathlib import Path
@@ -28,6 +29,8 @@ from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
 from studio.pipelines.base import ArtifactRef, RunContext
 from studio.pipelines.cast import WithCharacters
 from studio.settings import MODELS, Provider
+
+log = logging.getLogger(__name__)
 
 # Recommended negative from the base Anima model card; the 2.9B card defers to base Anima prompting.
 NEGATIVE = (
@@ -141,7 +144,9 @@ class Origin(BaseModel):
     variant: int
     locked: str  # the prompt as typed, before expansion
     fixed: list[tuple[str, str]] = []
+    repaired: list[tuple[str, str]] = []  # unknown tags the repair call matched to the dictionary
     dropped: list[tuple[str, str]] = []
+    rare: list[tuple[str, int]] = []  # kept tags with under tags.FLOOR posts, and their posts
 
 
 def _own_fields_first(schema: dict, cls: type[BaseModel]) -> None:
@@ -221,13 +226,21 @@ def expand(expander: Expander | None, tags_path: Path | None, locked: str, e: Ex
     # ponytail: expansion blocks the GPU worker (~2–5 s via API); overlap it with the previous job's sampling if the wait shows.
     variants = expander.expand(locked, idea_en or e.idea, n, e.provider, model)
     ctx.check_cancel()
+    lists = [v.characters + v.series + v.general for v in variants]
+    repairs, offers = {}, tags.offers(d, [t for tag_list in lists for t in tag_list])
+    try:  # the image no longer depends on it: a failed repair call only drops the unknown tags
+        if offers:
+            repairs, _ = expander.repair(idea_en or e.idea, offers, e.provider, model)
+    except ExpandError as err:
+        log.warning("tag repair skipped: %s", err)
+    ctx.check_cancel()
     prompts, origins = [], []
-    for i, v in enumerate(variants):
-        prompt, checked = tags.assemble(d, locked, v.rating, v.characters + v.series + v.general, v.caption, escape=escape)
+    for i, (v, tag_list) in enumerate(zip(variants, lists)):
+        prompt, c = tags.assemble(d, locked, v.rating, tag_list, v.caption, escape=escape, repairs=repairs)
         prompts.append(prompt)
         origins.append(
             Origin(idea=e.idea, idea_en=idea_en, provider=e.provider, model=model, variant=i, locked=locked,
-                   fixed=checked.fixed, dropped=checked.dropped)
+                   fixed=c.fixed, repaired=c.repaired, dropped=c.dropped, rare=c.rare)
         )
     return prompts, origins
 

@@ -176,6 +176,12 @@ def test_one_repair_then_the_prior_beats_stay(world):
     assert run["status"] == "failed" and "gave no valid beats after one repair" in run["error"]
     assert ep["script"]["beats"] == accepted and ep["script"]["beats_status"] == "accepted"
 
+    # An answer that fails the schema was billed too: its call keeps the tokens beside the reasons
+    world.gemini_answers += [(200, "{not json"), (200, answer(5))]
+    ep = finished(world, ep, run_beats(c, ep, lead_ids=[lead]))
+    first, second = ep["script"]["beats_run"]["usage"]["calls"]
+    assert first["refused"] and first["tokens_in"] is not None and second["tokens_in"] is not None
+
 
 def test_unknown_lead_and_bad_input_are_refused(world):
     c = world.c
