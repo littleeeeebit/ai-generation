@@ -354,7 +354,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         "unify": lo_hi(unifies, own(service.unify_estimate(st), PRIOR["unify"])),
         "upscale": lo_hi(upscaling, own(service.upscale_estimate(st), PRIOR["upscale"])),
         "bubbles": lo_hi(high, PRIOR["detect"]),
-        "balloon_art": lo_hi(len(generated), PRIOR["balloon_art"]),
+        "balloon_art": lo_hi(sum(b.generated is None for b in generated), PRIOR["balloon_art"]),  # art not drawn yet
         "export": lo_hi(pages_n * len(formats), PRIOR["export"]),
     }  # fmt: skip
     flags = [n["message"] for n in notices(ep)]
@@ -1035,7 +1035,8 @@ class Runner:
             return "skipped", "upscaling is off", None
         need = [pid for pid, v in ups.items() if v["required"] and v["status"] != "done"]
         if not need:
-            return "done", None, None
+            sharp = sum(v["enabled"] and v["status"] == "skipped_sufficient" for v in ups.values())
+            return "done", f"{sharp} panel{'s' * (sharp != 1)} already as sharp as drawn" if sharp else None, None
         up = self.queue.pipelines.get("upscale.seedvr2")
         missing = seedvr2_missing(up.weights_dir) if up is not None else "upscale.seedvr2 is not installed on this server"
         ended = await self._op(episode_id, run_id, "upscale", lambda e: service.start_upscale(
