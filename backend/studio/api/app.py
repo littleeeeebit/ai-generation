@@ -298,9 +298,11 @@ def create_app(
         return row
 
     async def tag(store: Store, art_id: int, image) -> list[tagger_mod.Tag]:
-        """Run the tagger off the event loop and store what it found."""
+        """Run the tagger off the event loop and store what it found. No job ends after it, so
+        the event tells an open drawer and a tag search that the tags (and adherence) are in."""
         found_tags = await asyncio.to_thread(tagger.tag, image)
         store.set_tags(art_id, found_tags, tagger.vocabulary())
+        hub.publish("artifact.tagged", id=art_id)
         return found_tags
 
     def idle(request: Request) -> None:

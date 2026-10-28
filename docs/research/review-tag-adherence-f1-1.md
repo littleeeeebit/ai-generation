@@ -104,7 +104,7 @@ Backend: with a fake tagger, call GET /artifacts/{id}/tags on an untagged artifa
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Observed 2026-10-29. Before the fix (9125fd2), I cleared image #3's tag rows and adherence in the scratch db and opened its drawer over CDP. On-demand tagging (CPU) stored adherence 13.5 s later, and the still-open drawer had no Adherence line 3 s after that. Fix: app.py's tag() publishes `artifact.tagged` after set_tags, and the gallery refreshes ['artifacts'] on it (api.ts ServerEvent, Gallery.tsx). The /appearance endpoint goes through the same tag(), so it is covered too (one more caller of the same rule). After the fix, the same run stored adherence 14.0 s after opening, and 3 s later the open drawer showed "Adherence 19 / 30 requested tags found · 3 outside the tagger's vocabulary" and its Missed line. The round 1 queued-job race (race.py) still shows adherence after the job ends. Test: tests/test_screens.py::test_an_image_tagged_on_demand_announces_its_stored_adherence (the event arrives with adherence already stored). The commit carries this page.
 
 ## Unresolved limits
 

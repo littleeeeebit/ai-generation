@@ -155,6 +155,8 @@ export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask
 export type ServerEvent =
   | { type: 'job.updated'; id: number; pipeline: string; status: string; progress: number }
   | { type: 'artifact.created'; id: number; job_id: number }
+  // An image tagged on demand (its tags endpoint, outside any job): its tags and adherence are in
+  | { type: 'artifact.tagged'; id: number }
   // Local, not from the server: the socket (re)opened, so anything sent while it was down is lost
   // and subscribers must re-read the state they care about.
   | { type: 'resync' }

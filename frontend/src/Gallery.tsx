@@ -93,12 +93,13 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
   // Any job's artifact refreshes the gallery, whoever submitted it; so does a socket (re)open,
   // since artifacts created while it was down sent their event into nothing. A job's end does
   // too: its tags (generated, uploaded, the backfill's) are stored after artifact.created and
-  // before that, and a tag search only matches them then.
+  // before that, and a tag search only matches them then. So does an image tagged on demand (an
+  // open drawer's tag request, outside any job): artifact.tagged.
   useEffect(
     () =>
       onEvent((e) => {
         const ended = e.type === 'job.updated' && ['done', 'failed', 'cancelled'].includes(e.status)
-        if (e.type !== 'artifact.created' && e.type !== 'resync' && !ended) return
+        if (!['artifact.created', 'artifact.tagged', 'resync'].includes(e.type) && !ended) return
         qc.invalidateQueries({ queryKey: ['artifacts'] }) // the open drawer's artifact too (`shown`)
         if (ended) qc.invalidateQueries({ queryKey: ['artifact-tags'] }) // an open drawer's tag list
         qc.invalidateQueries({ queryKey: lorasQuery.queryKey }) // a new image can become a LoRA's preview

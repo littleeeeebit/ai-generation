@@ -450,6 +450,34 @@ def test_an_expanded_images_adherence_is_read_from_the_tags_the_queue_stored(set
         assert plain["adherence"] is None  # nothing was requested of it
 
 
+def test_an_image_tagged_on_demand_announces_its_stored_adherence(settings):
+    """The queue could not tag it (the tagger was missing); the drawer's tag request tags it with
+    no job to end, so the event is what refreshes the open drawer."""
+    class Tagger(FakeTagger):
+        available = False
+
+        def vocabulary(self):
+            return frozenset({"1girl", "smile"})
+
+    tagger = Tagger()
+    app = create_app(settings, registry(Expanded()), ModelRegistry({}), tagger=tagger)
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        wait_for(c, c.post("/jobs", json={"pipeline": "expanded", "request": {"prompt": "x"}}).json()["id"], "done")
+        [art] = c.get("/artifacts").json()["items"]
+        assert art["adherence"] is None and tagger.calls == 0
+        seen, publish = [], app.state.queue.hub.publish
+
+        def spy(type, **data):
+            if type == "artifact.tagged":
+                seen.append((data["id"], c.app.state.store.get(Artifact, data["id"]).adherence))
+            publish(type, **data)
+
+        app.state.queue.hub.publish = spy
+        tagger.available = True
+        assert len(c.get(f"/artifacts/{art['id']}/tags").json()) == 3
+        assert seen == [(art["id"], {"found": ["1girl", "smile"], "missed": [], "outside": ["red_scarf", "cinematic_composition"]})]
+
+
 def test_an_older_database_gains_the_adherence_column(tmp_path):
     import sqlite3
 
