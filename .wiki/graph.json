@@ -550,12 +550,14 @@
    "cross": true
   }
  ],
- "orphans": [],
+ "orphans": [
+  "docs/research/review-comic-phase-23-run-to-end-f3-1.md"
+ ],
  "counts": {
-  "docs": 39,
+  "docs": 40,
   "linked": 38,
   "read": 1,
-  "orphans": 0,
+  "orphans": 1,
   "pages": 4,
   "decisions": 44,
   "injectable_decisions": 5
