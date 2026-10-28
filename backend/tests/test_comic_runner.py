@@ -4,6 +4,7 @@ pauses against to_end, defaults and disabled optional stages, NONE fallback, sco
 stale edits, restart, cancellation, one failed step and its resume, no repeated GPU work for current
 hashes, no nested queue submission, and 1/4/16-page exports with synthetic art."""
 
+import asyncio
 import io
 import json
 import threading
@@ -25,7 +26,7 @@ from test_comic_script import page as split_page
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
-from studio.comic import choice, runner, scoring
+from studio.comic import choice, export, runner, scoring
 from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
@@ -73,6 +74,20 @@ class T2I(FakeT2I):
         yield from super().run(req, ctx)
 
 
+class HeldFaces(Faces):
+    """Faces that wait for `gate` (set unless a test clears it), saying so through `entered`."""
+
+    def __init__(self, found):
+        super().__init__(found)
+        self.gate, self.entered = threading.Event(), threading.Event()
+        self.gate.set()
+
+    def detect(self, image):
+        self.entered.set()
+        self.gate.wait(10)
+        return super().detect(image)
+
+
 class AnyJev(Jev):
     """Jev answering L01 (the first offered layout) unless `replies` says otherwise."""
 
@@ -104,7 +119,8 @@ def world(tmp_path, monkeypatch):
     w.settings = Settings(data_dir=tmp_path / "data")
     install_scorer(w.settings)
     expander = Expander(w.settings, gemini_url=w.gemini.url + "/")
-    faces, bodies = Faces([((0.62, 0.3, 0.78, 0.55), 0.9)]), Bodies([((0.55, 0.25, 0.85, 1.0), 0.9)])
+    faces, bodies = HeldFaces([((0.62, 0.3, 0.78, 0.55), 0.9)]), Bodies([((0.55, 0.25, 0.85, 1.0), 0.9)])
+    w.faces = faces
     w.app = lambda: create_app(w.settings, registry(
         ComicBeats(expander), ComicPages(expander), ComicPanels(expander), ComicLayout(w.jev.transport),
         ComicRender(None, None, w.settings, w.scorer), ComicCrop(), w.t2i, w.i2i, w.detail, ComicColour(), ComicColourMatch(),
@@ -214,8 +230,8 @@ def test_run_to_end_goes_from_the_situation_through_every_export(world, pages):
     assert run["status"] == "done", run
     assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"), "upscale": "skipped", "balloon_art": "skipped",
                             **({"unify": "skipped"} if pages == 16 else {})}  # fmt: skip
-    if pages == 16:  # a one-panel page has nothing to ask: it takes the generated layout, flagged, with no layout gate
-        assert run["passed"] == ["beats", "pages", "panels", "render", "bubbles"]
+    if pages == 16:  # a one-panel page has nothing to ask: it takes the generated layout, flagged, through the layout gate
+        assert run["passed"] == ["beats", "pages", "panels", "layout", "render", "bubbles"]
         flags = [a for a in run["attention"] if a["stage"] == "layout"]
         assert len(flags) == 16 and not any(a["blocking"] for a in flags) and "jobs" not in statuses(ep)
         assert all(p["layout_id"].startswith("gen-") for p in ep["pages"])
@@ -487,3 +503,112 @@ def test_reopen_pauses_at_the_gate_and_reset_puts_the_layout_back(world):
     assert r.json()["pages"][0]["layout_id"] != page["layout_id"]
     r = w.c.post(f"/comics/{ep['id']}/runs/{run_id}/stages/colour/reset", json={"expected_revision": r.json()["revision"]})
     assert r.status_code == 422
+
+
+# --- edits while a run works, and the guards around it (review round 1)
+
+
+def second_panel(ep) -> dict:
+    return sorted(ep["pages"][0]["panels"], key=lambda p: p["order"])[1]
+
+
+def test_an_edit_while_balloons_are_placed_renders_again_before_exporting(world):
+    w = world
+    w.faces.gate.clear()  # balloon placement waits in its detection
+    ep = episode(w, candidates=1, colour_match=False, unify={"enabled": False})
+    assert start(w, ep).status_code == 202
+    assert w.faces.entered.wait(60)
+    ep = get(w.c, ep)
+    second_panel(ep)["prompt"] += ", umbrella"
+    ep = save(w.c, ep).json()
+    w.faces.gate.set()
+    ep = settle(w, ep)
+    assert ep["run"]["status"] == "done", ep["run"]
+    # The stale panel rendered again before anything was exported, and the export is of the episode as it ended.
+    assert len(w.t2i.requests) == 3 and "umbrella" in w.t2i.requests[-1]["prompt"]
+    assert all(v["status"] == "accepted" for v in ep["panels"].values())
+    assert not export_of(w, ep, "png")["stale"]
+
+
+def test_an_edit_while_exporting_exports_every_format_again_from_one_revision(world, monkeypatch):
+    w = world
+    entered, release, real = threading.Event(), threading.Event(), export.write
+
+    async def held(store, data_dir, job):
+        if not entered.is_set():  # the first format waits after its snapshot
+            entered.set()
+            await asyncio.to_thread(release.wait, 10)
+        await real(store, data_dir, job)
+
+    monkeypatch.setattr(export, "write", held)
+    ep = episode(w, candidates=1)
+    assert start(w, ep, formats=["png", "cbz"]).status_code == 202
+    assert entered.wait(60)
+    ep = get(w.c, ep)
+    second_panel(ep)["lines"][0]["text"] = "다시 만나서 반가워."
+    ep = save(w.c, ep).json()
+    release.set()
+    ep = settle(w, ep)
+    assert ep["run"]["status"] == "done", ep["run"]
+    made = [export_of(w, ep, f) for f in ("png", "cbz")]  # both of the episode as it ended
+    assert [(e["status"], e["stale"]) for e in made] == [("ready", False), ("ready", False)], made
+
+
+def test_a_balloon_collision_stops_the_run_at_the_balloons_until_it_is_moved(world):
+    w = world
+    ep = run_to(w, episode(w, candidates=1), mode="review")
+    while ep["run"]["current_stage"] != "bubbles":
+        ep = resume(w, ep)
+    b = ep["pages"][0]["bubbles"][0]
+    b.update(box={**b["box"], "x": 0.3, "y": 0.0, "w": 0.2, "h": 0.04}, position_locked=True)  # above its frame, kept there
+    ep = resume(w, save(w.c, ep).json())
+    assert ep["run"]["status"] == "stopped" and ep["run"]["current_stage"] == "bubbles", ep["run"]
+    [stop] = [a for a in ep["run"]["attention"] if a["blocking"]]
+    assert "covers a face or another balloon" in stop["message"] and statuses(ep)["export"] == "pending"
+    ep["pages"][0]["bubbles"][0]["position_locked"] = False  # placed again, freely
+    ep = resume(w, save(w.c, ep).json())
+    while ep["run"]["status"] == "paused":
+        ep = resume(w, ep)
+    assert ep["run"]["status"] == "done", ep["run"]
+
+
+def test_a_changed_situation_is_refused_once_beats_exist(world):
+    w = world
+    ep = run_to(w, episode(w, candidates=1))
+    assert ep["run"]["status"] == "done"
+    w.input = {**w.input, "situation": "전혀 다른 이야기: 눈 오는 밤의 기차역."}
+    r = start(w, get(w.c, ep))
+    assert r.status_code == 422 and "differ from the ones these beats were written from" in r.json()["detail"]
+    pf = w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": w.input}).json()
+    assert any("differ" in b for b in pf["blocking"]) and get(w.c, ep)["run"]["id"] == ep["run"]["id"]
+
+
+def test_reopen_and_reset_of_an_earlier_run_wait_for_the_active_one(world):
+    w = world
+    ep = run_to(w, episode(w, candidates=1))
+    first = ep["run"]["id"]
+    ep = run_to(w, ep, mode="review")  # nothing left to do but the balloons gate
+    assert ep["run"]["status"] == "paused" and ep["run"]["current_stage"] == "bubbles" and ep["run"]["id"] != first
+    for action in ("reopen", "reset"):
+        r = w.c.post(f"/comics/{ep['id']}/runs/{first}/stages/layout/{action}", json={"expected_revision": ep["revision"]})
+        assert r.status_code == 409 and "paused" in r.json()["detail"], r.text
+    assert w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/cancel").status_code == 202
+    ep = get(w.c, ep)
+    r = w.c.post(f"/comics/{ep['id']}/runs/{first}/stages/layout/reopen", json={"expected_revision": ep["revision"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["run"]["id"] == first and r.json()["run"]["status"] == "paused"  # the episode's run again
+
+
+def test_a_generated_layout_pauses_at_the_layout_gate_in_review(world):
+    w = world
+    ep = run_to(w, episode(w, per_page=1, candidates=1), mode="review")
+    paused = []
+    while ep["run"]["status"] == "paused":
+        paused.append(ep["run"]["current_stage"])
+        if paused[-1] == "layout":  # its frames shown before any GPU work
+            assert ep["pages"][0]["layout_id"].startswith("gen-") and w.t2i.requests == []
+        ep = resume(w, ep)
+    assert paused == ["beats", "pages", "panels", "layout", "render", "bubbles"]
+    assert ep["run"]["status"] == "done", ep["run"]
+    r = w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/stages/layout/reset", json={"expected_revision": ep["revision"]})
+    assert r.status_code == 200 and r.json()["pages"][0]["layout_id"] is None

@@ -74,6 +74,11 @@ ACTIVE = ("running", "paused")
 TERMINAL = ("done", "failed", "cancelled")  # a job's (jobs.queue)
 POLL = 0.25  # seconds between reads of a job row or an export
 PASSES = 3  # a stage is planned at most this often in one drive (an edit made meanwhile), then it stops
+# Sweeps over every stage in one drive. The exports are written only by a sweep that began at the
+# revision the episode still has (each stage then found its work current), and kept only when the
+# episode still has it once they are written; an edit landing meanwhile takes another sweep.
+SWEEPS = 6
+PLACEMENT_STOPS = ("collision", "overflow")  # placement flags that stop a run at the balloons
 KEPT_RUNS = 10  # finished run records kept per episode, newest
 PANELS_PER_PAGE = (3, 6)  # the stated range an estimate uses before the panel script says how many
 # Measured on this machine (RTX 3080 10 GB), seconds, until the episode has its own timings: a
@@ -211,8 +216,9 @@ def apply_frames(page: Page, layout_id: str, frames: list) -> Page:
 
 
 def notices(ep: Episode) -> list[dict]:
-    """What a run lists without stopping: placement flags (a tail-less balloon among them), staging
-    checks, renders that found no pose in the library, generated balloons drawn as vector."""
+    """What a run lists: placement flags (a tail-less balloon among them), staging checks, renders
+    that found no pose in the library, generated balloons drawn as vector. None of them stops a run
+    but a balloon that collides or overflows (`blocking`): the plan stops those for repair."""
     ps, st, sc, es = service.pages(ep), service.state(ep), service.script(ep), service.settings(ep)
     ups = service.post_view(ps, st, sc, es)[3]
     placed, _, checks = service.bubbles_view(ps, st, sc, es, ups)
@@ -225,7 +231,8 @@ def notices(ep: Episode) -> list[dict]:
             p, line = owners[b.line_id]
             where = f"Page {page.index + 1}, panel {p.order + 1}, line {p.lines.index(line) + 1}"
             for flag in (placed[str(page.id)]["placements"].get(str(b.id)) or {}).get("attention", []):
-                out.append({"stage": "bubbles", "target": str(p.id), "message": f"{where}: {export.PLACEMENT.get(flag, flag)}", "blocking": False})
+                out.append({"stage": "bubbles", "target": str(p.id), "message": f"{where}: {export.PLACEMENT.get(flag, flag)}",
+                            "blocking": flag in PLACEMENT_STOPS})  # fmt: skip
             if b.mode == "generated" and b.generated is not None and b.generated.detection == "fallback_vector":
                 out.append({"stage": "balloon_art", "target": str(p.id), "message": f"{where}: the generated balloon is drawn as vector ({b.generated.reason})",
                             "blocking": False})  # fmt: skip
@@ -254,6 +261,15 @@ def _script_input(ep: Episode, given: dict | None) -> dict | None:
     return run and run.get("input")
 
 
+def _same_input(given: dict, written: dict | None) -> bool:
+    """A run's situation input is the one the episode's beats were written from: once beats exist the
+    run never writes them again, so a different one would be acknowledged and silently not used."""
+    try:
+        return written is not None and BeatsInput.model_validate(given).model_dump() == BeatsInput.model_validate(written).model_dump()
+    except ValidationError:
+        return False
+
+
 def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Episode, formats: list[str],
               given: dict | None = None, layout_provider: str | None = None) -> dict:
     """What a run of the episode would do and what stops it, before any expensive work: inputs and
@@ -270,6 +286,10 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     except ValidationError as e:
         blocking.append(f"the situation input is not valid: {e.errors()[0]['msg']}")
         beats_in = None
+    if given is not None and beats_in is not None and service.status(service.state(ep), sc, "beats") != "empty" \
+            and not _same_input(given, _script_input(ep, None)):
+        blocking.append("the situation, leads or locations differ from the ones these beats were written from: generate the beats "
+                        "again in Script › Beats to run from them, or put the form back as the beats were written")  # fmt: skip
     todo_script = {s: script_todo(ep, s) for s in SCRIPT}
     generates = [s for s, t in todo_script.items() if t == "generate"]
     if "beats" in generates and beats_in is None:
@@ -402,6 +422,12 @@ def _stage_rec(run: dict, stage: str) -> dict:
     return next(r for r in run["stage_runs"] if r["stage"] == stage)
 
 
+def _active(st: dict, but: str | None = None) -> dict | None:
+    """The episode's active (running or paused) run other than `but`: at most one may be, whichever
+    run record a request names."""
+    return next((r for r in st.get("orchestrations", {}).values() if r["status"] in ACTIVE and r["id"] != but), None)
+
+
 class Runner:
     """The episode runs of one app: their tasks on the event loop, and what each waits on."""
 
@@ -409,6 +435,7 @@ class Runner:
         self.store, self.queue, self.settings = store, queue, settings
         self.tasks: dict[str, asyncio.Task] = {}  # run id -> its drive
         self.waiting: dict[str, tuple[str, str, str]] = {}  # run id -> (episode id, "run" | "export", the id it waits on)
+        self.drawn: dict[str, set[str]] = {}  # run id -> balloons its drive sent for artwork: never twice in one drive
 
     # --- requests (on the event loop)
 
@@ -423,7 +450,7 @@ class Runner:
         held = st.setdefault("orchestrations", {})
         if (seen := next((r for r in held.values() if r["request_id"] == request_id), None)) is not None:
             return seen
-        if (cur := held.get(st.get("orchestration") or "")) is not None and cur["status"] in ACTIVE:
+        if (cur := _active(st)) is not None:
             raise service.Conflict(f"a run of this episode is {cur['status']}: continue, resume or cancel it first")
         if ep.revision != revision:
             raise service.Conflict(f"the episode changed since revision {revision}; reload it")
@@ -453,7 +480,7 @@ class Runner:
             raise service.Invalid("this run has finished: start a new one")
         if ep.revision != revision:
             raise service.Conflict(f"the episode changed since revision {revision}; reload it")
-        if (cur := st["orchestrations"].get(st.get("orchestration") or "")) is not None and cur["id"] != run_id and cur["status"] in ACTIVE:
+        if (cur := _active(st, run_id)) is not None:
             raise service.Conflict(f"another run of this episode is {cur['status']}: continue or cancel it first")
         run["continue"] = run["current_stage"] if run["status"] == "paused" else None
         run.update(status="running", error=None, cancel_requested=False, finished_at=None, resumed_revision=ep.revision)
@@ -505,6 +532,7 @@ class Runner:
         run["passed"] = [g for g in run["passed"] if g != stage]
         run.update(status="paused", current_stage=stage, finished_at=None)
         _stage_rec(run, stage)["status"] = "review"
+        st["orchestration"] = run_id  # an earlier run reopened is the episode's run again
         return service._write(self.store, ep, revision, stage_state_json=json.dumps(st))
 
     def reset(self, ep: Episode, run_id: str, stage: str, revision: int) -> Episode:
@@ -567,6 +595,8 @@ class Runner:
             raise service.Invalid(f"no run {run_id} in this episode")
         if run["status"] == "running":
             raise service.Invalid("the run is running: cancel it, or wait for its gate, first")
+        if (other := _active(service.state(ep), run_id)) is not None:  # it would change what that run works on
+            raise service.Conflict(f"another run of this episode is {other['status']}: continue or cancel it first")
         if ep.revision != revision:
             raise service.Conflict(f"the episode changed since revision {revision}; reload it")
         return run
@@ -652,40 +682,30 @@ class Runner:
             service.cancel(self.store, self.queue.cancel, ep, ident)
 
     async def _drive(self, episode_id: str, run_id: str) -> None:
+        """Sweeps over STAGES until one that began at the revision the episode still has wrote the
+        exports and the episode still has it: every stage then found its work current (a panel edited
+        while balloons were placed renders again first), and every format is of that one revision (an
+        edit landing while they were written is planned and exported again)."""
         began = time.monotonic()
+        settled: dict[str, tuple[str, str | None]] = {}  # stage -> what it ended as in an earlier sweep
         try:
-            for stage in STAGES:
-                if self._stopping(episode_id, run_id):
-                    self._end(episode_id, run_id, "cancelled")
-                    return
-                start = time.monotonic()
-                self._record(episode_id, run_id, lambda r, s=stage: (
-                    r.update(current_stage=s),
-                    _stage_rec(r, s).update(status="running", started_at=now().isoformat(), finished_at=None, note=None)))
-                status, note, target = await getattr(self, f"_{stage}")(episode_id, run_id)
-                if status == "review":
-                    status, note, target = self._gate(episode_id, run_id, stage)
-                seconds = time.monotonic() - start
-
-                def settle(r, s=stage, status=status, note=note, seconds=seconds):
-                    rec = _stage_rec(r, s)
-                    rec.update(status=status, note=note, finished_at=now().isoformat(), seconds=round(rec["seconds"] + seconds, 2))
-                    r["actual_metrics"]["stages"][s] = rec["seconds"]
-                    r["actual_metrics"]["seconds"] = round(r["actual_metrics"]["seconds"] + seconds, 2)
-                self._record(episode_id, run_id, settle)
-                if status == "cancelled" or self._stopping(episode_id, run_id):
-                    self._end(episode_id, run_id, "cancelled")
-                    return
-                if status == "review":
-                    self._end(episode_id, run_id, "paused")
-                    return
-                if status == "stopped":
-                    self._attend(episode_id, run_id, stage, [*self._kept(episode_id, run_id, stage),
-                                                             {"stage": stage, "target": target, "message": note, "blocking": True}])
-                    self._end(episode_id, run_id, "stopped", note)
-                    return
-            self._end(episode_id, run_id, "done")
-            self._record(episode_id, run_id, lambda r: r.update(current_stage=None))
+            for _ in range(SWEEPS):
+                revision = self._ep(episode_id).revision
+                for stage in STAGES:
+                    if stage == "export" and self._ep(episode_id).revision != revision:
+                        break  # this sweep changed the episode, or an edit came: plan every stage again first
+                    if (ended := await self._step(episode_id, run_id, stage, settled)) is not None:
+                        self._end(episode_id, run_id, *ended)
+                        return
+                else:
+                    if self._ep(episode_id).revision == revision:
+                        self._end(episode_id, run_id, "done")
+                        self._record(episode_id, run_id, lambda r: r.update(current_stage=None))
+                        return
+            why = "the episode kept changing while the run finished it: review it, then resume"
+            self._attend(episode_id, run_id, "export", [*self._kept(episode_id, run_id, "export"),
+                                                        {"stage": "export", "target": None, "message": why, "blocking": True}])
+            self._end(episode_id, run_id, "stopped", why)
         except asyncio.CancelledError:
             raise  # the app is stopping: recover marks the run interrupted
         except Exception as e:  # an unexpected failure stops the run with its reason
@@ -693,7 +713,41 @@ class Runner:
             self._end(episode_id, run_id, "stopped", f"the run failed unexpectedly: {e!r}")
         finally:
             self.waiting.pop(run_id, None)
+            self.drawn.pop(run_id, None)
             self._record(episode_id, run_id, lambda r: r["actual_metrics"].update(wall_seconds=round(time.monotonic() - began, 2)))
+
+    async def _step(self, episode_id: str, run_id: str, stage: str, settled: dict) -> tuple | None:
+        """One stage, recorded; how the run ends there ((status, error)), or None to go on. A later
+        sweep that finds nothing to do keeps the note the stage ended with before."""
+        if self._stopping(episode_id, run_id):
+            return ("cancelled",)
+        start = time.monotonic()
+        self._record(episode_id, run_id, lambda r, s=stage: (
+            r.update(current_stage=s),
+            _stage_rec(r, s).update(status="running", started_at=now().isoformat(), finished_at=None)))
+        status, note, target = await getattr(self, f"_{stage}")(episode_id, run_id)
+        if status == "review":
+            status, note, target = self._gate(episode_id, run_id, stage)
+        if note is None and settled.get(stage, ("",))[0] == status:
+            note = settled[stage][1]
+        settled[stage] = (status, note)
+        seconds = time.monotonic() - start
+
+        def settle(r, s=stage, status=status, note=note, seconds=seconds):
+            rec = _stage_rec(r, s)
+            rec.update(status=status, note=note, finished_at=now().isoformat(), seconds=round(rec["seconds"] + seconds, 2))
+            r["actual_metrics"]["stages"][s] = rec["seconds"]
+            r["actual_metrics"]["seconds"] = round(r["actual_metrics"]["seconds"] + seconds, 2)
+        self._record(episode_id, run_id, settle)
+        if status == "cancelled" or self._stopping(episode_id, run_id):
+            return ("cancelled",)
+        if status == "review":
+            return ("paused",)
+        if status == "stopped":
+            self._attend(episode_id, run_id, stage, [*self._kept(episode_id, run_id, stage),
+                                                     {"stage": stage, "target": target, "message": note, "blocking": True}])
+            return ("stopped", note)
+        return None
 
     def _kept(self, episode_id: str, run_id: str, stage: str) -> list[dict]:
         run = self._run(episode_id, run_id) or {"attention": []}
@@ -741,14 +795,19 @@ class Runner:
             return
         apply = {pid for pid in picks if by_id[pid].layout_id is None}
         if apply:
-            before = {str(p.id): {"layout_id": p.layout_id, "bubbles": [b.model_dump(mode="json") for b in p.bubbles],
-                                  "panels": [{"id": str(q.id), "polygon": [list(v) for v in q.polygon], "bleed_edges": list(q.bleed_edges)} for q in p.panels]}
-                      for p in ps if str(p.id) in apply}  # fmt: skip
             new = [apply_frames(p, picks[str(p.id)]["layout_id"], picks[str(p.id)]["frames"]) if str(p.id) in apply else p for p in ps]
             ep = service.save(self.store, ep, ep.revision, [p.model_dump(mode="json") for p in new], None)
-            self._record(episode_id, run_id, lambda r: _stage_rec(r, "layout").update(before={**before, **(_stage_rec(r, "layout").get("before") or {})}))
+            self._keep_before(episode_id, run_id, ps, apply)
         ep = self.store.get(Episode, episode_id)
         service.accept_layouts(self.store, ep, ep.revision, [{"page_id": pid, "question_hash": res["question_hash"]} for pid, res in picks.items()])
+
+    def _keep_before(self, episode_id: str, run_id: str, ps: list[Page], ids: set[str]) -> None:
+        """The frames and balloons the pages `ids` had before this run laid them out, kept for Reset:
+        the earliest per page (a reopened layout applied again keeps what the run first replaced)."""
+        before = {str(p.id): {"layout_id": p.layout_id, "bubbles": [b.model_dump(mode="json") for b in p.bubbles],
+                              "panels": [{"id": str(q.id), "polygon": [list(v) for v in q.polygon], "bleed_edges": list(q.bleed_edges)} for q in p.panels]}
+                  for p in ps if str(p.id) in ids}  # fmt: skip
+        self._record(episode_id, run_id, lambda r: _stage_rec(r, "layout").update(before={**before, **(_stage_rec(r, "layout").get("before") or {})}))
 
     # --- starting and waiting
 
@@ -877,7 +936,9 @@ class Runner:
                     r = service._layout_run(st, first)
                     why = ((r or {}).get("results", {}).get(first) or {}).get("error") or (r or {}).get("error") or "no answer"
                     return "stopped", f"page {index[first]}'s layout: {why}", first
-                return ("review", None, None) if todo["review"] else ("done", None, None)
+                run = self._run(episode_id, run_id)
+                generated = bool(_stage_rec(run, "layout").get("generated")) and "layout" not in run["passed"]
+                return ("review", None, None) if todo["review"] or generated else ("done", None, None)
             asked_once.update(ask)
             lib = await asyncio.to_thread(layouts.library)
             ep = self._ep(episode_id)
@@ -920,6 +981,10 @@ class Runner:
             service.save(self.store, ep, ep.revision, [p.model_dump(mode="json") for p in new], None)
         except (service.Invalid, service.Conflict, ValidationError) as e:
             return _message(e)
+        self._keep_before(episode_id, run_id, ps, set(page_ids))
+        # Laid out by the run, like an answer: the layout gate shows them before anything is rendered.
+        self._record(episode_id, run_id, lambda r: _stage_rec(r, "layout").update(
+            generated=list(dict.fromkeys([*(_stage_rec(r, "layout").get("generated") or []), *page_ids]))))
         index = {str(p.id): p.index + 1 for p in ps}
         self._attend(episode_id, run_id, "layout", [*self._kept(episode_id, run_id, "layout"), *(
             {"stage": "layout", "target": pid, "blocking": False,
@@ -1056,7 +1121,11 @@ class Runner:
             placed = service.bubbles_view(ps, st, sc, es, service.post_view(ps, st, sc, es)[3])[0]
             stale = [pid for pid, v in placed.items() if v["status"] != "current"]
             if not stale:
-                self._attend(episode_id, run_id, "bubbles", [n for n in notices(ep) if n["stage"] == "bubbles"])
+                found = [n for n in notices(ep) if n["stage"] == "bubbles"]
+                self._attend(episode_id, run_id, "bubbles", [n for n in found if not n["blocking"]])
+                if stops := [n for n in found if n["blocking"]]:  # moved or reworded there, Resume places it again
+                    more = f" (and {len(stops) - 1} more)" if len(stops) > 1 else ""
+                    return "stopped", f"{stops[0]['message']}{more}: move it or shorten the line, then resume", stops[0]["target"]
                 passed = "bubbles" in (self._run(episode_id, run_id) or {}).get("passed", [])
                 return ("done", None, None) if passed else ("review", None, None)
             ended = await self._op(episode_id, run_id, "bubbles", lambda e, stale=stale: service.start_bubbles(
@@ -1076,7 +1145,10 @@ class Runner:
         generated = [b for page in ps for b in page.bubbles if b.mode == "generated"]
         if not generated:
             return "skipped", "no balloon is set to Generated", None
-        need = [str(b.id) for page in ps for b in service.showing(page, ups, st, es).bubbles if b.mode == "generated" and b.generated is None]
+        drawn = self.drawn.setdefault(run_id, set())  # a failed artwork is drawn as vector, not sent again by a later sweep
+        need = [str(b.id) for page in ps for b in service.showing(page, ups, st, es).bubbles
+                if b.mode == "generated" and b.generated is None and str(b.id) not in drawn]  # fmt: skip
+        drawn.update(need)
         if need:
             ended = await self._op(episode_id, run_id, "balloon_art", lambda e: service.start_balloon_art(
                 self.store, self.submit, e, e.revision, str(uuid.uuid4()), need))
@@ -1106,6 +1178,8 @@ class Runner:
             blocking, attention = export.preflight(self.store, ep, page_ids, self.settings.data_dir)
             if blocking:
                 return "stopped", blocking[0], None
+            if stops := [n for n in notices(ep) if n["blocking"]]:  # never exported past: what stops at the balloons stops here too
+                return "stopped", stops[0]["message"], stops[0]["target"]
             # What it exports past is what the run already listed as notices, recorded in the manifest.
             out = export.begin(self.store, ep, self.settings.data_dir, fmt, page_ids, attention, str(uuid.uuid4()))
             self._record(episode_id, run_id, lambda r, fmt=fmt, out=out: _stage_rec(r, "export")["exports"].update({fmt: out["export_id"]}))

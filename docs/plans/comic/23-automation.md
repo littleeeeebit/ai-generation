@@ -201,9 +201,17 @@ Peaks over the whole session, sampled each second:
 - A CBZ reader honouring `Manga=YesAndRightToLeft` (none is installed; checked in the file only), and a PDF viewer honouring `/R2L` in two-page view (Chrome does not).
 - Phase 13.1 aesthetic criteria, intentionally deferred.
 
+### Review round 1 (2026-10-28)
+
+- An edit landing after its stage had passed (a panel prompt changed while balloons were placed) was exported stale as a done run, and an edit landing between formats left them of different revisions. The run now sweeps the stages again until one sweep that began at the episode's current revision writes every export and the revision is still the same afterward. Each sweep finds only the stale work. The exports are written once in common flows, and the run stops after six sweeps if the episode keeps changing. A balloon whose artwork failed is not sent again by a later sweep.
+- A balloon covering a face or another balloon, or text overflowing, was only a flag. Both now stop the run at the balloons, and export refuses them too. Speaker uncertainty and an unknown speaker stay nonblocking flags.
+- A situation, leads or locations differing from the ones the existing beats were written from was silently ignored. Preflight now refuses it and names the two repairs.
+- Reopen and Reset of an earlier run could take over an episode while another run was running or paused. They now wait for that run like Start and Resume, and Reopen makes the reopened run the episode's run.
+- A layout the runner generated (no Choice, or NONE) skipped the layout gate in review mode and had nothing to reset to. It now pauses at the gate, with its earlier frames kept for Reset.
+
 ### Automated checks
 
-`backend/tests/test_comic_runner.py` has 16 tests. They drive fake Gemini, Jev, T2I, I2I, detail, scorer and detection pipelines through the real queue and service:
+`backend/tests/test_comic_runner.py` has 22 tests. They drive fake Gemini, Jev, T2I, I2I, detail, scorer and detection pipelines through the real queue and service:
 
 - the whole sequence for 1, 4 and 16 pages (the 16-page case bounded: 1 candidate, unify off), checking export order, PDF pages, CBZ names and layered pages; that the submitting thread is never a queue worker; and that a second run makes no job and reuses the exports;
 - review pauses at every gate, with an edit taken at the beats gate; a hand-picked layout staying manual;
@@ -215,4 +223,9 @@ Peaks over the whole session, sampled each second:
 - cancel after a saved candidate, then Resume reusing it;
 - a restart marking the run interrupted, then Resume submitting only what is missing;
 - an edit rerunning only what it staled, and a line edit re-exporting with no job;
-- Reopen pausing at its gate, and Reset putting the layout back (422 where a stage keeps nothing).
+- Reopen pausing at its gate, and Reset putting the layout back (422 where a stage keeps nothing);
+- an edit while balloons are placed rendering again before the export, and an edit while exporting exporting every format again from one revision;
+- a balloon collision stopping the run at the balloons until it is moved;
+- a changed situation refused once beats exist;
+- Reopen and Reset of an earlier run waiting for the active one;
+- a generated layout pausing at the layout gate, then resetting.
