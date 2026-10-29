@@ -23,7 +23,7 @@ export type Actions = {
   onUpscale: (source: number, scale: number) => void
   onAnimate: (source: number) => void // the bar in Animate, this image as the first frame
   onLastFrame?: (id: number) => void // set only while Animate has a first frame
-  onReference?: (id: number) => void // set only while H3 · references has room for one more
+  onReference?: (id: number) => void // set only while H3 · references has room for one more, or on MOSS Base
   onHold: (source: number, mode: (typeof HOLDS)[number]) => void
 }
 
@@ -466,7 +466,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
               Use as last frame
             </Button>
             {actions.onReference && (
-              <Button variant="secondary" className="col-span-2" title="The next reference of H3 · references, in order" onClick={() => actions.onReference!(artifact.id!)}>
+              <Button variant="secondary" className="col-span-2" title="The next reference of H3 · references, or MOSS Base's Picture 1" onClick={() => actions.onReference!(artifact.id!)}>
                 Use as reference
               </Button>
             )}

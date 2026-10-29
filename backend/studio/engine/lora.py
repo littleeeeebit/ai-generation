@@ -625,3 +625,94 @@ def h3_apply(transformer, state: LoraState, patches: list[H3Patch]) -> None:
         for mod in quantized.values():
             mod.loras = []
         raise
+
+
+# --- MOSS: runtime terms on the INT8 block projections -----------------------------------------
+
+
+def moss_key_map(transformer) -> dict[str, Any]:
+    """LoRA module name (ComfyUI's `diffusion_model.` spelling, as ai-toolkit saves MOSS LoRAs)
+    -> the transformer's QuantLinear. q, k and v name their rows of the fused `proj.qkv`."""
+    from studio.engine.quant import QuantLinear
+
+    out = {}
+    for name, mod in transformer.named_modules():
+        if isinstance(mod, QuantLinear):
+            out[f"diffusion_model.{name}"] = mod
+            if name.endswith(".proj.qkv"):
+                for part in "qkv":
+                    out[f"diffusion_model.{name[:-3]}{part}"] = mod
+    return out
+
+
+@dataclass
+class MossPatch:
+    path: Path
+    name: str
+    strength: float
+
+
+def moss_targets(name: str, header: dict, keys: dict) -> tuple[dict, dict]:
+    """(module -> its parts, for the unfused layers; `...proj` -> {q, k, v: parts}, for the fused
+    qkv). Refuses the file, naming the keys, when any key reaches no layer as a low-rank pair (a
+    full `diff` / `diff_b` delta included: an INT8 layer cannot take one), or a fused layer gets
+    fewer than all three of q, k and v."""
+    groups, unmatched = _groups(header)
+    targets, fused = {}, {}
+    for module, parts in groups.items():
+        extra = [key for role, key in parts.items() if role not in ("up", "down", "alpha")]
+        if extra:
+            unmatched.extend(extra)
+        elif module not in keys or not {"up", "down"} <= parts.keys():
+            unmatched.extend(parts.values())
+        elif module.endswith((".proj.q", ".proj.k", ".proj.v")):
+            fused.setdefault(module[:-2], {})[module[-1]] = parts
+        else:
+            targets[module] = parts
+    for got in fused.values():
+        if set(got) != set("qkv"):
+            unmatched.extend(v for parts in got.values() for v in parts.values())
+    _refuse_unmatched(name, unmatched)
+    return targets, {base: got for base, got in fused.items() if set(got) == set("qkv")}
+
+
+def moss_apply(transformer, patches: list[MossPatch]) -> None:
+    """Make the transformer's runtime LoRA terms exactly these (none: the stock model). A LoRA's
+    q, k and v pairs become one term on the fused qkv, exactly: downs stacked, ups block-diagonal
+    with each one's alpha / rank in it. Every key must reach a layer, or the file is refused,
+    naming the keys, before any layer changes. The factors stay on the layer's device."""
+    import torch
+    from safetensors import safe_open
+
+    want = tuple((str(p.path), p.strength, p.path.stat().st_mtime_ns) for p in patches)
+    if getattr(transformer, "studio_loras", ()) == want:
+        return
+    if getattr(transformer, "studio_lora_keys", None) is None:
+        transformer.studio_lora_keys = moss_key_map(transformer)
+    keys = transformer.studio_lora_keys
+    terms: dict[int, list] = {}
+    for p in patches:
+        header, _ = read_header(p.path)
+        targets, fused = moss_targets(p.name, header, keys)
+        with safe_open(p.path, framework="pt", device="cpu") as f:
+
+            def pair(module, parts, out_f, in_f):
+                down, up = f.get_tensor(parts["down"]).float(), f.get_tensor(parts["up"]).float()
+                rank = down.shape[0]
+                if down.shape != (rank, in_f) or up.shape != (out_f, rank):
+                    raise LoraError(f"{p.name}: {module} is {tuple(up.shape)} × {tuple(down.shape)}, the layer is {out_f} × {in_f}")
+                alpha = f.get_tensor(parts["alpha"]).item() if "alpha" in parts else rank
+                return down, up * (alpha / rank)
+
+            for module, parts in targets.items():
+                target = keys[module]
+                down, up = pair(module, parts, target.out_features, target.in_features)
+                terms.setdefault(id(target), []).append((down, up, p.strength))
+            for base, got in fused.items():
+                target = keys[f"{base}.qkv"]
+                downs, ups = zip(*(pair(f"{base}.{n}", got[n], target.out_features // 3, target.in_features) for n in "qkv"))
+                terms.setdefault(id(target), []).append((torch.cat(downs), torch.block_diag(*ups), p.strength))
+    for mod in {id(m): m for m in keys.values()}.values():
+        dev = mod.weight.device
+        mod.loras = [(a.to(dev, torch.bfloat16), b.to(dev, torch.bfloat16), s) for a, b, s in terms.get(id(mod), [])]
+    transformer.studio_loras = want

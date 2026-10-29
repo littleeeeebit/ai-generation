@@ -135,6 +135,13 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
         if len(refs) > cap:
             raise ValueError(f"characters {names} bring the references to {len(refs)}; at most {cap}")
         out["references"] = refs
+
+    # MOSS Base takes one reference picture: the first character's first one, unless the request
+    # names its own. SFT has no reference (CharRef is a Base LoRA), so its characters bring tags only.
+    if "reference" in Request.model_fields and request.get("reference") is None and request.get("variant", "base") == "base":
+        first = next((r for s in sheets for r in s.references), None)
+        if first is not None:
+            out["reference"] = first
     return out
 
 
