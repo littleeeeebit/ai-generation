@@ -152,6 +152,7 @@ preserved. The 2026-09-24 rows originated in the studio plan.
 | 2026-09-24 | C5 lighting consistency | Scene tags → colour matching → low-strength i2i unifying pass | Adds step D to the recommendation |
 | 2026-09-26 | C5 unifying pass | On by default | Yes — recommended off |
 | 2026-09-26 | Colour | Colour by default; monochrome is an option | No |
+| 2026-10-29 | Panel renderer | An episode setting: Anima (default) or MOSS Base + CharRef, Picture 1 the panel's first staged character's first reference. On MOSS the pose controls, face detail, previous-panel i2i and unifying pass (all Anima) are skipped and recorded per panel (`docs/plans/moss/3-comic-renderer.md`) | No |
 | 2026-09-26 | Monochrome | `monochrome, greyscale, screentone` added, and every colour tag removed — prompt, expansion and character-sheet tags alike — by a colour-word dictionary match (`blue hair`, `red eyes`, `colorful`, …) | Adds the colour-tag removal |
 
 ### Bubbles and lettering

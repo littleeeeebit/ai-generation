@@ -16,7 +16,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfReader
-from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode, save
+from test_characters import upload
+from test_comic import FakeDetail, FakeI2I, FakeMoss, FakeT2I, get, new_episode, save
 from test_comic_bubbles import BalloonInpaint, Bodies, Faces
 from test_comic_candidates import Scorer, install_scorer
 from test_comic_choice import KEY, Jev, reply
@@ -26,12 +27,13 @@ from test_comic_script import page as split_page
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
-from studio.comic import choice, export, runner, scoring
+from studio.comic import choice, export, runner, scoring, service
 from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Job
+from studio.pipelines import t2i_moss
 from studio.pipelines.base import registry
 from studio.recipes.comic import (
     ComicBalloonArt,
@@ -118,6 +120,7 @@ def world(tmp_path, monkeypatch):
 
     w.gemini = FakeServer(gemini)
     w.jev, w.t2i, w.i2i, w.detail, w.scorer, w.paint = AnyJev(), T2I(), FakeI2I(), FakeDetail(), Scorer(), BalloonInpaint()
+    w.moss = FakeMoss()
     w.scorer.values = [0.3, 0.8]  # the second candidate is kept
     w.settings = Settings(data_dir=tmp_path / "data")
     install_scorer(w.settings)
@@ -126,7 +129,7 @@ def world(tmp_path, monkeypatch):
     w.faces = faces
     w.app = lambda: create_app(w.settings, registry(
         ComicBeats(expander), ComicPages(expander), ComicPanels(expander), ComicLayout(w.jev.transport),
-        ComicRender(None, None, w.settings, w.scorer), ComicCrop(), w.t2i, w.i2i, w.detail, ComicColour(), ComicColourMatch(),
+        ComicRender(None, None, w.settings, w.scorer), ComicCrop(), w.t2i, w.moss, w.i2i, w.detail, ComicColour(), ComicColourMatch(),
         ComicUnify(), ComicBubbles(faces, bodies), ComicBalloonArt(w.settings.data_dir), ComicBalloonCrop(), ComicBalloonComposite(),
         w.paint), ModelRegistry({}), expander)  # fmt: skip
     try:
@@ -317,7 +320,7 @@ def test_preflight_shows_defaults_and_counts_and_refuses_without_reading_secrets
     pf = r.json()
     assert pf["blocking"] == [] and GEMINI_KEY not in r.text and KEY not in r.text
     assert pf["defaults"] | {} == {"candidates": 2, "detail_faces": True, "colour_match": True, "unify": True, "upscale": False,
-                                   "colour_mode": "colour"}  # fmt: skip
+                                   "colour_mode": "colour", "renderer": "anima"}  # fmt: skip
     # Before the panel script, the stated range per page; the estimate covers both ends.
     assert (pf["counts"]["pages"], pf["counts"]["panels_low"], pf["counts"]["panels_high"]) == (4, 12, 24)
     assert 0 < pf["estimate"]["low"] < pf["estimate"]["high"] and pf["providers"] == {"script": "gemini", "layout": "jev"}
@@ -384,6 +387,38 @@ def test_optional_stages_off_are_skipped(world):
     assert ep["run"]["status"] == "done"
     assert {k: v for k, v in statuses(ep).items() if v == "skipped"} == dict.fromkeys(("colour", "unify", "upscale", "balloon_art"), "skipped")
     assert w.i2i.requests == [] and not {"comic.colour_match", "comic.unify"} & {j.pipeline for j in jobs(w)}
+
+
+def test_a_moss_run_renders_every_panel_on_moss_and_reports_the_anima_only_steps_skipped(world):
+    w = world
+    w.settings.loras_dir.mkdir(parents=True, exist_ok=True)
+    (w.settings.loras_dir / t2i_moss.CHARREF).write_bytes(b"charref")
+    ep = episode(w, renderer="moss")
+    [lead] = w.input["lead_ids"]
+    ref = upload(w.c)
+    assert w.c.patch(f"/characters/{lead}", json={"references": [ref]}).status_code == 200
+    ep = run_to(w, get(w.c, ep), formats=["png", "pdf", "cbz"])
+    run = ep["run"]
+    assert run["status"] == "done", run
+    assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"), "unify": "skipped", "upscale": "skipped", "balloon_art": "skipped"}
+    stage = {s["stage"]: s for s in run["stage_runs"]}
+    assert stage["unify"]["note"] == f"MOSS: {service.ANIMA_ONLY['unify']}"
+    assert stage["render"]["note"] == "MOSS: 2 panels skipped Anima-only steps (listed below)"
+    # Two panels, two candidates each, all on MOSS with the lead's reference; nothing on Anima.
+    assert len(w.moss.requests) == 4 and {r["reference"] for r in w.moss.requests} == {ref}
+    assert w.t2i.requests == w.i2i.requests == w.detail.requests == [] and len(w.scorer.calls) == 2
+    skipped = [a for a in run["attention"] if "skipped on MOSS" in a["message"]]
+    assert len(skipped) == 2 and not any(a["blocking"] for a in skipped)
+    assert all(service.ANIMA_ONLY["detail"] in a["message"] and service.ANIMA_ONLY["unify"] in a["message"] for a in skipped)
+    assert {export_of(w, ep, f)["status"] for f in ("png", "pdf", "cbz")} == {"ready"}
+
+
+def test_preflight_refuses_a_moss_run_without_charref(world):
+    w = world
+    ep = episode(w, renderer="moss")
+    r = w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": w.input, "formats": ["png"]})
+    assert r.status_code == 200, r.text
+    assert any(t2i_moss.CHARREF_FETCH in b for b in r.json()["blocking"])
 
 
 def test_none_takes_the_generated_layout(world):

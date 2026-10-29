@@ -346,6 +346,13 @@ test('a colour mode or expansion change makes the preview hash stop counting', (
   assert.equal(draftHash(saved, saved, undefined, [], [], settings, settings), undefined)
 })
 
+test('switching the renderer makes the preview hash stop counting; no renderer reads as Anima', () => {
+  const saved = blankPage(0).panels[0]
+  const preview = { inputs: { [saved.id]: renderInputs(saved, [], settings) }, hashes: { [saved.id]: 'h1' } }
+  assert.equal(draftHash(saved, saved, preview, [], [], { ...settings, renderer: 'anima' as const }, settings), 'h1')
+  assert.equal(draftHash(saved, saved, preview, [], [], { ...settings, renderer: 'moss' as const }, settings), '')
+})
+
 test('a scene or lead edit makes the preview hash stop counting; removing a scene unbinds its panels', () => {
   const scene = { id: 's', location_id: 3, lighting_tags: 'dusk', time_tags: '' }
   const saved = { ...blankPage(0).panels[0], scene_id: 's' }

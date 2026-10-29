@@ -189,6 +189,7 @@ from studio.comic.models import (
     side,
     simple,
 )
+from studio.engine.moss import MOSS_BASE
 from studio.engine.registry import ANIMA
 from studio.jobs.store import Artifact, Character, Episode, Job, Location, Store, now
 from studio.pipelines import cast
@@ -215,6 +216,32 @@ DETAIL = {"crop_factor": 2.5, "steps": 20, "max_faces": 4}
 # What a face is redrawn with in a panel of more than one character: no one's identity tags.
 GENERIC_FACE = "masterpiece, best quality, detailed face, detailed eyes"
 T2I_ONLY = ("ratios", "megapixels", "detail_faces")  # what an i2i request of a t2i one leaves out
+# MOSS 3: a panel on MOSS Base, the card's sampling (t2i.moss's defaults) at the render's megapixels,
+# CharRef drawing its first staged character from that character's first reference.
+MOSS_RENDER = {"variant": "base", "megapixels": RENDER["megapixels"], "batch": 1}
+PIPELINE = {"anima": "t2i.anima", "moss": "t2i.moss"}
+# What a MOSS panel skips, and why: each one runs Anima on the panel, which would redraw it in Anima's style.
+ANIMA_ONLY = {
+    "pose": "pose controls are Anima LLLite: the panel renders without its pose",
+    "continuation": "previous-panel i2i is i2i.anima: the panel renders from its prompt",
+    "detail": "the face detailer is detail.face on Anima: the kept candidate is used as rendered",
+    "unify": "the unifying pass is i2i.anima: the panel keeps its art",
+    "loras": "the sheets' LoRAs are Anima LoRAs: MOSS takes none",
+}
+
+
+def moss(es: EpisodeSettings) -> bool:
+    return es.renderer == "moss"
+
+
+def detailing(es: EpisodeSettings) -> bool:
+    """Whether kept candidates are face-detailed: the setting, on Anima only."""
+    return es.detail_faces and not moss(es)
+
+
+def unifying(es: EpisodeSettings) -> bool:
+    """Whether the unifying pass runs: the setting, on Anima only."""
+    return es.unify.enabled and not moss(es)
 
 
 class Conflict(Exception):
@@ -271,19 +298,27 @@ def _page_storage(raw: list[dict], st: dict) -> dict:
 
 def _settings_storage(raw: dict, st: dict) -> dict:
     """Keep the settings readable by the phase 19.5 base, whose settings forbid unknown fields:
-    per-panel upscaling (phase 21) is held in the stage metadata, and only when it is not the default."""
+    per-panel upscaling (phase 21) and the renderer (MOSS 3) are held in the stage metadata, and only
+    when they are not the default."""
     up = raw.pop("upscale", None)
     if up is not None and UpscaleSettings.model_validate(up) != UpscaleSettings():
         st["upscale_settings"] = up
     else:
         st.pop("upscale_settings", None)
+    if raw.pop("renderer", "anima") == "moss":
+        st["renderer"] = "moss"
+    else:
+        st.pop("renderer", None)
     return {"settings_json": json.dumps(raw), "stage_state_json": json.dumps(st)}
 
 
 def settings(ep: Episode) -> EpisodeSettings:
     raw = json.loads(ep.settings_json)
-    if (up := json.loads(ep.stage_state_json).get("upscale_settings")) is not None:
+    held = json.loads(ep.stage_state_json)
+    if (up := held.get("upscale_settings")) is not None:
         raw["upscale"] = up
+    if "renderer" in held:
+        raw["renderer"] = held["renderer"]
     return EpisodeSettings.model_validate(raw)
 
 
@@ -472,9 +507,24 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     expansion as before phase 8, one that continues from none as before phase 14, one with the default pose and no maps as
     before phase 16. Phase 19.5: the render hint, when the panel has one (render_hint), so a
     staging or line edit that moves its people to other sides stales it; a panel without one
-    hashes as before."""
+    hashes as before. MOSS 3: a MOSS panel hashes its prompt, size, settings and the lead whose
+    reference is its Picture 1 (picture_lead), not what it skips (ANIMA_ONLY: LoRAs, pose, the
+    panel it continues from); an Anima panel hashes as before."""
     r = prompts.resolve(p, sc)
     hint = render_hint(p, sc, es, ps)[0] if p.scene_id is not None else None
+    if moss(es):
+        return _hash({
+            "v": HASH_VERSION,
+            "pipeline": PIPELINE["moss"],
+            "model": MOSS_BASE,
+            "prompt": r.prompt,
+            "size": render_size(p),
+            "settings": MOSS_RENDER,
+            "picture": picture_lead(p, sc, ps),
+            **({"mono": prompts.colour_words()[0]} if prompts.colour_mode(p, es) == "monochrome" else {}),
+            **({"expand": es.expand.model_dump()} if es.expand else {}),
+            **({"hint": hint} if hint else {}),
+        })
     return _hash({
         "v": HASH_VERSION,
         "pipeline": "t2i.anima",
@@ -490,6 +540,23 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
         **({"controls": [c.model_dump() for c in p.controls]} if p.controls else {}),
         **({"hint": hint} if hint else {}),
     })
+
+
+def picture_lead(p: Panel, sc: Script, ps: list[Page]) -> int | None:
+    """The lead a MOSS panel draws from its reference (Picture 1): the first of its leads in its
+    scene's staging (right to left, staging.of), else its first lead; None with no lead. Only one:
+    the other people of the panel are drawn from their tags."""
+    scene = next((s for s in sc.scenes if s.id == p.scene_id), None)
+    order = staging.of(scene, scene_panels(ps, scene.id)) if scene is not None else []
+    staged = [int(r[5:]) for r in order if r.startswith("lead:") and int(r[5:]) in p.leads]
+    return next(iter([*staged, *p.leads]), None)
+
+
+def picture(store: Store, lead: int | None) -> int | None:
+    """That lead's first reference, read from its live sheet when the render is queued (the
+    episode's sheet copies hold tags and LoRAs, no pictures); None without one."""
+    row = store.get(Character, lead) if lead is not None else None
+    return next(iter(row.references), None) if row is not None else None
 
 
 def _positions(ps: list[Page]) -> dict[str, tuple[tuple[int, int], Panel]]:
@@ -528,8 +595,8 @@ def source(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) 
     (Invalid, naming what to do): a panel of the episode, read earlier, of the same scene, shot and
     angle, not rendering now, with an image made for what it now is (its kept image, detailed when
     it has one) and not about to get another (source_stale). None when p continues from none: a
-    render from its prompt. Never a quiet t2i."""
-    if p.continues_from is None:
+    render from its prompt. Never a quiet t2i, except on MOSS, which skips it openly (ANIMA_ONLY)."""
+    if p.continues_from is None or moss(es):
         return None
     at = _positions(ps)
     here = at[str(p.id)][0]
@@ -580,8 +647,8 @@ def source_stale(ps: list[Page], st: dict, es: EpisodeSettings, p: Panel) -> boo
     """Whether the (earlier) panel p continues from is to get another image with no edit of its
     own: the image it holds has a stale face detail (image_detail_stale), or it waits on its own
     source the same way. Such a p is not rendered or accepted meanwhile; once a current image
-    replaces the source's, it stales p through the input hash (_link)."""
-    if p.continues_from is None:
+    replaces the source's, it stales p through the input hash (_link). On MOSS p draws from no source."""
+    if p.continues_from is None or moss(es):
         return False
     at = _positions(ps)
     here, there = at.get(str(p.id)), at.get(str(p.continues_from))
@@ -606,7 +673,7 @@ def image_detail_stale(st: dict, es: EpisodeSettings, p: Panel) -> bool:
                 return d["hash"] != detail_hash(es)
             if c.get("raw_artifact_id") == p.image_id:
                 if d is None:
-                    return es.detail_faces
+                    return detailing(es)
                 return d["status"] != "no_faces" and (d["status"] == "done" or d["hash"] != detail_hash(es))
     return False
 
@@ -669,7 +736,7 @@ def crop_box(size: tuple[int, int], target: tuple[int, int], faces: Sequence[Seq
 
 def detail_hash(es: EpisodeSettings) -> str:
     """The face detail setting a kept image is detailed with (models.Detail.hash)."""
-    return _hash({"detail": {**DETAIL, "strength": es.detail_strength} if es.detail_faces else None})
+    return _hash({"detail": {**DETAIL, "strength": es.detail_strength} if detailing(es) else None})
 
 
 def _detail(p: Panel, r: prompts.Resolved, mode: str, es: EpisodeSettings) -> dict | None:
@@ -679,7 +746,7 @@ def _detail(p: Panel, r: prompts.Resolved, mode: str, es: EpisodeSettings) -> di
     tags and only the location's LoRAs: detection finds faces, not whose they are, so no one's
     identity is drawn onto a face picked by its size (per-character prompts wait for manual face
     anchors)."""
-    if not es.detail_faces:
+    if not detailing(es):
         return None
     knobs = {"engine": 2, "batch": 1, "strength": es.detail_strength, **DETAIL, "none_ok": True}
     if len(p.leads) + len(p.extras) <= 1:
@@ -827,12 +894,12 @@ def resumable(st: dict, panel_id: str, h: str) -> tuple[dict, PanelCandidates] |
     return run, PanelCandidates.model_validate(run["candidates"])
 
 
-def candidate_step(image: dict, cont: dict | None, source: int | None, seed: int) -> tuple[str, dict]:
-    """The step one candidate renders by: t2i from the prompt, or for a continuation (phase 14)
-    i2i from `source` (the source panel's image, or its crop) at the continuation's strength, at
-    the source's size, which is the panel's render size."""
+def candidate_step(image: dict, cont: dict | None, source: int | None, seed: int, t2i: str = PIPELINE["anima"]) -> tuple[str, dict]:
+    """The step one candidate renders by: t2i from the prompt (`t2i`: the renderer's pipeline), or
+    for a continuation (phase 14, Anima only) i2i from `source` (the source panel's image, or its
+    crop) at the continuation's strength, at the source's size, which is the panel's render size."""
     if cont is None:
-        return "t2i.anima", {**image, "seed": seed}
+        return t2i, {**image, "seed": seed}
     i2i = {k: v for k, v in image.items() if k not in T2I_ONLY}
     return "i2i.anima", {**i2i, "source": source, "strength": cont["strength"], "seed": seed}
 
@@ -854,7 +921,9 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     (pydantic.ValidationError for a request a step refuses, a removed LoRA among them). The request
     is resolved here, once, from the episode's sheet copies, and sent with no `characters`. Submit
     and the stage write happen with no await between them, so the run and its planned steps are
-    stored before the worker can start the job."""
+    stored before the worker can start the job. MOSS 3: on MOSS the candidates are t2i.moss with the
+    picture_lead's first reference, and the snapshot records the picture and what the panel skips
+    (`skipped`: ANIMA_ONLY's stages that would have run on Anima, each with its reason)."""
     st = state(ep)
     if request_id in st["requests"]:
         run = st["runs"][st["requests"][request_id]]
@@ -869,7 +938,10 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     link = source(ps, st, sc, es, p)
     run_id, h = str(uuid.uuid4()), input_hash(p, sc, es, ps)
     # An expansion expands the prompt without its render hint, which the job appends after it.
-    image = {**RENDER, "prompt": fin.locked if es.expand else fin.positive, "loras": r.loras, "ratios": [_ratio(p)]}
+    prompt = fin.locked if es.expand else fin.positive
+    image = {**RENDER, "prompt": prompt, "loras": r.loras, "ratios": [_ratio(p)]}
+    if moss(es):  # t2i.moss adds CharRef's prefix once when there is a picture
+        image = {**MOSS_RENDER, "prompt": prompt, "ratios": [_ratio(p)]}
     expand = {**es.expand.model_dump(), "idea": _idea(p, r)} if es.expand else None
     prev = None
     if resume or keep is not None:
@@ -893,7 +965,20 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         group = PanelCandidates(count=n, base_seed=base, items=[PanelCandidate(index=i, seed=s) for i, s in enumerate(seeds(base, n))])
     if group.count > 1 and scorer_missing and keep is None:
         raise Invalid(scorer_missing)
-    if prev is not None:
+    skipped, shown = [], None  # MOSS: what it skips (ANIMA_ONLY) and its Picture 1
+    if moss(es):
+        lead = picture_lead(p, sc, ps)
+        drew = (prev or {}).get("snapshot", {}).get("picture")  # carried candidates keep the picture they were drawn from
+        ref = drew["artifact_id"] if drew and drew["lead"] == lead else picture(store, lead)
+        if ref is not None:
+            image["reference"] = ref
+        shown = {"lead": lead, "artifact_id": ref}
+        posed = poses.plan(store, p, render_size(p))["status"] in ("applied", "error") or bool(p.controls)
+        would = {"loras": bool(r.loras), "pose": posed, "continuation": p.continues_from is not None,
+                 "detail": es.detail_faces, "unify": es.unify.enabled and p.scene_id is not None}
+        skipped = [{"stage": k, "reason": ANIMA_ONLY[k]} for k, on in would.items() if on]
+        pose, controls = None, []
+    elif prev is not None:
         pose, controls = prev["snapshot"].get("pose"), prev["snapshot"].get("controls", [])
     else:
         pose = poses.plan(store, p, render_size(p))
@@ -928,17 +1013,21 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         "episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h,
         "image": {**image, "seed": group.base_seed}, "expand": expand, "colour_mode": fin.mode, "hint": fin.hint or None,
         "count": group.count, "candidates": [{"index": c.index, "seed": c.seed} for c in todo],
-        "continuation": cont, "detail": _detail(p, r, fin.mode, es), "keep": keep,
+        "continuation": cont, "detail": _detail(p, r, fin.mode, es), "keep": keep, "renderer": es.renderer,
     })  # fmt: skip
     sent = json.loads(job.request_json)
     concrete = sent["image"]  # as t2i stores it, with its defaults
     drawn = cont and (cont["source"] if not cont["crop"] else cont["crop_artifact_id"])  # None: the crop is still to make
     steps = []
+    parent = drawn or concrete.get("reference")  # i2i's source, or MOSS's Picture 1
     for c in todo:
-        name, request = candidate_step(concrete, cont, drawn, c.seed)
+        name, request = candidate_step(concrete, cont, drawn, c.seed, PIPELINE[es.renderer])
         steps.append({"target": panel_id, "pipeline": name, "request_hash": _hash(request), "seed": c.seed,
-                      "parents": [drawn] if drawn else [], "outputs": None, "candidate": c.index})  # fmt: skip
+                      "parents": [parent] if parent else [], "outputs": None, "candidate": c.index})  # fmt: skip
     snap = _snapshot(r, fin, concrete, expand, p, group, sent["detail"], cont, pose)
+    if moss(es):
+        snap = {k: v for k, v in snap.items() if k != "hash"} | {"renderer": "moss", "picture": shown, "skipped": skipped}
+        snap["hash"] = _hash(snap)
     if prev is not None and expand is None and es.expand:  # the carried expansion, as the run it resumes recorded it
         snap = {k: v for k, v in snap.items() if k != "hash"} | {k: prev["snapshot"][k] for k in ("expand", "expanded", "mono")}
         snap["hash"] = _hash(snap)
@@ -1284,7 +1373,7 @@ def detail_stale(run: dict, es: EpisodeSettings) -> bool:
     kept = next((c for c in group.items if c.index == group.selected_index), None)
     if kept is None or (kept.detail is not None and kept.detail.status == "no_faces"):
         return False
-    return es.detail_faces if kept.detail is None else kept.detail.hash != detail_hash(es)
+    return detailing(es) if kept.detail is None else kept.detail.hash != detail_hash(es)
 
 
 def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, panel_id: str, index: int) -> Episode:
@@ -1316,7 +1405,7 @@ def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision
         return ep
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
-    if es.detail_faces and not current:
+    if detailing(es) and not current:
         start_render(store, submit, ep, revision, str(uuid.uuid4()), panel_id, keep=index)
         return store.get(Episode, ep.id)
     if not current:  # detail is off
@@ -1626,7 +1715,7 @@ def unify_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, tints:
             rec = held.get(str(p.id), {}).get("result")
             current = rec is not None and rec["hash"] == plan["hash"]
             original = p.id in es.unify.original
-            required = es.unify.enabled and not original
+            required = unifying(es) and not original
             out[str(p.id)] = {
                 "result": rec, "current": current, "required": required, "active": "original" if original else "unified",
                 "source_id": plan["request"]["source"] if plan["error"] is None else None, "error": plan["error"],
@@ -1676,6 +1765,8 @@ def start_unify(store: Store, submit: Callable[[str, dict], Job], ep: Episode, r
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
     ps, sc, es = pages(ep), script(ep), settings(ep)
+    if moss(es):
+        raise Invalid(f"this episode renders with MOSS: {ANIMA_ONLY['unify']}")
     if not es.unify.enabled:
         raise Invalid("the unifying pass is off for this episode: turn it on under Renders")
     if (running := st["runs"].get(st.get("unify_run") or "")) is not None and running["status"] == "running":
