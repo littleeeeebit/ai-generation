@@ -243,15 +243,17 @@ def embeds(models: "MossModels", prompt: str) -> torch.Tensor:
 def sample(transformer, positive, negative, size, steps: int, cfg: float, shift: float,
            skip: int | None, seed: int, on_step=None) -> torch.Tensor:  # fmt: skip
     """MOSSImagePipeline.__call__'s loop for one image: float32 noise from a CPU generator, CFG
-    with the negative branch skipping block `skip`, fp32 Euler updates. Returns the latents."""
+    with the negative branch skipping block `skip`, fp32 Euler updates; at CFG 1 no negative
+    branch and `negative` may be None. Runs where the transformer is. Returns the latents."""
     from studio.engine.pipeline_moss_image import MOSSImageScheduler
 
     w, h = size
+    device = next(transformer.parameters()).device
     scheduler = MOSSImageScheduler(shift=shift)
-    scheduler.set_timesteps(steps, device="cuda")
+    scheduler.set_timesteps(steps, device=device)
     gen = torch.Generator("cpu").manual_seed(seed)
-    latents = torch.randn((1, LATENT_CHANNELS, h // PATCH, w // PATCH), generator=gen, dtype=torch.float32).cuda()
-    pos, neg = positive[None], negative[None]
+    latents = torch.randn((1, LATENT_CHANNELS, h // PATCH, w // PATCH), generator=gen, dtype=torch.float32).to(device)
+    pos, neg = positive[None], (negative[None] if cfg != 1.0 else None)
     skip_kwargs = {"skip_layers": [skip]} if skip is not None else {}
     n = len(scheduler.timesteps)
     start = time.monotonic()
@@ -265,7 +267,8 @@ def sample(transformer, positive, negative, size, steps: int, cfg: float, shift:
         del prediction
         if on_step is not None:
             on_step(i + 1, n)
-    torch.cuda.synchronize()
+    if device.type == "cuda":
+        torch.cuda.synchronize()
     forwards = n * (2 if cfg != 1.0 else 1)
     took = time.monotonic() - start
     log.info("moss sampled %dx%d: %d forwards in %.1f s (%.3f s/forward)", w, h, forwards, took, took / forwards)

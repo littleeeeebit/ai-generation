@@ -98,8 +98,10 @@ export function GenerateBar(props: {
 
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
   const prompt = String(values.prompt ?? '')
-  // Absent, null (a copied image) or '' (the schema default) all mean the switch is off.
-  const expand = typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : EXPAND_OFF
+  // Absent, null (a copied image) or '' (the schema default) all mean the switch is off; a schema
+  // without it (MOSS) has no switch.
+  const canExpand = 'expand' in schema.properties
+  const expand = canExpand && typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : EXPAND_OFF
   const source = typeof values.source === 'number' ? values.source : undefined
   const mask = typeof values.mask === 'number' ? values.mask : undefined
   const last = typeof values.last === 'number' ? values.last : undefined
@@ -325,17 +327,19 @@ export function GenerateBar(props: {
             <ChevronRight className={showNegative ? 'rotate-90' : ''} />
             Negative
           </Button>
-          <Button
-            type="button"
-            variant={expand.on ? 'secondary' : 'ghost'}
-            size="sm"
-            className="text-sm"
-            aria-pressed={expand.on}
-            onClick={() => set('expand', { ...expand, on: !expand.on })}
-          >
-            <Sparkles />
-            Expand
-          </Button>
+          {canExpand && (
+            <Button
+              type="button"
+              variant={expand.on ? 'secondary' : 'ghost'}
+              size="sm"
+              className="text-sm"
+              aria-pressed={expand.on}
+              onClick={() => set('expand', { ...expand, on: !expand.on })}
+            >
+              <Sparkles />
+              Expand
+            </Button>
+          )}
           {'detail_faces' in schema.properties && (
             <Button
               type="button"

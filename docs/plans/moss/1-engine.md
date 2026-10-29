@@ -64,11 +64,14 @@ Decisions this plan rests on (the spec `moss-image-engine`, 2026-10-29):
    `uncond_skip_layer` 22 (null runs the negative whole), seed, batch, characters. Characters add
    their tags after the prompt as for Anima (`cast.apply`); their escaped parentheses are unescaped,
    since MOSS has no weight syntax. Stored params carry the drawn ratio, the seed and the final
-   prompt.
+   prompt. At CFG 1 no negative is encoded or run: one forward per step.
 6. Image window. The Text mode's Model choice: Anima / MOSS Base / MOSS SFT. An engine entry may
    carry request values (MOSS's `variant`); switching between Anima and MOSS keeps the prompt,
    seed, batch, characters and ratios, and resets the rest to the target's defaults; Base ↔ SFT
-   keeps everything but the variant. Copying a MOSS image's parameters opens MOSS with them.
+   is one pipeline and keeps every value but the variant (`switchValues`). Copying a MOSS image's
+   parameters opens MOSS with them, a null skip layer included (a null the schema allows is sent
+   as null, not dropped to the default 22). The request has no `expand`, so the bar shows no
+   Expand switch for MOSS and never sends one to it.
    An engine choice may name the one catalogue entry only it needs (`Engine.model`): a missing
    SFT file disables MOSS SFT alone, not MOSS Base, which shares `t2i.moss`.
 
@@ -79,8 +82,12 @@ Decisions this plan rests on (the spec `moss-image-engine`, 2026-10-29):
   file loads and matches the vendored model on the same dequantized weights, with and without the
   skipped block; the key map names a missing and a leftover key; encoder key classification; the
   embedding rows dequantize as the layer; catalogue paths, presence and fetch commands; the `moss`
-  family never waits beside Anima.
-- Frontend: `npm test` (retarget across families), `npm run build`.
+  family never waits beside Anima; CFG 1 samples with no negative.
+- Frontend: `npm test` (switching across families and Base ↔ SFT, a copied null skip layer, no
+  `expand` to a schema without it), `npm run build`.
+- Results on the final code (2026-10-29, after the review round 1 repairs):
+  `python -m pytest tests/test_moss.py -q` → 10 passed in 11.60 s; `npm test` → tests 62, pass
+  62, fail 0; `npm run build` → built in 1.07 s. The full suite is the server's gate.
 - Live, through the app in the browser over CDP (no OS pointer), on a scratch data dir: one
   1024×1024 and one 832×1216 image per variant with an agent-written tag prompt; s/forward, total
   seconds per image, peak VRAM (nvidia-smi), encoder seconds; Anima renders again afterwards; all
@@ -135,3 +142,21 @@ Found during the run and fixed: the SFT file from the earlier ranged fetch faile
 sha256 and was fetched again (16 ranges, `b4d1475b…` matched); with SFT missing, MOSS Base was
 disabled too, as the missing map was keyed by pipeline (now per engine choice, work item 6), and
 the Model buttons repeated the React key `t2i.moss` (now keyed by label).
+
+Review round 1 found four faults; each was reproduced, fixed and checked again in the app (visible
+scratch Chrome over CDP):
+
+| Fault | Reproduced | Checked in the app after the fix |
+| --- | --- | --- |
+| CFG 1 failed before sampling: the sampler indexed the absent negative | `None[None]` → `TypeError`, the new CPU test failed on the old code with it | Job 7, MOSS SFT at CFG 1 from the bar: done, 50 forwards (one per step), 0.365 s/forward at 592×880 |
+| Base ↔ SFT reset ratios, megapixels and skip layer | `retarget` gave back `["1:1"]`, 1.0, 22 for 13:19, 0.5, 10 | MOSS Base set to 13:19, 0.5 MP, skip layer 10, then MOSS SFT: all three kept |
+| A copied null skip layer was dropped, so the backend ran 22 | `toRequest` with `uncond_skip_layer: null` gave a body without it | Job 8 posted with null; its Copy parameters → Generate made job 9 with `uncond_skip_layer: null`, pixel-identical to job 8 |
+| MOSS showed Expand and sent `expand`, which its request refuses (422) | `toRequest` sent `expand` to a schema without it | Expand shown for Anima, absent for MOSS Base and SFT |
+
+Jobs 7 and 8 viewed: at CFG 1 the red-haired girl sits at a classroom desk by a window but her hair
+is loose, not a ponytail (CFG 1 follows the prompt loosely); job 8 (CFG 3, no skipped block) has
+the ponytail, the uniform with its red bow, the desk and the sunlit window.
+
+The same rules elsewhere: among the bar's pipelines only `t2i.moss` has a nullable field with a
+non-null default and only it lacks `expand` (checked over every request model); the negative is
+built only in `t2i_moss`; the video forms already kept their values within one pipeline.

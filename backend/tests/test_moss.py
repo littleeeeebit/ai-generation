@@ -115,6 +115,25 @@ def test_the_int8_file_runs_as_the_vendored_model(tmp_path, monkeypatch):
             assert (got - want).abs().max() <= 0.02 * want.abs().max()
 
 
+def test_cfg_1_samples_without_a_negative():
+    """The pipeline passes no negative at CFG 1: one forward per step, the positive's."""
+    seen = []
+
+    class Transformer(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.w = torch.nn.Parameter(torch.zeros(()))
+
+        def forward(self, x, t, ctx, return_dict=False, **kw):
+            seen.append(ctx)
+            return (torch.zeros_like(x),)
+
+    positive = torch.randn(3, 8)
+    latents = moss.sample(Transformer(), positive, None, (32, 32), 4, 1.0, 5.0, 22, 0)
+    assert latents.shape == (1, moss.LATENT_CHANNELS, 32 // moss.PATCH, 32 // moss.PATCH)
+    assert len(seen) == 4 and all(c is not None and c.shape == (1, 3, 8) for c in seen)
+
+
 def test_the_key_map_names_missing_and_leftover_keys(tmp_path):
     model = moss.build_transformer(CFG)
     checkpoint(tmp_path / "moss.safetensors")

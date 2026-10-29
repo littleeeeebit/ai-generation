@@ -9,7 +9,7 @@ import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
 import { Models } from './Models'
 import { PoseMapEditor } from './PoseEditor'
-import { familyOf, initialValues, pick, ratioSize, retarget, t2vSchema, type Values } from './request'
+import { initialValues, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
 
 const VIEWS = ['Gallery', 'Comics', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
@@ -108,7 +108,7 @@ export default function App() {
     if (!next || !current) return
     setPipeline(name)
     setAnima(name)
-    setValues({ ...retarget(next, current, familyOf(name) !== familyOf(anima)), ...patch })
+    setValues({ ...switchValues(next, anima, name, current), ...patch })
   }
   // Switching Animate's model keeps its frames; the prompts stay each model's own (their styles differ).
   // `values` pick the model within one pipeline (MOSS Base or SFT).
