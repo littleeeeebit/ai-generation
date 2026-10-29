@@ -123,7 +123,11 @@ export type Settings = {
   scene_colour: Record<string, SceneColour> // scene id -> its colour settings; absent: the defaults
   unify: UnifySettings // phase 18: the unifying pass (default on)
   upscale: UpscaleSettings // phase 21: per-panel SeedVR2 (default off)
+  renderer: Renderer // MOSS 3: what panels render on (default anima)
 }
+/** The panel renderer: Anima, or MOSS Base with CharRef, which skips Anima's pose, face detail,
+ *  continuation and unifying pass (service.ANIMA_ONLY). */
+export type Renderer = 'anima' | 'moss'
 /** Per-panel SeedVR2 (models.UpscaleSettings): the episode's default, each panel's override and the
  *  panels shown as their source. */
 export type UpscaleSettings = { enabled: boolean; panels: Record<string, boolean>; original: string[] }
@@ -604,7 +608,7 @@ export type PanelState = { status: string; imageStale: boolean }
 
 /** What a panel's render depends on in the draft: its prompt, its frame (the size t2i makes), its
  *  leads and its scene as `scenes` has it, its colour mode and the episode's expansion as
- *  `settings` has them, and the panel it continues from with the strength. The backend hashes
+ *  `settings` has them with its renderer, and the panel it continues from with the strength. The backend hashes
  *  these with the episode's sheet copies (and the source panel's image); this only says whether
  *  they changed. */
 export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings, order: string[] = []) =>
@@ -612,7 +616,7 @@ export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings
 const renderOf = (p: Panel, scenes: Scene[], settings: Settings | undefined, order: string[]) =>
   JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras,
     colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null,
-    p.pose ?? DEFAULT_POSE, p.controls ?? [], order])
+    p.pose ?? DEFAULT_POSE, p.controls ?? [], order, settings?.renderer ?? 'anima'])
 
 /** The people a panel's render hint (phase 19.5, service.render_hint) puts on their sides, right to
  *  left: the staged people it draws, when two or more; else none. `panels`: the episode's, in
@@ -680,6 +684,7 @@ function entries(d: Snapshot): Map<string, [string, string]> {
   const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v))
   out.set('settings:max_chars', ['Characters per line', show(d.settings.max_chars)])
   out.set('settings:bubbles_per_panel', ['Lines per panel', show(d.settings.bubbles_per_panel)])
+  out.set('settings:renderer', ['Renderer', show(d.settings.renderer ?? 'anima')])
   out.set('settings:colour_mode', ['Colour mode', show(d.settings.colour_mode)])
   out.set('settings:expand', ['Expansion', show(d.settings.expand ?? 'off')])
   out.set('settings:candidates', ['Candidates per render', show(d.settings.candidates)])

@@ -187,7 +187,8 @@ class EpisodeSettings(Doc):
     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...);
-    (phase 18) the unifying pass; (phase 21) per-panel upscaling."""
+    (phase 18) the unifying pass; (phase 21) per-panel upscaling; (MOSS 3) the panel renderer:
+    Anima, or MOSS Base with CharRef (docs/plans/moss/3-comic-renderer.md)."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
@@ -200,6 +201,7 @@ class EpisodeSettings(Doc):
     scene_colour: dict[uuid.UUID, SceneColour] = Field({}, max_length=MAX_SCENES)
     unify: UnifySettings = UnifySettings()
     upscale: UpscaleSettings = UpscaleSettings()
+    renderer: Literal["anima", "moss"] = "anima"
 
     def colour_of(self, scene_id: uuid.UUID) -> SceneColour:
         return self.scene_colour.get(scene_id) or SceneColour()

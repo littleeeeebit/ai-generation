@@ -2228,7 +2228,8 @@ export interface components {
          *     (phase 13) how many candidates a render makes, 1 meaning unscored; (phase 14) whether the kept
          *     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
          *     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...);
-         *     (phase 18) the unifying pass; (phase 21) per-panel upscaling.
+         *     (phase 18) the unifying pass; (phase 21) per-panel upscaling; (MOSS 3) the panel renderer:
+         *     Anima, or MOSS Base with CharRef (docs/plans/moss/3-comic-renderer.md).
          */
         EpisodeSettings: {
             /**
@@ -2293,6 +2294,12 @@ export interface components {
              *     }
              */
             upscale: components["schemas"]["UpscaleSettings"];
+            /**
+             * Renderer
+             * @default anima
+             * @enum {string}
+             */
+            renderer: "anima" | "moss";
         };
         /** EpisodeSummary */
         EpisodeSummary: {

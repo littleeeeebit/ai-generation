@@ -745,6 +745,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes, draft.settings, hinted(p, draft.scenes, everyDraft)) ? shownPreview.resolved[p.id] : undefined)
   const setSettings = (patch: Partial<Settings>, key: string | null = null) => change((d) => ({ ...d, settings: { ...d.settings, ...patch } }), key)
   const overrides = draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.colour_mode && p.colour_mode !== draft.settings.colour_mode).length, 0)
+  const moss = draft.settings.renderer === 'moss'
   const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
   // The script, the pages and the run are three views of one episode; an unsaved page draft waits in Pages.
   const run = base.run
@@ -851,6 +852,21 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         </fieldset>
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Renders</legend>
+          <div role="group" aria-label="Renderer" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
+            {(['anima', 'moss'] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={(draft.settings.renderer ?? 'anima') === m}
+                className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                onClick={() => setSettings({ renderer: m })}>
+                {m === 'anima' ? 'Anima' : 'MOSS + CharRef'}
+              </button>
+            ))}
+          </div>
+          {moss && (
+            <p className="text-xs text-muted-foreground">
+              Each panel draws its first staged character from that character's first reference. Pose controls, face detail,
+              continuing from a panel and the unifying pass are Anima's: skipped, and listed on each panel.
+            </p>
+          )}
           <div role="group" aria-label="Colour mode" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
             {(['colour', 'monochrome'] as const).map((m) => (
               <button key={m} type="button" aria-pressed={draft.settings.colour_mode === m}
@@ -876,17 +892,19 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               : base.scorer_missing ? `Can't render ${candidates}: ${base.scorer_missing}.`
               : `The highest provisional score is kept; you can keep another.`}
           </p>
-          <Button size="sm" variant={draft.settings.detail_faces ? 'secondary' : 'ghost'} aria-pressed={draft.settings.detail_faces} className="self-start text-sm"
-            onClick={() => setSettings({ detail_faces: !draft.settings.detail_faces })}>
-            <ScanFace />Detail faces
-          </Button>
-          {draft.settings.detail_faces && (
-            <Num label="Face detail strength" value={draft.settings.detail_strength} min={0.05} max={1} step={0.05}
-              onChange={(v) => setSettings({ detail_strength: Math.round(v * 100) / 100 }, 'detail_strength')} />
-          )}
-          <p className="text-xs text-muted-foreground">
-            {draft.settings.detail_faces ? "The kept image's faces are redrawn; a panel with none keeps its image." : 'Kept images are used as rendered.'}
-          </p>
+          {!moss && <>
+            <Button size="sm" variant={draft.settings.detail_faces ? 'secondary' : 'ghost'} aria-pressed={draft.settings.detail_faces} className="self-start text-sm"
+              onClick={() => setSettings({ detail_faces: !draft.settings.detail_faces })}>
+              <ScanFace />Detail faces
+            </Button>
+            {draft.settings.detail_faces && (
+              <Num label="Face detail strength" value={draft.settings.detail_strength} min={0.05} max={1} step={0.05}
+                onChange={(v) => setSettings({ detail_strength: Math.round(v * 100) / 100 }, 'detail_strength')} />
+            )}
+            <p className="text-xs text-muted-foreground">
+              {draft.settings.detail_faces ? "The kept image's faces are redrawn; a panel with none keeps its image." : 'Kept images are used as rendered.'}
+            </p>
+          </>}
           <Button size="sm" variant={draft.settings.colour_match ? 'secondary' : 'ghost'} aria-pressed={draft.settings.colour_match} className="self-start text-sm"
             onClick={() => setSettings({ colour_match: !draft.settings.colour_match })}>
             <Palette />Scene colours
@@ -896,7 +914,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               : draft.settings.colour_mode === 'monochrome' ? 'Monochrome panels are never matched.'
               : "A scene's panels take its reference's colours; set it in the scene."}
           </p>
-          <UnifyControls
+          {!moss && <UnifyControls
             settings={draft.settings.unify}
             saved={base.settings.unify}
             views={base.unify}
@@ -908,7 +926,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             onChange={(patch, key) => setSettings({ unify: { ...draft.settings.unify, ...patch } }, key && `unify-${key}`)}
             onRun={() => void unifyPanels()}
             onCancel={(runId) => void cancelRun(runId)}
-          />
+          />}
           <UpscaleControls
             settings={draft.settings.upscale}
             views={base.upscale}
@@ -1437,6 +1455,9 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   const mono = (panel.colour_mode ?? episodeMode) === 'monochrome'
   // An expanding render's final prompt is known once its job expanded it (service.record_expansion).
   const sent = stage?.snapshot?.expanded ? stage.snapshot as { prompt: string; mono: { enabled: boolean; removed_tags: string[] } } : undefined
+  // MOSS 3: the run's Picture 1 and the Anima-only stages it skipped (service.ANIMA_ONLY), each with its reason.
+  const moss = stage?.snapshot?.renderer === 'moss'
+    ? stage.snapshot as { picture?: { lead: number | null; artifact_id: number | null }; skipped?: { stage: string; reason: string }[] } : undefined
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
@@ -1591,6 +1612,12 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
           </button>
         )}
       </div>
+      {moss && (
+        <ul aria-label="Rendered on MOSS" className="-mt-1 space-y-0.5 text-xs text-muted-foreground">
+          <li>MOSS + CharRef · {moss.picture?.artifact_id != null ? `Picture 1: #${moss.picture.artifact_id}` : 'no reference picture: drawn from its tags'}</li>
+          {(moss.skipped ?? []).map((s) => <li key={s.stage}>Skipped: {s.reason}</li>)}
+        </ul>
+      )}
       {group && stage && kept?.selected_raw_id != null && (
         <section aria-label="Kept image" className="flex flex-col gap-1.5">
           <div className="flex h-7 items-center gap-2">

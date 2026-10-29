@@ -60,6 +60,7 @@ from studio.comic.script import BeatsInput, PagesInput, PanelsInput
 from studio.engine import llm
 from studio.engine.registry import ANIMA, ANIMA_FOLDER
 from studio.jobs.store import Episode, Job, Store, now
+from studio.pipelines import t2i_moss
 from studio.pipelines.upscale_seedvr2 import missing as seedvr2_missing
 from studio.settings import Settings
 
@@ -88,7 +89,7 @@ PANELS_PER_PAGE = (3, 6)  # the stated range an estimate uses before the panel s
 PRIOR = {
     "script": (10, 90), "layout": (3, 25), "candidate": (37, 55), "score": (2, 11), "detail": (33, 52),
     "colour": (1, 7), "unify": (51, 66), "upscale": (41, 60), "detect": (1, 6), "balloon_art": (40, 120),
-    "export": (1, 4),
+    "export": (1, 4), "moss_candidate": (125, 170),  # MOSS Base + CharRef at 832×1216 (docs/plans/moss/2-charref.md)
 }  # fmt: skip
 PAGE_BYTES = 6 * 1024**2  # about what one page weighs in a PNG, PDF or CBZ export, generously
 
@@ -261,6 +262,10 @@ def notices(ep: Episode) -> list[dict]:
             if pose.get("status") == "no_match":
                 out.append({"stage": "render", "target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {pose.get('reason')}",
                             "blocking": False})  # fmt: skip
+            if skipped := ((run or {}).get("snapshot") or {}).get("skipped"):  # MOSS 3: Anima-only stages, skipped
+                why = "; ".join(s["reason"] for s in skipped)
+                out.append({"stage": "render", "target": str(p.id), "blocking": False,
+                            "message": f"Page {page.index + 1}, panel {p.order + 1}: skipped on MOSS: {why}"})  # fmt: skip
     return out
 
 
@@ -347,13 +352,18 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     if asks and "comic.layout" not in pipelines:
         blocking.append("this server does not run comic.layout")
     info.append(f"layouts: {ready['name']}" + (" (adopted)" if named == "mica" else "" if layout_provider else " (Mica not adopted)"))
-    # Rendering: Anima, the scorer for more than one candidate, the face detailer.
+    # Rendering: Anima (or MOSS with CharRef), the scorer for more than one candidate, the face detailer.
     renders = len(render_todo(ep)) if todo_script["panels"] == "accepted" else high
-    for name in ("comic.render", "t2i.anima", *(("detail.face",) if es.detail_faces else ())):
+    for name in ("comic.render", service.PIPELINE[es.renderer], *(("detail.face",) if service.detailing(es) else ())):
         if renders and name not in pipelines:
             blocking.append(f"this server does not run {name}")
-    if renders and engine is not None and engine.has(ANIMA) and not (settings.models_dir / ANIMA_FOLDER / "modular_model_index.json").is_file():
+    if renders and not service.moss(es) and engine is not None and engine.has(ANIMA) \
+            and not (settings.models_dir / ANIMA_FOLDER / "modular_model_index.json").is_file():
         blocking.append(f"Anima is not converted at {ANIMA_FOLDER}: run `python tools/convert_anima29b.py`")
+    if renders and service.moss(es) and not (settings.loras_dir / t2i_moss.CHARREF).is_file():
+        blocking.append(f"MOSS panels draw their character through CharRef, which is missing: {t2i_moss.CHARREF_FETCH}")
+    if service.moss(es):
+        info.append("renderer: MOSS Base + CharRef (pose controls, face detail, continuation and the unifying pass are skipped)")
     if renders and es.candidates > 1 and (why := scoring.missing(settings)):
         blocking.append(f"{es.candidates} candidates need the scorer: {why}")
     # Post stages.
@@ -364,7 +374,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         why = seedvr2_missing(up.weights_dir) if up is not None else "upscale.seedvr2 is not installed on this server"
         if why and (upscaling or es.upscale.enabled):
             blocking.append(f"upscaling is on, and SeedVR2 cannot run: {why}")
-    for name, on in (("comic.colour", es.colour_match), ("comic.unify", es.unify.enabled), ("comic.bubbles", True)):
+    for name, on in (("comic.colour", es.colour_match), ("comic.unify", service.unifying(es)), ("comic.bubbles", True)):
         if on and name not in pipelines:
             blocking.append(f"this server does not run {name}")
     generated = [b for p in ps for b in p.bubbles if b.mode == "generated"]
@@ -388,14 +398,14 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         blocking.append(f"the exports need about {need / 1024**2:.0f} MB and the data disk has {free / 1024**2:.0f} MB free")
     # The estimate, from this episode's own timings where it has them.
     own = lambda est, prior: (est["low"], est["high"]) if est else prior
-    cand = own(service.render_estimate(st), PRIOR["candidate"])
-    per_render = [es.candidates * c + (PRIOR["score"][k] if es.candidates > 1 else 0) + (PRIOR["detail"][k] if es.detail_faces else 0)
+    cand = own(service.render_estimate(st), PRIOR["moss_candidate" if service.moss(es) else "candidate"])
+    per_render = [es.candidates * c + (PRIOR["score"][k] if es.candidates > 1 else 0) + (PRIOR["detail"][k] if service.detailing(es) else 0)
                   for k, c in enumerate(cand)]  # fmt: skip
     if todo_script["panels"] == "accepted":
         passes = service.post_view(ps, st, sc, es)[2]
         unifies = sum(1 for v in passes.values() if v["required"] and not v["current"])
     else:
-        unifies = high if es.unify.enabled else 0
+        unifies = high if service.unifying(es) else 0
     lo_hi = lambda n, pair: [n * pair[0], n * pair[1]]
     parts = {
         "script": lo_hi(len(generates), PRIOR["script"]),
@@ -414,8 +424,9 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         "notices": info + flags,
         "counts": {"pages": pages_n, "panels_low": low, "panels_high": high, "candidates": es.candidates, "renders": renders,
                    "unify": unifies, "upscale": upscaling, "generated_balloons": len(generated), "formats": len(formats)},
-        "defaults": {"candidates": es.candidates, "detail_faces": es.detail_faces, "colour_match": es.colour_match,
-                     "unify": es.unify.enabled, "upscale": es.upscale.enabled, "colour_mode": es.colour_mode},
+        "defaults": {"candidates": es.candidates, "detail_faces": service.detailing(es), "colour_match": es.colour_match,
+                     "unify": service.unifying(es), "upscale": es.upscale.enabled, "colour_mode": es.colour_mode,
+                     "renderer": es.renderer},
         "providers": {"script": provider, "layout": named},
         "estimate": {"low": round(sum(v[0] for v in parts.values())), "high": round(sum(v[1] for v in parts.values())), "parts": parts},
         "disk": {"free_bytes": free, "need_bytes": need},
@@ -1055,8 +1066,11 @@ class Runner:
             if ended is None or ended["status"] not in ("review", "accepted"):
                 why = (ended or {}).get("attention") or (ended or {}).get("error") or "it did not finish"
                 return "stopped", f"{where} failed: {why}. Retry renders it again", pid
-        self._attend(episode_id, run_id, "render", [n for n in notices(self._ep(episode_id)) if n["stage"] == "render"])
-        return ("review", None, None) if renders_in_review(self._ep(episode_id)) else ("done", None, None)
+        found = [n for n in notices(self._ep(episode_id)) if n["stage"] == "render"]
+        self._attend(episode_id, run_id, "render", found)
+        moss = sum("skipped on MOSS" in n["message"] for n in found)
+        note = f"MOSS: {moss} panel{'s' * (moss != 1)} skipped Anima-only steps (listed below)" if moss else None
+        return ("review", note, None) if renders_in_review(self._ep(episode_id)) else ("done", note, None)
 
     async def _detail(self, episode_id: str, run_id: str, pid: str):
         """The kept candidate detailed again at the episode's setting (Keep, as the panel's button)."""
@@ -1102,8 +1116,11 @@ class Runner:
 
     async def _unify(self, episode_id: str, run_id: str):
         ep = self._ep(episode_id)
-        if not service.settings(ep).unify.enabled:
+        es = service.settings(ep)
+        if not es.unify.enabled:
             return "skipped", "the unifying pass is off", None
+        if service.moss(es):
+            return "skipped", f"MOSS: {service.ANIMA_ONLY['unify']}", None
         for _ in range(PASSES):
             ep = self._ep(episode_id)
             ps, st, sc, es = service.pages(ep), service.state(ep), service.script(ep), service.settings(ep)

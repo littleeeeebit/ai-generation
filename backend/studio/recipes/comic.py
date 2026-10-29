@@ -1,4 +1,4 @@
-"""comic.render: one panel's art, t2i.anima run as a step per candidate, committed to its episode.
+"""comic.render: one panel's art, t2i.anima (or t2i.moss) run as a step per candidate, committed to its episode.
 
 Each image is saved as its step's artifact under this outer job, which is what keeps it out of the
 gallery and ties it to the episode (`episode_id` in the job's request). The recipe returns no
@@ -19,6 +19,9 @@ face-detailed by a detail.face step, which saves nothing when it finds no face (
 then used); a keep run renders and scores nothing and only details the user's choice. A panel that
 continues from an earlier one renders its candidates by i2i from that panel's image, cut to its
 own render size first by a comic.crop step when the sizes differ.
+
+MOSS 3: an episode on MOSS renders its candidates by t2i.moss (Base, CharRef from the panel's
+Picture 1), scored and selected as above, with no continuation and no face detail (service.ANIMA_ONLY).
 
 comic.beats: the script's first call (phase 5), a JSON-only job. It runs in the queue so a local
 model never shares the GPU with Anima, stores its result through ctx.with_store and saves nothing.
@@ -124,7 +127,8 @@ class ComicRenderRequest(BaseModel):
     panel_id: str
     run_id: str
     input_hash: str
-    image: dict  # a t2i.anima request, checked and stored with the base seed; its prompt final unless expanding
+    image: dict  # the renderer's t2i request, checked and stored with the base seed; its prompt final unless expanding
+    renderer: Literal["anima", "moss"] = "anima"  # MOSS 3: t2i.moss, no continuation and no detail
     expand: Expand | None = None  # the episode's expansion with the panel's idea; the image's prompt is locked
     colour_mode: ColourMode = "colour"  # what the expanded prompt is finalised in
     hint: str | None = None  # phase 19.5: the render hint the expanded prompt ends with (staging.hint)
@@ -136,7 +140,9 @@ class ComicRenderRequest(BaseModel):
 
     @model_validator(mode="after")
     def _step(self, info: ValidationInfo):
-        self.image = check_step(info, "t2i.anima", {**self.image, "batch": 1})
+        self.image = check_step(info, service.PIPELINE[self.renderer], {**self.image, "batch": 1})
+        if self.renderer == "moss" and (self.continuation is not None or self.detail is not None):
+            raise ValueError("a MOSS render has no continuation and no face detail: both are Anima's")
         if (c := self.continuation) is not None:
             drawn = c.crop_artifact_id or (None if c.crop else c.source)
             if drawn is None:
@@ -604,7 +610,8 @@ class ComicRender:
             gone = {tags.normalise(t.replace("\\", "")) for t in fin.removed}  # not asked of the render either
             origin.requested = [t for t in origin.requested if t not in gone]
             image = {**image, "prompt": fin.positive, "origin": origin.model_dump()}
-            hashes = {c.index: service._hash(service.candidate_step(image, cont, drawn, c.seed)[1]) for c in req.candidates}
+            hashes = {c.index: service._hash(service.candidate_step(image, cont, drawn, c.seed, service.PIPELINE[req.renderer])[1])
+                      for c in req.candidates}  # fmt: skip
             ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, hashes))
         # The run and its planned steps were stored at submit (service.start_render); a job that
         # ends between a step's save and its record is recovered from them.
@@ -613,7 +620,8 @@ class ComicRender:
         for k, c in enumerate(req.candidates):
             began = time.monotonic()
             try:
-                ids = ctx.step(*service.candidate_step(image, cont, drawn, c.seed), (share * k / n, share * (k + 1) / n))
+                ids = ctx.step(*service.candidate_step(image, cont, drawn, c.seed, service.PIPELINE[req.renderer]),
+                               (share * k / n, share * (k + 1) / n))  # fmt: skip
             except Cancelled:
                 raise
             except Exception as e:
