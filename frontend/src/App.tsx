@@ -9,7 +9,7 @@ import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
 import { Models } from './Models'
 import { PoseMapEditor } from './PoseEditor'
-import { initialValues, pick, ratioSize, retarget, t2vSchema, type Values } from './request'
+import { familyOf, initialValues, pick, ratioSize, retarget, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
 
 const VIEWS = ['Gallery', 'Comics', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
@@ -108,13 +108,14 @@ export default function App() {
     if (!next || !current) return
     setPipeline(name)
     setAnima(name)
-    setValues({ ...retarget(next, current), ...patch })
+    setValues({ ...retarget(next, current, familyOf(name) !== familyOf(anima)), ...patch })
   }
   // Switching Animate's model keeps its frames; the prompts stay each model's own (their styles differ).
-  function toEngine(name: string) {
+  // `values` pick the model within one pipeline (MOSS Base or SFT).
+  function toEngine(name: string, values: Values = {}) {
     setEngine({ ...engine, [modeOf(name)]: name })
     const from = pipeline === I2V ? wanNow : pipeline === H3.i2va ? h3Now : null
-    toMode(name, modeOf(name) === I2V && from ? { source: from.source ?? '', last: from.last ?? '' } : {})
+    toMode(name, { ...(modeOf(name) === I2V && from ? { source: from.source ?? '', last: from.last ?? '' } : {}), ...values })
   }
   // A new first frame keeps the last one unless it is that same image; Animate's model decides
   // whose form takes it.

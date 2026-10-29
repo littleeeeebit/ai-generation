@@ -60,9 +60,17 @@ export function h3Minutes(values: Values): number {
   return Math.round(s / 6) / 10
 }
 
-/** The bar's values for another pipeline's schema: shared fields carried, the rest defaults. */
-export function retarget(schema: RequestSchema, values: Values): Values {
-  const kept = SHARED.filter((k) => k in schema.properties && k in values).map((k) => [k, values[k]])
+// Between models (Anima and MOSS) only what means the same to both: their sampling knobs and
+// negatives differ, so each keeps its own defaults.
+const ACROSS = ['prompt', 'seed', 'batch', 'characters', 'ratios']
+
+/** The model family of an image pipeline: MOSS's, or Anima's for every other. */
+export const familyOf = (pipeline: string) => (pipeline.endsWith('.moss') ? 'moss' : 'anima')
+
+/** The bar's values for another pipeline's schema: shared fields carried, the rest defaults;
+ *  `across`: the other pipeline is another family's. */
+export function retarget(schema: RequestSchema, values: Values, across = false): Values {
+  const kept = (across ? ACROSS : SHARED).filter((k) => k in schema.properties && k in values).map((k) => [k, values[k]])
   return { ...initialValues(schema), ...Object.fromEntries(kept) }
 }
 

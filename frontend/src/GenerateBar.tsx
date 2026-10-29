@@ -2,7 +2,7 @@ import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X } from 'lucide-re
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePanel } from './AnimatePanel'
 import { useQuery } from '@tanstack/react-query'
-import { api, charactersQuery, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, MAX_REFERENCES, modeOf, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
+import { api, charactersQuery, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, isEngine, MAX_REFERENCES, modeOf, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { CharacterChips } from './CharacterChips'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
@@ -16,12 +16,13 @@ import { RatioPicker } from './RatioPicker'
 import { split, t2vRequest, toRequest, type Values } from './request'
 
 // Laid out by hand (origin is shown in the drawer, never edited; engine is never shown: a new
-// form sends the schema default, copied parameters send what ran; source and mask are chips,
+// form sends the schema default, copied parameters send what ran; variant is the Model choice
+// (MOSS Base or SFT); source and mask are chips,
 // never numbers; controls are chips, detail_faces and upscale switches); every other schema field
 // becomes a knob in the row under the prompt.
 const PLACED = new Set([
   'prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine', 'source', 'mask',
-  'controls', 'detail_faces', 'face_prompt', 'upscale', 'characters', 'cast',
+  'controls', 'detail_faces', 'face_prompt', 'upscale', 'characters', 'cast', 'variant',
 ])
 
 export function GenerateBar(props: {
@@ -30,7 +31,7 @@ export function GenerateBar(props: {
   values: Values
   onChange: (v: Values) => void
   onMode: (pipeline: string) => void
-  onEngine: (pipeline: string) => void // the model a video mode runs (ENGINES)
+  onEngine: (pipeline: string, values?: Values) => void // the model a mode runs (ENGINES)
   missing: Record<string, string> // pipeline -> a model it needs that is not installed
   onModels: () => void // to the Models screen
   onMask: () => void
@@ -189,11 +190,11 @@ export function GenerateBar(props: {
                   key={e.pipeline}
                   type="button"
                   role="radio"
-                  aria-checked={pipeline === e.pipeline || (e.pipeline === H3.i2va && pipeline === H3.fl2va)}
+                  aria-checked={isEngine(e, pipeline, values) || (e.pipeline === H3.i2va && pipeline === H3.fl2va)}
                   disabled={!!missing[e.pipeline] && pipeline !== e.pipeline}
                   title={missing[e.pipeline] ? `Needs ${missing[e.pipeline]}, which is not installed` : e.title}
                   className="h-6 rounded-[4px] border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:border-border aria-checked:text-foreground"
-                  onClick={() => onEngine(e.pipeline)}
+                  onClick={() => onEngine(e.pipeline, e.values)}
                 >
                   {e.label}
                 </button>

@@ -1,7 +1,7 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { h3Frames, h3Minutes, h3Size, H3_MAX_SIZE, pick, ratioSize, retarget, split, t2vRequest, t2vSchema, toRequest } from './request.ts'
+import { familyOf, h3Frames,h3Minutes, h3Size, H3_MAX_SIZE, pick, ratioSize, retarget, split, t2vRequest, t2vSchema, toRequest } from './request.ts'
 
 test('a batch becomes one request per image, seeds stepping by one', () => {
   assert.deepEqual(split({ prompt: 'a', batch: 3, seed: 2 ** 32 - 1 }), [
@@ -56,6 +56,16 @@ test('a nullable number is parsed through its non-null branch', () => {
 test('switching modes keeps shared fields and resets the rest to the new defaults', () => {
   const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4 }
   assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6 })
+})
+
+test('switching between Anima and MOSS keeps the prompt and ratios, each model its own knobs', () => {
+  const moss = { properties: { prompt: {}, negative_prompt: { default: '' }, ratios: {}, steps: { default: 50 }, cfg: { default: 3 }, variant: { default: 'base' } } }
+  const anima = { prompt: 'a cat', negative_prompt: 'worst quality', ratios: ['2:3'], steps: 30, cfg: 4.5, loras: [{ name: 'x' }] }
+  assert.deepEqual(retarget(moss, anima, familyOf('t2i.moss') !== familyOf('t2i.anima')),
+    { prompt: 'a cat', negative_prompt: '', ratios: ['2:3'], steps: 50, cfg: 3, variant: 'base' })
+  // Base to SFT is one pipeline: what was set stays
+  assert.deepEqual(retarget(moss, { prompt: 'a cat', steps: 20, variant: 'base' }, familyOf('t2i.moss') !== familyOf('t2i.moss')).steps, 20)
+  assert.equal(familyOf('i2i.anima'), 'anima')
 })
 
 test('text to video sends the image and the video apart, the hold and upscale at the top', () => {
