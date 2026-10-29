@@ -60,8 +60,9 @@ class Settings:
     sage: bool = True
     # The step cache on Anima's text-to-image sampling (engine.step_cache, MagCache, speed plan 1):
     # steps are skipped while their accumulated calibrated error stays under this. 0 is off.
-    # STUDIO_STEP_CACHE.
-    step_cache: float = 0.0
+    # 0.06 passed the plan's quality gate: 0.971 -> 0.573 s/step, tag adherence -1.6 points, no
+    # artefact. STUDIO_STEP_CACHE.
+    step_cache: float = 0.06
     # Prompt expansion defaults, the phase 3 bake-off winners (2026-09-25). Gemini: character +
     # series 62.5 % vs 50 % for 3.1. Local: the highest character + series accuracy among the
     # uncensored builds at 100 % schema validity (1.6 M downloads). The local model is one of

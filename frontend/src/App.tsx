@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, MOSS, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, MOSS, runJob, T2I, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Characters } from './Characters'
 import { Comics } from './Comics'
 import { Gallery } from './Gallery'
@@ -11,6 +11,7 @@ import { Models } from './Models'
 import { PoseMapEditor } from './PoseEditor'
 import { initialValues, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
+import { setTurbo, TURBO_MODEL } from './turbo'
 
 const VIEWS = ['Gallery', 'Comics', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
 // The comic phase 15 benchmark: RTMW reads 66% of anime poses usably, so each extraction is checked.
@@ -63,7 +64,17 @@ export default function App() {
   const [values, setValues] = useDraft<Values | null>('values', null)
   const [wan, setWan] = useDraft<Values | null>('wan', null)
   const schema = schemaOf(anima)
-  const current = values ?? (schema ? initialValues(schema) : null)
+  // Pipelines a missing model keeps from running: disabled in the bar, with a way to the Models screen.
+  const { data: models } = useQuery(modelsQuery)
+  const missing = models ? missingModels(models) : {}
+  // A new Anima form. Text to image starts in Turbo mode when its LoRA is installed: speed plan
+  // 1's quality gate kept Turbo on by default.
+  const fresh = () => {
+    if (!schema) return null
+    const v = initialValues(schema)
+    return anima === T2I && models && !missing[TURBO_MODEL] ? setTurbo(v, true, { steps: v.steps, cfg: v.cfg }) : v
+  }
+  const current = values ?? fresh()
   const i2vSchema = byName(I2V)
   const wanNow = wan ?? (i2vSchema ? initialValues(i2vSchema) : null)
   // One H3 form for its four pipelines (and the H3 recipe's video): each shows and sends only its
@@ -79,9 +90,6 @@ export default function App() {
   // Per video mode, the model it last ran (ENGINES); a mode button opens that one.
   const [engine, setEngine] = useDraft<Record<string, string>>('engine', {})
   const { data: loraList = [] } = useQuery(lorasQuery)
-  // Pipelines a missing model keeps from running: disabled in the bar, with a way to the Models screen.
-  const { data: models } = useQuery(modelsQuery)
-  const missing = models ? missingModels(models) : {}
   // Kept across a reload: a backend restart from Settings reloads the page onto the new backend.
   const [view, setView] = useDraft<(typeof VIEWS)[number]>('view', 'Gallery')
   // The full-screen editor open over the gallery; `index` names the control chip it edits. A pose
@@ -138,7 +146,7 @@ export default function App() {
   // it is then.
   function editControls(change: (controls: Control[]) => Control[]) {
     setValues((v) => {
-      const now = v ?? (schema ? initialValues(schema) : null)
+      const now = v ?? fresh()
       return now ? { ...now, controls: change((now.controls as Control[] | undefined) ?? []) } : v
     })
   }
@@ -202,7 +210,7 @@ export default function App() {
   // after the drop, so it reads the bar as it is then, not as it was when the file was dropped.
   const suggest = (prompt: string) =>
     setValues((v) => {
-      const now = v ?? (schema ? initialValues(schema) : null)
+      const now = v ?? fresh()
       return now && String(now.prompt ?? '').trim() === '' ? { ...now, prompt } : v
     })
 

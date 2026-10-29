@@ -16,7 +16,8 @@ sgm_uniform, shift 3, full denoise, 30 steps (tools/step_cache_bench.py). So the
 idle and skips only inside `active()`, which t2i sampling enters when its run matches that
 trajectory (`eligible`); a redraw from a source, the face detailer and Turbo's 10 steps compute
 every step. Installed at load, after the LLLites (they sit inside the blocks it hooks) and before
-`compile`, so the traced graph has both.
+`compile`; the hooks keep their blocks out of the transformer's graph, so `compile_blocks` compiles
+each block where its hook calls it.
 """
 
 import contextlib
@@ -60,6 +61,17 @@ def install(pipe, threshold: float) -> None:
     then (STUDIO_STEP_CACHE)."""
     apply(pipe, MagCacheConfig(threshold=IDLE, num_inference_steps=len(RATIOS), mag_ratios=list(RATIOS)))
     pipe.transformer.studio_step_threshold = threshold
+
+
+def compile_blocks(pipe) -> None:
+    """Each block's own forward compiled where its cache hook calls it. The hooks are
+    `torch.compiler.disable`d, so the whole-transformer compile breaks its graph at every block and
+    would leave all 40 to run eager, skipping or not (Turbo: 0.50 -> 0.64 s/step)."""
+    for block in pipe.transformer.transformer_blocks:
+        registry = HookRegistry.check_if_exists_or_initialize(block)
+        for name in HOOKS:
+            if (hook := registry.get_hook(name)) is not None and hook.fn_ref.original_forward is not None:
+                hook.fn_ref.original_forward = torch.compile(hook.fn_ref.original_forward)
 
 
 def eligible(sampler: str, scheduler: str, shift: float, steps: int, denoise: float) -> bool:

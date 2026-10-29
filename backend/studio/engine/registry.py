@@ -271,6 +271,8 @@ def load_anima(settings: Settings) -> Any:
         # past dynamo's default of 8 the transformer would silently run eager.
         torch._dynamo.config.recompile_limit = 64
         pipe.transformer.compile()  # lazy: the first forward pays for it
+        if settings.step_cache > 0:
+            step_cache.compile_blocks(pipe)
     lora.attach(pipe, folder / BLOCK_MAP)
     return pipe
 

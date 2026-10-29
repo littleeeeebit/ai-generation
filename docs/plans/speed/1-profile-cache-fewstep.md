@@ -26,7 +26,7 @@ read with an HTTP range request from the public repository.
 | Item | Fact | Effect |
 | --- | --- | --- |
 | Anima's transformer | `CosmosTransformer3DModel`: no `CacheMixin`, and its block class `CosmosTransformerBlock` is not in diffusers' `TransformerBlockRegistry`. Blocks are called positionally (`hidden_states` first) and return one tensor | The cache hooks need the block registered (`return_hidden_states_index=0`, no encoder output) before they can be applied |
-| Cache state per pass | The block caches keep their state in a `StateManager` that raises unless a context is set; stock pipelines wrap each forward in `transformer.cache_context("cond")`. Anima's modular loop (`AnimaLoopDenoiser`) sets none; it runs one forward per guider batch (cond, then uncond: CFG is two batch-1 forwards) | Our loop override sets the context per batch from the guider's `__guidance_identifier__`, and resets the cache state at step 0 of every sampling |
+| Cache state per pass | The block caches keep their state in a `StateManager` that raises unless a context is set; stock pipelines wrap each forward in `transformer.cache_context("cond")`. Anima's modular loop (`AnimaLoopDenoiser`) sets none; it runs one forward per guider batch (cond, then uncond: CFG is two batch-1 forwards) | The guider names each pass as it prepares it and resets the cache state at step 0 of every sampling (work item 2) |
 | FirstBlockCache | Head block always runs; if its residual changed by less than `threshold` (relative absmean) since the last full step, every other block is skipped and the cached tail residual is added. The decision is `torch.compiler.disable`d (one `.item()` per forward) | Works with any sampler and step count. Cost of a skipped forward: 1 of 40 blocks |
 | MagCache | Skips whole forwards by accumulated magnitude ratios; needs `mag_ratios` calibrated per model and schedule, and the step count at apply time (ratios are interpolated) | A calibration per sampler/schedule; re-applied per request when the step count changes |
 | TaylorSeer | Default mode keeps Taylor factors for every attention module's output; `use_lite_mode` turns every block into a zero-returning skip and extrapolates only `proj_out`, on a fixed `cache_interval` | See the estimate below |
@@ -81,14 +81,21 @@ adapter, so the student behaviour may not carry over (blur or burn at CFG 1).
 
 ### 2. One step cache on the Anima transformer
 
-- `studio/engine/step_cache.py`: registers `CosmosTransformerBlock`, applies the chosen diffusers
-  cache to `pipe.transformer` at load (before `compile`, after `lllite.install`, so the traced
-  graph includes both), and resets its state at step 0.
-- The loop override in `parity.py` sets the cache context per guider batch.
 - Choice: `tools/step_cache_bench.py` renders the same prompts with each candidate cache at two
   settings on the loaded pipeline (an engine knob the UI does not expose) and prints s/step and the
   mean absolute pixel difference against the uncached render. The fastest at equal quality ships;
-  the others are recorded and not built.
+  the others are recorded and not built. Measured: MagCache (Outcome).
+- `studio/engine/step_cache.py`: registers `CosmosTransformerBlock`, applies MagCache to
+  `pipe.transformer` at load (after `lllite.install`, before `compile`, so the traced graph has
+  both), with ratios calibrated on Anima-2.9B at euler / sgm_uniform / shift 3, 30 steps.
+- Those ratios belong to that trajectory, so the cache is installed idle (a threshold no error is
+  under) and skips only inside `active(pipe, steps)`, which t2i sampling enters when the run is
+  `eligible`: that sampler, scheduler and shift, full denoise, at least 20 steps (ratios
+  interpolated to the step count). A redraw from a source, the face detailer and Turbo's 10 steps
+  compute every step.
+- The pipeline's guider gets a mixin whose `prepare_models` names the pass about to run (`pass1`,
+  `pass2`: CFG's two forwards keep separate cache state) and resets every cache state on the first
+  pass of step 0, so a new image never reuses the previous one's residuals.
 - Setting `STUDIO_STEP_CACHE`: the threshold, `0` for off; its default set by the gate. Shown on
   the settings screen with the other engine switches.
 
@@ -97,7 +104,7 @@ adapter, so the student behaviour may not carry over (blur or burn at CFG 1).
 - Catalogue and fetch entry `anima-turbo-lora` (v0.2, pinned) into `<data_dir>/models/loras`.
 - The LoRA key map adds the text conditioner under `diffusion_model.llm_adapter.`.
 - The image window gets a Turbo mode for Anima: it adds the Turbo LoRA at strength 1 and sets 10
-  steps and CFG 1; leaving it restores the previous steps and CFG and removes the LoRA.
+  steps and CFG 1; leaving it removes the LoRA and restores the form's default steps and CFG.
 
 ### 4. Quality gate
 
@@ -117,10 +124,11 @@ Automated (no GPU):
 
 - The recorder: nested phases count once at the outermost level, steps are counted, nothing is
   recorded outside a job; the queue stores `timings` on the job; an old database gains the column.
-- The cache hook on a fake transformer of `CosmosTransformerBlock`-shaped blocks: with a threshold
-  above the change, the second step skips every block after the head and returns head output plus
-  the cached residual; with threshold 0 it computes; the two guider passes keep separate state;
-  state resets at step 0.
+- The cache hook on a fake transformer of real `CosmosTransformerBlock`s: inside `active()`, the
+  first fifth of the steps compute, then at most three skip in a row, and a skipped step runs no
+  block; outside it every step computes and the threshold returns to idle; the two guider passes
+  keep separate state; step 0 starts empty; `eligible` holds only on the calibrated trajectory;
+  `remove` takes every hook off.
 - The key map accepts `diffusion_model.llm_adapter.*` against a text conditioner; the setting
   validates the threshold.
 - Frontend: the timings line and the Turbo preset as unit tests; `npm test`, `tsc -b`, build.

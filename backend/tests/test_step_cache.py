@@ -87,6 +87,19 @@ def test_step_0_starts_a_new_image_from_an_empty_cache():
     assert run(p, 20, 4) == [C] * 4  # a new image: its retention steps compute again
 
 
+def test_compile_blocks_runs_every_computed_block_through_its_compiled_forward(monkeypatch):
+    p = pipe()
+    calls = []
+
+    def compile(fn):  # stands in for torch.compile: counts what runs through the compiled function
+        return lambda *a, **k: (calls.append(fn), fn(*a, **k))[1]
+
+    monkeypatch.setattr(step_cache.torch, "compile", compile)
+    step_cache.compile_blocks(p)
+    assert run(p, 20, 8) == [C, C, C, C, S, S, S, C]
+    assert len(calls) == 4 * 5  # every block of the 5 computed steps; the hooks' own logic unchanged
+
+
 def test_the_cache_runs_only_on_the_trajectory_it_was_calibrated_on():
     assert step_cache.eligible("euler", "sgm_uniform", 3.0, 30, 1.0)
     assert not step_cache.eligible("euler", "sgm_uniform", 3.0, 10, 1.0)  # Turbo's steps
