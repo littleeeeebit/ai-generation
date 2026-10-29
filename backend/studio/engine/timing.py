@@ -1,0 +1,77 @@
+"""Where a job's time goes: wall seconds per phase, recorded while the job runs.
+
+The queue runs each job under a recorder (`run()`); engine code marks its phases with
+`phase(name)` and sampling steps with `step()`, both no-ops outside a job, so nothing needs a
+recorder passed in. A phase counts only at the outermost level: a face detail's own sampling is
+`detailer` time, not sampling time twice. Each boundary synchronises CUDA, so queued kernels are
+charged to the phase that launched them.
+"""
+
+import contextlib
+import contextvars
+import sys
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Recorder:
+    phases: dict[str, float] = field(default_factory=dict)  # name -> seconds, in first-seen order
+    steps: int = 0  # steps of the outermost `sampling` phases
+    _outer: str | None = None  # the outermost phase running now
+
+    def summary(self, total: float, peak_vram_gib: float | None) -> dict:
+        """What the job row stores: `phases` in seconds, `steps`, `total`, `other` (time in no
+        phase: expansion, saving), and the peak allocated VRAM."""
+        # A block that ran without work (the VAE encoder of a text-to-image run) is left out.
+        phases = {k: round(v, 3) for k, v in self.phases.items() if v >= 0.005}
+        return {
+            "phases": phases,
+            "steps": self.steps,
+            "total": round(total, 3),
+            "other": round(max(total - sum(self.phases.values()), 0.0), 3),
+            "peak_vram_gib": None if peak_vram_gib is None else round(peak_vram_gib, 2),
+        }
+
+
+_current: contextvars.ContextVar[Recorder | None] = contextvars.ContextVar("timing", default=None)
+
+
+def _sync() -> None:
+    torch = sys.modules.get("torch")
+    if torch is not None and torch.cuda.is_available():
+        torch.cuda.synchronize()
+
+
+def run(rec: Recorder, fn, *args):
+    """fn(*args) with `rec` recording, on this thread (the queue calls it in its GPU thread)."""
+    token = _current.set(rec)
+    try:
+        return fn(*args)
+    finally:
+        _current.reset(token)
+
+
+@contextlib.contextmanager
+def phase(name: str) -> Iterator[None]:
+    rec = _current.get()
+    if rec is None or rec._outer is not None:
+        yield
+        return
+    _sync()
+    t0 = time.perf_counter()
+    rec._outer = name
+    try:
+        yield
+    finally:
+        _sync()
+        rec._outer = None
+        rec.phases[name] = rec.phases.get(name, 0.0) + time.perf_counter() - t0
+
+
+def step() -> None:
+    """One sampling step began; counted only when `sampling` is the outermost phase."""
+    rec = _current.get()
+    if rec is not None and rec._outer == "sampling":
+        rec.steps += 1

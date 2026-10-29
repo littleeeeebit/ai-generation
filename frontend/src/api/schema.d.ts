@@ -2656,6 +2656,10 @@ export interface components {
             created_at?: string;
             /** Finished At */
             finished_at?: string | null;
+            /** Timings */
+            timings?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** JobIn */
         JobIn: {

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from safetensors.torch import save_file
 from test_video_h3 import convrot_int8
 
-from studio.engine import catalogue, moss, quant
+from studio.engine import catalogue, lora, moss, quant, timing
 from studio.engine.h3 import _File
 from studio.engine.pipeline_moss_image import MOSSImageTransformer
 from studio.engine.registry import ANIMA, Group, ModelRegistry, default_registry
@@ -115,23 +115,33 @@ def test_the_int8_file_runs_as_the_vendored_model(tmp_path, monkeypatch):
             assert (got - want).abs().max() <= 0.02 * want.abs().max()
 
 
+class ZeroTransformer(torch.nn.Module):
+    """Predicts zeros; `seen` holds the context of every forward."""
+
+    def __init__(self):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.zeros(()))
+        self.seen = []
+
+    def forward(self, x, t, ctx, return_dict=False, **kw):
+        self.seen.append(ctx)
+        return (torch.zeros_like(x),)
+
+
 def test_cfg_1_samples_without_a_negative():
     """The pipeline passes no negative at CFG 1: one forward per step, the positive's."""
-    seen = []
-
-    class Transformer(torch.nn.Module):
-        def __init__(self):
-            super().__init__()
-            self.w = torch.nn.Parameter(torch.zeros(()))
-
-        def forward(self, x, t, ctx, return_dict=False, **kw):
-            seen.append(ctx)
-            return (torch.zeros_like(x),)
-
-    positive = torch.randn(3, 8)
-    latents = moss.sample(Transformer(), positive, None, (32, 32), 4, 1.0, 5.0, 22, 0)
+    positive, t = torch.randn(3, 8), ZeroTransformer()
+    latents = moss.sample(t, positive, None, (32, 32), 4, 1.0, 5.0, 22, 0)
     assert latents.shape == (1, moss.LATENT_CHANNELS, 32 // moss.PATCH, 32 // moss.PATCH)
-    assert len(seen) == 4 and all(c is not None and c.shape == (1, 3, 8) for c in seen)
+    assert len(t.seen) == 4 and all(c is not None and c.shape == (1, 3, 8) for c in t.seen)
+
+
+def test_a_moss_jobs_sampling_is_timed_with_its_steps():
+    rec = timing.Recorder()
+    timing.run(rec, moss.sample, ZeroTransformer(), torch.randn(3, 8), torch.randn(3, 8), (32, 32), 4, 3.0, 5.0, 22, 0)
+    assert rec.steps == 4 and set(rec.phases) == {"sampling"}  # two forwards a step, one step each
+    # the job's other MOSS phases are the same marker on the engine's functions
+    assert all(f.__wrapped__ for f in (moss.embeds, moss.reference_latents, moss.decode, lora.moss_apply))
 
 
 def test_the_key_map_names_missing_and_leftover_keys(tmp_path):

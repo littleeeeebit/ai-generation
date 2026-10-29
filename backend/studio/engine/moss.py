@@ -37,7 +37,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from studio.engine import quant
+from studio.engine import quant, timing
 from studio.engine.h3 import _File, _listed
 from studio.engine.lora import read_header
 from studio.engine.wan import fill
@@ -341,6 +341,7 @@ def encode(folder: Path, ids: list[int], pixels: tuple[torch.Tensor, torch.Tenso
 _embeds: OrderedDict[tuple[str, bytes | None], torch.Tensor] = OrderedDict()
 
 
+@timing.phase("text encode")
 def embeds(models: "MossModels", prompt: str, picture=None) -> torch.Tensor:
     """The prompt's encoding on the GPU, encoded once and kept for the next jobs (on the CPU).
     `picture`: a reference (PIL), seen by the vision tower as Picture 1."""
@@ -472,6 +473,7 @@ def forward(transformer, latents: torch.Tensor, t, context: torch.Tensor, kv: di
     return x.transpose(1, 2).reshape(1, -1, height, width)
 
 
+@timing.phase("sampling")
 def sample(transformer, positive, negative, size, steps: int, cfg: float, shift: float,
            skip: int | None, seed: int, on_step=None, reference: torch.Tensor | None = None) -> torch.Tensor:  # fmt: skip
     """MOSSImagePipeline.__call__'s loop for one image: float32 noise from a CPU generator, CFG
@@ -499,6 +501,7 @@ def sample(transformer, positive, negative, size, steps: int, cfg: float, shift:
         log.info("moss reference %dx%d: K/V of both branches in %.1f s", *reference.shape[-2:], time.monotonic() - start)
     n = len(scheduler.timesteps)
     for i, t in enumerate(scheduler.timesteps):
+        timing.step()
         with torch.no_grad():
             if reference is None:
                 prediction = transformer(latents, t, pos, return_dict=False)[0].float()
@@ -522,6 +525,7 @@ def sample(transformer, positive, negative, size, steps: int, cfg: float, shift:
     return latents
 
 
+@timing.phase("VAE decode")
 def decode(vae, latents: torch.Tensor):
     """PIL RGB: the pipeline's batch-norm denormalisation and 2×2 unpatchify, then the VAE."""
     from diffusers.image_processor import VaeImageProcessor
@@ -536,6 +540,7 @@ def decode(vae, latents: torch.Tensor):
     return VaeImageProcessor(vae_scale_factor=16).postprocess(image, output_type="pil")[0]
 
 
+@timing.phase("VAE encode")
 def reference_latents(vae, picture) -> torch.Tensor:
     """(1, 128, h/16, w/16) latents of a reference (PIL), as ai-toolkit's _encode_ref_latents:
     downscaled (never up, bilinear) to REFERENCE_PIXELS, sides rounded to 16 (never past the picture's), encoded to the

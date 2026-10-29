@@ -168,6 +168,22 @@ def test_every_kohya_key_maps_and_28_blocks_land_on_the_block_map(tmp_path):
     assert changed == set(BASE_ON_29B)  # inserted blocks get no delta
 
 
+def test_the_turbo_loras_adapter_keys_patch_the_text_conditioner(tmp_path):
+    pipe = toy_pipe(tmp_path, block_map=BASE_ON_29B)
+    pipe.text_conditioner = torch.nn.Module()
+    pipe.text_conditioner.blocks = torch.nn.ModuleList([torch.nn.Module()])
+    pipe.text_conditioner.blocks[0].mlp = torch.nn.Sequential(torch.nn.Linear(DIM, DIM, bias=False))
+    w = pipe.text_conditioner.blocks[0].mlp[0].weight
+    w.requires_grad_(False)
+    before = w.detach().clone()
+    # The official Turbo LoRA's spelling: dotted `diffusion_model.` keys, peft's lora_A/lora_B.
+    g = torch.Generator().manual_seed(2)
+    adapter = {"diffusion_model.llm_adapter.blocks.0.mlp.0.lora_A.weight": torch.randn(RANK, DIM, generator=g),
+               "diffusion_model.llm_adapter.blocks.0.mlp.0.lora_B.weight": torch.randn(DIM, RANK, generator=g)}
+    lora.apply(pipe, [patch(write(tmp_path / "turbo.safetensors", kohya(28, extra=adapter)))])
+    assert not torch.equal(w, before)
+
+
 def test_unknown_key_refuses_the_whole_lora(tmp_path):
     pipe = toy_pipe(tmp_path)
     bad = kohya(40, extra={"lora_unet_blocks_0_nonsense.lora_down.weight": torch.zeros(RANK, DIM),

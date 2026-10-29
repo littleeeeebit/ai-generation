@@ -6,6 +6,7 @@ import { CharacterThumb } from './CharacterChips'
 import { MakeCharacter } from './Characters'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
+import { timingLines, type Timings } from './timings'
 
 const PAGE = 60
 // Whose `loras` are Anima LoRAs, which a character made from its image can keep.
@@ -102,6 +103,7 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
         if (!['artifact.created', 'artifact.tagged', 'resync'].includes(e.type) && !ended) return
         qc.invalidateQueries({ queryKey: ['artifacts'] }) // the open drawer's artifact too (`shown`)
         if (ended) qc.invalidateQueries({ queryKey: ['artifact-tags'] }) // an open drawer's tag list
+        if (ended) qc.invalidateQueries({ queryKey: ['job', e.id] }) // its timings are written at the end
         qc.invalidateQueries({ queryKey: lorasQuery.queryKey }) // a new image can become a LoRA's preview
       }),
     [qc],
@@ -250,6 +252,26 @@ function SameJob({ artifact, onOpen }: { artifact: Artifact; onOpen: (id: number
           )
         })}
       </ol>
+    </section>
+  )
+}
+
+/** Where the job that made this artifact spent its time; nothing for an upload or a job that
+ *  ended before timings were recorded. */
+function JobTime({ artifact }: { artifact: Artifact }) {
+  const { data: job } = useQuery({
+    queryKey: ['job', artifact.job_id],
+    queryFn: async () => (await api.GET('/jobs/{id}', { params: { path: { id: artifact.job_id } } })).data,
+    enabled: artifact.pipeline !== 'upload',
+  })
+  const t = job?.timings as Timings | null | undefined
+  if (!t) return null
+  return (
+    <section className="space-y-1">
+      <h3 className="text-xs font-medium text-muted-foreground">Time · job #{artifact.job_id} · {t.total.toFixed(1)} s</h3>
+      <ul className="text-xs tabular-nums">
+        {timingLines(t).map((line) => <li key={line}>{line}</li>)}
+      </ul>
     </section>
   )
 }
@@ -453,6 +475,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
           </section>
         )}
         <SameJob artifact={artifact} onOpen={onOpen} />
+        <JobTime artifact={artifact} />
         {copyable && <Button className="w-full" onClick={() => onCopy(request)}>Copy parameters to generate bar</Button>}
         {image && (
           <div className="grid grid-cols-2 gap-2">

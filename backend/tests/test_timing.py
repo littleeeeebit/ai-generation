@@ -1,0 +1,78 @@
+import sqlite3
+
+from conftest import FakeRequest, wait_for
+from fastapi.testclient import TestClient
+from PIL import Image
+from studio.api.app import create_app
+from studio.engine import timing
+from studio.engine.registry import ModelRegistry
+from studio.jobs.store import Store
+from studio.pipelines.base import Output, registry
+
+
+def test_a_phase_counts_once_at_the_outermost_level_and_steps_only_in_sampling(monkeypatch):
+    clock = iter(range(100))
+    monkeypatch.setattr(timing.time, "perf_counter", lambda: next(clock))
+    rec = timing.Recorder()
+
+    def job():
+        with timing.phase("text encode"):  # clock 0 -> 1
+            pass
+        with timing.phase("sampling"):  # 2 -> 3: inner phases read no clock
+            for _ in range(3):
+                timing.step()
+            with timing.phase("model move"):  # nested: not recorded
+                pass
+        with timing.phase("detailer"):  # 4 -> 5
+            with timing.phase("sampling"):
+                timing.step()  # a face's own steps are detailer time, not the image's
+            with timing.phase("VAE decode"):
+                pass
+        with timing.phase("text encode"):  # 6 -> 7: summed with the first
+            pass
+
+    timing.run(rec, job)
+    assert rec.phases == {"text encode": 2, "sampling": 1, "detailer": 1}
+    assert rec.steps == 3
+    s = rec.summary(total=6.5, peak_vram_gib=7.123)
+    assert s == {"phases": {"text encode": 2, "sampling": 1, "detailer": 1}, "steps": 3, "total": 6.5,
+                 "other": 2.5, "peak_vram_gib": 7.12}
+
+
+def test_outside_a_job_nothing_is_recorded_and_an_idle_block_is_left_out():
+    with timing.phase("sampling"):
+        timing.step()  # no recorder: a no-op, not an error
+    rec = timing.Recorder(phases={"VAE encode": 0.001, "sampling": 2.0})
+    assert rec.summary(2.0, None)["phases"] == {"sampling": 2.0}
+
+
+class TimedPipeline:
+    name = "timed"
+    Request = FakeRequest
+
+    def run(self, req, ctx):
+        with timing.phase("sampling"):
+            for _ in range(req.steps):
+                timing.step()
+        return [Output(image=Image.new("RGB", (16, 16)), seed=req.seed, params=req.model_dump())]
+
+
+def test_a_finished_job_carries_its_timings(settings):
+    app = create_app(settings, registry(TimedPipeline()), ModelRegistry({}))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        job = c.post("/jobs", json={"pipeline": "timed", "request": {"prompt": "x", "steps": 4}}).json()
+        assert job["timings"] is None  # written when it ends
+        t = wait_for(c, job["id"], "done", "failed")["timings"]
+    assert t["steps"] == 4 and set(t["phases"]) <= {"sampling"} and t["total"] >= t["other"] >= 0
+
+
+def test_an_old_database_gains_the_timings_column(tmp_path):
+    db = tmp_path / "studio.db"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, pipeline TEXT NOT NULL, request_json TEXT NOT NULL,"
+                " status TEXT NOT NULL, progress FLOAT NOT NULL, error TEXT, created_at DATETIME NOT NULL,"
+                " finished_at DATETIME)")
+    con.commit()
+    con.close()
+    Store(db).close()
+    assert "timings" in {r[1] for r in sqlite3.connect(db).execute("PRAGMA table_info(jobs)")}

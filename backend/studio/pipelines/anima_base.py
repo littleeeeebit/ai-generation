@@ -5,6 +5,7 @@ place of the shipped FlowMatchEulerDiscreteScheduler. Defaults follow the 2.9B m
 author's own pick: euler + sgm_uniform at the model's native shift 3.0.
 """
 
+import contextlib
 import logging
 import math
 import secrets
@@ -22,7 +23,7 @@ from pydantic import (
     model_validator,
 )
 
-from studio.engine import lllite, lora, tags
+from studio.engine import lllite, lora, tags, timing
 from studio.engine.llm import Expander, ExpandError, has_hangul
 from studio.engine.registry import ANIMA
 from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
@@ -349,24 +350,29 @@ class AnimaPipeline:
         """One image on the text-to-image path, with the request's controls on while it runs."""
         import torch
 
+        from studio.engine import step_cache  # diffusers' hooks: loaded with the model, not at import
+
         ks = self.sampler(req, seed, span, ctx, denoise=denoise)
         pipe.scheduler = ks
         start = {} if latents is None else {"latents": ks.start(latents, noise(seed, latents), req.steps)}
         controls = self.controls(req, size)
         if controls:
             lllite.apply(pipe, controls, req.shift)
+        # The step cache skips only on the trajectory it was calibrated on (engine.step_cache).
+        cached = step_cache.eligible(req.sampler, req.scheduler, req.shift, req.steps, denoise)
         try:
-            return pipe(
-                prompt=prompt,
-                negative_prompt=req.negative_prompt,
-                width=size[0],
-                height=size[1],
-                num_inference_steps=req.steps,
-                generator=torch.Generator("cpu").manual_seed(seed),
-                engine=req.engine,
-                output="images",
-                **start,
-            )[0]
+            with step_cache.active(pipe, req.steps) if cached else contextlib.nullcontext():
+                return pipe(
+                    prompt=prompt,
+                    negative_prompt=req.negative_prompt,
+                    width=size[0],
+                    height=size[1],
+                    num_inference_steps=req.steps,
+                    generator=torch.Generator("cpu").manual_seed(seed),
+                    engine=req.engine,
+                    output="images",
+                    **start,
+                )[0]
         finally:
             if controls:
                 lllite.clear(pipe)
@@ -410,7 +416,7 @@ def encode(pipe, image) -> Any:
     import torch
     from diffusers.modular_pipelines.anima.encoders import encode_vae_image
 
-    with torch.no_grad():
+    with torch.no_grad(), timing.phase("VAE encode"):
         return encode_vae_image(
             to_tensor(image) * 2 - 1,
             pipe.vae,

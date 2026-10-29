@@ -8,11 +8,13 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import traceback
 from pathlib import Path
 
 from studio import storage
 from studio.api.events import Hub
+from studio.engine import timing
 from studio.jobs.store import Artifact, Character, Job, Store, now
 from studio.pipelines import cast
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, Pipeline, RunContext
@@ -77,6 +79,7 @@ class JobQueue:
         self._pending: asyncio.Queue[int] = asyncio.Queue()
         self._running: dict[int, threading.Event] = {}
         self._task: asyncio.Task | None = None
+        self._peak: float | None = None  # the running job's peak VRAM in GiB (_drain_peak)
 
     async def start(self) -> None:
         self.store.fail_interrupted()
@@ -136,11 +139,12 @@ class JobQueue:
         ctx.run_step = lambda name, request, span: self._step(job, loop, ctx, name, request, span)
         ctx.with_store = lambda fn: self._on_loop(loop, lambda: fn(self.store))
         self._running[id] = ctx.cancel
+        rec, t0 = timing.Recorder(), time.perf_counter()
         try:
             try:
                 pipeline = self.pipelines[job.pipeline]
                 req = self._validate(pipeline, json.loads(job.request_json))
-                await asyncio.to_thread(self._drain, job, loop, pipeline, req, ctx)
+                await asyncio.to_thread(timing.run, rec, self._drain_peak, job, loop, pipeline, req, ctx)
                 end = {"status": "done", "progress": 1.0}
             except Cancelled as e:
                 _free(e)
@@ -152,14 +156,27 @@ class JobQueue:
             # What was saved is tagged however the job ended, once a stopped job's frames have let
             # go of what they held on the GPU, and before the job is reported.
             try:
-                await asyncio.to_thread(self._tag_saved, loop, self._saved.pop(id, []))
+                await asyncio.to_thread(timing.run, rec, self._tag_saved, loop, self._saved.pop(id, []))
             except Exception:
                 log.exception("tagging what job %s saved failed", id)  # the job keeps its ending
-            self._set(id, **end)
+            self._set(id, **end, timings=rec.summary(time.perf_counter() - t0, self._peak))
         finally:
             self._saved.pop(id, None)
             del self._running[id]
             shutil.rmtree(ctx.scratch, ignore_errors=True)
+
+    def _drain_peak(self, job: Job, loop, pipeline, req, ctx: RunContext) -> None:
+        """_drain, with the job's peak allocated VRAM kept in `_peak` (None without CUDA)."""
+        torch = sys.modules.get("torch")
+        cuda = torch is not None and torch.cuda.is_available()
+        self._peak = None
+        if cuda:
+            torch.cuda.reset_peak_memory_stats()
+        try:
+            self._drain(job, loop, pipeline, req, ctx)
+        finally:
+            if cuda:
+                self._peak = torch.cuda.max_memory_allocated() / 2**30
 
     def _step(self, job: Job, loop, ctx: RunContext, name: str, request: dict, span) -> list[int]:
         """A recipe step, called from the GPU thread: validated and saved on the event loop (the
@@ -212,10 +229,11 @@ class JobQueue:
         arts = [a for a in arts if a.kind in ("image", "video")]
         if not arts or self.tagger is None or not self.tagger.available:
             return
-        self.engine.lend_if_cheap()
-        for art in arts:
-            if (found := self._find_tags(art, None)) is not None:
-                self._on_loop(loop, lambda: self._store_tags(art, found))  # noqa: B023
+        with timing.phase("tagging"):
+            self.engine.lend_if_cheap()
+            for art in arts:
+                if (found := self._find_tags(art, None)) is not None:
+                    self._on_loop(loop, lambda: self._store_tags(art, found))  # noqa: B023
 
     def _store_tags(self, art: Artifact, found: list) -> None:
         """On the event loop. A failure is logged, the job and the artifact kept."""

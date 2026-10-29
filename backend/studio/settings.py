@@ -58,6 +58,11 @@ class Settings:
     # ComfyUI on this machine: over six seeds the ComfyUI pair differs by 6.8 mean abs pixel on
     # SDPA and 10.3 on sage (phase 4, engine 2), at 1.10 vs 0.90 s/step (1024², compiled).
     sage: bool = True
+    # The step cache on Anima's text-to-image sampling (engine.step_cache, MagCache, speed plan 1):
+    # steps are skipped while their accumulated calibrated error stays under this. 0 is off.
+    # 0.06 passed the plan's quality gate: 0.971 -> 0.573 s/step, tag adherence -1.6 points, no
+    # artefact. STUDIO_STEP_CACHE.
+    step_cache: float = 0.06
     # Prompt expansion defaults, the phase 3 bake-off winners (2026-09-25). Gemini: character +
     # series 62.5 % vs 50 % for 3.1. Local: the highest character + series accuracy among the
     # uncensored builds at 100 % schema validity (1.6 M downloads). The local model is one of
@@ -209,6 +214,7 @@ def load() -> Settings:
         vae_tiling=os.environ.get("STUDIO_VAE_TILING") != "0",
         compile=os.environ.get("STUDIO_COMPILE") != "0",
         sage=os.environ.get("STUDIO_SAGE") != "0",
+        step_cache=float(os.environ.get("STUDIO_STEP_CACHE") or Settings.step_cache),
         gemini_model=os.environ.get("STUDIO_GEMINI_MODEL") or Settings.gemini_model,
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
@@ -223,8 +229,8 @@ def load() -> Settings:
 
 @dataclass(frozen=True)
 class Var:
-    """One variable of the env file. `kind`: secret (write-only), bool, int, float, url, path
-    (absolute, exists), file (absolute, its folder exists), choice. Every change needs a
+    """One variable of the env file. `kind`: secret (write-only), bool, int, float, threshold
+    (0 to below 1), url, path (absolute, exists), file (absolute, its folder exists), choice. Every change needs a
     restart: Settings is built once per process."""
 
     name: str
@@ -247,6 +253,7 @@ KNOWN = {
         Var("STUDIO_VAE_TILING", "bool", "Tiled VAE decode: 7.1 GiB peak instead of 11 at 1024²", _on(Settings.vae_tiling)),
         Var("STUDIO_COMPILE", "bool", "torch.compile the transformer: faster steps, ~2 min on a shape's first run", _on(Settings.compile)),
         Var("STUDIO_SAGE", "bool", "SageAttention; off is PyTorch SDPA, closer to ComfyUI's images, slower", _on(Settings.sage)),
+        Var("STUDIO_STEP_CACHE", "threshold", "Step cache (MagCache) on Anima's text-to-image sampling: steps are skipped while their error stays under this (0 off; higher skips more)", str(Settings.step_cache)),
         Var("STUDIO_RAM_BUDGET_GB", "float", "System RAM (GiB) models may stay in between jobs", str(Settings.ram_budget_gb)),
         Var("STUDIO_H3_MEMTRACE", "file", "Diagnosis: each H3 job dumps a CUDA memory snapshot here"),
         Var("GEMINI_API_KEY", "secret", "Gemini, for expansion, comic scripts, video prompts and translating Korean ideas"),
@@ -298,6 +305,13 @@ def check(name: str, value) -> str | None:
             ok = False
         if not ok:
             raise ValueError(f"{name} takes a number above 0")
+    if var.kind == "threshold":
+        try:
+            ok = 0 <= float(text) < 1
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ValueError(f"{name} takes a number from 0 (off) to below 1")
     if var.kind == "url" and not re.fullmatch(r"https?://\S+", text):
         raise ValueError(f"{name} takes an http:// or https:// URL")
     if var.kind == "choice" and text not in var.choices:

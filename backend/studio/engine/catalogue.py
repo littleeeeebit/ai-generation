@@ -67,6 +67,16 @@ ENTRIES = {
         ("anima-lllite-any-test-like-v2.safetensors",),
         "controlnet",
     ),
+    # circlestone-labs non-commercial licence (personal use). The official Anima Turbo distillation
+    # as a LoRA: a 28-block (base Anima) LoRA with the text conditioner (`llm_adapter`), placed on
+    # 2.9B through the block map like every base LoRA. The image window's Turbo mode uses it
+    # (speed plan 1); no 2.9B Turbo checkpoint exists.
+    "anima-turbo-lora": Entry(
+        "circlestone-labs/Anima-Official-LoRAs",
+        "218b5466a07e8a79328dd8b73ff810706d73cb86",
+        ("anima-turbo-lora-v0.2.safetensors",),
+        "loras",
+    ),
     # Apache-2.0. YOLOX-L person boxes and the 133-keypoint whole-body model, run by onnxruntime.
     "dwpose": Entry(
         "yzd-v/DWPose",
@@ -305,6 +315,8 @@ def specs(s: Settings) -> list[Spec]:
         fetched("moss-configs", "MOSS configs and tokenizer", "image", MOSS_PIPES),
         # Needed only with a reference picture, so t2i.moss runs without it.
         fetched("moss-charref", "MOSS CharRef v2 LoRA (reference picture)", "image"),
+        # Needed only in the image window's Turbo mode.
+        fetched("anima-turbo-lora", "Anima Turbo LoRA (10 steps, CFG 1)", "image"),
         fetched("face-yolo", "Face detector (YOLOv9c)", "image", ("detail.face",)),
         fetched("pixai-tagger-v1.0", "PixAI Tagger v1.0", "image", ("tags.backfill",), TAGGER),
         fetched("lllite-inpainting", "LLLite inpainting", "control", ("inpaint.anima", "detail.face")),

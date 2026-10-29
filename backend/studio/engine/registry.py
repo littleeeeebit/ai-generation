@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from studio.engine import timing
 from studio.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -86,12 +87,14 @@ class ModelRegistry:
             self.before_gpu()  # raising leaves every model in system RAM for the next job
         if name in self._models:
             log.info("moving model %s back to the GPU", name)
-            self._models[name].to("cuda")
+            with timing.phase("model move"):
+                self._models[name].to("cuda")
             self.moves[name] += 1
         else:
             self._make_room(name)
             log.info("loading model %s", name)
-            self._models[name] = self._groups[name].load()
+            with timing.phase("model load"):
+                self._models[name] = self._groups[name].load()
             self.loads[name] += 1
         self._models.move_to_end(name)
         self.loaded, self._offloaded = name, False
@@ -108,10 +111,11 @@ class ModelRegistry:
         if model is None or self._offloaded:
             return
         log.info("offloading model %s to system RAM", self.loaded)
-        model.to("cpu")
-        self._offloaded = True
-        gc.collect()
-        _empty_cuda_cache()
+        with timing.phase("model move"):
+            model.to("cpu")
+            self._offloaded = True
+            gc.collect()
+            _empty_cuda_cache()
 
     def resident_gb(self, name: str) -> float:
         """A resident group's size in system RAM; Anima's LoRA backups count toward it."""
@@ -258,11 +262,17 @@ def load_anima(settings: Settings) -> Any:
         pipe.vae.enable_tiling()
     attention.select(pipe.transformer, pipe.text_conditioner, sage=settings.sage)
     lllite.install(pipe, folder / BLOCK_MAP)  # before compile: the graph is traced over it
+    if settings.step_cache > 0:  # after the LLLites, which sit inside the blocks it hooks; before compile
+        from studio.engine import step_cache
+
+        step_cache.install(pipe, settings.step_cache)
     if settings.compile:
         # Every set of active LLLites (none, inpainting, each control, stacks) is its own graph;
         # past dynamo's default of 8 the transformer would silently run eager.
         torch._dynamo.config.recompile_limit = 64
         pipe.transformer.compile()  # lazy: the first forward pays for it
+        if settings.step_cache > 0:
+            step_cache.compile_blocks(pipe)
     lora.attach(pipe, folder / BLOCK_MAP)
     return pipe
 

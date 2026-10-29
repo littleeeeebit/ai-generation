@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from studio.engine import timing
+
 # diffusers 0.40.0 `_convert_non_diffusers_anima_lora_to_diffusers`: original Anima (Cosmos)
 # module names -> diffusers names, applied in this order. Reversed here to derive every
 # original name from the model's own modules, the way ComfyUI builds its key map.
@@ -281,8 +283,10 @@ def original_name(diffusers_name: str) -> str:
     return diffusers_name
 
 
-def key_map(transformer, text_encoder) -> dict[str, Any]:
-    """LoRA module name (kohya and dotted spellings, in the model's own block numbering) -> Linear."""
+def key_map(transformer, text_encoder, text_conditioner=None) -> dict[str, Any]:
+    """LoRA module name (kohya and dotted spellings, in the model's own block numbering) -> Linear.
+    The text conditioner is the original model's `llm_adapter` under the same names (diffusers'
+    `_convert_non_diffusers_anima_lora_to_diffusers`); the official Turbo LoRA patches it."""
     import torch
 
     out = {}
@@ -291,6 +295,9 @@ def key_map(transformer, text_encoder) -> dict[str, Any]:
             orig = original_name(name)
             out[f"diffusion_model.{orig}"] = mod
             out[f"lora_unet_{orig.replace('.', '_')}"] = mod
+    for name, mod in text_conditioner.named_modules() if text_conditioner is not None else ():
+        if isinstance(mod, torch.nn.Linear):
+            out[f"diffusion_model.llm_adapter.{name}"] = mod
     for name, mod in text_encoder.named_modules():
         if isinstance(mod, torch.nn.Linear):
             out[f"lora_te_{name.replace('.', '_')}"] = mod
@@ -348,15 +355,16 @@ def apply(pipe, patches: list[Patch]) -> None:
     )
     if want == state.applied:
         return
-    try:
-        if state.keys is None:
-            state.keys = key_map(pipe.transformer, pipe.text_encoder)
-        plan = _plan(patches, state)
-        _write(plan, state)
-        state.applied = want
-    except BaseException:
-        restore(state)
-        raise
+    with timing.phase("LoRA merge"):
+        try:
+            if state.keys is None:
+                state.keys = key_map(pipe.transformer, pipe.text_encoder, getattr(pipe, "text_conditioner", None))
+            plan = _plan(patches, state)
+            _write(plan, state)
+            state.applied = want
+        except BaseException:
+            restore(state)
+            raise
 
 
 def restore(state: LoraState) -> None:
@@ -676,6 +684,7 @@ def moss_targets(name: str, header: dict, keys: dict) -> tuple[dict, dict]:
     return targets, {base: got for base, got in fused.items() if set(got) == set("qkv")}
 
 
+@timing.phase("LoRA merge")
 def moss_apply(transformer, patches: list[MossPatch]) -> None:
     """Make the transformer's runtime LoRA terms exactly these (none: the stock model). A LoRA's
     q, k and v pairs become one term on the fused qkv, exactly: downs stacked, ups block-diagonal
