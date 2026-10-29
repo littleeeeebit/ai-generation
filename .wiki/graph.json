@@ -129,6 +129,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/moss/3-comic-renderer.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/plans/comic/1-manual-episode.md",
    "b": "docs/plans/comic/0-overview.md",
    "kind": "link"
@@ -558,12 +563,12 @@
   "docs/research/review-tag-expansion-repair-f3-1.md"
  ],
  "counts": {
-  "docs": 44,
-  "linked": 38,
+  "docs": 45,
+  "linked": 39,
   "read": 1,
   "orphans": 5,
   "pages": 4,
-  "decisions": 50,
+  "decisions": 52,
   "injectable_decisions": 6
  }
 }
