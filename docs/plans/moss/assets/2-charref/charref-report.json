@@ -1,0 +1,294 @@
+{
+ "cells": {
+  "Hina/library/moss": {
+   "share": 0.75,
+   "matched": 3,
+   "wanted": 4,
+   "missed": [
+    "very_long_hair"
+   ],
+   "extra": [],
+   "seconds": 167.7
+  },
+  "Hina/rooftop/moss": {
+   "share": 0.75,
+   "matched": 3,
+   "wanted": 4,
+   "missed": [
+    "very_long_hair"
+   ],
+   "extra": [],
+   "seconds": 126.9
+  },
+  "Hina/beach/moss": {
+   "share": 1.0,
+   "matched": 4,
+   "wanted": 4,
+   "missed": [],
+   "extra": [
+    "orange_eyes"
+   ],
+   "seconds": 130.9
+  },
+  "Hina/kitchen/moss": {
+   "share": 0.75,
+   "matched": 3,
+   "wanted": 4,
+   "missed": [
+    "very_long_hair"
+   ],
+   "extra": [],
+   "seconds": 131.5
+  },
+  "Kaito/library/moss": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 129.8
+  },
+  "Kaito/rooftop/moss": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 125.4
+  },
+  "Kaito/beach/moss": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 133.2
+  },
+  "Kaito/kitchen/moss": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 133.0
+  },
+  "Lena/library/moss": {
+   "share": 0.667,
+   "matched": 2,
+   "wanted": 3,
+   "missed": [
+    "medium_hair"
+   ],
+   "extra": [
+    "short_hair"
+   ],
+   "seconds": 136.7
+  },
+  "Lena/rooftop/moss": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [
+    "orange_hair"
+   ],
+   "seconds": 138.2
+  },
+  "Lena/beach/moss": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 147.4
+  },
+  "Lena/kitchen/moss": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [
+    "long_hair"
+   ],
+   "seconds": 140.1
+  },
+  "Hina/library/anima": {
+   "share": 1.0,
+   "matched": 4,
+   "wanted": 4,
+   "missed": [],
+   "extra": [],
+   "seconds": 81.4
+  },
+  "Hina/rooftop/anima": {
+   "share": 0.75,
+   "matched": 3,
+   "wanted": 4,
+   "missed": [
+    "very_long_hair"
+   ],
+   "extra": [],
+   "seconds": 42.1
+  },
+  "Hina/beach/anima": {
+   "share": 0.75,
+   "matched": 3,
+   "wanted": 4,
+   "missed": [
+    "very_long_hair"
+   ],
+   "extra": [],
+   "seconds": 36.7
+  },
+  "Hina/kitchen/anima": {
+   "share": 1.0,
+   "matched": 4,
+   "wanted": 4,
+   "missed": [],
+   "extra": [],
+   "seconds": 41.5
+  },
+  "Kaito/library/anima": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 36.5
+  },
+  "Kaito/rooftop/anima": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 37.6
+  },
+  "Kaito/beach/anima": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 36.4
+  },
+  "Kaito/kitchen/anima": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 34.7
+  },
+  "Lena/library/anima": {
+   "share": 1.0,
+   "matched": 3,
+   "wanted": 3,
+   "missed": [],
+   "extra": [],
+   "seconds": 34.9
+  },
+  "Lena/rooftop/anima": {
+   "share": 0.667,
+   "matched": 2,
+   "wanted": 3,
+   "missed": [
+    "medium_hair"
+   ],
+   "extra": [
+    "short_hair"
+   ],
+   "seconds": 45.7
+  },
+  "Lena/beach/anima": {
+   "share": 0.667,
+   "matched": 2,
+   "wanted": 3,
+   "missed": [
+    "medium_hair"
+   ],
+   "extra": [
+    "short_hair"
+   ],
+   "seconds": 37.0
+  },
+  "Lena/kitchen/anima": {
+   "share": 0.667,
+   "matched": 2,
+   "wanted": 3,
+   "missed": [
+    "medium_hair"
+   ],
+   "extra": [
+    "short_hair"
+   ],
+   "seconds": 37.0
+  }
+ },
+ "moss": {
+  "cells": 12,
+  "mean_share": 0.91,
+  "by_group": {
+   "hair_colour": 1.0,
+   "hair_length": 0.75,
+   "eye_colour": 1.0,
+   "character": null
+  },
+  "seconds_median": 133.1,
+  "seconds": [
+   125.4,
+   126.9,
+   129.8,
+   130.9,
+   131.5,
+   133.0,
+   133.2,
+   136.7,
+   138.2,
+   140.1,
+   147.4,
+   167.7
+  ]
+ },
+ "anima": {
+  "cells": 12,
+  "mean_share": 0.875,
+  "by_group": {
+   "hair_colour": 1.0,
+   "hair_length": 0.688,
+   "eye_colour": 1.0,
+   "character": null
+  },
+  "seconds_median": 37.0,
+  "seconds": [
+   34.7,
+   34.9,
+   36.4,
+   36.5,
+   36.7,
+   37.0,
+   37.0,
+   37.6,
+   41.5,
+   42.1,
+   45.7,
+   81.4
+  ]
+ },
+ "references": {
+  "Hina": {
+   "image_id": 1,
+   "seconds": 189.2
+  },
+  "Kaito": {
+   "image_id": 2,
+   "seconds": 39.4
+  },
+  "Lena": {
+   "image_id": 3,
+   "seconds": 35.3
+  }
+ },
+ "vram_peak_mib": 9721,
+ "vram_total_mib": 10240
+}

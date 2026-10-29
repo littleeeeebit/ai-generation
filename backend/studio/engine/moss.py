@@ -404,33 +404,45 @@ def reference_kv(transformer, reference: torch.Tensor, text_length: int, skip: f
     return out
 
 
-def _streamed(kv: dict, blocks: list[int], device):
-    """Each block's cached K/V on `device`, in `blocks` order; on a GPU the next block's copy runs
-    on a side stream while this one computes, so at most two blocks' K/V are on the card."""
-    if device.type != "cuda":
-        yield from (kv[i] for i in blocks)
-        return
-    main, side = torch.cuda.current_stream(device), torch.cuda.Stream(device)
+class KvStream:
+    """Cached K/V from pinned RAM onto the GPU, block by block, into two fixed buffers: the next
+    block's copy runs on a side stream while this one computes, and a buffer is written again only
+    once the blocks that read it are done. Two buffers whatever the CPU queues ahead (a fresh tensor
+    per block let it queue a whole step's K/V and ran the card out of memory)."""
 
-    def fetch(i):
-        with torch.cuda.stream(side):
-            pair = tuple(t.to(device, non_blocking=True) for t in kv[i])
-        return pair, side.record_event()
+    def __init__(self, like: tuple[torch.Tensor, torch.Tensor], device):
+        self.main, self.side = torch.cuda.current_stream(device), torch.cuda.Stream(device)
+        self.buffers = [tuple(torch.empty(t.shape, dtype=t.dtype, device=device) for t in like) for _ in range(2)]
+        self.free: list = [None, None]  # per buffer: the main-stream event after its last reader
+        self.turn = 0
 
-    pending = fetch(blocks[0]) if blocks else None
-    for n in range(len(blocks)):
-        pair, ready = pending
-        main.wait_event(ready)
-        for t in pair:
-            t.record_stream(main)
-        pending = fetch(blocks[n + 1]) if n + 1 < len(blocks) else None
-        yield pair
+    def _fetch(self, pair):
+        slot = self.turn
+        self.turn ^= 1
+        with torch.cuda.stream(self.side):
+            if self.free[slot] is not None:
+                self.side.wait_event(self.free[slot])
+            for dst, src in zip(self.buffers[slot], pair):
+                dst.copy_(src, non_blocking=True)
+        return slot, self.side.record_event()
+
+    def __call__(self, kv: dict, blocks: list[int]):
+        """(block, its K/V on the GPU); iterate it to the end, so the last buffer is marked free."""
+        pending = self._fetch(kv[blocks[0]]) if blocks else None
+        for n, i in enumerate(blocks):
+            slot, ready = pending
+            self.main.wait_event(ready)
+            if n + 1 < len(blocks):
+                pending = self._fetch(kv[blocks[n + 1]])
+            yield i, self.buffers[slot]
+            self.free[slot] = self.main.record_event()  # the block that read it is queued
 
 
-def forward(transformer, latents: torch.Tensor, t, context: torch.Tensor, kv: dict, skip: frozenset = frozenset()):
+def forward(transformer, latents: torch.Tensor, t, context: torch.Tensor, kv: dict, skip: frozenset = frozenset(),
+            stream: KvStream | None = None):  # fmt: skip
     """MOSSImageTransformer.forward for one image whose blocks also attend to a reference's cached
-    K/V (`kv`, reference_kv's for this branch): the sequence is the target and the text, the
-    prediction covers the target alone."""
+    K/V (`kv`, reference_kv's for this branch; through `stream` when they wait in pinned RAM): the
+    sequence is the target and the text, the prediction covers the target alone."""
     _, _, height, width = latents.shape
     device = latents.device
     mod, head = _modulation(transformer, t, device)
@@ -438,7 +450,7 @@ def forward(transformer, latents: torch.Tensor, t, context: torch.Tensor, kv: di
     rope = transformer.rope(height, width, context.shape[1], device).to(video.dtype)
     x = torch.cat((video, transformer.text_embedder(context, rope[:, height * width :])), 1)
     blocks = [i for i in range(len(transformer.layers)) if i not in skip]
-    for i, cached in zip(blocks, _streamed(kv, blocks, device)):
+    for i, cached in stream(kv, blocks) if stream is not None else ((i, kv[i]) for i in blocks):
         x = transformer.layers[i](x, rope, mod, kv=cached)
     x = transformer.final_norm_video(x[:, : height * width].to(transformer.final_norm_video.weight.dtype))
     x = x * (1 + head[:, 1, None]) + head[:, 0, None]
@@ -469,6 +481,7 @@ def sample(transformer, positive, negative, size, steps: int, cfg: float, shift:
         reference = reference.to(device)
         pos_kv = reference_kv(transformer, reference, pos.shape[1])
         neg_kv = reference_kv(transformer, reference, neg.shape[1], skipped) if neg is not None else None
+        stream = KvStream(next(iter(pos_kv.values())), device) if device.type == "cuda" else None
         log.info("moss reference %dx%d: K/V of both branches in %.1f s", *reference.shape[-2:], time.monotonic() - start)
     n = len(scheduler.timesteps)
     for i, t in enumerate(scheduler.timesteps):
@@ -476,12 +489,12 @@ def sample(transformer, positive, negative, size, steps: int, cfg: float, shift:
             if reference is None:
                 prediction = transformer(latents, t, pos, return_dict=False)[0].float()
             else:
-                prediction = forward(transformer, latents, t, pos, pos_kv).float()
+                prediction = forward(transformer, latents, t, pos, pos_kv, stream=stream).float()
             if cfg != 1.0:
                 if reference is None:
                     uncond = transformer(latents, t, neg, return_dict=False, **skip_kwargs)[0].float()
                 else:
-                    uncond = forward(transformer, latents, t, neg, neg_kv, skipped).float()
+                    uncond = forward(transformer, latents, t, neg, neg_kv, skipped, stream).float()
                 prediction = uncond + cfg * (prediction - uncond)
         latents = scheduler.step(prediction, t, latents, return_dict=False)[0]
         del prediction
