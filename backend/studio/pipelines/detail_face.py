@@ -21,6 +21,7 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 
 from studio.engine import tagger as tagger_mod
+from studio.engine import timing
 from studio.engine.detect import MIN_CONFIDENCE, Box, FaceDetector
 from studio.pipelines import anima_base as base
 from studio.pipelines.base import ArtifactRef, Output, RunContext
@@ -172,11 +173,12 @@ def after(
         return [out]
     if detailer is None:
         raise RuntimeError("face detailing is not configured in this server")
-    boxes = detailer.boxes(out.image, d.max_faces)
-    out.params = {**out.params, "detail_faces": {**out.params["detail_faces"], "faces": len(boxes)}}
-    if not boxes:
-        return [out]
-    image = detailer.redraw(owner, pipe, req, ctx, out.image, boxes, prompt, out.seed, d, d.steps, span)
+    with timing.phase("detailer"):
+        boxes = detailer.boxes(out.image, d.max_faces)
+        out.params = {**out.params, "detail_faces": {**out.params["detail_faces"], "faces": len(boxes)}}
+        if not boxes:
+            return [out]
+        image = detailer.redraw(owner, pipe, req, ctx, out.image, boxes, prompt, out.seed, d, d.steps, span)
     return [out, Output(image=image, seed=out.seed, params=out.params, derived_from=index)]
 
 

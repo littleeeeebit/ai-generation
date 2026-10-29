@@ -32,6 +32,9 @@ class Job(SQLModel, table=True):
     error: str | None = None
     created_at: datetime = Field(default_factory=now)
     finished_at: datetime | None = None
+    # Where the job's time went (engine.timing.Recorder.summary), written when it ends; None
+    # before then, and for jobs that ended before timings existed.
+    timings: dict | None = Field(None, sa_column=Column(JSON))
 
 
 class Artifact(SQLModel, table=True):
@@ -232,8 +235,9 @@ class Store:
         SQLModel.metadata.create_all(self._engine)
         with self._engine.begin() as c:  # create_all adds no index or column to a table that exists
             c.execute(text("CREATE INDEX IF NOT EXISTS ix_artifact_tag_search ON artifact_tag (tag, artifact_id)"))
-            if "adherence" not in {r[1] for r in c.execute(text("PRAGMA table_info(artifacts)"))}:
-                c.execute(text("ALTER TABLE artifacts ADD COLUMN adherence JSON"))
+            for table, column in (("artifacts", "adherence"), ("jobs", "timings")):
+                if column not in {r[1] for r in c.execute(text(f"PRAGMA table_info({table})"))}:
+                    c.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} JSON"))
 
     def close(self) -> None:
         self._engine.dispose()

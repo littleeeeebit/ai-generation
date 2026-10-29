@@ -16,7 +16,7 @@ from diffusers.modular_pipelines.anima.denoise import AnimaLoopBeforeDenoiser
 from diffusers.modular_pipelines.anima.encoders import AnimaTextEncoderStep
 from diffusers.modular_pipelines.modular_pipeline_utils import InputParam
 
-from studio.engine import lllite, prompt
+from studio.engine import lllite, prompt, timing
 
 ENGINE = InputParam("engine", default=1, type_hint=int, description="1: as shipped, 2: ComfyUI")
 
@@ -54,6 +54,7 @@ class LoopBeforeDenoiser(AnimaLoopBeforeDenoiser):
         return [*super().inputs, ENGINE]
 
     def __call__(self, components, block_state, i, t):
+        timing.step()
         components, block_state = super().__call__(components, block_state, i, t)
         if block_state.engine == 2:
             steps = components.scheduler.config.num_train_timesteps
@@ -69,9 +70,27 @@ class LoopBeforeDenoiser(AnimaLoopBeforeDenoiser):
         return components, block_state
 
 
+# The pipeline's top-level blocks and the job phase each one's time counts as (engine.timing).
+PHASES = {"text_encoder": "text encode", "vae_encoder": "VAE encode", "denoise": "sampling", "decode": "VAE decode"}
+
+
+def _timed(block, name: str) -> None:
+    """Count the block's calls as phase `name`: the block becomes an instance of a subclass
+    whose __call__ is timed, so the tree around it is untouched."""
+    cls = type(block)
+
+    def __call__(self, components, state):
+        with timing.phase(name):
+            return cls.__call__(self, components, state)
+
+    block.__class__ = type(cls.__name__, (cls,), {"__call__": __call__})
+
+
 def install(pipe) -> None:
     blocks = pipe._blocks  # the live tree; pipe.blocks returns a copy
     blocks.sub_blocks["text_encoder"] = TextEncoderStep()
+    for key, name in PHASES.items():
+        _timed(blocks.sub_blocks[key], name)
     for core in blocks.sub_blocks["denoise"].sub_blocks.values():  # text2image, img2img
         core.sub_blocks["text_conditioning"] = TextConditioningStep()
         core.sub_blocks["denoise"].sub_blocks["before_denoiser"] = LoopBeforeDenoiser()

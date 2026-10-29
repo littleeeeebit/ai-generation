@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from studio.engine import timing
+
 # diffusers 0.40.0 `_convert_non_diffusers_anima_lora_to_diffusers`: original Anima (Cosmos)
 # module names -> diffusers names, applied in this order. Reversed here to derive every
 # original name from the model's own modules, the way ComfyUI builds its key map.
@@ -348,15 +350,16 @@ def apply(pipe, patches: list[Patch]) -> None:
     )
     if want == state.applied:
         return
-    try:
-        if state.keys is None:
-            state.keys = key_map(pipe.transformer, pipe.text_encoder)
-        plan = _plan(patches, state)
-        _write(plan, state)
-        state.applied = want
-    except BaseException:
-        restore(state)
-        raise
+    with timing.phase("LoRA merge"):
+        try:
+            if state.keys is None:
+                state.keys = key_map(pipe.transformer, pipe.text_encoder)
+            plan = _plan(patches, state)
+            _write(plan, state)
+            state.applied = want
+        except BaseException:
+            restore(state)
+            raise
 
 
 def restore(state: LoraState) -> None:

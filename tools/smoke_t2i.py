@@ -15,7 +15,7 @@ import numpy as np
 import psutil
 import torch
 from studio import settings as settings_mod
-from studio.engine import attention, lora
+from studio.engine import attention, lora, timing
 from studio.engine.registry import ANIMA, default_registry
 from studio.pipelines.base import RunContext
 from studio.pipelines.t2i_anima import T2IAnima
@@ -26,13 +26,21 @@ PROMPT = (
 )
 
 
-def run(pipeline, engine, req):
-    """(image, total seconds, first step seconds, median steady s/step)."""
+def run(pipeline, engine, req, show=False):
+    """(image, total seconds, first step seconds, median steady s/step). `show`: print the phase
+    timings a job of the app would store (engine.timing)."""
     ticks: list[float] = []
     ctx = RunContext(engine=engine, progress=lambda p: ticks.append(time.perf_counter()))
+    rec = timing.Recorder()
     t0 = time.perf_counter()
-    [out] = pipeline.run(req, ctx)
+    [out] = timing.run(rec, pipeline.run, req, ctx)
     total = time.perf_counter() - t0
+    if show:
+        t = rec.summary(total, torch.cuda.max_memory_allocated() / 2**30)
+        for name, s in t["phases"].items():
+            extra = f" ({t['steps']} x {s / t['steps']:.3f} s/step)" if name == "sampling" and t["steps"] else ""
+            print(f"  {name}: {s:.2f}s{extra}")
+        print(f"  other: {t['other']:.2f}s  total: {t['total']:.2f}s  peak VRAM: {t['peak_vram_gib']:.2f} GiB")
     return out.image, total, ticks[0] - t0, float(np.median(np.diff(ticks)))
 
 
@@ -116,7 +124,7 @@ def main() -> None:
     print(f"warm-up (compile) {time.perf_counter() - t0:.1f}s")
 
     torch.cuda.reset_peak_memory_stats()
-    image, total_s, _, step = run(pipeline, engine, req())
+    image, total_s, _, step = run(pipeline, engine, req(), show=True)
     std = float(pixels(image).std())
     assert image.size == (1024, 1024), image.size
     assert std > 20, f"image looks blank (pixel std {std:.1f})"

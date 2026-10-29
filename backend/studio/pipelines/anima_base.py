@@ -22,7 +22,7 @@ from pydantic import (
     model_validator,
 )
 
-from studio.engine import lllite, lora, tags
+from studio.engine import lllite, lora, tags, timing
 from studio.engine.llm import Expander, ExpandError, has_hangul
 from studio.engine.registry import ANIMA
 from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
@@ -410,7 +410,7 @@ def encode(pipe, image) -> Any:
     import torch
     from diffusers.modular_pipelines.anima.encoders import encode_vae_image
 
-    with torch.no_grad():
+    with torch.no_grad(), timing.phase("VAE encode"):
         return encode_vae_image(
             to_tensor(image) * 2 - 1,
             pipe.vae,
