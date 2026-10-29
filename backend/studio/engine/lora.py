@@ -684,6 +684,7 @@ def moss_targets(name: str, header: dict, keys: dict) -> tuple[dict, dict]:
     return targets, {base: got for base, got in fused.items() if set(got) == set("qkv")}
 
 
+@timing.phase("LoRA merge")
 def moss_apply(transformer, patches: list[MossPatch]) -> None:
     """Make the transformer's runtime LoRA terms exactly these (none: the stock model). A LoRA's
     q, k and v pairs become one term on the fused qkv, exactly: downs stacked, ups block-diagonal

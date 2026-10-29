@@ -81,10 +81,12 @@ def eligible(sampler: str, scheduler: str, shift: float, steps: int, denoise: fl
 
 @contextlib.contextmanager
 def active(pipe, steps: int) -> Iterator[None]:
-    """The installed cache skipping for one sampling run of `steps` steps; a no-op without one.
+    """The cache `install` put on the transformer skipping for one sampling run of `steps` steps;
+    a no-op without one, and on a cache `apply` put there (the bench's candidates run as configured).
     The hooks share one config object, so setting it here reaches all of them."""
-    config = getattr(getattr(pipe, "transformer", None), "studio_step_cache", None)
-    if not isinstance(config, MagCacheConfig):
+    transformer = getattr(pipe, "transformer", None)
+    config = getattr(transformer, "studio_step_cache", None)
+    if not isinstance(config, MagCacheConfig) or getattr(transformer, "studio_step_threshold", None) is None:
         yield
         return
     config.num_inference_steps = steps
@@ -102,6 +104,7 @@ def apply(pipe, config: Any) -> None:
     TransformerBlockRegistry.register(CosmosTransformerBlock, TransformerBlockMetadata(return_hidden_states_index=0))
     APPLY[type(config)](pipe.transformer, config)
     pipe.transformer.studio_step_cache = config
+    pipe.transformer.studio_step_threshold = None  # not install's: active() leaves it as configured
     guider = pipe.guider
     if not getattr(type(guider), "_studio_names_passes", False):
         guider.__class__ = type(type(guider).__name__, (_NamesPasses, type(guider)), {})
@@ -118,6 +121,7 @@ def remove(pipe) -> None:
     # hook other modules (TaylorSeer's proj_out).
     HookRegistry.check_if_exists_or_initialize(pipe.transformer)._child_registries_cache = None
     pipe.transformer.studio_step_cache = None
+    pipe.transformer.studio_step_threshold = None
 
 
 class _NamesPasses:

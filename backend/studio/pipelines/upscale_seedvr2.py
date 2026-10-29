@@ -28,6 +28,7 @@ from pydantic import (
 )
 
 from studio import storage
+from studio.engine import timing
 from studio.pipelines import anima_base as base
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, RunContext
 
@@ -127,7 +128,8 @@ class UpscaleSeedVR2:
                 # kept between chunks (the DiT in system RAM), not reloaded from disk per chunk
                 "--cache_dit", "--cache_vae",
             ]  # fmt: skip
-        run_cli([*self.command, *args], ctx)
+        with timing.phase("upscale"):  # its own process: its encode, steps and decode are one phase here
+            run_cli([*self.command, *args], ctx)
 
         params = req.model_dump()
         if not video:

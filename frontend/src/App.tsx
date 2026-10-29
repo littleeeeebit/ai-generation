@@ -11,7 +11,7 @@ import { Models } from './Models'
 import { PoseMapEditor } from './PoseEditor'
 import { initialValues, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
-import { setTurbo, TURBO_MODEL } from './turbo'
+import { setLoras, setTurbo, TURBO_MODEL } from './turbo'
 
 const VIEWS = ['Gallery', 'Comics', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
 // The comic phase 15 benchmark: RTMW reads 66% of anime poses usably, so each extraction is checked.
@@ -69,10 +69,11 @@ export default function App() {
   const missing = models ? missingModels(models) : {}
   // A new Anima form. Text to image starts in Turbo mode when its LoRA is installed: speed plan
   // 1's quality gate kept Turbo on by default.
+  const formOf = (v: Values) => ({ steps: v.steps, cfg: v.cfg, maxLoras: MAX_LORAS })
   const fresh = () => {
     if (!schema) return null
     const v = initialValues(schema)
-    return anima === T2I && models && !missing[TURBO_MODEL] ? setTurbo(v, true, { steps: v.steps, cfg: v.cfg }) : v
+    return anima === T2I && models && !missing[TURBO_MODEL] ? setTurbo(v, true, formOf(v)) : v
   }
   const current = values ?? fresh()
   const i2vSchema = byName(I2V)
@@ -241,8 +242,9 @@ export default function App() {
       const key = wanKind(l, wans).key
       const has = wanChosen.some((r) => { const o = wans.find((w) => w.name === r.name); return (o ? wanKind(o, wans).key : r.name) === key })
       if (!has && wanNow) setWan({ ...wanNow, loras: [...wanChosen, { name: l.name }] })
-    } else if (current && !chosen.some((r) => r.name === l.name)) {
-      setValues({ ...current, loras: [...chosen, { name: l.name }] })
+    } else if (current && schema && !chosen.some((r) => r.name === l.name)) {
+      // the Turbo LoRA brings Turbo's steps and CFG, as its button does
+      setValues(setLoras(current, [...chosen, { name: l.name }], formOf(initialValues(schema))))
     }
     setView('Gallery')
   }

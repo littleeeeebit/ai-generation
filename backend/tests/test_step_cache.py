@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 from diffusers.guiders import ClassifierFreeGuidance
+from diffusers.hooks import MagCacheConfig
 from diffusers.models.transformers.transformer_cosmos import CosmosTransformerBlock
 from studio import settings as settings_mod
 from studio.engine import step_cache
@@ -105,6 +106,18 @@ def test_the_cache_runs_only_on_the_trajectory_it_was_calibrated_on():
     assert not step_cache.eligible("euler", "sgm_uniform", 3.0, 10, 1.0)  # Turbo's steps
     assert not step_cache.eligible("euler", "sgm_uniform", 3.0, 30, 0.6)  # a redraw from a source
     assert not step_cache.eligible("er_sde", "sgm_uniform", 3.0, 30, 1.0)
+
+
+def test_active_leaves_a_cache_the_bench_applied_as_configured():
+    p = SimpleNamespace(transformer=FakeTransformer(), guider=ClassifierFreeGuidance(guidance_scale=4.5))
+    config = MagCacheConfig(threshold=0.12, num_inference_steps=30, mag_ratios=[1.0] * 30)
+    step_cache.apply(p, config)
+    with step_cache.active(p, 20):
+        assert (config.threshold, config.num_inference_steps, config.mag_ratios.tolist()) == (0.12, 30, [1.0] * 30)
+    step_cache.remove(p)
+    step_cache.install(p, 0.06)  # the shipped cache, on the same transformer afterwards
+    with step_cache.active(p, 20):
+        assert p.transformer.studio_step_cache.threshold == 0.06
 
 
 def test_remove_takes_every_hook_off():

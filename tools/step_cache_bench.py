@@ -13,6 +13,7 @@ artifacts/speed/bench/<config>/<n>.png and grid.png (a row per prompt, a column 
 
 import argparse
 import contextlib
+import dataclasses
 import io
 import re
 import statistics
@@ -71,7 +72,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("configs", nargs="+")
     args = ap.parse_args()
-    settings = settings_mod.load()
+    # Without the shipped cache: the reference renders uncached, and only the candidate applied below
+    # is on the transformer.
+    settings = dataclasses.replace(settings_mod.load(), step_cache=0.0)
     engine = default_registry(settings)
     pipe = engine.get(ANIMA)
     pipeline = T2IAnima()
@@ -104,6 +107,8 @@ def main() -> None:
     done("none")
     for spec in args.configs:
         step_cache.apply(pipe, config(spec, ratios))
+        if settings.compile:  # as the app compiles its cache: each hooked block where its hook calls it
+            step_cache.compile_blocks(pipe)
         t0 = time.perf_counter()
         render(pipeline, engine, settings, PROMPTS[0], 1, steps=2)
         print(f"{spec}: warm-up {time.perf_counter() - t0:.1f}s", flush=True)
