@@ -60,17 +60,32 @@ export function h3Minutes(values: Values): number {
   return Math.round(s / 6) / 10
 }
 
-/** The bar's values for another pipeline's schema: shared fields carried, the rest defaults. */
-export function retarget(schema: RequestSchema, values: Values): Values {
-  const kept = SHARED.filter((k) => k in schema.properties && k in values).map((k) => [k, values[k]])
+// Between models (Anima and MOSS) only what means the same to both: their sampling knobs and
+// negatives differ, so each keeps its own defaults.
+const ACROSS = ['prompt', 'seed', 'batch', 'characters', 'ratios']
+
+/** The model family of an image pipeline: MOSS's, or Anima's for every other. */
+export const familyOf = (pipeline: string) => (pipeline.endsWith('.moss') ? 'moss' : 'anima')
+
+/** The bar's values for another pipeline's schema: shared fields carried, the rest defaults;
+ *  `across`: the other pipeline is another family's. */
+export function retarget(schema: RequestSchema, values: Values, across = false): Values {
+  const kept = (across ? ACROSS : SHARED).filter((k) => k in schema.properties && k in values).map((k) => [k, values[k]])
   return { ...initialValues(schema), ...Object.fromEntries(kept) }
 }
+
+/** The bar's values on a switch from pipeline `from` to `to`: within one pipeline (MOSS Base ↔
+ *  SFT, whose `variant` the caller sets) every value stays; otherwise `retarget`. */
+export const switchValues = (schema: RequestSchema, from: string, to: string, values: Values): Values =>
+  from === to ? values : retarget(schema, values, familyOf(to) !== familyOf(from))
 
 /**
  * Values -> request body. Numeric schema fields are parsed from their input text; every other
  * value goes as it is, including keys the schema does not list (a copied phase 1 width/height):
- * the backend accepts or refuses those, so the frontend needs no rule per field. The one
- * exception is `expand`: its switch keeps the idea while off, so it is sent only while on.
+ * the backend accepts or refuses those, so the frontend needs no rule per field. Blank and null
+ * values are left to the backend's default, except a null the schema allows: a copied MOSS
+ * skip layer of null means "skip no block", not the default 22. `expand`: its switch keeps the
+ * idea while off, so it is sent only while on, and only to a schema that has it (MOSS has not).
  */
 /**
  * One request for `batch` N as N requests of one each, queued as N jobs (user, 2026-09-26: a
@@ -90,10 +105,11 @@ export function split(req: Record<string, unknown>): Record<string, unknown>[] {
 export function toRequest(schema: RequestSchema, values: Values): Record<string, unknown> {
   const req: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(values)) {
+    if (v === null && schema.properties[k]?.anyOf?.some((b) => b.type === 'null')) req[k] = null
     if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) continue
     if (k === 'expand') {
       const { on, model, ...rest } = v as ExpandValue
-      if (on) req[k] = model ? { ...rest, model } : rest
+      if (on && k in schema.properties) req[k] = model ? { ...rest, model } : rest
       continue
     }
     const type = flat(schema.properties[k]).type

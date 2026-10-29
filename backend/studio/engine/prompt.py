@@ -76,6 +76,11 @@ def escape(text: str) -> str:
     return text.replace("(", "\\(").replace(")", "\\)")
 
 
+def unescape(text: str) -> str:
+    """escape's parentheses as plain text again, for a model without the weight syntax (MOSS)."""
+    return text.replace("\\(", "(").replace("\\)", ")")
+
+
 @dataclass
 class Tokens:
     qwen: list[int]

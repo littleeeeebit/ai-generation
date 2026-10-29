@@ -109,23 +109,25 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
     }
     tags = ", ".join(t for s in sheets if (t := clean(s.tags)))
     prompt = str(request.get("prompt") or "").strip().rstrip(",")
-    # Anima: after the locked tags, so an expansion keeps them. A video: after a typed prompt; with
-    # only an idea, the prompt writer gets them as the subject (`cast`); with neither, they are it.
+    # An image (Anima, MOSS): after the locked tags, so an expansion keeps them. A video: after a
+    # typed prompt; with only an idea, the prompt writer gets them as the subject (`cast`); with
+    # neither, they are it.
     expand = request.get("expand") is not None
-    if tags and (family == "anima" or prompt or not expand):
+    if tags and (family in ("anima", "moss") or prompt or not expand):
         out["prompt"] = f"{prompt}, {tags}" if prompt else tags
 
-    loras = list(request.get("loras") or [])
-    have = {r["name"] for r in loras}  # the request's own strengths win on a duplicate
-    for s in sheets:
-        for r in (s.loras or {}).get(family, []):
-            if r["name"] not in have:
-                loras.append(r)
-                have.add(r["name"])
-    cap = max_length(Request, "loras")
-    if len(loras) > cap:
-        raise ValueError(f"characters {names} bring the LoRAs to {len(loras)}; this pipeline takes at most {cap}")
-    out["loras"] = loras
+    if "loras" in Request.model_fields:  # MOSS takes none
+        loras = list(request.get("loras") or [])
+        have = {r["name"] for r in loras}  # the request's own strengths win on a duplicate
+        for s in sheets:
+            for r in (s.loras or {}).get(family, []):
+                if r["name"] not in have:
+                    loras.append(r)
+                    have.add(r["name"])
+        cap = max_length(Request, "loras")
+        if len(loras) > cap:
+            raise ValueError(f"characters {names} bring the LoRAs to {len(loras)}; this pipeline takes at most {cap}")
+        out["loras"] = loras
 
     if "references" in Request.model_fields:
         refs = [r for s in sheets for r in s.references] + list(request.get("references") or [])

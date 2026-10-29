@@ -136,6 +136,47 @@ ENTRIES = {
         ),
         "diffusion_models/minimax-h3",
     ),
+    # MOSS-Image (Apache-2.0), Comfy-Org's repackaged files. The transformers in INT8 ConvRot
+    # (5.0 GiB each, resident on the GPU); Qwen3.5-9B INT8 ConvRot (9.1 GiB, streamed per prompt);
+    # the FLUX.2 VAE with the small decoder MOSS ships, under diffusers' key names.
+    "moss-base-int8": Entry(
+        "Comfy-Org/MOSS-Image",
+        "530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+        ("diffusion_models/moss_image_base_int8_convrot.safetensors",),
+        "diffusion_models/moss-image",
+    ),
+    "moss-sft-int8": Entry(
+        "Comfy-Org/MOSS-Image",
+        "530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+        ("diffusion_models/moss_image_sft_int8_convrot.safetensors",),
+        "diffusion_models/moss-image",
+    ),
+    "moss-encoder-int8": Entry(
+        "Comfy-Org/MOSS-Image",
+        "530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+        ("text_encoders/qwen3.5_9b_int8_convrot.safetensors",),
+        "diffusion_models/moss-image",
+    ),
+    "moss-vae": Entry(
+        "Comfy-Org/MOSS-Image",
+        "530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+        ("vae/flux2-vae_small.safetensors",),
+        "diffusion_models/moss-image",
+    ),
+    # The configs (Base and SFT share them) and the tokenizer with its chat template. The pipeline
+    # code is vendored (engine/pipeline_moss_image.py), so nothing runs remote code.
+    "moss-configs": Entry(
+        "OpenMOSS-Team/MOSS-Image-Base",
+        "85975793d8b3d432f1b6e27f352abaa4c2a4c0d3",
+        (
+            "transformer/config.json",
+            "text_encoder/config.json",
+            "vae/config.json",
+            "scheduler/scheduler_config.json",
+            *(f"tokenizer/{f}" for f in ("chat_template.jinja", "tokenizer.json", "tokenizer_config.json")),
+        ),
+        "diffusion_models/moss-image",
+    ),
     # Apache-2.0. SeedVR2 3B (fp8) and its VAE: the CLI reads both from one folder.
     "seedvr2": Entry(
         "numz/SeedVR2_comfyUI",
@@ -208,6 +249,7 @@ STAMP = ".commit"  # written last: a folder without it is an unfinished unpack
 ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.anima_wan", "t2v.anima_h3", "comic.render")
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
 H3_PIPES = ("i2va.h3", "fl2va.h3", "t2va.h3", "ref2va.h3", "t2v.anima_h3")
+MOSS_PIPES = ("t2i.moss",)
 FAMILIES = ("image", "control", "video", "upscale", "llm")
 TAGGER = "pixai-tagger"  # the registry's name for the tagger, a small model
 
@@ -226,7 +268,7 @@ class Spec:
 
 def specs(s: Settings) -> list[Spec]:
     from studio.comic import scoring
-    from studio.engine import h3, preprocess, wan
+    from studio.engine import h3, moss, preprocess, wan
     from studio.engine.registry import ANIMA, ANIMA_BASE_FOLDER, ANIMA_FOLDER, BLOCK_MAP
 
     m = s.models_dir
@@ -247,6 +289,12 @@ def specs(s: Settings) -> list[Spec]:
              ANIMA_PIPES, convert, ANIMA),
         # Read only by the converter, for the block map.
         Spec("anima-base", "Anima base, for the block map", "image", (m / ANIMA_BASE_FOLDER,), (), convert),
+        # Both variants: t2i.moss picks one per request, and the bar offers both.
+        fetched("moss-base-int8", "MOSS-Image Base (INT8 ConvRot)", "image", MOSS_PIPES, moss.MOSS_BASE),
+        fetched("moss-sft-int8", "MOSS-Image SFT (INT8 ConvRot)", "image", MOSS_PIPES, moss.MOSS_SFT),
+        fetched("moss-encoder-int8", "MOSS text encoder (Qwen3.5-9B, INT8)", "image", MOSS_PIPES),
+        fetched("moss-vae", "MOSS VAE (FLUX.2, small decoder)", "image", MOSS_PIPES),
+        fetched("moss-configs", "MOSS configs and tokenizer", "image", MOSS_PIPES),
         fetched("face-yolo", "Face detector (YOLOv9c)", "image", ("detail.face",)),
         fetched("pixai-tagger-v1.0", "PixAI Tagger v1.0", "image", ("tags.backfill",), TAGGER),
         fetched("lllite-inpainting", "LLLite inpainting", "control", ("inpaint.anima", "detail.face")),

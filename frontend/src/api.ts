@@ -46,11 +46,14 @@ export type SchemaProp = {
 export type RequestSchema = { properties: Record<string, SchemaProp>; required?: string[] }
 
 export const I2V = 'i2v.wan22'
+export const T2I = 't2i.anima'
+/** MOSS-Image text to image: one pipeline, Base or SFT by its `variant` field. */
+export const MOSS = 't2i.moss'
 export const T2V = 't2v.anima_wan'
 /** The bar's modes: one pipeline each; Text to video is the t2v recipe (t2i's fields plus the
  *  video's). */
 export const MODES = [
-  { pipeline: 't2i.anima', label: 'Text' },
+  { pipeline: T2I, label: 'Text' },
   { pipeline: 'i2i.anima', label: 'Image' },
   { pipeline: 'inpaint.anima', label: 'Inpaint' },
   { pipeline: 'detail.face', label: 'Faces' },
@@ -62,8 +65,16 @@ export const MODES = [
 export const H3 = { i2va: 'i2va.h3', fl2va: 'fl2va.h3', t2va: 't2va.h3', ref2va: 'ref2va.h3', recipe: 't2v.anima_h3' } as const
 /** The H3 pipelines with a form of their own in the bar (the recipe's is under the image's). */
 export const H3_FORMS = new Set<string>([H3.i2va, H3.t2va, H3.ref2va])
-/** Which model a video mode runs, picked under the mode; a mode opens with the one last used. */
-export const ENGINES: Record<string, { pipeline: string; label: string; title: string }[]> = {
+/** Which model a mode runs, picked under the mode; a mode opens with the one last used. `values`:
+ *  the request fields that make the choice when one pipeline serves several (MOSS's variant);
+ *  `model`: the catalogue entry only this choice needs (see missingModels). */
+export type Engine = { pipeline: string; label: string; title: string; values?: Record<string, unknown>; model?: string }
+export const ENGINES: Record<string, Engine[]> = {
+  [T2I]: [
+    { pipeline: T2I, label: 'Anima', title: 'Anima 2.9B: tags, LoRAs, controls' },
+    { pipeline: MOSS, label: 'MOSS Base', title: 'MOSS-Image Base: captions or tags, 50 steps', values: { variant: 'base' }, model: 'moss-base-int8' },
+    { pipeline: MOSS, label: 'MOSS SFT', title: 'MOSS-Image SFT: cleaner text and layouts, 50 steps', values: { variant: 'sft' }, model: 'moss-sft-int8' },
+  ],
   [I2V]: [
     { pipeline: I2V, label: 'Wan', title: 'Wan2.2: fast, no sound' },
     { pipeline: H3.i2va, label: 'H3', title: 'MiniMax H3: with sound, slower' },
@@ -75,6 +86,9 @@ export const ENGINES: Record<string, { pipeline: string; label: string; title: s
     { pipeline: H3.ref2va, label: 'H3 · references', title: 'H3 from text and up to 9 gallery images' },
   ],
 }
+/** Whether `values` are this engine's: its pipeline, and its `values` when it has any. */
+export const isEngine = (e: Engine, pipeline: string, values: Record<string, unknown>) =>
+  e.pipeline === pipeline && Object.entries(e.values ?? {}).every(([k, v]) => values[k] === v)
 /** The bar mode a pipeline belongs to. */
 export const modeOf = (pipeline: string) =>
   Object.entries(ENGINES).find(([, es]) => es.some((e) => e.pipeline === pipeline))?.[0] ?? (pipeline === H3.fl2va ? I2V : pipeline)
@@ -203,12 +217,22 @@ export const modelsQuery = {
   queryFn: async () => (await api.GET('/models')).data!,
 }
 
-/** Pipeline -> the title of a model it cannot run without that is missing. */
+/** Pipeline -> the title of a model it cannot run without that is missing. A model only one engine
+ *  choice needs (an `Engine.model`) is keyed by its own name instead, so it blocks that choice
+ *  alone (MOSS SFT missing leaves MOSS Base runnable). */
 export function missingModels(models: ModelInfo[]): Record<string, string> {
+  const own = new Set(Object.values(ENGINES).flat().map((e) => e.model))
   const out: Record<string, string> = {}
-  for (const m of models) if (!m.present) for (const p of m.pipelines) out[p] ??= m.title
+  for (const m of models) {
+    if (m.present) continue
+    if (own.has(m.name)) out[m.name] = m.title
+    else for (const p of m.pipelines) out[p] ??= m.title
+  }
   return out
 }
+/** The title of a missing model this engine choice needs. */
+export const engineMissing = (e: Engine, missing: Record<string, string>) =>
+  missing[e.pipeline] ?? (e.model ? missing[e.model] : undefined)
 
 /** One client and one event socket for the whole app; the socket reconnects until the page goes. */
 export function connect(url: string) {

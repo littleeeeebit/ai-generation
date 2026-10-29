@@ -177,6 +177,12 @@ class Settings:
     def h3_dir(self) -> Path:
         return self.models_dir / "diffusion_models" / "minimax-h3"
 
+    # MOSS-Image: Comfy-Org's INT8 files and OpenMOSS's configs and tokenizer, each in its
+    # repository's own subfolder.
+    @property
+    def moss_dir(self) -> Path:
+        return self.models_dir / "diffusion_models" / "moss-image"
+
 
 def load() -> Settings:
     # Keys live in the env file whatever the cwd; a variable already in the environment wins.

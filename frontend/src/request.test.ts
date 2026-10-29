@@ -1,7 +1,7 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { h3Frames, h3Minutes, h3Size, H3_MAX_SIZE, pick, ratioSize, retarget, split, t2vRequest, t2vSchema, toRequest } from './request.ts'
+import { familyOf, h3Frames,h3Minutes, h3Size, H3_MAX_SIZE, pick, ratioSize, retarget, split, switchValues, t2vRequest, t2vSchema, toRequest } from './request.ts'
 
 test('a batch becomes one request per image, seeds stepping by one', () => {
   assert.deepEqual(split({ prompt: 'a', batch: 3, seed: 2 ** 32 - 1 }), [
@@ -28,11 +28,20 @@ test('keys the schema does not list are sent unchanged', () => {
   assert.deepEqual(req, { prompt: 'a cat', width: 896, height: 1152 })
 })
 
-test('expand goes as an object while its switch is on, and not at all while off', () => {
+test('expand goes as an object while its switch is on, not at all while off or to a schema without it', () => {
+  const anima = { properties: { ...schema.properties, expand: {} } }
   const expand = { on: true, idea: 'rain', provider: 'gemini', model: null }
-  assert.deepEqual(toRequest(schema, { prompt: '', expand }), { expand: { idea: 'rain', provider: 'gemini' } })
-  assert.deepEqual(toRequest(schema, { prompt: '', expand: { ...expand, model: 'm' } }).expand, { idea: 'rain', provider: 'gemini', model: 'm' })
-  assert.deepEqual(toRequest(schema, { prompt: 'x', expand: { ...expand, on: false } }), { prompt: 'x' })
+  assert.deepEqual(toRequest(anima, { prompt: '', expand }), { expand: { idea: 'rain', provider: 'gemini' } })
+  assert.deepEqual(toRequest(anima, { prompt: '', expand: { ...expand, model: 'm' } }).expand, { idea: 'rain', provider: 'gemini', model: 'm' })
+  assert.deepEqual(toRequest(anima, { prompt: 'x', expand: { ...expand, on: false } }), { prompt: 'x' })
+  assert.deepEqual(toRequest(schema, { prompt: 'x', expand }), { prompt: 'x' }) // MOSS has no expand
+})
+
+test('a copied null goes as null where the schema allows it, and is left to the default elsewhere', () => {
+  const moss = { properties: { ...schema.properties, uncond_skip_layer: { anyOf: [{ type: 'integer' }, { type: 'null' }], default: 22 } } }
+  const copied = { prompt: 'x', steps: null, uncond_skip_layer: null } // a stored request, as Copy parameters sets it
+  assert.deepEqual(toRequest(moss, copied), { prompt: 'x', uncond_skip_layer: null })
+  assert.deepEqual(toRequest(moss, { prompt: 'x', uncond_skip_layer: '' }), { prompt: 'x' })
 })
 
 test('typed numbers are parsed, blanks are left to the backend, arrays pass through', () => {
@@ -56,6 +65,17 @@ test('a nullable number is parsed through its non-null branch', () => {
 test('switching modes keeps shared fields and resets the rest to the new defaults', () => {
   const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4 }
   assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6 })
+})
+
+test('switching between Anima and MOSS keeps the prompt and ratios, each model its own knobs', () => {
+  const moss = { properties: { prompt: {}, negative_prompt: { default: '' }, ratios: {}, steps: { default: 50 }, cfg: { default: 3 }, variant: { default: 'base' } } }
+  const anima = { prompt: 'a cat', negative_prompt: 'worst quality', ratios: ['2:3'], steps: 30, cfg: 4.5, loras: [{ name: 'x' }] }
+  assert.deepEqual(switchValues(moss, 't2i.anima', 't2i.moss', anima),
+    { prompt: 'a cat', negative_prompt: '', ratios: ['2:3'], steps: 50, cfg: 3, variant: 'base' })
+  // Base to SFT is one pipeline: everything set stays (the caller then sets the variant)
+  const base = { prompt: 'a cat', ratios: ['13:19'], megapixels: 0.5, uncond_skip_layer: 10, steps: 20, variant: 'base' }
+  assert.deepEqual(switchValues(moss, 't2i.moss', 't2i.moss', base), base)
+  assert.equal(familyOf('i2i.anima'), 'anima')
 })
 
 test('text to video sends the image and the video apart, the hold and upscale at the top', () => {
