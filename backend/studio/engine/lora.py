@@ -283,8 +283,10 @@ def original_name(diffusers_name: str) -> str:
     return diffusers_name
 
 
-def key_map(transformer, text_encoder) -> dict[str, Any]:
-    """LoRA module name (kohya and dotted spellings, in the model's own block numbering) -> Linear."""
+def key_map(transformer, text_encoder, text_conditioner=None) -> dict[str, Any]:
+    """LoRA module name (kohya and dotted spellings, in the model's own block numbering) -> Linear.
+    The text conditioner is the original model's `llm_adapter` under the same names (diffusers'
+    `_convert_non_diffusers_anima_lora_to_diffusers`); the official Turbo LoRA patches it."""
     import torch
 
     out = {}
@@ -293,6 +295,9 @@ def key_map(transformer, text_encoder) -> dict[str, Any]:
             orig = original_name(name)
             out[f"diffusion_model.{orig}"] = mod
             out[f"lora_unet_{orig.replace('.', '_')}"] = mod
+    for name, mod in text_conditioner.named_modules() if text_conditioner is not None else ():
+        if isinstance(mod, torch.nn.Linear):
+            out[f"diffusion_model.llm_adapter.{name}"] = mod
     for name, mod in text_encoder.named_modules():
         if isinstance(mod, torch.nn.Linear):
             out[f"lora_te_{name.replace('.', '_')}"] = mod
@@ -353,7 +358,7 @@ def apply(pipe, patches: list[Patch]) -> None:
     with timing.phase("LoRA merge"):
         try:
             if state.keys is None:
-                state.keys = key_map(pipe.transformer, pipe.text_encoder)
+                state.keys = key_map(pipe.transformer, pipe.text_encoder, getattr(pipe, "text_conditioner", None))
             plan = _plan(patches, state)
             _write(plan, state)
             state.applied = want

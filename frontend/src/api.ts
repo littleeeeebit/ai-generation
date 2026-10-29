@@ -1,6 +1,7 @@
 import createClient, { type Client } from 'openapi-fetch'
 import type { components, paths } from './api/schema'
 import { artifactOf } from './jobResult'
+import { TURBO_MODEL } from './turbo'
 
 export type Artifact = components['schemas']['Artifact']
 export type Job = components['schemas']['Job']
@@ -223,7 +224,8 @@ export const modelsQuery = {
  *  choice needs (an `Engine.model`) is keyed by its own name instead, so it blocks that choice
  *  alone (MOSS SFT missing leaves MOSS Base runnable). */
 export function missingModels(models: ModelInfo[]): Record<string, string> {
-  const own = new Set(Object.values(ENGINES).flat().map((e) => e.model))
+  // Turbo's LoRA is a model of its own too: no pipeline needs it, the image bar's Turbo does.
+  const own = new Set([...Object.values(ENGINES).flat().map((e) => e.model), TURBO_MODEL])
   const out: Record<string, string> = {}
   for (const m of models) {
     if (m.present) continue

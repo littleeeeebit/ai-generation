@@ -1,8 +1,8 @@
-import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X } from 'lucide-react'
+import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePanel } from './AnimatePanel'
 import { useQuery } from '@tanstack/react-query'
-import { api, charactersQuery, engineMissing, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, isEngine, MAX_REFERENCES, modeOf, MODES, MOSS_PREFIX, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
+import { api, charactersQuery, T2I, engineMissing, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, isEngine, MAX_REFERENCES, modeOf, MODES, MOSS_PREFIX, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { CharacterChips } from './CharacterChips'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
@@ -12,6 +12,7 @@ import { ExpandControls } from './ExpandControls'
 import { advance, type JobState } from './jobState'
 import { Knobs } from './Knobs'
 import { LoraChips } from './LoraChips'
+import { isTurbo, setTurbo, TURBO, TURBO_MODEL } from './turbo'
 import { RatioPicker } from './RatioPicker'
 import { split, t2vRequest, toRequest, type Values } from './request'
 
@@ -375,6 +376,25 @@ export function GenerateBar(props: {
             >
               <ScanFace />
               Faces
+            </Button>
+          )}
+          {pipeline === T2I && (
+            <Button
+              type="button"
+              variant={isTurbo(values) ? 'secondary' : 'ghost'}
+              size="sm"
+              className="text-sm"
+              aria-pressed={isTurbo(values)}
+              disabled={!!missing[TURBO_MODEL] && !isTurbo(values)}
+              title={missing[TURBO_MODEL]
+                ? `Needs ${missing[TURBO_MODEL]}, which is not installed`
+                : `The official Turbo LoRA: ${TURBO.steps} steps at CFG ${TURBO.cfg}, a few times faster`}
+              onClick={() => onChange(setTurbo(values, !isTurbo(values), {
+                steps: schema.properties.steps?.default, cfg: schema.properties.cfg?.default,
+              }))}
+            >
+              <Zap />
+              Turbo
             </Button>
           )}
           {'upscale' in schema.properties && (
