@@ -165,12 +165,12 @@ class ModelRegistry:
 
     def lend_if_cheap(self) -> None:
         """Inside a job, between its models (never while one is mid-run): the GPU for the small
-        models when what holds it moves cheaply, nothing or an Anima group (about 2.5 s to system
-        RAM, 1.5 s back on the next get()). A video group stays, and so does a GPU another process
-        holds (before_gpu refuses); the small models then run on the CPU."""
+        models when what holds it moves cheaply, nothing or an image group (Anima: about 2.5 s to
+        system RAM, 1.5 s back on the next get(); MOSS's 5 GiB alike). A video group stays, and so
+        does a GPU another process holds (before_gpu refuses); the small models then run on the CPU."""
         if self._small_gpu:
             return
-        if self.loaded is not None and not self._offloaded and self._groups[self.loaded].family != "anima":
+        if self.loaded is not None and not self._offloaded and self._groups[self.loaded].family not in ("anima", "moss"):
             return
         try:
             self.lend_to_smalls()
@@ -270,7 +270,7 @@ def load_anima(settings: Settings) -> Any:
 def default_registry(
     settings: Settings, before_gpu: Callable[[], None] | None = None, smalls: dict[str, Any] | None = None
 ) -> ModelRegistry:
-    from studio.engine import h3, wan
+    from studio.engine import h3, moss, wan
 
     groups = {
         ANIMA: Group(lambda: load_anima(settings), ANIMA_RAM_GB, "anima"),
@@ -282,5 +282,11 @@ def default_registry(
         ),
         # Its own family: fetching it drops Wan and Anima (25 GiB beside 34 would page the machine).
         h3.H3: Group(lambda: h3.load(settings.h3_dir, sage=settings.sage), h3.H3_RAM_GB, "h3"),
+        # Base and SFT: one family, so both may wait in system RAM, never beside another family.
+        **{
+            group: Group(lambda v=variant: moss.load(settings.moss_dir, v, vae_tiling=settings.vae_tiling),
+                         moss.MOSS_RAM_GB, "moss")
+            for variant, (group, _) in moss.VARIANTS.items()
+        },
     }
     return ModelRegistry(groups, before_gpu, settings.ram_budget_gb, smalls=smalls)

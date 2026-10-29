@@ -86,13 +86,10 @@ class T2IAnimaRequest(AnimaRequest):
         return self
 
 
-class T2IAnima(AnimaPipeline):
-    name = "t2i.anima"
-    Request = T2IAnimaRequest
+class RatioBag:
+    """A pool of ratios drawn per image from a shuffle bag (t2i.anima, t2i.moss)."""
 
-    def __init__(self, *a, detailer: detail_face.FaceDetailer | None = None, **kw):
-        super().__init__(*a, **kw)
-        self.detailer = detailer
+    def __init__(self):
         # ponytail: bags live in process memory and reset on restart; persist them if that is ever noticed.
         # One GPU worker, so no lock. Unseeded: the drawn ratio is recorded, not re-derived.
         self._bags: dict[tuple[str, ...], list[str]] = {}
@@ -106,6 +103,16 @@ class T2IAnima(AnimaPipeline):
             bag.extend(sorted(ratios))
             self._rng.shuffle(bag)
         return bag.pop()
+
+
+class T2IAnima(AnimaPipeline, RatioBag):
+    name = "t2i.anima"
+    Request = T2IAnimaRequest
+
+    def __init__(self, *a, detailer: detail_face.FaceDetailer | None = None, **kw):
+        AnimaPipeline.__init__(self, *a, **kw)
+        RatioBag.__init__(self)
+        self.detailer = detailer
 
     def run(self, req: T2IAnimaRequest, ctx: RunContext) -> list[Output]:
         prompts, origins = self.expand(req, ctx)

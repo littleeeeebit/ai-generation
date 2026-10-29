@@ -33,6 +33,7 @@ from studio.pipelines.i2v_wan22 import I2VWan22
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
 from studio.pipelines.t2i_anima import T2IAnima
+from studio.pipelines.t2i_moss import T2IMoss
 from studio.pipelines.tag_backfill import TagBackfill
 from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
@@ -107,6 +108,7 @@ def main() -> None:
         settings,
         registry(
             T2IAnima(**anima, detailer=detailer),
+            T2IMoss(),
             I2IAnima(**anima, detailer=detailer),
             InpaintAnima(**anima, lllite_path=settings.lllite_inpaint_path),
             DetailFace(**anima, detailer=detailer, tagger=tagger),

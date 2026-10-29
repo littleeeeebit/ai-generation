@@ -5,6 +5,7 @@ python tools/fetch_models.py lllite-inpainting lllite-pose lllite-depth lllite-a
 python tools/fetch_models.py seedvr2 seedvr2-code
 python tools/fetch_models.py wan22-high wan22-low wan22-umt5 wan21-vae
 python tools/fetch_models.py h3-configs h3-vae h3-audio-vae h3-encoder-int8
+python tools/fetch_models.py moss-base-int8 moss-sft-int8 moss-encoder-int8 moss-vae moss-configs
 python tools/fetch_models.py --list
 
 Files already present are skipped (a partial Hugging Face download resumes). The entries are in
