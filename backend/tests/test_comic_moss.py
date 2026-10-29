@@ -25,6 +25,7 @@ from test_comic_candidates import (  # noqa: F401 - an autouse fixture
     install_scorer,
     synthetic_sizes,
 )
+from test_comic_prompts import ColourExpander
 
 from studio.api.app import create_app
 from studio.comic import models, service
@@ -47,7 +48,8 @@ def w(settings, fake):
         t2i, moss, i2i, detail, scorer = FakeT2I(), FakeMoss(), FakeI2I(), FakeDetail(faces=1), Scorer()
 
     world = World()
-    pipelines = registry(ComicRender(None, None, settings, world.scorer), world.t2i, world.moss, world.i2i, world.detail,
+    world.render = ComicRender(None, None, settings, world.scorer)  # a test may give it an expander
+    pipelines = registry(world.render, world.t2i, world.moss, world.i2i, world.detail,
                          ComicCrop(), fake)  # fmt: skip
     with TestClient(create_app(settings, pipelines, ModelRegistry({})), base_url="http://127.0.0.1") as c:
         world.c = c
@@ -156,6 +158,23 @@ def test_a_moss_panel_is_t2i_moss_with_its_first_staged_characters_first_referen
     run = service._current_run(service.state(stored(w.c, ep)), pid)
     assert {s["pipeline"] for s in run["steps"]} == {"t2i.moss"} and all(s["parents"] == [refs["mina"][0]] for s in run["steps"])
     assert {w.c.get(f"/artifacts/{i['raw_artifact_id']}").json()["pipeline"] for i in items} == {"t2i.moss"}
+
+
+def test_an_expanded_moss_panel_renders_the_expansion_and_keeps_its_origin_out_of_the_request(w, tmp_path):
+    tags = tmp_path / "tags.csv"
+    tags.write_text("name,type,count\n1girl,0,9\nred_eyes,0,9\nsmile,0,9\nblue_sky,0,9\n", encoding="utf-8")
+    w.render.expander, w.render.tags_path = ColourExpander(), tags
+    ep, _, _, refs = two_leads(w.c, expand={"provider": "gemini", "model": None})
+    pid = ep["pages"][0]["panels"][0]["id"]
+    w.scorer.values = [0.2, 0.9]
+    stage = rendered(w.c, ep, count=2)["panels"][pid]
+    first, second = w.moss.requests
+    # MOSS draws the expansion; its origin (the tag record an Anima image keeps) is no t2i.moss field.
+    assert "red eyes" in first["prompt"] and first["prompt"] == second["prompt"] == stage["snapshot"]["prompt"]
+    assert "origin" not in first and first["reference"] == refs["mina"][0]
+    assert stage["snapshot"]["expanded"] and stage["status"] == "review"
+    run = service._current_run(service.state(stored(w.c, ep)), pid)
+    assert {s["pipeline"] for s in run["steps"]} == {"t2i.moss"} and len(w.render.expander.locked) == 1
 
 
 def test_a_panel_whose_lead_has_no_reference_renders_moss_without_a_picture(w):

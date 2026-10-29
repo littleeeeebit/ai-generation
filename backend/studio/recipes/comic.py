@@ -609,7 +609,9 @@ class ComicRender:
             fin = prompts.finalise(expanded, req.colour_mode, "render", req.hint)  # locked tags that balanced, escaped tags; the hint last
             gone = {tags.normalise(t.replace("\\", "")) for t in fin.removed}  # not asked of the render either
             origin.requested = [t for t in origin.requested if t not in gone]
-            image = {**image, "prompt": fin.positive, "origin": origin.model_dump()}
+            image = {**image, "prompt": fin.positive}
+            if req.renderer == "anima":  # the tag record an Anima image keeps; t2i.moss takes no origin
+                image["origin"] = origin.model_dump()
             hashes = {c.index: service._hash(service.candidate_step(image, cont, drawn, c.seed, service.PIPELINE[req.renderer])[1])
                       for c in req.candidates}  # fmt: skip
             ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, hashes))
