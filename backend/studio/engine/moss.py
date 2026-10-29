@@ -68,8 +68,10 @@ EMBEDS = 8  # prompts whose encodings are kept (the empty negative is one)
 # (never up) to 384² pixels; its latents are at most 1 MP (downscaled only), sides snapped to 16.
 VISION_PIXELS, REFERENCE_PIXELS = 384 * 384, 1024 * 1024
 # Qwen/Qwen3.5-9B's preprocessor_config.json (MOSS ships none; ai-toolkit loads Qwen's):
-# Qwen2VLImageProcessor, patch 16, temporal patch 2, merge 2, mean and std 0.5, 256²–4096² pixels.
-PROCESSOR = {"size": {"longest_edge": 16777216, "shortest_edge": 65536}, "patch_size": 16, "temporal_patch_size": 2,
+# Qwen2VLImageProcessor, patch 16, temporal patch 2, merge 2, mean and std 0.5, at most 4096²
+# pixels. Its minimum is lowered from 256² to 32²: vision_input hands it sides already multiples
+# of 32 inside the budget, which it then keeps as they are, never enlarging a small picture.
+PROCESSOR = {"size": {"longest_edge": 16777216, "shortest_edge": 32 * 32}, "patch_size": 16, "temporal_patch_size": 2,
              "merge_size": 2, "image_mean": [0.5] * 3, "image_std": [0.5] * 3}  # fmt: skip
 PICTURE = "Picture 1: <|vision_start|>{}<|vision_end|>"
 
@@ -205,20 +207,32 @@ def token_ids(tokenizer, prompt: str, image_tokens: int = 0) -> list[int]:
 
 
 def vision_input(image) -> tuple[torch.Tensor, torch.Tensor]:
-    """(pixel_values, image_grid_thw) of a PIL picture for the vision tower: downscaled (never up)
-    to VISION_PIXELS with bicubic antialiasing, sides at least 32, then Qwen's processor (which
-    snaps the sides to 32), as ai-toolkit's _prep_vlm_images and _encode_with_images."""
+    """(pixel_values, image_grid_thw) of a PIL picture for the vision tower, as ai-toolkit's
+    _prep_vlm_images and _encode_with_images but held to its budget: scaled to fit VISION_PIXELS
+    (bicubic, antialiased), each side rounded to a multiple of 32 no larger than the picture's,
+    the longer side trimmed by 32 while the area is over budget, then Qwen's processor, which
+    keeps that size. A side under 32 px is refused."""
     from torchvision.transforms.functional import to_tensor
     from transformers import Qwen2VLImageProcessor
 
     img = to_tensor(image.convert("RGB"))
     h, w = img.shape[1:]
+    if min(h, w) < 32:
+        raise ValueError(f"a {w}×{h} picture: the vision tower needs sides of at least 32 px")
     scale = min(1.0, math.sqrt(VISION_PIXELS / (h * w)))
-    nh, nw = max(round(h * scale), 32), max(round(w * scale), 32)
+    nh, nw = (max(32, min(round(s * scale / 32), s // 32) * 32) for s in (h, w))
+    while nh * nw > VISION_PIXELS:  # rounded up past the budget, or a thin side held at 32
+        if nh >= nw:
+            nh -= 32
+        else:
+            nw -= 32
     if (nh, nw) != (h, w):
         img = F.interpolate(img[None], size=(nh, nw), mode="bicubic", antialias=True)[0].clamp(0, 1)
     out = Qwen2VLImageProcessor(**PROCESSOR)(images=[img], return_tensors="pt", do_rescale=False)
-    return out["pixel_values"], out["image_grid_thw"]
+    grid = out["image_grid_thw"]
+    if grid[0, 1:].tolist() != [nh // 16, nw // 16]:
+        raise RuntimeError(f"the processor resized {nw}×{nh} to {int(grid[0, 2]) * 16}×{int(grid[0, 1]) * 16}")
+    return out["pixel_values"], grid
 
 
 def image_tokens(grid: torch.Tensor) -> int:
@@ -524,7 +538,7 @@ def decode(vae, latents: torch.Tensor):
 
 def reference_latents(vae, picture) -> torch.Tensor:
     """(1, 128, h/16, w/16) latents of a reference (PIL), as ai-toolkit's _encode_ref_latents:
-    downscaled (never up, bilinear) to REFERENCE_PIXELS, sides snapped to 16, encoded to the
+    downscaled (never up, bilinear) to REFERENCE_PIXELS, sides rounded to 16 (never past the picture's), encoded to the
     posterior mean, packed 2×2 as (c pi pj) and batch-norm normalised: the inverse of decode."""
     from torchvision.transforms.functional import to_tensor
 
@@ -534,7 +548,8 @@ def reference_latents(vae, picture) -> torch.Tensor:
     if h * w > REFERENCE_PIXELS:
         nh = math.sqrt(REFERENCE_PIXELS * h / w)
         nw = nh * w / h
-    nh, nw = (max(PATCH, round(s / PATCH) * PATCH) for s in (nh, nw))
+    # ai-toolkit's rounding, but never past the picture's own side
+    nh, nw = (max(PATCH, min(round(s / PATCH), o // PATCH) * PATCH) for s, o in ((nh, h), (nw, w)))
     if (nh, nw) != (h, w):
         img = F.interpolate(img, size=(nh, nw), mode="bilinear")
     device = next(vae.parameters()).device

@@ -654,12 +654,16 @@ class MossPatch:
 
 def moss_targets(name: str, header: dict, keys: dict) -> tuple[dict, dict]:
     """(module -> its parts, for the unfused layers; `...proj` -> {q, k, v: parts}, for the fused
-    qkv). Refuses the file, naming the keys, when any key reaches no layer as a low-rank pair, or
-    a fused layer gets fewer than all three of q, k and v."""
+    qkv). Refuses the file, naming the keys, when any key reaches no layer as a low-rank pair (a
+    full `diff` / `diff_b` delta included: an INT8 layer cannot take one), or a fused layer gets
+    fewer than all three of q, k and v."""
     groups, unmatched = _groups(header)
     targets, fused = {}, {}
     for module, parts in groups.items():
-        if module not in keys or not {"up", "down"} <= parts.keys():
+        extra = [key for role, key in parts.items() if role not in ("up", "down", "alpha")]
+        if extra:
+            unmatched.extend(extra)
+        elif module not in keys or not {"up", "down"} <= parts.keys():
             unmatched.extend(parts.values())
         elif module.endswith((".proj.q", ".proj.k", ".proj.v")):
             fused.setdefault(module[:-2], {})[module[-1]] = parts

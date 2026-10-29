@@ -143,6 +143,15 @@ def test_runtime_terms_are_the_merged_lora(model, tmp_path):
             want = x.float() @ (layer.dequant(torch.float32) + 0.5 * d).T
             got = layer(x).float()
             assert (got - want).abs().max() <= 0.02 * want.abs().max()
+    # A full delta beside a pair is refused by name before any layer changes.
+    applied = [list(model.layers[i].proj[n].loras) for i in range(2) for n in ("qkv", "o")]
+    bad = tmp_path / "bad"
+    bad.mkdir()
+    with_diff = load_file(str(tiny_lora(bad))) | {"diffusion_model.layers.0.proj.o.diff": torch.zeros(256, 256)}
+    save_file(with_diff, str(bad / "tiny.safetensors"))
+    with pytest.raises(lora.LoraError, match=r"1 keys match no module \(diffusion_model.layers.0.proj.o.diff\)"):
+        lora.moss_apply(model, [lora.MossPatch(bad / "tiny.safetensors", "bad", 1.0)])
+    assert [list(model.layers[i].proj[n].loras) for i in range(2) for n in ("qkv", "o")] == applied
 
 
 def full_keys() -> dict:
@@ -164,6 +173,9 @@ def test_the_real_charref_header_matches_every_key_and_refuses_strays():
     stray = header | {"diffusion_model.layers.0.proj.qkv_x.lora_A.weight": {}, "diffusion_model.text_embedder.proj.lora_A.weight": {}}
     with pytest.raises(lora.LoraError, match=r"2 keys match no module \(diffusion_model.layers.0.proj.qkv_x.lora_A.weight, diffusion_model.text_embedder"):
         lora.moss_targets(CHARREF, stray, keys)
+    for role in ("diff", "diff_b"):  # recognised, but an INT8 layer cannot take a full delta
+        with pytest.raises(lora.LoraError, match=rf"1 keys match no module \(diffusion_model.layers.0.proj.o.{role}\)"):
+            lora.moss_targets(CHARREF, header | {f"diffusion_model.layers.0.proj.o.{role}": {}}, keys)
     no_k = {k: v for k, v in header.items() if ".layers.3.proj.k." not in k}
     with pytest.raises(lora.LoraError, match=r"4 keys .*layers.3.proj.q.lora_A.weight"):
         lora.moss_targets(CHARREF, no_k, keys)
@@ -175,6 +187,13 @@ def test_the_picture_reaches_the_vision_tower_at_384_squared_with_its_placeholde
     assert grid.tolist() == [[1, 28, 20]] and moss.image_tokens(grid) == 140 and pixels.shape == (28 * 20, 3 * 2 * 16 * 16)
     small = moss.vision_input(Image.new("RGB", (256, 320), "white"))[1]
     assert small.tolist() == [[1, 20, 16]]  # never upscaled: 256×320 is under the budget
+    # Qwen's own minimum (256²) would enlarge 64×64 to 256×256: the processed size stays 64×64.
+    assert moss.vision_input(Image.new("RGB", (64, 64)))[1].tolist() == [[1, 4, 4]]
+    # 600×400 -> 470×314; rounding to 32 gives 480×320 = 153 600 px, over budget: the long side
+    # gives way, 448×320 = 143 360 px.
+    assert moss.vision_input(Image.new("RGB", (600, 400)))[1].tolist() == [[1, 20, 28]]
+    with pytest.raises(ValueError, match="at least 32 px"):
+        moss.vision_input(Image.new("RGB", (31, 400)))
 
     class Tok:
         def apply_chat_template(self, messages, **kw):
@@ -221,7 +240,7 @@ def test_reference_latents_invert_decode_at_most_one_megapixel():
     z = z.reshape(1, 32, 2, 2, 55, 74).permute(0, 1, 4, 2, 5, 3).reshape(1, 32, 110, 148)  # decode's unpacking
     torch.testing.assert_close(z, vae.z)
     moss.reference_latents(vae, Image.new("RGB", (520, 700)))
-    assert seen[-1] == (1, 3, 704, 512)  # under 1 MP: kept, snapped to 16
+    assert seen[-1] == (1, 3, 688, 512)  # under 1 MP: kept, 700 snapped to 16 downward, never enlarged
 
 
 # --- the request ----------------------------------------------------------------------------------
@@ -248,6 +267,9 @@ def test_a_reference_is_a_base_image_with_charref_present(tmp_path):
     bare.mkdir()
     with pytest.raises(ValidationError, match="fetch_models.py moss-charref"):
         T2IMossRequest.model_validate({"prompt": "smile", "reference": 5}, context=context(bare, charref=False))
+    tiny = context(tmp_path) | {"artifacts": {5: ArtifactRef("image", tmp_path / "ref.png", 31, 96)}.get}
+    with pytest.raises(ValidationError, match=r"#5 is 31×96; the vision tower needs sides of at least 32 px"):
+        T2IMossRequest.model_validate({"prompt": "smile", "reference": 5}, context=tiny)
     with pytest.raises(ValidationError, match="is a mask"):
         T2IMossRequest.model_validate({"prompt": "smile", "reference": 5}, context=context(tmp_path, kind="mask"))
     assert T2IMossRequest.model_validate({"prompt": "smile"}).reference is None  # no context needed without one

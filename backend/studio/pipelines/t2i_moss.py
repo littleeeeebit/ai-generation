@@ -84,6 +84,9 @@ class T2IMossRequest(WithCharacters):
         if self.variant != "base":
             raise ValueError("reference: the CharRef LoRA is trained on MOSS Base, not SFT")
         self._reference = artifact(info, self.reference, "image", "reference")
+        if min(self._reference.width, self._reference.height) < 32:
+            raise ValueError(f"reference: #{self.reference} is {self._reference.width}×{self._reference.height}; "
+                             "the vision tower needs sides of at least 32 px, and a reference is never enlarged")
         loras_dir = (info.context or {}).get("loras_dir")
         if loras_dir is None:
             raise ValueError("a reference cannot be validated without loras_dir in the context")
