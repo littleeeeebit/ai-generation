@@ -66,13 +66,14 @@ export const H3 = { i2va: 'i2va.h3', fl2va: 'fl2va.h3', t2va: 't2va.h3', ref2va:
 /** The H3 pipelines with a form of their own in the bar (the recipe's is under the image's). */
 export const H3_FORMS = new Set<string>([H3.i2va, H3.t2va, H3.ref2va])
 /** Which model a mode runs, picked under the mode; a mode opens with the one last used. `values`:
- *  the request fields that make the choice when one pipeline serves several (MOSS's variant). */
-export type Engine = { pipeline: string; label: string; title: string; values?: Record<string, unknown> }
+ *  the request fields that make the choice when one pipeline serves several (MOSS's variant);
+ *  `model`: the catalogue entry only this choice needs (see missingModels). */
+export type Engine = { pipeline: string; label: string; title: string; values?: Record<string, unknown>; model?: string }
 export const ENGINES: Record<string, Engine[]> = {
   [T2I]: [
     { pipeline: T2I, label: 'Anima', title: 'Anima 2.9B: tags, LoRAs, controls' },
-    { pipeline: MOSS, label: 'MOSS Base', title: 'MOSS-Image Base: captions or tags, 50 steps', values: { variant: 'base' } },
-    { pipeline: MOSS, label: 'MOSS SFT', title: 'MOSS-Image SFT: cleaner text and layouts, 50 steps', values: { variant: 'sft' } },
+    { pipeline: MOSS, label: 'MOSS Base', title: 'MOSS-Image Base: captions or tags, 50 steps', values: { variant: 'base' }, model: 'moss-base-int8' },
+    { pipeline: MOSS, label: 'MOSS SFT', title: 'MOSS-Image SFT: cleaner text and layouts, 50 steps', values: { variant: 'sft' }, model: 'moss-sft-int8' },
   ],
   [I2V]: [
     { pipeline: I2V, label: 'Wan', title: 'Wan2.2: fast, no sound' },
@@ -216,12 +217,22 @@ export const modelsQuery = {
   queryFn: async () => (await api.GET('/models')).data!,
 }
 
-/** Pipeline -> the title of a model it cannot run without that is missing. */
+/** Pipeline -> the title of a model it cannot run without that is missing. A model only one engine
+ *  choice needs (an `Engine.model`) is keyed by its own name instead, so it blocks that choice
+ *  alone (MOSS SFT missing leaves MOSS Base runnable). */
 export function missingModels(models: ModelInfo[]): Record<string, string> {
+  const own = new Set(Object.values(ENGINES).flat().map((e) => e.model))
   const out: Record<string, string> = {}
-  for (const m of models) if (!m.present) for (const p of m.pipelines) out[p] ??= m.title
+  for (const m of models) {
+    if (m.present) continue
+    if (own.has(m.name)) out[m.name] = m.title
+    else for (const p of m.pipelines) out[p] ??= m.title
+  }
   return out
 }
+/** The title of a missing model this engine choice needs. */
+export const engineMissing = (e: Engine, missing: Record<string, string>) =>
+  missing[e.pipeline] ?? (e.model ? missing[e.model] : undefined)
 
 /** One client and one event socket for the whole app; the socket reconnects until the page goes. */
 export function connect(url: string) {

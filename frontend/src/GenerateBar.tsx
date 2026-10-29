@@ -2,7 +2,7 @@ import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X } from 'lucide-re
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePanel } from './AnimatePanel'
 import { useQuery } from '@tanstack/react-query'
-import { api, charactersQuery, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, isEngine, MAX_REFERENCES, modeOf, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
+import { api, charactersQuery, engineMissing, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, isEngine, MAX_REFERENCES, modeOf, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { CharacterChips } from './CharacterChips'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
@@ -42,8 +42,9 @@ export function GenerateBar(props: {
   const { pipeline, schema, values, onChange, onMode, onEngine, missing, onModels, onMask, controls, video } = props
   const mode = modeOf(pipeline)
   // A mode with several models stays open while any of them can run.
-  const modeMissing = (m: string) => ((ENGINES[m] ?? [{ pipeline: m }]).every((e) => missing[e.pipeline]) ? missing[m] : undefined)
-  const blocked = missing[pipeline === H3.i2va && values.last ? H3.fl2va : pipeline]
+  const modeMissing = (m: string) => ((ENGINES[m] ?? [{ pipeline: m, label: m, title: m }]).every((e) => engineMissing(e, missing)) ? missing[m] : undefined)
+  const chosen = ENGINES[mode]?.find((e) => isEngine(e, pipeline, values))
+  const blocked = missing[pipeline === H3.i2va && values.last ? H3.fl2va : pipeline] ?? (chosen && engineMissing(chosen, missing))
   const animate = mode === I2V
   // A video form of its own (Animate, or H3 from text): the Animate panel alone.
   const panel = pipeline === I2V || H3_FORMS.has(pipeline)
@@ -187,12 +188,12 @@ export function GenerateBar(props: {
             <div role="radiogroup" aria-label="Model" className="flex flex-wrap gap-0.5">
               {ENGINES[mode].map((e) => (
                 <button
-                  key={e.pipeline}
+                  key={e.label}
                   type="button"
                   role="radio"
                   aria-checked={isEngine(e, pipeline, values) || (e.pipeline === H3.i2va && pipeline === H3.fl2va)}
-                  disabled={!!missing[e.pipeline] && pipeline !== e.pipeline}
-                  title={missing[e.pipeline] ? `Needs ${missing[e.pipeline]}, which is not installed` : e.title}
+                  disabled={!!engineMissing(e, missing) && !isEngine(e, pipeline, values)}
+                  title={engineMissing(e, missing) ? `Needs ${engineMissing(e, missing)}, which is not installed` : e.title}
                   className="h-6 rounded-[4px] border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:border-border aria-checked:text-foreground"
                   onClick={() => onEngine(e.pipeline, e.values)}
                 >
