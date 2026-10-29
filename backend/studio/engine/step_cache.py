@@ -1,6 +1,6 @@
-"""A step cache on Anima's transformer: diffusers' block caches, which skip most of the
-transformer on steps whose input barely changed and reuse what those blocks added last time
-(speed plan 1).
+"""A step cache on Anima's transformer: diffusers' MagCache, which skips whole forwards while the
+calibrated change between steps stays small and reuses the residual of the last computed one
+(speed plan 1: 1.76x at the smallest pixel difference of the three caches measured).
 
 Two things diffusers leaves to its own pipelines, done here for Anima's modular one:
 
@@ -11,12 +11,19 @@ Two things diffusers leaves to its own pipelines, done here for Anima's modular 
   none, so the guider names them as it prepares each (`pass1`, `pass2`), and the first pass of
   step 0 resets every state: a new image never reuses the last one's residuals.
 
-Installed at load, after the LLLites (they sit inside the blocks the hooks wrap) and before
+MagCache's ratios belong to one trajectory: RATIOS were calibrated on Anima-2.9B at euler,
+sgm_uniform, shift 3, full denoise, 30 steps (tools/step_cache_bench.py). So the cache is installed
+idle and skips only inside `active()`, which t2i sampling enters when its run matches that
+trajectory (`eligible`); a redraw from a source, the face detailer and Turbo's 10 steps compute
+every step. Installed at load, after the LLLites (they sit inside the blocks it hooks) and before
 `compile`, so the traced graph has both.
 """
 
+import contextlib
+from collections.abc import Iterator
 from typing import Any
 
+import torch
 from diffusers.hooks import (
     FirstBlockCacheConfig,
     HookRegistry,
@@ -27,7 +34,16 @@ from diffusers.hooks import (
     apply_taylorseer_cache,
 )
 from diffusers.hooks._helpers import TransformerBlockMetadata, TransformerBlockRegistry
+from diffusers.hooks.mag_cache import nearest_interp
 from diffusers.models.transformers.transformer_cosmos import CosmosTransformerBlock
+
+# The conditional pass's residual magnitude ratios, step to step, over a 30-step uncached render
+# (prompt 0 of tools/speed_gate.py, seed 101, CFG 4.5), 2026-10-29.
+RATIOS = [1.0, 0.9994, 0.9979, 0.9992, 0.9977, 0.9971, 0.998, 0.993, 0.9981, 0.9976, 0.9968, 0.9981, 0.9978, 0.9969,
+          0.9987, 0.9977, 0.9942, 0.9978, 0.9979, 0.9937, 0.9957, 0.9915, 0.9912, 0.9873, 0.9828, 0.9784, 0.9613, 0.9408,
+          0.8956, 0.7943]
+IDLE = -1.0  # a threshold no accumulated error is under: every step computes
+MIN_STEPS = 20  # below this the steps are too far apart for ratios interpolated from 30
 
 APPLY = {
     FirstBlockCacheConfig: apply_first_block_cache,
@@ -39,8 +55,38 @@ HOOKS = ("fbc_leader_block_hook", "fbc_block_hook", "mag_cache_leader_block_hook
          "taylorseer_cache")
 
 
-def install(pipe, config: Any) -> None:
-    """The cache `config` (one of APPLY's) on `pipe.transformer`, its passes named by `pipe.guider`."""
+def install(pipe, threshold: float) -> None:
+    """MagCache on `pipe.transformer`, idle until `active()`; `threshold` is what it skips under
+    then (STUDIO_STEP_CACHE)."""
+    apply(pipe, MagCacheConfig(threshold=IDLE, num_inference_steps=len(RATIOS), mag_ratios=list(RATIOS)))
+    pipe.transformer.studio_step_threshold = threshold
+
+
+def eligible(sampler: str, scheduler: str, shift: float, steps: int, denoise: float) -> bool:
+    """Whether a run follows the trajectory RATIOS were calibrated on."""
+    return (sampler, scheduler, shift, denoise) == ("euler", "sgm_uniform", 3.0, 1.0) and steps >= MIN_STEPS
+
+
+@contextlib.contextmanager
+def active(pipe, steps: int) -> Iterator[None]:
+    """The installed cache skipping for one sampling run of `steps` steps; a no-op without one.
+    The hooks share one config object, so setting it here reaches all of them."""
+    config = getattr(getattr(pipe, "transformer", None), "studio_step_cache", None)
+    if not isinstance(config, MagCacheConfig):
+        yield
+        return
+    config.num_inference_steps = steps
+    config.mag_ratios = nearest_interp(torch.tensor(RATIOS), steps)
+    config.threshold = pipe.transformer.studio_step_threshold
+    try:
+        yield
+    finally:
+        config.threshold = IDLE
+
+
+def apply(pipe, config: Any) -> None:
+    """Any of APPLY's caches on `pipe.transformer`, its passes named by `pipe.guider`; the bench
+    measures each this way."""
     TransformerBlockRegistry.register(CosmosTransformerBlock, TransformerBlockMetadata(return_hidden_states_index=0))
     APPLY[type(config)](pipe.transformer, config)
     pipe.transformer.studio_step_cache = config
@@ -56,6 +102,9 @@ def remove(pipe) -> None:
         for name in HOOKS:
             if registry is not None and registry.get_hook(name) is not None:
                 registry.remove_hook(name, recurse=False)
+    # The root keeps the registries it names passes on from its first use; the next cache may
+    # hook other modules (TaylorSeer's proj_out).
+    HookRegistry.check_if_exists_or_initialize(pipe.transformer)._child_registries_cache = None
     pipe.transformer.studio_step_cache = None
 
 

@@ -263,11 +263,9 @@ def load_anima(settings: Settings) -> Any:
     attention.select(pipe.transformer, pipe.text_conditioner, sage=settings.sage)
     lllite.install(pipe, folder / BLOCK_MAP)  # before compile: the graph is traced over it
     if settings.step_cache > 0:  # after the LLLites, which sit inside the blocks it hooks; before compile
-        from diffusers.hooks import FirstBlockCacheConfig
-
         from studio.engine import step_cache
 
-        step_cache.install(pipe, FirstBlockCacheConfig(threshold=settings.step_cache))
+        step_cache.install(pipe, settings.step_cache)
     if settings.compile:
         # Every set of active LLLites (none, inpainting, each control, stacks) is its own graph;
         # past dynamo's default of 8 the transformer would silently run eager.

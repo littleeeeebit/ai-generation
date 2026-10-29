@@ -47,7 +47,7 @@ def render(pipeline, engine, settings, prompt: str, seed: int, steps: int = STEP
 
 def calibrate(pipe, pipeline, engine, settings) -> list[float]:
     """The conditional pass's magnitude ratios over one uncached 30-step render."""
-    step_cache.install(pipe, MagCacheConfig(calibrate=True, num_inference_steps=STEPS))
+    step_cache.apply(pipe, MagCacheConfig(calibrate=True, num_inference_steps=STEPS))
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
         render(pipeline, engine, settings, PROMPTS[0], 101)
@@ -89,8 +89,21 @@ def main() -> None:
     if ratios:
         print("mag ratios:", [round(r, 4) for r in ratios])
     diffs = {"none": [0.0] * len(CASES)}
+
+    def done(spec: str) -> None:
+        """The configuration's line and images, as soon as it has run: a later failure keeps them."""
+        folder = OUT / spec.replace(":", "-")
+        folder.mkdir(parents=True, exist_ok=True)
+        for i, im in enumerate(columns[spec]):
+            im.save(folder / f"{i}.png")
+        s = statistics.median(speed[spec])
+        print(f"{spec:<12}{s:>8.3f}{statistics.median(speed['none']) / s:>9.2f}x{statistics.mean(diffs[spec]):>12.2f}"
+              f"  {', '.join(f'{d:.1f}' for d in diffs[spec])}", flush=True)
+
+    print(f"{'config':<12}{'s/step':>8}{'speed-up':>10}{'pixel diff':>12}  per image")
+    done("none")
     for spec in args.configs:
-        step_cache.install(pipe, config(spec, ratios))
+        step_cache.apply(pipe, config(spec, ratios))
         t0 = time.perf_counter()
         render(pipeline, engine, settings, PROMPTS[0], 1, steps=2)
         print(f"{spec}: warm-up {time.perf_counter() - t0:.1f}s", flush=True)
@@ -100,16 +113,8 @@ def main() -> None:
             speed.setdefault(spec, []).append(s)
             diffs.setdefault(spec, []).append(float(np.abs(np.asarray(image, dtype=np.float32) - ref).mean()))
         step_cache.remove(pipe)
+        done(spec)
 
-    print(f"{'config':<12}{'s/step':>8}{'speed-up':>10}{'pixel diff':>12}  per image")
-    for spec, images in columns.items():
-        folder = OUT / spec.replace(":", "-")
-        folder.mkdir(parents=True, exist_ok=True)
-        for i, im in enumerate(images):
-            im.save(folder / f"{i}.png")
-        s = statistics.median(speed[spec])
-        print(f"{spec:<12}{s:>8.3f}{statistics.median(speed['none']) / s:>9.2f}x{statistics.mean(diffs[spec]):>12.2f}"
-              f"  {', '.join(f'{d:.1f}' for d in diffs[spec])}")
     cell = 384
     grid = Image.new("RGB", (cell * len(columns), cell * len(CASES)))
     for c, images in enumerate(columns.values()):

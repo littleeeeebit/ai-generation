@@ -58,8 +58,9 @@ class Settings:
     # ComfyUI on this machine: over six seeds the ComfyUI pair differs by 6.8 mean abs pixel on
     # SDPA and 10.3 on sage (phase 4, engine 2), at 1.10 vs 0.90 s/step (1024², compiled).
     sage: bool = True
-    # The step cache on Anima's transformer (engine.step_cache, speed plan 1): a step whose first
-    # block changed by less than this skips the other blocks. 0 is off. STUDIO_STEP_CACHE.
+    # The step cache on Anima's text-to-image sampling (engine.step_cache, MagCache, speed plan 1):
+    # steps are skipped while their accumulated calibrated error stays under this. 0 is off.
+    # STUDIO_STEP_CACHE.
     step_cache: float = 0.0
     # Prompt expansion defaults, the phase 3 bake-off winners (2026-09-25). Gemini: character +
     # series 62.5 % vs 50 % for 3.1. Local: the highest character + series accuracy among the
@@ -251,7 +252,7 @@ KNOWN = {
         Var("STUDIO_VAE_TILING", "bool", "Tiled VAE decode: 7.1 GiB peak instead of 11 at 1024²", _on(Settings.vae_tiling)),
         Var("STUDIO_COMPILE", "bool", "torch.compile the transformer: faster steps, ~2 min on a shape's first run", _on(Settings.compile)),
         Var("STUDIO_SAGE", "bool", "SageAttention; off is PyTorch SDPA, closer to ComfyUI's images, slower", _on(Settings.sage)),
-        Var("STUDIO_STEP_CACHE", "threshold", "Step cache on Anima: a step that changes the first block less than this skips the rest (0 off; higher is faster and softer)", str(Settings.step_cache)),
+        Var("STUDIO_STEP_CACHE", "threshold", "Step cache (MagCache) on Anima's text-to-image sampling: steps are skipped while their error stays under this (0 off; higher skips more)", str(Settings.step_cache)),
         Var("STUDIO_RAM_BUDGET_GB", "float", "System RAM (GiB) models may stay in between jobs", str(Settings.ram_budget_gb)),
         Var("STUDIO_H3_MEMTRACE", "file", "Diagnosis: each H3 job dumps a CUDA memory snapshot here"),
         Var("GEMINI_API_KEY", "secret", "Gemini, for expansion, comic scripts, video prompts and translating Korean ideas"),

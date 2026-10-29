@@ -1,9 +1,9 @@
+import contextlib
 from types import SimpleNamespace
 
 import pytest
 import torch
 from diffusers.guiders import ClassifierFreeGuidance
-from diffusers.hooks import FirstBlockCacheConfig
 from diffusers.models.transformers.transformer_cosmos import CosmosTransformerBlock
 from studio import settings as settings_mod
 from studio.engine import step_cache
@@ -34,68 +34,70 @@ class FakeTransformer(torch.nn.Module):
         return x
 
 
-def pipe(threshold: float):
+def pipe():
     p = SimpleNamespace(transformer=FakeTransformer(), guider=ClassifierFreeGuidance(guidance_scale=4.5))
-    step_cache.install(p, FirstBlockCacheConfig(threshold=threshold))
+    step_cache.install(p, 0.06)
     return p
 
 
-def step(p, i: int, inputs: list[torch.Tensor]) -> list[torch.Tensor]:
-    """One step of Anima's loop: a forward per guider pass, each prepared and cleaned up."""
-    p.guider.set_state(step=i, num_inference_steps=30, timestep=torch.tensor(1.0))
-    out = []
-    for x in inputs:
-        p.guider.prepare_models(p.transformer)
-        with torch.no_grad():
-            out.append(p.transformer(x))
-        p.guider.cleanup_models(p.transformer)
-    return out
+def run(p, steps: int, n: int, passes: int = 1, cached: bool = True) -> list[bool]:
+    """The first `n` steps of a `steps`-step run of Anima's loop, a forward per guider pass, each
+    prepared and cleaned up as the loop does; per forward, whether the head block computed."""
+    computed = []
+    with step_cache.active(p, steps) if cached else contextlib.nullcontext():
+        for i in range(n):
+            p.guider.set_state(step=i, num_inference_steps=steps, timestep=torch.tensor(1.0))
+            for _ in range(passes):
+                before = p.transformer.computed[0]
+                p.guider.prepare_models(p.transformer)
+                with torch.no_grad():
+                    p.transformer(torch.randn(1, 8, DIM))
+                p.guider.cleanup_models(p.transformer)
+                computed.append(p.transformer.computed[0] > before)
+    return computed
 
 
-def test_a_step_that_barely_changes_runs_only_the_head_block_and_reuses_the_rest():
-    p = pipe(threshold=0.5)
-    x = torch.randn(1, 8, DIM)
-    [full] = step(p, 0, [x])
-    assert p.transformer.computed == [1, 1, 1, 1]
-    [cached] = step(p, 1, [x + 1e-3])
-    assert p.transformer.computed == [2, 1, 1, 1]  # the head ran; blocks 1–3 were skipped
-    # The head's new output plus what blocks 1–3 added at step 0
-    assert torch.allclose(cached, full, atol=0.05) and not torch.equal(cached, full)
+C, S = True, False
 
 
-def test_a_step_that_changes_past_the_threshold_runs_every_block():
-    p = pipe(threshold=0.01)
-    x = torch.randn(1, 8, DIM)
-    step(p, 0, [x])
-    step(p, 1, [torch.randn(1, 8, DIM)])
-    assert p.transformer.computed == [2, 2, 2, 2]
+def test_while_active_steps_after_the_first_fifth_skip_up_to_three_in_a_row():
+    p = pipe()
+    # 20 steps: the first 4 (retention 0.2) compute, then three skip and one computes, and so on
+    assert run(p, 20, 12) == [C, C, C, C, S, S, S, C, S, S, S, C]
+    assert p.transformer.computed == [6, 6, 6, 6]  # a skipped step runs no block at all
+
+
+def test_installed_but_not_active_every_step_computes():
+    p = pipe()
+    assert run(p, 20, 12, cached=False) == [C] * 12
+    run(p, 20, 6)
+    assert p.transformer.studio_step_cache.threshold == step_cache.IDLE  # active() ends idle again
 
 
 def test_each_guider_pass_keeps_its_own_cache():
-    p = pipe(threshold=0.5)
-    cond, uncond = torch.randn(1, 8, DIM), torch.randn(1, 8, DIM)
-    step(p, 0, [cond, uncond])
-    # Each pass compares with its own last step: both barely changed, so both skip. One shared
-    # state would compare cond with uncond and run every block.
-    step(p, 1, [cond + 1e-3, uncond + 1e-3])
-    assert p.transformer.computed == [4, 2, 2, 2]
+    p = pipe()
+    # Each pass counts its own steps. One shared state would count both passes as steps, leave
+    # the retention steps after step 1, and skip in another rhythm.
+    assert run(p, 20, 8, passes=2) == [x for x in [C, C, C, C, S, S, S, C] for _ in range(2)]
 
 
 def test_step_0_starts_a_new_image_from_an_empty_cache():
-    p = pipe(threshold=0.5)
-    x = torch.randn(1, 8, DIM)
-    step(p, 0, [x])
-    step(p, 0, [x])  # the same input again, but a new image: nothing is reused
-    assert p.transformer.computed == [2, 2, 2, 2]
+    p = pipe()
+    run(p, 20, 6)
+    assert run(p, 20, 4) == [C] * 4  # a new image: its retention steps compute again
+
+
+def test_the_cache_runs_only_on_the_trajectory_it_was_calibrated_on():
+    assert step_cache.eligible("euler", "sgm_uniform", 3.0, 30, 1.0)
+    assert not step_cache.eligible("euler", "sgm_uniform", 3.0, 10, 1.0)  # Turbo's steps
+    assert not step_cache.eligible("euler", "sgm_uniform", 3.0, 30, 0.6)  # a redraw from a source
+    assert not step_cache.eligible("er_sde", "sgm_uniform", 3.0, 30, 1.0)
 
 
 def test_remove_takes_every_hook_off():
-    p = pipe(threshold=0.5)
-    x = torch.randn(1, 8, DIM)
-    step(p, 0, [x])
+    p = pipe()
     step_cache.remove(p)
-    step(p, 1, [x])
-    assert p.transformer.computed == [2, 2, 2, 2]
+    assert run(p, 20, 8) == [C] * 8
 
 
 @pytest.mark.parametrize(("value", "ok"), [("0", True), ("0.08", True), ("1", False), ("-0.1", False), ("x", False)])
