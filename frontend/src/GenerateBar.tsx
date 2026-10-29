@@ -2,7 +2,7 @@ import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X } from 'lucide-re
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePanel } from './AnimatePanel'
 import { useQuery } from '@tanstack/react-query'
-import { api, charactersQuery, engineMissing, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, isEngine, MAX_REFERENCES, modeOf, MODES, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
+import { api, charactersQuery, engineMissing, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, isEngine, MAX_REFERENCES, modeOf, MODES, MOSS_PREFIX, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { CharacterChips } from './CharacterChips'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
@@ -17,12 +17,12 @@ import { split, t2vRequest, toRequest, type Values } from './request'
 
 // Laid out by hand (origin is shown in the drawer, never edited; engine is never shown: a new
 // form sends the schema default, copied parameters send what ran; variant is the Model choice
-// (MOSS Base or SFT); source and mask are chips,
+// (MOSS Base or SFT); source, mask and MOSS's reference are chips,
 // never numbers; controls are chips, detail_faces and upscale switches); every other schema field
-// becomes a knob in the row under the prompt.
+// becomes a knob in the row under the prompt (MOSS's reference strength only with a reference).
 const PLACED = new Set([
   'prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine', 'source', 'mask',
-  'controls', 'detail_faces', 'face_prompt', 'upscale', 'characters', 'cast', 'variant',
+  'controls', 'detail_faces', 'face_prompt', 'upscale', 'characters', 'cast', 'variant', 'reference',
 ])
 
 export function GenerateBar(props: {
@@ -112,6 +112,12 @@ export function GenerateBar(props: {
   const sheets = useQuery(charactersQuery).data?.filter((c) => characters.includes(c.id)) ?? []
   const tagged = sheets.some((c) => c.tags.replace(/[\s,]/g, '') !== '')
   const referenced = sheets.some((c) => c.references.length > 0)
+  // MOSS Base's one reference picture (CharRef): its own, else the first character's first
+  // reference in chip order (pipelines/cast.apply). The prompt then starts with MOSS_PREFIX.
+  const picturing = 'reference' in schema.properties && values.variant !== 'sft'
+  const picture = typeof values.reference === 'number' ? values.reference : undefined
+  const lent = characters.map((id) => sheets.find((c) => c.id === id)).find((c) => c && c.references.length > 0)
+  const pictured = picturing && (picture !== undefined || lent !== undefined)
   const needs = ('source' in schema.properties && source === undefined) || ('mask' in schema.properties && mask === undefined)
     || ('references' in schema.properties && references.length === 0 && !referenced)
   // Detailing faces may leave the prompt blank: the backend tags the image for one.
@@ -242,6 +248,18 @@ export function GenerateBar(props: {
               </span>
             )}
           </>)}
+          {picturing && (
+            picture !== undefined ? (
+              <Chip label={`Picture 1 #${picture}`} src={fileUrl(picture)} onClear={() => onChange({ ...values, reference: '' })} />
+            ) : lent ? (
+              <span className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card px-1 text-xs font-medium" title="The character's first reference; remove the character or pick another image to change it">
+                <img src={fileUrl(lent.references[0])} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
+                Picture 1: {lent.name}
+              </span>
+            ) : (
+              <span className="text-xs font-medium text-muted-foreground">Reference (optional): "Use as reference" in an image's drawer, or a character with references</span>
+            )
+          )}
           {'mask' in schema.properties && source !== undefined && (
             mask === undefined ? (
               <Button type="button" variant="secondary" size="sm" className="h-7 text-sm" onClick={onMask}>
@@ -258,6 +276,11 @@ export function GenerateBar(props: {
             <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
           </AnimatePanel>
         ) : (<>
+        {pictured && !prompt.startsWith(MOSS_PREFIX) && (
+          <p className="text-xs text-muted-foreground" title="Added before the prompt when the job runs, once">
+            Starts with: <span className="font-medium text-foreground">{MOSS_PREFIX}</span>
+          </p>
+        )}
         <Textarea
           aria-label="Prompt"
           autoFocus
@@ -322,7 +345,7 @@ export function GenerateBar(props: {
           />
         )}
         <div className="flex flex-wrap items-end gap-3">
-          <Knobs schema={schema} values={values} keys={(k) => !PLACED.has(k)} onChange={set} />
+          <Knobs schema={schema} values={values} keys={(k) => !PLACED.has(k) && (k !== 'reference_strength' || pictured)} onChange={set} />
           <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={() => setShowNegative((s) => !s)}>
             <ChevronRight className={showNegative ? 'rotate-90' : ''} />
             Negative

@@ -189,7 +189,8 @@ def test_the_catalogue_lists_moss_with_presence_and_its_fetch_command(tmp_path):
     configs = {f["path"] for f in by["moss-configs"]["files"]}
     assert {str(s.moss_dir / c) for c in moss.CONFIGS} <= configs
     assert all(by[n]["pipelines"] == ["t2i.moss"] for n in ("moss-base-int8", "moss-sft-int8", "moss-encoder-int8"))
-    assert moss.FETCH.split()[2:] ==[n for n in catalogue.ENTRIES if n.startswith("moss-")]
+    # Every file plain t2i needs; CharRef only with a reference (test_moss_charref).
+    assert moss.FETCH.split()[2:] == [n for n in catalogue.ENTRIES if n.startswith("moss-") and n != "moss-charref"]
 
 
 class Fake:

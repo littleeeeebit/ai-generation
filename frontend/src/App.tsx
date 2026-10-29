@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, MOSS, runJob, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Characters } from './Characters'
 import { Comics } from './Comics'
 import { Gallery } from './Gallery'
@@ -115,7 +115,9 @@ export default function App() {
   function toEngine(name: string, values: Values = {}) {
     setEngine({ ...engine, [modeOf(name)]: name })
     const from = pipeline === I2V ? wanNow : pipeline === H3.i2va ? h3Now : null
-    toMode(name, { ...(modeOf(name) === I2V && from ? { source: from.source ?? '', last: from.last ?? '' } : {}), ...values })
+    // MOSS SFT takes no reference picture (CharRef is a Base LoRA).
+    const noPicture = values.variant === 'sft' ? { reference: '' } : {}
+    toMode(name, { ...(modeOf(name) === I2V && from ? { source: from.source ?? '', last: from.last ?? '' } : {}), ...values, ...noPicture })
   }
   // A new first frame keeps the last one unless it is that same image; Animate's model decides
   // whose form takes it.
@@ -128,7 +130,9 @@ export default function App() {
   const references = Array.isArray(h3Now?.references) ? (h3Now.references as number[]) : []
   const reference = pipeline === H3.ref2va && h3Now && references.length < MAX_REFERENCES
     ? (id: number) => setH3({ ...h3Now, references: [...references, id] })
-    : undefined
+    : pipeline === MOSS && current && current.variant !== 'sft'
+      ? (id: number) => setValues({ ...current, reference: id }) // Picture 1, replacing the last
+      : undefined
 
   // Controls change after async work (an extraction, an editor's save), so they update the bar as
   // it is then.

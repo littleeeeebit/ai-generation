@@ -177,6 +177,14 @@ ENTRIES = {
         ),
         "diffusion_models/moss-image",
     ),
+    # Apache-2.0. CharRef v2: a rank-32 LoRA on MOSS-Image Base's block projections, trained in
+    # ai-toolkit's edit mode; t2i.moss applies it when a reference picture is given (MOSS plan 2).
+    "moss-charref": Entry(
+        "7err4/MOSS-Image-CharRef",
+        "70db7d88c478bff21c86a3709673d17655f6e162",
+        ("moss_image_charref_v2.safetensors",),
+        "loras",
+    ),
     # Apache-2.0. SeedVR2 3B (fp8) and its VAE: the CLI reads both from one folder.
     "seedvr2": Entry(
         "numz/SeedVR2_comfyUI",
@@ -295,6 +303,8 @@ def specs(s: Settings) -> list[Spec]:
         fetched("moss-encoder-int8", "MOSS text encoder (Qwen3.5-9B, INT8)", "image", MOSS_PIPES),
         fetched("moss-vae", "MOSS VAE (FLUX.2, small decoder)", "image", MOSS_PIPES),
         fetched("moss-configs", "MOSS configs and tokenizer", "image", MOSS_PIPES),
+        # Needed only with a reference picture, so t2i.moss runs without it.
+        fetched("moss-charref", "MOSS CharRef v2 LoRA (reference picture)", "image"),
         fetched("face-yolo", "Face detector (YOLOv9c)", "image", ("detail.face",)),
         fetched("pixai-tagger-v1.0", "PixAI Tagger v1.0", "image", ("tags.backfill",), TAGGER),
         fetched("lllite-inpainting", "LLLite inpainting", "control", ("inpaint.anima", "detail.face")),

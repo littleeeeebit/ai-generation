@@ -49,6 +49,8 @@ export const I2V = 'i2v.wan22'
 export const T2I = 't2i.anima'
 /** MOSS-Image text to image: one pipeline, Base or SFT by its `variant` field. */
 export const MOSS = 't2i.moss'
+/** What the backend puts before a MOSS prompt with a reference picture (pipelines/t2i_moss.PREFIX). */
+export const MOSS_PREFIX = 'Same character and art style as Picture 1.'
 export const T2V = 't2v.anima_wan'
 /** The bar's modes: one pipeline each; Text to video is the t2v recipe (t2i's fields plus the
  *  video's). */
