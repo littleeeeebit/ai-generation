@@ -551,17 +551,18 @@
   }
  ],
  "orphans": [
+  "docs/plans/moss/1-engine.md",
   "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
   "docs/research/review-tag-adherence-f1-1.md",
   "docs/research/review-tag-expansion-repair-f3-1.md"
  ],
  "counts": {
-  "docs": 42,
+  "docs": 43,
   "linked": 38,
   "read": 1,
-  "orphans": 3,
+  "orphans": 4,
   "pages": 4,
-  "decisions": 49,
+  "decisions": 50,
   "injectable_decisions": 6
  }
 }
