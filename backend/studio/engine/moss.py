@@ -309,7 +309,10 @@ def load_vae(folder: Path, tiling: bool):
     vae = AutoencoderKLFlux2.from_config(AutoencoderKLFlux2.load_config(folder / "vae"))
     vae.load_state_dict(load_file(folder / VAE), strict=True)
     if tiling:
+        # 512 px tiles: the default (1024) left a 1024² decode whole, 2.8 GiB on top of the resident
+        # transformer's 5.3 (8.1 GiB allocated), which spilled past the card beside a 1.7 GB desktop.
         vae.enable_tiling()
+        vae.tile_sample_min_size, vae.tile_latent_min_size = 512, 64
     return vae.eval().requires_grad_(False)
 
 
