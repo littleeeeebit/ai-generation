@@ -74,6 +74,10 @@ adapter, so the student behaviour may not carry over (blur or burn at CFG 1).
   (`lora.apply`), `text encode`, `VAE encode`, `sampling` with its steps, `VAE decode` (the Anima
   pipeline's top-level blocks, wrapped in `parity.install`), `detailer` (`detail_face.after`).
   The queue adds the job's `total` seconds and its peak allocated VRAM.
+- MOSS jobs record the same phase names on the MOSS engine's own functions, which every MOSS job
+  calls: `moss.embeds`, `moss.reference_latents`, `moss.sample` with its steps, `moss.decode`, and
+  `lora.moss_apply` as `LoRA merge`. SeedVR2's upscale runs in its own process, so its time is one
+  `upscale` phase.
 - Stored on the job row (`jobs.timings`, JSON, added by the same `ALTER TABLE` pattern as
   `artifacts.adherence`) and returned by `GET /jobs/{id}`. The drawer's job section shows them:
   each phase in seconds, sampling as steps × s/step, the remainder, the peak VRAM.
@@ -188,29 +192,39 @@ app) printed text encode 0.78 s, sampling 27.12 s (30 × 0.904 s/step), VAE deco
 ### Step cache choice (`tools/step_cache_bench.py`)
 
 Four prompt/seed cases, against the uncached render. This is the mean absolute pixel difference
-(0–255).
+(0–255). The bench loads Anima without the shipped cache, so the reference is uncached and each
+candidate runs alone with its own settings. `active()` changes only the cache that `install` put
+on the transformer. Each candidate's blocks are compiled as the app compiles them. The run below
+is from 2026-10-30, after review: its calibration reproduced `RATIOS` exactly.
 
 | Cache | s/step | Speed-up | Pixel diff |
 | --- | --- | --- | --- |
-| none | 0.944 | 1× | 0 |
-| TaylorSeer lite, interval 2 | 0.500 | 1.89× | 19.9 |
-| TaylorSeer lite, interval 3 | 0.376 | 2.51× | 22.5 |
-| FirstBlockCache 0.05 | 0.717 | 1.32× | 12.7 |
-| FirstBlockCache 0.08 | 0.543 | 1.74× | 22.2 |
-| FirstBlockCache 0.12 | 0.421 | 2.24× | 27.9 |
-| MagCache 0.06 | 0.576 | 1.64× | 13.7 |
-| MagCache 0.12 | 0.536 | 1.76× | 13.7 |
+| none | 0.929 | 1× | 0 |
+| TaylorSeer lite, interval 2 | 0.529 | 1.75× | 19.9 |
+| TaylorSeer lite, interval 3 | 0.401 | 2.32× | 22.5 |
+| FirstBlockCache 0.05 | 0.747 | 1.24× | 12.7 |
+| FirstBlockCache 0.08 | 0.560 | 1.66× | 22.2 |
+| FirstBlockCache 0.12 | 0.430 | 2.16× | 27.9 |
+| MagCache 0.06 | 0.450 | 2.06× | 14.6 |
+| MagCache 0.12 | 0.426 | 2.18× | 14.6 |
 
 In the bench grid, MagCache kept every composition. FirstBlockCache from 0.08 and both TaylorSeer
-settings redrew the castle and the outfits. MagCache shipped at 0.06, diffusers' default, which
-looks the same as 0.12. TaylorSeer's default mode was not run: its estimate (~5 GiB) does not fit
-beside Anima. All three caches ran their blocks eager in this bench (work item 2), so the
-ranking holds, but the absolute s/step is from before `compile_blocks`.
+settings redrew the castle and the outfits. TaylorSeer's default mode was not run: its estimate
+(~5 GiB) does not fit beside Anima.
+
+MagCache ships at 0.06, diffusers' default and the threshold the gate measured. 0.12 skips one
+more late step (17 of 30, step 25), which is 5% faster at the same pixel difference. Moving the
+default there needs its own gate run.
+
+The first bench, before this design, ran every candidate with eager blocks and ranked them the
+same way: MagCache 0.06 0.576 s/step at diff 13.7, FirstBlockCache 0.08 0.543 at 22.2,
+TaylorSeer 3 0.376 at 22.5.
 
 On the calibrated 30-step trajectory, MagCache at 0.06 skips 16 of 30 steps:
 `CCCCCC SSSC SSSC SSSC SSSC SSC SC SC CC`, with C computed and S skipped. 14 computed steps ×
-0.962 s ≈ 13.5 s, against 13.2 s measured. Off that trajectory it computes every step. Once its blocks were compiled, an idle cache costs nothing:
-Turbo samples at 0.494 s/step with the cache installed and 0.502 without.
+0.962 s ≈ 13.5 s, against 13.2 s measured. Off that trajectory it computes every step. Once its
+blocks were compiled, an idle cache costs nothing: Turbo samples at 0.494 s/step with the cache
+installed and 0.502 without.
 
 ### Quality gate (`tools/speed_gate.py`)
 
@@ -269,3 +283,22 @@ All live checks ran in visible Chrome over CDP, with no OS input:
   follows the extracted pose.
 - Afterwards the Vite node.exe on 5173 (PID 59732) was killed by PID and the port is free. The
   scratch backend and scratch Chrome were stopped too.
+
+### After review (2026-10-30)
+
+These checks ran in the browser on the same scratch setup:
+
+- A fresh form opens in Turbo (10 steps, CFG 1, the Turbo chip). Removing the Turbo chip with its
+  ✕ leaves Turbo, as the button does: 30 steps, CFG 4.5, no chip. Adding the Turbo LoRA as a chip
+  (from the picker or the LoRA screen) enters Turbo.
+- With eight LoRAs chosen, the Turbo button is disabled and its tooltip reads "8 LoRAs are already
+  selected: remove one to make room for the Turbo LoRA". Clicking it keeps the eight. With seven,
+  Turbo turns on and puts its LoRA first among eight.
+- MOSS jobs report their phases. The engine's encode, reference encode, sampling, decode and LoRA
+  patch are timed where every MOSS job calls them.
+  - MOSS Base, first job: model load 155.1 s, text encode 39.6 s, sampling 85.5 s
+    (50 × 1.711 s/step), VAE decode 2.6 s, peak 6.00 GiB.
+  - MOSS SFT: model load 50.6 s, sampling 85.5 s (50 steps), VAE decode 0.7 s. It shows no text
+    encode line: the same prompt's encoding was reused.
+- A SeedVR2 upscale runs as its own process. Its time is one `upscale` phase, not `other`.
+- The Vite node.exe on 5173 (PID 34164) was killed by PID. The backend and Chrome were stopped.
