@@ -68,3 +68,49 @@ Decisions this plan rests on (the spec `moss-comic-renderer`, 2026-10-29):
   is killed by PID after.
 
 ## Outcome
+
+Done 2026-10-29. Everything above holds as written.
+
+Tests (no GPU): `test_comic_moss.py` 6 and `test_comic.py` together 47 passed; the comic
+suites `test_comic_runner.py`, `_post`, `_rollback`, `_pose`, `_export`, `_candidates`,
+`_continuity`, `_prompts`, `_staging`, `_bubbles` 285 passed. Frontend `npm test` 63/63 and
+`npm run build` pass.
+
+Live, through the app (scratch data dir, backend 8765, Vite 5173, visible Chrome driven over CDP):
+
+- Setup. Two characters with one Anima reference each: 서연 (silver braid, white hoodie) and
+  지호 (spiky red hair, navy suit). Episode "은빛 땋은 머리와 빨간 머리 MOSS". Situation: the
+  rooftop at sunset, 서연 returns 지호's lost key. 2 pages, Gemini script, renderer
+  MOSS + CharRef, Run to end with PNG, PDF and CBZ.
+- Run. Finished in 30 min 28 s, against an estimate of 26–77 min. Every stage is done or
+  skipped and none failed.
+  - Renders: done, "MOSS: 7 panels skipped Anima-only steps (listed below)".
+  - Unifying pass: skipped, "MOSS: the unifying pass is i2i.anima: the panel keeps its art".
+  - Seven non-blocking notices name the skips for each panel: face detail and the unifying pass.
+    No panel had a library pose or a continuation link, so none recorded those two.
+  - The exports PNG (2 pages), PDF and CBZ (`0001.png`, `0002.png`, `ComicInfo.xml`) are ready
+    and open.
+  - The panel inspector lists "MOSS + CharRef · Picture 1: #2" and each skip with its reason.
+- Picture 1. Every panel stages 지호 first (right), so every panel drew from 지호's reference
+  (artifact 2). The snapshot records `picture {lead 3, artifact_id 2}`.
+- Time per panel, two candidates each: 245–248 s, which is 119–125 s per candidate. The first
+  panel took 281 s because its first candidate (158 s) carries the 24 s MOSS load. Scoring is
+  under 2.1 s per panel. The prior of 125–170 s per candidate covers this.
+- Peak VRAM (whole card, nvidia-smi, desktop included, of 10240 MiB):
+  - 8880 MiB through the MOSS load and the first panel.
+  - 8435 MiB over the remaining panels, colour, balloons, lettering and the exports.
+  - Peak backend RSS 22.3 GB.
+- Identity, by eye (references beside both pages): 지호 is recognisable in all seven panels:
+  spiky red hair, green eyes, navy suit with white shirt and black tie. The suit drifts toward a
+  brighter blue in a few panels. 서연, drawn from her tags only, also stays consistent: silver
+  braid, purple eyes, white hoodie.
+- Anima afterwards. Episode "옥상 열쇠 Anima", same leads, 1 page, with renderer Anima (the
+  default). Run to end finished with every export ready (PNG, PDF, CBZ, Layered).
+  - 5 panels rendered with face detail in 995 s, and the unifying pass ran in 248 s.
+  - Its snapshots carry no `renderer`, and the page reads normally.
+  - The card peaked at 9921 MiB while MOSS was still resident from the first episode.
+- The node.exe on 5173 (PID 59084) and the backend were killed by PID, and the scratch Chrome
+  was closed over CDP.
+
+Left as stated in the plan: a new first reference on a sheet does not stale panels already
+rendered; a re-render takes it.
