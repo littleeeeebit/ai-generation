@@ -96,6 +96,9 @@ adapter, so the student behaviour may not carry over (blur or burn at CFG 1).
 - The pipeline's guider gets a mixin whose `prepare_models` names the pass about to run (`pass1`,
   `pass2`: CFG's two forwards keep separate cache state) and resets every cache state on the first
   pass of step 0, so a new image never reuses the previous one's residuals.
+- diffusers runs every hooked block inside `torch.compiler.disable`, so the whole-transformer
+  compile breaks its graph at each block and the blocks run eager, cached or not.
+  `step_cache.compile_blocks` compiles each block's own forward where its hook calls it.
 - Setting `STUDIO_STEP_CACHE`: the threshold, `0` for off; its default set by the gate. Shown on
   the settings screen with the other engine switches.
 
@@ -105,6 +108,8 @@ adapter, so the student behaviour may not carry over (blur or burn at CFG 1).
 - The LoRA key map adds the text conditioner under `diffusion_model.llm_adapter.`.
 - The image window gets a Turbo mode for Anima: it adds the Turbo LoRA at strength 1 and sets 10
   steps and CFG 1; leaving it removes the LoRA and restores the form's default steps and CFG.
+- The gate passed it, so a new text-to-image form starts in Turbo when the LoRA is installed
+  (a form already being edited, or parameters copied from an image, keep their own mode).
 
 ### 4. Quality gate
 
@@ -128,7 +133,8 @@ Automated (no GPU):
   first fifth of the steps compute, then at most three skip in a row, and a skipped step runs no
   block; outside it every step computes and the threshold returns to idle; the two guider passes
   keep separate state; step 0 starts empty; `eligible` holds only on the calibrated trajectory;
-  `remove` takes every hook off.
+  `remove` takes every hook off; after `compile_blocks` every computed block runs through its
+  compiled forward.
 - The key map accepts `diffusion_model.llm_adapter.*` against a text conditioner; the setting
   validates the threshold.
 - Frontend: the timings line and the Turbo preset as unit tests; `npm test`, `tsc -b`, build.
@@ -139,3 +145,127 @@ steps and CFG and adds the LoRA chip; the gate's numbers come from these jobs. T
 5173 is killed by PID afterwards.
 
 ## Outcome
+
+Measured 2026-10-29/30 on the RTX 3080 10 GB: compiled, sage, 1 MP (1024²), 30 steps, CFG 4.5,
+euler / sgm_uniform, through the app on a scratch data dir unless said otherwise.
+
+### Before and after
+
+Jobs generated from the image window in the browser (CDP DOM events), steady state (the model
+already loaded and compiled), timings read from each job's drawer:
+
+| Configuration | s/step | Sampling | Panel (job total) | Peak VRAM |
+| --- | --- | --- | --- | --- |
+| Before: no cache (`STUDIO_STEP_CACHE=0`) | 0.962 | 28.8–28.9 s | 35.0 s | 8.21 GiB |
+| After: MagCache 0.06, the new default | 0.440 | 13.2 s | 19.2 s | 8.23 GiB |
+| Turbo (10 steps, CFG 1), the new form default | 0.494 | 4.9 s | 10.7 s | 8.24 GiB |
+
+A panel is 2.2x faster with the cache and 3.3x with Turbo. The cache adds no measurable VRAM
+(+0.02 GiB). A first job after a start adds a 15 s model load and the compile (63 s in all).
+
+### Where a panel's time goes
+
+The phases of a cache-off baseline job, against the estimates:
+
+| Phase | Measured | Estimate |
+| --- | --- | --- |
+| Model move (Anima back from RAM) | 1.3–1.9 s, on every job | 1.5 s, on a model switch |
+| Text encode | 0.2 s | ≤ 1 s |
+| Sampling | 29.1 s (0.971 s/step) | 27.5 s |
+| VAE decode | 1.1 s | 1.4 s |
+| Tagging (PixAI, CPU) | 2.5 s | 2–5 s |
+| Other | 0.4 s | — |
+| First load from disk | 15.3 s | 20–30 s |
+| LoRA merge (Turbo LoRA, on a change of set) | 0.4–1.7 s | seconds |
+| Face detailer (one face, pose LLLite on) | 23.9 s | ~20 s |
+
+The model move on every job means Anima leaves the GPU between jobs. That is a fixed 1.5 s of
+each panel and a lead for a later plan. It is not changed here. Tagging runs on the CPU and once
+took 239 s while the host was busy, so the gate reads medians. `tools/smoke_t2i.py` (direct, no
+app) printed text encode 0.78 s, sampling 27.12 s (30 × 0.904 s/step), VAE decode 1.05 s, total
+28.96 s, peak 8.28 GiB.
+
+### Step cache choice (`tools/step_cache_bench.py`)
+
+Four prompt/seed cases, against the uncached render. This is the mean absolute pixel difference
+(0–255).
+
+| Cache | s/step | Speed-up | Pixel diff |
+| --- | --- | --- | --- |
+| none | 0.944 | 1× | 0 |
+| TaylorSeer lite, interval 2 | 0.500 | 1.89× | 19.9 |
+| TaylorSeer lite, interval 3 | 0.376 | 2.51× | 22.5 |
+| FirstBlockCache 0.05 | 0.717 | 1.32× | 12.7 |
+| FirstBlockCache 0.08 | 0.543 | 1.74× | 22.2 |
+| FirstBlockCache 0.12 | 0.421 | 2.24× | 27.9 |
+| MagCache 0.06 | 0.576 | 1.64× | 13.7 |
+| MagCache 0.12 | 0.536 | 1.76× | 13.7 |
+
+In the bench grid, MagCache kept every composition. FirstBlockCache from 0.08 and both TaylorSeer
+settings redrew the castle and the outfits. MagCache shipped at 0.06, diffusers' default, which
+looks the same as 0.12. TaylorSeer's default mode was not run: its estimate (~5 GiB) does not fit
+beside Anima. All three caches ran their blocks eager in this bench (work item 2), so the
+ranking holds, but the absolute s/step is from before `compile_blocks`.
+
+On the calibrated 30-step trajectory, MagCache at 0.06 skips 16 of 30 steps:
+`CCCCCC SSSC SSSC SSSC SSSC SSC SC SC CC`, with C computed and S skipped. 14 computed steps ×
+0.962 s ≈ 13.5 s, against 13.2 s measured. Off that trajectory it computes every step. Once its blocks were compiled, an idle cache costs nothing:
+Turbo samples at 0.494 s/step with the cache installed and 0.502 without.
+
+### Quality gate (`tools/speed_gate.py`)
+
+The 8 prompts × seeds 101 and 202 at 1 MP, 16 jobs per configuration. Tag adherence is in points
+(found / (found + missed)). The scorer is the phase-13 provisional scorer's mean probability.
+
+| Configuration | Adherence | Δ | Scorer | s/step | Panel | Peak |
+| --- | --- | --- | --- | --- | --- | --- |
+| Baseline | 92.4 | — | 0.863 | 0.971 | 34.9 s | 8.22 GiB |
+| MagCache 0.06 | 92.5 | +0.1 | 0.873 | 0.453 | 19.5 s | 8.54 GiB* |
+| Turbo LoRA, 10 steps, CFG 1 | 90.8 | −1.7 | 0.847 | 0.503 | 10.1 s | 8.52 GiB* |
+
+\* These two runs followed a pose-control job whose LLLite weights stay loaded (+0.3 GiB). The
+cache's own cost is the 0.02 GiB in the table above.
+
+An earlier run, before `compile_blocks`, gave MagCache 90.9 (−1.6) at 0.573 s/step and Turbo
+92.4 (−0.1) at 0.502. Turbo's images were the same in both runs, so the 1.6-point move is the
+tagger's own spread between runs.
+
+The grid ([assets/1-gate-grid.webp](assets/1-gate-grid.webp): a row per prompt and seed, columns
+baseline / MagCache / Turbo) shows no artefact in either change:
+
+- MagCache keeps every composition and pose and changes small details: a hand raised in #0 seed
+  101, a castle spire, an eye colour in #6. In full-resolution crops of the bed and the chibi
+  rows the line work and texture match the baseline, with no softening.
+- Turbo is clean and sharp, with no blur or burn at CFG 1 on 2.9B. It restyles more: brighter
+  colour, other characters for the same seed. In #6 seed 202 it drew a full-size maid with a
+  small chibi beside her, not a chibi.
+
+Both pass the rule, so both are on by default:
+
+- `STUDIO_STEP_CACHE` defaults to 0.06.
+- A new text-to-image form starts in Turbo when the LoRA is installed.
+
+### Turbo weights
+
+`circlestone-labs` publishes no 2.9B Turbo; both its Turbo checkpoints are the 2B model. The
+official `anima-turbo-lora-v0.2` (2B, 28 blocks) reaches 2.9B through the base block remap. Its
+`llm_adapter` keys patch the text conditioner. Its fetch entry is `anima-turbo-lora`, pinned to
+`218b5466`. The spec asked for a 2.9B checkpoint or LoRA. It got the official LoRA on the remap,
+and that passed the gate.
+
+### Live checks
+
+All live checks ran in visible Chrome over CDP, with no OS input:
+
+- The settings screen shows `STUDIO_STEP_CACHE` with its help text and the 0.06 default. Setting
+  it there wrote the scratch env file, and `POST /restart` (the screen's button exists only in the
+  Tauri shell) applied it.
+- In the image window, Turbo turns 30 steps / CFG 4.5 / no LoRA into 10 / 1 / the Turbo chip, and
+  back again. A fresh form opens in Turbo.
+- The drawer's Time section lists each phase, sampling as steps × s/step, the remainder and the
+  peak VRAM ([assets/1-drawer-timings.webp](assets/1-drawer-timings.webp)).
+- With the cache on, a pose-controlled t2i job completed: an LLLite inside the cached, compiled
+  blocks, with the face detailer. Sampling took 14.0 s and the detailer 23.9 s. The output
+  follows the extracted pose.
+- Afterwards the Vite node.exe on 5173 (PID 59732) was killed by PID and the port is free. The
+  scratch backend and scratch Chrome were stopped too.
