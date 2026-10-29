@@ -200,4 +200,12 @@ A visible scratch Chrome over CDP, DOM events only (`artifacts/charref/ui.py`):
 
 ### The person's judgement
 
-Pending.
+Asked on 2026-10-29 with the grid open. The answer:
+
+> 만약에 이미지 자체의 퀄리티를 배재하고, "캐릭터의 특징을 잘 따랐냐?"에 집중한다면, 그렇다고 할 수
+> 있다. 다만, 자세한 특징 및 아트 스타일이 다르다.
+
+That is: setting the image quality itself aside and asking only "did it follow the character's
+features?", yes. But the detailed features and the art style differ from the reference. So
+MOSS + CharRef follows the reference's character features. It does not carry over the fine
+details or the reference's art style, although the prefix asks for "the same art style".
