@@ -9,7 +9,7 @@ import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
 import { Models } from './Models'
 import { PoseMapEditor } from './PoseEditor'
-import { initialValues, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
+import { detailValues, initialValues, ownRequest, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
 import { setLoras, setTurbo, TURBO_MODEL } from './turbo'
 
@@ -174,19 +174,12 @@ export default function App() {
     if (error) setExtracting({ busy: null, error: `${pipeline}: ${errorText((error as { detail?: unknown }).detail)}` })
   }
 
-  // The image's own settings, so its faces are redrawn as it was drawn (an upload has none: the
-  // backend tags it for a prompt).
   function detailFaces(a: Artifact) {
     const next = schemaOf('detail.face')
     if (!next) return
-    const request = JSON.parse(a.request_json) as Values
-    const own = a.pipeline === 'upload' ? {} : Object.fromEntries(
-      ['prompt', 'negative_prompt', 'loras', 'cfg', 'sampler', 'scheduler', 'shift', 'seed', 'controls']
-        .filter((k) => k in request).map((k) => [k, request[k]]),
-    )
     setPipeline('detail.face')
     setAnima('detail.face')
-    setValues({ ...initialValues(next), ...own, source: a.id! })
+    setValues(detailValues(next, a.pipeline, JSON.parse(a.request_json) as Values, a.id!))
   }
   // A stored artifact's own request, in its own pipeline's bar (an upload has none to copy).
   function copy(name: string, params: Values) {
@@ -201,7 +194,7 @@ export default function App() {
     setPipeline(name)
     if (name === I2V) return setWan(params)
     setAnima(name)
-    setValues(params)
+    setValues(ownRequest(name, params))
   }
   function redraw(mode: 'i2i' | 'inpaint', source: number) {
     toMode(`${mode}.anima`, { source, mask: '' })

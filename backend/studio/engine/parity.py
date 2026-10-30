@@ -29,6 +29,9 @@ class TextEncoderStep(AnimaTextEncoderStep):
         return [*super().inputs, ENGINE]
 
     def __call__(self, components, state):
+        # The guider still holds the last run's last step, which a CFG stop (cfg_end) has passed:
+        # unreset, it would count one condition and encode no negative for this run.
+        components.guider.set_state(step=0, num_inference_steps=None, timestep=None)
         if state.get("engine") != 2:
             return super().__call__(components, state)
         state.set("prompt_embeds", prompt.encode(components, state.get("prompt")))

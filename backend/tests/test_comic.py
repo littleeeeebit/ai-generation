@@ -18,6 +18,7 @@ from studio.api.app import create_app
 from studio.comic import models, render
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
+from studio.pipelines.anima_base import CFG_END
 from studio.pipelines.base import Output, registry
 from studio.pipelines.t2i_moss import T2IMossRequest
 from studio.recipes.comic import ComicRender
@@ -833,7 +834,8 @@ def test_line_limits_are_the_episodes_settings(client):
     assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour", "expand": None, "candidates": 2,
                               "detail_faces": True, "detail_strength": 0.4, "colour_match": True, "scene_colour": {},
                               "unify": {"enabled": True, "strength": 0.25, "steps": 30, "retain_pose": False, "original": []},
-                              "upscale": {"enabled": False, "panels": {}, "original": []}, "renderer": "anima"}  # fmt: skip
+                              "upscale": {"enabled": False, "panels": {}, "original": []}, "renderer": "anima",
+                              "cfg_end": CFG_END}  # fmt: skip
     ep["pages"][0]["panels"][0]["lines"][0]["text"] = "가" * 41
     r = save(client, ep)
     assert r.status_code == 422 and "the limit is 40" in r.json()["detail"]

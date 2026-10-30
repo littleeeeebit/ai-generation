@@ -6,11 +6,10 @@ import { CharacterThumb } from './CharacterChips'
 import { MakeCharacter } from './Characters'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
+import { ANIMA } from './request' // whose `loras` are Anima LoRAs, which a character made from its image can keep
 import { timingLines, type Timings } from './timings'
 
 const PAGE = 60
-// Whose `loras` are Anima LoRAs, which a character made from its image can keep.
-const ANIMA = new Set(['t2i.anima', 'i2i.anima', 'inpaint.anima', 'detail.face'])
 const ROW_H = 240 // px, target row height of the justified grid
 const SCALES = [1.5, 2, 3, 4] // upscale.seedvr2 `scale`, 1.5–4
 

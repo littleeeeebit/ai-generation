@@ -411,6 +411,13 @@
    "title": "CFG",
    "type": "number"
   },
+  "cfg_end": {
+   "default": 0.6,
+   "maximum": 1.0,
+   "minimum": 0.5,
+   "title": "CFG end",
+   "type": "number"
+  },
   "sampler": {
    "default": "euler",
    "enum": [

@@ -893,6 +893,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               : `The highest provisional score is kept; you can keep another.`}
           </p>
           {!moss && <>
+            <Num label="CFG end" value={draft.settings.cfg_end} min={0.5} max={1} step={0.05}
+              onChange={(v) => setSettings({ cfg_end: Math.round(v * 100) / 100 }, 'cfg_end')} />
             <Button size="sm" variant={draft.settings.detail_faces ? 'secondary' : 'ghost'} aria-pressed={draft.settings.detail_faces} className="self-start text-sm"
               onClick={() => setSettings({ detail_faces: !draft.settings.detail_faces })}>
               <ScanFace />Detail faces

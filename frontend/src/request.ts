@@ -17,7 +17,7 @@ export function initialValues(schema: RequestSchema): Values {
 // What every Anima pipeline means the same way. Switching modes keeps these and resets the rest:
 // megapixels, for one, is a budget in t2i and "keep the source's size" (null) in i2i.
 const SHARED = [
-  'prompt', 'negative_prompt', 'loras', 'steps', 'cfg', 'sampler', 'scheduler', 'shift', 'seed',
+  'prompt', 'negative_prompt', 'loras', 'steps', 'cfg', 'cfg_end', 'sampler', 'scheduler', 'shift', 'seed',
   'batch', 'expand', 'source', 'mask', 'controls', 'characters',
 ]
 
@@ -63,6 +63,26 @@ export function h3Minutes(values: Values): number {
 // Between models (Anima and MOSS) only what means the same to both: their sampling knobs and
 // negatives differ, so each keeps its own defaults.
 const ACROSS = ['prompt', 'seed', 'batch', 'characters', 'ratios']
+
+/** The pipelines that run Anima's sampler. */
+export const ANIMA = new Set(['t2i.anima', 'i2i.anima', 'inpaint.anima', 'detail.face'])
+
+/** A stored request with its effective settings: an Anima request stored before speed 2 has no
+ *  `cfg_end` and ran CFG on every step (anima_base._legacy_cfg_end), so its own value is 1, not the
+ *  form's default. */
+export const ownRequest = (pipeline: string, request: Values): Values =>
+  ANIMA.has(pipeline) && !('cfg_end' in request) ? { ...request, cfg_end: 1 } : request
+
+/** detail.face's bar for redrawing artifact `source`'s faces: the image's own settings, so its faces
+ *  are redrawn as it was drawn (an upload has none: the backend tags it for a prompt). */
+export function detailValues(schema: RequestSchema, pipeline: string, request: Values, source: number): Values {
+  const req = ownRequest(pipeline, request)
+  const own = pipeline === 'upload' ? {} : Object.fromEntries(
+    ['prompt', 'negative_prompt', 'loras', 'cfg', 'cfg_end', 'sampler', 'scheduler', 'shift', 'seed', 'controls']
+      .filter((k) => k in req).map((k) => [k, req[k]]),
+  )
+  return { ...initialValues(schema), ...own, source }
+}
 
 /** The model family of an image pipeline: MOSS's, or Anima's for every other. */
 export const familyOf = (pipeline: string) => (pipeline.endsWith('.moss') ? 'moss' : 'anima')

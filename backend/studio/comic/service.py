@@ -195,7 +195,7 @@ from studio.jobs.store import Artifact, Character, Episode, Job, Location, Store
 from studio.pipelines import cast
 from studio.pipelines.anima_base import MAX_SIDE as MAX_PX
 from studio.pipelines.anima_base import MIN_SIDE as MIN_PX
-from studio.pipelines.anima_base import AnimaRequest, round16
+from studio.pipelines.anima_base import CFG_END, AnimaRequest, round16
 from studio.pipelines.t2i_anima import size as t2i_size
 from studio.settings import Settings
 
@@ -298,8 +298,8 @@ def _page_storage(raw: list[dict], st: dict) -> dict:
 
 def _settings_storage(raw: dict, st: dict) -> dict:
     """Keep the settings readable by the phase 19.5 base, whose settings forbid unknown fields:
-    per-panel upscaling (phase 21) and the renderer (MOSS 3) are held in the stage metadata, and only
-    when they are not the default."""
+    per-panel upscaling (phase 21), the renderer (MOSS 3) and the CFG end (speed 2) are held in the
+    stage metadata, and only when they are not the default."""
     up = raw.pop("upscale", None)
     if up is not None and UpscaleSettings.model_validate(up) != UpscaleSettings():
         st["upscale_settings"] = up
@@ -309,6 +309,10 @@ def _settings_storage(raw: dict, st: dict) -> dict:
         st["renderer"] = "moss"
     else:
         st.pop("renderer", None)
+    if (end := raw.pop("cfg_end", 1.0)) != 1.0:
+        st["cfg_end"] = end
+    else:
+        st.pop("cfg_end", None)
     return {"settings_json": json.dumps(raw), "stage_state_json": json.dumps(st)}
 
 
@@ -319,6 +323,8 @@ def settings(ep: Episode) -> EpisodeSettings:
         raw["upscale"] = up
     if "renderer" in held:
         raw["renderer"] = held["renderer"]
+    if "cfg_end" in held:
+        raw["cfg_end"] = held["cfg_end"]
     return EpisodeSettings.model_validate(raw)
 
 
@@ -352,8 +358,9 @@ def panel(ps: list[Page], panel_id: str) -> Panel | None:
 def create(store: Store, title: str, page_count: int) -> Episode:
     ps = [blank_page(i) for i in range(page_count)]
     Pages(pages=ps)  # the same checks a save gets
+    st = {"cfg_end": CFG_END}  # a new episode renders at the image default; an older one has none: 1
     return store.add(Episode(id=str(uuid.uuid4()), title=title, schema_version=SCHEMA_VERSION,
-                             **_page_storage(json.loads(_dump(ps)), {})))
+                             **_page_storage(json.loads(_dump(ps)), st)))
 
 
 def bind(store: Store, sc: Script, ps: list[Page]) -> None:
@@ -509,7 +516,8 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     staging or line edit that moves its people to other sides stales it; a panel without one
     hashes as before. MOSS 3: a MOSS panel hashes its prompt, size, settings and the lead whose
     reference is its Picture 1 (picture_lead), not what it skips (ANIMA_ONLY: LoRAs, pose, the
-    panel it continues from); an Anima panel hashes as before."""
+    panel it continues from); an Anima panel hashes as before. Speed 2: an Anima panel's CFG end,
+    when it is not 1."""
     r = prompts.resolve(p, sc)
     hint = render_hint(p, sc, es, ps)[0] if p.scene_id is not None else None
     if moss(es):
@@ -532,6 +540,7 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
         "prompt": r.prompt,
         "size": render_size(p),
         "settings": RENDER,
+        **({"cfg_end": es.cfg_end} if es.cfg_end != 1.0 else {}),
         **({"loras": r.loras} if r.loras else {}),
         **({"mono": prompts.colour_words()[0]} if prompts.colour_mode(p, es) == "monochrome" else {}),
         **({"expand": es.expand.model_dump()} if es.expand else {}),
@@ -939,7 +948,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     run_id, h = str(uuid.uuid4()), input_hash(p, sc, es, ps)
     # An expansion expands the prompt without its render hint, which the job appends after it.
     prompt = fin.locked if es.expand else fin.positive
-    image = {**RENDER, "prompt": prompt, "loras": r.loras, "ratios": [_ratio(p)]}
+    image = {**RENDER, "prompt": prompt, "loras": r.loras, "ratios": [_ratio(p)], "cfg_end": es.cfg_end}
     if moss(es):  # t2i.moss adds CharRef's prefix once when there is a picture
         image = {**MOSS_RENDER, "prompt": prompt, "ratios": [_ratio(p)]}
     expand = {**es.expand.model_dump(), "idea": _idea(p, r)} if es.expand else None

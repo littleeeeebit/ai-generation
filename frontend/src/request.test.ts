@@ -1,7 +1,7 @@
 // npm test (node --test; Node strips the types itself)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { familyOf, h3Frames,h3Minutes, h3Size, H3_MAX_SIZE, pick, ratioSize, retarget, split, switchValues, t2vRequest, t2vSchema, toRequest } from './request.ts'
+import { detailValues, familyOf, h3Frames,h3Minutes, h3Size, H3_MAX_SIZE, ownRequest, pick,ratioSize, retarget, split, switchValues, t2vRequest, t2vSchema, toRequest } from './request.ts'
 
 test('a batch becomes one request per image, seeds stepping by one', () => {
   assert.deepEqual(split({ prompt: 'a', batch: 3, seed: 2 ** 32 - 1 }), [
@@ -55,16 +55,32 @@ const i2i = {
     source: { type: 'integer' },
     megapixels: { anyOf: [{ type: 'number', minimum: 0.25 }, { type: 'null' }], default: null },
     strength: { type: 'number', default: 0.6 },
+    cfg_end: { type: 'number', default: 0.7 },
   },
 }
+
+const face = { properties: { prompt: { type: 'string' }, cfg: { type: 'number', default: 4.5 }, cfg_end: { type: 'number', default: 0.6 }, source: { type: 'integer' } } }
+
+test('a face redraw keeps its source\'s CFG end; an Anima image stored without one ran CFG to the end', () => {
+  assert.deepEqual(detailValues(face, 't2i.anima', { prompt: 'a', cfg: 5, cfg_end: 0.7 }, 9), { prompt: 'a', cfg: 5, cfg_end: 0.7, source: 9 })
+  assert.deepEqual(detailValues(face, 'i2i.anima', { prompt: 'a', cfg: 5 }, 9), { prompt: 'a', cfg: 5, cfg_end: 1, source: 9 })
+  // an upload has no settings of its own: the defaults
+  assert.deepEqual(detailValues(face, 'upload', { prompt: 'x', cfg: 2 }, 9), { prompt: '', cfg: 4.5, cfg_end: 0.6, source: 9 })
+})
+
+test('copying a stored request fills CFG end only for an Anima request without one', () => {
+  assert.deepEqual(ownRequest('t2i.anima', { prompt: 'a' }), { prompt: 'a', cfg_end: 1 })
+  assert.deepEqual(ownRequest('inpaint.anima', { prompt: 'a', cfg_end: 0.8 }), { prompt: 'a', cfg_end: 0.8 })
+  for (const other of ['t2i.moss', 'i2v.wan', 'upload']) assert.deepEqual(ownRequest(other, { prompt: 'a' }), { prompt: 'a' })
+})
 
 test('a nullable number is parsed through its non-null branch', () => {
   assert.deepEqual(toRequest(i2i, { prompt: 'x', source: 3, megapixels: '1.5' }), { prompt: 'x', source: 3, megapixels: 1.5 })
 })
 
 test('switching modes keeps shared fields and resets the rest to the new defaults', () => {
-  const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4 }
-  assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6 })
+  const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4, cfg_end: 0.8 }
+  assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6, cfg_end: 0.8 })
 })
 
 test('switching between Anima and MOSS keeps the prompt and ratios, each model its own knobs', () => {
