@@ -353,6 +353,18 @@ test('switching the renderer makes the preview hash stop counting; no renderer r
   assert.equal(draftHash(saved, saved, preview, [], [], { ...settings, renderer: 'moss' as const }, settings), '')
 })
 
+test('changing an Anima episode\'s CFG end makes the preview hash stop counting; MOSS ignores it', () => {
+  const saved = blankPage(0).panels[0]
+  const at = (s: object) => ({ inputs: { [saved.id]: renderInputs(saved, [], s as typeof settings) }, hashes: { [saved.id]: 'h1' } })
+  const anima = { ...settings, cfg_end: 0.6 }
+  assert.equal(draftHash(saved, saved, at(anima), [], [], anima, anima), 'h1')
+  assert.equal(draftHash(saved, saved, at(anima), [], [], { ...anima, cfg_end: 0.85 }, anima), '') // the backend hashes it: stale
+  // an episode without the value renders at 1, as the backend reads it
+  assert.equal(draftHash(saved, saved, at(settings), [], [], { ...settings, cfg_end: 1 }, settings), 'h1')
+  const moss = { ...anima, renderer: 'moss' as const }
+  assert.equal(draftHash(saved, saved, at(moss), [], [], { ...moss, cfg_end: 0.85 }, moss), 'h1') // MOSS panels do not take it
+})
+
 test('a scene or lead edit makes the preview hash stop counting; removing a scene unbinds its panels', () => {
   const scene = { id: 's', location_id: 3, lighting_tags: 'dusk', time_tags: '' }
   const saved = { ...blankPage(0).panels[0], scene_id: 's' }

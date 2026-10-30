@@ -69,6 +69,11 @@ let tags that CFG pushed (small props, eye colour) drift. The gate decides.
 5. Frontend: `cfg_end` is a shared Anima field (kept across t2i / i2i / inpaint), steps by 0.05, and
    a face redraw copies it from the image. The comic episode's Renders settings show "CFG end" for
    an Anima episode (hidden for MOSS, which does not take it).
+   Review round 1 added two rules. First, an older Anima image's own value is 1. A face redraw or
+   "Copy parameters" of a request stored without the field fills 1, not the form default
+   (`request.ownRequest`, `request.detailValues`). Second, the comic preview fingerprint
+   (`doc.renderInputs`) includes an Anima episode's CFG end, so changing it shows the panel stale
+   before the backend has hashed the new value.
 6. `tools/speed_gate.py run --cfg-end`.
 
 ## Checks
@@ -151,3 +156,22 @@ events (no OS input):
   27.9 s (sampling 20.3 s at 1498:2160), and the panel reads "to review" with a clean image.
 - Afterwards the node.exe on 5173 (PID 24508), the backend and the scratch Chrome were killed by
   PID. Nothing listens on 5173, 8765 or 9222.
+- After review round 1, the same setup: image #102, drawn before this change with no stored CFG
+  end, was opened from the gallery. "Detail faces" changed the form's CFG end from 0.6 to 1, and
+  "Copy parameters to generate bar" filled 1 in the Text form. Then the node.exe on 5173
+  (PID 15732), the backend and Chrome were killed by PID.
+
+### Focused checks at the head after review round 1
+
+Exact commands and results (the full repository gate is the application's):
+
+- `conda run -n ai-generation python -m pytest backend/tests/test_cfg_tail.py
+  backend/tests/test_prompt.py::test_engine_2_text_step_writes_the_conditioning
+  backend/tests/test_image_editing.py::test_t2i_schema_is_unchanged_by_the_base -q`: 6 passed in
+  12.80 s. It covers the legacy rule and bounds, the sampler stopping CFG after 7 of 10 steps, the
+  next run's negative, the comic episode's value, and the text-encoder step on the real guider.
+- `npm test` in `frontend/`: 72 passed, 0 failed. This includes the face-redraw and copy rule
+  (`request.test.ts`) and the preview fingerprint on a CFG end change (`comic/doc.test.ts`).
+  Before the fix, those three new tests failed: the face redraw got 0.6, not 1, and the fingerprint
+  kept the old hash.
+- `npx tsc -b` exit 0; `npm run build` exit 0.

@@ -609,7 +609,7 @@ export type PanelState = { status: string; imageStale: boolean }
 
 /** What a panel's render depends on in the draft: its prompt, its frame (the size t2i makes), its
  *  leads and its scene as `scenes` has it, its colour mode and the episode's expansion as
- *  `settings` has them with its renderer, and the panel it continues from with the strength. The backend hashes
+ *  `settings` has them with its renderer and CFG end, and the panel it continues from with the strength. The backend hashes
  *  these with the episode's sheet copies (and the source panel's image); this only says whether
  *  they changed. */
 export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings, order: string[] = []) =>
@@ -617,7 +617,9 @@ export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings
 const renderOf = (p: Panel, scenes: Scene[], settings: Settings | undefined, order: string[]) =>
   JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras,
     colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null,
-    p.pose ?? DEFAULT_POSE, p.controls ?? [], order, settings?.renderer ?? 'anima'])
+    p.pose ?? DEFAULT_POSE, p.controls ?? [], order, settings?.renderer ?? 'anima',
+    // speed 2: an Anima panel's CFG end (service.input_hash); 1 for an episode without it, none for MOSS
+    settings?.renderer === 'moss' ? null : (settings?.cfg_end ?? 1)])
 
 /** The people a panel's render hint (phase 19.5, service.render_hint) puts on their sides, right to
  *  left: the staged people it draws, when two or more; else none. `panels`: the episode's, in
