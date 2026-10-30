@@ -166,11 +166,21 @@ def test_appearance_keeps_the_character_and_its_look():
     assert cast.appearance(FOUND) == "aoi \\(x\\), long hair, blue eyes, school uniform, hair ribbon"
 
 
-def test_a_sheet_locks_no_expression_pose_or_framing_with_a_body_word():
+def test_a_sheet_locks_only_lasting_traits_never_an_expression_pose_or_framing_with_a_body_word():
+    general = lambda _: GENERAL  # noqa: E731
+    traits = ("black hair, aqua hair, very long hair, blue eyes, dark skin, large breasts, pointy ears, cat ears, "
+              "fox tail, twintails, ahoge, freckles").split(", ")
+    assert cast.sheet_tags(", ".join(traits), general) == (traits, [])
     # Closed eyes or a hand in the hair name a body part but are not who she is: replaceable
     assert cast.sheet_tags("black hair, blue eyes, closed eyes, hand in own hair, half-closed eyes, parted lips, "
-                           "upper body", lambda _: GENERAL) == (
+                           "upper body", general) == (
         ["black hair", "blue eyes"], ["closed eyes", "hand in own hair", "half-closed eyes", "parted lips", "upper body"])
+    # So are states whose words no list in cast.py names, and any made-up word beside a body noun
+    states = ("clenched teeth, licking lips, wet hair, messy hair, glowing eyes, tail wagging, sparkling eyes, "
+              "biting lip, zzq eyes, zzq hair, zzq skin, zzq tail").split(", ")
+    assert cast.sheet_tags(", ".join(states), general) == ([], states)
+    # An unknown tag is a name unless it holds a body word: then it is a trait only by the same test
+    assert cast.sheet_tags("aoi \\(oc\\), zzq eyes, blue eyes", lambda _: None) == (["aoi \\(oc\\)", "blue eyes"], ["zzq eyes"])
     # The line appearance() draws: of the tagger's tags, a sheet locks only body tags appearance() keeps
     general = [t.name.replace("_", " ") for t in FOUND if t.category == GENERAL]
     who, _ = cast.sheet_tags(", ".join(general), lambda _: GENERAL)

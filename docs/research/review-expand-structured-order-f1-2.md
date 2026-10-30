@@ -129,7 +129,12 @@ Unit (backend/tests/test_characters.py): assert sheet_tags over traits 'black ha
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Reproduced on f66be6f: sheet_tags("blue eyes, clenched teeth, licking lips", GENERAL) locked all three, and wet hair, messy hair, glowing eyes, tail wagging, sparkling eyes and zzq eyes were locked too (biting lip only escaped because "lip" is not a BODY word). The fix lands in the commit that carries this page ("캐릭터 카드에서 정해진 특징 낱말로만 된 태그만 고정되고…"). It replaces the open-world test with the closed one this page proposed. cast.TRAIT is a closed list of trait modifiers (colours, lengths, sizes, shapes, animal kinds, side/blunt/swept/between/sharp/thick/single/double). A general tag is identity iff it has a BODY word and only BODY|TRAIT words. An unknown tag is identity iff it has no BODY, CLOTHING or DROP word (a name), and character/copyright stay identity.
+
+- Unit: backend/tests/test_characters.py::test_a_sheet_locks_only_lasting_traits_never_an_expression_pose_or_framing_with_a_body_word. The twelve traits from the experiment all land in `who`. The states (the eight above plus zzq eyes, zzq hair, zzq skin, zzq tail) give `who == []`. The round-2 split (closed eyes, hand in own hair, half-closed eyes, parted lips, upper body) is unchanged. With kind None, aoi \(oc\) and blue eyes are identity and zzq eyes is rest. The FOUND consistency test (only long hair and blue eyes locked, both kept by appearance()) passes unchanged. The invented-modifier cases stand in for the proposed random property; a random generator was not added.
+- Pipeline: backend/tests/test_expand.py::test_a_sheets_clothing_pose_and_setting_are_replaceable_and_an_unknown_name_is_identity. Sheet "aoi \(oc\), black hair, blue eyes, closed eyes, hand in own hair, clenched teeth, licking lips, suit, standing, outdoors", with the fake answering open eyes, crossed arms, smile, sitting, bikini and indoors. The prompt is "safe, 1girl, aoi \(oc\), black hair, blue eyes, bikini, open eyes, crossed arms, smile, sitting, indoors", with neither clenched teeth nor licking lips.
+- Both tests failed with the previous cast.py (stashed) and pass with the fix. test_locked_and_sheet_tags_are_never_written_twice is unchanged and passes. Focused run of test_expand.py, test_characters.py, test_prompt.py, test_comic_prompts.py and test_eval_expand.py: 154 passed.
+- Not done: the expansion instructions are unchanged, so the recorded eval rates stand. There was no live app run, and no measurement of real sheets' traits that now fall outside TRAIT. appearance() (the tagger path) keeps its own APPEARANCE minus DROP test.
 
 ## Unresolved limits
 

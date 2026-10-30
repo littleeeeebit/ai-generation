@@ -41,6 +41,16 @@ BODY = frozenset(
     muscular abs body""".split()
 )
 CLOTHING = APPEARANCE - BODY | {"ornament"}
+# The words a lasting trait joins to a BODY word: colour, length, size, shape, kind. A sheet tag
+# of only these and BODY words is who a character is; any other word (clenched, licking, wet,
+# glowing) may make it a state, which an expanded idea may replace (sheet_tags). A trait missing
+# here is replaceable and still copied unless the idea changes it.
+TRAIT = frozenset(
+    """black white blonde brown red blue green purple pink orange yellow grey gray silver aqua light
+    dark pale multicolored two tone gradient streaked colored very long short medium absurdly large
+    small huge gigantic flat pointy animal cat fox dog wolf rabbit side blunt swept between sharp
+    thick single double""".split()
+)
 DROP = frozenset(
     """closed open half-closed one looking holding hand hands grabbing adjusting pulling lifting
     touching tucking playing covering blowing wind upper lower cowboy shot parted""".split()
@@ -155,16 +165,18 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
 
 def sheet_tags(tags_: str, kind=lambda t: None) -> tuple[list[str], list[str]]:
     """A sheet's tags as typed, split into identity (kept whatever the idea says) and the rest
-    (clothing, pose, setting: what an expanded idea may replace). Identity is a character or
-    series tag, a body tag (a BODY word and no CLOTHING one: hair, eyes, skin), or a tag the
-    dictionary does not know (an original character's name); none of DROP's words either, as
-    appearance() keeps them out (closed eyes, a hand in the hair, upper body: an expression, pose
-    or framing). `kind`: a tag's dictionary type, or None when it has none."""
+    (clothing, expression, pose, setting: what an expanded idea may replace). Identity is a
+    character or series tag, a trait (a BODY word and nothing but BODY and TRAIT words: blue eyes,
+    very long hair, cat ears), or a tag the dictionary does not know with no BODY, CLOTHING or
+    DROP word (an original character's name). Anything else is replaceable: a state the lists do
+    not foresee (clenched teeth, zzq eyes) is replaceable rather than locked. `kind`: a tag's
+    dictionary type, or None when it has none."""
     who, rest = [], []
     for t in filter(None, (p.strip() for p in clean(tags_).split(","))):
         words, k = set(tags.TOKEN.findall(t.lower())), kind(t)
-        body = bool(words & BODY) or k is None
-        (who if k in (CHARACTER, tags.COPYRIGHT) or (body and not words & (CLOTHING | DROP)) else rest).append(t)
+        trait = bool(words & BODY) and words <= BODY | TRAIT
+        name = k is None and not words & (BODY | CLOTHING | DROP)
+        (who if k in (CHARACTER, tags.COPYRIGHT) or trait or name else rest).append(t)
     return who, rest
 
 

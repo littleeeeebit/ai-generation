@@ -770,12 +770,16 @@ by slots"):
   its caption's first clause, a description its first three sentences.
 - Selected character sheets are context, not locked tags: `cast.sheet_tags` splits a sheet into
   identity and the replaceable rest. Identity is a character or series tag by the dictionary, a
-  body tag (hair, eyes, skin… with no clothing word), or a tag the dictionary does not know (an
-  original character's name), in either case with none of the state and action words the
-  tagger's appearance list drops (`closed`, `hand`, `parted`, `upper`…); everything else
-  (clothing, expression, pose, setting) is replaceable. Review round 1 found the first split,
-  "anything without a clothing word", locked `standing` and `outdoors`; round 2 found the body
-  rule still locked `closed eyes` and `hand in own hair`. Code writes the identity into the sheet's subject (the one naming its character,
+  lasting trait (a body word such as hair, eyes, skin, and otherwise only words of a closed
+  trait list: colours, lengths, sizes, shapes, animal kinds — `blue eyes`, `very long hair`,
+  `cat ears`), or a tag the dictionary does not know with no body, clothing or state word (an
+  original character's name); everything else (clothing, expression, pose, setting) is
+  replaceable. Review round 1 found the first split, "anything without a clothing word", locked
+  `standing` and `outdoors`; round 2 found a body word locked `closed eyes` and `hand in own
+  hair`, and round 3, after a list of state words was subtracted, `clenched teeth` and `licking
+  lips`. A list of states cannot be complete, so identity is now granted by a closed list and
+  defaults to replaceable: a trait missing from the list is still copied unless the idea changes
+  it, while a state wrongly locked could not be replaced at all. Code writes the identity into the sheet's subject (the one naming its character,
   else the next unclaimed one, else a block of its own); a replaceable tag appears only where the
   model kept it. Sheet tags are never dictionary-checked, repaired or repeated.
 

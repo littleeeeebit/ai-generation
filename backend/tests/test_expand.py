@@ -430,29 +430,28 @@ def test_a_sheet_is_context_its_identity_stays_and_an_instruction_replaces_its_o
 
 
 class BeachExpander(FakeExpander):
-    """Answers 'open eyes, crossed arms, a bikini, sitting, indoors' for a sheet whose expression,
+    """Answers 'open eyes, crossed arms, a smile, a bikini, sitting, indoors' for a sheet whose expression,
     pose, clothing and setting differ."""
 
     def expand(self, locked, idea, n, provider, model, sheets=()):
         super().expand(locked, idea, n, provider, model, sheets)
-        pose = ["open eyes", "crossed arms", "sitting"]
+        pose = ["open eyes", "crossed arms", "smile", "sitting"]
         return [Variant(rating="safe", kind="instruction", subjects=[subject("1girl", None, None, [], ["bikini"], pose)],
                         composition=[], setting=["indoors"], lighting=[], caption="")]
 
 
 def test_a_sheets_clothing_pose_and_setting_are_replaceable_and_an_unknown_name_is_identity(tmp_path):
-    oc = CastMember(id=2, name="Aoi", tags="aoi \\(oc\\), black hair, blue eyes, closed eyes, hand in own hair, suit, "
-                                           "standing, outdoors")
+    wear = ["closed eyes", "hand in own hair", "clenched teeth", "licking lips", "suit", "standing", "outdoors"]
+    oc = CastMember(id=2, name="Aoi", tags="aoi \\(oc\\), black hair, blue eyes, " + ", ".join(wear))
     ex = BeachExpander([])
     p = T2IAnima(ex, write_csv(tmp_path / "tags.csv"))
-    [out] = p.run(req(expand={"idea": "eyes open, arms crossed, in a bikini, sitting, indoors"}, cast=[oc]),
+    [out] = p.run(req(expand={"idea": "eyes open, arms crossed, smiling, in a bikini, sitting, indoors"}, cast=[oc]),
                   RunContext(engine=FakeEngine([]), progress=lambda _: None))
-    # The name no dictionary knows and the body tags stay; the expression and pose (body words though
-    # they hold), suit, standing and outdoors may be replaced
-    assert ex.sheets == [("Aoi", ["aoi \\(oc\\)", "black hair", "blue eyes"],
-                          ["closed eyes", "hand in own hair", "suit", "standing", "outdoors"])]
+    # The name no dictionary knows and the lasting traits stay; the expressions and pose (body words
+    # though they hold), suit, standing and outdoors may be replaced
+    assert ex.sheets == [("Aoi", ["aoi \\(oc\\)", "black hair", "blue eyes"], wear)]
     assert out.params["prompt"] == ("safe, 1girl, aoi \\(oc\\), black hair, blue eyes, bikini, open eyes, crossed arms, "
-                                    "sitting, indoors")
+                                    "smile, sitting, indoors")
 
 
 def test_missing_dictionary_fails_before_any_llm_call(tmp_path):
