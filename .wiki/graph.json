@@ -559,15 +559,16 @@
   "docs/plans/moss/1-engine.md",
   "docs/plans/moss/2-charref.md",
   "docs/plans/speed/1-profile-cache-fewstep.md",
+  "docs/plans/speed/2-cfg-tail.md",
   "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
   "docs/research/review-tag-adherence-f1-1.md",
   "docs/research/review-tag-expansion-repair-f3-1.md"
  ],
  "counts": {
-  "docs": 46,
+  "docs": 47,
   "linked": 39,
   "read": 1,
-  "orphans": 6,
+  "orphans": 7,
   "pages": 4,
   "decisions": 53,
   "injectable_decisions": 6
