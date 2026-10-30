@@ -116,7 +116,12 @@ Unit: assert sheet_tags("black hair, blue eyes, closed eyes, hand in own hair, h
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Reproduced on 1ccbd2b: sheet_tags("black hair, blue eyes, closed eyes, hand in own hair", lambda _: tags.GENERAL) returned all four tags as identity. The fix adds DROP to sheet_tags' identity test, in the body branch and the unknown branch alike: identity = character/series, or (a BODY word or unknown) with no CLOTHING and no DROP word. It lands in the commit that carries this page ("한 캐릭터 카드의 감은 눈·머리에 손 같은 표정과 자세를 아이디어가 바꿀 수 있다").
+
+- Unit and consistency: backend/tests/test_characters.py::test_a_sheet_locks_no_expression_pose_or_framing_with_a_body_word asserts the split (["black hair", "blue eyes"], ["closed eyes", "hand in own hair", "half-closed eyes", "parted lips", "upper body"]), and that over test_appearance's tagger list (now the module's FOUND) sheet_tags locks only long hair and blue eyes, both kept by appearance(). Failed before the fix, passes after.
+- Pipeline: backend/tests/test_expand.py::test_a_sheets_clothing_pose_and_setting_are_replaceable_and_an_unknown_name_is_identity now uses the sheet "aoi \\(oc\\), black hair, blue eyes, closed eyes, hand in own hair, suit, standing, outdoors" with a fake answering open eyes, crossed arms, sitting, bikini, indoors. The prompt is "safe, 1girl, aoi \\(oc\\), black hair, blue eyes, bikini, open eyes, crossed arms, sitting, indoors": neither closed eyes nor hand in own hair. Failed before the fix, passes after.
+- Unchanged splits: test_locked_and_sheet_tags_are_never_written_twice (hatsune miku, vocaloid, aqua hair / school uniform) and the suit/standing/outdoors split pass unchanged.
+- Focused run after the fix: test_expand.py, test_characters.py, test_prompt.py, test_comic_prompts.py, test_eval_expand.py, 154 passed. The expansion prompt was not changed, so the recorded eval hit rates stand; no live app run for this round.
 
 ## Unresolved limits
 

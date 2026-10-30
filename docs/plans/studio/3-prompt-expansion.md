@@ -771,9 +771,11 @@ by slots"):
 - Selected character sheets are context, not locked tags: `cast.sheet_tags` splits a sheet into
   identity and the replaceable rest. Identity is a character or series tag by the dictionary, a
   body tag (hair, eyes, skin… with no clothing word), or a tag the dictionary does not know (an
-  original character's name); everything else (clothing, pose, setting) is replaceable. Review
-  round 1 found the first split, "anything without a clothing word", locked `standing` and
-  `outdoors`. Code writes the identity into the sheet's subject (the one naming its character,
+  original character's name), in either case with none of the state and action words the
+  tagger's appearance list drops (`closed`, `hand`, `parted`, `upper`…); everything else
+  (clothing, expression, pose, setting) is replaceable. Review round 1 found the first split,
+  "anything without a clothing word", locked `standing` and `outdoors`; round 2 found the body
+  rule still locked `closed eyes` and `hand in own hair`. Code writes the identity into the sheet's subject (the one naming its character,
   else the next unclaimed one, else a block of its own); a replaceable tag appears only where the
   model kept it. Sheet tags are never dictionary-checked, repaired or repeated.
 

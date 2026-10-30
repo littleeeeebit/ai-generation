@@ -155,13 +155,26 @@ def test_ref2va_takes_the_characters_references_first_and_caps_them():
         cast.apply({"prompt": "x", "references": list(range(7)), "characters": [2, 1]}, Ref2VARequest, [b, a])
 
 
+FOUND = [Tag("rating:g", RATING, 0.9), Tag("1girl", GENERAL, 0.99), Tag("aoi_(x)", CHARACTER, 0.9),
+         Tag("long_hair", GENERAL, 0.9), Tag("blue_eyes", GENERAL, 0.8), Tag("closed_eyes", GENERAL, 0.7),
+         Tag("hand_in_own_hair", GENERAL, 0.6), Tag("school_uniform", GENERAL, 0.8), Tag("sitting", GENERAL, 0.9),
+         Tag("outdoors", GENERAL, 0.9), Tag("hair_ribbon", GENERAL, 0.5), Tag("upper_body", GENERAL, 0.9),
+         Tag("parted_lips", GENERAL, 0.6)]  # fmt: skip
+
+
 def test_appearance_keeps_the_character_and_its_look():
-    found = [Tag("rating:g", RATING, 0.9), Tag("1girl", GENERAL, 0.99), Tag("aoi_(x)", CHARACTER, 0.9),
-             Tag("long_hair", GENERAL, 0.9), Tag("blue_eyes", GENERAL, 0.8), Tag("closed_eyes", GENERAL, 0.7),
-             Tag("hand_in_own_hair", GENERAL, 0.6), Tag("school_uniform", GENERAL, 0.8), Tag("sitting", GENERAL, 0.9),
-             Tag("outdoors", GENERAL, 0.9), Tag("hair_ribbon", GENERAL, 0.5), Tag("upper_body", GENERAL, 0.9),
-             Tag("parted_lips", GENERAL, 0.6)]  # fmt: skip
-    assert cast.appearance(found) == "aoi \\(x\\), long hair, blue eyes, school uniform, hair ribbon"
+    assert cast.appearance(FOUND) == "aoi \\(x\\), long hair, blue eyes, school uniform, hair ribbon"
+
+
+def test_a_sheet_locks_no_expression_pose_or_framing_with_a_body_word():
+    # Closed eyes or a hand in the hair name a body part but are not who she is: replaceable
+    assert cast.sheet_tags("black hair, blue eyes, closed eyes, hand in own hair, half-closed eyes, parted lips, "
+                           "upper body", lambda _: GENERAL) == (
+        ["black hair", "blue eyes"], ["closed eyes", "hand in own hair", "half-closed eyes", "parted lips", "upper body"])
+    # The line appearance() draws: of the tagger's tags, a sheet locks only body tags appearance() keeps
+    general = [t.name.replace("_", " ") for t in FOUND if t.category == GENERAL]
+    who, _ = cast.sheet_tags(", ".join(general), lambda _: GENERAL)
+    assert who == ["long hair", "blue eyes"] and set(who) <= set(cast.appearance(FOUND).split(", "))
 
 
 def test_appearance_endpoint_reads_the_stored_tags(c):

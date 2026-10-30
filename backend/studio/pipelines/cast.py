@@ -157,13 +157,14 @@ def sheet_tags(tags_: str, kind=lambda t: None) -> tuple[list[str], list[str]]:
     """A sheet's tags as typed, split into identity (kept whatever the idea says) and the rest
     (clothing, pose, setting: what an expanded idea may replace). Identity is a character or
     series tag, a body tag (a BODY word and no CLOTHING one: hair, eyes, skin), or a tag the
-    dictionary does not know (an original character's name). `kind`: a tag's dictionary type, or
-    None when it has none."""
+    dictionary does not know (an original character's name); none of DROP's words either, as
+    appearance() keeps them out (closed eyes, a hand in the hair, upper body: an expression, pose
+    or framing). `kind`: a tag's dictionary type, or None when it has none."""
     who, rest = [], []
     for t in filter(None, (p.strip() for p in clean(tags_).split(","))):
         words, k = set(tags.TOKEN.findall(t.lower())), kind(t)
         body = bool(words & BODY) or k is None
-        (who if k in (CHARACTER, tags.COPYRIGHT) or (body and not words & CLOTHING) else rest).append(t)
+        (who if k in (CHARACTER, tags.COPYRIGHT) or (body and not words & (CLOTHING | DROP)) else rest).append(t)
     return who, rest
 
 
