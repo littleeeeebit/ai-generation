@@ -5,7 +5,7 @@ Two storage formats, both computed in the activation dtype:
   W = weight · scale and runs F.linear. The scale is kept as a Python float so the multiply runs
   in float32 and rounds once.
 - INT8 with one float32 scale per row, optionally ConvRot-rotated (MiniMax H3 and its Qwen3-VL
-  encoder): the file holds q = round(W H / s), H a normalised regular Hadamard applied per group
+  encoder, MOSS, Anima's block linears with STUDIO_ANIMA_INT8): the file holds q = round(W H / s), H a normalised regular Hadamard applied per group
   of `convrot` input features. Two ways to run it, picked by INT8_MATMUL: dequantize
   (W = (q · s) Hᵀ per call, then F.linear), or rotate the input the same way, quantize it per row
   and multiply in INT8 (torch._int_mm), which Ampere has tensor cores for.
@@ -108,6 +108,39 @@ def rotate(x: torch.Tensor, group: int) -> torch.Tensor:
     return (x.reshape(-1, shape[-1] // group, group) @ hadamard(group, x.device).to(x.dtype)).reshape(shape)
 
 
+def kitchen_problem() -> str | None:
+    """Why kitchen's CUDA INT8 kernel cannot run here, None when it can. Without it QuantLinear
+    silently takes the eager path, several times slower."""
+    if ck is None:
+        return "comfy-kitchen is not installed (`python -m pip install -r requirements.txt`)"
+    cuda = ck.list_backends().get("cuda") or {}
+    if not cuda.get("available") or "int8_linear" not in cuda.get("capabilities", ()):
+        return f"comfy-kitchen's CUDA backend cannot run int8_linear ({cuda.get('unavailable_reason') or 'no CUDA backend'})"
+    return None
+
+
+@torch.library.custom_op("studio::int8_linear", mutates_args=())
+def int8_linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor, bias: torch.Tensor | None,
+                convrot: int, input_act: str | None) -> torch.Tensor:
+    """kitchen's fused INT8 linear as one opaque op. kitchen dispatches through a Python registry
+    that logs, which torch.compile cannot trace: called directly, every layer breaks the graph."""
+    return ck.int8_linear(x, weight, scale, bias, x.dtype, convrot=bool(convrot), convrot_groupsize=convrot or 256,
+                          input_act=input_act)  # fmt: skip
+
+
+@int8_linear.register_fake
+def _(x, weight, scale, bias, convrot, input_act):
+    return x.new_empty((*x.shape[:-1], weight.shape[0]))
+
+
+def quantize_weight(w: torch.Tensor, group: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """What a ConvRot INT8 file holds for a weight (out, in): q = round(W H / s), s = each row's
+    absmax of W H / 127, float32 (out, 1). `group` 0: no rotation."""
+    wr = rotate(w.float(), group) if group else w.float()
+    s = (wr.abs().amax(dim=1, keepdim=True) / 127).clamp(min=1e-12)
+    return (wr / s).round_().clamp_(-128, 127).to(torch.int8), s
+
+
 class QuantLinear(nn.Module):
     """A Linear whose weight is FP8 or INT8 with its scale. `loras` holds runtime LoRA terms
     (down A, up B, scale): y += scale · (x Aᵀ) Bᵀ, per layer, so the stored weights never change."""
@@ -124,7 +157,7 @@ class QuantLinear(nn.Module):
             self.register_buffer("scale", torch.ones(out_features, 1), persistent=False)
         else:
             self.scale = 1.0
-        # ponytail: LoRA factors live on the CPU and move per forward (~0.5 MB per layer); keep them on the GPU if that ever shows in a profile.
+        # ponytail: Wan's and H3's LoRA factors live on the CPU and move per forward (~0.5 MB per layer); MOSS and Anima keep theirs on the GPU.
         self.loras: list[tuple[torch.Tensor, torch.Tensor, float]] = []
 
     def dequant(self, dtype: torch.dtype) -> torch.Tensor:
@@ -149,8 +182,7 @@ class QuantLinear(nn.Module):
         if weight is not None:
             y = F.linear(x, weight, bias)
         elif self._kitchen(x):
-            y = ck.int8_linear(x, self.weight, self.scale, bias, x.dtype, convrot=bool(self.convrot),
-                               convrot_groupsize=self.convrot or 256, input_act=input_act)  # fmt: skip
+            y = int8_linear(x, self.weight, self.scale, bias, self.convrot, input_act)
         elif self.format == INT8 and INT8_MATMUL:
             y = self._int8_linear(x, bias)
         else:

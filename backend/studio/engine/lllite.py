@@ -23,7 +23,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from studio.engine import lora
+from studio.engine import lora, quant
 
 # LLLite module name -> original (Cosmos) target name within a block.
 TARGETS = {
@@ -146,9 +146,9 @@ class Module(nn.Module):
         return (self.up(m) * strength).to(x.dtype)
 
 
-class LLLiteLinear(nn.Linear):
-    """A transformer Linear with LLLite corrections added to its input. `lllite` holds
-    (module, cond, strength) for the controls active at this step; empty, it is the Linear.
+class _Corrected:
+    """A transformer linear with LLLite corrections added to its input. `lllite` holds
+    (module, cond, strength) for the controls active at this step; empty, it is the layer.
     Controls apply in order, each seeing the input the previous one corrected, as cascaded
     ComfyUI nodes do (the last node applied runs first)."""
 
@@ -158,6 +158,17 @@ class LLLiteLinear(nn.Linear):
         for module, cond, strength in self.lllite:
             x = x + module(x, cond, strength)
         return super().forward(x)
+
+
+class LLLiteLinear(_Corrected, nn.Linear):
+    pass
+
+
+class LLLiteQuantLinear(_Corrected, quant.QuantLinear):
+    """STUDIO_ANIMA_INT8's target layers."""
+
+
+WRAPPED = {nn.Linear: LLLiteLinear, quant.QuantLinear: LLLiteQuantLinear}
 
 
 # --- weights --------------------------------------------------------------------------------
@@ -298,7 +309,7 @@ class _Active:
 
 @dataclass
 class State:
-    linears: dict[str, LLLiteLinear]  # target original name -> wrapped Linear
+    linears: dict[str, _Corrected]  # target original name -> wrapped linear
     block_map_path: Path
     cache: dict = field(default_factory=dict)  # (path, mtime_ns) -> Weights
     controls: list[_Active] = field(default_factory=list)
@@ -311,8 +322,8 @@ def install(pipe, block_map_path: Path) -> None:
     linears = {}
     for name, mod in pipe.transformer.named_modules():
         orig = lora.original_name(name)
-        if type(mod) is nn.Linear and TARGET_LINEAR.match(orig):
-            mod.__class__ = LLLiteLinear  # same parameters and names; LoRA merges still find it
+        if type(mod) in WRAPPED and TARGET_LINEAR.match(orig):
+            mod.__class__ = WRAPPED[type(mod)]  # same parameters and names; LoRAs still find it
             mod.lllite = []
             linears[orig] = mod
     pipe.studio_lllite = State(linears, block_map_path)

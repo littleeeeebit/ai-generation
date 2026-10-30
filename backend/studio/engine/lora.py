@@ -4,7 +4,9 @@ apply them.
 Anima LoRAs are merged into the weights the way ComfyUI does (fp32 delta on the GPU, one cast
 back): nothing per step, compile-friendly, and the text encoder is handled by the same code.
 Originals are backed up to CPU the first time a weight is touched and every write starts from
-the backup, so switching sets never accumulates rounding.
+the backup, so switching sets never accumulates rounding. With STUDIO_ANIMA_INT8 the
+transformer's INT8 block linears take runtime terms instead (a merge would round the LoRA away);
+everything else still merges.
 
 Wan LoRAs are not merged: the experts' weights are FP8, so merging would re-quantize (lossy, and
 drifting with every switch) or need 27 GiB of backups. Each touched QuantLinear adds its terms
@@ -289,9 +291,11 @@ def key_map(transformer, text_encoder, text_conditioner=None) -> dict[str, Any]:
     `_convert_non_diffusers_anima_lora_to_diffusers`); the official Turbo LoRA patches it."""
     import torch
 
+    from studio.engine.quant import QuantLinear
+
     out = {}
     for name, mod in transformer.named_modules():
-        if isinstance(mod, torch.nn.Linear):
+        if isinstance(mod, (torch.nn.Linear, QuantLinear)):  # QuantLinear: STUDIO_ANIMA_INT8's block linears
             orig = original_name(name)
             out[f"diffusion_model.{orig}"] = mod
             out[f"lora_unet_{orig.replace('.', '_')}"] = mod
@@ -359,8 +363,9 @@ def apply(pipe, patches: list[Patch]) -> None:
         try:
             if state.keys is None:
                 state.keys = key_map(pipe.transformer, pipe.text_encoder, getattr(pipe, "text_conditioner", None))
-            plan = _plan(patches, state)
+            plan, terms = _plan(patches, state)
             _write(plan, state)
+            _set_terms(state, terms)
             state.applied = want
         except BaseException:
             restore(state)
@@ -370,14 +375,38 @@ def apply(pipe, patches: list[Patch]) -> None:
 def restore(state: LoraState) -> None:
     for param, orig in state.backups.items():
         param.data.copy_(orig)
+    _set_terms(state, {})
     state.applied = ()
 
 
-def _plan(patches: list[Patch], state: LoraState) -> dict:
-    """Parameter -> [(up, down, scale)], every LoRA read and checked before any weight changes."""
+def _set_terms(state: LoraState, terms: dict) -> None:
+    """Each QuantLinear's runtime term: one per layer, every LoRA's factors stacked, downs as rows
+    and ups as columns. The ups carry strength · alpha / rank, so a strength change is not a new
+    constant for torch.compile to guard on."""
+    import torch
+
+    from studio.engine.quant import QuantLinear
+
+    for mod in {id(m): m for m in (state.keys or {}).values() if isinstance(m, QuantLinear)}.values():
+        got = terms.get(id(mod))
+        if not got:
+            mod.loras = []
+            continue
+        dev = mod.weight.device
+        down = torch.cat([d.float() for d, _, _ in got]).to(dev, torch.bfloat16)
+        up = torch.cat([u.float() * s for _, u, s in got], dim=1).to(dev, torch.bfloat16)
+        mod.loras = [(down, up, 1.0)]
+
+
+def _plan(patches: list[Patch], state: LoraState) -> tuple[dict, dict]:
+    """(Parameter -> [(up, down, scale)] to merge, id(QuantLinear) -> [(down, up, scale)] to run),
+    every LoRA read and checked before any weight changes."""
     from safetensors import safe_open
 
+    from studio.engine.quant import QuantLinear
+
     plan: dict = {}
+    terms: dict = {}
     for p in patches:
         header, _ = read_header(p.path)
         info = classify(p.name, header, {})
@@ -401,8 +430,14 @@ def _plan(patches: list[Patch], state: LoraState) -> dict:
                 rank = down.shape[0]
                 alpha = f.get_tensor(parts["alpha"]).item() if "alpha" in parts else rank
                 strength = p.strength_te if module.startswith("lora_te_") else p.strength_model
-                plan.setdefault(target.weight, []).append((up, down, strength * (alpha / rank)))
-    return plan
+                if not isinstance(target, QuantLinear):
+                    plan.setdefault(target.weight, []).append((up, down, strength * (alpha / rank)))
+                    continue
+                if down.shape != (rank, target.in_features) or up.shape != (target.out_features, rank):
+                    raise LoraError(f"{p.name}: {module} is {tuple(up.shape)} × {tuple(down.shape)}, "
+                                    f"the layer is {target.out_features} × {target.in_features}")  # fmt: skip
+                terms.setdefault(id(target), []).append((down, up, strength * (alpha / rank)))
+    return plan, terms
 
 
 def _groups(header: dict) -> tuple[dict[str, dict[str, str]], list[str]]:

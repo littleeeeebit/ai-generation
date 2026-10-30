@@ -5,6 +5,7 @@ scorer, s/step, panel seconds and peak VRAM.
 python tools/speed_gate.py run baseline [--api http://127.0.0.1:8765]
 python tools/speed_gate.py run turbo --lora anima-turbo-lora-v0.2.safetensors --steps 10 --cfg 1
 python tools/speed_gate.py run cfg-end-0.7 --cfg-end 0.7
+python tools/speed_gate.py run int8-2x3 --cfg-end 0.6 --ratio 2:3
 python tools/speed_gate.py report baseline fbc-0.08 turbo --out artifacts/speed/gate.png
 
 `run` submits t2i.anima jobs (POST /jobs) one at a time, each with an `origin` whose `requested`
@@ -58,7 +59,7 @@ def call(api: str, path: str, body: dict | None = None):
 def request(prompt: str, seed: int, args) -> dict:
     tags = [t.strip() for t in prompt.split(",")]
     return {
-        "prompt": PREFIX + prompt, "seed": seed, "steps": args.steps, "cfg": args.cfg, "cfg_end": args.cfg_end, "ratios": ["1:1"],
+        "prompt": PREFIX + prompt, "seed": seed, "steps": args.steps, "cfg": args.cfg, "cfg_end": args.cfg_end, "ratios": [args.ratio],
         "megapixels": 1.0, "batch": 1, "engine": 2,
         "loras": [{"name": args.lora, "strength_model": 1.0, "strength_te": 1.0}] if args.lora else [],
         "origin": {"idea": "speed gate", "provider": "none", "model": "none", "variant": 0, "locked": PREFIX + prompt,
@@ -159,6 +160,7 @@ def main() -> None:
     r.add_argument("--cfg", type=float, default=4.5)
     r.add_argument("--cfg-end", type=float, default=1.0, help="the fraction of the steps CFG runs on (speed plan 2)")
     r.add_argument("--lora", help="a LoRA under the server's loras_dir, at strength 1")
+    r.add_argument("--ratio", default="1:1", help="at 1 MP: 2:3 is 832x1248, 16:9 1360x768 (speed plan 3)")
     p = sub.add_parser("report")
     p.add_argument("labels", nargs="+")
     p.add_argument("--out", type=Path, default=OUT / "grid.png")
