@@ -108,6 +108,17 @@ def rotate(x: torch.Tensor, group: int) -> torch.Tensor:
     return (x.reshape(-1, shape[-1] // group, group) @ hadamard(group, x.device).to(x.dtype)).reshape(shape)
 
 
+def kitchen_problem() -> str | None:
+    """Why kitchen's CUDA INT8 kernel cannot run here, None when it can. Without it QuantLinear
+    silently takes the eager path, several times slower."""
+    if ck is None:
+        return "comfy-kitchen is not installed (`python -m pip install -r requirements.txt`)"
+    cuda = ck.list_backends().get("cuda") or {}
+    if not cuda.get("available") or "int8_linear" not in cuda.get("capabilities", ()):
+        return f"comfy-kitchen's CUDA backend cannot run int8_linear ({cuda.get('unavailable_reason') or 'no CUDA backend'})"
+    return None
+
+
 @torch.library.custom_op("studio::int8_linear", mutates_args=())
 def int8_linear(x: torch.Tensor, weight: torch.Tensor, scale: torch.Tensor, bias: torch.Tensor | None,
                 convrot: int, input_act: str | None) -> torch.Tensor:

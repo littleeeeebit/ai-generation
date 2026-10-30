@@ -30,6 +30,9 @@ ftfy==6.3.1
 # --- speed (Windows builds; PyPI only carries SageAttention 1)
 triton-windows==3.8.0.post28; sys_platform == "win32"
 sageattention @ https://github.com/woct0rdho/SageAttention/releases/download/v2.2.0-windows.post6/sageattention-2.2.0%2Bcu130torch2.10.0andhigher.post6-cp310-abi3-win_amd64.whl ; sys_platform == "win32"
+# Apache-2.0. ComfyUI's fused INT8 ConvRot kernels (engine/quant.py): Anima with STUDIO_ANIMA_INT8
+# (the default) refuses to load without its CUDA backend; H3 and MOSS fall back to eager INT8.
+comfy-kitchen==0.2.35
 
 # --- SeedVR2 standalone CLI (run as a subprocess; these are its own requirements)
 einops==0.8.2

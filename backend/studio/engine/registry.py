@@ -288,6 +288,12 @@ def load_anima(settings: Settings) -> Any:
 
     from studio.engine import attention, lllite, lora, parity
 
+    from studio.engine import quant
+
+    if settings.anima_int8 and (problem := quant.kitchen_problem()):
+        # The eager INT8 fallback would run instead (2–18× slower than kitchen, phase 9): refuse
+        # rather than pass it off as the measured INT8 path.
+        raise RuntimeError(f"STUDIO_ANIMA_INT8 is on, but {problem}; or set STUDIO_ANIMA_INT8=0 on the settings screen")
     folder = settings.models_dir / ANIMA_FOLDER
     check_modular_index(folder)
     pipe = ModularPipeline.from_pretrained(str(folder))

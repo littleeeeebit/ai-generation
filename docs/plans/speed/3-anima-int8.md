@@ -201,6 +201,12 @@ CDP with DOM events only:
   100 MB).
 - The file is made locally. A machine without it fails the Anima load with the command to run,
   and the Models screen names it.
+- Review round 1: comfy-kitchen was installed in the env but declared nowhere, so an install from
+  `requirements.txt` would have loaded INT8 Anima on QuantLinear's eager path (2–18× slower than
+  kitchen, phase 9) without a word. `requirements.txt` now pins `comfy-kitchen==0.2.35`. With
+  INT8 on, `load_anima` refuses to start when kitchen is missing or its CUDA backend cannot run
+  `int8_linear` (`quant.kitchen_problem`). The error names the install command and the setting
+  that turns INT8 off. H3 and MOSS keep their deliberate eager fallback, which is out of this plan.
 
 ### Focused checks
 

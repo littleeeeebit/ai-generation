@@ -2,13 +2,14 @@
 
 import importlib.util
 import json
+from types import SimpleNamespace
 
 import pytest
 import torch
 from diffusers import CosmosTransformer3DModel
 from safetensors import safe_open
 from studio import settings as settings_mod
-from studio.engine import catalogue, lllite, lora, quant
+from studio.engine import catalogue, lllite, lora, quant, registry
 from studio.engine.registry import ANIMA_FOLDER, ANIMA_INT8, INT8_LINEARS, load_int8_transformer
 from studio.settings import REPO_ROOT, Settings
 from test_lora import BASE_ON_29B, DIM, kohya, patch, toy_pipe, write
@@ -126,6 +127,19 @@ def test_lllite_corrects_the_input_of_an_int8_target(tmp_path):
     x = torch.randn(20, DIM).to(torch.bfloat16)
     q.lllite = [(lambda x, cond, strength: torch.full_like(x, strength), None, 0.5)]
     assert torch.equal(q(x), quant.QuantLinear.forward(q, x + 0.5))
+
+
+@pytest.mark.parametrize("kitchen, reason", [
+    (None, "comfy-kitchen is not installed"),
+    (SimpleNamespace(list_backends=lambda: {"cuda": {"available": False, "unavailable_reason": "no _C"}}), "no _C"),
+])  # fmt: skip
+def test_int8_without_kitchens_cuda_kernel_refuses_to_load(tmp_path, monkeypatch, kitchen, reason):
+    monkeypatch.setattr(quant, "ck", kitchen)
+    with pytest.raises(RuntimeError, match=f"STUDIO_ANIMA_INT8 is on, but .*{reason}.*STUDIO_ANIMA_INT8=0"):
+        registry.load_anima(Settings(data_dir=tmp_path, anima_int8=True))
+    # Off, the check does not apply: the load gets as far as the missing model folder.
+    with pytest.raises(RuntimeError, match="modular_model_index"):
+        registry.load_anima(Settings(data_dir=tmp_path, anima_int8=False))
 
 
 def test_the_setting_and_the_catalogue_entry(tmp_path, monkeypatch):
