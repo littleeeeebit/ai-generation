@@ -63,6 +63,10 @@ class Settings:
     # 0.06 passed the plan's quality gate: 0.971 -> 0.573 s/step, tag adherence -1.6 points, no
     # artefact. STUDIO_STEP_CACHE.
     step_cache: float = 0.06
+    # Anima's block linears as INT8 ConvRot through comfy-kitchen, from the file
+    # tools/quantize_anima.py writes; LoRAs on them run as runtime terms (speed plan 3).
+    # STUDIO_ANIMA_INT8.
+    anima_int8: bool = False
     # Prompt expansion defaults, the phase 3 bake-off winners (2026-09-25). Gemini: character +
     # series 62.5 % vs 50 % for 3.1. Local: the highest character + series accuracy among the
     # uncensored builds at 100 % schema validity (1.6 M downloads). The local model is one of
@@ -215,6 +219,7 @@ def load() -> Settings:
         compile=os.environ.get("STUDIO_COMPILE") != "0",
         sage=os.environ.get("STUDIO_SAGE") != "0",
         step_cache=float(os.environ.get("STUDIO_STEP_CACHE") or Settings.step_cache),
+        anima_int8=_flag("STUDIO_ANIMA_INT8", Settings.anima_int8),
         gemini_model=os.environ.get("STUDIO_GEMINI_MODEL") or Settings.gemini_model,
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
@@ -245,6 +250,12 @@ def _on(value: bool) -> str:
     return "1" if value else "0"
 
 
+def _flag(name: str, default: bool) -> bool:
+    """A bool variable: "0" is off, "1" on, unset the default."""
+    value = os.environ.get(name)
+    return default if value is None else value != "0"
+
+
 KNOWN = {
     v.name: v
     for v in (
@@ -254,6 +265,7 @@ KNOWN = {
         Var("STUDIO_COMPILE", "bool", "torch.compile the transformer: faster steps, ~2 min on a shape's first run", _on(Settings.compile)),
         Var("STUDIO_SAGE", "bool", "SageAttention; off is PyTorch SDPA, closer to ComfyUI's images, slower", _on(Settings.sage)),
         Var("STUDIO_STEP_CACHE", "threshold", "Step cache (MagCache) on Anima's text-to-image sampling: steps are skipped while their error stays under this (0 off; higher skips more)", str(Settings.step_cache)),
+        Var("STUDIO_ANIMA_INT8", "bool", "Anima's transformer in INT8 (ConvRot, comfy-kitchen): faster steps, less VRAM; needs tools/quantize_anima.py once", _on(Settings.anima_int8)),
         Var("STUDIO_RAM_BUDGET_GB", "float", "System RAM (GiB) models may stay in between jobs", str(Settings.ram_budget_gb)),
         Var("STUDIO_H3_MEMTRACE", "file", "Diagnosis: each H3 job dumps a CUDA memory snapshot here"),
         Var("GEMINI_API_KEY", "secret", "Gemini, for expansion, comic scripts, video prompts and translating Korean ideas"),

@@ -10,6 +10,7 @@ a 64 GB machine for minutes; user choice 2026-09-26).
 import gc
 import json
 import logging
+import re
 from collections import Counter, OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -26,6 +27,12 @@ ANIMA_FOLDER = "diffusion_models/anima-2.9b"
 ANIMA_BASE_FOLDER = "diffusion_models/anima-base"  # read only by tools/convert_anima29b.py
 # Written by tools/convert_anima29b.py: base block b sits at block_map[b] in 2.9B.
 BLOCK_MAP = "block_map.json"
+# Written by tools/quantize_anima.py into ANIMA_FOLDER; read with STUDIO_ANIMA_INT8 (speed plan 3).
+ANIMA_INT8 = "anima-2.9b-int8-convrot.safetensors"
+# The block linears it holds in INT8, by diffusers module name. Cross-attention k and v stay bf16:
+# over 512 text rows INT8 is slower (0.099 vs 0.050 ms).
+INT8_LINEARS = re.compile(r"^transformer_blocks\.\d+\.(?:attn1\.(?:to_q|to_k|to_v|to_out\.0)|attn2\.(?:to_q|to_out\.0)|ff\.net\.0\.proj|ff\.net\.2)$")
+CONVROT = 256
 # Anima offloaded: the 2.9B transformer, Qwen3-0.6B and the VAE, in bf16 (parameter count × 2 B).
 ANIMA_RAM_GB = 7.0
 GiB = 1024**3
@@ -246,6 +253,35 @@ def check_modular_index(folder: Path) -> None:
             )
 
 
+def load_int8_transformer(folder: Path) -> Any:
+    """Anima's transformer from ANIMA_INT8: built on meta from the folder's config, the file's
+    quantized layers swapped for QuantLinear, then filled from it, on the CPU."""
+    import torch
+    from accelerate import init_empty_weights
+    from diffusers import CosmosTransformer3DModel
+    from safetensors.torch import load_file
+
+    from studio.engine import quant
+
+    path = folder / ANIMA_INT8
+    if not path.is_file():
+        raise RuntimeError(f"{path} not found (STUDIO_ANIMA_INT8 is on); run `python tools/quantize_anima.py`")
+    with init_empty_weights():
+        model = CosmosTransformer3DModel.from_config(CosmosTransformer3DModel.load_config(folder / "transformer"))
+    sd = load_file(path)
+    prefixes = {k.removesuffix("comfy_quant") for k in sd if k.endswith(".comfy_quant")}
+    formats = {p: (quant.layer_format(sd, p), quant.convrot_group(sd, p)) for p in prefixes}
+    replaced = {f"{n}." for n in quant.quantize(model, formats)}
+    if replaced != prefixes:
+        raise RuntimeError(f"{path.name}: quantized layers match no Linear: {sorted(prefixes - replaced)[:3]}")
+    state = {k: v if v.dtype == torch.int8 else v.to(torch.bfloat16)
+             for k, v in sd.items() if not k.endswith(quant.QUANT_SUFFIXES)}  # fmt: skip
+    model.load_state_dict(state, strict=True, assign=True)
+    for p in prefixes:
+        model.get_submodule(p[:-1]).scale = quant.layer_scale(sd, p)
+    return model.eval().requires_grad_(False)
+
+
 def load_anima(settings: Settings) -> Any:
     import torch
     from diffusers import ModularPipeline
@@ -256,7 +292,11 @@ def load_anima(settings: Settings) -> Any:
     check_modular_index(folder)
     pipe = ModularPipeline.from_pretrained(str(folder))
     parity.install(pipe)
-    pipe.load_components(dtype=torch.bfloat16)
+    if settings.anima_int8:
+        pipe.load_components([n for n in pipe.pretrained_component_names if n != "transformer"], dtype=torch.bfloat16)
+        pipe.update_components(transformer=load_int8_transformer(folder))
+    else:
+        pipe.load_components(dtype=torch.bfloat16)
     pipe.to("cuda")
     if settings.vae_tiling:
         pipe.vae.enable_tiling()

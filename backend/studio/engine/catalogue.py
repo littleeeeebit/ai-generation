@@ -287,7 +287,7 @@ class Spec:
 def specs(s: Settings) -> list[Spec]:
     from studio.comic import scoring
     from studio.engine import h3, moss, preprocess, wan
-    from studio.engine.registry import ANIMA, ANIMA_BASE_FOLDER, ANIMA_FOLDER, BLOCK_MAP
+    from studio.engine.registry import ANIMA, ANIMA_BASE_FOLDER, ANIMA_FOLDER, ANIMA_INT8, BLOCK_MAP
 
     m = s.models_dir
 
@@ -305,6 +305,9 @@ def specs(s: Settings) -> list[Spec]:
               *(anima / d for d in ("transformer", "text_conditioner", "text_encoder", "vae", "tokenizer",
                                     "t5_tokenizer", "scheduler"))),
              ANIMA_PIPES, convert, ANIMA),
+        # Made from the converted transformer; the Anima pipelines need it while STUDIO_ANIMA_INT8 is on.
+        Spec("anima-2.9b-int8", "Anima 2.9B transformer, INT8 ConvRot", "image", (anima / ANIMA_INT8,),
+             ANIMA_PIPES if s.anima_int8 else (), "python tools/quantize_anima.py"),
         # Read only by the converter, for the block map.
         Spec("anima-base", "Anima base, for the block map", "image", (m / ANIMA_BASE_FOLDER,), (), convert),
         # Both variants: t2i.moss picks one per request, and the bar offers both.
