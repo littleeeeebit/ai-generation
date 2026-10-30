@@ -172,7 +172,9 @@ def test_assemble_edges():
 
 
 def test_locked_and_sheet_tags_are_never_written_twice():
-    who, wear = sheet_tags("hatsune miku, vocaloid, aqua hair, school uniform")
+    # Split with the dictionary's types, as the pipeline splits it
+    who, wear = sheet_tags("hatsune miku, vocaloid, aqua hair, school uniform", lambda t: DICT.get(tags.normalise(t)))
+    assert (who, wear) == (["hatsune miku", "vocaloid", "aqua hair"], ["school uniform"])
     v = Variant(rating="safe", kind="description",
                 subjects=[subject("1girl", "hatsune miku", "vocaloid", ["aqua hair", "smile"], ["school uniform"], ["smile"])],
                 composition=["smile"], setting=["outdoors"], lighting=[], caption="")
@@ -645,7 +647,7 @@ def test_deepseek_json_mode_retry_and_one_client(tmp_path, server, ds_key):
     assert body["max_tokens"] == DEEPSEEK_OUTPUT and body["thinking"] == {"type": "disabled"}
     system, rule, user = body["messages"]
     assert system["role"] == rule["role"] == "system" and '"variants"' in rule["content"] and "JSON" in rule["content"]
-    assert "비 오는 날" in user["content"]  # read as written: no translation call
+    assert "비 오는 날" in user["content"]  # the adapter sends the idea it is given; the pipeline translates before it
     assert ex.default_model("deepseek") == DEEPSEEK_MODELS[0]
 
 
