@@ -21,8 +21,10 @@ prints two rows, without and with the repair round:
   still drops; rare: kept tags under tags.FLOOR posts
 - char + series: variants of a named idea whose every expected character and series lands with
   the right type; rating: variants with the idea's rating
-- s / call: the expansion call; the repair row adds the repair call's mean over every idea
-- $ / 1k ideas: from the tokens at the provider's list price (DeepSeek at its peak rate)
+- s / call: the expansion call, plus a Korean idea's translation before it; the repair row adds
+  the repair call's mean over every idea
+- $ / 1k ideas: from the tokens at each call's list price (DeepSeek at its peak rate); a
+  translation at its translator model's price
 
     python tools/eval_expand.py render --provider deepseek --model deepseek-flash [--api URL]
     python tools/eval_expand.py adherence tools/eval_expand/runs/render-*.json
@@ -91,13 +93,17 @@ def record(args) -> None:
     out_path = args.out or HERE / "runs" / f"{args.provider}-{args.model}.json"
     rows = []
     for it in items:
-        idea = it["idea"]
+        idea, translation = it["idea"], None
         if has_hangul(idea):
+            ex.last_usage, error, start = None, None, time.monotonic()
             try:
                 idea = ex.translate(idea)
-            except ExpandError:  # as anima_base.english: a hosted expander reads the Korean as written
+            except ExpandError as e:  # as anima_base.english: a hosted expander reads the Korean as written
                 if args.provider == "local":
                     raise
+                error = str(e)
+            # Billed by the translator's own model (in its usage), blocked answers included
+            translation = {"seconds": round(time.monotonic() - start, 2), "usage": ex.last_usage, "error": error}
         messages = expand_messages("", idea, args.n)
         calls, variants = [], None
         for _ in range(2):  # the adapter's one retry
@@ -106,8 +112,8 @@ def record(args) -> None:
             if out is not None and len(out.variants) == args.n:
                 variants = [v.model_dump() for v in out.variants]
                 break
-        row = {"id": it["id"], "idea_en": idea if idea != it["idea"] else None, "calls": calls, "variants": variants,
-               "offers": {}, "picks": {}, "repair": None}
+        row = {"id": it["id"], "idea_en": idea if idea != it["idea"] else None, "translation": translation,
+               "calls": calls, "variants": variants, "offers": {}, "picks": {}, "repair": None}
         if variants:
             row["offers"] = tags.offers(d, written(variants))
         if row["offers"]:
@@ -163,6 +169,9 @@ def score_run(d: tags.Dictionary, run: dict, items: dict, repair: bool) -> dict:
         valid += first["error"] is None and row["variants"] is not None and len(row["calls"]) == 1
         seconds.append(first["seconds"])
         dollars += sum(cost(model, c["usage"]) for c in row["calls"])
+        if t := row.get("translation"):  # every Korean idea's, before its expansion, at the translator's price
+            seconds[-1] += t["seconds"]
+            dollars += cost((t["usage"] or {}).get("model"), t["usage"])
         if repair and row["repair"]:
             seconds[-1] += row["repair"]["seconds"]
             dollars += cost(model, row["repair"]["usage"])

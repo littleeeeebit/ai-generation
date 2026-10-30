@@ -95,11 +95,12 @@ quality, highres, absurdres, score_7, year 2025): those belong to the user.
 do not repeat them.
 - A character sheet is one of the user's characters: give it a subject, in the sheets' order \
 before any other subject. Its identity tags (character, series, hair, eyes, body) are fixed and \
-written by code: do not repeat them and never contradict them. Its outfit is kept: copy it into \
-clothing, unless the idea asks for other clothes (a random outfit, a costume, swimwear): then \
-choose a concrete outfit yourself and write its tags into clothing (serafuku, pleated skirt, \
-loafers; a kimono; a maid dress), never leaving clothing empty, and leave the sheet's outfit \
-out. Pose and setting follow the idea.
+written by code: do not repeat them and never contradict them. Its replaceable tags (clothing, \
+pose, setting) are kept, each copied into its slot, unless the idea asks for something else. When \
+it asks for other clothes (a random outfit, a costume, swimwear), choose a concrete outfit \
+yourself and write its tags into clothing (serafuku, pleated skirt, loafers; a kimono; a maid \
+dress), never leaving clothing empty, and leave the sheet's clothing out; the same for a pose or \
+a setting the idea changes.
 - Every variant keeps the idea. Variants differ from each other in composition, pose, camera, \
 background or lighting; where the idea asks for a random choice, each variant picks differently.
 """
@@ -167,8 +168,8 @@ than a dropped one. Copy a picked candidate exactly. Answer every given tag once
 
 
 def expand_messages(locked: str, idea: str, n: int, sheets: list[tuple[str, list[str], list[str]]] = ()) -> list[dict]:
-    """`sheets`: per selected character, (name, identity tags, outfit tags), in chip order."""
-    lines = "".join(f"{i}. {name}: identity {', '.join(who) or '(none)'}; outfit {', '.join(wear) or '(none)'}\n"
+    """`sheets`: per selected character, (name, identity tags, replaceable tags), in chip order."""
+    lines = "".join(f"{i}. {name}: identity {', '.join(who) or '(none)'}; replaceable {', '.join(wear) or '(none)'}\n"
                     for i, (name, who, wear) in enumerate(sheets, 1))
     return [
         {"role": "system", "content": INSTRUCTIONS},

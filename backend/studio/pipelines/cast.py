@@ -153,13 +153,18 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
     return out
 
 
-def sheet_tags(tags_: str) -> tuple[list[str], list[str]]:
-    """A sheet's tags as typed, split into identity (character, series, hair, eyes, body: kept
-    whatever the idea says) and outfit (what an expanded idea may replace)."""
-    who, wear = [], []
+def sheet_tags(tags_: str, kind=lambda t: None) -> tuple[list[str], list[str]]:
+    """A sheet's tags as typed, split into identity (kept whatever the idea says) and the rest
+    (clothing, pose, setting: what an expanded idea may replace). Identity is a character or
+    series tag, a body tag (a BODY word and no CLOTHING one: hair, eyes, skin), or a tag the
+    dictionary does not know (an original character's name). `kind`: a tag's dictionary type, or
+    None when it has none."""
+    who, rest = [], []
     for t in filter(None, (p.strip() for p in clean(tags_).split(","))):
-        (wear if set(tags.TOKEN.findall(t.lower())) & CLOTHING else who).append(t)
-    return who, wear
+        words, k = set(tags.TOKEN.findall(t.lower())), kind(t)
+        body = bool(words & BODY) or k is None
+        (who if k in (CHARACTER, tags.COPYRIGHT) or (body and not words & CLOTHING) else rest).append(t)
+    return who, rest
 
 
 def appearance(found) -> str:

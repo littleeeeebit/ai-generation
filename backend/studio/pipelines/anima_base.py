@@ -248,10 +248,10 @@ def caption(v: Variant) -> str:
 def blocks(d: tags.Dictionary, v: Variant, sheets: list[tuple[list[str], list[str]]]) -> list[list[str]]:
     """The variant's tags in Anima's order: the count tags, each subject's block (character,
     series, appearance, clothing, expression and pose), then composition, setting and lighting.
-    A sheet's identity tags (`sheets`: identity, outfit per character) lead its subject's
+    A sheet's identity tags (`sheets`: identity, the rest per character) lead its subject's
     character, series and appearance; a sheet goes to the subject naming its character, else to
-    the first one no sheet has claimed, else to a block of its own. Its outfit appears only where
-    the model kept it."""
+    the first one no sheet has claimed, else to a block of its own. Its clothing, pose and setting
+    appear only where the model kept them."""
     def norm(t: str) -> str:
         return tags.normalise(t.replace("\\", ""))
 
@@ -284,7 +284,7 @@ def expand(expander: Expander | None, tags_path: Path | None, locked: str, e: Ex
     d = tags.load(tags_path)  # before any LLM call: a missing dictionary costs nothing
     model = e.model or expander.default_model(e.provider)
     idea_en = english(expander, e.idea, e.provider)
-    sheets = [sheet_tags(m.tags) for m in cast]
+    sheets = [sheet_tags(m.tags, lambda t: d.types.get(tags.normalise(t.replace("\\", "")))) for m in cast]
     own = [t for who, wear in sheets for t in who + wear]
     if e.provider == "local":
         ctx.engine.offload()
