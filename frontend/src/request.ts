@@ -10,6 +10,31 @@ export type Values = Record<string, unknown>
 export const flat = (p: SchemaProp | undefined): SchemaProp =>
   p?.anyOf ? { ...p.anyOf.find((b) => b.type !== 'null'), ...p, anyOf: undefined } : (p ?? {})
 
+// The Korean name of a request field, for the knobs and the drawer's parameter list. A field not
+// listed shows its key.
+const LABEL: Record<string, string> = {
+  prompt: '프롬프트', negative_prompt: '네거티브 프롬프트', ratios: '비율', ratio: '비율', megapixels: '메가픽셀',
+  detail_faces: '얼굴 다듬기', characters: '캐릭터', loras: 'LoRA', controls: '컨트롤', steps: '스텝', cfg: 'CFG',
+  cfg_end: 'CFG 끝', cfg_high: 'CFG 높음', sampler: '샘플러', scheduler: '스케줄러', shift: '시프트', seed: '시드',
+  batch: '장수', engine: '엔진', variant: '모델', uncond_skip_layer: '건너뛸 층', reference: '참조 그림',
+  reference_strength: '참조 강도', source: '원본', strength: '강도', mask: '마스크', lllite_strength: 'LLLite 강도',
+  grow: '마스크 넓히기', feather: '경계 흐림', crop_factor: '자르기 배율', max_faces: '최대 얼굴 수',
+  face_prompt: '얼굴 프롬프트', none_ok: '얼굴 없어도 됨', points: '점', type: '종류', extractor: '추출기',
+  detect_hands: '손 감지', detect_face: '얼굴 감지', keypoints: '키포인트', scale: '배율', max_resolution: '최대 해상도',
+  batch_size: '배치 크기', temporal_overlap: '시간 겹침', color_correction: '색 보정', last: '마지막 프레임',
+  frames: '프레임', fps: 'FPS', boundary: '경계', motion_amplitude: '움직임 크기', hold: '프레임 유지',
+  mode: '유지 방식', fps_out: '출력 FPS', threshold: '문턱값', image: '그림', video: '영상', upscale: '업스케일',
+  seconds: '초', turbo: '터보', turbo_strength: '터보 강도', video_shift: '영상 시프트', audio_shift: '소리 시프트',
+  mute: '소리 없음', references: '참조', filename: '파일 이름',
+}
+export const fieldLabel = (k: string) => LABEL[k] ?? k
+
+// Enum values that are words rather than names (samplers and schedulers keep theirs).
+const OPTION: Record<string, Record<string, string>> = {
+  hold: { none: '없음', twos: '2프레임씩', threes: '3프레임씩', auto: '자동' },
+}
+export const optionLabel = (k: string, v: string) => OPTION[k]?.[v] ?? v
+
 export function initialValues(schema: RequestSchema): Values {
   return Object.fromEntries(Object.entries(schema.properties).map(([k, p]) => [k, p.default ?? '']))
 }
@@ -104,8 +129,9 @@ export const switchValues = (schema: RequestSchema, from: string, to: string, va
  * value goes as it is, including keys the schema does not list (a copied phase 1 width/height):
  * the backend accepts or refuses those, so the frontend needs no rule per field. Blank and null
  * values are left to the backend's default, except a null the schema allows: a copied MOSS
- * skip layer of null means "skip no block", not the default 22. `expand`: its switch keeps the
- * idea while off, so it is sent only while on, and only to a schema that has it (MOSS has not).
+ * skip layer of null means "skip no block", not the default 22. `expand`: sent only while the
+ * expansion box holds an idea, and only to a schema that has it (MOSS has not); the prompt box's
+ * tags then go as they are, the locked tags the LLM writes after.
  */
 /**
  * One request for `batch` N as N requests of one each, queued as N jobs (user, 2026-09-26: a
@@ -128,8 +154,8 @@ export function toRequest(schema: RequestSchema, values: Values): Record<string,
     if (v === null && schema.properties[k]?.anyOf?.some((b) => b.type === 'null')) req[k] = null
     if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) continue
     if (k === 'expand') {
-      const { on, model, ...rest } = v as ExpandValue
-      if (on && k in schema.properties) req[k] = model ? { ...rest, model } : rest
+      const { idea, provider, model } = v as ExpandValue
+      if (idea.trim() !== '' && k in schema.properties) req[k] = model ? { idea, provider, model } : { idea, provider }
       continue
     }
     const type = flat(schema.properties[k]).type

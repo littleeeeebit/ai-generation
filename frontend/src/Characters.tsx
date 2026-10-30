@@ -189,14 +189,14 @@ export function MakeCharacter({ artifact, loras, onDone }: { artifact: number; l
   }
   return (
     <form noValidate className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
-      <Field label="Name">
+      <Field label="이름">
         <Input autoFocus value={name} className="h-8 text-sm" onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label={prefill.isPending ? 'Tags (reading the image…)' : prefill.isError ? 'Tags (the tagger is not installed)' : 'Tags (the image\'s look; edit freely)'}>
+      <Field label={prefill.isPending ? '태그 (그림 읽는 중…)' : prefill.isError ? '태그 (태거가 설치되지 않음)' : '태그 (그림의 생김새)'}>
         <Textarea rows={3} value={shown} className="max-h-48 min-h-16 resize-none text-sm" onChange={(e) => setTags(e.target.value)} />
       </Field>
       {loras.length > 0 && (
-        <Field label="Keep these LoRAs">
+        <Field label="함께 둘 LoRA">
           <ul className="space-y-1">
             {loras.map((l) => (
               <li key={l.name}>
@@ -215,7 +215,7 @@ export function MakeCharacter({ artifact, loras, onDone }: { artifact: number; l
         </Field>
       )}
       {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
-      <Button type="submit" className="w-full" disabled={!name.trim()}>Save character</Button>
+      <Button type="submit" className="w-full" disabled={!name.trim()}>캐릭터 저장</Button>
     </form>
   )
 }

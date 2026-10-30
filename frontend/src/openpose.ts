@@ -10,8 +10,8 @@ export const COLORS = [
   '#00ffff', '#00aaff', '#0055ff', '#0000ff', '#5500ff', '#aa00ff', '#ff00ff', '#ff00aa', '#ff0055',
 ]
 export const JOINT_NAMES = [
-  'Nose', 'Neck', 'Right shoulder', 'Right elbow', 'Right wrist', 'Left shoulder', 'Left elbow', 'Left wrist', 'Right hip',
-  'Right knee', 'Right ankle', 'Left hip', 'Left knee', 'Left ankle', 'Right eye', 'Left eye', 'Right ear', 'Left ear',
+  '코', '목', '오른쪽 어깨', '오른쪽 팔꿈치', '오른쪽 손목', '왼쪽 어깨', '왼쪽 팔꿈치', '왼쪽 손목', '오른쪽 엉덩이',
+  '오른쪽 무릎', '오른쪽 발목', '왼쪽 엉덩이', '왼쪽 무릎', '왼쪽 발목', '오른쪽 눈', '왼쪽 눈', '오른쪽 귀', '왼쪽 귀',
 ]
 /** A joint is visible at this score or above, as the backend draws. */
 export const SEEN = 0.3

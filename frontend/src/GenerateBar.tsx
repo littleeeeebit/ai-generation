@@ -1,14 +1,14 @@
-import { Brush, ChevronRight, Maximize2, ScanFace, Sparkles, X, Zap } from 'lucide-react'
+import { ArrowLeft, Brush, ChevronRight, Maximize2, ScanFace, X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePanel } from './AnimatePanel'
 import { useQuery } from '@tanstack/react-query'
-import { api, charactersQuery, T2I, engineMissing, ENGINES, errorText, EXPAND_OFF, fileUrl, H3, H3_FORMS, I2V, isEngine, MAX_LORAS, MAX_REFERENCES, modeOf, MODES, MOSS_PREFIX, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
+import { api, charactersQuery, T2I, engineMissing, ENGINES, errorText, EXPAND_EMPTY, fileUrl, H3, H3_FORMS, I2V, isEngine, isTextMode, MAX_LORAS, MAX_REFERENCES, modeLabel, modeOf, MODES, MOSS_PREFIX, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { CharacterChips } from './CharacterChips'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 import { Textarea } from './components/ui/textarea'
-import { ExpandControls } from './ExpandControls'
+import { Expansion } from './ExpandControls'
 import { advance, type JobState } from './jobState'
 import { Knobs } from './Knobs'
 import { LoraChips } from './LoraChips'
@@ -100,10 +100,11 @@ export function GenerateBar(props: {
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
   const form = { steps: schema.properties.steps?.default, cfg: schema.properties.cfg?.default, maxLoras: MAX_LORAS }
   const prompt = String(values.prompt ?? '')
-  // Absent, null (a copied image) or '' (the schema default) all mean the switch is off; a schema
-  // without it (MOSS) has no switch.
+  // Absent, null (a copied image) or '' (the schema default) all mean an empty expansion box; a
+  // schema without it (MOSS) has no box.
   const canExpand = 'expand' in schema.properties
-  const expand = canExpand && typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : EXPAND_OFF
+  const ideaOf = (v: Values) => (typeof v.expand === 'object' && v.expand !== null ? (v.expand as ExpandValue) : EXPAND_EMPTY)
+  const expand = ideaOf(values)
   const source = typeof values.source === 'number' ? values.source : undefined
   const mask = typeof values.mask === 'number' ? values.mask : undefined
   const last = typeof values.last === 'number' ? values.last : undefined
@@ -124,11 +125,11 @@ export function GenerateBar(props: {
     || ('references' in schema.properties && references.length === 0 && !referenced)
   // Detailing faces may leave the prompt blank: the backend tags the image for one.
   const faces = 'face_prompt' in schema.properties
-  const said = (v: Values) => {
-    const e = typeof v.expand === 'object' && v.expand !== null ? (v.expand as ExpandValue) : EXPAND_OFF
-    return e.on ? e.idea.trim() !== '' : String(v.prompt ?? '').trim() !== '' || tagged
-  }
-  const ready = !blocked && !needs && (faces || said(values)) && (!video || said(video.values))
+  // Either box says what to draw (or a character's tags do).
+  const said = (v: Values, s: RequestSchema) =>
+    ('expand' in s.properties && ideaOf(v).idea.trim() !== '') || String(v.prompt ?? '').trim() !== '' || tagged
+  const ready = !blocked && !needs && (faces || said(values, schema)) && (!video || said(video.values, video.schema))
+  const text = isTextMode(mode)
   const detail = typeof values.detail_faces === 'object' && values.detail_faces !== null
   // Copied phase 1 parameters carry width/height instead of ratios; the backend converts them.
   const legacy = values.width !== undefined || values.height !== undefined
@@ -150,15 +151,27 @@ export function GenerateBar(props: {
     }
   }
 
+  // Generate, and beside it why it cannot run when a model it needs is missing.
+  const go = (<>
+    {blocked && (
+      <button type="button" className="ml-auto h-6 px-1 text-xs font-medium text-destructive underline-offset-2 hover:underline" onClick={onModels}>
+        {blocked} 없음: 모델 화면
+      </button>
+    )}
+    <Button type="submit" className={blocked ? '' : 'ml-auto'} disabled={!ready}>생성</Button>
+  </>)
+
   const cancel = (id: number, status: string) =>
     status === 'failed'
       ? setJobs((prev) => { const next = new Map(prev); next.delete(id); return next })
       : api.DELETE('/jobs/{id}', { params: { path: { id } } })
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 px-4 pb-4">
+    // Spans the main area, so a tall bar scrolls inside it and never covers the header (whose
+    // height grows as it wraps).
+    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-2 px-4 pt-2 pb-4">
       {jobs.size > 0 && (
-        <ul className="pointer-events-auto flex w-full max-w-[960px] flex-wrap gap-2">
+        <ul className="pointer-events-auto flex w-full max-w-[960px] shrink-0 flex-wrap gap-2">
           {[...jobs].sort(([a], [b]) => a - b).map(([id, j], _, all) => (
             <JobChip
               key={id}
@@ -173,29 +186,40 @@ export function GenerateBar(props: {
       )}
       <form
         // Text to video is tall: in a short window the bar scrolls inside rather than losing its top.
-        className="pointer-events-auto max-h-[calc(100dvh-7rem)] w-full max-w-[960px] space-y-3 overflow-y-auto rounded-[10px] border bg-card p-3 shadow-lg"
+        className="pointer-events-auto min-h-0 w-full max-w-[960px] space-y-3 overflow-y-auto rounded-[10px] border bg-card p-3 shadow-lg"
         noValidate // the backend validates and its message is shown below
         onSubmit={(e) => { e.preventDefault(); submit() }}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label="Mode" className="flex flex-wrap rounded-[6px] bg-muted p-0.5">
-            {MODES.map((m) => (
-              <button
-                key={m.pipeline}
-                type="button"
-                role="radio"
-                aria-checked={mode === m.pipeline}
-                disabled={!!modeMissing(m.pipeline) && mode !== m.pipeline}
-                title={modeMissing(m.pipeline) && `Needs ${modeMissing(m.pipeline)}, which is not installed`}
-                className="h-6 rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
-                onClick={() => onMode(m.pipeline)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          {text ? (
+            <div role="radiogroup" aria-label="모드" className="flex flex-wrap rounded-[6px] bg-muted p-0.5">
+              {MODES.filter((m) => m.text).map((m) => (
+                <button
+                  key={m.pipeline}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === m.pipeline}
+                  disabled={!!modeMissing(m.pipeline) && mode !== m.pipeline}
+                  title={modeMissing(m.pipeline) && `${modeMissing(m.pipeline)} 설치 필요`}
+                  className="h-6 rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
+                  onClick={() => onMode(m.pipeline)}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          ) : (<>
+            {/* A mode started from an image: the way back is the only mode control; another
+                image's drawer is the way to a different source. */}
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-sm" onClick={() => onMode(T2I)}>
+              <ArrowLeft />
+              {modeLabel(T2I)}
+            </Button>
+            <span className="text-sm font-medium">{modeLabel(mode)}</span>
+            {source !== undefined && <Chip label={`${animate ? '첫 프레임 ' : ''}#${source}`} src={fileUrl(source)} />}
+          </>)}
           {ENGINES[mode] && (
-            <div role="radiogroup" aria-label="Model" className="flex flex-wrap gap-0.5">
+            <div role="radiogroup" aria-label="모델" className="flex flex-wrap gap-0.5">
               {ENGINES[mode].map((e) => (
                 <button
                   key={e.label}
@@ -203,7 +227,7 @@ export function GenerateBar(props: {
                   role="radio"
                   aria-checked={isEngine(e, pipeline, values) || (e.pipeline === H3.i2va && pipeline === H3.fl2va)}
                   disabled={!!engineMissing(e, missing) && !isEngine(e, pipeline, values)}
-                  title={engineMissing(e, missing) ? `Needs ${engineMissing(e, missing)}, which is not installed` : e.title}
+                  title={engineMissing(e, missing) ? `${engineMissing(e, missing)} 설치 필요` : e.title}
                   className="h-6 rounded-[4px] border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:border-border aria-checked:text-foreground"
                   onClick={() => onEngine(e.pipeline, e.values)}
                 >
@@ -212,132 +236,115 @@ export function GenerateBar(props: {
               ))}
             </div>
           )}
-          {Object.keys(missing).length > 0 && (
-            <button
-              type="button"
-              className={`h-6 px-1 text-xs font-medium underline-offset-2 hover:underline ${blocked ? 'text-destructive' : 'text-muted-foreground hover:text-foreground'}`}
-              onClick={onModels}
-            >
-              {blocked ? `Needs ${blocked}: see Models` : 'Some models are missing'}
-            </button>
-          )}
-          {'source' in schema.properties && (
-            source === undefined ? (
-              <span className="text-xs font-medium text-muted-foreground">
-                {animate ? 'Pick a first frame: "Animate" in an image\'s drawer' : 'Pick an image in the gallery: use the buttons in its drawer'}
-              </span>
-            ) : (
-              <Chip label={`${animate ? 'first' : 'from'} #${source}`} src={fileUrl(source)} onClear={() => onChange({ ...values, source: '', mask: '' })} />
-            )
-          )}
-          {'last' in schema.properties && source !== undefined && (
-            last === undefined ? (
-              <span className="text-xs font-medium text-muted-foreground">Last frame (optional): "Use as last frame" in an image's drawer</span>
-            ) : (
-              <Chip label={`last #${last}`} src={fileUrl(last)} onClear={() => onChange({ ...values, last: '' })} />
-            )
+          {'last' in schema.properties && last !== undefined && (
+            <Chip label={`마지막 프레임 #${last}`} src={fileUrl(last)} onClear={() => onChange({ ...values, last: '' })} />
           )}
           {'references' in schema.properties && (<>
             {references.map((id, i) => (
-              <Chip key={`${i}-${id}`} label={`ref ${i + 1} #${id}`} src={fileUrl(id)} onClear={() => onChange({ ...values, references: references.filter((_, j) => j !== i) })} />
+              <Chip key={`${i}-${id}`} label={`참조 ${i + 1} #${id}`} src={fileUrl(id)} onClear={() => onChange({ ...values, references: references.filter((_, j) => j !== i) })} />
             ))}
-            {references.length < MAX_REFERENCES && (
-              <span className="text-xs font-medium text-muted-foreground">
-                {references.length === 0
-                  ? referenced ? "The characters' references come first; add more from an image's drawer"
-                    : 'Pick references: "Use as reference" in an image\'s drawer (up to 9, in order), or a character'
-                  : `+ up to ${MAX_REFERENCES - references.length} more`}
-              </span>
-            )}
+            {/* The count says what Generate waits for; the references come from images' drawers. */}
+            <span className={`text-xs font-medium tabular-nums ${references.length === 0 && !referenced ? 'text-destructive' : 'text-muted-foreground'}`}>
+              참조 {references.length}/{MAX_REFERENCES}{referenced && ' + 캐릭터'}
+            </span>
           </>)}
           {picturing && (
             picture !== undefined ? (
-              <Chip label={`Picture 1 #${picture}`} src={fileUrl(picture)} onClear={() => onChange({ ...values, reference: '' })} />
-            ) : lent ? (
-              <span className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card px-1 text-xs font-medium" title="The character's first reference; remove the character or pick another image to change it">
+              <Chip label={`참조 그림 #${picture}`} src={fileUrl(picture)} onClear={() => onChange({ ...values, reference: '' })} />
+            ) : lent && (
+              <span className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card px-1 text-xs font-medium" title="캐릭터의 첫 참조 그림">
                 <img src={fileUrl(lent.references[0])} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
-                Picture 1: {lent.name}
+                참조 그림: {lent.name}
               </span>
-            ) : (
-              <span className="text-xs font-medium text-muted-foreground">Reference (optional): "Use as reference" in an image's drawer, or a character with references</span>
             )
           )}
           {'mask' in schema.properties && source !== undefined && (
             mask === undefined ? (
               <Button type="button" variant="secondary" size="sm" className="h-7 text-sm" onClick={onMask}>
                 <Brush />
-                Draw mask
+                마스크 그리기
               </Button>
             ) : (
-              <Chip label={`mask #${mask}`} src={fileUrl(mask)} onOpen={onMask} onClear={() => onChange({ ...values, mask: '' })} />
+              <Chip label={`마스크 #${mask}`} src={fileUrl(mask)} onOpen={onMask} onClear={() => onChange({ ...values, mask: '' })} />
             )
           )}
         </div>
         {panel ? (
           <AnimatePanel schema={schema} values={values} onChange={onChange} onSubmit={submit}>
-            <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
+            {go}
           </AnimatePanel>
         ) : (<>
         {pictured && !prompt.startsWith(MOSS_PREFIX) && (
-          <p className="text-xs text-muted-foreground" title="Added before the prompt when the job runs, once">
-            Starts with: <span className="font-medium text-foreground">{MOSS_PREFIX}</span>
+          <p className="text-xs text-muted-foreground" title="실행할 때 프롬프트 앞에 한 번 붙음">
+            앞에 붙음: <span className="font-medium text-foreground">{MOSS_PREFIX}</span>
           </p>
         )}
         <Textarea
-          aria-label="Prompt"
+          aria-label="프롬프트"
           autoFocus
           rows={2}
           value={prompt}
           placeholder={
-            expand.on ? 'Locked tags (optional): masterpiece, score_7, @artist, …'
-              : faces ? "The image's prompt (blank: tagged from the image)"
-                : tagged ? "Tags before the characters' own (optional): 1girl, sitting, cherry blossoms, …"
+            faces ? '그림의 프롬프트 (비우면 그림에서 태그를 읽음)'
+              : canExpand && expand.idea.trim() ? '고정 태그 (선택): masterpiece, score_7, @artist, …'
+                : tagged ? '캐릭터 태그 앞에 붙일 태그 (선택): 1girl, sitting, cherry blossoms, …'
                   : '1girl, silver hair, cherry blossoms, …'
           }
           className="max-h-48 min-h-14 resize-none text-sm"
           onChange={(e) => set('prompt', e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }}
         />
-        {expand.on && <ExpandControls value={expand} onChange={(v) => set('expand', v)} onSubmit={submit} />}
+        {canExpand && (
+          <Expansion
+            value={expand}
+            placeholder="확장할 아이디어, 어떤 언어로든 (선택): 비 오는 밤 버스를 기다리는 소녀"
+            onChange={(v) => set('expand', v)}
+            onSubmit={submit}
+          />
+        )}
         {showNegative && (
           <Textarea
-            aria-label="Negative prompt"
+            aria-label="네거티브 프롬프트"
             rows={2}
             value={String(values.negative_prompt ?? '')}
             className="max-h-32 min-h-12 resize-none text-sm"
             onChange={(e) => set('negative_prompt', e.target.value)}
           />
         )}
-        {'characters' in schema.properties && (
-          <CharacterChips value={characters} onChange={(v) => set('characters', v)} />
-        )}
-        {'loras' in schema.properties && (
-          <LoraChips
-            value={(values.loras as LoraRef[] | undefined) ?? []}
-            prompt={prompt}
-            onChange={(v) => onChange(setLoras(values, v, form))}
-            onPrompt={(v) => set('prompt', v)}
-          />
-        )}
-        {'controls' in schema.properties && (
-          <ControlChips
-            value={(values.controls as Control[] | undefined) ?? []}
-            busy={controls.busy}
-            error={controls.error}
-            onChange={(v) => set('controls', v)}
-            onEdit={controls.onEdit}
-            onSketch={controls.onSketch}
-          />
-        )}
         {faces && (
           <Input
-            aria-label="Face prompt"
+            aria-label="얼굴 프롬프트"
             value={String(values.face_prompt ?? '')}
-            placeholder="Added for the faces: blue eyes, smile, …"
+            placeholder="얼굴에 더할 태그: blue eyes, smile, …"
             className="h-8 text-sm"
             onChange={(e) => set('face_prompt', e.target.value)}
           />
         )}
+        {/* What joins the request as chips: characters, LoRAs (their tag suggestions under them),
+            controls; one wrapping row. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {'characters' in schema.properties && (
+            <CharacterChips value={characters} onChange={(v) => set('characters', v)} />
+          )}
+          {'loras' in schema.properties && (
+            <LoraChips
+              value={(values.loras as LoraRef[] | undefined) ?? []}
+              prompt={prompt}
+              onChange={(v) => onChange(setLoras(values, v, form))}
+              onPrompt={(v) => set('prompt', v)}
+            />
+          )}
+          {'controls' in schema.properties && (
+            <ControlChips
+              value={(values.controls as Control[] | undefined) ?? []}
+              busy={controls.busy}
+              error={controls.error}
+              onChange={(v) => set('controls', v)}
+              onEdit={controls.onEdit}
+              onSketch={controls.onSketch}
+            />
+          )}
+        </div>
         {'ratios' in schema.properties && (
           <RatioPicker
             ratios={values.ratios as string[] | undefined}
@@ -348,23 +355,10 @@ export function GenerateBar(props: {
         )}
         <div className="flex flex-wrap items-end gap-3">
           <Knobs schema={schema} values={values} keys={(k) => !PLACED.has(k) && (k !== 'reference_strength' || pictured)} onChange={set} />
-          <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={() => setShowNegative((s) => !s)}>
+          <Button type="button" variant="ghost" size="sm" className="text-sm" aria-expanded={showNegative} onClick={() => setShowNegative((s) => !s)}>
             <ChevronRight className={showNegative ? 'rotate-90' : ''} />
-            Negative
+            네거티브
           </Button>
-          {canExpand && (
-            <Button
-              type="button"
-              variant={expand.on ? 'secondary' : 'ghost'}
-              size="sm"
-              className="text-sm"
-              aria-pressed={expand.on}
-              onClick={() => set('expand', { ...expand, on: !expand.on })}
-            >
-              <Sparkles />
-              Expand
-            </Button>
-          )}
           {'detail_faces' in schema.properties && (
             <Button
               type="button"
@@ -372,11 +366,11 @@ export function GenerateBar(props: {
               size="sm"
               className="text-sm"
               aria-pressed={detail}
-              title="Redraw each face enlarged into a second image; the original is kept"
+              title="얼굴마다 크게 다시 그린 그림을 하나 더 만든다; 원본은 남는다"
               onClick={() => set('detail_faces', detail ? null : {})}
             >
               <ScanFace />
-              Faces
+              얼굴 다듬기
             </Button>
           )}
           {pipeline === T2I && (
@@ -388,14 +382,14 @@ export function GenerateBar(props: {
               aria-pressed={isTurbo(values)}
               disabled={!isTurbo(values) && (!!missing[TURBO_MODEL] || !turboFits(values, MAX_LORAS))}
               title={missing[TURBO_MODEL]
-                ? `Needs ${missing[TURBO_MODEL]}, which is not installed`
+                ? `${missing[TURBO_MODEL]} 설치 필요`
                 : !turboFits(values, MAX_LORAS)
-                  ? `${MAX_LORAS} LoRAs are already selected: remove one to make room for the Turbo LoRA`
-                  : `The official Turbo LoRA: ${TURBO.steps} steps at CFG ${TURBO.cfg}, a few times faster`}
+                  ? `LoRA가 이미 ${MAX_LORAS}개: 터보 LoRA 자리를 비우려면 하나를 빼세요`
+                  : `공식 터보 LoRA: CFG ${TURBO.cfg}에서 ${TURBO.steps}스텝, 몇 배 빠름`}
               onClick={() => onChange(setTurbo(values, !isTurbo(values), form))}
             >
               <Zap />
-              Turbo
+              터보
             </Button>
           )}
           {'upscale' in schema.properties && (
@@ -405,18 +399,18 @@ export function GenerateBar(props: {
               size="sm"
               className="text-sm"
               aria-pressed={values.upscale === true}
-              title="Double the clip with SeedVR2 when it is done; the clip itself is kept"
+              title="끝나면 SeedVR2로 영상을 두 배로 키운다; 원래 영상은 남는다"
               onClick={() => set('upscale', values.upscale !== true)}
             >
               <Maximize2 />
-              Upscale ×2
+              업스케일 ×2
             </Button>
           )}
-          {!video && <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>}
+          {!video && go}
         </div>
         {video && (
           <AnimatePanel recipe schema={video.schema} values={video.values} onChange={video.onChange} onSubmit={submit}>
-            <Button type="submit" className="ml-auto" disabled={!ready}>Generate</Button>
+            {go}
           </AnimatePanel>
         )}
         </>)}
@@ -430,8 +424,8 @@ export function GenerateBar(props: {
   )
 }
 
-/** An image the request names: thumbnail, label, and a clear button. */
-function Chip({ label, src, onOpen, onClear }: { label: string; src: string; onOpen?: () => void; onClear: () => void }) {
+/** An image the request names: thumbnail, label, and a clear button when it can be cleared. */
+function Chip({ label, src, onOpen, onClear }: { label: string; src: string; onOpen?: () => void; onClear?: () => void }) {
   const body = (
     <>
       <img src={src} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
@@ -439,22 +433,32 @@ function Chip({ label, src, onOpen, onClear }: { label: string; src: string; onO
     </>
   )
   return (
-    <span className="flex h-7 items-center rounded-[6px] border bg-card pl-1 text-xs font-medium tabular-nums">
+    <span className={`flex h-7 items-center rounded-[6px] border bg-card pl-1 text-xs font-medium tabular-nums ${onClear ? '' : 'pr-1'}`}>
       {onOpen ? (
-        <button type="button" className="flex h-full items-center gap-1.5 pr-1 hover:text-foreground" title="Edit mask" onClick={onOpen}>{body}</button>
+        <button type="button" className="flex h-full items-center gap-1.5 pr-1 hover:text-foreground" title="마스크 고치기" onClick={onOpen}>{body}</button>
       ) : (
         <span className="flex items-center gap-1.5 pr-1">{body}</span>
       )}
-      <button type="button" aria-label={`Remove ${label}`} className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground" onClick={onClear}>
-        <X className="size-3.5" />
-      </button>
+      {onClear && (
+        <button type="button" aria-label={`${label} 빼기`} className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground" onClick={onClear}>
+          <X className="size-3.5" />
+        </button>
+      )}
     </span>
   )
 }
 
+// A job chip's name for its pipeline, by the pipeline's first part (any job on the server shows).
+const JOB: Record<string, string> = {
+  t2i: '그림', i2i: '다시 그리기', inpaint: '부분 다시 그리기', detail: '얼굴 다듬기', i2v: '움직이기', i2va: '움직이기',
+  fl2va: '움직이기', t2v: '텍스트→영상', t2va: '텍스트→영상', ref2va: '텍스트→영상', upscale: '업스케일',
+  control: '추출', sam: '개체 선택', video: '프레임 유지', comic: '만화', tags: '태그',
+}
+
 function JobChip({ id, job, place, onCancel }: { id: number; job: JobState; place?: number; onCancel: () => void }) {
   const failed = job.status === 'failed'
-  const label = failed ? `failed${job.error ? `: ${job.error}` : ''}` : job.status === 'running' ? `${Math.round(job.progress * 100)}%` : `queued · ${place}`
+  const label = failed ? `실패${job.error ? `: ${job.error}` : ''}` : job.status === 'running' ? `${Math.round(job.progress * 100)}%` : `대기 ${place}`
+  const kind = job.pipeline?.split('.')[0]
   return (
     <li
       title={job.error ?? undefined}
@@ -465,11 +469,11 @@ function JobChip({ id, job, place, onCancel }: { id: number; job: JobState; plac
         className="absolute inset-y-0 left-0 bg-primary/25 transition-[width] duration-300"
         style={{ width: `${job.progress * 100}%` }}
       />
-      <span className="relative text-muted-foreground">#{id} {job.pipeline?.split('.')[0]}</span>
+      <span className="relative text-muted-foreground">#{id} {kind && (JOB[kind] ?? kind)}</span>
       <span className={`relative truncate ${failed ? 'text-destructive' : ''}`}>{label}</span>
       <button
         type="button"
-        aria-label={failed ? `Dismiss job ${id}` : `Cancel job ${id}`}
+        aria-label={failed ? `작업 ${id} 닫기` : `작업 ${id} 취소`}
         className="relative grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground"
         onClick={onCancel}
       >

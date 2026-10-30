@@ -28,13 +28,29 @@ test('keys the schema does not list are sent unchanged', () => {
   assert.deepEqual(req, { prompt: 'a cat', width: 896, height: 1152 })
 })
 
-test('expand goes as an object while its switch is on, not at all while off or to a schema without it', () => {
-  const anima = { properties: { ...schema.properties, expand: {} } }
-  const expand = { on: true, idea: 'rain', provider: 'gemini', model: null }
-  assert.deepEqual(toRequest(anima, { prompt: '', expand }), { expand: { idea: 'rain', provider: 'gemini' } })
-  assert.deepEqual(toRequest(anima, { prompt: '', expand: { ...expand, model: 'm' } }).expand, { idea: 'rain', provider: 'gemini', model: 'm' })
-  assert.deepEqual(toRequest(anima, { prompt: 'x', expand: { ...expand, on: false } }), { prompt: 'x' })
-  assert.deepEqual(toRequest(schema, { prompt: 'x', expand }), { prompt: 'x' }) // MOSS has no expand
+const anima = { properties: { ...schema.properties, expand: {} } }
+const empty = { idea: '', provider: 'deepseek', model: null }
+
+test('the prompt box alone sends no expand', () => {
+  assert.deepEqual(toRequest(anima, { prompt: '1girl, rain', expand: empty }), { prompt: '1girl, rain' })
+  assert.deepEqual(toRequest(anima, { prompt: '1girl', expand: { ...empty, idea: '  ' } }), { prompt: '1girl' })
+})
+
+test('prompt and expansion send expand, the prompt box as the locked tags', () => {
+  const req = toRequest(anima, { prompt: '1girl, @artist', expand: { ...empty, idea: 'waiting for the bus at night' } })
+  assert.deepEqual(req, { prompt: '1girl, @artist', expand: { idea: 'waiting for the bus at night', provider: 'deepseek' } })
+  // a chosen model goes with it; a draft's switch from before the two boxes does not
+  const old = { on: false, idea: 'rain', provider: 'gemini', model: 'm' }
+  assert.deepEqual(toRequest(anima, { prompt: 'x', expand: old }).expand, { idea: 'rain', provider: 'gemini', model: 'm' })
+})
+
+test('the expansion box alone sends expand with empty locked tags', () => {
+  const req = toRequest(anima, { prompt: '', expand: { ...empty, idea: 'rain' } })
+  assert.deepEqual(req, { expand: { idea: 'rain', provider: 'deepseek' } }) // the backend's prompt default is ''
+})
+
+test('a schema without expand never gets one', () => {
+  assert.deepEqual(toRequest(schema, { prompt: 'x', expand: { ...empty, idea: 'rain' } }), { prompt: 'x' }) // MOSS
 })
 
 test('a copied null goes as null where the schema allows it, and is left to the default elsewhere', () => {

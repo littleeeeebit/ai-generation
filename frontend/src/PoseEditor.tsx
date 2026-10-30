@@ -137,13 +137,13 @@ export function PoseEditor(props: {
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
         <h2 className="mr-2 text-base font-semibold">{title}</h2>
         <span className="text-xs font-medium text-muted-foreground">
-          {inspector ? 'Drag a joint, or pick one in the list and click where it goes' : 'Drag a joint · face and hands follow the nose and wrists'}
+          {inspector ? '관절 끌기 · 목록에서 고르고 그림을 클릭해 놓기' : '관절 끌기 · 얼굴과 손은 코와 손목을 따라감'}
         </span>
-        <Button type="button" variant="ghost" size="sm" className="text-sm" disabled={!people} onClick={() => setPeople(null)}><RotateCcw />Reset</Button>
+        <Button type="button" variant="ghost" size="sm" className="text-sm" disabled={!people} onClick={() => setPeople(null)}><RotateCcw />처음으로</Button>
         <div className="ml-auto flex items-center gap-2">
-          {busy && <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Saving…</span>}
+          {busy && <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />저장 중…</span>}
           {error && <span role="alert" className="max-w-96 truncate text-xs font-medium text-destructive" title={error}>{error}</span>}
-          <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={onClose}><X />Cancel</Button>
+          <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={onClose}><X />취소</Button>
           <Button type="button" size="sm" className="text-sm" disabled={busy || (!people && !inspector)} onClick={() => void save()}>{saveLabel}</Button>
         </div>
       </div>
@@ -153,7 +153,7 @@ export function PoseEditor(props: {
         <div className="grid flex-1 place-items-center p-4 lg:min-h-0">
           {w > 0 && (
             <div className="relative touch-none select-none" style={{ aspectRatio: `${w} / ${h}`, width: `min(100%, calc((100vh - 7rem) * ${w / h}))` }}>
-              <img src={fileUrl(image)} alt={`Image ${image}`} draggable={false} className="absolute inset-0 size-full rounded-[6px] opacity-60" />
+              <img src={fileUrl(image)} alt={`그림 ${image}`} draggable={false} className="absolute inset-0 size-full rounded-[6px] opacity-60" />
               <svg
                 ref={svg}
                 viewBox={`0 0 ${w} ${h}`}
@@ -171,7 +171,7 @@ export function PoseEditor(props: {
                         <rect x={pp.box[0] * w} y={pp.box[1] * h} width={(pp.box[2] - pp.box[0]) * w} height={(pp.box[3] - pp.box[1]) * h}
                           fill="none" stroke="white" strokeWidth={unit * 0.4} strokeDasharray={`${unit * 2} ${unit}`} pointerEvents="none" />
                         {([0, 1] as const).map((corner) => (
-                          <rect key={corner} role="button" aria-label={`Box ${corner ? 'bottom right' : 'top left'} of person ${pp.id ?? pi + 1}`}
+                          <rect key={corner} role="button" aria-label={`${pp.id ?? `사람 ${pi + 1}`}의 상자 ${corner ? '오른쪽 아래' : '왼쪽 위'}`}
                             x={pp.box![corner ? 2 : 0] * w - unit * 1.5} y={pp.box![corner ? 3 : 1] * h - unit * 1.5} width={unit * 3} height={unit * 3}
                             fill="white" className="cursor-nwse-resize"
                             onPointerDown={(e) => { e.currentTarget.ownerSVGElement?.setPointerCapture(e.pointerId); setSel({ p: pi, i: sel.i }); setDrag({ p: pi, corner }) }} />
@@ -190,7 +190,7 @@ export function PoseEditor(props: {
                       <circle
                         key={i}
                         role="button"
-                        aria-label={`${JOINT_NAMES[i]} of person ${pp.id ?? pi + 1}`}
+                        aria-label={`${pp.id ?? `사람 ${pi + 1}`}의 ${JOINT_NAMES[i]}`}
                         cx={x * w}
                         cy={y * h}
                         r={unit * 1.6}
@@ -208,36 +208,36 @@ export function PoseEditor(props: {
           )}
         </div>
         {inspector && (
-          <aside aria-label="Joints" className="flex w-full shrink-0 flex-col gap-2 overflow-y-auto border-t p-3 lg:w-80 lg:border-t-0 lg:border-l">
+          <aside aria-label="관절" className="flex w-full shrink-0 flex-col gap-2 overflow-y-auto border-t p-3 lg:w-80 lg:border-t-0 lg:border-l">
             {side}
             <div className="flex flex-wrap items-center gap-1">
               {shown.map((pp, pi) => (
                 <button key={pi} type="button" aria-pressed={pi === sel.p}
                   className="h-7 rounded-[6px] border px-2 text-xs font-medium tabular-nums aria-pressed:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   onClick={() => setSel({ p: pi, i: 0 })}>
-                  {pp.id ?? `Person ${pi + 1}`}
+                  {pp.id ?? `사람 ${pi + 1}`}
                 </button>
               ))}
-              <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={addPerson}><Plus />Person</Button>
+              <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={addPerson}><Plus />사람</Button>
             </div>
             {!person ? (
-              <p className="text-xs text-muted-foreground">No person yet. Add one, then place its joints.</p>
+              <p className="text-xs text-muted-foreground">사람이 없습니다.</p>
             ) : (
               <>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                    {person.body.filter((b) => b[2] >= SEEN).length} of 18 joints visible
+                    관절 18개 중 {person.body.filter((b) => b[2] >= SEEN).length}개 보임
                   </span>
-                  <Button type="button" variant="ghost" size="sm" className="ml-auto text-sm" aria-label={`Remove ${person.id ?? 'this person'}`}
+                  <Button type="button" variant="ghost" size="sm" className="ml-auto text-sm" aria-label={`${person.id ?? '이 사람'} 빼기`}
                     onClick={() => { setPeople(shown.filter((_, pi) => pi !== sel.p)); setSel({ p: Math.max(0, sel.p - 1), i: 0 }) }}>
-                    <Trash2 />Remove
+                    <Trash2 />빼기
                   </Button>
                 </div>
                 {boxes && person.box && (
                   <fieldset className="flex flex-col gap-1">
-                    <legend className="text-xs font-medium text-muted-foreground">Body box (%)</legend>
+                    <legend className="text-xs font-medium text-muted-foreground">몸 상자 (%)</legend>
                     <div className="grid grid-cols-4 gap-1">
-                      {(['Left', 'Top', 'Right', 'Bottom'] as const).map((label, k) => (
+                      {(['왼쪽', '위', '오른쪽', '아래'] as const).map((label, k) => (
                         <label key={label} className="flex flex-col gap-0.5">
                           <span className="text-xs text-muted-foreground">{label}</span>
                           <Input type="number" step={0.1} min={0} max={100} value={pct(person.box![k])} className="h-7 px-1.5 text-xs tabular-nums"
@@ -245,10 +245,16 @@ export function PoseEditor(props: {
                         </label>
                       ))}
                     </div>
-                    <Button type="button" variant="ghost" size="sm" className="w-fit text-sm" onClick={() => fitBox(sel.p)}>Fit box to the visible joints</Button>
+                    <Button type="button" variant="ghost" size="sm" className="w-fit text-sm" onClick={() => fitBox(sel.p)}>보이는 관절에 맞추기</Button>
                   </fieldset>
                 )}
                 <ul className="flex flex-col">
+                  <li aria-hidden className="grid grid-cols-[1fr_60px_60px_auto] gap-1 px-1 text-xs text-muted-foreground">
+                    <span />
+                    <span>X (%)</span>
+                    <span>Y (%)</span>
+                    <span>보임</span>
+                  </li>
                   {person.body.map(([x, y, s], i) => {
                     const on = s >= SEEN
                     return (
@@ -263,10 +269,9 @@ export function PoseEditor(props: {
                             value={on ? pct(k ? y : x) : ''} className="h-7 px-1.5 text-xs tabular-nums"
                             onChange={(e) => moveJoint(sel.p, i, k ? x : Number(e.target.value) / 100, k ? Number(e.target.value) / 100 : y)} />
                         ))}
-                        <label className="flex h-7 items-center gap-1 text-xs text-muted-foreground">
-                          <input type="checkbox" checked={on} className="accent-foreground" aria-label={`${JOINT_NAMES[i]} visible`}
+                        <label className="flex h-7 items-center justify-center">
+                          <input type="checkbox" checked={on} className="accent-foreground" aria-label={`${JOINT_NAMES[i]} 보임`}
                             onChange={() => edit(sel.p, (pp) => ({ ...pp, body: pp.body.map((b, bi) => (bi === i ? [b[0], b[1], on ? 0 : 1] : b)) }))} />
-                          Visible
                         </label>
                       </li>
                     )
@@ -284,9 +289,9 @@ export function PoseEditor(props: {
 /**
  * A pose map's points over its source image (the studio's control editor). "Save" sends the
  * points to control.extract, which only redraws, and hands back the new map: the drawing stays in
- * the backend, in DWPose's exact style. `note`: shown under the toolbar (a fresh extraction's).
+ * the backend, in DWPose's exact style.
  */
-export function PoseMapEditor({ map, note, onDone, onClose }: { map: number; note?: string; onDone: (map: number) => void; onClose: () => void }) {
+export function PoseMapEditor({ map, onDone, onClose }: { map: number; onDone: (map: number) => void; onClose: () => void }) {
   const art = useQuery({
     queryKey: ['artifact', map],
     queryFn: async () => (await api.GET('/artifacts/{id}', { params: { path: { id: map } } })).data!,
@@ -299,9 +304,8 @@ export function PoseMapEditor({ map, note, onDone, onClose }: { map: number; not
       width={art.data.width}
       height={art.data.height}
       initial={request.keypoints ?? []}
-      title={`Pose · #${map}`}
-      note={note}
-      saveLabel="Save pose"
+      title={`포즈 · #${map}`}
+      saveLabel="포즈 저장"
       inspector // the joint list brings back what the extractor hid and adds people it missed
       onSave={async (people) => onDone(await runJob('control.extract', { source: request.source, type: 'pose', keypoints: toMap(people) }))}
       onClose={onClose}

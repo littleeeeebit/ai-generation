@@ -162,7 +162,7 @@ export function MaskEditor({ source, mask, sketch = false, size: blank, onDone, 
     const next = [...points, p]
     snapshot()
     setPoints(next)
-    setBusy('Selecting…')
+    setBusy('선택 중…')
     setError(null)
     try {
       const id = await runJob('sam.mask', { source, points: next })
@@ -179,7 +179,7 @@ export function MaskEditor({ source, mask, sketch = false, size: blank, onDone, 
   }
 
   async function use() {
-    setBusy('Saving…')
+    setBusy('저장 중…')
     setError(null)
     try {
       const m = union()
@@ -220,21 +220,21 @@ export function MaskEditor({ source, mask, sketch = false, size: blank, onDone, 
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const tools: [Tool, string, typeof Brush][] = [['brush', 'Brush', Brush], ['eraser', 'Eraser', Eraser]]
-  if (!sketch) tools.push(['sam', 'Select object', MousePointerClick])
-  const what = sketch ? 'Sketch' : 'Mask'
+  const tools: [Tool, string, typeof Brush, string][] = [['brush', '붓', Brush, 'B'], ['eraser', '지우개', Eraser, 'E']]
+  if (!sketch) tools.push(['sam', '개체 선택', MousePointerClick, 'S'])
+  const what = sketch ? '스케치' : '마스크'
   return (
-    <div role="dialog" aria-modal aria-label={`${what} editor`} className="fixed inset-0 z-50 flex flex-col bg-background">
+    <div role="dialog" aria-modal aria-label={`${what} 편집`} className="fixed inset-0 z-50 flex flex-col bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
         <h2 className="mr-2 text-base font-semibold">{what}{source !== undefined && ` · #${source}`}</h2>
-        <div role="radiogroup" aria-label="Tool" className="flex rounded-[6px] bg-muted p-0.5">
-          {tools.map(([t, label, Icon]) => (
+        <div role="radiogroup" aria-label="도구" className="flex rounded-[6px] bg-muted p-0.5">
+          {tools.map(([t, label, Icon, key]) => (
             <button
               key={t}
               type="button"
               role="radio"
               aria-checked={tool === t}
-              title={`${label} (${t[0].toUpperCase()})`}
+              title={`${label} (${key})`}
               className="flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-sm font-medium text-muted-foreground hover:text-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
               onClick={() => setTool(t)}
             >
@@ -244,22 +244,22 @@ export function MaskEditor({ source, mask, sketch = false, size: blank, onDone, 
           ))}
         </div>
         {tool === 'sam' ? (
-          <span className="text-xs font-medium text-muted-foreground">Click adds the object · Alt-click excludes</span>
+          <span className="text-xs font-medium text-muted-foreground">클릭: 넣기 · Alt+클릭: 빼기</span>
         ) : (
           <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            Size
+            크기
             <input type="range" min={2} max={Math.max(64, Math.round(Math.max(w, h) / 4))} value={size} onChange={(e) => setSize(Number(e.target.value))} className="w-32" />
             <span className="w-10 tabular-nums">{size}px</span>
           </label>
         )}
-        <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={back} title="Undo (Ctrl+Z)"><Undo2 />Undo</Button>
-        {!sketch && <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={invert}><FlipHorizontal2 />Invert</Button>}
-        <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={clear}><Trash2 />Clear</Button>
+        <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={back} title="되돌리기 (Ctrl+Z)"><Undo2 />되돌리기</Button>
+        {!sketch && <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={invert}><FlipHorizontal2 />반전</Button>}
+        <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={clear}><Trash2 />모두 지우기</Button>
         <div className="ml-auto flex items-center gap-2">
           {busy && <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{busy}</span>}
           {error && <span role="alert" className="max-w-80 truncate text-xs font-medium text-destructive" title={error}>{error}</span>}
-          <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={onClose}><X />Cancel</Button>
-          <Button type="button" size="sm" className="text-sm" disabled={busy !== null || !w} onClick={use}>Use {what.toLowerCase()}</Button>
+          <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={onClose}><X />취소</Button>
+          <Button type="button" size="sm" className="text-sm" disabled={busy !== null || !w} onClick={use}>{what} 사용</Button>
         </div>
       </div>
       <div className="grid min-h-0 flex-1 place-items-center p-4">
@@ -286,7 +286,7 @@ export function MaskEditor({ source, mask, sketch = false, size: blank, onDone, 
             {sketch && <div className="absolute inset-0 rounded-[6px] bg-white" />}
             {source !== undefined && (
               // A sketch shows its source faintly to trace over; only the lines are saved.
-              <img src={fileUrl(source)} alt={`Image ${source}`} draggable={false} className={`absolute inset-0 size-full rounded-[6px] ${sketch ? 'opacity-25' : ''}`} />
+              <img src={fileUrl(source)} alt={`그림 ${source}`} draggable={false} className={`absolute inset-0 size-full rounded-[6px] ${sketch ? 'opacity-25' : ''}`} />
             )}
             <canvas ref={sam} width={w} height={h} className="absolute inset-0 size-full opacity-50" />
             <canvas ref={paint} width={w} height={h} className={`absolute inset-0 size-full ${sketch ? '' : 'opacity-50'}`} />

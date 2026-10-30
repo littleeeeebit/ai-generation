@@ -2,7 +2,7 @@ import type { RequestSchema, SchemaProp } from './api'
 import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
-import { flat, type Values } from './request'
+import { fieldLabel, flat, optionLabel, type Values } from './request'
 
 // Input step per numeric field; the rest step by 1 (integers) or 0.5 (numbers). Wan's frames
 // step by 4 from 17, so every value is 4n + 1.
@@ -22,12 +22,12 @@ export function Knobs({ schema, values, keys, onChange }: {
     .filter(([k]) => keys(k))
     .map(([k, raw]) => [k, flat(raw)] as const)
     .map(([k, p]) => (
-      <Field key={k} label={p.title ?? k}>
+      <Field key={k} label={fieldLabel(k)}>
         {p.enum ? (
           <Select value={String(values[k] ?? p.default ?? '')} onValueChange={(v) => onChange(k, v)}>
-            <SelectTrigger aria-label={p.title ?? k} className="w-40"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label={fieldLabel(k)} className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {p.enum.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+              {p.enum.map((o) => <SelectItem key={o} value={o}>{optionLabel(k, o)}</SelectItem>)}
             </SelectContent>
           </Select>
         ) : (
@@ -51,14 +51,14 @@ function NumberInput({ name, prop, value, onChange }: { name: string; prop: Sche
   const wide = max !== undefined && max > 9999
   return (
     <Input
-      aria-label={prop.title ?? name}
+      aria-label={fieldLabel(name)}
       type="number"
       inputMode="numeric"
       min={prop.minimum}
       max={max}
       step={prop.multipleOf ?? STEP[name] ?? (prop.type === 'number' ? 0.5 : 1)}
       // No default: the backend draws one (seed). A null default: the source decides (megapixels).
-      placeholder={prop.default === undefined ? 'random' : prop.default === null ? 'source' : undefined}
+      placeholder={prop.default === undefined ? '무작위' : prop.default === null ? '원본' : undefined}
       value={value}
       className={`tabular-nums ${wide ? 'w-32' : 'w-20'}`}
       onChange={(e) => onChange(e.target.value)}

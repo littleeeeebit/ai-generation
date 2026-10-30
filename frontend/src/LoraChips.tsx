@@ -26,16 +26,17 @@ export function LoraChips(props: {
   }))].filter((t) => !inPrompt.has(t.toLowerCase())).slice(0, SUGGESTIONS)
 
   return (
-    <div className="space-y-2">
+    // In the bar's chip row: the suggestions take a row of their own at its end.
+    <>
       <ul className="flex flex-wrap items-center gap-2">
         {value.map((r, i) => (
           <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
             <span className="max-w-48 truncate" title={r.name}>{loraLabel(r.name)}</span>
-            <Strength label={`Model strength for ${loraLabel(r.name)}`} short="M" value={r.strength_model ?? 1} onChange={(v) => set(i, { strength_model: v })} />
-            <Strength label={`Text encoder strength for ${loraLabel(r.name)}`} short="TE" value={r.strength_te ?? 1} onChange={(v) => set(i, { strength_te: v })} />
+            <Strength label={`${loraLabel(r.name)} 모델 강도`} short="M" value={r.strength_model ?? 1} onChange={(v) => set(i, { strength_model: v })} />
+            <Strength label={`${loraLabel(r.name)} 텍스트 인코더 강도`} short="TE" value={r.strength_te ?? 1} onChange={(v) => set(i, { strength_te: v })} />
             <button
               type="button"
-              aria-label={`Remove ${loraLabel(r.name)}`}
+              aria-label={`${loraLabel(r.name)} 빼기`}
               className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground"
               onClick={() => onChange(value.filter((_, j) => j !== i))}
             >
@@ -47,14 +48,14 @@ export function LoraChips(props: {
           <li>
             <AddLora
               loras={pickable(loras).filter((l) => l.family === 'anima' && !value.some((r) => r.name === l.name))}
-              badge={(l) => (l.blocks === 40 ? '2.9B' : 'base')}
+              badge={(l) => (l.blocks === 40 ? '2.9B' : '기본')}
               onPick={(name) => onChange([...value, { name }])}
             />
           </li>
         )}
       </ul>
       {suggestions.length > 0 && (
-        <ul className="flex flex-wrap gap-1" aria-label="Tag suggestions">
+        <ul className="order-last flex basis-full flex-wrap gap-1" aria-label="태그 제안">
           {suggestions.map((t) => (
             <li key={t}>
               <button
@@ -68,7 +69,7 @@ export function LoraChips(props: {
           ))}
         </ul>
       )}
-    </div>
+    </>
   )
 }
 
@@ -128,11 +129,11 @@ export function WanLoraChips({ value, onChange }: { value: WanLoraRef[]; onChang
         return (
           <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
             <span className="max-w-48 truncate" title={r.name}>{k.label}</span>
-            {k.high && <Strength label={`High-noise strength for ${k.label}`} short="H" value={r.strength_high ?? 1} onChange={(v) => set(i, { strength_high: v })} />}
-            {k.low && <Strength label={`Low-noise strength for ${k.label}`} short="L" value={r.strength_low ?? 1} onChange={(v) => set(i, { strength_low: v })} />}
+            {k.high && <Strength label={`${k.label} 고노이즈 강도`} short="H" value={r.strength_high ?? 1} onChange={(v) => set(i, { strength_high: v })} />}
+            {k.low && <Strength label={`${k.label} 저노이즈 강도`} short="L" value={r.strength_low ?? 1} onChange={(v) => set(i, { strength_low: v })} />}
             <button
               type="button"
-              aria-label={`Remove ${k.label}`}
+              aria-label={`${k.label} 빼기`}
               className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground"
               onClick={() => onChange(value.filter((_, j) => j !== i))}
             >
@@ -159,10 +160,10 @@ export function H3LoraChips({ value, onChange }: { value: H3LoraRef[]; onChange:
       {value.map((r, i) => (
         <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
           <span className="max-w-48 truncate" title={r.name}>{loraLabel(r.name)}</span>
-          <Strength label={`Strength for ${loraLabel(r.name)}`} short="S" value={r.strength ?? 1} onChange={(v) => set(i, v)} />
+          <Strength label={`${loraLabel(r.name)} 강도`} short="강도" value={r.strength ?? 1} onChange={(v) => set(i, v)} />
           <button
             type="button"
-            aria-label={`Remove ${loraLabel(r.name)}`}
+            aria-label={`${loraLabel(r.name)} 빼기`}
             className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground"
             onClick={() => onChange(value.filter((_, j) => j !== i))}
           >
@@ -204,15 +205,15 @@ function AddLora({ loras, onPick, badge, label = (l) => loraLabel(l.name) }: {
         <Popover.Content side="top" align="start" sideOffset={6} className="z-50 w-80 rounded-[10px] border bg-popover p-2 text-popover-foreground shadow-lg">
           <Input
             autoFocus
-            aria-label="Search LoRAs"
-            placeholder="Search"
+            aria-label="LoRA 검색"
+            placeholder="검색"
             value={q}
             className="mb-2 h-8 text-sm"
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); onPick(shown[0].name); setOpen(false) } }}
           />
           <ul className="max-h-72 overflow-y-auto">
-            {shown.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">No selectable LoRA matches.</li>}
+            {shown.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">맞는 LoRA가 없습니다.</li>}
             {shown.map((l) => (
               <li key={l.name}>
                 <button
