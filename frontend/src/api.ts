@@ -9,11 +9,11 @@ export type Lora = components['schemas']['LoraInfo']
 export type LoraPatch = components['schemas']['LoraPatch']
 export type LlmInfo = components['schemas']['LlmInfo']
 export type Provider = keyof LlmInfo
-/** The bar's Expand state. `on` is the switch; it stays in the bar and is never sent. */
-export type ExpandValue = { on: boolean; idea: string; provider: Provider; model?: string | null }
+/** The bar's expansion box: an idea there is what expands (no switch); a blank one sends nothing. */
+export type ExpandValue = { idea: string; provider: Provider; model?: string | null }
 /** Image tags expand with DeepSeek by default (user, 2026-10-28); video prompts keep Gemini. */
-export const EXPAND_OFF: ExpandValue = { on: false, idea: '', provider: 'deepseek' }
-export const VIDEO_EXPAND_OFF: ExpandValue = { ...EXPAND_OFF, provider: 'gemini' }
+export const EXPAND_EMPTY: ExpandValue = { idea: '', provider: 'deepseek' }
+export const VIDEO_EXPAND_EMPTY: ExpandValue = { ...EXPAND_EMPTY, provider: 'gemini' }
 /** What an expanded prompt came from: t2i.anima's `origin`, or i2v.wan22's, which has one
  *  variant and no tag fixes. */
 export type Origin = {
@@ -54,15 +54,20 @@ export const MOSS = 't2i.moss'
 export const MOSS_PREFIX = 'Same character and art style as Picture 1.'
 export const T2V = 't2v.anima_wan'
 /** The bar's modes: one pipeline each; Text to video is the t2v recipe (t2i's fields plus the
- *  video's). */
-export const MODES = [
-  { pipeline: T2I, label: 'Text' },
-  { pipeline: 'i2i.anima', label: 'Image' },
-  { pipeline: 'inpaint.anima', label: 'Inpaint' },
-  { pipeline: 'detail.face', label: 'Faces' },
-  { pipeline: I2V, label: 'Animate' },
-  { pipeline: T2V, label: 'Text to video' },
-] as const
+ *  video's). Only the `text` ones are in the mode row; the rest start from an image's drawer,
+ *  whose buttons carry the same labels. */
+export const MODES: { pipeline: string; label: string; text?: boolean }[] = [
+  { pipeline: T2I, label: '텍스트→그림', text: true },
+  { pipeline: T2V, label: '텍스트→영상', text: true },
+  { pipeline: 'i2i.anima', label: '다시 그리기' },
+  { pipeline: 'inpaint.anima', label: '부분 다시 그리기' },
+  { pipeline: 'detail.face', label: '얼굴 다듬기' },
+  { pipeline: I2V, label: '움직이기' },
+]
+/** A mode's label by its pipeline (the mode's own, as modeOf names it). */
+export const modeLabel = (mode: string) => MODES.find((m) => m.pipeline === mode)?.label ?? mode
+/** Whether a mode is in the mode row: it needs no image. */
+export const isTextMode = (mode: string) => MODES.some((m) => m.pipeline === mode && m.text)
 
 /** MiniMax H3's pipelines. "Animate" with H3 sends fl2va when a last frame is set, i2va otherwise. */
 export const H3 = { i2va: 'i2va.h3', fl2va: 'fl2va.h3', t2va: 't2va.h3', ref2va: 'ref2va.h3', recipe: 't2v.anima_h3' } as const
@@ -74,19 +79,19 @@ export const H3_FORMS = new Set<string>([H3.i2va, H3.t2va, H3.ref2va])
 export type Engine = { pipeline: string; label: string; title: string; values?: Record<string, unknown>; model?: string }
 export const ENGINES: Record<string, Engine[]> = {
   [T2I]: [
-    { pipeline: T2I, label: 'Anima', title: 'Anima 2.9B: tags, LoRAs, controls' },
-    { pipeline: MOSS, label: 'MOSS Base', title: 'MOSS-Image Base: captions or tags, 50 steps', values: { variant: 'base' }, model: 'moss-base-int8' },
-    { pipeline: MOSS, label: 'MOSS SFT', title: 'MOSS-Image SFT: cleaner text and layouts, 50 steps', values: { variant: 'sft' }, model: 'moss-sft-int8' },
+    { pipeline: T2I, label: 'Anima', title: 'Anima 2.9B: 태그, LoRA, 컨트롤' },
+    { pipeline: MOSS, label: 'MOSS Base', title: 'MOSS-Image Base: 문장이나 태그, 50스텝', values: { variant: 'base' }, model: 'moss-base-int8' },
+    { pipeline: MOSS, label: 'MOSS SFT', title: 'MOSS-Image SFT: 글자와 구도가 더 깔끔함, 50스텝', values: { variant: 'sft' }, model: 'moss-sft-int8' },
   ],
   [I2V]: [
-    { pipeline: I2V, label: 'Wan', title: 'Wan2.2: fast, no sound' },
-    { pipeline: H3.i2va, label: 'H3', title: 'MiniMax H3: with sound, slower' },
+    { pipeline: I2V, label: 'Wan', title: 'Wan2.2: 빠름, 소리 없음' },
+    { pipeline: H3.i2va, label: 'H3', title: 'MiniMax H3: 소리 있음, 느림' },
   ],
   [T2V]: [
-    { pipeline: T2V, label: 'Anima → Wan', title: 'Anima draws the first frame, Wan animates it' },
-    { pipeline: H3.recipe, label: 'Anima → H3', title: 'Anima draws the first frame, H3 animates it with sound' },
-    { pipeline: H3.t2va, label: 'H3', title: 'H3 from text alone, with sound' },
-    { pipeline: H3.ref2va, label: 'H3 · references', title: 'H3 from text and up to 9 gallery images' },
+    { pipeline: T2V, label: 'Anima → Wan', title: 'Anima가 첫 프레임을 그리고 Wan이 움직임' },
+    { pipeline: H3.recipe, label: 'Anima → H3', title: 'Anima가 첫 프레임을 그리고 H3가 소리와 함께 움직임' },
+    { pipeline: H3.t2va, label: 'H3', title: 'H3가 텍스트만으로, 소리와 함께' },
+    { pipeline: H3.ref2va, label: 'H3 · 참조', title: 'H3가 텍스트와 갤러리 그림 9장까지로' },
   ],
 }
 /** Whether `values` are this engine's: its pipeline, and its `values` when it has any. */
@@ -318,7 +323,7 @@ export const loraLabel = (name: string) => name.replace(/\.safetensors$/, '').sp
  *  file; a file for one expert has that strength only. */
 export function wanKind(l: Lora, all: Lora[]): { key: string; label: string; high: boolean; low: boolean; badge: string } {
   const partner = l.pair ? all.find((o) => o.pair === l.pair && o.expert !== l.expert && o.family === 'wan') : undefined
-  if (partner) return { key: l.pair!, label: loraLabel(l.pair!).replace('*', 'high/low'), high: true, low: true, badge: 'pair' }
-  if (l.expert) return { key: l.name, label: loraLabel(l.name), high: l.expert === 'high', low: l.expert === 'low', badge: `${l.expert} only` }
-  return { key: l.name, label: loraLabel(l.name), high: true, low: true, badge: 'both' }
+  if (partner) return { key: l.pair!, label: loraLabel(l.pair!).replace('*', 'high/low'), high: true, low: true, badge: '쌍' }
+  if (l.expert) return { key: l.name, label: loraLabel(l.name), high: l.expert === 'high', low: l.expert === 'low', badge: l.expert === 'high' ? '고노이즈만' : '저노이즈만' }
+  return { key: l.name, label: loraLabel(l.name), high: true, low: true, badge: '둘 다' }
 }

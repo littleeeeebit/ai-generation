@@ -3,7 +3,7 @@ import { Loader2, PenLine, X } from 'lucide-react'
 import { api, CONTROL_STRENGTH, fileUrl, MAX_CONTROLS, type Control } from './api'
 import { Strength } from './LoraChips'
 
-const LABEL: Record<Control['type'], string> = { pose: 'Pose', depth: 'Depth', any: 'Lines' }
+const LABEL: Record<Control['type'], string> = { pose: '포즈', depth: '깊이', any: '선' }
 
 /**
  * The request's composition controls: one chip each, with its map, strength and the part of the
@@ -21,17 +21,17 @@ export function ControlChips(props: {
   const { value, busy, error, onChange, onEdit, onSketch } = props
   const set = (i: number, patch: Partial<Control>) => onChange(value.map((c, j) => (j === i ? { ...c, ...patch } : c)))
   return (
-    <ul className="flex flex-wrap items-center gap-2" aria-label="Controls">
+    <ul className="flex flex-wrap items-center gap-2" aria-label="컨트롤">
       {value.map((c, i) => (
         <li key={`${c.map}-${i}`} className="flex h-7 items-center gap-1 rounded-[6px] border pl-1 text-xs font-medium">
           <MapThumb control={c} onEdit={(kind) => onEdit(i, kind)} />
           <span className="pr-1">{LABEL[c.type]}</span>
-          <Strength label={`${LABEL[c.type]} strength`} short="S" min={0} max={2} value={c.strength ?? CONTROL_STRENGTH[c.type]} onChange={(v) => set(i, { strength: v })} />
-          <Strength label={`${LABEL[c.type]} start`} short="from" min={0} max={1} value={c.start ?? 0} onChange={(v) => set(i, { start: v })} />
-          <Strength label={`${LABEL[c.type]} end`} short="to" min={0} max={1} value={c.end ?? 1} onChange={(v) => set(i, { end: v })} />
+          <Strength label={`${LABEL[c.type]} 강도`} short="강도" min={0} max={2} value={c.strength ?? CONTROL_STRENGTH[c.type]} onChange={(v) => set(i, { strength: v })} />
+          <Strength label={`${LABEL[c.type]} 시작`} short="시작" min={0} max={1} value={c.start ?? 0} onChange={(v) => set(i, { start: v })} />
+          <Strength label={`${LABEL[c.type]} 끝`} short="끝" min={0} max={1} value={c.end ?? 1} onChange={(v) => set(i, { end: v })} />
           <button
             type="button"
-            aria-label={`Remove ${LABEL[c.type]} control`}
+            aria-label={`${LABEL[c.type]} 컨트롤 빼기`}
             className="grid h-7 w-7 place-items-center text-muted-foreground hover:text-foreground"
             onClick={() => onChange(value.filter((_, j) => j !== i))}
           >
@@ -49,11 +49,11 @@ export function ControlChips(props: {
           <button
             type="button"
             className="flex h-7 items-center gap-1 rounded-[6px] border border-dashed px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
-            title="Draw lines for the Lines control. Pose and depth come from an image's drawer."
+            title="선 컨트롤에 쓸 선을 그린다"
             onClick={onSketch}
           >
             <PenLine className="size-3.5" />
-            Sketch
+            스케치
           </button>
         </li>
       )}
@@ -73,7 +73,7 @@ function MapThumb({ control, onEdit }: { control: Control; onEdit: (kind: 'pose'
   const img = <img src={fileUrl(control.map)} alt="" className="size-5 rounded-[3px] bg-muted object-cover" />
   if (!kind) return img
   return (
-    <button type="button" title={kind === 'pose' ? 'Edit pose' : 'Edit sketch'} className="rounded-[3px] hover:ring-2 hover:ring-ring" onClick={() => onEdit(kind)}>
+    <button type="button" title={kind === 'pose' ? '포즈 고치기' : '스케치 고치기'} className="rounded-[3px] hover:ring-2 hover:ring-ring" onClick={() => onEdit(kind)}>
       {img}
     </button>
   )

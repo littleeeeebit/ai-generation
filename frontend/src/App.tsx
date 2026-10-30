@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, MOSS, runJob, T2I, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, isTextMode, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, MOSS, runJob, T2I, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Characters } from './Characters'
 import { Comics } from './Comics'
 import { Gallery } from './Gallery'
@@ -14,8 +14,10 @@ import { Settings } from './Settings'
 import { setLoras, setTurbo, TURBO_MODEL } from './turbo'
 
 const VIEWS = ['Gallery', 'Comics', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
-// The comic phase 15 benchmark: RTMW reads 66% of anime poses usably, so each extraction is checked.
-const EXTRACTED = 'Extracted with RTMW, which gets about two in three anime poses right: move wrong joints, add missed ones, hide what is not there, then save. Cancel keeps it as extracted.'
+const VIEW_LABEL: Record<(typeof VIEWS)[number], string> = {
+  Gallery: '갤러리', Comics: '만화', Characters: '캐릭터', LoRAs: 'LoRA', Models: '모델', Settings: '설정',
+}
+const EXTRACTING = { pose: '포즈', depth: '깊이', grey: '선' } as const
 
 /** useState whose value outlives a reload of the tab (Chrome reloaded it as an H3 job pinned its
  * 25 GiB of RAM, phase 9); closing the tab drops it. */
@@ -90,6 +92,14 @@ export default function App() {
   }
   // Per video mode, the model it last ran (ENGINES); a mode button opens that one.
   const [engine, setEngine] = useDraft<Record<string, string>>('engine', {})
+  // A mode started from an image is not reopened by a reload: the page opens in Text to image
+  // (its drawer started it, and the image may be long out of view). The bar waits until it has;
+  // the switch happens while rendering, so the old mode is never drawn.
+  const [leaving, setLeaving] = useState(() => !isTextMode(modeOf(pipeline)))
+  if (leaving && schemaOf(T2I) && current) {
+    setLeaving(false)
+    toMode(engine[T2I] ?? T2I)
+  }
   const { data: loraList = [] } = useQuery(lorasQuery)
   // Kept across a reload: a backend restart from Settings reloads the page onto the new backend.
   const [view, setView] = useDraft<(typeof VIEWS)[number]>('view', 'Gallery')
@@ -156,7 +166,7 @@ export default function App() {
   const replaceMap = (i: number, map: number) => editControls((cs) => cs.map((c, j) => (j === i ? { ...c, map } : c)))
 
   async function extract(source: number, type: 'pose' | 'depth' | 'grey') {
-    setExtracting({ busy: `Extracting ${type === 'grey' ? 'lines' : type}…`, error: null })
+    setExtracting({ busy: `${EXTRACTING[type]} 추출 중…`, error: null })
     try {
       const map = await runJob('control.extract', { source, type })
       addControl({ type: type === 'grey' ? 'any' : type, map })
@@ -164,7 +174,7 @@ export default function App() {
       if (type === 'pose') setEditor({ kind: 'pose', map })
       setExtracting({ busy: null, error: null })
     } catch (e) {
-      setExtracting({ busy: null, error: `extract ${type}: ${(e as Error).message}` })
+      setExtracting({ busy: null, error: `${EXTRACTING[type]} 추출 실패: ${(e as Error).message}` })
     }
   }
 
@@ -215,16 +225,16 @@ export default function App() {
   // Why the LoRA screen's "Use" cannot put this file in the bar as it is now; null: it can.
   function refuse(l: Lora): string | null {
     if (l.family === 'h3') {
-      if (!h3Bar) return 'H3 LoRAs go in Animate or Text to video with H3'
-      return h3Chosen.length >= MAX_H3_LORAS ? `${MAX_H3_LORAS} H3 LoRAs are already selected` : null
+      if (!h3Bar) return 'H3 LoRA는 H3로 움직이기나 텍스트→영상에서 씀'
+      return h3Chosen.length >= MAX_H3_LORAS ? `H3 LoRA가 이미 ${MAX_H3_LORAS}개` : null
     }
     if (l.family === 'wan') {
-      if (pipeline !== I2V && pipeline !== T2V) return 'Wan LoRAs go in Animate or Text to video with Wan'
-      return wanChosen.length >= MAX_WAN_LORAS ? `${MAX_WAN_LORAS} Wan LoRAs are already selected` : null
+      if (pipeline !== I2V && pipeline !== T2V) return 'Wan LoRA는 Wan으로 움직이기나 텍스트→영상에서 씀'
+      return wanChosen.length >= MAX_WAN_LORAS ? `Wan LoRA가 이미 ${MAX_WAN_LORAS}개` : null
     }
-    if (pipeline === I2V) return 'Animate takes Wan LoRAs'
-    if (H3_FORMS.has(pipeline)) return 'H3 takes H3 LoRAs'
-    return chosen.length >= MAX_LORAS ? `${MAX_LORAS} LoRAs are already selected` : null
+    if (pipeline === I2V) return '움직이기는 Wan LoRA를 씀'
+    if (H3_FORMS.has(pipeline)) return 'H3는 H3 LoRA를 씀'
+    return chosen.length >= MAX_LORAS ? `LoRA가 이미 ${MAX_LORAS}개` : null
   }
   function addLora(l: Lora) {
     if (refuse(l)) return
@@ -269,12 +279,12 @@ export default function App() {
               className="h-7 rounded-[6px] px-2 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
               onClick={() => setView(v)}
             >
-              {v}
+              {VIEW_LABEL[v]}
             </button>
           ))}
         </nav>
         <p className="ml-auto text-xs font-medium text-muted-foreground tabular-nums">
-          {h ? [h.ready ? 'ready' : 'starting', h.gpu, h.attention, h.model].filter(Boolean).join(' · ') : 'offline'}
+          {h ? [h.ready ? '준비됨' : '시작 중', h.gpu, h.attention, h.model].filter(Boolean).join(' · ') : '연결 안 됨'}
         </p>
       </header>
       <main className="relative min-h-0 flex-1">
@@ -295,7 +305,7 @@ export default function App() {
                 onHold: (source, mode) => void queue('video.retime', { source, mode }),
               }}
             />
-            {pipeline === I2V || H3_FORMS.has(pipeline) ? (
+            {leaving ? null : pipeline === I2V || H3_FORMS.has(pipeline) ? (
               videoForm && (
                 <GenerateBar
                   pipeline={pipeline}
@@ -354,7 +364,6 @@ export default function App() {
             {editor?.kind === 'pose' && chosenControls[poseIndex] && (
               <PoseMapEditor
                 map={chosenControls[poseIndex].map}
-                note={'map' in editor ? EXTRACTED : undefined}
                 onDone={(map) => { replaceMap(poseIndex, map); setEditor(null) }}
                 onClose={() => setEditor(null)}
               />

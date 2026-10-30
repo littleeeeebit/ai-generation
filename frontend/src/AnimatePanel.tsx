@@ -1,9 +1,9 @@
-import { SlidersHorizontal, Sparkles, VolumeX, Zap } from 'lucide-react'
+import { SlidersHorizontal, VolumeX, Zap } from 'lucide-react'
 import { useState } from 'react'
-import { VIDEO_EXPAND_OFF, type ExpandValue, type H3LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { VIDEO_EXPAND_EMPTY, type ExpandValue, type H3LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Button } from './components/ui/button'
 import { Textarea } from './components/ui/textarea'
-import { ExpandControls } from './ExpandControls'
+import { Expansion } from './ExpandControls'
 import { Knobs } from './Knobs'
 import { CharacterChips } from './CharacterChips'
 import { H3LoraChips, WanLoraChips } from './LoraChips'
@@ -37,7 +37,7 @@ export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = fals
 }) {
   const [advanced, setAdvanced] = useState(false)
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
-  const expand = typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : VIDEO_EXPAND_OFF
+  const expand = typeof values.expand === 'object' && values.expand !== null ? (values.expand as ExpandValue) : VIDEO_EXPAND_EMPTY
   const h3 = 'seconds' in schema.properties
   const minutes = h3 ? h3Minutes(values) : null
   const tooBig = h3 && h3Size(values) > H3_MAX_SIZE
@@ -57,58 +57,47 @@ export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = fals
   )
   return (
     <div className="space-y-3">
-      {recipe && <h3 className="border-t pt-3 text-xs font-medium text-muted-foreground">Video</h3>}
+      {recipe && <h3 className="border-t pt-3 text-xs font-medium text-muted-foreground">영상</h3>}
       <Textarea
-        aria-label="Motion prompt"
+        aria-label="움직임 프롬프트"
         autoFocus={!recipe}
         rows={2}
         value={String(values.prompt ?? '')}
         placeholder={
-          expand.on ? 'Kept before what the LLM writes (optional)'
-            : h3 ? 'What happens and is heard; speech in double quotes: she smiles and says "See you tomorrow"'
-              : 'What moves: she turns to the camera, her hair swaying; the camera slowly pushes in'
+          expand.idea.trim() ? 'LLM이 쓴 글 앞에 그대로 둘 문장 (선택)'
+            : h3 ? '일어나고 들리는 일, 대사는 큰따옴표로: 그녀가 웃으며 "내일 봐"라고 말한다'
+              : '움직이는 것: 그녀가 카메라 쪽으로 돌아서고 머리카락이 흔들린다; 카메라가 천천히 다가간다'
         }
         className="max-h-48 min-h-14 resize-none text-sm"
         onChange={(e) => set('prompt', e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSubmit() } }}
       />
-      {expand.on && (
-        <ExpandControls
-          value={expand}
-          placeholder={h3 ? 'Idea, in any language; speech in double quotes, kept as written: she waves and says "See you tomorrow"'
-            : 'Motion idea, in any language: she spins her umbrella and laughs'}
-          onChange={(v) => set('expand', v)}
-          onSubmit={onSubmit}
-        />
-      )}
-      {/* In Text to video the image's characters are the clip's too (request.t2vRequest). */}
-      {!recipe && 'characters' in schema.properties && (
-        <CharacterChips value={(values.characters as number[] | undefined) ?? []} onChange={(v) => set('characters', v)} />
-      )}
-      {h3 ? (
-        <H3LoraChips value={(values.loras as H3LoraRef[] | undefined) ?? []} onChange={(v) => set('loras', v)} />
-      ) : (
-        <WanLoraChips value={(values.loras as WanLoraRef[] | undefined) ?? []} onChange={(v) => set('loras', v)} />
-      )}
+      {/* The LLM writes the motion prompt from this idea and the first frame. */}
+      <Expansion
+        value={expand}
+        placeholder={h3 ? '확장할 아이디어, 어떤 언어로든 (선택); 큰따옴표 안 대사는 그대로: 그녀가 손을 흔들며 "내일 봐"라고 말한다'
+          : '확장할 움직임 아이디어, 어떤 언어로든 (선택): 그녀가 우산을 돌리며 웃는다'}
+        onChange={(v) => set('expand', v)}
+        onSubmit={onSubmit}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        {/* In Text to video the image's characters are the clip's too (request.t2vRequest). */}
+        {!recipe && 'characters' in schema.properties && (
+          <CharacterChips value={(values.characters as number[] | undefined) ?? []} onChange={(v) => set('characters', v)} />
+        )}
+        {h3 ? (
+          <H3LoraChips value={(values.loras as H3LoraRef[] | undefined) ?? []} onChange={(v) => set('loras', v)} />
+        ) : (
+          <WanLoraChips value={(values.loras as WanLoraRef[] | undefined) ?? []} onChange={(v) => set('loras', v)} />
+        )}
+      </div>
       {'ratio' in schema.properties && (
         <RatioPicker single ratios={[String(values.ratio || '16:9')]} legacy={undefined} megapixels={values.megapixels} onChange={(r) => set('ratio', r[0])} />
       )}
       <div className="flex flex-wrap items-end gap-3">
         <Knobs schema={schema} values={values} keys={(k) => !PLACED.has(k) && !ADVANCED.has(k)} onChange={set} />
-        {h3 && toggle('turbo', 'Turbo', 'The turbo LoRA at 4 steps; off runs 20 steps (Steps under Advanced)', Zap, (on) => ({ steps: on ? 4 : 20 }))}
-        {h3 && toggle('mute', 'Mute', 'No sound: the clip has no audio stream', VolumeX)}
-        <Button
-          type="button"
-          variant={expand.on ? 'secondary' : 'ghost'}
-          size="sm"
-          className="text-sm"
-          aria-pressed={expand.on}
-          title="An LLM writes the motion prompt from your idea and the first frame"
-          onClick={() => set('expand', { ...expand, on: !expand.on })}
-        >
-          <Sparkles />
-          Expand
-        </Button>
+        {h3 && toggle('turbo', '터보', '터보 LoRA로 4스텝; 끄면 20스텝 (스텝은 고급에)', Zap, (on) => ({ steps: on ? 4 : 20 }))}
+        {h3 && toggle('mute', '소리 없음', '소리 없이: 영상에 오디오가 없다', VolumeX)}
         <Button
           type="button"
           variant={advanced ? 'secondary' : 'ghost'}
@@ -118,15 +107,15 @@ export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = fals
           onClick={() => setAdvanced((a) => !a)}
         >
           <SlidersHorizontal />
-          Advanced
+          고급
         </Button>
         {tooBig ? (
-          <span className="ml-auto self-center text-xs font-medium text-destructive" title={`Up to ${H3_MAX_SIZE}× the 0.4 MP × 5 s clip fits the 10 GB card (phase 9); the backend refuses more`}>
-            Too big for 10 GB: lower Megapixels or Seconds
+          <span className="ml-auto self-center text-xs font-medium text-destructive" title={`0.4MP × 5초 영상의 ${H3_MAX_SIZE}배까지 10GB 카드에 들어간다 (phase 9); 그 이상은 백엔드가 거절`}>
+            10GB에 너무 큼: 메가픽셀이나 초를 줄이세요
           </span>
         ) : minutes !== null && (
-          <span className="ml-auto self-center text-xs font-medium text-muted-foreground tabular-nums" title="Measured on this machine (phase 9); the first job also loads H3 (~2–3 min)">
-            ≈ {minutes} min
+          <span className="ml-auto self-center text-xs font-medium text-muted-foreground tabular-nums" title="이 컴퓨터에서 잰 값 (phase 9); 첫 작업은 H3 불러오기가 더해진다 (2~3분)">
+            ≈ {minutes}분
           </span>
         )}
         {children}
@@ -137,7 +126,7 @@ export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = fals
         </div>
         {/* Wan's own default negative, rarely touched, so it waits here too. H3 has none. */}
         {'negative_prompt' in schema.properties && <Textarea
-          aria-label={recipe ? 'Video negative prompt' : 'Negative prompt'}
+          aria-label={recipe ? '영상 네거티브 프롬프트' : '네거티브 프롬프트'}
           rows={2}
           value={String(values.negative_prompt ?? '')}
           className="max-h-32 min-h-12 resize-none text-sm"

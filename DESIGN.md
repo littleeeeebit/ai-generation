@@ -32,17 +32,17 @@ rounded:
   surface: 10px
   thumb: 6px
 components:
-  gallery-grid: { layout: justified rows, row-height: 240px, aspect: natural }
+  gallery-grid: { layout: 'square tiles, auto-fill columns of at least 200px', gap: 8px, crop: 'centre (object-cover); the drawer shows the whole' }
   generate-bar: { position: bottom, max-width: 960px }
   detail-drawer: { side: right, width: 420px }
   job-chip: { height: 28px }
   ratio-chip: { height: 28px, selected: primary fill }
   lora-chip: { height: 28px, strengths: inline number inputs }
   lora-card: { min-column: 240px, preview-aspect: '4:5' }
-  expand-toggle: { variant: 'ghost, secondary when on', aria-pressed: true }
-  expand-selects: { provider-width: 320px, model-width: 256px }
-  mode-switch: { height: 28px, segment-height: 24px, selected: card fill on muted track }
-  source-chip: { height: 28px, thumb: 20px }
+  expansion-box: { place: 'directly under the prompt box', rows: 2, min-width: 240px, picker: 'one select at the row end, max 256px, wraps under the box when narrow' }
+  mode-switch: { height: 28px, segment-height: 24px, selected: card fill on muted track, modes: 'text modes only: 텍스트→그림 · 텍스트→영상' }
+  back-to-text: { variant: 'ghost sm', label: '← 텍스트→그림', place: 'first in the first row, in an image mode only' }
+  source-chip: { height: 28px, thumb: 20px, clear: 'none: the way out is the back control' }
   upload-badge: { position: 'top-left 6px', fill: 'background at 80%' }
   mask-editor: { layout: full screen, toolbar: top, canvas: 'source resolution, fit to window' }
   animate-panel: { knob-row: one line at 960px, advanced: 'second row + negative prompt' }
@@ -114,14 +114,21 @@ decides most of what follows.
 │                                                          │  drawer      │
 │   gallery grid, newest first, infinite scroll            │  (on click)  │
 │                                                          │              │
-│             [job chip ▓▓▓░ 60% ✕] [job chip queued ✕]    │  image       │
-│   ┌──────────────────────────────────────────────────┐   │  parameters  │
-│   │ prompt ...                                        │   │  copy to bar │
-│   │ size ▾  steps  cfg  seed  batch  negative ▸ [Gen] │   │              │
+│             [#12 그림 ▓▓▓░ 60% ✕] [#13 대기 1 ✕]        │  image or    │
+│   ┌──────────────────────────────────────────────────┐   │  video, whole│
+│   │ [텍스트→그림|텍스트→영상]  [Anima|MOSS …]          │   │  parameters  │
+│   │ prompt: tags …                                    │   │  mode buttons│
+│   │ expansion: an idea, any language …   [DeepSeek ▾] │   │              │
+│   │ [+ 캐릭터] [LoRA chips] [+ LoRA] [✎ 스케치]        │   │              │
+│   │ ratios · knobs                    네거티브 ▸ [생성] │   │              │
 │   └──────────────────────────────────────────────────┘   │              │
 └──────────────────────────────────────────────────────────┴──────────────┘
 ```
 
+- The UI is Korean, written directly in the components (no string table): one reader, one
+  language. Tags, model, sampler and file names stay as they are; so do backend error texts.
+- The app opens in 텍스트→그림, and so does a reload: an image mode left in the session draft
+  (an Inpaint, say) is not restored, because its source is a moment's choice in the drawer.
 - Reading order: the prompt is where the hand goes, so it gets the widest field and first focus;
   numeric knobs sit on one line under it because they change rarely.
 - Progressive disclosure: the negative prompt is collapsed (it has a good default). The knobs
@@ -162,12 +169,14 @@ preview" are controls (shadcn's `sm` button is 12.8px, so it gets `text-sm`).
 
 ## Grid
 
-Justified rows (phase 2): each tile's `flex-grow` is its `w/h` and its `flex-basis` is
-`w/h · 240px`, so every row fills the width at about 240px high and each image keeps its own
-shape. A trailing filler with `flex-grow: 10` keeps a short last row from stretching. Reading
-order stays newest first, left to right, and infinite scroll still appends. This replaces the
-TanStack Virtual masonry phase 1 anticipated: CSS keeps reading order and needs no library.
-Virtualisation waits until it is measured to be needed.
+Equal squares: `grid-template-columns: repeat(auto-fill, minmax(200px, 1fr))` with an 8px gap,
+each tile `aspect-square` with its image or video poster centre-cropped (`object-cover`). Rows
+align at every window width and a wide or tall image never pushes its row out; the whole
+composition is one click away in the drawer, which shows the image or plays the video uncropped.
+This replaces phase 2's justified rows, whose heights and tile edges shifted with the images
+in them. Reading order
+stays newest first, left to right, and infinite scroll still appends. Virtualisation waits
+until it is measured to be needed.
 
 ## Generate bar, phase 2
 
@@ -187,35 +196,62 @@ Virtualisation waits until it is measured to be needed.
   size math is the backend's, and the actual size is on every artifact.
 - `megapixels` is an ordinary schema knob (step 0.05).
 
-## Generate bar, phase 3 (Expand)
+## Generate bar: prompt and expansion boxes
 
 ```
-│ locked tags (optional): masterpiece, score_7, @artist, …        │
-│ idea, in any language …                                         │
-│ [Gemini (sends the idea to Google) ▾] [Default (…) ▾]           │
-│ …LoRA chips, ratio row, knobs…        Negative ▸  ✦ Expand [Gen] │
+│ 1girl, red umbrella, …                       (프롬프트: tags, locked)  │
+│ 확장할 아이디어, 어떤 언어로든 (선택): …          [DeepSeek ▾]        │
+│                                    DEEPSEEK_API_KEY 없음: 설정에서 입력 │
+│ …chips, ratio row, knobs…                     네거티브 ▸  [생성]      │
 ```
 
-- "Expand" is a toggle button next to "Negative": both are ways of changing what the prompt
-  box means, and neither is a number, so they sit apart from the knobs. On, it takes the
-  secondary fill and `aria-pressed`.
-- While on, the prompt's placeholder says it holds the locked tags, and the idea box and the
-  two selects appear directly under it. That is where the hand already is, and the order matches
-  how the prompt is assembled: locked tags first, then what the LLM writes from the idea.
-- The provider labels say what leaves the machine. A provider that is not ready is disabled in
-  the list with its reason, and the reason also shows in destructive text next to the selects
-  while it is chosen. The provider list is re-read each time it opens, so starting Ollama needs
-  no reload.
-- Off keeps the idea, provider and model in the bar; only an enabled Expand is sent.
-- Generate needs the idea while Expand is on, and the prompt while it is off.
+(Phase 3 had an "Expand" toggle beside Negative that showed the idea box and two selects. The
+second box now says the same thing by holding text, so the toggle is gone.)
 
-Detail drawer: "Expanded from" follows the copy button: the idea (body), its English
-translation (body, muted) when one ran, `provider · model · variant n` (label), fixed and
+- Two boxes, always shown: the prompt box takes tags, and the expansion box directly under it
+  takes an idea in any language. Text in the expansion box is what turns expansion on; there is
+  no switch. The order matches how the prompt is assembled: the prompt box's tags go first,
+  locked, then what the LLM writes from the idea. With an idea present the prompt's placeholder
+  reads "고정 태그 (선택)".
+- Request: an empty expansion box sends no `expand`; a filled one sends `expand: {idea,
+  provider, model}` with the prompt box as `prompt` (the locked tags, empty allowed). A schema
+  without `expand` (MOSS) never gets one. Generate needs either box to hold text.
+- The provider and its model are one select at the end of the expansion row (`확장 모델`), its
+  trigger naming the provider and, when not the default, the model. Each provider is a group
+  headed by what leaves the machine ("아이디어를 Google로 보냄"); its first item is its default
+  model, then the others. A provider that is not ready is disabled with its reason, and the
+  reason also shows in destructive text under the select while it is chosen (the backend's
+  three reasons are rendered in Korean). The list is re-read each time it opens, so starting
+  Ollama needs no reload. When the bar is narrow the select wraps under the box, right-aligned.
+- Animate and 텍스트→영상's video part have the same expansion box under the motion prompt.
+
+Detail drawer: "확장한 아이디어" follows the load button: the idea (body), its English
+translation (body, muted) when one ran, `provider · model · 변형 n` (label), fixed and
 repaired tags as `from → to`, dropped tags with their reason and rare tags with their post
-count, each introduced by a label (Fixed, Repaired, Dropped, Rare). "Expand again"
-(secondary, below "Copy parameters") puts the locked tags and the idea back into the bar. The
-parameter list leaves out `origin` and `expand`, because a stored image always has
-`expand: null` and its prompt is already the assembled one. No new type level.
+count, each introduced by a label. "다시 확장" puts the locked tags and the idea back into the
+bar. The parameter list leaves out `origin` and `expand`, because a stored image always has
+`expand: null` and its prompt is already the assembled one, and an upload's `filename` and
+`kind`, which the header already shows.
+
+## Generate bar: text modes and image modes
+
+```
+text mode   │ [텍스트→그림|텍스트→영상]  [Anima|MOSS Base|MOSS SFT]            │
+image mode  │ [← 텍스트→그림]  부분 다시 그리기  [▣ #276]  [✎ 마스크 그리기]       │
+```
+
+- The mode row holds only the two modes that start from text. The four that start from an image
+  (다시 그리기, 부분 다시 그리기, 얼굴 다듬기, 움직이기) are entered only by the drawer's
+  buttons of the same names, since they can do nothing without one.
+- In an image mode the first row reads: one ghost button back to 텍스트→그림, the mode's name
+  (label), then the source chip (`#id`, or `첫 프레임 #id` in 움직이기) without a clear button.
+  Leaving is the back button; another source is another image's drawer button.
+- The bar's chips (characters, LoRAs, controls and the sketch button) share one wrapping row.
+- When a model the mode needs is missing, Generate is disabled and a link beside it reads
+  "{model} 없음: 모델 화면".
+- The bar and its job chips fill a column from the header's bottom edge to the window's, and
+  the bar scrolls inside it: at 400px wide the old height cap (window less 7rem) let the bar
+  cover the header's status line.
 
 ## LoRA screen
 
@@ -235,7 +271,8 @@ To do:    redraw it whole (i2i) or repaint one area (inpaint)
 Success:  the redrawn image lands at the top of the gallery, its drawer saying "from #id"
 ```
 
-Generate bar, first row:
+Generate bar, first row (as built in phase 5; the mode row and the source chip are now as in
+"Generate bar: text modes and image modes"):
 
 ```
 │ [Text|Image|Inpaint]  [▣ from #41 ✕]  [▣ mask #42 ✕ | ✎ Draw mask]  │
@@ -300,7 +337,7 @@ Generate bar, under the LoRA chips:
   come from its drawer. The thumbnail of a pose or a sketch is a button that opens its editor.
 - An extraction runs while the drawer is already closed; its progress and its error sit in the
   chip row, where the result will appear.
-- "Faces" is a switch beside Expand, on t2i and i2i: each image gets a second one with its faces
+- "Faces" (얼굴 다듬기) is a switch beside Negative, on t2i and i2i: each image gets a second one with its faces
   redrawn. The fourth mode, "Faces", is the same step on an existing image: the drawer's
   "Detail faces" fills it with the image's own prompt, LoRAs and seed, and a face prompt field
   appears under the prompt. A blank prompt is allowed there (the backend tags the image).
@@ -328,7 +365,9 @@ Success:  the clip lands at the top of the gallery, its held version beside it, 
           walks the chain from prompt to image to clip
 ```
 
-Generate bar, two more modes: `[Text|Image|Inpaint|Faces|Animate|Text to video]`.
+Generate bar, two more modes: `[Text|Image|Inpaint|Faces|Animate|Text to video]` (as built in
+phase 8; the mode row now holds only 텍스트→그림 and 텍스트→영상, Animate is entered from the
+drawer, the last-frame hint is gone and the expansion box replaced the Expand toggle).
 
 ```
 Animate

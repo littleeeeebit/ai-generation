@@ -39,7 +39,7 @@ export function RatioPicker(props: {
 
   const mp = Number(megapixels)
   return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Aspect ratio">
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="비율">
       {shown.map((r) => (
         <button
           key={r}
@@ -52,7 +52,7 @@ export function RatioPicker(props: {
         </button>
       ))}
       <Input
-        aria-label="Custom ratio W:H"
+        aria-label="직접 입력한 비율 W:H"
         placeholder="W:H"
         value={custom}
         className="h-7 w-16 px-2 text-xs tabular-nums"
@@ -63,12 +63,12 @@ export function RatioPicker(props: {
       {!single && <button
         type="button"
         aria-pressed={pool}
-        title="Random: draw a ratio from the selection for each image"
+        title="고른 비율 중 하나를 그림마다 무작위로"
         className="flex h-7 items-center gap-1 rounded-[6px] px-2 text-xs font-medium text-muted-foreground hover:text-foreground aria-pressed:text-foreground"
         onClick={() => { if (pool) onChange([selected[0]]); setPool(!pool) }}
       >
         <Shuffle className="size-3.5" />
-        Random
+        무작위
       </button>}
       <span className="pl-1 text-xs font-medium text-muted-foreground tabular-nums">
         ~{Number.isFinite(mp) && mp > 0 ? mp.toFixed(1) : '1.0'} MP

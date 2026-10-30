@@ -1,16 +1,15 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search as SearchIcon, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api, charactersQuery, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Adherence, type Artifact, type CastMember, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
+import { api, charactersQuery, fileUrl, HOLDS, I2V, loraLabel, lorasQuery, modeLabel, modeOf, MODES, onEvent, patchLora, posterUrl, uploadFile, type Adherence, type Artifact, type CastMember, type Control, type LoraRef, type Origin, type VideoInfo, type WanLoraRef } from './api'
 import { CharacterThumb } from './CharacterChips'
 import { MakeCharacter } from './Characters'
 import { Button } from './components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
-import { ANIMA } from './request' // whose `loras` are Anima LoRAs, which a character made from its image can keep
-import { timingLines, type Timings } from './timings'
+import { ANIMA, fieldLabel, optionLabel } from './request' // ANIMA: whose `loras` are Anima LoRAs, which a character made from its image can keep
+import { secs, timingLines, type Timings } from './timings'
 
 const PAGE = 60
-const ROW_H = 240 // px, target row height of the justified grid
 const SCALES = [1.5, 2, 3, 4] // upscale.seedvr2 `scale`, 1.5–4
 
 type Copy = (pipeline: string, params: Record<string, unknown>) => void
@@ -130,23 +129,22 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
       <SearchBar value={search} onChange={setSearch} />
       {(upload.busy > 0 || upload.error) && (
         <p role="status" className={`pb-2 text-xs font-medium ${upload.error ? 'text-destructive' : 'text-muted-foreground'}`}>
-          {upload.busy > 0 ? `Uploading ${upload.busy}…` : upload.error}
+          {upload.busy > 0 ? `${upload.busy}개 올리는 중…` : upload.error}
         </p>
       )}
       {q.isSuccess && items.length === 0 ? (
         <p className="pt-24 text-center text-sm text-muted-foreground">
-          {searching ? 'Nothing matches these tags.' : 'No images yet. Write a prompt below, or drop an image or a video here.'}
+          {searching ? '이 태그에 맞는 그림이 없습니다.' : '아직 그림이 없습니다. 아래에 프롬프트를 쓰거나, 그림이나 영상을 여기에 끌어다 놓으세요.'}
         </p>
       ) : (
-        // Justified rows: each tile grows by its aspect, so a row fills the width at about ROW_H
-        // and every image keeps its shape. The trailing filler stops a short last row stretching.
-        <ul className="flex flex-wrap gap-2">
+        // Equal squares, each image centre-cropped: every row lines up at any width. The drawer
+        // shows the whole image.
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
           {items.map((a) => (
-            <li key={a.id} style={{ flexGrow: a.width / a.height, flexBasis: (a.width / a.height) * ROW_H }}>
+            <li key={a.id}>
               <Tile artifact={a} onOpen={() => setSelected(a)} />
             </li>
           ))}
-          <li aria-hidden className="grow-[10]" />
         </ul>
       )}
       <div ref={sentinel} />
@@ -182,6 +180,11 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
 }
 
 const videoInfo = (a: Artifact) => (JSON.parse(a.request_json) as { video?: VideoInfo }).video
+const CONTROL: Record<string, string> = { pose: '포즈', depth: '깊이', any: '선' }
+/** A stored parameter as one line: a list of objects (controls) as JSON, not "[object Object]". */
+const shownValue = (v: unknown): string =>
+  Array.isArray(v) ? v.map((x) => (typeof x === 'object' && x !== null ? JSON.stringify(x) : String(x))).join(', ')
+    : typeof v === 'object' && v !== null ? JSON.stringify(v) : typeof v === 'boolean' ? (v ? '예' : '아니오') : String(v)
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 
 /** A gallery tile: the poster; a video plays muted while hovered. */
@@ -191,9 +194,8 @@ function Tile({ artifact: a, onOpen }: { artifact: Artifact; onOpen: () => void 
   return (
     <button
       type="button"
-      aria-label={`Open ${video ? 'video' : 'image'} ${a.id}`}
-      style={{ aspectRatio: `${a.width} / ${a.height}` }}
-      className="relative block w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      aria-label={`${video ? '영상' : '그림'} ${a.id} 열기`}
+      className="relative block aspect-square w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       onClick={onOpen}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
@@ -204,7 +206,7 @@ function Tile({ artifact: a, onOpen }: { artifact: Artifact; onOpen: () => void 
         <img src={posterUrl(a.id!)} alt="" loading="lazy" className="size-full object-cover" />
       )}
       {a.pipeline === 'upload' && (
-        <span className="absolute top-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium">upload</span>
+        <span className="absolute top-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium">업로드</span>
       )}
       {video && (
         <span className="absolute right-1.5 bottom-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium tabular-nums">
@@ -216,7 +218,7 @@ function Tile({ artifact: a, onOpen }: { artifact: Artifact; onOpen: () => void 
 }
 
 const STEP_LABEL: Record<string, string> = {
-  't2i.anima': 'image', 'detail.face': 'faces', 'i2v.wan22': 'clip', 'upscale.seedvr2': 'upscaled', 'video.retime': 'held',
+  't2i.anima': '그림', 'detail.face': '얼굴', 'i2v.wan22': '영상', 'upscale.seedvr2': '업스케일', 'video.retime': '프레임 유지',
 }
 
 /** A job's other artifacts: a recipe's steps (image, clip, upscale, hold) or a clip and its held
@@ -230,7 +232,7 @@ function SameJob({ artifact, onOpen }: { artifact: Artifact; onOpen: (id: number
   if (all.length < 2) return null
   return (
     <section className="space-y-2">
-      <h3 className="text-xs font-medium text-muted-foreground">Job #{artifact.job_id}</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">작업 #{artifact.job_id}</h3>
       <ol className="flex flex-wrap gap-2">
         {all.map((a) => {
           const from = (JSON.parse(a.parent_ids ?? '[]') as number[]).filter((p) => all.some((o) => o.id === p))
@@ -267,7 +269,7 @@ function JobTime({ artifact }: { artifact: Artifact }) {
   if (!t) return null
   return (
     <section className="space-y-1">
-      <h3 className="text-xs font-medium text-muted-foreground">Time · job #{artifact.job_id} · {t.total.toFixed(1)} s</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">걸린 시간 · 작업 #{artifact.job_id} · {secs(t.total)}</h3>
       <ul className="text-xs tabular-nums">
         {timingLines(t).map((line) => <li key={line}>{line}</li>)}
       </ul>
@@ -310,19 +312,19 @@ function SearchBar({ value, onChange }: { value: Search; onChange: (s: Search) =
         {chips.map(({ t, ex }) => (
           <span key={t} className={`flex h-6 items-center gap-1 rounded-[4px] pl-2 text-xs font-medium ${ex ? 'bg-destructive/15 text-destructive' : 'bg-muted'}`}>
             {ex && '−'}{tagLabel(t)}
-            <button type="button" aria-label={`Remove ${tagLabel(t)}`} className="grid size-6 place-items-center opacity-60 hover:opacity-100" onClick={() => remove(t)}>
+            <button type="button" aria-label={`${tagLabel(t)} 빼기`} className="grid size-6 place-items-center opacity-60 hover:opacity-100" onClick={() => remove(t)}>
               <X className="size-3" />
             </button>
           </span>
         ))}
         <input
           role="combobox"
-          aria-label="Search by tag"
+          aria-label="태그로 검색"
           aria-expanded={shown.length > 0}
           aria-controls="tag-suggestions"
           aria-activedescendant={shown.length ? `tag-suggestion-${active}` : undefined}
           value={text}
-          placeholder={chips.length ? '' : 'Search by tag, -tag to exclude'}
+          placeholder={chips.length ? '' : '태그로 검색, -태그는 빼기'}
           className="h-7 min-w-32 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           onChange={(e) => { setText(e.target.value); setActive(0); setOpen(true) }}
           onFocus={() => setOpen(true)}
@@ -369,13 +371,13 @@ function Tags({ artifact, onTag }: { artifact: Artifact; onTag: (tag: string) =>
   if (tags.length === 0) return null
   return (
     <section className="space-y-2">
-      <h3 className="text-xs font-medium text-muted-foreground">Tags</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">태그</h3>
       <ul className="flex flex-wrap gap-1.5">
         {tags.map((t) => (
           <li key={t.tag}>
             <button
               type="button"
-              title={`Search for ${tagLabel(t.tag)}`}
+              title={`${tagLabel(t.tag)} 검색`}
               className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card px-2 text-xs font-medium hover:bg-muted"
               onClick={() => onTag(t.tag)}
             >
@@ -411,22 +413,23 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
   const wan = modeOf(artifact.pipeline) === I2V // Wan or H3 from a first frame
   const refs = (request.references as number[] | undefined) ?? []
   const parentLabel = (id: number) =>
-    id === request.mask ? `mask #${id}`
-      : refs.includes(id) ? `ref ${refs.indexOf(id) + 1} #${id}`
-      : wan ? `${id === request.last ? 'last' : 'first'} #${id}`
-        : `${controls.find((c) => c.map === id)?.type ?? 'from'} #${id}`
+    id === request.mask ? `마스크 #${id}`
+      : refs.includes(id) ? `참조 ${refs.indexOf(id) + 1} #${id}`
+      : wan ? `${id === request.last ? '마지막 프레임' : '첫 프레임'} #${id}`
+        : `${CONTROL[controls.find((c) => c.map === id)?.type ?? ''] ?? '원본'} #${id}`
   // Copied into the bar only by a pipeline that is one of its modes.
   const copyable = !upload && MODES.some((m) => m.pipeline === modeOf(artifact.pipeline))
   const loras = (request.loras as (LoraRef & WanLoraRef)[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
   const adherence = artifact.adherence as Adherence | null | undefined
   // Shown in their own sections or the header, or (expand) always null on a stored image.
-  // `characters` is always empty on a result: `cast` says who it was made with.
-  const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand', 'video', 'cast', 'characters'].includes(k))
+  // `characters` is always empty on a result: `cast` says who it was made with. An upload's
+  // `filename` and `kind` are the header's.
+  const params = Object.entries(request).filter(([k]) => !['loras', 'origin', 'expand', 'video', 'cast', 'characters', 'filename', 'kind'].includes(k))
   // The locked tags and the idea back in the bar, so Generate writes new variants.
   const expandAgain = (o: Origin) => {
     const { origin: _, ...rest } = request
-    onCopy({ ...rest, prompt: o.locked, expand: { on: true, idea: o.idea, provider: o.provider, model: o.model } })
+    onCopy({ ...rest, prompt: o.locked, expand: { idea: o.idea, provider: o.provider, model: o.model } })
   }
   const qc = useQueryClient()
   const { data: known = [] } = useQuery(lorasQuery)
@@ -439,24 +442,25 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
     <>
       <SheetHeader>
         <SheetTitle className="text-base font-semibold">
-          {{ mask: 'Mask', control: 'Control map', video: 'Video' }[artifact.kind ?? ''] ?? 'Image'} #{artifact.id}
+          {{ mask: '마스크', control: '컨트롤 맵', video: '영상' }[artifact.kind ?? ''] ?? '그림'} #{artifact.id}
         </SheetTitle>
         <SheetDescription className="text-xs font-medium tabular-nums">
-          {upload ? `upload · ${request.filename || 'pasted'}` : artifact.pipeline} · {artifact.width} × {artifact.height}
-          {video && ` · ${clock(video.duration)} · ${video.fps} fps${video.audio ? '' : ' · no sound'}`}
+          {upload ? `업로드 · ${request.filename || '붙여넣은 파일'}` : artifact.pipeline} · {artifact.width} × {artifact.height}
+          {video && ` · ${clock(video.duration)} · ${video.fps} fps${video.audio ? '' : ' · 소리 없음'}`}
         </SheetDescription>
       </SheetHeader>
       <div className="space-y-4 px-4 pb-4">
+        {/* The whole image or clip, uncropped: the gallery's tile is a square crop. */}
         {video ? (
           <video key={artifact.id} src={fileUrl(artifact.id!)} poster={posterUrl(artifact.id!)} controls playsInline className="w-full rounded-[6px] bg-muted" />
         ) : (
           <a className="block" href={fileUrl(artifact.id!)} target="_blank" rel="noreferrer">
-            <img src={fileUrl(artifact.id!)} alt={`Image ${artifact.id}`} className="w-full rounded-[6px] bg-muted" />
+            <img src={fileUrl(artifact.id!)} alt={`그림 ${artifact.id}`} className="w-full rounded-[6px] bg-muted" />
           </a>
         )}
         {parents.length > 0 && (
           <section className="space-y-2">
-            <h3 className="text-xs font-medium text-muted-foreground">Made from</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">만든 재료</h3>
             <ul className="flex flex-wrap gap-2">
               {parents.map((id) => (
                 <li key={id}>
@@ -475,40 +479,41 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
         )}
         <SameJob artifact={artifact} onOpen={onOpen} />
         <JobTime artifact={artifact} />
-        {copyable && <Button className="w-full" onClick={() => onCopy(request)}>Copy parameters to generate bar</Button>}
+        {copyable && <Button className="w-full" onClick={() => onCopy(request)}>이 설정 불러오기</Button>}
         {image && (
+          // The only way into the modes that start from an image; each button names its mode.
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => actions.onAnimate(artifact.id!)}>Animate</Button>
+            <Button variant="secondary" onClick={() => actions.onAnimate(artifact.id!)}>{modeLabel(I2V)}</Button>
             <Button
               variant="secondary"
               disabled={!actions.onLastFrame}
-              title={actions.onLastFrame ? 'The clip ends on this image' : 'Pick a first frame with "Animate" first'}
+              title={actions.onLastFrame ? '영상이 이 그림에서 끝난다' : `먼저 ${modeLabel(I2V)}로 첫 프레임을 고르세요`}
               onClick={() => actions.onLastFrame?.(artifact.id!)}
             >
-              Use as last frame
+              마지막 프레임으로
             </Button>
             {actions.onReference && (
-              <Button variant="secondary" className="col-span-2" title="The next reference of H3 · references, or MOSS Base's Picture 1" onClick={() => actions.onReference!(artifact.id!)}>
-                Use as reference
+              <Button variant="secondary" className="col-span-2" title="H3 · 참조의 다음 참조, 또는 MOSS Base의 참조 그림" onClick={() => actions.onReference!(artifact.id!)}>
+                참조로 쓰기
               </Button>
             )}
-            <Button variant="secondary" onClick={() => onRedraw('i2i')}>Redraw (i2i)</Button>
-            <Button variant="secondary" onClick={() => onRedraw('inpaint')}>Inpaint</Button>
-            <Button variant="secondary" onClick={() => actions.onDetail(artifact)}>Detail faces</Button>
-            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'pose')}>Extract pose</Button>
-            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'depth')}>Extract depth</Button>
-            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'grey')} title="Greyscale, for the Lines control">
-              Extract lines
+            <Button variant="secondary" onClick={() => onRedraw('i2i')}>{modeLabel('i2i.anima')}</Button>
+            <Button variant="secondary" onClick={() => onRedraw('inpaint')}>{modeLabel('inpaint.anima')}</Button>
+            <Button variant="secondary" onClick={() => actions.onDetail(artifact)}>{modeLabel('detail.face')}</Button>
+            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'pose')}>포즈 추출</Button>
+            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'depth')}>깊이 추출</Button>
+            <Button variant="secondary" onClick={() => actions.onExtract(artifact.id!, 'grey')} title="회색조, 선 컨트롤용">
+              선 추출
             </Button>
             <Button
               variant={making ? 'secondary' : 'ghost'}
               className="col-span-2 border"
               aria-expanded={making}
-              title="A character sheet from this image: it becomes the first reference"
+              title="이 그림을 첫 참조로 하는 캐릭터"
               onClick={() => { setMaking((m) => !m); setMade(null) }}
             >
               <UserRound />
-              Make character
+              캐릭터 만들기
             </Button>
           </div>
         )}
@@ -519,92 +524,92 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
             onDone={(c) => { setMaking(false); setMade(c.name) }}
           />
         )}
-        {made && <p role="status" className="text-xs font-medium text-muted-foreground">Saved "{made}": add it from the Character chip in the bar.</p>}
+        {made && <p role="status" className="text-xs font-medium text-muted-foreground">"{made}" 저장됨</p>}
         {(image || video) && (
           <div className="flex gap-2">
             <select
-              aria-label="Upscale factor"
+              aria-label="업스케일 배율"
               className="h-9 rounded-[6px] border bg-background px-2 text-sm font-medium tabular-nums"
               value={scale}
               onChange={(e) => setScale(Number(e.target.value))}
             >
               {SCALES.map((s) => <option key={s} value={s}>×{s}</option>)}
             </select>
-            <Button variant="secondary" className="flex-1" onClick={() => actions.onUpscale(artifact.id!, scale)}>Upscale</Button>
+            <Button variant="secondary" className="flex-1" onClick={() => actions.onUpscale(artifact.id!, scale)}>업스케일</Button>
           </div>
         )}
         {video && (
           <div className="flex gap-2">
             <select
-              aria-label="Hold"
+              aria-label="프레임 유지 방식"
               className="h-9 rounded-[6px] border bg-background px-2 text-sm font-medium"
               value={hold}
               onChange={(e) => setHold(e.target.value as (typeof HOLDS)[number])}
             >
-              {HOLDS.map((h) => <option key={h} value={h}>{h === 'auto' ? 'auto (twos when fast)' : `on ${h}`}</option>)}
+              {HOLDS.map((h) => <option key={h} value={h}>{optionLabel('hold', h)}</option>)}
             </select>
             <Button
               variant="secondary"
               className="flex-1"
-              title="Show each drawing for two or three frames of a 24 fps clip, for a hand-drawn feel"
+              title="24fps 영상에서 그림 한 장을 2~3프레임씩 보여 손그림 느낌을 낸다 (자동: 빠른 움직임에 2프레임씩)"
               onClick={() => actions.onHold(artifact.id!, hold)}
             >
-              Hold frames
+              프레임 유지
             </Button>
           </div>
         )}
-        {artifact.kind === 'control' && <Button className="w-full" onClick={() => actions.onControl(artifact)}>Use as control</Button>}
+        {artifact.kind === 'control' && <Button className="w-full" onClick={() => actions.onControl(artifact)}>컨트롤로 쓰기</Button>}
         {origin && (
           <section className="space-y-2">
-            <h3 className="text-xs font-medium text-muted-foreground">Expanded from</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">확장한 아이디어</h3>
             <p className="text-sm break-words">{origin.idea}</p>
             {origin.idea_en && <p className="text-sm break-words text-muted-foreground">{origin.idea_en}</p>}
             <p className="text-xs font-medium text-muted-foreground tabular-nums">
-              {origin.provider} · {origin.model}{origin.variant !== undefined && ` · variant ${origin.variant + 1}`}
+              {origin.provider} · {origin.model}{origin.variant !== undefined && ` · 변형 ${origin.variant + 1}`}
             </p>
             {origin.fixed && origin.fixed.length > 0 && (
               <p className="text-sm break-words">
-                <span className="text-xs font-medium text-muted-foreground">Fixed </span>
+                <span className="text-xs font-medium text-muted-foreground">고침 </span>
                 {origin.fixed.map(([from, to]) => `${from} → ${to}`).join(', ')}
               </p>
             )}
             {origin.repaired && origin.repaired.length > 0 && (
               <p className="text-sm break-words">
-                <span className="text-xs font-medium text-muted-foreground">Repaired </span>
+                <span className="text-xs font-medium text-muted-foreground">사전으로 바꿈 </span>
                 {origin.repaired.map(([from, to]) => `${from} → ${to}`).join(', ')}
               </p>
             )}
             {origin.dropped && origin.dropped.length > 0 && (
               <p className="text-sm break-words">
-                <span className="text-xs font-medium text-muted-foreground">Dropped </span>
+                <span className="text-xs font-medium text-muted-foreground">뺌 </span>
                 {origin.dropped.map(([tag, reason]) => `${tag} (${reason})`).join(', ')}
               </p>
             )}
             {origin.rare && origin.rare.length > 0 && (
               <p className="text-sm break-words">
-                <span className="text-xs font-medium text-muted-foreground">Rare </span>
-                {origin.rare.map(([tag, posts]) => `${tag} (${posts} posts)`).join(', ')}
+                <span className="text-xs font-medium text-muted-foreground">드문 태그 </span>
+                {origin.rare.map(([tag, posts]) => `${tag} (게시물 ${posts})`).join(', ')}
               </p>
             )}
             {adherence && (
-              <p className="text-sm tabular-nums" title={adherence.outside.length ? `Outside: ${adherence.outside.map(tagLabel).join(', ')}` : undefined}>
-                <span className="text-xs font-medium text-muted-foreground">Adherence </span>
-                {adherence.found.length} / {adherence.found.length + adherence.missed.length} requested tags found
-                {adherence.outside.length > 0 && ` · ${adherence.outside.length} outside the tagger's vocabulary`}
+              <p className="text-sm tabular-nums" title={adherence.outside.length ? `태거 어휘 밖: ${adherence.outside.map(tagLabel).join(', ')}` : undefined}>
+                <span className="text-xs font-medium text-muted-foreground">반영 </span>
+                요청한 태그 {adherence.found.length + adherence.missed.length}개 중 {adherence.found.length}개 보임
+                {adherence.outside.length > 0 && ` · ${adherence.outside.length}개는 태거 어휘 밖`}
               </p>
             )}
             {adherence && adherence.missed.length > 0 && (
               <p className="text-sm break-words">
-                <span className="text-xs font-medium text-muted-foreground">Missed </span>
+                <span className="text-xs font-medium text-muted-foreground">안 보임 </span>
                 {adherence.missed.map(tagLabel).join(', ')}
               </p>
             )}
-            <Button variant="secondary" className="w-full" onClick={() => expandAgain(origin)}>Expand again</Button>
+            <Button variant="secondary" className="w-full" onClick={() => expandAgain(origin)}>다시 확장</Button>
           </section>
         )}
         {cast.length > 0 && (
           <section className="space-y-2">
-            <h3 className="text-xs font-medium text-muted-foreground">Characters</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">캐릭터</h3>
             <ul className="flex flex-wrap gap-2">
               {cast.map((m) => (
                 <li key={m.id} title={m.tags} className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card pr-2 pl-1 text-xs font-medium">
@@ -617,7 +622,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
         )}
         {loras.length > 0 && (
           <section className="space-y-2">
-            <h3 className="text-xs font-medium text-muted-foreground">LoRAs</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">LoRA</h3>
             <ul className="space-y-1">
               {loras.map((l) => {
                 const pinned = known.find((k) => k.name === l.name)?.preview_artifact_id === artifact.id
@@ -628,7 +633,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
                       {wan ? `H ${l.strength_high ?? 1} · L ${l.strength_low ?? 1}` : `M ${l.strength_model ?? 1} · TE ${l.strength_te ?? 1}`}
                     </span>
                     <Button variant="ghost" size="sm" className="ml-auto shrink-0 text-sm" disabled={pinned} onClick={() => setPreview(l.name)}>
-                      {pinned ? 'Preview' : 'Set as preview'}
+                      {pinned ? '미리보기' : '미리보기로 지정'}
                     </Button>
                   </li>
                 )
@@ -640,8 +645,8 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
         <dl className="space-y-3">
           {params.map(([k, v]) => (
             <div key={k} className="space-y-0.5">
-              <dt className="text-xs font-medium text-muted-foreground">{k}</dt>
-              <dd className="text-sm break-words tabular-nums">{typeof v === 'object' && v !== null ? (Array.isArray(v) ? v.join(', ') : JSON.stringify(v)) : String(v)}</dd>
+              <dt className="text-xs font-medium text-muted-foreground">{fieldLabel(k)}</dt>
+              <dd className="text-sm break-words tabular-nums">{shownValue(v)}</dd>
             </div>
           ))}
         </dl>
