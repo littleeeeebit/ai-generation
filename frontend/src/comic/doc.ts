@@ -124,6 +124,7 @@ export type Settings = {
   unify: UnifySettings // phase 18: the unifying pass (default on)
   upscale: UpscaleSettings // phase 21: per-panel SeedVR2 (default off)
   renderer: Renderer // MOSS 3: what panels render on (default anima)
+  cfg_end: number // speed 2: the fraction of an Anima render's steps CFG runs on (0.5–1; 1 for an older episode)
 }
 /** The panel renderer: Anima, or MOSS Base with CharRef, which skips Anima's pose, face detail,
  *  continuation and unifying pass (service.ANIMA_ONLY). */

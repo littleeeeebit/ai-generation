@@ -486,12 +486,12 @@ def test_switching_the_mode_stales_only_the_panels_it_changes(c, t2i):
     # the second panel keeps colour by an explicit override; the episode turns monochrome
     ep["pages"][0]["panels"][1]["colour_mode"] = "colour"
     colour_hashes = {pid: get(c, ep)["panels"][pid]["input_hash"] for pid in (one, two)}
-    ep = save(c, ep, settings={"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "monochrome"}).json()
+    ep = save(c, ep, settings={**ep["settings"], "colour_mode": "monochrome"}).json()
     assert ep["panels"][one]["status"] == "stale" and ep["panels"][two]["status"] == "review"
     assert ep["pages"][0]["panels"][0]["image_id"] is not None  # the old image stays until a rerender
     assert ep["exports"][0]["stale"]
     # back to colour: the renders read current again, as they were made
-    ep = save(c, ep, settings={"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour"}).json()
+    ep = save(c, ep, settings={**ep["settings"], "colour_mode": "colour"}).json()
     assert {pid: ep["panels"][pid]["status"] for pid in (one, two)} == {one: "review", two: "review"}
     assert {pid: ep["panels"][pid]["input_hash"] for pid in (one, two)} == colour_hashes
 

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 import torch.nn.functional as F
+from diffusers.guiders import ClassifierFreeGuidance
 from pydantic import ValidationError
 from studio.engine import parity, prompt, tags
 from studio.engine.llm import Variant
@@ -114,7 +115,7 @@ def test_engine_2_text_step_writes_the_conditioning(monkeypatch):
     state = PipelineState()
     for k, v in {"engine": 2, "prompt": "(a:1.2)", "negative_prompt": None}.items():
         state.set(k, v)
-    components = SimpleNamespace(guider=SimpleNamespace(num_conditions=2))
+    components = SimpleNamespace(guider=ClassifierFreeGuidance(guidance_scale=4.5))
     parity.TextEncoderStep()(components, state)
     parity.TextConditioningStep()(components, state)  # skipped: nothing to overwrite with
     assert state.get("prompt_embeds") == "cond[(a:1.2)]"

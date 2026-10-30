@@ -55,6 +55,7 @@ const i2i = {
     source: { type: 'integer' },
     megapixels: { anyOf: [{ type: 'number', minimum: 0.25 }, { type: 'null' }], default: null },
     strength: { type: 'number', default: 0.6 },
+    cfg_end: { type: 'number', default: 0.7 },
   },
 }
 
@@ -63,8 +64,8 @@ test('a nullable number is parsed through its non-null branch', () => {
 })
 
 test('switching modes keeps shared fields and resets the rest to the new defaults', () => {
-  const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4 }
-  assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6 })
+  const t2i = { prompt: 'a cat', megapixels: 2, ratios: ['2:3'], width: 896, source: 4, cfg_end: 0.8 }
+  assert.deepEqual(retarget(i2i, t2i), { prompt: 'a cat', source: 4, megapixels: '', strength: 0.6, cfg_end: 0.8 })
 })
 
 test('switching between Anima and MOSS keeps the prompt and ratios, each model its own knobs', () => {

@@ -7,7 +7,7 @@ import { flat, type Values } from './request'
 // Input step per numeric field; the rest step by 1 (integers) or 0.5 (numbers). Wan's frames
 // step by 4 from 17, so every value is 4n + 1.
 const STEP: Record<string, number> = {
-  megapixels: 0.05, strength: 0.05, crop_factor: 0.25, frames: 4, motion_amplitude: 0.05, boundary: 0.01,
+  megapixels: 0.05, strength: 0.05, cfg_end: 0.05, crop_factor: 0.25, frames: 4, motion_amplitude: 0.05, boundary: 0.01,
 }
 
 /** One labelled knob per schema field in `keys`, in the schema's order: a select for an enum, a

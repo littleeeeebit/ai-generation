@@ -39,6 +39,9 @@ NEGATIVE = (
     "chromatic aberration"
 )
 MIN_SIDE, MAX_SIDE = 256, 2048
+# The fraction of the steps CFG runs on; the rest run the conditional forward alone. The default is
+# the speed quality gate's (docs/plans/speed/2-cfg-tail.md).
+CFG_END = 0.6
 
 
 def round16(x: float) -> int:
@@ -174,6 +177,8 @@ class AnimaRequest(WithCharacters):
     controls: list[Control] = Field([], max_length=3, title="Controls")
     steps: int = Field(30, ge=1, le=100)
     cfg: float = Field(4.5, ge=1.0, le=15.0, title="CFG")
+    # A request without the key ran CFG on every step (_legacy_cfg_end).
+    cfg_end: float = Field(CFG_END, ge=0.5, le=1.0, title="CFG end")
     sampler: Literal[SAMPLERS] = "euler"
     scheduler: Literal[SCHEDULERS] = "sgm_uniform"
     shift: float = Field(3.0, ge=1.0, le=10.0)
@@ -185,6 +190,15 @@ class AnimaRequest(WithCharacters):
     # ComfyUI's conditioning, timestep and weight syntax (studio.engine.parity). Only t2i also
     # runs engine 1, for requests stored before phase 4.
     engine: Literal[2] = 2
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_cfg_end(cls, data: Any) -> Any:
+        """No request stored before speed plan 2 carries `cfg_end`, and each must reproduce its
+        image; the frontend sends every schema field, so a new request gets the default."""
+        if isinstance(data, dict) and "cfg_end" not in data:
+            data = {**data, "cfg_end": 1.0}
+        return data
 
     @model_validator(mode="after")
     def _prompt_or_expand(self):
@@ -269,10 +283,12 @@ class AnimaPipeline:
         return expand(self.expander, self.tags_path, req.prompt, req.expand, req.batch, req.engine == 2, ctx)
 
     def model(self, req: AnimaRequest, ctx: RunContext):
-        """Anima on the GPU with this request's CFG and LoRAs."""
+        """Anima on the GPU with this request's CFG, the step it ends at, and LoRAs."""
         # Moves Anima back to the GPU after a local expansion, merged LoRAs and all.
         pipe = ctx.engine.get(ANIMA)
         pipe.guider.guidance_scale = req.cfg
+        # diffusers' own CFG stop: from step int(cfg_end * steps) on, one conditional forward a step.
+        pipe.guider._stop = req.cfg_end
         for ref in req.loras:
             if not ref._path.is_file():
                 raise lora.LoraError(f"LoRA {ref.name!r} was removed after the job was queued")

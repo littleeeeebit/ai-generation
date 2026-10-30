@@ -17,7 +17,7 @@ export function initialValues(schema: RequestSchema): Values {
 // What every Anima pipeline means the same way. Switching modes keeps these and resets the rest:
 // megapixels, for one, is a budget in t2i and "keep the source's size" (null) in i2i.
 const SHARED = [
-  'prompt', 'negative_prompt', 'loras', 'steps', 'cfg', 'sampler', 'scheduler', 'shift', 'seed',
+  'prompt', 'negative_prompt', 'loras', 'steps', 'cfg', 'cfg_end', 'sampler', 'scheduler', 'shift', 'seed',
   'batch', 'expand', 'source', 'mask', 'controls', 'characters',
 ]
 

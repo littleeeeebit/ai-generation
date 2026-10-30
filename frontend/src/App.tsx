@@ -181,7 +181,7 @@ export default function App() {
     if (!next) return
     const request = JSON.parse(a.request_json) as Values
     const own = a.pipeline === 'upload' ? {} : Object.fromEntries(
-      ['prompt', 'negative_prompt', 'loras', 'cfg', 'sampler', 'scheduler', 'shift', 'seed', 'controls']
+      ['prompt', 'negative_prompt', 'loras', 'cfg', 'cfg_end', 'sampler', 'scheduler', 'shift', 'seed', 'controls']
         .filter((k) => k in request).map((k) => [k, request[k]]),
     )
     setPipeline('detail.face')
