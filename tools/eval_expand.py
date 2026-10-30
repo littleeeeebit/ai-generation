@@ -91,7 +91,13 @@ def record(args) -> None:
     out_path = args.out or HERE / "runs" / f"{args.provider}-{args.model}.json"
     rows = []
     for it in items:
-        idea = ex.translate(it["idea"]) if has_hangul(it["idea"]) else it["idea"]
+        idea = it["idea"]
+        if has_hangul(idea):
+            try:
+                idea = ex.translate(idea)
+            except ExpandError:  # as anima_base.english: a hosted expander reads the Korean as written
+                if args.provider == "local":
+                    raise
         messages = expand_messages("", idea, args.n)
         calls, variants = [], None
         for _ in range(2):  # the adapter's one retry

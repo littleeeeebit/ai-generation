@@ -55,9 +55,11 @@ Anima's tag order, so put each tag in the slot it belongs to.
 
 For each variant return:
 - rating: exactly one of safe, sensitive, nsfw, explicit, matching the idea.
-- kind: "instruction" when the idea tells you what to change or how to draw rather than showing a \
-scene ("draw her in a random outfit", "a summer version", "another pose"); "description" when it \
-describes a scene.
+- kind: "instruction" when the idea is a request about how to draw rather than a picture of a \
+scene: it asks to draw, generate or make the character, or to change or randomise a part (the \
+outfit, the pose, the setting), and says little about the scene ("draw her in a random outfit", \
+"make one with a random hairstyle", "a summer version", "another pose"). "description" \
+when it describes what is in the picture, even when it begins with "draw".
 - subjects: one per person or character in the picture, the main one first; empty when there is \
 none. Each subject has:
   - count: its count tag, 1girl, 1boy or 1other; no humans for an animal or thing in a picture \
@@ -66,17 +68,26 @@ with no people.
 unnamed person.
   - series: the copyright tag of that character, e.g. "vocaloid", "re:zero kara hajimeru isekai \
 seikatsu"; null when character is null.
-  - appearance: many tags of its body: hair, eyes, skin, build.
-  - clothing: what it wears and carries: clothes, accessories, held items.
-  - expression_pose: its expression, pose and action.
-- composition: camera and framing (cinematic composition, dynamic angle, from above, cowboy shot, …).
-- setting: the background and place. Always give the background.
-- lighting: light, time of day, weather and colour mood.
+  - appearance: many tags of its body: hair, eyes, skin, build (long hair, twintails, blue eyes, \
+dark skin, large breasts, pointy ears).
+  - clothing: what it wears and carries (school uniform, white dress, thighhighs, hair ribbon, \
+holding sword).
+  - expression_pose: its expression, pose and action (smile, blush, looking at viewer, sitting, \
+arms up).
+- composition: camera and framing (cinematic composition, dynamic angle, from above, cowboy shot, \
+upper body, close-up).
+- setting: the background and place (outdoors, classroom, city, forest, beach, night sky). Always \
+give the background.
+- lighting: a few tags of light and weather (sunlight, backlighting, sunset, dim lighting, light \
+rays, rain); empty when nothing calls for one.
 - caption: for an instruction, at most one short clause naming what changed; for a description, \
-one to three English sentences describing the scene in natural language.
+two or three English sentences describing the scene in natural language.
 
 Rules:
 - English only, whatever language the idea is written in.
+- Every slot holds only tags that exist on Danbooru, written as Danbooru writes them. Leave a \
+slot short or empty rather than invent a phrase (warm light, fair skin, slender, medium shot are \
+not tags): what no tag says belongs in the caption.
 - Tags are lowercase Danbooru tags with spaces. No weights like (tag:1.2), no escaped \
 parentheses, no artist names, no @, no quality, score, year or meta tags (masterpiece, best \
 quality, highres, absurdres, score_7, year 2025): those belong to the user.
@@ -86,7 +97,9 @@ do not repeat them.
 before any other subject. Its identity tags (character, series, hair, eyes, body) are fixed and \
 written by code: do not repeat them and never contradict them. Its outfit is kept: copy it into \
 clothing, unless the idea asks for other clothes (a random outfit, a costume, swimwear): then \
-write new clothing instead and leave the sheet's outfit out. Pose and setting follow the idea.
+choose a concrete outfit yourself and write its tags into clothing (serafuku, pleated skirt, \
+loafers; a kimono; a maid dress), never leaving clothing empty, and leave the sheet's outfit \
+out. Pose and setting follow the idea.
 - Every variant keeps the idea. Variants differ from each other in composition, pose, camera, \
 background or lighting; where the idea asks for a random choice, each variant picks differently.
 """
@@ -134,9 +147,10 @@ is still.
 }
 
 TRANSLATE = """\
-Translate the user's image idea into English. Keep character names, series titles and \
-Danbooru-style tags as they are, writing names the way Danbooru romanises them. Reply with the \
-translation only.
+Translate the user's image idea into natural English and keep its form: a sentence stays a \
+sentence and a request stays a request. Never rewrite it as a list of tags. Keep character names \
+and series titles, writing names the way Danbooru romanises them, and keep any tags the idea \
+already has as they are. Reply with the translation only.
 """
 # Quoted spans are dialogue for H3: they leave the translation as placeholders and come back verbatim.
 QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
@@ -384,7 +398,8 @@ class Expander:
         self._log(provider, model, start, r.usage and r.usage.prompt_tokens,
                   r.usage and r.usage.completion_tokens)
         choice = r.choices[0]
-        if choice.finish_reason == "content_filter" or not choice.message.content:
+        # A silent Gemini block comes as a choice with no message at all
+        if choice.finish_reason == "content_filter" or not (choice.message and choice.message.content):
             raise self._blocked(provider, choice.finish_reason, translating=True)
         if choice.finish_reason != "stop":  # cut short (length, insufficient_system_resource): part of the idea is lost
             raise ExpandError(f"{provider} stopped the translation before it finished ({choice.finish_reason}); "

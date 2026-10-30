@@ -283,8 +283,7 @@ def expand(expander: Expander | None, tags_path: Path | None, locked: str, e: Ex
         raise ExpandError("prompt expansion is not configured in this server")
     d = tags.load(tags_path)  # before any LLM call: a missing dictionary costs nothing
     model = e.model or expander.default_model(e.provider)
-    # Every provider reads English: the expander's tags and slots hold up better on it.
-    idea_en = expander.translate(e.idea) if has_hangul(e.idea) else None
+    idea_en = english(expander, e.idea, e.provider)
     sheets = [sheet_tags(m.tags) for m in cast]
     own = [t for who, wear in sheets for t in who + wear]
     if e.provider == "local":
@@ -310,9 +309,27 @@ def expand(expander: Expander | None, tags_path: Path | None, locked: str, e: Ex
         origins.append(
             Origin(idea=e.idea, idea_en=idea_en, kind=v.kind, provider=e.provider, model=model, variant=i,
                    locked=locked, fixed=c.fixed, repaired=c.repaired, dropped=c.dropped, rare=c.rare,
-                   requested=[tags.normalise(t) for k in (tags.GENERAL, tags.CHARACTER) for t in c.by_type.get(k, [])])
+                   requested=list(dict.fromkeys(tags.normalise(t) for k in (tags.GENERAL, tags.CHARACTER)
+                                                for t in c.by_type.get(k, []))))
         )
     return prompts, origins
+
+
+def english(expander: Expander, idea: str, provider: str) -> str | None:
+    """A Korean idea in English, for every provider: the expander's slots hold up better on it.
+    None for an English idea, and for a hosted expander when the translation fails (a silent
+    block of an explicit idea): it reads Korean, so it expands the idea as written. The local
+    model does not, so its job fails with the reason."""
+    if not has_hangul(idea):
+        return None
+    try:
+        return expander.translate(idea)
+    except ExpandError:
+        if provider == "local":
+            raise
+        # Not the error itself: a lost quoted line names part of the idea, which logs never carry
+        log.warning("translation failed; %s reads the idea as written", provider)
+        return None
 
 
 class AnimaPipeline:

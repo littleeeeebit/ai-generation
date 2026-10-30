@@ -361,6 +361,27 @@ def test_a_korean_idea_is_translated_first_for_every_provider(tmp_path, provider
     assert "translate" not in log and outs[0].params["origin"]["idea_en"] is None and ex.seen == ["a girl"]
 
 
+class BlockedTranslator(FakeExpander):
+    def translate(self, idea):
+        self.log.append("translate")
+        raise ExpandError("gemini blocked the translation (None)")
+
+
+@pytest.mark.parametrize("provider", ["gemini", "deepseek", "local"])
+def test_a_failed_translation_leaves_a_hosted_expander_the_korean_and_fails_a_local_job(tmp_path, provider):
+    log = []
+    ex = BlockedTranslator(log)
+    p = T2IAnima(ex, write_csv(tmp_path / "tags.csv"))
+    r = req(expand={"idea": "비 오는 날의 소녀", "provider": provider})
+    if provider == "local":
+        with pytest.raises(ExpandError, match="blocked the translation"):
+            p.run(r, RunContext(engine=FakeEngine(log), progress=lambda _: None))
+        assert "expand" not in log
+        return
+    [out] = p.run(r, RunContext(engine=FakeEngine(log), progress=lambda _: None))
+    assert ex.seen == ["비 오는 날의 소녀"] and out.params["origin"]["idea_en"] is None
+
+
 class KindExpander(FakeExpander):
     def expand(self, locked, idea, n, provider, model, sheets=()):
         long = "She wears a random outfit, a maid dress this time; she smiles. The city glows. It is late. Rain falls."
@@ -550,8 +571,13 @@ def test_gemini_block_and_errors_never_carry_the_key(tmp_path, server, key, monk
     with pytest.raises(ExpandError, match="English") as e2:
         ex.translate("비")
     assert (ex.last_usage["tokens_in"], ex.last_usage["tokens_out"]) == (3, 5)  # the blocked call was billed and logged
+    # A silent block, a choice with no message, is a block too, not a crash
+    silent = server(lambda path, body: (200, {**completion(None, None), "choices": [
+        {"index": 0, "finish_reason": None, "message": None}]}))
+    with pytest.raises(ExpandError, match="gemini blocked the translation"):
+        Expander(Settings(tmp_path), gemini_url=silent.url + "/").translate("비")
 
-    echo = server(lambda path, body: (400, {"error": {"message": f"bad key {key}", "code": 400}}))
+    echo =server(lambda path, body: (400, {"error": {"message": f"bad key {key}", "code": 400}}))
     ex = Expander(Settings(tmp_path), gemini_url=echo.url + "/")
     with pytest.raises(ExpandError, match="HTTP 400") as e3:
         ex.expand("", "rain", 1, "gemini", "m")
