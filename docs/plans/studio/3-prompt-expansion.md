@@ -749,3 +749,69 @@ character, two, Korean, none), one image each with the same seed for every provi
   stays apart from the denominator.
 - Gemini refused `ko-neon-umbrella` (a girl with a clear umbrella on a neon street) twice. The job
   failed with "did not return 1 valid variants", and the row has no adherence.
+
+### Structured order and translation first (2026-10-30)
+
+What changed, and why (overview decision log, "F2 Korean input, every provider" and "F2 tag order
+by slots"):
+
+- A Korean idea is translated by the `translate_provider` default model before every expansion,
+  hosted or local; `origin.idea_en` holds the English the expander read. The translator keeps the
+  idea's form: in the first live run it turned a descriptive idea into a tag list, so the
+  translation prompt now forbids that. When the translation fails (a Gemini silent block, which
+  came as a choice with no message and crashed `translate` in the first eval run), a hosted
+  expander reads the Korean as written and `idea_en` stays empty; a local job fails with the
+  reason, as before.
+- The variant schema is slotted: `rating`, `kind` (instruction | description), `subjects[]`
+  {`count`, `character`, `series`, `appearance[]`, `clothing[]`, `expression_pose[]`},
+  `composition[]`, `setting[]`, `lighting[]`, `caption`. `tags.assemble` writes locked tags,
+  rating, the count tags summed per kind (`1girl` + `1girl` → `2girls`), each subject's block,
+  then composition, setting and lighting, each tag once, then the caption. An instruction keeps
+  its caption's first clause, a description its first three sentences.
+- Selected character sheets are context, not locked tags: `cast.sheet_tags` splits a sheet into
+  identity (anything without a clothing word: character, series, hair, eyes, body) and outfit.
+  Code writes the identity into the sheet's subject (the one naming its character, else the next
+  unclaimed one, else a block of its own); the outfit appears only where the model kept it. Sheet
+  tags are never dictionary-checked, repaired or repeated.
+
+The first eval recording on the slots lost DeepSeek's hit rate (72.6 %, against 81.9 %): with a
+slot per kind the model wrote 39 tags per variant instead of 27, and filled lighting (42 %
+unknown) and setting (33 %) with phrases such as `warm light`, `bright`, `fair skin`, `adult`.
+Real Danbooru examples per slot and the rule "leave a slot short rather than invent a phrase"
+brought it back. The same rule left the random-outfit live check with empty clothing, so the sheet
+rule now asks for a concrete outfit.
+
+Real calls, 2026-10-30, all 25 ideas × 4 variants, on the instructions as committed:
+
+| Row | Schema | Hit / fixed / repaired / unknown | Rare | Char + series | Rating | s / call | $ / 1k ideas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `deepseek-flash` | 96.0 % | 90.5 / 1.8 / 0.0 / 7.6 % | 0.6 % | 76.5 % | 100.0 % | 4.9 | 1.58 |
+| `deepseek-flash` + repair | 96.0 % | 90.5 / 1.8 / 5.3 / 2.4 % | 0.6 % | 82.4 % | 100.0 % | 5.8 | 1.81 |
+| `gemini-3.5-flash-lite` | 92.0 % | 85.9 / 1.1 / 0.0 / 13.1 % | 0.7 % | 64.7 % | 81.0 % | 3.3 | 2.49 |
+| `gemini-3.5-flash-lite` + repair | 92.0 % | 85.9 / 1.1 / 7.4 / 5.6 % | 0.7 % | 70.6 % | 81.0 % | 4.4 | 2.81 |
+
+- Hit rose for both (DeepSeek 81.9 → 90.5 %, Gemini 69.9 → 85.9 %). Seconds per call include the
+  translation of the eight Korean ideas.
+- Character + series with the repair fell: DeepSeek 88.2 → 82.4 %, Gemini 82.4 → 70.6 %.
+  Unknown character tags: DeepSeek 4 of 92 (`gojou satoru`, all four variants of one idea),
+  Gemini 12 of 92 (`asuka langley` among them). One idea's miss moves four variants at once, as
+  noted for the repair round above. Not a criterion of this change, and the repair round is
+  outside its scope; it is the next thing to look at.
+- Gemini failed `ko-neon-umbrella` and `ko-bed-couple` twice each, as in the adherence run.
+
+Live through the app (scratch data dir, Gemini, seed 4242), with the sheet "Miku" (`hatsune miku,
+vocaloid, twintails, very long hair, aqua hair, aqua eyes, detached sleeves, necktie, black
+skirt`):
+
+- `미쿠의 랜덤 의상을 토대로 생성해줘` with Miku's chip: kind instruction, idea_en "Generate Miku
+  based on her random outfit.", stored prompt `safe, 1girl, hatsune miku, vocaloid, twintails,
+  very long hair, aqua hair, aqua eyes, casual, hoodie, shorts, smile, standing, hands on own hips,
+  cowboy shot, city, street, sunlight. Generate Miku in a random casual outfit.` The sheet's
+  outfit is gone, its identity is there, and the image shows her in a hoodie.
+- `비 오는 밤, 네온사인이 비치는 골목에서 투명 우산을 쓴 소녀가 뒤돌아본다`: kind description,
+  idea_en "A girl holding a clear umbrella looks back in a rainy alleyway illuminated by neon
+  lights.", stored prompt `safe, 1girl, long hair, black hair, brown eyes, raincoat, holding
+  umbrella, looking back, standing, cowboy shot, full body, alley, street, wet ground, rain, neon
+  lights, night, reflection. A young woman holding a clear umbrella looks back over her shoulder
+  while standing in a wet alleyway. Neon signs cast colorful reflections on the puddles on the
+  ground during a rainy night.`
