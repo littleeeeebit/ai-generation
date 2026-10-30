@@ -13,6 +13,7 @@ Decisions this plan rests on (spec `speed-anima-int8-runtime-lora`, 2026-10-30):
 | --- | --- | --- |
 | LoRAs on INT8 layers | Runtime terms, and the bf16 merge path stays as it is. A merge into INT8 weights loses the LoRA to rounding. The Wan path already runs runtime terms on quantized layers | Requantizing after each merge |
 | Number format | INT8. The RTX 3080 (Ampere) has INT8 tensor cores and no FP8 | FP8 layerwise casting (storage only, no speedup on Ampere) |
+| Default (user, after the measurements) | INT8 on. It is 40–46% faster. Two of the three parity pairs are inside the phase-4 bar, and the LoRA pair at strength 1 misses by 0.74, against a bf16 self-spread of 6.21 | bf16 default with INT8 opt-in; 12 more seeds first |
 
 ## Verified facts (2026-10-30)
 
@@ -120,4 +121,94 @@ finish, and each drawer shows its timings. Afterwards the node.exe on 5173 is ki
 
 ## Outcome
 
-Pending.
+Measured 2026-10-30 on the RTX 3080 10 GB. `STUDIO_ANIMA_INT8` now defaults to on. That is the
+user's choice (2026-10-30): the LoRA pair at strength 1 missed the phase-4 bar by 0.74, the rest
+passed, and bf16 measured against itself moves nearly as much (see Parity).
+
+### The file
+
+`tools/quantize_anima.py` wrote 320 linears (eight in each of the 40 blocks) in INT8 ConvRot 256,
+3.01 GiB in all, in 62 s. The bf16 transformer it was made from is 5.19 GiB.
+
+### Parity (`tools/parity_image.py --int8`, sage, compiled, 1024², 30 steps, seeds 1234 and 1–5)
+
+INT8 with runtime terms against bf16 with merged LoRAs, mean abs pixel diff:
+
+| Pair | 1234 | 1 | 2 | 3 | 4 | 5 | Mean | Bar |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| No LoRA | 9.97 | 4.30 | 4.85 | 5.90 | 4.20 | 3.74 | **5.49** | ≤ 7: pass |
+| Phase 2's 40-block LoRA, model 0.8 | 9.43 | 4.27 | 5.45 | 5.76 | 5.22 | 3.55 | **5.61** | ≤ 6.7: pass |
+| The same LoRA, model 1.0 | 9.09 | 6.74 | 5.21 | 8.87 | 7.84 | 6.89 | **7.44** | ≤ 6.7: miss |
+| Reference: bf16 eager against bf16 compiled, LoRA 1.0 | 5.19 | 5.60 | 5.03 | 9.47 | 5.75 | 6.22 | 6.21 | — |
+
+- In the grids (`artifacts/speed/int8-parity/grid-*.webp`), every seed keeps its pose,
+  composition, colours and the LoRA's look. The one visible change is seed 3 at LoRA 1.0, where
+  one hand on the coat becomes two. Seed 1234 without a LoRA changes coat details.
+- A runtime term adds what the merge adds (the unit test). The miss at 1.0 comes from the INT8
+  base, not from the term. On real activations (one bf16 render, steps 3, 10 and 20), every
+  quantized linear is 0.65–1.05% off, and no layer type stands out. `ff.net.0.proj` is 0.65%,
+  `attn1.to_out.0` 1.05%. Keeping any one type in bf16 would cost its speed and leave the rest.
+- Eager against compiled bf16 on the same six seeds is 6.21, so the bar sits 0.5 above the
+  engine's own spread. INT8's 7.44 is 1.2 above that spread.
+
+### Speed (`tools/speed_gate.py`, through the app)
+
+The scratch data dir with backend 8765 was restarted between bf16 and INT8. Both ran the shipped
+defaults: compiled, sage, MagCache 0.06, CFG 4.5, CFG end 0.6, 30 steps. The 8 prompts × seeds
+101 and 202 gave 16 jobs per size. s/step and the job total are medians:
+
+| Size | bf16 s/step | INT8 s/step | Δ | bf16 job | INT8 job | Peak bf16 → INT8 | Adherence bf16 / INT8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1024×1024 | 0.371 | 0.202 | −46% | 17.1 s | 11.0 s | 8.27 → 6.08 GiB | 90.8 / 89.6 |
+| 832×1248 | 0.361 | 0.215 | −40% | 16.5 s | 11.6 s | 8.27 → 6.08 GiB | 92.5 / 93.6 |
+| 1360×768 | 0.366 | 0.206 | −44% | 16.6 s | 10.8 s | 8.27 → 6.08 GiB | 90.7 / 91.8 |
+
+- The estimate held: the linears went from 374 to about 150 ms a forward, and sampling at 1024²
+  went from 11.3 to 6.1 s. Every size clears the 15% bar by more than twice.
+- The adherence moves (−1.2 to +1.1) are inside the tagger's 1.6-point spread between identical
+  runs (speed 1). The 1:1 grid (`artifacts/speed/gate/int8-grid-1x1.png`) is clean. Compositions,
+  colours, line work and the monochrome hatching match. The visible change is the chibi maid's
+  apron in prompt 6, seed 202.
+- The first job after a restart pays the compile, as before: 43.8 s with INT8, 41.6 s with bf16.
+
+### Live, through the app
+
+The setup was backend 8765 on the scratch data dir, Vite 5173, and a visible scratch Chrome over
+CDP with DOM events only:
+
+- Settings showed `STUDIO_ANIMA_INT8` with its help line. "On" was chosen there, and the screen
+  said "1 change waits for a restart". After the backend command restarted, the row read On, and
+  the API reported `running: 1` with nothing pending. Models listed "Anima 2.9B transformer, INT8
+  ConvRot, 3.0 GB", needed by every Anima pipeline.
+- Turbo used the official turbo LoRA, whose 448 block modules hit INT8 layers (runtime terms),
+  cross k/v and adaLN (merged), and 60 text-adapter modules (merged). Job #269 ran cold after the
+  restart, and its drawer showed "LoRA merge 0.9 s, sampling 11.5 s · 10 × 1.147 s/step, peak
+  VRAM 6.09 GiB". Job #270 ran warm: sampling 3.09 s for 10 steps (0.309 s/step).
+- "Extract pose" on that image gave map #273. Job #272 (Turbo + pose) and job #273 (pose, 30
+  steps, no LoRA; the LoRA set reverted in 0.09 s) both finished, and the boy follows the girl's
+  framing and umbrella hand. "Detail faces" on #275 then ran `detail.face` job #274 (20 steps,
+  strength 0.4, the pose kept) to artifact #276, at peak 6.34 GiB. All five images are clean
+  (`artifacts/speed/live-results.webp`).
+- Afterwards, node.exe on 5173 (PID 43904), the backend (PID 36400) and the scratch Chrome
+  (PID 54632) were killed by PID, and nothing listens on 5173, 8765 or 9222.
+
+### Limits
+
+- A new LoRA set, or a control set, is a new compiled graph on INT8 as on bf16, because the term
+  shapes are guarded. One term per layer, with the strength folded in, means a strength change
+  and a second LoRA of the same total rank reuse the graph.
+- While Anima is offloaded, its LoRA factors stay on the GPU (rank 32 over 320 layers is about
+  100 MB).
+- The file is made locally. A machine without it fails the Anima load with the command to run,
+  and the Models screen names it.
+
+### Focused checks
+
+- `conda run -n ai-generation python -m pytest backend/tests/test_anima_int8.py
+  backend/tests/test_lora.py backend/tests/test_video_h3.py backend/tests/test_video_wan.py
+  backend/tests/test_moss.py backend/tests/test_moss_charref.py backend/tests/test_image_editing.py
+  backend/tests/test_screens.py backend/tests/test_step_cache.py
+  backend/tests/test_control_detailer.py`: all passed (208 before the default changed). After it,
+  `test_anima_int8.py test_screens.py test_fetch_models.py test_api.py test_moss.py`: 61 passed.
+- `npx tsc -b` and `npm run build` in `frontend/`: exit 0. The frontend is unchanged, because
+  the settings screen draws the new variable from the backend's list.

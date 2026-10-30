@@ -64,9 +64,11 @@ class Settings:
     # artefact. STUDIO_STEP_CACHE.
     step_cache: float = 0.06
     # Anima's block linears as INT8 ConvRot through comfy-kitchen, from the file
-    # tools/quantize_anima.py writes; LoRAs on them run as runtime terms (speed plan 3).
+    # tools/quantize_anima.py writes; LoRAs on them run as runtime terms (speed plan 3):
+    # 0.371 -> 0.202 s/step at 1024², peak 8.27 -> 6.08 GiB. On by user choice although a LoRA at
+    # strength 1 drifts 7.44 mean abs pixel from bf16 (phase-4 bar 6.7; bf16 against itself 6.21).
     # STUDIO_ANIMA_INT8.
-    anima_int8: bool = False
+    anima_int8: bool = True
     # Prompt expansion defaults, the phase 3 bake-off winners (2026-09-25). Gemini: character +
     # series 62.5 % vs 50 % for 3.1. Local: the highest character + series accuracy among the
     # uncensored builds at 100 % schema validity (1.6 M downloads). The local model is one of
