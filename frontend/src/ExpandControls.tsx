@@ -3,14 +3,18 @@ import { llmQuery, type ExpandValue, type Provider } from './api'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from './components/ui/select'
 import { Textarea } from './components/ui/textarea'
 
-// What leaves the machine, said where the choice is made. The local model's translator is a setting.
+// What leaves the machine, said where the choice is made. A Korean idea goes to the translator (a
+// setting) first, whichever provider expands it.
 export const HOSTED: Record<string, string> = { gemini: 'Gemini', deepseek: 'DeepSeek' }
 const NAMES: Record<Provider, string> = { deepseek: 'DeepSeek', gemini: 'Gemini', local: '로컬' }
-const sends = (translator = 'gemini'): Record<Provider, string> => ({
-  deepseek: '아이디어를 DeepSeek(중국)로 보냄',
-  gemini: '아이디어를 Google로 보냄',
-  local: `이 컴퓨터에서 · 한국어 아이디어는 ${HOSTED[translator] ?? translator}가 번역`,
-})
+const sends = (translator = 'gemini'): Record<Provider, string> => {
+  const ko = `한국어 아이디어는 ${HOSTED[translator] ?? translator}가 먼저 번역`
+  return {
+    deepseek: `아이디어를 DeepSeek(중국)로 보냄 · ${ko}`,
+    gemini: `아이디어를 Google로 보냄 · ${ko}`,
+    local: `이 컴퓨터에서 · ${ko}`,
+  }
+}
 const DEFAULT = 'default' // Radix Select has no empty value; this one means "the provider's default"
 /** "hf.co/HauhauCS/Gemma-4-E4B-…:Q4_K_M" -> "Gemma-4-E4B-…:Q4_K_M" */
 const modelLabel = (m: string) => m.split('/').at(-1)!

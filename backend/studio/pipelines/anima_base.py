@@ -8,6 +8,7 @@ author's own pick: euler + sgm_uniform at the model's native shift 3.0.
 import contextlib
 import logging
 import math
+import re
 import secrets
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -24,11 +25,11 @@ from pydantic import (
 )
 
 from studio.engine import lllite, lora, tags, timing
-from studio.engine.llm import Expander, ExpandError, has_hangul
+from studio.engine.llm import Expander, ExpandError, Variant, has_hangul
 from studio.engine.registry import ANIMA
 from studio.engine.sampling import SAMPLERS, SCHEDULERS, KSampler
 from studio.pipelines.base import ArtifactRef, RunContext
-from studio.pipelines.cast import WithCharacters
+from studio.pipelines.cast import CastMember, WithCharacters, sheet_tags
 from studio.settings import MODELS, Provider
 
 log = logging.getLogger(__name__)
@@ -142,7 +143,8 @@ class Origin(BaseModel):
     """What an expanded image's prompt came from. Written by the pipeline; ignored on input."""
 
     idea: str
-    idea_en: str | None = None  # the English the local model read, when a translation ran
+    idea_en: str | None = None  # the English the expander read, when a translation ran
+    kind: Literal["instruction", "description"] | None = None  # None: expanded before the kind existed
     provider: str
     model: str
     variant: int
@@ -228,23 +230,72 @@ class SourceRequest(AnimaRequest):
         return tuple(min(max(round16(s), MIN_SIDE), MAX_SIDE) for s in (w, h))
 
 
+# A caption's sentences, and the end of its first clause.
+SENTENCE = re.compile(r"(?<=[.!?])\s+")
+CLAUSE = re.compile(r"[.!?;:,]|\s[-–—]\s")
+
+
+def caption(v: Variant) -> str:
+    """An instruction ("draw her in a random outfit") describes no scene: at most its first
+    clause. A description: its first three sentences."""
+    text = v.caption.strip()
+    if v.kind == "instruction":
+        head = CLAUSE.split(text, maxsplit=1)[0].strip()
+        return f"{head}." if head else ""
+    return " ".join(SENTENCE.split(text)[:3])
+
+
+def blocks(d: tags.Dictionary, v: Variant, sheets: list[tuple[list[str], list[str]]]) -> list[list[str]]:
+    """The variant's tags in Anima's order: the count tags, each subject's block (character,
+    series, appearance, clothing, expression and pose), then composition, setting and lighting.
+    A sheet's identity tags (`sheets`: identity, outfit per character) lead its subject's
+    character, series and appearance; a sheet goes to the subject naming its character, else to
+    the first one no sheet has claimed, else to a block of its own. Its outfit appears only where
+    the model kept it."""
+    def norm(t: str) -> str:
+        return tags.normalise(t.replace("\\", ""))
+
+    subjects = [[list(slot) for slot in s.slots()] for s in v.subjects]
+    claimed: set[int] = set()
+    for who, _ in sheets:
+        names = {norm(t) for t in who if d.types.get(norm(t)) == tags.CHARACTER}
+        i = next((i for i, s in enumerate(v.subjects) if i not in claimed and s.character and norm(s.character) in names),
+                 next((i for i in range(len(subjects)) if i not in claimed), None))
+        if i is None:
+            subjects.append([[], [], [], [], []])
+            i = len(subjects) - 1
+        claimed.add(i)
+        kinds = [d.types.get(norm(t)) for t in who]
+        slot = subjects[i]
+        slot[0][:0] = [t for t, k in zip(who, kinds) if k == tags.CHARACTER]
+        slot[1][:0] = [t for t, k in zip(who, kinds) if k == tags.COPYRIGHT]
+        slot[2][:0] = [t for t, k in zip(who, kinds) if k not in (tags.CHARACTER, tags.COPYRIGHT)]
+    return [tags.counts([s.count for s in v.subjects]), *([t for slot in s for t in slot] for s in subjects),
+            [*v.composition, *v.setting, *v.lighting]]
+
+
 def expand(expander: Expander | None, tags_path: Path | None, locked: str, e: Expand, n: int, escape: bool,
-           ctx: RunContext) -> tuple[list[str], list[Origin]]:
+           ctx: RunContext, cast: list[CastMember] = ()) -> tuple[list[str], list[Origin]]:
     """`n` prompts expanded from `e`'s idea after the `locked` tags, each with its origin; `escape`:
-    engine 2's weight syntax. Also the comic render's (phase 8), which filters the result again."""
+    engine 2's weight syntax; `cast`: the selected characters, whose sheets the expander reads as
+    context. Also the comic render's (phase 8), which filters the result again."""
     if expander is None or tags_path is None:
         raise ExpandError("prompt expansion is not configured in this server")
     d = tags.load(tags_path)  # before any LLM call: a missing dictionary costs nothing
     model = e.model or expander.default_model(e.provider)
-    local = e.provider == "local"
-    idea_en = expander.translate(e.idea) if local and has_hangul(e.idea) else None
-    if local:
+    # Every provider reads English: the expander's tags and slots hold up better on it.
+    idea_en = expander.translate(e.idea) if has_hangul(e.idea) else None
+    sheets = [sheet_tags(m.tags) for m in cast]
+    own = [t for who, wear in sheets for t in who + wear]
+    if e.provider == "local":
         ctx.engine.offload()
     # ponytail: expansion blocks the GPU worker (~2–5 s via API); overlap it with the previous job's sampling if the wait shows.
-    variants = expander.expand(locked, idea_en or e.idea, n, e.provider, model)
+    variants = expander.expand(locked, idea_en or e.idea, n, e.provider, model,
+                               [(m.name, who, wear) for m, (who, wear) in zip(cast, sheets)])
     ctx.check_cancel()
-    lists = [v.characters + v.series + v.general for v in variants]
-    repairs, offers = {}, tags.offers(d, [t for tag_list in lists for t in tag_list])
+    mine = {tags.normalise(t.replace("\\", "")) for t in own}
+    written = [t for v in variants for t in v.tags() if tags.normalise(t) not in mine]
+    repairs, offers = {}, tags.offers(d, written)
     try:  # the image no longer depends on it: a failed repair call only drops the unknown tags
         if offers:
             repairs, _ = expander.repair(idea_en or e.idea, offers, e.provider, model)
@@ -252,12 +303,13 @@ def expand(expander: Expander | None, tags_path: Path | None, locked: str, e: Ex
         log.warning("tag repair skipped: %s", err)
     ctx.check_cancel()
     prompts, origins = [], []
-    for i, (v, tag_list) in enumerate(zip(variants, lists)):
-        prompt, c = tags.assemble(d, locked, v.rating, tag_list, v.caption, escape=escape, repairs=repairs)
+    for i, v in enumerate(variants):
+        prompt, c = tags.assemble(d, locked, v.rating, blocks(d, v, sheets), caption(v), escape=escape,
+                                  repairs=repairs, own=own)
         prompts.append(prompt)
         origins.append(
-            Origin(idea=e.idea, idea_en=idea_en, provider=e.provider, model=model, variant=i, locked=locked,
-                   fixed=c.fixed, repaired=c.repaired, dropped=c.dropped, rare=c.rare,
+            Origin(idea=e.idea, idea_en=idea_en, kind=v.kind, provider=e.provider, model=model, variant=i,
+                   locked=locked, fixed=c.fixed, repaired=c.repaired, dropped=c.dropped, rare=c.rare,
                    requested=[tags.normalise(t) for k in (tags.GENERAL, tags.CHARACTER) for t in c.by_type.get(k, [])])
         )
     return prompts, origins
@@ -280,7 +332,7 @@ class AnimaPipeline:
         GPU while Anima waits in system RAM, and the get() in model() moves Anima back."""
         if req.expand is None:
             return [req.prompt] * req.batch, [req.origin] * req.batch
-        return expand(self.expander, self.tags_path, req.prompt, req.expand, req.batch, req.engine == 2, ctx)
+        return expand(self.expander, self.tags_path, req.prompt, req.expand, req.batch, req.engine == 2, ctx, req.cast)
 
     def model(self, req: AnimaRequest, ctx: RunContext):
         """Anima on the GPU with this request's CFG, the step it ends at, and LoRAs."""

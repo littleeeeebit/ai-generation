@@ -20,11 +20,14 @@ from studio.engine.llm import (
     LOCAL_MODELS,
     Expander,
     ExpandError,
+    Subject,
     Variant,
 )
 from studio.settings import DEEPSEEK_MODELS, DEEPSEEK_OUTPUT, GEMINI_MODELS
 from studio.engine.registry import ModelRegistry
+from studio.pipelines import anima_base
 from studio.pipelines.base import RunContext, registry
+from studio.pipelines.cast import CastMember, sheet_tags
 from studio.pipelines.t2i_anima import T2IAnima, T2IAnimaRequest
 from studio.settings import Settings
 
@@ -34,11 +37,25 @@ DICT = {
     "long_hair": 0, "1girl": 0, "2girls": 0, "no_humans": 0, "smile": 0, "^_^": 0,
     "outdoors": 0, "hatsune_miku": 4, "rem_(re:zero)": 4, "vocaloid": 3, "highres": 5,
     "old_tag": 6, "some_artist": 1,
+    "1boy": 0, "aqua_hair": 0, "aqua_eyes": 0, "twintails": 0, "school_uniform": 0, "necktie": 0,
+    "maid": 0, "black_hair": 0, "suit": 0, "waving": 0, "standing": 0, "from_above": 0, "city": 0,
+    "night": 0, "blue_eyes": 0,
 }
 
 
 def dictionary() -> tags.Dictionary:
     return tags.Dictionary(dict(DICT))
+
+
+def variant(*general, caption="", kind="description", **subject) -> Variant:
+    """A fake model's answer: a count tag opens one subject holding the rest as appearance (and
+    `subject`'s slots); with none, the rest is the setting."""
+    counts = [t for t in general if tags.COUNT.match(tags.normalise(t))]
+    rest = [t for t in general if t not in counts]
+    subjects = [Subject(**{"character": None, "series": None, "clothing": [], "expression_pose": [], **subject,
+                           "count": counts[0], "appearance": rest})] if counts else []
+    return Variant(rating="safe", kind=kind, subjects=subjects, composition=[], setting=[] if counts else rest,
+                   lighting=[], caption=caption)
 
 
 def write_csv(path):
@@ -120,27 +137,48 @@ def test_fixer_prefers_the_most_used_near_match_repairs_apply_after_it_and_rare_
     assert tags.offers(d, ["dynamic angle"]) == {}
 
 
-def test_assemble_order():
-    prompt, c = tags.assemble(
-        dictionary(),
-        "masterpiece, score_7, year 2025, smile,",
-        "safe",
-        # a character filed under general, a duplicate of a locked tag, a count tag late
-        ["hatsune miku", "vocaloid", "outdoors", "smile", "highres", "1girl", "rem (re:zero)"],
-        " She waves. ",
-    )
-    assert prompt == (
-        "masterpiece, score_7, year 2025, smile, safe, highres, 1girl, hatsune miku, "
-        "rem (re:zero), vocaloid, outdoors. She waves."
-    )
+def subject(count, character=None, series=None, appearance=(), clothing=(), expression_pose=()) -> Subject:
+    return Subject(count=count, character=character, series=series, appearance=list(appearance),
+                   clothing=list(clothing), expression_pose=list(expression_pose))
+
+
+def test_assemble_writes_the_slots_in_a_fixed_order_per_subject():
+    v = Variant(
+        rating="safe", kind="description",
+        subjects=[subject("1girl", "hatsune miku", "vocaloid", ["twintails", "aqua hair"], ["school uniform"], ["smile"]),
+                  subject("1boy", None, None, ["black hair", "blue eyes"], ["suit"], ["standing"])],
+        composition=["from above"], setting=["city"], lighting=["night"], caption=" They meet. ")
+    prompt, c = tags.assemble(dictionary(), "masterpiece, score_7,", v.rating, anima_base.blocks(dictionary(), v, []),
+                              v.caption)
+    assert prompt == ("masterpiece, score_7, safe, 1girl, 1boy, hatsune miku, vocaloid, twintails, aqua hair, "
+                      "school uniform, smile, black hair, blue eyes, suit, standing, from above, city, night. They meet.")
     assert c.dropped == []
+    # Each subject's tags sit in one run of the prompt, from its first tag to the next block's
+    written = prompt.split(". ")[0].split(", ")
+    girl = written[written.index("hatsune miku"):written.index("black hair")]
+    boy = written[written.index("black hair"):written.index("from above")]
+    assert set(girl) == {t for slot in v.subjects[0].slots() for t in slot}
+    assert set(boy) == {t for slot in v.subjects[1].slots() for t in slot}
 
 
 def test_assemble_edges():
     d = dictionary()
     # A rating the user locked wins over the LLM's; no locked tags and no caption.
-    assert tags.assemble(d, "explicit", "safe", ["no humans"], "")[0] == "explicit, no humans"
-    assert tags.assemble(d, "", "sensitive", ["2girls"], "")[0] == "sensitive, 2girls"
+    assert tags.assemble(d, "explicit", "safe", [["no humans"]], "")[0] == "explicit, no humans"
+    assert tags.assemble(d, "", "sensitive", [["2girls"]], "")[0] == "sensitive, 2girls"
+    # Count tags summed per kind; no humans goes once a person is counted
+    assert tags.counts(["1girl", "1boy", "1girl", "no humans"]) == ["2girls", "1boy"]
+    assert tags.counts(["1girl"] * 7) == ["6+girls"] and tags.counts(["no humans", "no humans"]) == ["no humans"]
+
+
+def test_locked_and_sheet_tags_are_never_written_twice():
+    who, wear = sheet_tags("hatsune miku, vocaloid, aqua hair, school uniform")
+    v = Variant(rating="safe", kind="description",
+                subjects=[subject("1girl", "hatsune miku", "vocaloid", ["aqua hair", "smile"], ["school uniform"], ["smile"])],
+                composition=["smile"], setting=["outdoors"], lighting=[], caption="")
+    prompt, _ = tags.assemble(dictionary(), "smile", "safe", anima_base.blocks(dictionary(), v, [(who, wear)]), "",
+                              own=who + wear)
+    assert prompt == "smile, safe, 1girl, hatsune miku, vocaloid, aqua hair, school uniform, outdoors"
 
 
 # --- request
@@ -211,15 +249,12 @@ class FakeExpander:
         self.log.append("translate")
         return "a girl in the rain"
 
-    def expand(self, locked, idea, n, provider, model):
+    def expand(self, locked, idea, n, provider, model, sheets=()):
         self.log.append("expand")
         self.seen.append(idea)
-        return [
-            Variant(rating="safe", characters=[], series=[],
-                    general=["1girl", ["smile", "outdoors", "^_^"][i % 3], "lnog hair"],
-                    caption=f"Variant {i}.")
-            for i in range(n)
-        ]
+        self.sheets = sheets
+        return [variant("1girl", ["smile", "outdoors", "^_^"][i % 3], "lnog hair", caption=f"Variant {i}.")
+                for i in range(n)]
 
 
 def run(tmp_path, request):
@@ -255,10 +290,9 @@ class RepairExpander(FakeExpander):
         super().__init__(log)
         self.fail, self.offers = fail, []
 
-    def expand(self, locked, idea, n, provider, model):
+    def expand(self, locked, idea, n, provider, model, sheets=()):
         self.log.append("expand")
-        return [Variant(rating="safe", characters=[], series=[], general=["1girl", "flowing long hair", "zzqx"],
-                        caption="Hi.")] * n
+        return [variant("1girl", "flowing long hair", "zzqx", caption="Hi.")] * n
 
     def repair(self, idea, offers, provider, model):
         self.log.append("repair")
@@ -277,7 +311,7 @@ def test_unknown_tags_get_one_repair_call_per_job_and_a_failed_one_only_drops_th
                  RunContext(engine=FakeEngine(log), progress=lambda _: None))
     assert log == ["translate", "offload", "expand", "repair", "get"]  # still before Anima comes back
     # The English idea, and each unknown tag once with what the dictionary offers for it
-    assert expander.offers == [("a girl in the rain", {"flowing_long_hair": ["long_hair"]})]
+    assert expander.offers == [("a girl in the rain", {"flowing_long_hair": ["long_hair", "aqua_hair", "black_hair"]})]
     o = outs[1].params["origin"]
     if fail:
         assert o["repaired"] == [] and ("flowing long hair", "unknown") in o["dropped"]
@@ -315,19 +349,60 @@ def test_offload_moves_the_model_out_and_get_brings_it_back():
     assert loads == [1]  # never loaded twice
 
 
-def test_korean_idea_is_translated_only_for_local(tmp_path):
-    outs, log, ex = run(tmp_path, {"expand": {"idea": "비 오는 날의 소녀", "provider": "local"}})
-    assert log == ["translate", "offload", "expand", "get"]
-    assert ex.seen == ["a girl in the rain"]
-    assert outs[0].params["origin"]["idea_en"] == "a girl in the rain"
-    assert outs[0].params["origin"]["idea"] == "비 오는 날의 소녀"
+@pytest.mark.parametrize("provider", ["gemini", "deepseek", "local"])
+def test_a_korean_idea_is_translated_first_for_every_provider(tmp_path, provider):
+    outs, log, ex = run(tmp_path, {"expand": {"idea": "비 오는 날의 소녀", "provider": provider}})
+    assert log[0] == "translate" and "expand" in log
+    assert ex.seen == ["a girl in the rain"]  # what the expander read
+    o = outs[0].params["origin"]
+    assert (o["idea"], o["idea_en"], o["kind"]) == ("비 오는 날의 소녀", "a girl in the rain", "description")
 
-    outs, log, ex = run(tmp_path, {"expand": {"idea": "a girl", "provider": "local"}})
-    assert "translate" not in log and outs[0].params["origin"]["idea_en"] is None
+    outs, log, ex = run(tmp_path, {"expand": {"idea": "a girl", "provider": provider}})
+    assert "translate" not in log and outs[0].params["origin"]["idea_en"] is None and ex.seen == ["a girl"]
 
-    for provider in ("gemini", "deepseek"):  # hosted models read the Korean idea as written
-        outs, log, ex = run(tmp_path, {"expand": {"idea": "비 오는 날의 소녀", "provider": provider}})
-        assert "translate" not in log and ex.seen == ["비 오는 날의 소녀"]
+
+class KindExpander(FakeExpander):
+    def expand(self, locked, idea, n, provider, model, sheets=()):
+        long = "She wears a random outfit, a maid dress this time; she smiles. The city glows. It is late. Rain falls."
+        return [variant("1girl", kind="instruction", caption=long), variant("1girl", kind="description", caption=long)]
+
+
+def test_an_instruction_keeps_one_clause_and_a_description_up_to_three_sentences(tmp_path):
+    p = T2IAnima(KindExpander([]), write_csv(tmp_path / "tags.csv"))
+    outs = p.run(req(batch=2, expand={"idea": "random outfit"}), RunContext(engine=FakeEngine([]), progress=lambda _: None))
+    instruction, description = (o.params for o in outs)
+    assert instruction["origin"]["kind"] == "instruction" and description["origin"]["kind"] == "description"
+    assert instruction["prompt"] == "safe, 1girl. She wears a random outfit."
+    assert description["prompt"] == ("safe, 1girl. She wears a random outfit, a maid dress this time; she smiles. "
+                                     "The city glows. It is late.")
+
+
+class OutfitExpander(FakeExpander):
+    """Answers a random-outfit idea as the instructions ask: the sheet's subject in new clothes,
+    its identity left to code."""
+
+    def expand(self, locked, idea, n, provider, model, sheets=()):
+        super().expand(locked, idea, n, provider, model, sheets)
+        return [Variant(rating="safe", kind="instruction",
+                        subjects=[subject("1girl", "hatsune miku", None, [], ["maid"], ["waving"])],
+                        composition=[], setting=["city"], lighting=[], caption="A random outfit.")]
+
+
+def test_a_sheet_is_context_its_identity_stays_and_an_instruction_replaces_its_outfit(tmp_path):
+    miku = CastMember(id=1, name="Miku", tags="hatsune miku, vocaloid, twintails, aqua hair, aqua eyes, school uniform, necktie")
+    log = []
+    ex = OutfitExpander(log)
+    p = T2IAnima(ex, write_csv(tmp_path / "tags.csv"))
+    [out] = p.run(req(expand={"idea": "랜덤 의상으로 그려줘"}, cast=[miku]),
+                  RunContext(engine=FakeEngine(log), progress=lambda _: None))
+    # The expander got the sheet, split into what stays and what an idea may replace
+    assert ex.sheets == [("Miku", ["hatsune miku", "vocaloid", "twintails", "aqua hair", "aqua eyes"],
+                          ["school uniform", "necktie"])]
+    general = out.params["prompt"].split(". ")[0].split(", ")
+    assert not {"school uniform", "necktie"} & set(general)
+    assert {"hatsune miku", "vocaloid", "twintails", "aqua hair", "aqua eyes"} <= set(general)
+    assert general == ["safe", "1girl", "hatsune miku", "vocaloid", "twintails", "aqua hair", "aqua eyes", "maid",
+                       "waving", "city"]
 
 
 def test_missing_dictionary_fails_before_any_llm_call(tmp_path):
@@ -397,7 +472,7 @@ def closed_port_url() -> str:
 
 
 def variants_json(n: int) -> str:
-    v = {"rating": "safe", "characters": [], "series": [], "general": ["1girl"], "caption": "Hi."}
+    v = variant("1girl", caption="Hi.").model_dump()
     return json.dumps({"variants": [v] * n})
 
 
@@ -565,7 +640,7 @@ def test_deepseek_errors_name_the_fix_and_never_carry_the_key(tmp_path, server, 
     monkeypatch.delenv("DEEPSEEK_API_KEY")
     with pytest.raises(ExpandError, match="DEEPSEEK_API_KEY is not set; set it in Settings"):
         Expander(Settings(tmp_path)).expand("", "rain", 1, "deepseek", "deepseek-flash")
-    with pytest.raises(ExpandError, match="DEEPSEEK_API_KEY.*DeepSeek to translate a Korean idea"):
+    with pytest.raises(ExpandError, match="DEEPSEEK_API_KEY.*a Korean idea needs DeepSeek"):
         Expander(Settings(tmp_path, translate_provider="deepseek")).translate("비")
 
 

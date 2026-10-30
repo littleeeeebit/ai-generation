@@ -33,6 +33,14 @@ APPEARANCE = frozenset(
     jewelry glasses eyewear hairband hairclip headband headwear bracelet piercing tattoo eyepatch
     crown tiara wristband""".split()
 )
+# Of those, the words of who a character is; a sheet tag with any other (or a hair ornament) is
+# what it wears, which an expanded idea may replace (sheet_tags).
+BODY = frozenset(
+    """hair bangs sidelocks ponytail twintails braid braids bun ahoge eyes eyebrows eyelashes pupils
+    heterochromia skin tan freckles mole ears tail horns wings halo fang fangs teeth lips breasts
+    muscular abs body""".split()
+)
+CLOTHING = APPEARANCE - BODY | {"ornament"}
 DROP = frozenset(
     """closed open half-closed one looking holding hand hands grabbing adjusting pulling lifting
     touching tucking playing covering blowing wind upper lower cowboy shot parted""".split()
@@ -109,11 +117,11 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
     }
     tags = ", ".join(t for s in sheets if (t := clean(s.tags)))
     prompt = str(request.get("prompt") or "").strip().rstrip(",")
-    # An image (Anima, MOSS): after the locked tags, so an expansion keeps them. A video: after a
-    # typed prompt; with only an idea, the prompt writer gets them as the subject (`cast`); with
-    # neither, they are it.
+    # An image: after the locked tags; an expanded Anima image leaves them to the expander, which
+    # reads them from `cast` (anima_base.expand). A video: after a typed prompt; with only an idea,
+    # the prompt writer gets them as the subject (`cast`); with neither, they are it.
     expand = request.get("expand") is not None
-    if tags and (family in ("anima", "moss") or prompt or not expand):
+    if tags and (not expand or family == "moss" or (prompt and family != "anima")):
         out["prompt"] = f"{prompt}, {tags}" if prompt else tags
 
     if "loras" in Request.model_fields:  # MOSS takes none
@@ -143,6 +151,15 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
         if first is not None:
             out["reference"] = first
     return out
+
+
+def sheet_tags(tags_: str) -> tuple[list[str], list[str]]:
+    """A sheet's tags as typed, split into identity (character, series, hair, eyes, body: kept
+    whatever the idea says) and outfit (what an expanded idea may replace)."""
+    who, wear = [], []
+    for t in filter(None, (p.strip() for p in clean(tags_).split(","))):
+        (wear if set(tags.TOKEN.findall(t.lower())) & CLOTHING else who).append(t)
+    return who, wear
 
 
 def appearance(found) -> str:

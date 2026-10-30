@@ -10,10 +10,9 @@ import torch.nn.functional as F
 from diffusers.guiders import ClassifierFreeGuidance
 from pydantic import ValidationError
 from studio.engine import parity, prompt, tags
-from studio.engine.llm import Variant
 from studio.pipelines.base import RunContext
 from studio.pipelines.t2i_anima import NEGATIVE, T2IAnima, T2IAnimaRequest
-from test_expand import CTX, FakeEngine, FakeExpander, FakePipe, dictionary, write_csv
+from test_expand import CTX, FakeEngine, FakeExpander, FakePipe, dictionary, variant, write_csv
 
 WEIGHTS = json.loads((Path(__file__).parent / "comfy_reference.json").read_text())["weights"]
 
@@ -32,15 +31,15 @@ def test_escape_round_trip(s):
 
 def test_assemble_escapes_all_but_the_locked_tags():
     text, _ = tags.assemble(
-        dictionary(), "(masterpiece:1.2), smile", "safe", ["rem (re:zero)"], "She waves (twice).",
+        dictionary(), "(masterpiece:1.2), smile", "safe", [["rem (re:zero)"]], "She waves (twice).",
         escape=True,
     )
     assert text == "(masterpiece:1.2), smile, safe, rem \\(re:zero\\). She waves \\(twice\\)."
     # A locked tag typed escaped still counts as the dictionary tag it spells...
-    text, _ = tags.assemble(dictionary(), "rem \\(re:zero\\)", "safe", ["rem (re:zero)"], "", escape=True)
+    text, _ = tags.assemble(dictionary(), "rem \\(re:zero\\)", "safe", [["rem (re:zero)"]], "", escape=True)
     assert text == "rem \\(re:zero\\), safe"
     # ...on engine 2 only: engine 1 assembles exactly as phase 3 did.
-    text, _ = tags.assemble(dictionary(), "rem \\(re:zero\\)", "safe", ["rem (re:zero)"], "")
+    text, _ = tags.assemble(dictionary(), "rem \\(re:zero\\)", "safe", [["rem (re:zero)"]], "")
     assert text == "rem \\(re:zero\\), safe, rem (re:zero)"
 
 
@@ -152,9 +151,8 @@ class RecordingPipe(FakePipe):
 
 
 class ParenExpander(FakeExpander):
-    def expand(self, locked, idea, n, provider, model):
-        return [Variant(rating="safe", characters=["rem (re:zero)"], series=[], general=["1girl"],
-                        caption="She waves (twice).")]
+    def expand(self, locked, idea, n, provider, model, sheets=()):
+        return [variant("1girl", character="rem (re:zero)", caption="She waves (twice).")]
 
 
 @pytest.mark.parametrize(

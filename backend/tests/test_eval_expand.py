@@ -7,7 +7,7 @@ import pytest
 from studio.engine import tags
 from studio.engine.llm import Expander, Variants, expand_messages, has_hangul
 from studio.settings import REPO_ROOT, Settings
-from test_expand import FakeServer, completion
+from test_expand import FakeServer, completion, variant as fake_variant
 
 spec = importlib.util.spec_from_file_location("eval_expand", REPO_ROOT / "tools" / "eval_expand.py")
 tool = importlib.util.module_from_spec(spec)
@@ -31,8 +31,11 @@ def test_score_counts_tags_characters_and_the_repair_round():
              "sky": {"rating": "safe", "characters": [], "series": []}}
 
     def variant(chars, general, rating="safe"):
-        return {"rating": rating, "characters": chars, "series": ["vocaloid"] if chars else [], "general": general,
-                "caption": ""}
+        # one 1girl subject per character, or the general tags as the setting
+        subjects = [{"count": "1girl", "character": c, "series": "vocaloid", "appearance": [], "clothing": [],
+                     "expression_pose": []} for c in chars]
+        return {"rating": rating, "kind": "description", "subjects": subjects, "composition": [],
+                "setting": [] if chars else general, "lighting": [], "caption": ""}
 
     call = {"seconds": 2.0, "usage": {"tokens_in": 1000, "tokens_out": 500}, "error": None}
     run = {"provider": "deepseek", "model": "deepseek-flash", "n": 2, "rows": [
@@ -59,8 +62,7 @@ def test_score_counts_tags_characters_and_the_repair_round():
 
 def test_an_answer_that_fails_the_schema_is_still_charged(tmp_path, monkeypatch):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
-    valid = json.dumps({"variants": [{"rating": "safe", "characters": [], "series": [], "general": ["1girl"],
-                                      "caption": ""}]})
+    valid = json.dumps({"variants": [fake_variant("1girl").model_dump()]})
     answers = iter(["{not json", valid])
     paid = {"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500}
     server = FakeServer(lambda path, body: (200, {**completion(next(answers)), "usage": paid}))
@@ -95,8 +97,7 @@ def test_a_refused_deepseek_answer_is_still_charged(tmp_path, monkeypatch, finis
 def test_a_stale_offer_marks_the_repair_row():
     d = tags.Dictionary({"long_hair": 0, "hair": 0}, {"long_hair": 900, "hair": 100})
     row = {"id": "x", "calls": [{"seconds": 1.0, "usage": None, "error": None}],
-           "variants": [{"rating": "safe", "characters": [], "series": [], "general": ["flowing long hair"],
-                         "caption": ""}],
+           "variants": [fake_variant("flowing long hair").model_dump()],
            "offers": {"flowing_long_hair": ["long_hair", "hair"]}, "picks": {"flowing_long_hair": "long_hair"},
            "repair": {"seconds": 1.0, "usage": None}}
     run = {"provider": "deepseek", "model": "deepseek-flash", "n": 1, "rows": [row]}

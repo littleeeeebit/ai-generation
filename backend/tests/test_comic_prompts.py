@@ -14,12 +14,12 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict
 from test_characters import upload
 from test_comic import FakeDetail, FakeT2I, export_file, export_page, get, new_episode, render_panel, save
+from test_expand import variant
 from test_lora import kohya, write
 
 from studio.api.app import create_app
 from studio.comic import prompts, render
 from studio.comic.models import Panel, Scene, Script, Sheet, rect
-from studio.engine.llm import Variant
 from studio.engine.prompt import parse
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.anima_base import LoraRef
@@ -553,10 +553,9 @@ class ColourExpander:
     def default_model(self, provider):
         return f"{provider}-default"
 
-    def expand(self, locked, idea, n, provider, model):
+    def expand(self, locked, idea, n, provider, model, sheets=()):
         self.locked.append((locked, idea))
-        return [Variant(rating="safe", characters=[], series=[], general=["1girl", "red eyes", "smile", "blue sky"],
-                        caption="A girl with red eyes smiles, under a clear sky.")] * n
+        return [variant("1girl", "red eyes", "smile", "blue sky", caption="A girl with red eyes smiles, under a clear sky.")] * n
 
 
 @pytest.fixture

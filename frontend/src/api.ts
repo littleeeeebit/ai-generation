@@ -19,6 +19,8 @@ export const VIDEO_EXPAND_EMPTY: ExpandValue = { ...EXPAND_EMPTY, provider: 'gem
 export type Origin = {
   idea: string
   idea_en?: string | null
+  /** instruction: the idea said what to change ("random outfit"); description: it described a scene */
+  kind?: 'instruction' | 'description' | null
   provider: Provider
   model: string
   variant?: number

@@ -133,6 +133,9 @@ def test_tags_follow_the_locked_tags_and_loras_merge_by_family():
     assert out["loras"] == [{"name": "b", "strength_model": 0.9}, {"name": "a", "strength_model": 0.5}]
     assert out["characters"] == [] and [m["name"] for m in out["cast"]] == ["A", "B"]
     assert "references" not in out
+    # Expanded, an Anima image leaves the sheets to the expander (from cast), not to the locked tags
+    expanded = cast.apply({**req, "expand": {"idea": "rain"}}, T2IAnimaRequest, [a, b])
+    assert expanded["prompt"] == "masterpiece, 1girl," and expanded["cast"][0]["tags"] == a.tags
 
     wan = cast.apply({"prompt": "", "expand": {}, "loras": [], "characters": [1, 2]}, I2VRequest, [a, b])
     assert wan["loras"] == [{"name": "w"}]

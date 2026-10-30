@@ -566,6 +566,7 @@ function Detail({ artifact, onCopy, onRedraw, onOpen, onTag, actions }: {
             {origin.idea_en && <p className="text-sm break-words text-muted-foreground">{origin.idea_en}</p>}
             <p className="text-xs font-medium text-muted-foreground tabular-nums">
               {origin.provider} · {origin.model}{origin.variant !== undefined && ` · 변형 ${origin.variant + 1}`}
+              {origin.kind && ` · ${origin.kind === 'instruction' ? '지시' : '묘사'}`}
             </p>
             {origin.fixed && origin.fixed.length > 0 && (
               <p className="text-sm break-words">
