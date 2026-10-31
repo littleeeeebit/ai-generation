@@ -756,11 +756,11 @@ export const PROVIDER_NAME: Record<Provider, string> = { jev: 'Jev', mica: 'Mica
 export function runtimeText(m: Record<string, unknown> | null | undefined): string | null {
   if (!m) return null
   const n = (k: string) => (typeof m[k] === 'number' ? (m[k] as number) : null)
-  if (m.fits === false) return `Did not fit: about ${n('estimate_mib')?.toLocaleString()} MiB needed, ${((n('total_mib') ?? 0) - (n('baseline_mib') ?? 0)).toLocaleString()} free`
+  if (m.fits === false) return `들어가지 않음: 약 ${n('estimate_mib')?.toLocaleString()} MiB 필요, ${((n('total_mib') ?? 0) - (n('baseline_mib') ?? 0)).toLocaleString()} MiB 남음`
   const peak = n('peak_mib') !== null && n('baseline_mib') !== null ? (n('peak_mib')! - n('baseline_mib')!) : null
   return [
-    n('load_seconds') !== null ? `loaded in ${n('load_seconds')!.toFixed(1)} s` : 'did not load',
-    peak !== null ? `${peak.toLocaleString()} MiB of the card at its peak` : null,
-    m.released === true ? 'card released' : m.released === false ? 'card not seen released' : null,
+    n('load_seconds') !== null ? `${n('load_seconds')!.toFixed(1)}초에 로드` : '로드 안 됨',
+    peak !== null ? `최대 ${peak.toLocaleString()} MiB` : null,
+    m.released === true ? 'GPU 반납됨' : m.released === false ? 'GPU 반납 확인 안 됨' : null,
   ].filter(Boolean).join(' · ')
 }

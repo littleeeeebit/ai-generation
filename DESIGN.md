@@ -1478,6 +1478,37 @@ Run, right (≤ 720 px):
   "4 monochrome panels left as drawn"): a bare "done" next to a setting the user turned on reads
   as if the run ignored it (found in the live check).
 
+## Developer mode
+
+```
+Who:      the developer measuring a model choice, not the creator making images or comics
+To do:    run the pose benchmark or the Jev/Mica layout comparison without them sitting among the working screens
+Success:  normal mode never shows either screen, and developer mode shows nothing else
+```
+
+```
+Normal:    studio  갤러리 · 만화 · 캐릭터 · LoRA · 모델 · 설정            status   [개발자]
+Developer: studio  포즈 벤치마크 · 레이아웃 비교                          status   [개발자 ■]
+```
+
+- One switch at the right end of the header (`role="switch"`, filled while on) swaps the nav for
+  the other list. The two lists are constants in `src/views.ts`; they are the whole mechanism,
+  with no runtime check of which screen belongs where. A test asserts they share no entry.
+- Each mode keeps its own last screen, and the mode, like the view, is kept in session storage, so
+  a reload stays where it was and switching back lands on the normal screen that was left.
+- The Comics tab row drops Layout chooser and Pose benchmark (phase 12 and 15 sketches above show
+  them there): `Episodes · Locations · Layouts · Pose library`. The two screens are unchanged
+  otherwise and fill the main area with the Comics shell's padding.
+- Both screens read in Korean. Reviewed against the five slop criteria (scattered information,
+  truncation, two buttons for one function, explanatory prose, a toggle that should be a
+  default): the explanatory sentences shrink to facts ("약 3분", "보정 20 / 시험 100으로 나누고
+  주석을 잠금"); the panel lines and sample captions wrap instead of truncating; table cells stay
+  on one line (Korean broke mid-word) and the table scrolls; the fetch command and an exclusion
+  reason are each said once; every extractor that can run starts ticked.
+- Left in English on purpose: text the backend sends (bucket labels, the selection reason,
+  blockers, why Mica cannot be adopted, exclusion reasons), since the benchmark and comparison
+  endpoints were out of this change; model and extractor names; prompt tags in the panel lines.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;
