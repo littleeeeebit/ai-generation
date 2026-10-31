@@ -20,8 +20,9 @@ const range = (low: number, high: number) => (Math.round(low) === Math.round(hig
 
 /** The one 끝까지 실행 control: start, the run's progress, and where it waits or stopped. A pause
  *  at a page gate (layout, render, balloons) is answered on the page; a script gate opens
- *  세부 설정 › 대본 (`onScript`). `onTarget` shows the page or panel a stop names. */
-export function RunControl({ r, onScript, onTarget }: { r: Runner; onScript: () => void; onTarget: (target: string) => void }) {
+ *  세부 설정 › 대본 (`onScript`). `onTarget` shows the page or panel a stop names. `asked`: the page
+ *  asks for this stop (candidates to keep) with its own 계속, so the retry here would be a second one. */
+export function RunControl({ r, asked = false, onScript, onTarget }: { r: Runner; asked?: boolean; onScript: () => void; onTarget: (target: string) => void }) {
   const { run, pre, busy } = r
   const active = run?.status === 'running' || run?.status === 'paused'
   const blocked = !pre || pre.blocking.length > 0 || r.formats.length === 0
@@ -79,7 +80,8 @@ export function RunControl({ r, onScript, onTarget }: { r: Runner; onScript: () 
             {stop && `: ${stop.message}`}
           </p>
           {stop?.target && <Button size="sm" variant="ghost" className="text-sm" onClick={() => onTarget(stop.target!)}>보기</Button>}
-          <Button size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={() => void r.resume()}><RotateCcw />다시 시도</Button>
+          {asked ? <span className="text-xs font-medium text-muted-foreground">아래 쪽에서 후보를 고른 뒤 계속</span>
+            : <Button size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={() => void r.resume()}><RotateCcw />다시 시도</Button>}
         </div>
       )}
       {!active && pre && pre.blocking.map((b) => <p key={b} role="alert" className="text-xs font-medium break-words text-destructive">{b}</p>)}

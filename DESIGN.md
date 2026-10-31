@@ -1531,6 +1531,15 @@ pass` and `Keep poses in the pass` switches are gone.
     pages with panels to pick.
   - Balloons: one line, then 계속.
 
+  - A candidate whose panel was edited since it was drawn can't be kept from the page, as in
+    the panel bar (found in review).
+  - 계속 at the render step stays disabled while a panel has no kept candidate, and the line
+    beside it gives the count.
+  - A run that stopped at renders asks the same way: `to_end` can't accept a group of
+    candidates none of which could be scored, and the stop names no panel. The run control
+    then shows `아래 쪽에서 후보를 고른 뒤 계속` instead of its own `다시 시도` (found in
+    review).
+
   A script gate (beats, page split, panels) shows `대본 열기` beside 계속 in the run control,
   and that button opens 세부 설정 › 대본. A stop names its page or panel, and `보기` selects it.
 - **Selecting a panel shows a bar fixed to the bottom of the page column:**

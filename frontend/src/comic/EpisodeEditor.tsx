@@ -789,12 +789,23 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // The panel whose actions show on the page: the one selected, or the selected line's.
   const actionPanel = selected?.kind === 'panel' ? page.panels.find((p) => p.id === selected.id) : chosenLine?.panel
   const run = base.run
-  // A run paused at a page gate asks here, on the page; a script gate opens 세부 설정 › 대본.
-  const gate = run?.status === 'paused' && PAGE_GATES.includes(run.current_stage ?? '') ? run.current_stage : null
-  const ask = base.layouts[page.id]
-  const toPick = (pg: Page) => inOrder(pg.panels).filter((p) => base.panels[p.id]?.status === 'review' && base.panels[p.id].candidates)
+  // A kept candidate's face detail runs the panel again: it stays in the ask (live check: the ask
+  // vanished and came back while a pick was detailed).
+  const toPick = (pg: Page) => inOrder(pg.panels).filter((p) => {
+    const s = base.panels[p.id]
+    return s?.candidates && (s.status === 'review' || (s.status === 'running' && s.candidates.selected_index != null))
+  })
   const pickHere = toPick(page)
   const pickElsewhere = draft.pages.flatMap((pg, i) => (i !== pageIx && toPick(pg).length ? [i] : []))
+  // A run paused at a page gate asks here, on the page; a script gate opens 세부 설정 › 대본. So does
+  // a run that stopped at renders with candidates still in review: to_end could not accept a group
+  // none of whose candidates was scored, and the stop names no panel.
+  // Continue accepts every group in review, which fails while one has no kept candidate.
+  const unkept = draft.pages.reduce((n, pg) => n + toPick(pg).filter((p) => base.panels[p.id].candidates!.selected_index == null).length, 0)
+  const detailing = draft.pages.some((pg) => toPick(pg).some((p) => base.panels[p.id].status === 'running'))
+  const renderStop = run?.status === 'stopped' && run.current_stage === 'render' && (pickHere.length > 0 || pickElsewhere.length > 0)
+  const gate = run?.status === 'paused' && PAGE_GATES.includes(run.current_stage ?? '') ? run.current_stage : renderStop ? 'render' : null
+  const ask = base.layouts[page.id]
   const gateAsk = (runner: Runner) => gate && (
     <section aria-label={`${RUN_STAGES[gate]} 검토`} className="flex flex-col gap-3 rounded-[10px] border border-primary/40 bg-card p-3">
       {gate === 'layout' && (ask?.status === 'review' && ask.result ? (
@@ -809,7 +820,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         </div>
       ) : <p className="text-sm font-medium">{pageIx + 1}쪽 레이아웃 · {page.layout_id ? '그대로' : '답 없음'}</p>)}
       {gate === 'render' && (pickHere.length ? pickHere.map((p) => (
-        <CandidatePicker key={p.id} label={`${p.order + 1}컷 후보`} group={base.panels[p.id].candidates!} stage={base.panels[p.id]} current mono={monoOf(p)}
+        <CandidatePicker key={p.id} label={`${p.order + 1}컷 후보`} group={base.panels[p.id].candidates!} stage={base.panels[p.id]} current={states[p.id]?.status !== 'stale'} mono={monoOf(p)}
           busy={busy || runner.busy} onKeep={(i) => void keepCandidate(p.id, i)} onResume={() => void renderPanel(p.id, true)} />
       )) : <p className="text-sm font-medium">{pageIx + 1}쪽에 고를 후보 없음</p>)}
       {gate === 'render' && pickElsewhere.length > 0 && (
@@ -820,9 +831,14 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       )}
       {gate === 'bubbles' && <p className="text-sm font-medium">말풍선 검토 · 고칠 말풍선을 눌러 고침</p>}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" className="text-sm" disabled={busy || runner.busy} onClick={() => void runner.resume()}>
+        <Button size="sm" className="text-sm" disabled={busy || runner.busy || (gate === 'render' && (unkept > 0 || detailing))} onClick={() => void runner.resume()}>
           <Play />{gate === 'layout' && ask?.status === 'review' ? '이대로 계속' : '계속'}
         </Button>
+        {gate === 'render' && (unkept > 0 || detailing) && (
+          <span className="self-center text-xs font-medium text-muted-foreground">
+            {unkept > 0 ? `점수 없는 컷 ${unkept}개: 후보를 하나씩 고르면 계속` : '고른 후보의 얼굴 보정 중'}
+          </span>
+        )}
         {gate === 'layout' && (
           <Button size="sm" variant="ghost" className="text-sm" onClick={() => { reveal('page'); pickLayout() }}><LayoutGrid />다른 레이아웃</Button>
         )}
@@ -880,7 +896,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             <CharacterChips value={form.lead_ids ?? []} max={MAX_CAST} onChange={(lead_ids) => setForm({ lead_ids })} />
           </section>
 
-          <RunControl r={runner} onScript={() => openStage(run?.current_stage ?? 'beats')} onTarget={showTarget} />
+          <RunControl r={runner} asked={renderStop} onScript={() => openStage(run?.current_stage ?? 'beats')} onTarget={showTarget} />
 
           <section ref={pagesRef} aria-label="쪽" className="flex scroll-mt-2 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-1">
