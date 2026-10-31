@@ -49,23 +49,23 @@ export function TagFields({ value, onChange }: { value: Tags; onChange: (t: Tags
   const [text, setText] = useState(value.action_tags.join(', '))
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">Tags a panel is matched on</legend>
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">컷과 맞춰 볼 태그</legend>
       <div className="grid grid-cols-[1fr_96px] gap-2">
         <label className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Shot</span>
+          <span className="text-xs font-medium text-muted-foreground">샷</span>
           <select className={SELECT} value={value.shot} onChange={(e) => onChange({ ...value, shot: e.target.value as Shot })}>
             {Object.entries(SHOTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
         <label className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">People</span>
+          <span className="text-xs font-medium text-muted-foreground">인원</span>
           <select className={SELECT} value={value.head_count} onChange={(e) => onChange({ ...value, head_count: Number(e.target.value) })}>
-            {Array.from({ length: MAX_PEOPLE }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+            {Array.from({ length: MAX_PEOPLE }, (_, i) => <option key={i} value={i + 1}>{i + 1}명</option>)}
           </select>
         </label>
       </div>
       <label className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">Action tags, comma separated (up to 16)</span>
+        <span className="text-xs font-medium text-muted-foreground">동작 태그, 쉼표로 구분 (16개까지)</span>
         <Input value={text} className="h-8 text-sm" placeholder="standing, arms up, looking back"
           onChange={(e) => {
             setText(e.target.value)
@@ -111,12 +111,12 @@ export function PoseCapture({ episodeId, panelId, source, onClose }: { episodeId
 
   if (!found) {
     return (
-      <div role="dialog" aria-modal aria-label="Save pose" className="fixed inset-0 z-50 grid place-items-center bg-background/80">
+      <div role="dialog" aria-modal aria-label="포즈 저장" className="fixed inset-0 z-50 grid place-items-center bg-background/80">
         <div className="flex max-w-96 flex-col gap-2 rounded-[10px] border bg-card p-4">
           <p className={`text-sm ${error ? 'font-medium text-destructive' : ''}`} role={error ? 'alert' : 'status'}>
-            {error ? `Could not read the pose: ${error}` : `Reading the pose in image #${source}…`}
+            {error ? `포즈를 못 읽음: ${error}` : `그림 #${source}에서 포즈 읽는 중`}
           </p>
-          <Button size="sm" variant="ghost" className="self-end text-sm" onClick={onClose}>{error ? 'Close' : 'Cancel'}</Button>
+          <Button size="sm" variant="ghost" className="self-end text-sm" onClick={onClose}>{error ? '닫기' : '취소'}</Button>
         </div>
       </div>
     )
@@ -127,11 +127,11 @@ export function PoseCapture({ episodeId, panelId, source, onClose }: { episodeId
       width={found.w}
       height={found.h}
       initial={found.people}
-      title={`Save pose · image #${source}`}
+      title={`포즈 저장 · 그림 #${source}`}
       note={found.people.length
-        ? `Read by ${found.extractor}: check every joint, correct what is off, confirm the tags, then save it to the library.`
-        : `${found.extractor} found no one here: add a person and place its joints, or cancel.`}
-      saveLabel="Save to library"
+        ? `${found.extractor}가 읽음: 관절과 태그를 확인하고 저장`
+        : `${found.extractor}가 사람을 못 찾음: 사람을 추가해 관절을 놓거나 취소`}
+      saveLabel="라이브러리에 저장"
       inspector
       side={<TagFields value={tags} onChange={setTags} />}
       onSave={async (people) => {
@@ -160,27 +160,26 @@ export function PoseLibrary() {
     queryFn: async () => (await api.GET('/comic-poses', { params: { query: { shot: shot || undefined, head_count: count || undefined } } })).data as Entry[],
   })
   return (
-    <section aria-label="Pose library" className="flex flex-col gap-3">
+    <section aria-label="포즈 라이브러리" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex w-40 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Shot</span>
+          <span className="text-xs font-medium text-muted-foreground">샷</span>
           <select className={SELECT} value={shot} onChange={(e) => setShot(e.target.value as Shot | '')}>
-            <option value="">Any shot</option>
+            <option value="">모든 샷</option>
             {Object.entries(SHOTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
         <label className="flex w-32 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">People</span>
+          <span className="text-xs font-medium text-muted-foreground">인원</span>
           <select className={SELECT} value={count} onChange={(e) => setCount(Number(e.target.value))}>
-            <option value={0}>Any number</option>
-            {Array.from({ length: MAX_PEOPLE }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+            <option value={0}>모두</option>
+            {Array.from({ length: MAX_PEOPLE }, (_, i) => <option key={i} value={i + 1}>{i + 1}명</option>)}
           </select>
         </label>
-        <p className="pb-2 text-xs text-muted-foreground">Save a pose from a rendered panel in an episode: its Pose section has Save pose.</p>
       </div>
-      {list.isError && <p role="alert" className="text-xs font-medium text-destructive">Could not load the pose library.</p>}
+      {list.isError && <p role="alert" className="text-xs font-medium text-destructive">포즈 라이브러리를 못 불러옴</p>}
       {list.data && list.data.length === 0 && (
-        <p className="pt-16 text-center text-sm text-muted-foreground">{shot || count ? 'No pose has these tags.' : 'The library is empty.'}</p>
+        <p className="pt-16 text-center text-sm text-muted-foreground">{shot || count ? '이 태그의 포즈 없음' : '포즈 없음 · 그린 컷의 세부 설정에서 포즈 저장'}</p>
       )}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] items-start gap-3">
         {list.data?.map((e) => <EntryCard key={e.id} entry={e} />)}
@@ -213,12 +212,12 @@ function EntryCard({ entry: e }: { entry: Entry }) {
   return (
     <li className="flex flex-col gap-2 rounded-[10px] border bg-card p-2">
       <div className="relative overflow-hidden rounded-[6px] bg-muted" style={{ aspectRatio: `${e.width} / ${e.height}` }}>
-        <img src={posterUrl(e.source_artifact_id)} alt={`Image ${e.source_artifact_id}, the pose's source`} className="absolute inset-0 size-full object-cover opacity-60" />
+        <img src={posterUrl(e.source_artifact_id)} alt={`포즈의 원본 그림 #${e.source_artifact_id}`} className="absolute inset-0 size-full object-cover opacity-60" />
         <Skeleton people={people} w={e.width} h={e.height} className="absolute inset-0 size-full" />
       </div>
       <span className="text-sm break-words">{entryLabel(e)}</span>
       <span className="text-xs font-medium text-muted-foreground tabular-nums">
-        {e.id.slice(0, 8)} · revision {e.revision}{e.corrected ? ' · corrected' : ''} · from #{e.source_artifact_id} · map #{e.control_artifact_id}
+        {e.id.slice(0, 8)} · {e.revision}판{e.corrected ? ' · 고침' : ''} · 원본 #{e.source_artifact_id} · 맵 #{e.control_artifact_id}
       </span>
       {editing === 'tags' ? (
         <form noValidate className="flex flex-col gap-2" onSubmit={(ev) => {
@@ -228,24 +227,24 @@ function EntryCard({ entry: e }: { entry: Entry }) {
         }}>
           <TagFields value={tags} onChange={setTags} />
           <div className="flex gap-2">
-            <Button type="submit" size="sm" className="text-sm">Save tags</Button>
-            <Button type="button" size="sm" variant="ghost" className="text-sm" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" size="sm" className="text-sm">태그 저장</Button>
+            <Button type="button" size="sm" variant="ghost" className="text-sm" onClick={() => setEditing(null)}>취소</Button>
           </div>
         </form>
       ) : (
         <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant="ghost" className="text-sm" onClick={() => open('joints')}><PenLine />Joints</Button>
+          <Button size="sm" variant="ghost" className="text-sm" onClick={() => open('joints')}><PenLine />관절</Button>
           <Button size="sm" variant="ghost" className="text-sm"
-            onClick={() => { setTags({ shot: e.shot as Shot, action_tags: e.action_tags, head_count: e.head_count }); open('tags') }}>Tags</Button>
+            onClick={() => { setTags({ shot: e.shot as Shot, action_tags: e.action_tags, head_count: e.head_count }); open('tags') }}>태그</Button>
           {deleting ? (
             <>
-              <Button size="sm" variant="destructive" className="text-sm" onClick={() => void remove()}>Delete it</Button>
-              <Button size="sm" variant="ghost" className="text-sm" onClick={() => setDeleting(false)}>Keep</Button>
+              <Button size="sm" variant="destructive" className="text-sm" onClick={() => void remove()}>삭제</Button>
+              <Button size="sm" variant="ghost" className="text-sm" onClick={() => setDeleting(false)}>두기</Button>
             </>
-          ) : <Button size="sm" variant="ghost" className="ml-auto text-sm" aria-label={`Delete pose ${e.id.slice(0, 8)}`} onClick={() => { setBase(e.revision); setDeleting(true) }}><Trash2 /></Button>}
+          ) : <Button size="sm" variant="ghost" className="ml-auto text-sm" aria-label={`포즈 ${e.id.slice(0, 8)} 삭제`} onClick={() => { setBase(e.revision); setDeleting(true) }}><Trash2 /></Button>}
         </div>
       )}
-      {deleting && <p className="text-xs text-muted-foreground">Panels pinned to it will ask for another. Renders that used it keep their maps.</p>}
+      {deleting && <p className="text-xs text-muted-foreground">고정해 둔 컷은 다른 포즈를 골라야 함. 이미 그린 컷의 맵은 남음.</p>}
       {error && <p role="alert" className="text-xs font-medium text-destructive break-words">{error}</p>}
       {editing === 'joints' && (
         <PoseEditor
@@ -253,9 +252,9 @@ function EntryCard({ entry: e }: { entry: Entry }) {
           width={e.width}
           height={e.height}
           initial={people}
-          title={`Pose ${e.id.slice(0, 8)} · revision ${base}`}
-          note="Saved as a new revision with a new map. Panels pinned to this revision ask to be pinned again."
-          saveLabel="Save revision"
+          title={`포즈 ${e.id.slice(0, 8)} · ${base}판`}
+          note="새 판과 새 맵으로 저장됨. 이 판에 고정한 컷은 다시 고정해야 함."
+          saveLabel="새 판 저장"
           inspector
           onSave={async (ps) => { await put({ keypoints: toMap(ps) }); setEditing(null) }}
           onClose={() => setEditing(null)}

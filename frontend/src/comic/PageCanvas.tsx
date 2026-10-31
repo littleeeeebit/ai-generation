@@ -50,6 +50,8 @@ const OVERFLOW = 'oklch(0.704 0.191 22.216)' // destructive: a line that fits at
 const FACE = 'oklch(0.65 0.26 330)' // mask-overlay: what balloons stay off
 const ANCHOR = 'oklch(0.8 0.18 150)' // mask-point-add: where a speaker is
 const ZOOMS = [1, 1.5, 2, 3, 4]
+/** A badge's text width at 12 px: Hangul and other wide glyphs take about 12 px, Latin about 7. */
+const textWidth = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) >= 0x1100 ? 12 : 7), 0)
 /** A node placed by its centre (offset half its size): its box, in page fractions. */
 const centredBox = (n: Konva.Node): Box => {
   const w = n.width() * n.scaleX()
@@ -141,16 +143,16 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, flagg
   return (
     <div className="flex flex-col items-center gap-2">
       <div className="flex items-center gap-1 self-end">
-        <Button size="icon" variant="ghost" className="size-7" aria-label="Zoom out" disabled={view.zoom <= 1}
+        <Button size="icon" variant="ghost" className="size-7" aria-label="축소" title="축소" disabled={view.zoom <= 1}
           onClick={() => zoomTo([...ZOOMS].reverse().find((z) => z < view.zoom) ?? 1)}><ZoomOut /></Button>
         <span className="w-10 text-center text-xs font-medium text-muted-foreground tabular-nums">{Math.round(view.zoom * 100)}%</span>
-        <Button size="icon" variant="ghost" className="size-7" aria-label="Zoom in" disabled={view.zoom >= last}
+        <Button size="icon" variant="ghost" className="size-7" aria-label="확대" title="확대" disabled={view.zoom >= last}
           onClick={() => zoomTo(ZOOMS.find((z) => z > view.zoom) ?? last)}><ZoomIn /></Button>
-        <Button size="icon" variant="ghost" className="size-7" aria-label="Fit the page" disabled={view.zoom === 1} onClick={() => zoomTo(1)}><Maximize /></Button>
+        <Button size="icon" variant="ghost" className="size-7" aria-label="쪽에 맞춤" title="쪽에 맞춤" disabled={view.zoom === 1} onClick={() => zoomTo(1)}><Maximize /></Button>
       </div>
       <div
         role="application"
-        aria-label={`Page ${page.index + 1}, ${page.side} page. Arrow keys move the selection, Escape clears it.`}
+        aria-label={`${page.index + 1}쪽, ${page.side === 'left' ? '왼쪽' : '오른쪽'} 쪽. 화살표로 고른 것을 옮기고 Esc로 선택을 풂.`}
         tabIndex={0}
         className="rounded-[6px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         onKeyDown={(e) => {
@@ -200,7 +202,7 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, flagg
             {page.panels.filter((p) => badges[p.id]).map((p) => {
               const b = bounds(p.polygon)
               const k = 1 / scale // the badge keeps its screen size at any zoom
-              const w = Math.max(72, badges[p.id].length * 7 + 16) // "cancelled · stale" is wider than a word
+              const w = Math.max(72, textWidth(badges[p.id]) + 16)
               return (
                 <Group key={`badge-${p.id}`} x={(b.x + b.w) * W - 8 * k} y={b.y * H + 8 * k} scaleX={k} scaleY={k} listening={false}>
                   <Rect x={-w} width={w} height={20} cornerRadius={4} fill="#171717" opacity={0.9} />
@@ -253,8 +255,8 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, flagg
                 )),
                 ...occupancy.faces.flatMap((b, i) => (b.label === null ? [] : [
                   <Group key={`face-label-${i}`} x={b.x} y={b.y + b.h} scaleX={k} scaleY={k} listening={false}>
-                    <Rect y={2} width={Math.max(40, b.label.length * 7 + 12)} height={20} cornerRadius={4} fill={FACE} opacity={0.9} />
-                    <Text y={2} width={Math.max(40, b.label.length * 7 + 12)} height={20} text={b.label} align="center" verticalAlign="middle"
+                    <Rect y={2} width={Math.max(40, textWidth(b.label) + 12)} height={20} cornerRadius={4} fill={FACE} opacity={0.9} />
+                    <Text y={2} width={Math.max(40, textWidth(b.label) + 12)} height={20} text={b.label} align="center" verticalAlign="middle"
                       fontSize={12} fontStyle="500" fill="#fafafa" />
                   </Group>,
                 ])),
@@ -268,8 +270,8 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, flagg
                     onDragEnd={(e) => onChange({ kind: 'anchor', panelId: occupancy.panelId, speaker: a.speaker, at: [e.target.x(), e.target.y()] })}>
                     <Circle radius={8 * k} fill={a.confirmed ? ANCHOR : '#0a0a0a'} stroke={ANCHOR} strokeWidth={2} strokeScaleEnabled={false} />
                     <Group scaleX={k} scaleY={k} listening={false}>
-                      <Rect x={12} y={-10} width={Math.max(40, a.label.length * 7 + 12)} height={20} cornerRadius={4} fill="#171717" opacity={0.9} />
-                      <Text x={12} y={-10} width={Math.max(40, a.label.length * 7 + 12)} height={20} text={a.label} align="center" verticalAlign="middle"
+                      <Rect x={12} y={-10} width={Math.max(40, textWidth(a.label) + 12)} height={20} cornerRadius={4} fill="#171717" opacity={0.9} />
+                      <Text x={12} y={-10} width={Math.max(40, textWidth(a.label) + 12)} height={20} text={a.label} align="center" verticalAlign="middle"
                         fontSize={12} fontStyle="500" fill="#fafafa" />
                     </Group>
                   </Group>

@@ -18,8 +18,9 @@ const episodesQuery = { queryKey: ['comics'], queryFn: async () => (await api.GE
 const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
 
 /** Episodes, newest first, one opening in the editor, and a layered package imported as a new one
- * (phase 22); or the location sheets their scenes use, the layout library and the pose library
- * (phase 16). The layout chooser comparison and the pose benchmark are developer-mode screens. */
+ * (phase 22); or the inputs a creator curates: the location sheets their scenes use, the layout
+ * library and the pose library (phase 16). The layout chooser comparison and the pose benchmark
+ * are developer-mode screens. */
 export function Comics() {
   const { data: episodes = [], isSuccess } = useQuery(episodesQuery)
   const qc = useQueryClient()
@@ -30,12 +31,12 @@ export function Comics() {
   if (open) return <EpisodeEditor key={open} id={open} onBack={() => setOpen(null)} />
   return (
     <div className="h-full space-y-3 overflow-y-auto px-4 pb-8">
-      <div role="group" aria-label="Comics" className="flex w-fit max-w-full flex-wrap rounded-[6px] bg-muted p-0.5">
+      <div role="group" aria-label="만화" className="flex w-fit max-w-full flex-wrap rounded-[6px] bg-muted p-0.5">
         {(['episodes', 'locations', 'layouts', 'poses'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tab === t}
             className="h-6 rounded-[4px] px-2.5 text-xs whitespace-nowrap font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => setTab(t)}>
-            {{ episodes: 'Episodes', locations: 'Locations', layouts: 'Layouts', poses: 'Pose library' }[t]}
+            {{ episodes: '에피소드', locations: '장소', layouts: '레이아웃', poses: '포즈 라이브러리' }[t]}
           </button>
         ))}
       </div>
@@ -49,16 +50,16 @@ export function Comics() {
       </div>
       {imported && (
         <div role="status" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium">
-          <p>Imported as a new episode.{imported.warnings.length > 0 && ' Worth knowing:'}</p>
+          <p>새 에피소드로 가져옴</p>
           {imported.warnings.length > 0 && <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">{imported.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
           <div className="flex gap-2">
-            <Button size="sm" className="text-sm" onClick={() => { setImported(null); setOpen(imported.id) }}>Open it</Button>
-            <Button size="sm" variant="ghost" className="text-sm" onClick={() => setImported(null)}>Dismiss</Button>
+            <Button size="sm" className="text-sm" onClick={() => { setImported(null); setOpen(imported.id) }}>열기</Button>
+            <Button size="sm" variant="ghost" className="text-sm" onClick={() => setImported(null)}>닫기</Button>
           </div>
         </div>
       )}
       {isSuccess && episodes.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">No episodes yet. Name one above and create it.</p>
+        <p className="pt-24 text-center text-sm text-muted-foreground">에피소드 없음</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
           {episodes.map((e: Summary) => (
@@ -70,7 +71,7 @@ export function Comics() {
               >
                 <span className="text-sm break-words">{e.title}</span>
                 <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                  {e.page_count} page{e.page_count === 1 ? '' : 's'} · {new Date(e.updated_at).toLocaleString()}
+                  {e.page_count}쪽 · {new Date(e.updated_at).toLocaleString()}
                 </span>
               </button>
             </li>
@@ -97,14 +98,14 @@ function NewEpisode({ onCreated }: { onCreated: (id: string) => void }) {
   return (
     <form noValidate className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void create() }}>
       <label className="flex min-w-48 flex-1 flex-col gap-1.5 sm:max-w-80">
-        <span className="text-xs font-medium text-muted-foreground">Title</span>
-        <Input value={title} className="h-8 text-sm" placeholder="A new episode" onChange={(e) => setTitle(e.target.value)} />
+        <span className="text-xs font-medium text-muted-foreground">제목</span>
+        <Input value={title} className="h-8 text-sm" placeholder="새 에피소드" onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label className="flex w-24 flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">Pages (1–{MAX_PAGES})</span>
+        <span className="text-xs font-medium text-muted-foreground">쪽 수 (1–{MAX_PAGES})</span>
         <Input type="number" min={1} max={MAX_PAGES} value={pages} className="h-8 text-sm tabular-nums" onChange={(e) => setPages(Number(e.target.value))} />
       </label>
-      <Button type="submit" size="sm" className="text-sm" disabled={!title.trim()}><Plus />New episode</Button>
+      <Button type="submit" size="sm" className="text-sm" disabled={!title.trim()}><Plus />새 에피소드</Button>
       {error && <p role="alert" className="w-full text-xs font-medium text-destructive">{error}</p>}
     </form>
   )

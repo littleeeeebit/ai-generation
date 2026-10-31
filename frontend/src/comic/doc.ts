@@ -6,10 +6,10 @@ export const MAX_PAGES = 16
 export const MAX_PANELS = 8
 export const MAX_SFX = 8
 export const MIN_SIDE = 0.02 // of the page, a frame's narrowest side
-/** An episode run's stages (runner.STAGES), as the Run view names them. */
+/** An episode run's stages (runner.STAGES), as the run control names them. */
 export const RUN_STAGES: Record<string, string> = {
-  beats: 'Beats', pages: 'Page split', panels: 'Panels', layout: 'Layouts', render: 'Renders', colour: 'Scene colours',
-  unify: 'Unifying pass', upscale: 'Upscale', bubbles: 'Balloons', balloon_art: 'Balloon art', lettering: 'Lettering', export: 'Exports',
+  beats: '이야기 흐름', pages: '쪽 나누기', panels: '컷 대본', layout: '레이아웃', render: '그리기', colour: '장면 색 맞춤',
+  unify: '톤 통일', upscale: '업스케일', bubbles: '말풍선 배치', balloon_art: '말풍선 그림', lettering: '글자 넣기', export: '내보내기',
 }
 
 export const EMOTIONS = ['normal', 'shout', 'thought', 'whisper', 'narration'] as const
@@ -166,11 +166,11 @@ export const DEFAULT_SCENE_COLOUR: SceneColour = { reference_panel_id: null, str
 export const colourMode = (p: Panel, settings?: Settings): ColourMode => p.colour_mode ?? settings?.colour_mode ?? 'colour'
 export type Doc = { title: string; revision: number; settings: Settings; pages: Page[]; scenes: Scene[] }
 export const MAX_LEADS = 3
-export const SHOTS = { close_up: 'close-up', bust: 'bust', cowboy: 'cowboy', full_body: 'full body', wide: 'wide' } as const
+export const SHOTS = { close_up: '클로즈업', bust: '가슴 위', cowboy: '허벅지 위', full_body: '전신', wide: '원경' } as const
 export type Shot = keyof typeof SHOTS
 /** A pose library entry as a picker lists it: shot, people and action tags. */
 export const entryLabel = (e: { shot: string; head_count: number; action_tags: string[] }) =>
-  `${SHOTS[e.shot as Shot]} · ${e.head_count} ${e.head_count === 1 ? 'person' : 'people'}${e.action_tags.length ? ` · ${e.action_tags.join(', ')}` : ''}`
+  `${SHOTS[e.shot as Shot]} · ${e.head_count}명${e.action_tags.length ? ` · ${e.action_tags.join(', ')}` : ''}`
 export const MAX_SCENES = 32
 
 /** JSON with sorted keys: objects the client makes and the server's dumps compare equal. */
@@ -667,6 +667,12 @@ export const seconds = (s: number) => {
   return r < 60 ? `${r} s` : `${Math.floor(r / 60)} min${r % 60 ? ` ${r % 60} s` : ''}`
 }
 
+/** `seconds` in the screens' Korean: "40초", "1분 12초". */
+export const 초 = (s: number) => {
+  const r = Math.round(s)
+  return r < 60 ? `${r}초` : `${Math.floor(r / 60)}분${r % 60 ? ` ${r % 60}초` : ''}`
+}
+
 /** One candidate's measured render time in the episode (EpisodeDoc.render_estimate). */
 export type Estimate = { low: number; high: number; samples: number }
 
@@ -678,57 +684,85 @@ export function estimateText(n: number, e: Estimate | null | undefined, noun = [
   return `about ${seconds(lo)}${Math.round(hi) > Math.round(lo) ? `–${seconds(hi)}` : ''} (from ${e.samples} ${noun[e.samples === 1 ? 0 : 1]})`
 }
 
+/** `estimateText` in the screens' Korean: "약 40초–1분 40초 (3회 측정)". */
+export function estimateKo(n: number, e: Estimate | null | undefined): string | null {
+  if (!e) return null
+  const [lo, hi] = [e.low * n, e.high * n]
+  return `약 ${초(lo)}${Math.round(hi) > Math.round(lo) ? `–${초(hi)}` : ''} (${e.samples}회 측정)`
+}
+
 // --- conflicts -----------------------------------------------------------------------------------
 
 export type Difference = { label: string; mine: string; theirs: string }
 
-function entries(d: Snapshot): Map<string, [string, string]> {
-  const out = new Map<string, [string, string]>([['title', ['Title', d.title]]])
+/** The words a conflict's labels are made of; the screens pass KO. */
+const EN = {
+  title: 'Title', max_chars: 'Characters per line', bubbles_per_panel: 'Lines per panel', renderer: 'Renderer', colour_mode: 'Colour mode',
+  expand: 'Expansion', candidates: 'Candidates per render', colour_match: 'Colour matching', unify: 'Unifying pass', upscale: 'Panel upscale',
+  scene: (n: number) => `Scene ${n}`, sceneColour: 'colour match', page: (n: number) => `Page ${n}`, position: 'position', layout: 'layout',
+  panel: (n: number) => `panel ${n}`, line: (n: number) => `line ${n}`, sound: (n: number) => `sound ${n}`, balloon: 'balloon', none: 'none',
+  speakers: 'speakers', protected: 'protected areas', kept: 'kept as drawn', speaker: 'speaker', locked: 'placed by hand', missing: '(not there)',
+  field: (f: string) => ({ polygon: 'frame', bleed_edges: 'bleed', scene_id: 'scene', colour_mode: 'colour mode', style_overrides: 'style' } as Record<string, string>)[f] ?? f,
+}
+export const KO: typeof EN = {
+  title: '제목', max_chars: '대사 한 줄 글자 수', bubbles_per_panel: '컷당 대사 수', renderer: '렌더러', colour_mode: '색 모드',
+  expand: '프롬프트 확장', candidates: '그리기당 후보 수', colour_match: '장면 색 맞춤', unify: '톤 통일', upscale: '컷 업스케일',
+  scene: (n) => `장면 ${n}`, sceneColour: '색 맞춤', page: (n) => `${n}쪽`, position: '위치', layout: '레이아웃',
+  panel: (n) => `${n}컷`, line: (n) => `대사 ${n}`, sound: (n) => `효과음 ${n}`, balloon: '말풍선', none: '없음',
+  speakers: '화자', protected: '보호 영역', kept: '그린 대로 둠', speaker: '화자', locked: '손으로 놓음', missing: '(없음)',
+  field: (f) => ({
+    order: '순서', polygon: '틀', border: '테두리', bleed_edges: '블리드', crop: '자르기', prompt: '프롬프트', leads: '주요 인물', scene_id: '장면',
+    colour_mode: '색 모드', text: '글', emotion: '감정', box: '상자', tail: '꼬리', rotation: '회전', style_overrides: '스타일',
+    font_id: '글꼴', font_px: '글자 크기', fill: '채움', stroke: '외곽선', stroke_px: '외곽선 두께', behind_bubbles: '말풍선 뒤',
+  } as Record<string, string>)[f] ?? f,
+}
+
+function entries(d: Snapshot, w: typeof EN): Map<string, [string, string]> {
+  const out = new Map<string, [string, string]>([['title', [w.title, d.title]]])
   const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v))
-  out.set('settings:max_chars', ['Characters per line', show(d.settings.max_chars)])
-  out.set('settings:bubbles_per_panel', ['Lines per panel', show(d.settings.bubbles_per_panel)])
-  out.set('settings:renderer', ['Renderer', show(d.settings.renderer ?? 'anima')])
-  out.set('settings:colour_mode', ['Colour mode', show(d.settings.colour_mode)])
-  out.set('settings:expand', ['Expansion', show(d.settings.expand ?? 'off')])
-  out.set('settings:candidates', ['Candidates per render', show(d.settings.candidates)])
-  out.set('settings:colour_match', ['Colour matching', show(d.settings.colour_match)])
-  out.set('settings:unify', ['Unifying pass', show(d.settings.unify)])
-  out.set('settings:upscale', ['Panel upscale', show(d.settings.upscale)])
+  out.set('settings:max_chars', [w.max_chars, show(d.settings.max_chars)])
+  out.set('settings:bubbles_per_panel', [w.bubbles_per_panel, show(d.settings.bubbles_per_panel)])
+  out.set('settings:renderer', [w.renderer, show(d.settings.renderer ?? 'anima')])
+  out.set('settings:colour_mode', [w.colour_mode, show(d.settings.colour_mode)])
+  out.set('settings:expand', [w.expand, show(d.settings.expand ?? 'off')])
+  out.set('settings:candidates', [w.candidates, show(d.settings.candidates)])
+  out.set('settings:colour_match', [w.colour_match, show(d.settings.colour_match)])
+  out.set('settings:unify', [w.unify, show(d.settings.unify)])
+  out.set('settings:upscale', [w.upscale, show(d.settings.upscale)])
   d.scenes.forEach((s, i) => {
-    out.set(`scene:${s.id}`, [`Scene ${i + 1}`, show({ ...s, id: undefined })])
-    out.set(`scene:${s.id}:colour`, [`Scene ${i + 1} · colour match`, show(d.settings.scene_colour?.[s.id] ?? DEFAULT_SCENE_COLOUR)])
+    out.set(`scene:${s.id}`, [w.scene(i + 1), show({ ...s, id: undefined })])
+    out.set(`scene:${s.id}:colour`, [`${w.scene(i + 1)} · ${w.sceneColour}`, show(d.settings.scene_colour?.[s.id] ?? DEFAULT_SCENE_COLOUR)])
   })
   d.pages.forEach((page, i) => {
-    const at = `Page ${i + 1}`
-    out.set(`page:${page.id}`, [`${at} · position`, `page ${i + 1}`])
-    out.set(`page:${page.id}:layout`, [`${at} · layout`, page.layout_id ?? 'none'])
+    const at = w.page(i + 1)
+    out.set(`page:${page.id}`, [`${at} · ${w.position}`, w.page(i + 1).toLowerCase()])
+    out.set(`page:${page.id}:layout`, [`${at} · ${w.layout}`, page.layout_id ?? w.none])
     const lines = owners(page)
     for (const p of page.panels) {
       for (const f of ['order', 'polygon', 'border', 'bleed_edges', 'crop', 'prompt', 'leads', 'scene_id', 'colour_mode'] as const) {
-        const label = { polygon: 'frame', bleed_edges: 'bleed', scene_id: 'scene', colour_mode: 'colour mode' }[f as string] ?? f
-        out.set(`panel:${p.id}:${f}`, [`${at} · panel ${p.order + 1} · ${label}`, show(p[f])])
+        out.set(`panel:${p.id}:${f}`, [`${at} · ${w.panel(p.order + 1)} · ${w.field(f)}`, show(p[f])])
       }
-      out.set(`panel:${p.id}:anchors`, [`${at} · panel ${p.order + 1} · speakers`, show(p.anchors ?? [])])
-      out.set(`panel:${p.id}:protected`, [`${at} · panel ${p.order + 1} · protected areas`, show(p.protected ?? [])])
-      out.set(`panel:${p.id}:staging_kept`, [`${at} · panel ${p.order + 1} · kept as drawn`, show(p.staging_kept ?? null)])
+      out.set(`panel:${p.id}:anchors`, [`${at} · ${w.panel(p.order + 1)} · ${w.speakers}`, show(p.anchors ?? [])])
+      out.set(`panel:${p.id}:protected`, [`${at} · ${w.panel(p.order + 1)} · ${w.protected}`, show(p.protected ?? [])])
+      out.set(`panel:${p.id}:staging_kept`, [`${at} · ${w.panel(p.order + 1)} · ${w.kept}`, show(p.staging_kept ?? null)])
       p.lines.forEach((l, n) => {
-        const label = `${at} · panel ${p.order + 1} · line ${n + 1}`
-        out.set(`line:${l.id}:panel`, [`${label} · position`, `panel ${p.order + 1}, line ${n + 1}`])
-        for (const f of ['text', 'emotion'] as const) out.set(`line:${l.id}:${f}`, [`${label} · ${f}`, show(l[f])])
-        out.set(`line:${l.id}:speaker`, [`${label} · speaker`, l.speaker_ref ?? 'none'])
+        const label = `${at} · ${w.panel(p.order + 1)} · ${w.line(n + 1)}`
+        out.set(`line:${l.id}:panel`, [`${label} · ${w.position}`, `${w.panel(p.order + 1)}, ${w.line(n + 1)}`])
+        for (const f of ['text', 'emotion'] as const) out.set(`line:${l.id}:${f}`, [`${label} · ${w.field(f)}`, show(l[f])])
+        out.set(`line:${l.id}:speaker`, [`${label} · ${w.speaker}`, l.speaker_ref ?? w.none])
       })
     }
     for (const b of page.bubbles) {
       const o = lines.get(b.line_id)
-      const label = o ? `${at} · panel ${o.panel.order + 1} · line ${o.panel.lines.indexOf(o.line) + 1}` : `${at} · balloon`
+      const label = o ? `${at} · ${w.panel(o.panel.order + 1)} · ${w.line(o.panel.lines.indexOf(o.line) + 1)}` : `${at} · ${w.balloon}`
       for (const f of ['box', 'tail', 'rotation', 'style_overrides'] as const) {
-        out.set(`bubble:${b.id}:${f}`, [`${label} · ${f === 'style_overrides' ? 'style' : f}`, show(b[f])])
+        out.set(`bubble:${b.id}:${f}`, [`${label} · ${w.field(f)}`, show(b[f])])
       }
-      out.set(`bubble:${b.id}:locked`, [`${label} · placed by hand`, show(!!b.position_locked)])
+      out.set(`bubble:${b.id}:locked`, [`${label} · ${w.locked}`, show(!!b.position_locked)])
     }
     page.sfx.forEach((s, n) => {
       for (const f of ['text', 'x', 'y', 'rotation', 'font_id', 'font_px', 'fill', 'stroke', 'stroke_px', 'behind_bubbles'] as const) {
-        out.set(`sfx:${s.id}:${f}`, [`${at} · sound ${n + 1} · ${f}`, show(s[f])])
+        out.set(`sfx:${s.id}:${f}`, [`${at} · ${w.sound(n + 1)} · ${w.field(f)}`, show(s[f])])
       }
     })
   })
@@ -736,13 +770,13 @@ function entries(d: Snapshot): Map<string, [string, string]> {
 }
 
 /** What differs between a local draft and the server's document, field by field. */
-export function differences(mine: Snapshot, theirs: Snapshot): Difference[] {
-  const a = entries(mine)
-  const b = entries(theirs)
+export function differences(mine: Snapshot, theirs: Snapshot, words: typeof EN = EN): Difference[] {
+  const a = entries(mine, words)
+  const b = entries(theirs, words)
   const out: Difference[] = []
   for (const key of new Set([...a.keys(), ...b.keys()])) {
     const [x, y] = [a.get(key), b.get(key)]
-    if (x?.[1] !== y?.[1]) out.push({ label: (x ?? y)![0], mine: x ? x[1] : '(not there)', theirs: y ? y[1] : '(not there)' })
+    if (x?.[1] !== y?.[1]) out.push({ label: (x ?? y)![0], mine: x ? x[1] : words.missing, theirs: y ? y[1] : words.missing })
   }
   return out
 }

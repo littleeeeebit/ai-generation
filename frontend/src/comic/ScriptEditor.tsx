@@ -3,7 +3,6 @@ import { Check, FileJson, List, RotateCcw, Sparkles, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { api, errorText, locationsQuery, type Provider } from '../api'
 import type { components } from '../api/schema'
-import { CharacterChips } from '../CharacterChips'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -11,6 +10,7 @@ import { LlmPicker } from '../ExpandControls'
 import type { JobState } from '../jobState'
 import { MAX_PAGES, MAX_PANELS, SHOTS } from './doc'
 import type { Episode } from './EpisodeEditor'
+import { beatsForm } from './runner'
 import { carried, handSplit, sideOf, turns, type Split, type SplitPage } from './split'
 
 type BeatsInput = components['schemas']['BeatsInput']
@@ -32,13 +32,12 @@ type StageProps = {
   setBeatsDraft: (fn: (d: BeatsInput | null) => BeatsInput | null) => void
 }
 
-const MAX_SITUATION = 2000
-const MAX_CAST = 8
+export const MAX_SITUATION = 2000
 // What leaves the machine, said where the choice is made. Nothing is translated for the local model.
 const PROVIDERS: Record<Provider, string> = {
-  gemini: 'Gemini (sends the situation to Google)', deepseek: 'DeepSeek (sends the situation to DeepSeek, China)', local: 'Local (stays on this PC)',
+  gemini: 'Gemini (상황을 Google로 보냄)', deepseek: 'DeepSeek (상황을 중국 DeepSeek로 보냄)', local: '로컬 (이 PC 안에서)',
 }
-const SOURCES = { written: 'Written by hand', generated: 'A generated draft', accepted: 'Accepted' } as const
+const SOURCES = { written: '손으로 씀', generated: '생성한 초안', accepted: '확정' } as const
 const TEMPLATE ={ beats: [{ summary: '', scene_hint: '', purpose: '', cast_refs: [] }] }
 const pretty = (v: unknown) => JSON.stringify(v, null, 2)
 const codePoints = (s: string) => [...s.normalize('NFC')].length
@@ -53,12 +52,8 @@ const pathErrors = (detail: unknown): string[] =>
     : [errorText(detail)]
 const detail = (e: unknown) => (e as { detail?: unknown } | undefined)?.detail
 
-const STATUS = { empty: 'empty', review: 'to review', accepted: 'accepted' } as const
+const STATUS = { empty: '비어 있음', review: '검토', accepted: '확정' } as const
 
-/** The Beats form as it stands: the user's draft, else the latest beats run's input, else empty. */
-const beatsForm = (episode: Episode, draft: BeatsInput | null): BeatsInput => draft ?? episode.script.beats_run?.input ?? {
-  situation: '', page_count: episode.pages.length, lead_ids: [], location_ids: [], provider: 'gemini', model: null,
-}
 
 /** The script, one stage at a time, each generated, edited and accepted before the next runs
  *  from it: a situation and its cast to story beats, then the beats to a page split. Both stages
@@ -67,14 +62,14 @@ export function ScriptEditor({ step, setStep, ...props }: StageProps & { step: S
   const s = props.episode.script
   const shown = (v: typeof step) => (step === v ? 'flex' : 'hidden')
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4 lg:overflow-hidden">
-      <div role="group" aria-label="Script stage" className="flex h-7 w-fit max-w-full shrink-0 overflow-x-auto rounded-[6px] bg-muted p-0.5">
-        {([['beats', 'Beats', s.beats_status], ['pages', 'Page split', s.split_status], ['panels', 'Panels', s.panels_status]] as const).map(([v, label, st]) => (
-          <button key={v} type="button" aria-pressed={step === v} aria-label={`${label}, ${STATUS[st]}`}
+    <div className="flex min-w-0 flex-col gap-4">
+      <div role="group" aria-label="대본 단계" className="flex h-7 w-fit max-w-full shrink-0 rounded-[6px] bg-muted p-0.5">
+        {([['beats', '이야기 흐름', s.beats_status], ['pages', '쪽 나누기', s.split_status], ['panels', '컷 대본', s.panels_status]] as const).map(([v, label, st]) => (
+          <button key={v} type="button" aria-pressed={step === v} aria-label={`${label}, ${STATUS[st]}`} title={STATUS[st]}
             className="rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => setStep(v)}>
-            {/* Three stages with their status overflow a phone; each stage's header states its own. */}
-            {label}<span className="hidden sm:inline"> · {STATUS[st]}</span>
+            {/* Each stage's header states its own status. */}
+            {label}
           </button>
         ))}
       </div>
@@ -110,43 +105,29 @@ function BeatsStage({ episode, jobs, onServer, onReload, beatsDraft: draft, setB
   })
 
   const running = run?.status === 'running'
-  const status = s.beats_status === 'empty' ? 'No beats yet: generate them, or write them by hand'
-    : s.beats_status === 'accepted' ? 'Accepted: the page split runs from these'
-    : s.beats_edited ? 'Changed since accepted: accept them again'
-    : 'To review: edit them, then accept'
+  const status = s.beats_status === 'empty' ? '이야기 흐름 없음'
+    : s.beats_status === 'accepted' ? '확정: 쪽 나누기가 이것으로 만들어짐'
+    : s.beats_edited ? '확정 뒤 바뀜: 다시 확정'
+    : '검토: 고친 뒤 확정'
   const names = new Map(episode.sheets.filter((x) => x.kind === 'character').map((x) => [x.id, x.name]))
   const count = codePoints(form.situation)
-  // Every way to submit (the button, Enter in a field, Ctrl+Enter) goes through this one guard.
+  // Every way to submit (the button, Enter in a field) goes through this one guard.
   const canGenerate = !busy && !running && !!form.situation.trim() && count <= MAX_SITUATION
   const submit = () => { if (canGenerate) void generate(form) }
 
   return (
-    <div className={`${className} min-h-0 min-w-0 flex-1 flex-col gap-6 lg:flex-row lg:overflow-hidden`}>
-      <form noValidate aria-label="Situation" className="flex shrink-0 flex-col gap-4 lg:w-[400px] lg:overflow-y-auto"
+    <div className={`${className} min-w-0 flex-col gap-4`}>
+      <form noValidate aria-label="이야기 흐름 만들기" className="flex flex-col gap-4"
         onSubmit={(e) => { e.preventDefault(); submit() }}>
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-baseline">
-            <label htmlFor="situation" className="text-xs font-medium text-muted-foreground">Situation</label>
-            <span className={`ml-auto text-xs font-medium tabular-nums ${count > MAX_SITUATION ? 'text-destructive' : 'text-muted-foreground'}`}>{count}/{MAX_SITUATION}</span>
-          </div>
-          <Textarea id="situation" rows={5} value={form.situation} className="min-h-28 resize-y text-sm"
-            placeholder="비 오는 카페에서 두 친구가 오랜만에 만난다."
-            onChange={(e) => set({ situation: e.target.value })}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }} />
-        </div>
         <label className="flex w-28 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Pages (1–{MAX_PAGES})</span>
+          <span className="text-xs font-medium text-muted-foreground">쪽 수 (1–{MAX_PAGES})</span>
           <Input type="number" min={1} max={MAX_PAGES} value={form.page_count} className="h-8 text-sm tabular-nums"
             onChange={(e) => set({ page_count: Number(e.target.value) })} />
         </label>
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Leads, in the order they appear (up to {MAX_CAST})</span>
-          <CharacterChips value={form.lead_ids ?? []} max={MAX_CAST} onChange={(lead_ids) => set({ lead_ids })} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Locations (optional)</span>
-          {locations.length === 0 ? <span className="text-xs text-muted-foreground">No location sheets yet: Comics → Locations.</span> : (
-            <ul className="flex flex-wrap gap-2" aria-label="Locations">
+          <span className="text-xs font-medium text-muted-foreground">장소</span>
+          {locations.length === 0 ? <span className="text-xs text-muted-foreground">장소 시트 없음 (만화 › 장소)</span> : (
+            <ul className="flex flex-wrap gap-2" aria-label="장소">
               {locations.map((l) => {
                 const on = form.location_ids?.includes(l.id) ?? false
                 return (
@@ -162,38 +143,38 @@ function BeatsStage({ episode, jobs, onServer, onReload, beatsDraft: draft, setB
             </ul>
           )}
         </div>
-        <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="Write with" className="w-full sm:w-80"
-          onChange={({ provider, model }) => set({ provider, model })} />
+        <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="쓰는 모델" className="w-full"
+          modelClassName="w-full" onChange={({ provider, model }) => set({ provider, model })} />
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate}>
-            <Sparkles />{s.beats ? 'Generate again' : 'Generate beats'}
+          <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate} title={form.situation.trim() ? undefined : '상황이 비어 있음'}>
+            <Sparkles />{s.beats ? '다시 만들기' : '이야기 흐름 만들기'}
           </Button>
-          {!s.beats && <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => openJson(pretty(TEMPLATE))}>Write by hand</Button>}
+          {!s.beats && <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => openJson(pretty(TEMPLATE))}>손으로 쓰기</Button>}
         </div>
         {errorList('form')}
         {run && (
-          <RunRow run={run} jobs={jobs} doc={doc} kept="the beats stayed as they were" writing="Writing beats…"
-            stale="Finished after the beats or sheets changed: not used" onRetry={() => void generate(run.input)} />
+          <RunRow run={run} jobs={jobs} doc={doc} kept="이야기 흐름은 그대로" writing="이야기 흐름 쓰는 중"
+            stale="이야기 흐름이나 시트가 바뀐 뒤 끝남: 안 씀" onRetry={() => void generate(run.input)} />
         )}
-        <ReplacedList label="Replaced beats" doc={doc}
-          items={s.beats_replaced.map((r) => ({ ...r, doc: r.beats, size: `${r.beats.beats.length} beat${r.beats.beats.length === 1 ? '' : 's'}` }))} />
+        <ReplacedList label="바뀌기 전 이야기 흐름" doc={doc}
+          items={s.beats_replaced.map((r) => ({ ...r, doc: r.beats, size: `흐름 ${r.beats.beats.length}개` }))} />
       </form>
 
-      <section aria-label="Beats" className="flex min-w-0 flex-1 flex-col gap-3 lg:max-w-[720px] lg:overflow-y-auto">
-        <DocHeader doc={doc} label="Beats view" status={status}
+      <section aria-label="이야기 흐름" className="flex min-w-0 flex-col gap-3">
+        <DocHeader doc={doc} label="이야기 흐름 보기" status={status}
           accept={s.beats_status === 'review' && !edited && (
-            <Button size="sm" className="ml-auto text-sm" disabled={busy || running} onClick={() => void doc.accept(s.beats_hash!)}><Check />Accept</Button>
+            <Button size="sm" className="ml-auto text-sm" disabled={busy || running} onClick={() => void doc.accept(s.beats_hash!)}><Check />확정</Button>
           )} />
         {mode === 'list' ? (
           <>
             {errorList('doc')}
-            {s.beats ? <BeatList beats={s.beats} names={names} /> : <p className="text-sm text-muted-foreground">Beats appear here once generated or written.</p>}
+            {s.beats && <BeatList beats={s.beats} names={names} />}
           </>
         ) : (
           <div className="flex flex-col gap-2">
-            <SaveBar doc={doc} label="Save beats" disabled={busy || running || (!edited && !!s.beats)} saved={!!s.beats} revision={episode.revision} />
+            <SaveBar doc={doc} label="이야기 흐름 저장" disabled={busy || running || (!edited && !!s.beats)} saved={!!s.beats} revision={episode.revision} />
             <label htmlFor="beats-json" className="text-xs font-medium text-muted-foreground">
-              Beats as JSON: cast_refs are character sheet ids; a beat without an id gets one on save
+              JSON: cast_refs는 캐릭터 시트 id, id 없는 흐름은 저장할 때 id를 받음
             </label>
             <Textarea id="beats-json" spellCheck={false} rows={24} value={shownText} className="min-h-80 resize-y font-mono text-xs"
               onChange={(e) => setText(e.target.value)} />
@@ -269,7 +250,7 @@ function useStage(episode: Episode, onServer: (e: Episode) => void, stage: 'beat
     try {
       value = JSON.parse(sent)
     } catch (e) {
-      return fail('doc', [`JSON: ${(e as Error).message}`])
+      return fail('doc', [`JSON 오류: ${(e as Error).message}`])
     }
     const params = { path: { id: episode.id } }
     const r = stage === 'beats'
@@ -287,7 +268,7 @@ function useStage(episode: Episode, onServer: (e: Episode) => void, stage: 'beat
   })
   const openJson = (content: string | null) => { setMode('json'); setText(content); setErrors(null) }
   const errorList = (at: 'form' | 'doc') => errors?.at === at && (
-    <ul role="alert" aria-label="Errors" className="space-y-0.5 text-xs font-medium text-destructive">
+    <ul role="alert" aria-label="오류" className="space-y-0.5 text-xs font-medium text-destructive">
       {errors.lines.map((e) => <li key={e} className="break-words">{e}</li>)}
     </ul>
   )
@@ -301,19 +282,19 @@ function RunRow({ run, jobs, doc, kept, writing, stale, onRetry }: {
 }) {
   const running = run.status === 'running'
   const job = jobs.get(run.job_id)
-  const status = run.cancelling ? 'Cancelling: the job stops when the model answers'
-    : running ? job?.status === 'running' ? writing : 'Queued'
-    : run.status === 'failed' ? `Failed: ${kept}`
-    : run.status === 'cancelled' ? `Cancelled: ${kept}`
+  const status = run.cancelling ? '취소하는 중: 모델이 답하면 멈춤'
+    : running ? job?.status === 'running' ? writing : '대기열'
+    : run.status === 'failed' ? `실패: ${kept}`
+    : run.status === 'cancelled' ? `취소됨: ${kept}`
     : run.status === 'stale' ? stale
-    : `Written by ${String(run.usage?.model ?? run.input.provider).split('/').at(-1)}${run.usage ? ` in ${callSeconds(run.usage)} s` : ''}`
+    : `${String(run.usage?.model ?? run.input.provider).split('/').at(-1)}가 씀${run.usage ? ` · ${callSeconds(run.usage)}초` : ''}`
   return (
     <div className="flex flex-col gap-2">
       <div className={`relative flex h-7 items-center gap-2 overflow-hidden rounded-[6px] border pl-3 text-xs font-medium ${run.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
         {running && <span aria-hidden className="absolute inset-y-0 left-0 w-1/3 animate-pulse bg-primary/25" />}
         <span role="status" className="relative truncate" title={status}>{status}</span>
         {running && !run.cancelling && (
-          <button type="button" aria-label={`Cancel job ${run.job_id}`} className="relative ml-auto grid h-7 w-7 place-items-center hover:text-foreground"
+          <button type="button" aria-label={`작업 ${run.job_id} 취소`} className="relative ml-auto grid h-7 w-7 place-items-center hover:text-foreground"
             onClick={() => void doc.cancel(run)}>
             <X className="size-3.5" />
           </button>
@@ -321,16 +302,16 @@ function RunRow({ run, jobs, doc, kept, writing, stale, onRetry }: {
       </div>
       {run.status === 'failed' && run.error && <p className="text-xs font-medium break-words text-destructive">{run.error}</p>}
       {/* The document stands; the next render asks again and fails with the same reason until it is freed. */}
-      {run.warning && <p className="text-xs font-medium break-words text-muted-foreground">GPU not released yet: {run.warning}</p>}
+      {run.warning && <p className="text-xs font-medium break-words text-muted-foreground">GPU 아직 안 풀림: {run.warning}</p>}
       {refused(run).length > 0 && run.status !== 'failed' && (
-        <p className="text-xs break-words text-muted-foreground">The first answer was sent back once: {refused(run).join('; ')}</p>
+        <p className="text-xs break-words text-muted-foreground">첫 답을 한 번 돌려보냄: {refused(run).join('; ')}</p>
       )}
       {/* A failure never switches provider by itself: retrying is the user's choice. */}
       {(run.status === 'failed' || run.status === 'cancelled') && (
-        <Button type="button" size="sm" variant="secondary" className="self-start text-sm" disabled={doc.busy} onClick={onRetry}>Retry</Button>
+        <Button type="button" size="sm" variant="secondary" className="self-start text-sm" disabled={doc.busy} onClick={onRetry}>다시 시도</Button>
       )}
       {run.status === 'stale' && run.result && (
-        <Button type="button" size="sm" variant="secondary" className="self-start text-sm" onClick={() => doc.openJson(pretty(run.result))}>Open that result in JSON</Button>
+        <Button type="button" size="sm" variant="secondary" className="self-start text-sm" onClick={() => doc.openJson(pretty(run.result))}>그 결과를 JSON으로 열기</Button>
       )}
     </div>
   )
@@ -349,7 +330,7 @@ function ReplacedList({ label, items, doc }: {
           <li key={r.at} className="flex h-7 items-center gap-2 text-xs text-muted-foreground">
             <span className="truncate">{SOURCES[r.source]} · {r.size} · {new Date(r.at).toLocaleTimeString()}</span>
             <Button type="button" size="sm" variant="ghost" className="ml-auto h-7 text-xs" onClick={() => doc.openJson(pretty(r.doc))}>
-              <FileJson />Open
+              <FileJson />열기
             </Button>
           </li>
         ))}
@@ -366,7 +347,7 @@ function DocHeader({ doc, label, status, accept }: { doc: Stage; label: string; 
           <button key={m} type="button" aria-pressed={doc.mode === m}
             className="flex items-center gap-1 rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => doc.setMode(m)}>
-            {m === 'list' ? <><List className="size-3.5" />List</> : <><FileJson className="size-3.5" />JSON</>}
+            {m === 'list' ? <><List className="size-3.5" />목록</> : <><FileJson className="size-3.5" />JSON</>}
           </button>
         ))}
       </div>
@@ -383,16 +364,16 @@ function SaveBar({ doc, label, disabled, saved, revision }: { doc: Stage; label:
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" className="text-sm" disabled={disabled} onClick={() => void doc.save()}>{label}</Button>
-        <Button size="sm" variant="ghost" className="text-sm" disabled={!doc.edited} onClick={() => { doc.setText(null); doc.setErrors(null) }}>Revert</Button>
-        <span className="text-xs font-medium text-muted-foreground">{doc.edited ? 'unsaved' : saved ? `saved · rev ${revision}` : ''}</span>
+        <Button size="sm" variant="ghost" className="text-sm" disabled={!doc.edited} onClick={() => { doc.setText(null); doc.setErrors(null) }}>되돌리기</Button>
+        <span className="text-xs font-medium text-muted-foreground">{doc.edited ? '저장 안 됨' : saved ? `저장됨 · ${revision}판` : ''}</span>
       </div>
       {doc.errorList('doc')}
     </>
   )
 }
 
-const pageList = (ns: number[]) => `page${ns.length === 1 ? '' : 's'} ${ns.join(', ')}`
-const span = (a: number, b: number) => (a === b ? `page ${a}` : `pages ${a}–${b}`)
+const pageList = (ns: number[]) => `${ns.join(', ')}쪽`
+const span = (a: number, b: number) => (a === b ? `${a}쪽` : `${a}–${b}쪽`)
 
 const parseSplit = (text: string): Split | null => {
   try {
@@ -405,11 +386,11 @@ const parseSplit = (text: string): Split | null => {
 
 function planText(p: components['schemas']['SplitPlan']) {
   const parts = [
-    p.added.length > 0 && `adds ${pageList(p.added)} as empty frames`,
-    p.rebuilt.length > 0 && `re-frames ${pageList(p.rebuilt)}, which hold${p.rebuilt.length === 1 ? 's' : ''} no work yet`,
-    p.removed.length > 0 && `removes ${pageList(p.removed.map((r) => r.page))}${p.removed.some((r) => r.edited) ? '; edited ones are kept to put back' : ''}`,
+    p.added.length > 0 && `${pageList(p.added)} 빈 틀로 추가`,
+    p.rebuilt.length > 0 && `작업 없는 ${pageList(p.rebuilt)} 틀 다시 만듦`,
+    p.removed.length > 0 && `${pageList(p.removed.map((r) => r.page))} 뺌${p.removed.some((r) => r.edited) ? ' (고친 쪽은 되살릴 수 있게 보관)' : ''}`,
   ].filter(Boolean)
-  return parts.length ? `Accepting ${parts.join('; ')}. Pages with work stay as they are.` : 'Accepting keeps every page as it is.'
+  return parts.length ? `확정하면: ${parts.join(' · ')}. 작업한 쪽은 그대로.` : '확정해도 모든 쪽이 그대로.'
 }
 
 /** The script's second stage: the accepted beats to an exact number of pages, each with its side,
@@ -459,12 +440,12 @@ function PagesStage({ episode, jobs, onServer, onReload, className }: StageProps
 
   const removing = (s.split_plan?.removed ?? []).filter((r) => r.edited)
   const canAccept = s.split_status === 'review' && !edited && beatsReady && s.split_errors.length === 0
-  const status = s.split_status === 'empty' ? (beatsReady ? 'No page split yet: generate it, or write it by hand' : 'Accept the beats first: the split is made from them')
-    : s.split_status === 'accepted' ? 'Accepted: the pages are made from it'
-    : s.split_errors.length > 0 ? 'It no longer places the beats: fix it, or generate it again'
-    : !beatsReady ? 'The beats changed: accept them, then this split again'
-    : s.split_edited ? 'Changed since accepted: accept it again'
-    : 'To review: edit it, then accept'
+  const status = s.split_status === 'empty' ? (beatsReady ? '쪽 나누기 없음' : '이야기 흐름 확정이 먼저')
+    : s.split_status === 'accepted' ? '확정: 쪽이 이것으로 만들어짐'
+    : s.split_errors.length > 0 ? '이야기 흐름과 안 맞음: 고치거나 다시 만들기'
+    : !beatsReady ? '이야기 흐름이 바뀜: 흐름을 확정한 뒤 다시 확정'
+    : s.split_edited ? '확정 뒤 바뀜: 다시 확정'
+    : '검토: 고친 뒤 확정'
   const count = form.page_count
   const have = episode.pages.length
   const countOk = Number.isInteger(count) && count >= 1 && count <= MAX_PAGES
@@ -473,49 +454,49 @@ function PagesStage({ episode, jobs, onServer, onReload, className }: StageProps
   const submit = () => { if (canGenerate) void generate(form) }
 
   return (
-    <div className={`${className} min-h-0 min-w-0 flex-1 flex-col gap-6 lg:flex-row lg:overflow-hidden`}>
-      <form noValidate aria-label="Page split" className="flex shrink-0 flex-col gap-4 lg:w-[400px] lg:overflow-y-auto"
+    <div className={`${className} min-w-0 flex-col gap-4`}>
+      <form noValidate aria-label="쪽 나누기 만들기" className="flex flex-col gap-4"
         onSubmit={(e) => { e.preventDefault(); submit() }}>
         <label className="flex w-28 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Pages (1–{MAX_PAGES})</span>
+          <span className="text-xs font-medium text-muted-foreground">쪽 수 (1–{MAX_PAGES})</span>
           <Input type="number" min={1} max={MAX_PAGES} value={count} className="h-8 text-sm tabular-nums"
             onChange={(e) => set({ page_count: Number(e.target.value) })} />
         </label>
         {countOk && count !== have && (
           <p className="text-xs text-muted-foreground">
-            The episode has {have} page{have === 1 ? '' : 's'}: accepting a {count}-page split {count < have ? `leaves out ${span(count + 1, have)}` : `adds ${span(have + 1, count)}`}. A page with work goes only when you confirm it.
+            지금 {have}쪽: {count}쪽으로 확정하면 {count < have ? `${span(count + 1, have)} 뺌` : `${span(have + 1, count)} 추가`}. 작업한 쪽은 확인해야 빠짐.
           </p>
         )}
-        <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="Write with" className="w-full sm:w-80"
-          onChange={({ provider, model }) => set({ provider, model })} />
+        <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="쓰는 모델" className="w-full"
+          modelClassName="w-full" onChange={({ provider, model }) => set({ provider, model })} />
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate}>
-            <Sparkles />{s.split ? 'Generate again' : 'Generate page split'}
+            <Sparkles />{s.split ? '다시 만들기' : '쪽 나누기 만들기'}
           </Button>
           {!s.split && (
             <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || running || !beats.length || !countOk}
-              onClick={() => openJson(pretty(handSplit(beats, count, episode.pages.map((p) => p.id))))}>Write by hand</Button>
+              onClick={() => openJson(pretty(handSplit(beats, count, episode.pages.map((p) => p.id))))}>손으로 쓰기</Button>
           )}
         </div>
         {errorList('form')}
         {run && (
-          <RunRow run={run} jobs={jobs} doc={doc} kept="the page split stayed as it was" writing="Writing the page split…"
-            stale="Finished after the beats or sheets changed: not used" onRetry={() => void generate(run.input)} />
+          <RunRow run={run} jobs={jobs} doc={doc} kept="쪽 나누기는 그대로" writing="쪽 나누기 쓰는 중"
+            stale="이야기 흐름이나 시트가 바뀐 뒤 끝남: 안 씀" onRetry={() => void generate(run.input)} />
         )}
-        <ReplacedList label="Replaced page splits" doc={doc}
-          items={s.split_replaced.map((r) => ({ ...r, doc: r.split, size: `${r.split.pages.length} page${r.split.pages.length === 1 ? '' : 's'}` }))} />
+        <ReplacedList label="바뀌기 전 쪽 나누기" doc={doc}
+          items={s.split_replaced.map((r) => ({ ...r, doc: r.split, size: `${r.split.pages.length}쪽` }))} />
         {/* Edited pages an accepted split removed; Put back adds them after the last page. */}
         {s.split_removed.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Pages a split removed</span>
-            <ul aria-label="Pages a split removed" className="flex flex-col">
+            <span className="text-xs font-medium text-muted-foreground">쪽 나누기로 빠진 쪽</span>
+            <ul aria-label="쪽 나누기로 빠진 쪽" className="flex flex-col">
               {s.split_removed.map((r) => (
-                <li key={r.id} className="flex h-7 items-center gap-2 text-xs text-muted-foreground">
-                  <span className="truncate">
-                    {r.pages.map((p) => `Page ${p.page} (${p.panels} panel${p.panels === 1 ? '' : 's'}, ${p.images} image${p.images === 1 ? '' : 's'})`).join(', ')} · {new Date(r.at).toLocaleTimeString()}
+                <li key={r.id} className="flex min-h-7 items-center gap-2 text-xs text-muted-foreground">
+                  <span className="break-words">
+                    {r.pages.map((p) => `${p.page}쪽 (컷 ${p.panels}, 그림 ${p.images})`).join(', ')} · {new Date(r.at).toLocaleTimeString()}
                   </span>
                   <Button type="button" size="sm" variant="ghost" className="ml-auto h-7 text-xs" disabled={busy} onClick={() => void restore(r.id)}>
-                    <RotateCcw />Put back
+                    <RotateCcw />되살리기
                   </Button>
                 </li>
               ))}
@@ -524,16 +505,16 @@ function PagesStage({ episode, jobs, onServer, onReload, className }: StageProps
         )}
       </form>
 
-      <section aria-label="Page split" className="flex min-w-0 flex-1 flex-col gap-3 lg:max-w-[720px] lg:overflow-y-auto">
-        <DocHeader doc={doc} label="Page split view" status={status}
+      <section aria-label="쪽 나누기" className="flex min-w-0 flex-col gap-3">
+        <DocHeader doc={doc} label="쪽 나누기 보기" status={status}
           accept={canAccept && (
             <Button size="sm" className="ml-auto text-sm" disabled={busy || running} onClick={() => void doc.accept(s.split_hash!, removing.map((r) => r.page_id))}>
-              <Check />{removing.length ? `Accept, removing ${pageList(removing.map((r) => r.page))}` : 'Accept'}
+              <Check />{removing.length ? `확정하고 ${pageList(removing.map((r) => r.page))} 빼기` : '확정'}
             </Button>
           )} />
         {canAccept && s.split_plan && <p className="text-xs text-muted-foreground">{planText(s.split_plan)}</p>}
         {!edited && s.split_errors.length > 0 && (
-          <ul aria-label="Why it cannot be accepted" className="space-y-0.5 text-xs font-medium text-destructive">
+          <ul aria-label="확정할 수 없는 이유" className="space-y-0.5 text-xs font-medium text-destructive">
             {s.split_errors.map((e) => <li key={e} className="break-words">{e}</li>)}
           </ul>
         )}
@@ -541,16 +522,16 @@ function PagesStage({ episode, jobs, onServer, onReload, className }: StageProps
           <>
             {/* Shown while there is a split, so a first edit moves no card under the pointer. */}
             {edited || s.split
-              ? <SaveBar doc={doc} label="Save page split" disabled={busy || running || !edited} saved={!!s.split} revision={episode.revision} />
+              ? <SaveBar doc={doc} label="쪽 나누기 저장" disabled={busy || running || !edited} saved={!!s.split} revision={episode.revision} />
               : errorList('doc')}
             {parsed ? <SplitCards pages={parsed.pages} beats={beats} onBeat={toggleBeat} onPage={editPage} />
-              : <p className="text-sm text-muted-foreground">{shownText ? 'The JSON does not read as a page split: fix it in JSON.' : 'Pages appear here once generated or written.'}</p>}
+              : shownText && <p className="text-sm text-muted-foreground">쪽 나누기로 읽히지 않는 JSON: JSON에서 고치기</p>}
           </>
         ) : (
           <div className="flex flex-col gap-2">
-            <SaveBar doc={doc} label="Save page split" disabled={busy || running || !edited} saved={!!s.split} revision={episode.revision} />
+            <SaveBar doc={doc} label="쪽 나누기 저장" disabled={busy || running || !edited} saved={!!s.split} revision={episode.revision} />
             <label htmlFor="split-json" className="text-xs font-medium text-muted-foreground">
-              Page split as JSON: beat_ids are the beats' ids; page i keeps the id of the episode's page i, and a page without an id is a new one
+              JSON: beat_ids는 흐름 id, i번째 쪽은 에피소드 i번째 쪽의 id를 씀, id 없는 쪽은 새 쪽
             </label>
             <Textarea id="split-json" spellCheck={false} rows={24} value={shownText} className="min-h-80 resize-y font-mono text-xs"
               onChange={(e) => setText(e.target.value)} />
@@ -573,19 +554,19 @@ function SplitCards({ pages, beats, onBeat, onPage }: {
       {pages.map((p, i) => (
         <li key={p.id ?? i} className="flex flex-col gap-2 rounded-[10px] border bg-card p-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-sm font-medium">Page {i + 1}</span>
-            <span className="text-xs font-medium text-muted-foreground">{sideOf(i)}{turns(i, n) ? ' · page turn after' : i === n - 1 ? ' · last page' : ''}</span>
+            <span className="text-sm font-medium">{i + 1}쪽</span>
+            <span className="text-xs font-medium text-muted-foreground">{SIDE[sideOf(i)]}{turns(i, n) ? ' · 다음에 넘김' : i === n - 1 ? ' · 마지막 쪽' : ''}</span>
             <label className="ml-auto flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              Panels
+              컷
               <Input type="number" min={1} max={MAX_PANELS} value={p.target_panel_count} className="h-8 w-16 text-sm tabular-nums"
                 onChange={(e) => onPage(i, { target_panel_count: Number(e.target.value) })} />
             </label>
           </div>
-          <Textarea aria-label={`Page ${i + 1} summary`} rows={2} value={p.summary ?? ''} className="min-h-14 resize-y text-sm"
+          <Textarea aria-label={`${i + 1}쪽 요약`} rows={2} value={p.summary ?? ''} className="min-h-14 resize-y text-sm"
             onChange={(e) => onPage(i, { summary: e.target.value })} />
-          <div role="group" aria-label={`Page ${i + 1} beats`} className="flex flex-wrap gap-1">
+          <div role="group" aria-label={`${i + 1}쪽 이야기 흐름`} className="flex flex-wrap gap-1">
             {beats.map((b, bi) => (
-              <button key={b.id} type="button" aria-pressed={p.beat_ids.includes(b.id!)} aria-label={`Beat ${bi + 1}: ${b.summary}`} title={b.summary}
+              <button key={b.id} type="button" aria-pressed={p.beat_ids.includes(b.id!)} aria-label={`흐름 ${bi + 1}: ${b.summary}`} title={b.summary}
                 className="h-7 min-w-7 rounded-[6px] border px-1.5 text-xs font-medium text-muted-foreground tabular-nums hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
                 onClick={() => onBeat(i, b.id!)}>
                 {bi + 1}
@@ -596,19 +577,21 @@ function SplitCards({ pages, beats, onBeat, onPage }: {
             {p.beat_ids.map((id) => (
               <li key={id} className="text-xs break-words text-muted-foreground">
                 <span className="font-medium tabular-nums">{at.has(id) ? at.get(id)! + 1 : '?'}</span>{' '}
-                {beats[at.get(id) ?? -1]?.summary ?? 'not one of the beats'}{p.continued_beat_ids?.includes(id) ? ` (carried over from page ${i})` : ''}
+                {beats[at.get(id) ?? -1]?.summary ?? '없는 흐름'}{p.continued_beat_ids?.includes(id) ? ` (${i}쪽에서 이어짐)` : ''}
               </li>
             ))}
           </ul>
-          {p.emphasis_hint && <p className="text-xs font-medium break-words text-muted-foreground">Emphasis: {p.emphasis_hint}</p>}
-          {turns(i, n) && <p className="text-xs font-medium break-words text-muted-foreground">Turn hook: {p.turn_hook || 'none'}</p>}
+          {p.emphasis_hint && <p className="text-xs font-medium break-words text-muted-foreground">강조: {p.emphasis_hint}</p>}
+          {turns(i, n) && <p className="text-xs font-medium break-words text-muted-foreground">넘김 장치: {p.turn_hook || '없음'}</p>}
         </li>
       ))}
     </ol>
   )
 }
 
-const ANGLES: Record<PanelScript['angle'], string> = { eye_level: 'eye level', above: 'from above', below: 'from below', dutch: 'dutch angle' }
+const ANGLES: Record<PanelScript['angle'], string> = { eye_level: '눈높이', above: '위에서', below: '아래에서', dutch: '기울임' }
+const SIDE: Record<string, string> = { left: '왼쪽', right: '오른쪽' }
+const EMOTION: Record<string, string> = { normal: '보통', shout: '외침', thought: '생각', whisper: '속삭임', narration: '내레이션' }
 
 const parsePanels = (text: string): PanelsDoc | null => {
   try {
@@ -673,81 +656,79 @@ function PanelsStage({ episode, jobs, onServer, onReload, className }: StageProp
   const total = (s.split?.pages ?? []).reduce((n, p) => n + p.target_panel_count, 0)
   const pageCount = s.split?.pages.length ?? 0
   const canAccept = s.panels_status === 'review' && !edited && splitReady && s.panels_errors.length === 0
-  const status = s.panels_status === 'empty' ? (splitReady ? 'No panel script yet: generate it, or write it by hand' : 'Accept the page split first: the panels are written from it')
-    : s.panels_status === 'accepted' ? 'Accepted: written into the pages'
-    : s.panels_errors.length > 0 ? 'It cannot be accepted as it stands: fix it, or generate it again'
-    : !splitReady ? 'The page split changed: accept it, then this script again'
-    : s.panels_edited ? 'Changed since accepted: accept it again'
-    : 'To review: edit it, then accept'
+  const status = s.panels_status === 'empty' ? (splitReady ? '컷 대본 없음' : '쪽 나누기 확정이 먼저')
+    : s.panels_status === 'accepted' ? '확정: 쪽에 들어감'
+    : s.panels_errors.length > 0 ? '이대로는 확정 못 함: 고치거나 다시 만들기'
+    : !splitReady ? '쪽 나누기가 바뀜: 그것을 확정한 뒤 다시 확정'
+    : s.panels_edited ? '확정 뒤 바뀜: 다시 확정'
+    : '검토: 고친 뒤 확정'
   const canGenerate = !busy && !running && splitReady
   const budget = run?.budget as { prompt: number; output: number; context: number } | null | undefined
   const answered = ((run?.usage?.calls as { tokens_out?: number | null }[] | undefined) ?? []).at(-1)
 
   return (
-    <div className={`${className} min-h-0 min-w-0 flex-1 flex-col gap-6 lg:flex-row lg:overflow-hidden`}>
-      <form noValidate aria-label="Panel script" className="flex shrink-0 flex-col gap-4 lg:w-[400px] lg:overflow-y-auto"
+    <div className={`${className} min-w-0 flex-col gap-4`}>
+      <form noValidate aria-label="컷 대본 만들기" className="flex flex-col gap-4"
         onSubmit={(e) => { e.preventDefault(); if (canGenerate) void generate(form) }}>
-        <p className="text-sm">
-          {splitReady ? `${total} panel${total === 1 ? '' : 's'} over ${pageCount} page${pageCount === 1 ? '' : 's'}, written in one call.` : 'The panels are written from the accepted page split.'}
+        {splitReady && <p className="text-sm tabular-nums">{pageCount}쪽 · 컷 {total}개 · 한 번에 씀</p>}
+        <p className="text-xs text-muted-foreground tabular-nums">
+          대사 한 줄 {limits.max_chars}자, 컷당 {limits.bubbles_per_panel}개까지 (에피소드 설정). 넘으면 한 번 돌려보내고 그다음엔 거절.
         </p>
-        <p className="text-xs text-muted-foreground">
-          Lines: at most {limits.max_chars} characters and {limits.bubbles_per_panel} per panel (Pages → Episode limits). A script over them is sent back once, then refused.
-        </p>
-        <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="Write with" className="w-full sm:w-80"
-          onChange={({ provider, model }) => setDraft({ provider, model })} />
+        <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="쓰는 모델" className="w-full"
+          modelClassName="w-full" onChange={({ provider, model }) => setDraft({ provider, model })} />
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate}>
-            <Sparkles />{s.panels ? 'Generate again' : 'Generate panels'}
+            <Sparkles />{s.panels ? '다시 만들기' : '컷 대본 만들기'}
           </Button>
           {!s.panels && (
             <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || running || !s.split}
-              onClick={() => openJson(pretty(handPanels(episode)))}>Write by hand</Button>
+              onClick={() => openJson(pretty(handPanels(episode)))}>손으로 쓰기</Button>
           )}
         </div>
         {errorList('form')}
         {run && (
-          <RunRow run={run} jobs={jobs} doc={doc} kept="the panel script stayed as it was" writing="Writing the panel script…"
-            stale="Finished after the split, sheets or limits changed: not used" onRetry={() => void generate(run.input)} />
+          <RunRow run={run} jobs={jobs} doc={doc} kept="컷 대본은 그대로" writing="컷 대본 쓰는 중"
+            stale="쪽 나누기·시트·제한이 바뀐 뒤 끝남: 안 씀" onRetry={() => void generate(run.input)} />
         )}
         {budget && (
           <p className="text-xs text-muted-foreground tabular-nums">
-            Budget: {budget.prompt.toLocaleString()} prompt + {budget.output.toLocaleString()} answer tokens at worst, of {budget.context.toLocaleString()}
-            {answered?.tokens_out != null ? `; the answer took ${answered.tokens_out.toLocaleString()}` : ''}
+            토큰: 최대 프롬프트 {budget.prompt.toLocaleString()} + 답 {budget.output.toLocaleString()} / {budget.context.toLocaleString()}
+            {answered?.tokens_out != null ? ` · 답에 ${answered.tokens_out.toLocaleString()} 씀` : ''}
           </p>
         )}
-        <ReplacedList label="Replaced panel scripts" doc={doc}
-          items={s.panels_replaced.map((r) => ({ ...r, doc: r.panels, size: `${r.panels.panels.length} panel${r.panels.panels.length === 1 ? '' : 's'}` }))} />
+        <ReplacedList label="바뀌기 전 컷 대본" doc={doc}
+          items={s.panels_replaced.map((r) => ({ ...r, doc: r.panels, size: `컷 ${r.panels.panels.length}개` }))} />
       </form>
 
-      <section aria-label="Panels" className="flex min-w-0 flex-1 flex-col gap-3 lg:max-w-[720px] lg:overflow-y-auto">
-        <DocHeader doc={doc} label="Panel script view" status={status}
+      <section aria-label="컷 대본" className="flex min-w-0 flex-col gap-3">
+        <DocHeader doc={doc} label="컷 대본 보기" status={status}
           accept={canAccept && (
-            <Button size="sm" className="ml-auto text-sm" disabled={busy || running} onClick={() => void doc.accept(s.panels_hash!)}><Check />Accept</Button>
+            <Button size="sm" className="ml-auto text-sm" disabled={busy || running} onClick={() => void doc.accept(s.panels_hash!)}><Check />확정</Button>
           )} />
         {/* Kept while editing, so a first card edit moves no card under the pointer. */}
         {s.panels_status === 'review' && s.panels_plan && (
           <p className="text-xs text-muted-foreground">
-            Accepting writes {pageList(s.panels_plan)}: each panel's tags, cast, scene, camera, lines and sounds. Frames and art stay; a render whose prompt changes reads stale, a line edit alone keeps it.
+            확정하면 {pageList(s.panels_plan)}의 컷마다 태그·인물·장면·카메라·대사·효과음이 들어감. 틀과 그림은 그대로, 프롬프트가 바뀐 컷은 다시 그려야 함.
           </p>
         )}
         {!edited && s.panels_errors.length > 0 && (
-          <ul aria-label="Why it cannot be accepted" className="space-y-0.5 text-xs font-medium text-destructive">
+          <ul aria-label="확정할 수 없는 이유" className="space-y-0.5 text-xs font-medium text-destructive">
             {s.panels_errors.map((e) => <li key={e} className="break-words">{e}</li>)}
           </ul>
         )}
         {mode === 'list' ? (
           <>
             {edited || s.panels
-              ? <SaveBar doc={doc} label="Save panel script" disabled={busy || running || !edited} saved={!!s.panels} revision={episode.revision} />
+              ? <SaveBar doc={doc} label="컷 대본 저장" disabled={busy || running || !edited} saved={!!s.panels} revision={episode.revision} />
               : errorList('doc')}
             {parsed ? <PanelCards doc={parsed} episode={episode} maxChars={limits.max_chars} onPanel={editPanel} />
-              : <p className="text-sm text-muted-foreground">{shownText ? 'The JSON does not read as a panel script: fix it in JSON.' : 'Panels appear here once generated or written.'}</p>}
+              : shownText && <p className="text-sm text-muted-foreground">컷 대본으로 읽히지 않는 JSON: JSON에서 고치기</p>}
           </>
         ) : (
           <div className="flex flex-col gap-2">
-            <SaveBar doc={doc} label="Save panel script" disabled={busy || running || !edited} saved={!!s.panels} revision={episode.revision} />
+            <SaveBar doc={doc} label="컷 대본 저장" disabled={busy || running || !edited} saved={!!s.panels} revision={episode.revision} />
             <label htmlFor="panels-json" className="text-xs font-medium text-muted-foreground">
-              Panel script as JSON: a panel's id is the frame it is written into; cast_refs are lead:&lt;sheet id&gt; and extra:&lt;extra id&gt;; continues_from names an earlier panel of the same scene, shot and angle
+              JSON: 컷 id는 들어갈 틀, cast_refs는 lead:&lt;시트 id&gt;와 extra:&lt;엑스트라 id&gt;, continues_from은 같은 장면·샷·앵글의 앞 컷
             </label>
             <Textarea id="panels-json" spellCheck={false} rows={24} value={shownText} className="min-h-80 resize-y font-mono text-xs"
               onChange={(e) => setText(e.target.value)} />
@@ -772,32 +753,32 @@ function PanelCards({ doc, episode, maxChars, onPanel }: {
   const pageNo = new Map(pages.map((p, i) => [p.id, i]))
   const groups = [
     ...pages.map((p, i) => ({
-      key: p.id!, label: `Page ${i + 1} · ${sideOf(i)}${turns(i, pages.length) ? ' · page turn after' : ''}`,
+      key: p.id!, label: `${i + 1}쪽 · ${SIDE[sideOf(i)]}${turns(i, pages.length) ? ' · 다음에 넘김' : ''}`,
       panels: doc.panels.filter((x) => x.page_id === p.id).sort((a, b) => a.order - b.order),
     })),
-    { key: 'stray', label: 'Not on a page of the split', panels: doc.panels.filter((x) => !pageNo.has(x.page_id)) },
+    { key: 'stray', label: '쪽 나누기에 없는 쪽', panels: doc.panels.filter((x) => !pageNo.has(x.page_id)) },
   ].filter((g) => g.key !== 'stray' || g.panels.length > 0)
   const where = (id: string) => {
     const t = doc.panels.find((x) => x.id === id)
-    return t && pageNo.has(t.page_id) ? `page ${pageNo.get(t.page_id)! + 1}, panel ${t.order + 1}` : 'a panel not in the script'
+    return t && pageNo.has(t.page_id) ? `${pageNo.get(t.page_id)! + 1}쪽 ${t.order + 1}컷` : '대본에 없는 컷'
   }
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1 rounded-[10px] border bg-card p-3">
-          <span className="text-xs font-medium text-muted-foreground">Scenes</span>
+          <span className="text-xs font-medium text-muted-foreground">장면</span>
           <ol className="flex flex-col gap-1">
             {doc.scenes.map((sc, i) => (
               <li key={sc.id} className="text-xs break-words">
-                <span className="font-medium">Scene {i + 1}</span>{sc.location_id != null && ` · ${places.get(sc.location_id) ?? `location #${sc.location_id}`}`}
-                <span className="text-muted-foreground"> · {[sc.lighting_tags, sc.time_tags].filter(Boolean).join(' · ') || 'no tags'}</span>
+                <span className="font-medium">장면 {i + 1}</span>{sc.location_id != null && ` · ${places.get(sc.location_id) ?? `장소 #${sc.location_id}`}`}
+                <span className="text-muted-foreground"> · {[sc.lighting_tags, sc.time_tags].filter(Boolean).join(' · ') || '태그 없음'}</span>
               </li>
             ))}
           </ol>
         </div>
         <div className="flex flex-col gap-1 rounded-[10px] border bg-card p-3">
-          <span className="text-xs font-medium text-muted-foreground">Extras, fixed for the episode</span>
-          {doc.extras.length === 0 ? <span className="text-xs text-muted-foreground">None</span> : (
+          <span className="text-xs font-medium text-muted-foreground">엑스트라 (에피소드 내내 같음)</span>
+          {doc.extras.length === 0 ? <span className="text-xs text-muted-foreground">없음</span> : (
             <ul className="flex flex-col gap-1">
               {doc.extras.map((e) => (
                 <li key={e.id} className="text-xs break-words"><span className="font-medium">{e.name}</span><span className="text-muted-foreground"> · {e.tags}</span></li>
@@ -809,17 +790,17 @@ function PanelCards({ doc, episode, maxChars, onPanel }: {
       {groups.map(({ key, label, panels }) => (
         <section key={key} aria-label={label} className="flex flex-col gap-2">
           <span className="text-sm font-medium">{label}</span>
-          {panels.length === 0 && <p className="text-xs text-destructive">No panels</p>}
+          {panels.length === 0 && <p className="text-xs text-destructive">컷 없음</p>}
           {panels.map((p) => (
-            <article key={p.id} aria-label={`${label}, panel ${p.order + 1}`} className="flex flex-col gap-2 rounded-[10px] border bg-card p-3">
+            <article key={p.id} aria-label={`${label}, ${p.order + 1}컷`} className="flex flex-col gap-2 rounded-[10px] border bg-card p-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-sm font-medium">Panel {p.order + 1}</span>
+                <span className="text-sm font-medium">{p.order + 1}컷</span>
                 <span className="text-xs font-medium text-muted-foreground">
-                  {SHOTS[p.shot] ?? p.shot} · {ANGLES[p.angle] ?? p.angle} · scene {sceneNo.get(p.scene_id) ?? '?'} · emphasis {p.emphasis}
+                  {SHOTS[p.shot] ?? p.shot} · {ANGLES[p.angle] ?? p.angle} · 장면 {sceneNo.get(p.scene_id) ?? '?'} · 강조 {p.emphasis}
                 </span>
               </div>
-              {p.continues_from && <p className="text-xs font-medium text-muted-foreground">Continues from {where(p.continues_from)}</p>}
-              <p className="text-xs break-words">{p.cast_refs.length ? p.cast_refs.map(who).join(' · ') : 'Nobody drawn'}</p>
+              {p.continues_from && <p className="text-xs font-medium text-muted-foreground">{where(p.continues_from)}에서 이어짐</p>}
+              <p className="text-xs break-words">{p.cast_refs.length ? p.cast_refs.map(who).join(' · ') : '인물 없음'}</p>
               {[p.action_tags, p.composition, p.visual_tags].some(Boolean) && (
                 <p className="text-xs break-words text-muted-foreground">{[p.action_tags, p.composition, p.visual_tags].filter(Boolean).join(' · ')}</p>
               )}
@@ -828,19 +809,19 @@ function PanelCards({ doc, episode, maxChars, onPanel }: {
                 return (
                   <div key={line.id ?? j} className="flex flex-col gap-1">
                     <div className="flex items-baseline gap-2 text-xs font-medium text-muted-foreground">
-                      <span className="truncate">{line.speaker_ref ? who(line.speaker_ref) : 'Narration'} · {line.emotion ?? 'normal'}</span>
+                      <span className="break-words">{line.speaker_ref ? who(line.speaker_ref) : '내레이션'} · {EMOTION[line.emotion ?? 'normal'] ?? line.emotion}</span>
                       <span className={`ml-auto tabular-nums ${n > maxChars ? 'text-destructive' : ''}`}>{n}/{maxChars}</span>
                     </div>
-                    <Input aria-label={`${label}, panel ${p.order + 1}, line ${j + 1}`} value={line.text ?? ''} className="h-8 text-sm"
+                    <Input aria-label={`${label}, ${p.order + 1}컷, 대사 ${j + 1}`} value={line.text ?? ''} className="h-8 text-sm"
                       onChange={(e) => onPanel(p.id!, (q) => ({ ...q, lines: q.lines.map((l, k) => (k === j ? { ...l, text: e.target.value } : l)) }))} />
                   </div>
                 )
               })}
               {p.sfx.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">Sounds</span>
+                  <span className="text-xs font-medium text-muted-foreground">효과음</span>
                   {p.sfx.map((x, k) => (
-                    <Input key={x.id ?? k} aria-label={`${label}, panel ${p.order + 1}, sound ${k + 1}`} value={x.text} maxLength={12} className="h-8 w-28 text-sm"
+                    <Input key={x.id ?? k} aria-label={`${label}, ${p.order + 1}컷, 효과음 ${k + 1}`} value={x.text} maxLength={12} className="h-8 w-28 text-sm"
                       onChange={(e) => onPanel(p.id!, (q) => ({ ...q, sfx: q.sfx.map((y, i) => (i === k ? { ...y, text: e.target.value } : y)) }))} />
                   ))}
                 </div>
