@@ -22,6 +22,7 @@ from pydantic import (
     Field,
     StringConstraints,
     ValidationError,
+    field_validator,
     model_validator,
 )
 
@@ -53,6 +54,9 @@ from studio.engine.llm import ExpandError
 from studio.settings import HOSTED_LIMITS, MODELS, Provider
 
 MIN_BEATS = 5
+# Why an episode with no character cannot be scripted; the 422, the run preflight and both forms
+# (frontend doc.ts NO_LEAD) show this exact text, in Korean as the user chose.
+NO_LEAD = "인물을 하나 이상 고름: 인물 시트가 없으면 컷마다 같은 사람으로 그릴 수 없음"
 MAX_SITUATION = 2000  # code points
 MAX_LOCATIONS = 8
 SNAPSHOT_VERSION = 1
@@ -460,7 +464,7 @@ def panels_snapshot(sc: Script, limits: EpisodeSettings) -> dict:
 
 # Phase 19.5 (docs/knowledge/manga-craft.md §5): a scene's staging, in the model's words.
 STAGING_RULE = "for each scene, list who stands on the right first; the first to speak stands right unless the story puts the stronger side there"
-PANEL_INSTRUCTIONS = f"""\
+PANEL_TEMPLATE = f"""\
 You write the panel script of a short Japanese-style manga episode, read right to left: every \
 panel of every page, with its camera, what is drawn as image tags, and its dialogue. The beats \
 and the pages are fixed, and each page says how many panels it has.
@@ -469,9 +473,9 @@ Return:
 - scenes: where and when panels happen. For each: key (s1, s2, …); location: the key of a listed \
 location (l1, …) or null; lighting_tags and time_tags: English Danbooru tags ("window light, soft \
 lighting"; "rain, afternoon"). Panels of one scene share its light. staging: the keys of the \
-characters and extras of the scene's panels, the one standing on the right first; [] when fewer \
+{{staged}} of the scene's panels, the one standing on the right first; [] when fewer \
 than two people share the scene.
-- extras: people who are not listed characters but are drawn (a waiter, a passer-by). For each: \
+- extras: {{extras}}. For each: \
 key (x followed by a number after the listed extras' keys); name in Korean; tags: fixed English \
 Danbooru tags that draw them the same way every time, a count tag first (1girl, 1boy, 1other), \
 then hair and clothes. Only new ones: listed extras keep their keys and tags. [] when none.
@@ -480,8 +484,7 @@ top to bottom). For each:
   - key: p1, p2, … unique.
   - page: its page number.
   - scene: a scene key.
-  - cast: who is drawn, most prominent first: character keys (c1, …; at most {MAX_LEADS}) and \
-extra keys (x1, …; at most {MAX_PANEL_EXTRAS}). [] when nobody is.
+  - cast: who is drawn, most prominent first: {{cast}}. [] when nobody is.
   - shot: one of close_up, bust, cowboy, full_body, wide.
   - angle: one of eye_level, above, below, dutch.
   - action_tags: English Danbooru tags for what the cast does and shows ("sitting, holding cup, \
@@ -501,11 +504,27 @@ in Korean. A line's length counts every character, spaces and punctuation includ
 Rules:
 - Exactly the panels each page lists: never more, never fewer.
 - Korean for names, lines and sound effects; English in plain ASCII for every tag field and key. No quality, rating or \
-artist tags, and no names in tags or composition: each listed character's tags are added for you.
+artist tags, and no names in tags or composition{{added}}.
 - A speaker is always in the panel's cast. A page holds at most {MAX_SFX} sound effects.
 - Staging: {STAGING_RULE}. Everyone keeps their side for the whole scene.
 - Follow each page's beats, summary and emphasis; the last panel before a page turn sets up its hook.
 """
+
+
+def panel_instructions(leads: bool) -> str:
+    """The panel call's system text. With no character listed it says so and names only extra
+    keys, so the model is never told of character keys (c1, …) the list does not hold."""
+    if leads:
+        return PANEL_TEMPLATE.format(
+            staged="characters and extras", extras="people who are not listed characters but are drawn (a waiter, a passer-by)",
+            cast=f"character keys (c1, …; at most {MAX_LEADS}) and extra keys (x1, …; at most {MAX_PANEL_EXTRAS})",
+            added=": each listed character's tags are added for you")  # fmt: skip
+    return PANEL_TEMPLATE.format(
+        staged="extras", extras="no characters are listed, so every person drawn is an extra with an x key (a waiter, a passer-by, "
+        "the people the beats name)", cast=f"extra keys (x1, …; at most {MAX_PANEL_EXTRAS})", added="")  # fmt: skip
+
+
+PANEL_INSTRUCTIONS = panel_instructions(True)
 
 
 def panel_messages(snap: dict) -> list[dict]:
@@ -525,13 +544,13 @@ def panel_messages(snap: dict) -> list[dict]:
     places = "\n".join(f"l{i}: {p['name']} ({p['tags'] or 'no tags'})" for i, p in enumerate(snap["locations"], 1))
     limits = snap["limits"]
     return [
-        {"role": "system", "content": PANEL_INSTRUCTIONS},
+        {"role": "system", "content": panel_instructions(bool(leads))},
         {
             "role": "user",
             "content": f"Beats:\n{beats}\nPages:\n{pages}\n"
-            f"Characters (the English fields call them by what they are, the girl or the boy, never by name):\n"
-            f"{leads or '(none listed)'}\n"
-            f"Extras already in the episode (keep their keys and tags):\n{extras or '(none yet)'}\n"
+            + (f"Characters (the English fields call them by what they are, the girl or the boy, never by name):\n{leads}\n"
+               if leads else "Characters: none listed; every person drawn is an extra (x1, …)\n")
+            + f"Extras already in the episode (keep their keys and tags):\n{extras or '(none yet)'}\n"
             f"Locations:\n{places or '(none listed)'}\n"
             f"Line limits: at most {limits['max_chars']} characters a line, {limits['bubbles_per_panel']} lines a panel",
         },
@@ -572,6 +591,11 @@ class DraftLine(BaseModel):
     speaker: Key | None = None
     emotion: Closed = "normal"
     text: str
+
+    @field_validator("speaker", mode="before")
+    @classmethod
+    def _narration(cls, v):  # a model may write narration's null as a string; its meaning is plain
+        return None if isinstance(v, str) and v.strip().lower() in ("", "null", "none") else v
 
 
 class DraftSfx(BaseModel):
@@ -695,6 +719,7 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
             errors.append(f"extras.{i}.key: {k!r} is already listed; a new extra takes a new key")
     new_ids = {k: str(uuid.uuid4()) for k in new_keys if k not in cast_of}
     cast_of |= {k: f"extra:{v}" for k, v in new_ids.items()}
+    listed = ", ".join(cast_of) or "none listed"
     if len(fixed) + len(new_keys) > MAX_EXTRAS:
         errors.append(f"extras: {len(new_keys)} new extras; the episode holds at most {MAX_EXTRAS}")
     used = {p.scene.strip() for p in draft.panels}
@@ -703,14 +728,14 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
             errors.append(f"scenes.{i}.location: {s.location!r} is not a listed location key ({', '.join(locs) or 'none listed'})")
         if s.key.strip() not in used:  # so an answer holds no more scenes than panels, as budget() counts
             errors.append(f"scenes.{i}: {s.key.strip()!r} is in no panel; list only the scenes panels happen in")
-        errors += [f"scenes.{i}.staging: {r!r} is not a listed character or extra key" for r in s.staging if r.strip() not in cast_of]
+        errors += [f"scenes.{i}.staging: {r!r} is not a listed character or extra key ({listed})" for r in s.staging if r.strip() not in cast_of]
     for i, p in enumerate(draft.panels):
         cast = [r.strip() for r in p.cast]
         if not 1 <= p.page <= len(pages):
             errors.append(f"panels.{i}.page: {p.page}; the pages are 1 to {len(pages)}")
         if p.scene.strip() not in scene_keys:
             errors.append(f"panels.{i}.scene: {p.scene!r} is not a scene key")
-        errors += [f"panels.{i}.cast: {r!r} is not a listed character or extra key" for r in cast if r not in cast_of]
+        errors += [f"panels.{i}.cast: {r!r} is not a listed character or extra key ({listed})" for r in cast if r not in cast_of]
         for j, line in enumerate(p.lines):
             if line.speaker is not None and line.speaker.strip() not in cast:
                 errors.append(f"panels.{i}.lines.{j}.speaker: {line.speaker!r} is not in the panel's cast")

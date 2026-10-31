@@ -6,6 +6,7 @@ import json
 import threading
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 from conftest import wait_for
@@ -104,7 +105,15 @@ def character(c, name, tags):
     return r.json()["id"]
 
 
+def a_lead(c):
+    """One character for runs that name none: an episode must have one (script.NO_LEAD)."""
+    if not hasattr(c, "lead"):
+        c.lead = character(c, "하나", "1girl, long hair")
+    return c.lead
+
+
 def run_beats(c, ep, request_id=None, **inp):
+    inp.setdefault("lead_ids", [a_lead(c)])
     body = {"expected_revision": ep["revision"], "request_id": request_id or str(uuid.uuid4()), "stage": "beats",
             "input": {"situation": SITUATION, "page_count": 4, **inp}}  # fmt: skip
     return c.post(f"/comics/{ep['id']}/runs", json=body)
@@ -459,7 +468,7 @@ def test_work_is_anything_the_app_did_not_make():
 
 def accept_beats(w, ep, beats=None):
     c = w.c
-    beats = beats or {"beats": [{"summary": f"비트 {i}"} for i in range(1, 6)]}
+    beats = beats or {"beats": [{"summary": f"비트 {i}", "cast_refs": [a_lead(c)]} for i in range(1, 6)]}
     ep = c.put(f"/comics/{ep['id']}/beats", json={"expected_revision": ep["revision"], "beats": beats}).json()
     return c.post(f"/comics/{ep['id']}/stages/beats/accept",
                   json={"expected_revision": ep["revision"], "input_hash": ep["script"]["beats_hash"]}).json()  # fmt: skip
@@ -682,7 +691,7 @@ def test_panel_script_rules():
     # Speakers are known and in the panel; the pages hold exactly their panel counts.
     assert "'c2' is not in the panel's cast" in panels_refused(snap, pnl("p1", 1, lines=[line("누구?", "c2")]), *TWO[1:])
     assert "'x1' is not in the panel's cast" in panels_refused(snap, pnl("p1", 1, lines=[line("어서 오세요.", "x1")]), *TWO[1:])
-    assert "'c9' is not a listed character or extra key" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
+    assert "'c9' is not a listed character or extra key (c1, x1)" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
     assert "page 2 has 1 panel; its split asks for 2" in panels_refused(snap, *TWO[:3])
     assert "page 1 has 3 panels; its split asks for 2" in panels_refused(snap, *TWO[:2], pnl("p5", 1), *TWO[2:])
     assert "shot" in panels_refused(snap, pnl("p1", 1, shot="closeup"), *TWO[1:])
@@ -707,6 +716,24 @@ def test_panel_script_rules():
     assert "an extra is defined twice" in twice
     listed = psnap(extras=[clerk.model_dump(mode="json")])
     assert "'x1' is already listed" in panels_refused(listed, *TWO, extras=({**CLERK, "tags": "1girl"},))
+
+
+def test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys():
+    # A speaker written as the string null, none or empty is narration, as JSON null is.
+    for spoken in ("null", "None", " "):
+        doc = build_panels(psnap(), pnl("p1", 1, lines=[line("비가 그치지 않는다.", spoken)]), *TWO[1:])
+        assert doc.panels[0].lines[0].speaker_ref is None
+
+    # With no lead listed the prompt never names a character key; with one it does.
+    none, one = psnap(), psnap()
+    none["leads"] = []
+    (sys0, user0), (sys1, user1) = (script.panel_messages(x) for x in (none, one))
+    assert sys0["content"] != sys1["content"]
+    assert "no characters are listed, so every person drawn is an extra with an x key" in sys0["content"]
+    assert "staging: the keys of the extras of the scene's panels" in sys0["content"]
+    assert "c1" not in sys0["content"] and "c1" not in user0["content"] and "Characters: none listed" in user0["content"]
+    assert "character keys (c1, …; at most 3)" in sys1["content"] and "c1: 수아 (1girl)" in user1["content"]
+    assert sys1["content"] == script.PANEL_INSTRUCTIONS and script.STAGING_RULE in sys0["content"]
 
 
 def test_panel_budget_is_checked_before_anything_is_sent():
@@ -775,6 +802,67 @@ def ready(w, pages=2, counts=(2, 2)):
     ep = c.put(f"/comics/{ep['id']}/page-split", json={"expected_revision": ep["revision"], "split": split}).json()
     assert ep["script"]["split_errors"] == [], ep["script"]["split_errors"]
     return accept_split(c, ep).json(), lead
+
+
+def test_an_episode_without_a_character_cannot_be_scripted(world):
+    c = world.c
+    ep = new_episode(c)
+    r = run_beats(c, ep, lead_ids=[])
+    assert r.status_code == 422 and r.json()["detail"] == script.NO_LEAD
+    pre = c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": {"situation": SITUATION, "lead_ids": []}}).json()
+    assert script.NO_LEAD in pre["blocking"]
+    pre = c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": {"situation": SITUATION, "lead_ids": [a_lead(c)]}}).json()
+    assert script.NO_LEAD not in pre["blocking"]
+    # Beats written by hand with nobody in them are refused at accept, with the same message.
+    blank = {"beats": [{"summary": f"비트 {i}"} for i in range(1, 6)]}
+    ep = c.put(f"/comics/{ep['id']}/beats", json={"expected_revision": ep["revision"], "beats": blank}).json()
+    r = c.post(f"/comics/{ep['id']}/stages/beats/accept", json={"expected_revision": ep["revision"], "input_hash": ep["script"]["beats_hash"]})
+    assert r.status_code == 422 and r.json()["detail"] == script.NO_LEAD
+    pre = c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={}).json()
+    assert script.NO_LEAD in pre["blocking"]
+    assert world.gemini.calls == []
+    # The frontend shows this exact text in both forms.
+    assert script.NO_LEAD in (Path(__file__).parents[2] / "frontend/src/comic/doc.ts").read_text(encoding="utf-8")
+
+
+def test_stored_episode_with_cast_less_beats_cannot_reach_the_panel_script(world, monkeypatch):
+    """Episode ba5cd2a7 as stored: lead_ids [], 8 beats with empty casts, both accepted before
+    leads were required, and a split of 3, 4, … panels. Gemini was asked for its panel script and
+    invented c1/c2; now nothing past the beats runs from it."""
+    c = world.c
+    ep = new_episode(c, page_count=4)
+    with monkeypatch.context() as m:  # the code that accepted it then
+        m.setattr(service, "leadless", lambda sc: False)
+        ep = accept_beats(world, ep, {"beats": [{"summary": f"비트 {i}", "scene_hint": "밤, 골목"} for i in range(1, 9)]})
+        ids = [b["id"] for b in ep["script"]["beats"]["beats"]]
+        split = {"pages": [{"id": p["id"], "index": i, "side": p["side"], "beat_ids": ids[2 * i:2 * i + 2], "summary": f"{i + 1}쪽",
+                            "target_panel_count": n} for i, (p, n) in enumerate(zip(ep["pages"], (3, 4, 3, 4), strict=True))]}  # fmt: skip
+        ep = c.put(f"/comics/{ep['id']}/page-split", json={"expected_revision": ep["revision"], "split": split}).json()
+        ep = accept_split(c, ep).json()
+    s = ep["script"]
+    assert (s["beats_status"], s["split_status"]) == ("accepted", "accepted") and all(not b["cast_refs"] for b in s["beats"]["beats"])
+    r = run_panels(c, ep)
+    assert r.status_code == 422 and r.json()["detail"] == script.NO_LEAD
+    assert run_pages(c, ep).json()["detail"] == script.NO_LEAD
+    assert script.NO_LEAD in c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={}).json()["blocking"]
+    # Nor does a panel script written by hand: it saves as a draft but is not accepted.
+    scene = str(uuid.uuid4())
+    doc = {"scenes": [{"id": scene}], "panels": [
+        {"id": q["id"], "page_id": p["id"], "order": q["order"], "scene_id": scene, "shot": "wide", "angle": "eye_level"}
+        for p in ep["pages"] for q in p["panels"]]}  # fmt: skip
+    ep = put_panels(c, ep, doc).json()
+    assert ep["script"]["panels_status"] == "review" and ep["script"]["panels_errors"] == []
+    r = accept_panels(c, ep)
+    assert r.status_code == 422 and r.json()["detail"] == script.NO_LEAD
+    assert get(c, ep)["script"]["panels_status"] == "review"
+    # A split still in review is not accepted from cast-less beats either.
+    ep = get(c, ep)
+    split["pages"][0]["summary"] = "다시 쓴 1쪽"
+    ep = c.put(f"/comics/{ep['id']}/page-split", json={"expected_revision": ep["revision"], "split": split}).json()
+    assert ep["script"]["split_status"] == "review"
+    r = accept_split(c, ep)
+    assert r.status_code == 422 and r.json()["detail"] == script.NO_LEAD
+    assert world.gemini.calls == []
 
 
 def run_panels(c, ep, **inp):

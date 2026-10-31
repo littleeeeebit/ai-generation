@@ -8,7 +8,7 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { LlmPicker } from '../ExpandControls'
 import type { JobState } from '../jobState'
-import { MAX_PAGES, MAX_PANELS, SHOTS } from './doc'
+import { MAX_PAGES, MAX_PANELS, NO_LEAD, SHOTS } from './doc'
 import type { Episode } from './EpisodeEditor'
 import { beatsForm } from './runner'
 import { carried, handSplit, sideOf, turns, type Split, type SplitPage } from './split'
@@ -112,7 +112,8 @@ function BeatsStage({ episode, jobs, onServer, onReload, beatsDraft: draft, setB
   const names = new Map(episode.sheets.filter((x) => x.kind === 'character').map((x) => [x.id, x.name]))
   const count = codePoints(form.situation)
   // Every way to submit (the button, Enter in a field) goes through this one guard.
-  const canGenerate = !busy && !running && !!form.situation.trim() && count <= MAX_SITUATION
+  const leadless = !form.lead_ids?.length // the leads are chosen above the situation, outside this form
+  const canGenerate = !busy && !running && !!form.situation.trim() && count <= MAX_SITUATION && !leadless
   const submit = () => { if (canGenerate) void generate(form) }
 
   return (
@@ -146,11 +147,12 @@ function BeatsStage({ episode, jobs, onServer, onReload, beatsDraft: draft, setB
         <LlmPicker value={{ provider: form.provider ?? 'gemini', model: form.model }} labels={PROVIDERS} label="쓰는 모델" className="w-full"
           modelClassName="w-full" onChange={({ provider, model }) => set({ provider, model })} />
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate} title={form.situation.trim() ? undefined : '상황이 비어 있음'}>
+          <Button type="submit" size="sm" className="text-sm" disabled={!canGenerate} title={!form.situation.trim() ? '상황이 비어 있음' : leadless ? NO_LEAD : undefined}>
             <Sparkles />{s.beats ? '다시 만들기' : '이야기 흐름 만들기'}
           </Button>
           {!s.beats && <Button type="button" size="sm" variant="ghost" className="text-sm" disabled={busy || running} onClick={() => openJson(pretty(TEMPLATE))}>손으로 쓰기</Button>}
         </div>
+        {leadless && <p role="alert" className="text-xs font-medium break-words text-destructive">{NO_LEAD}</p>}
         {errorList('form')}
         {run && (
           <RunRow run={run} jobs={jobs} doc={doc} kept="이야기 흐름은 그대로" writing="이야기 흐름 쓰는 중"

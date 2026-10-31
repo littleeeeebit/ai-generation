@@ -21,8 +21,11 @@ const range = (low: number, high: number) => (Math.round(low) === Math.round(hig
 /** The one 끝까지 실행 control: start, the run's progress, and where it waits or stopped. A pause
  *  at a page gate (layout, render, balloons) is answered on the page; a script gate opens
  *  세부 설정 › 대본 (`onScript`). `onTarget` shows the page or panel a stop names. `asked`: the page
- *  asks for this stop (candidates to keep) with its own 계속, so the retry here would be a second one. */
-export function RunControl({ r, asked = false, onScript, onTarget }: { r: Runner; asked?: boolean; onScript: () => void; onTarget: (target: string) => void }) {
+ *  asks for this stop (candidates to keep) with its own 계속, so the retry here would be a second one. `shown`:
+ *  blocking lines the page already shows beside their cause, not repeated here. */
+export function RunControl({ r, asked = false, shown = [], onScript, onTarget }: {
+  r: Runner; asked?: boolean; shown?: string[]; onScript: () => void; onTarget: (target: string) => void
+}) {
   const { run, pre, busy } = r
   const active = run?.status === 'running' || run?.status === 'paused'
   const blocked = !pre || pre.blocking.length > 0 || r.formats.length === 0
@@ -84,7 +87,7 @@ export function RunControl({ r, asked = false, onScript, onTarget }: { r: Runner
             : <Button size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={() => void r.resume()}><RotateCcw />다시 시도</Button>}
         </div>
       )}
-      {!active && pre && pre.blocking.map((b) => <p key={b} role="alert" className="text-xs font-medium break-words text-destructive">{b}</p>)}
+      {!active && pre && pre.blocking.filter((b) => !shown.includes(b)).map((b) => <p key={b} role="alert" className="text-xs font-medium break-words text-destructive">{b}</p>)}
       {!active && r.formats.length === 0 && <p role="alert" className="text-xs font-medium text-destructive">내보낼 형식이 없음</p>}
       {r.error && <p role="alert" className="text-xs font-medium break-words text-destructive">{r.error}</p>}
     </section>
