@@ -33,6 +33,24 @@ APPEARANCE = frozenset(
     jewelry glasses eyewear hairband hairclip headband headwear bracelet piercing tattoo eyepatch
     crown tiara wristband""".split()
 )
+# Of those, the words of who a character is; a sheet tag with any other (or a hair ornament) is
+# what it wears, which an expanded idea may replace (sheet_tags).
+BODY = frozenset(
+    """hair bangs sidelocks ponytail twintails braid braids bun ahoge eyes eyebrows eyelashes pupils
+    heterochromia skin tan freckles mole ears tail horns wings halo fang fangs teeth lips breasts
+    muscular abs body""".split()
+)
+CLOTHING = APPEARANCE - BODY | {"ornament"}
+# The words a lasting trait joins to a BODY word: colour, length, size, shape, kind. A sheet tag
+# of only these and BODY words is who a character is; any other word (clenched, licking, wet,
+# glowing) may make it a state, which an expanded idea may replace (sheet_tags). A trait missing
+# here is replaceable and still copied unless the idea changes it.
+TRAIT = frozenset(
+    """black white blonde brown red blue green purple pink orange yellow grey gray silver aqua light
+    dark pale multicolored two tone gradient streaked colored very long short medium absurdly large
+    small huge gigantic flat pointy animal cat fox dog wolf rabbit side blunt swept between sharp
+    thick single double""".split()
+)
 DROP = frozenset(
     """closed open half-closed one looking holding hand hands grabbing adjusting pulling lifting
     touching tucking playing covering blowing wind upper lower cowboy shot parted""".split()
@@ -109,11 +127,11 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
     }
     tags = ", ".join(t for s in sheets if (t := clean(s.tags)))
     prompt = str(request.get("prompt") or "").strip().rstrip(",")
-    # An image (Anima, MOSS): after the locked tags, so an expansion keeps them. A video: after a
-    # typed prompt; with only an idea, the prompt writer gets them as the subject (`cast`); with
-    # neither, they are it.
+    # An image: after the locked tags; an expanded Anima image leaves them to the expander, which
+    # reads them from `cast` (anima_base.expand). A video: after a typed prompt; with only an idea,
+    # the prompt writer gets them as the subject (`cast`); with neither, they are it.
     expand = request.get("expand") is not None
-    if tags and (family in ("anima", "moss") or prompt or not expand):
+    if tags and (not expand or family == "moss" or (prompt and family != "anima")):
         out["prompt"] = f"{prompt}, {tags}" if prompt else tags
 
     if "loras" in Request.model_fields:  # MOSS takes none
@@ -143,6 +161,23 @@ def apply(request: dict, Request: type[WithCharacters], sheets: list) -> dict:
         if first is not None:
             out["reference"] = first
     return out
+
+
+def sheet_tags(tags_: str, kind=lambda t: None) -> tuple[list[str], list[str]]:
+    """A sheet's tags as typed, split into identity (kept whatever the idea says) and the rest
+    (clothing, expression, pose, setting: what an expanded idea may replace). Identity is a
+    character or series tag, a trait (a BODY word and nothing but BODY and TRAIT words: blue eyes,
+    very long hair, cat ears), or a tag the dictionary does not know with no BODY, CLOTHING or
+    DROP word (an original character's name). Anything else is replaceable: a state the lists do
+    not foresee (clenched teeth, zzq eyes) is replaceable rather than locked. `kind`: a tag's
+    dictionary type, or None when it has none."""
+    who, rest = [], []
+    for t in filter(None, (p.strip() for p in clean(tags_).split(","))):
+        words, k = set(tags.TOKEN.findall(t.lower())), kind(t)
+        trait = bool(words & BODY) and words <= BODY | TRAIT
+        name = k is None and not words & (BODY | CLOTHING | DROP)
+        (who if k in (CHARACTER, tags.COPYRIGHT) or trait or name else rest).append(t)
+    return who, rest
 
 
 def appearance(found) -> str:

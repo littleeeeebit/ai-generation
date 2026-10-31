@@ -210,6 +210,22 @@
      "default": null,
      "title": "Idea En"
     },
+    "kind": {
+     "anyOf": [
+      {
+       "enum": [
+        "instruction",
+        "description"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Kind"
+    },
     "provider": {
      "title": "Provider",
      "type": "string"

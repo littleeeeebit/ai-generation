@@ -4,8 +4,8 @@ dictionary only (no GPU, no image).
     python tools/eval_expand.py record --provider deepseek --model deepseek-flash
     python tools/eval_expand.py score tools/eval_expand/runs/*.json
 
-`record` makes the real calls through the app's Expander, as a job would: per idea one expansion
-of --n variants with empty locked tags (and the adapter's one retry when the first answer does not
+`record` makes the real calls through the app's Expander, as a job would: per idea a Korean one
+translated first, then one expansion of --n variants with empty locked tags (and the adapter's one retry when the first answer does not
 validate), then, for the tags still unknown after the fixer, the repair call. It stores the answers,
 the offers, the picks, seconds and tokens in tools/eval_expand/runs/<provider>-<model>.json.
 
@@ -21,8 +21,10 @@ prints two rows, without and with the repair round:
   still drops; rare: kept tags under tags.FLOOR posts
 - char + series: variants of a named idea whose every expected character and series lands with
   the right type; rating: variants with the idea's rating
-- s / call: the expansion call; the repair row adds the repair call's mean over every idea
-- $ / 1k ideas: from the tokens at the provider's list price (DeepSeek at its peak rate)
+- s / call: the expansion call, plus a Korean idea's translation before it; the repair row adds
+  the repair call's mean over every idea
+- $ / 1k ideas: from the tokens at each call's list price (DeepSeek at its peak rate); a
+  translation at its translator model's price
 
     python tools/eval_expand.py render --provider deepseek --model deepseek-flash [--api URL]
     python tools/eval_expand.py adherence tools/eval_expand/runs/render-*.json
@@ -45,7 +47,7 @@ from pathlib import Path
 from pydantic import ValidationError
 from studio import settings as settings_mod
 from studio.engine import tags
-from studio.engine.llm import Expander, ExpandError, Variants, expand_messages
+from studio.engine.llm import Expander, ExpandError, Variant, Variants, expand_messages, has_hangul
 
 HERE = Path(__file__).parent / "eval_expand"
 # USD per million tokens in / out: Gemini's list prices (phase 3 plan); DeepSeek's cache-miss peak
@@ -91,7 +93,18 @@ def record(args) -> None:
     out_path = args.out or HERE / "runs" / f"{args.provider}-{args.model}.json"
     rows = []
     for it in items:
-        messages = expand_messages("", it["idea"], args.n)
+        idea, translation = it["idea"], None
+        if has_hangul(idea):
+            ex.last_usage, error, start = None, None, time.monotonic()
+            try:
+                idea = ex.translate(idea)
+            except ExpandError as e:  # as anima_base.english: a hosted expander reads the Korean as written
+                if args.provider == "local":
+                    raise
+                error = str(e)
+            # Billed by the translator's own model (in its usage), blocked answers included
+            translation = {"seconds": round(time.monotonic() - start, 2), "usage": ex.last_usage, "error": error}
+        messages = expand_messages("", idea, args.n)
         calls, variants = [], None
         for _ in range(2):  # the adapter's one retry
             out, call = timed(ex, messages, args.provider, args.model, Variants)
@@ -99,13 +112,14 @@ def record(args) -> None:
             if out is not None and len(out.variants) == args.n:
                 variants = [v.model_dump() for v in out.variants]
                 break
-        row = {"id": it["id"], "calls": calls, "variants": variants, "offers": {}, "picks": {}, "repair": None}
+        row = {"id": it["id"], "idea_en": idea if idea != it["idea"] else None, "translation": translation,
+               "calls": calls, "variants": variants, "offers": {}, "picks": {}, "repair": None}
         if variants:
-            row["offers"] = tags.offers(d, [t for v in variants for t in v["characters"] + v["series"] + v["general"]])
+            row["offers"] = tags.offers(d, written(variants))
         if row["offers"]:
             start = time.monotonic()
             try:
-                picks, usage = ex.repair(it["idea"], row["offers"], args.provider, args.model)
+                picks, usage = ex.repair(idea, row["offers"], args.provider, args.model)
                 row["picks"], row["repair"] = picks, {"seconds": round(time.monotonic() - start, 2), "usage": usage}
             except ExpandError as e:
                 row["repair"] = {"seconds": round(time.monotonic() - start, 2), "usage": ex.last_usage,
@@ -117,6 +131,11 @@ def record(args) -> None:
     out_path.write_text(json.dumps({"provider": args.provider, "model": args.model, "n": args.n, "rows": rows},
                                    ensure_ascii=False, indent=1), encoding="utf-8")
     print(out_path)
+
+
+def written(variants: list[dict]) -> list[str]:
+    """Every tag the stored variants wrote, as the pipeline checks them."""
+    return [t for v in variants for t in Variant.model_validate(v).tags()]
 
 
 def cost(model: str, usage: dict | None) -> float:
@@ -132,7 +151,7 @@ def stale_offers(d: tags.Dictionary, row: dict) -> list[str]:
     earlier pipeline."""
     if not row["variants"]:
         return []
-    fresh = tags.offers(d, [t for v in row["variants"] for t in v["characters"] + v["series"] + v["general"]])
+    fresh = tags.offers(d, written(row["variants"]))
     return sorted(t for t in fresh.keys() | row["offers"].keys() if fresh.get(t) != row["offers"].get(t))
 
 
@@ -150,15 +169,18 @@ def score_run(d: tags.Dictionary, run: dict, items: dict, repair: bool) -> dict:
         valid += first["error"] is None and row["variants"] is not None and len(row["calls"]) == 1
         seconds.append(first["seconds"])
         dollars += sum(cost(model, c["usage"]) for c in row["calls"])
+        if t := row.get("translation"):  # every Korean idea's, before its expansion, at the translator's price
+            seconds[-1] += t["seconds"]
+            dollars += cost((t["usage"] or {}).get("model"), t["usage"])
         if repair and row["repair"]:
             seconds[-1] += row["repair"]["seconds"]
             dollars += cost(model, row["repair"]["usage"])
         if it["characters"]:
             named += n
         for v in row["variants"] or []:
-            written = v["characters"] + v["series"] + v["general"]
-            c = tags.check(d, written, row["picks"] if repair else None)
-            k["total"] += sum(1 for t in written if tags.normalise(t))
+            wrote = written([v])
+            c = tags.check(d, wrote, row["picks"] if repair else None)
+            k["total"] += sum(1 for t in wrote if tags.normalise(t))
             k["fixed"] += len(c.fixed)
             k["repaired"] += len(c.repaired)
             k["unknown"] += len(c.repairable())

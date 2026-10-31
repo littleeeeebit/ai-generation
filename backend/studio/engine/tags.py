@@ -1,7 +1,8 @@
 """Gelbooru tag dictionary: check LLM tags against it, fix typos, and assemble Anima's tag order.
 
-Anima order: [locked] [rating] [metadata] [1girl/1boy…] [character] [series] [general], then the
-caption as its own sentence (the model card mixes tags and prose in any order; its own example
+Anima order: [locked] [rating] [1girl/1boy…], per subject [character] [series] [appearance]
+[clothing] [expression and pose], then [composition] [setting] [lighting], and the caption as its
+own sentence (the model card mixes tags and prose in any order; its own example
 is `tags. Sentence…`).
 """
 
@@ -162,38 +163,45 @@ def check(d: Dictionary, tags: list[str], repairs: dict[str, str] | None = None)
     the slot."""
     out = Checked()
     for tag in tags:
-        name = normalise(tag)
-        if not name:
-            continue
-        kind = GENERAL if name in CARD_TAGS else d.types.get(name)
-        if kind in (None, DEPRECATED):
-            # ponytail: difflib over one first-letter bucket; rapidfuzz if a miss costs over 50 ms.
-            # 0.85, not the plan's 0.9: a transposition in a 9-letter tag (lnog_hair) scores 0.889.
-            # Every name over the cutoff, not difflib's top few: the ranking is closeness and
-            # posts, and a top five by letters can leave out the most used spelling.
-            bucket = d.buckets.get(name[:1], [])
-            near = [(c, -d.counts.get(n, 0), n) for n in
-                    difflib.get_close_matches(name, bucket, n=max(len(bucket), 1), cutoff=0.85)
-                    if (c := closeness(name, n)) is not None]
-            if near:
-                name = min(near)[2]
-                out.fixed.append((tag, render(name)))
-            elif (repairs or {}).get(name) in d.types:
-                name = repairs[name]
-                out.repaired.append((tag, render(name)))
-            else:
-                out.dropped.append((tag, "unknown" if kind is None else "deprecated"))
-                continue
-            kind = d.types[name]
-        if kind == DEPRECATED:  # a repair can name only candidates, which never are; kept as a guard
-            out.dropped.append((tag, "deprecated"))
-        elif kind == ARTIST:  # artists change the style wholesale; only the user locks them
-            out.dropped.append((tag, "artist"))
-        else:
-            out.by_type.setdefault(kind, []).append(render(name))
-            if name in d.counts and d.counts[name] < FLOOR:
-                out.rare.append((render(name), d.counts[name]))
+        _check_one(d, tag, repairs, out)
     return out
+
+
+def _check_one(d: Dictionary, tag: str, repairs: dict[str, str] | None, out: Checked) -> str | None:
+    """check() for one tag, recorded in `out`: the rendered name kept, or None."""
+    name = normalise(tag)
+    if not name:
+        return None
+    kind = GENERAL if name in CARD_TAGS else d.types.get(name)
+    if kind in (None, DEPRECATED):
+        # ponytail: difflib over one first-letter bucket; rapidfuzz if a miss costs over 50 ms.
+        # 0.85, not the plan's 0.9: a transposition in a 9-letter tag (lnog_hair) scores 0.889.
+        # Every name over the cutoff, not difflib's top few: the ranking is closeness and
+        # posts, and a top five by letters can leave out the most used spelling.
+        bucket = d.buckets.get(name[:1], [])
+        near = [(c, -d.counts.get(n, 0), n) for n in
+                difflib.get_close_matches(name, bucket, n=max(len(bucket), 1), cutoff=0.85)
+                if (c := closeness(name, n)) is not None]
+        if near:
+            name = min(near)[2]
+            out.fixed.append((tag, render(name)))
+        elif (repairs or {}).get(name) in d.types:
+            name = repairs[name]
+            out.repaired.append((tag, render(name)))
+        else:
+            out.dropped.append((tag, "unknown" if kind is None else "deprecated"))
+            return None
+        kind = d.types[name]
+    if kind == DEPRECATED:  # a repair can name only candidates, which never are; kept as a guard
+        out.dropped.append((tag, "deprecated"))
+    elif kind == ARTIST:  # artists change the style wholesale; only the user locks them
+        out.dropped.append((tag, "artist"))
+    else:
+        out.by_type.setdefault(kind, []).append(render(name))
+        if name in d.counts and d.counts[name] < FLOOR:
+            out.rare.append((render(name), d.counts[name]))
+        return render(name)
+    return None
 
 
 def offers(d: Dictionary, tags: list[str], k: int = 8) -> dict[str, list[str]]:
@@ -207,40 +215,59 @@ def offers(d: Dictionary, tags: list[str], k: int = 8) -> dict[str, list[str]]:
     return out
 
 
+def counts(tags: list[str]) -> list[str]:
+    """The subjects' count tags summed per kind (1girl and 1girl: 2girls; 6 or more: 6+girls), in
+    the order the kinds come; any other (no humans, multiple girls) once. No humans goes when a
+    person is counted."""
+    n, rest = Counter(), []
+    for t in tags:
+        if m := re.fullmatch(r"(\d)(girl|boy|other)s?", normalise(t)):
+            n[m[2]] += int(m[1])
+        elif normalise(t) not in map(normalise, rest):
+            rest.append(t)
+    out = [f"{k}{w}" if k == 1 else f"{min(k, 6)}{'+' if k >= 6 else ''}{w}s" for w, k in n.items()]
+    return out + [t for t in rest if not (n and normalise(t) == "no_humans")]
+
+
 def assemble(
     d: Dictionary,
     locked: str,
     rating: str,
-    tags: list[str],
+    blocks: list[list[str]],
     caption: str,
     escape: bool = False,
     repairs: dict[str, str] | None = None,
+    own: list[str] = (),
 ) -> tuple[str, Checked]:
-    """One variant's prompt. The locked tags lead verbatim and are never checked or dropped.
-    `escape` (engine 2, ComfyUI weight syntax): parentheses in dictionary tags and the caption
-    become literal; the locked tags are the user's own syntax and stay as typed."""
+    """One variant's prompt: the locked tags, the rating, then `blocks` in the order given (the
+    count tags, each subject's tags, the scene's), each tag once, then the caption. The locked
+    tags lead verbatim and are never checked or dropped, nor are `own` (a character sheet's tags,
+    in the sheet's spelling), which replace the model's copy of them. `escape` (engine 2, ComfyUI
+    weight syntax): parentheses in dictionary tags and the caption become literal; the locked and
+    own tags are the user's own syntax and stay as typed."""
     esc = prompt.escape if escape else str
-    locked = locked.strip().rstrip(",").strip()
-    pieces = [p.strip() for p in locked.split(",")]
     # Under the weight syntax a locked `rem \(re:zero\)` spells the dictionary tag; engine 1
     # reads backslashes as text, as phase 3 did.
-    seen = {normalise(p.replace("\\", "") if escape else p) for p in pieces if p}
-    c = check(d, tags, repairs)
-    general = c.by_type.get(GENERAL, [])
-    counts = [t for t in general if COUNT.match(t) or t == "no humans"]
-    ordered = [
-        *([] if seen & set(RATINGS) else [rating]),  # a rating the user locked wins
-        *c.by_type.get(METADATA, []),
-        *counts,
-        *c.by_type.get(CHARACTER, []),
-        *c.by_type.get(COPYRIGHT, []),
-        *[t for t in general if t not in counts],
-    ]
+    key = (lambda t: normalise(t.replace("\\", ""))) if escape else normalise
+    locked = locked.strip().rstrip(",").strip()
+    seen = {key(p) for p in locked.split(",") if p.strip()}
+    mine = {key(t): t for t in own}
+    c = Checked()
     out = [locked] if locked else []
-    for tag in ordered:
-        if normalise(tag) not in seen:
-            seen.add(normalise(tag))
-            out.append(esc(tag))
+    if not seen & set(RATINGS):  # a rating the user locked wins
+        seen.add(rating)
+        out.append(rating)
+    for block in blocks:
+        for tag in block:
+            if key(tag) in mine:
+                tag = mine[key(tag)]
+            elif (kept := _check_one(d, tag, repairs, c)) is not None:
+                tag = esc(kept)
+            else:
+                continue
+            if key(tag) not in seen:
+                seen.add(key(tag))
+                out.append(tag)
     text = ", ".join(out)
     caption = esc(caption.strip())
     return (f"{text}. {caption}" if text and caption else text or caption), c

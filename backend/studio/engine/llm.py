@@ -50,29 +50,59 @@ _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 INSTRUCTIONS = """\
 You expand an image idea into prompts for Anima, an anime image model trained on Danbooru tags \
-mixed with natural-language captions.
+mixed with natural-language captions. Fill the slots of the schema; code writes them out in \
+Anima's tag order, so put each tag in the slot it belongs to.
 
 For each variant return:
 - rating: exactly one of safe, sensitive, nsfw, explicit, matching the idea.
-- characters: named characters as Danbooru tags, e.g. "hatsune miku", "rem (re:zero)". Empty when \
-the idea names none.
-- series: the copyright tag of each character or work, e.g. "vocaloid", "re:zero kara hajimeru \
-isekai seikatsu". A character is always followed by its series.
-- general: Danbooru general tags. Start with the count tags (1girl, 2girls, 1boy, no humans), then \
-many appearance tags (hair, eyes, clothing, accessories), then expression and pose, then camera \
-and composition (cinematic composition, dynamic angle, from above, cowboy shot, …), then the \
-background and setting, then lighting. Always prompt the background.
-- caption: one to three English sentences describing the scene in natural language.
+- kind: "instruction" when the idea is a request about how to draw rather than a picture of a \
+scene: it asks to draw, generate or make the character, or to change or randomise a part (the \
+outfit, the pose, the setting), and says little about the scene ("draw her in a random outfit", \
+"make one with a random hairstyle", "a summer version", "another pose"). "description" \
+when it describes what is in the picture, even when it begins with "draw".
+- subjects: one per person or character in the picture, the main one first; empty when there is \
+none. Each subject has:
+  - count: its count tag, 1girl, 1boy or 1other; no humans for an animal or thing in a picture \
+with no people.
+  - character: its Danbooru character tag, e.g. "hatsune miku", "rem (re:zero)"; null for an \
+unnamed person.
+  - series: the copyright tag of that character, e.g. "vocaloid", "re:zero kara hajimeru isekai \
+seikatsu"; null when character is null.
+  - appearance: many tags of its body: hair, eyes, skin, build (long hair, twintails, blue eyes, \
+dark skin, large breasts, pointy ears).
+  - clothing: what it wears and carries (school uniform, white dress, thighhighs, hair ribbon, \
+holding sword).
+  - expression_pose: its expression, pose and action (smile, blush, looking at viewer, sitting, \
+arms up).
+- composition: camera and framing (cinematic composition, dynamic angle, from above, cowboy shot, \
+upper body, close-up).
+- setting: the background and place (outdoors, classroom, city, forest, beach, night sky). Always \
+give the background.
+- lighting: a few tags of light and weather (sunlight, backlighting, sunset, dim lighting, light \
+rays, rain); empty when nothing calls for one.
+- caption: for an instruction, at most one short clause naming what changed; for a description, \
+two or three English sentences describing the scene in natural language.
 
 Rules:
 - English only, whatever language the idea is written in.
+- Every slot holds only tags that exist on Danbooru, written as Danbooru writes them. Leave a \
+slot short or empty rather than invent a phrase (warm light, fair skin, slender, medium shot are \
+not tags): what no tag says belongs in the caption.
 - Tags are lowercase Danbooru tags with spaces. No weights like (tag:1.2), no escaped \
 parentheses, no artist names, no @, no quality, score, year or meta tags (masterpiece, best \
 quality, highres, absurdres, score_7, year 2025): those belong to the user.
 - The locked tags are the user's own and are placed before yours. Fit every variant to them and \
 do not repeat them.
+- A character sheet is one of the user's characters: give it a subject, in the sheets' order \
+before any other subject. Its identity tags (character, series, hair, eyes, body) are fixed and \
+written by code: do not repeat them and never contradict them. Its replaceable tags (clothing, \
+pose, setting) are kept, each copied into its slot, unless the idea asks for something else. When \
+it asks for other clothes (a random outfit, a costume, swimwear), choose a concrete outfit \
+yourself and write its tags into clothing (serafuku, pleated skirt, loafers; a kimono; a maid \
+dress), never leaving clothing empty, and leave the sheet's clothing out; the same for a pose or \
+a setting the idea changes.
 - Every variant keeps the idea. Variants differ from each other in composition, pose, camera, \
-background or lighting.
+background or lighting; where the idea asks for a random choice, each variant picks differently.
 """
 
 # Per video model. Distilled Wan drifts toward slow, floating motion, so the prompt asks for
@@ -118,9 +148,10 @@ is still.
 }
 
 TRANSLATE = """\
-Translate the user's image idea into English. Keep character names, series titles and \
-Danbooru-style tags as they are, writing names the way Danbooru romanises them. Reply with the \
-translation only.
+Translate the user's image idea into natural English and keep its form: a sentence stays a \
+sentence and a request stays a request. Never rewrite it as a list of tags. Keep character names \
+and series titles, writing names the way Danbooru romanises them, and keep any tags the idea \
+already has as they are. Reply with the translation only.
 """
 # Quoted spans are dialogue for H3: they leave the translation as placeholders and come back verbatim.
 QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
@@ -136,13 +167,17 @@ than a dropped one. Copy a picked candidate exactly. Answer every given tag once
 """
 
 
-def expand_messages(locked: str, idea: str, n: int) -> list[dict]:
+def expand_messages(locked: str, idea: str, n: int, sheets: list[tuple[str, list[str], list[str]]] = ()) -> list[dict]:
+    """`sheets`: per selected character, (name, identity tags, replaceable tags), in chip order."""
+    lines = "".join(f"{i}. {name}: identity {', '.join(who) or '(none)'}; replaceable {', '.join(wear) or '(none)'}\n"
+                    for i, (name, who, wear) in enumerate(sheets, 1))
     return [
         {"role": "system", "content": INSTRUCTIONS},
         {
             "role": "user",
             "content": f"Locked tags: {locked.strip() or '(none)'}\n"
-            f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
+            + (f"Character sheets:\n{lines}" if lines else "")
+            + f"Idea: {idea}\nWrite exactly {n} variant{'s' if n > 1 else ''}.",
         },
     ]
 
@@ -163,12 +198,35 @@ class Picks(BaseModel):
     picks: list[Pick]
 
 
+class Subject(BaseModel):
+    count: str
+    character: str | None
+    series: str | None
+    appearance: list[str]
+    clothing: list[str]
+    expression_pose: list[str]
+
+    def slots(self) -> list[list[str]]:
+        """Its tags in Anima's order, after the count."""
+        return [[self.character] if self.character else [], [self.series] if self.series else [],
+                self.appearance, self.clothing, self.expression_pose]
+
+
 class Variant(BaseModel):
+    """One prompt in slots; tags.assemble writes them in a fixed order, whatever order the model used."""
+
     rating: Literal[RATINGS]
-    characters: list[str]
-    series: list[str]
-    general: list[str]
+    kind: Literal["instruction", "description"]
+    subjects: list[Subject]
+    composition: list[str]
+    setting: list[str]
+    lighting: list[str]
     caption: str
+
+    def tags(self) -> list[str]:
+        """Every tag the model wrote, as the dictionary checks them."""
+        return [*(s.count for s in self.subjects), *(t for s in self.subjects for slot in s.slots() for t in slot),
+                *self.composition, *self.setting, *self.lighting]
 
 
 class Variants(BaseModel):
@@ -228,9 +286,9 @@ class Expander:
         return [m for m in LOCAL_MODELS if m in names]
 
     def expand(
-        self, locked: str, idea: str, n: int, provider: str, model: str
+        self, locked: str, idea: str, n: int, provider: str, model: str, sheets=()
     ) -> list[Variant]:
-        messages = expand_messages(locked, idea, n)
+        messages = expand_messages(locked, idea, n, sheets)
         # Whatever happens here, the GPU goes back to Anima only through ModelRegistry.get,
         # which calls free_gpu first.
         for _ in range(2):  # one retry on a schema mismatch or a wrong count
@@ -312,8 +370,8 @@ class Expander:
         return self._local_parse(messages, model, schema, context)
 
     def translate(self, idea: str) -> str:
-        """A Korean idea to English for the local model, by the default model of the provider
-        Settings.translate_provider names. Text in double quotes is dialogue and comes back
+        """A Korean idea to English before any expansion, whichever provider expands, by the
+        default model of the provider Settings.translate_provider names. Text in double quotes is dialogue and comes back
         verbatim, untranslated."""
         spans: list[str] = []
 
@@ -341,7 +399,8 @@ class Expander:
         self._log(provider, model, start, r.usage and r.usage.prompt_tokens,
                   r.usage and r.usage.completion_tokens)
         choice = r.choices[0]
-        if choice.finish_reason == "content_filter" or not choice.message.content:
+        # A silent Gemini block comes as a choice with no message at all
+        if choice.finish_reason == "content_filter" or not (choice.message and choice.message.content):
             raise self._blocked(provider, choice.finish_reason, translating=True)
         if choice.finish_reason != "stop":  # cut short (length, insufficient_system_resource): part of the idea is lost
             raise ExpandError(f"{provider} stopped the translation before it finished ({choice.finish_reason}); "
@@ -380,7 +439,7 @@ class Expander:
         key, var = _key(provider), KEYS[provider]
         if not key:
             raise ExpandError(
-                f"{var} is not set; the local model needs {NAMES[provider]} to translate a Korean idea. "
+                f"{var} is not set; a Korean idea needs {NAMES[provider]} to translate it. "
                 "Set it in Settings (or .env at the repository root) and restart, or write the idea in English"
                 if translating
                 else f"{var} is not set; set it in Settings (or .env at the repository root) and restart"
@@ -455,8 +514,8 @@ class Expander:
     def _blocked(provider: str, reason, translating: bool = False) -> ExpandError:
         if translating:
             return ExpandError(
-                f"{provider} blocked the translation ({reason}); write that idea in English for the "
-                "local model, or set STUDIO_TRANSLATE_PROVIDER to the other provider"
+                f"{provider} blocked the translation ({reason}); write that idea in English, or set "
+                "STUDIO_TRANSLATE_PROVIDER to the other provider"
             )
         return ExpandError(f"{provider} blocked the idea ({reason}); reword it, or choose another provider or local")
 

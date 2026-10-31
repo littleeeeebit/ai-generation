@@ -749,3 +749,88 @@ character, two, Korean, none), one image each with the same seed for every provi
   stays apart from the denominator.
 - Gemini refused `ko-neon-umbrella` (a girl with a clear umbrella on a neon street) twice. The job
   failed with "did not return 1 valid variants", and the row has no adherence.
+
+### Structured order and translation first (2026-10-30)
+
+What changed, and why (overview decision log, "F2 Korean input, every provider" and "F2 tag order
+by slots"):
+
+- A Korean idea is translated by the `translate_provider` default model before every expansion,
+  hosted or local; `origin.idea_en` holds the English the expander read. The translator keeps the
+  idea's form: in the first live run it turned a descriptive idea into a tag list, so the
+  translation prompt now forbids that. When the translation fails (a Gemini silent block, which
+  came as a choice with no message and crashed `translate` in the first eval run), a hosted
+  expander reads the Korean as written and `idea_en` stays empty; a local job fails with the
+  reason, as before.
+- The variant schema is slotted: `rating`, `kind` (instruction | description), `subjects[]`
+  {`count`, `character`, `series`, `appearance[]`, `clothing[]`, `expression_pose[]`},
+  `composition[]`, `setting[]`, `lighting[]`, `caption`. `tags.assemble` writes locked tags,
+  rating, the count tags summed per kind (`1girl` + `1girl` → `2girls`), each subject's block,
+  then composition, setting and lighting, each tag once, then the caption. An instruction keeps
+  its caption's first clause, a description its first three sentences.
+- Selected character sheets are context, not locked tags: `cast.sheet_tags` splits a sheet into
+  identity and the replaceable rest. Identity is a character or series tag by the dictionary, a
+  lasting trait (a body word such as hair, eyes, skin, and otherwise only words of a closed
+  trait list: colours, lengths, sizes, shapes, animal kinds — `blue eyes`, `very long hair`,
+  `cat ears`), or a tag the dictionary does not know with no body, clothing or state word (an
+  original character's name); everything else (clothing, expression, pose, setting) is
+  replaceable. Review round 1 found the first split, "anything without a clothing word", locked
+  `standing` and `outdoors`; round 2 found a body word locked `closed eyes` and `hand in own
+  hair`, and round 3, after a list of state words was subtracted, `clenched teeth` and `licking
+  lips`. A list of states cannot be complete, so identity is now granted by a closed list and
+  defaults to replaceable: a trait missing from the list is still copied unless the idea changes
+  it, while a state wrongly locked could not be replaced at all. Code writes the identity into the sheet's subject (the one naming its character,
+  else the next unclaimed one, else a block of its own); a replaceable tag appears only where the
+  model kept it. Sheet tags are never dictionary-checked, repaired or repeated.
+
+The first eval recording on the slots lost DeepSeek's hit rate (72.6 %, against 81.9 %): with a
+slot per kind the model wrote 39 tags per variant instead of 27, and filled lighting (42 %
+unknown) and setting (33 %) with phrases such as `warm light`, `bright`, `fair skin`, `adult`.
+Real Danbooru examples per slot and the rule "leave a slot short rather than invent a phrase"
+brought it back. The same rule left the random-outfit live check with empty clothing, so the sheet
+rule now asks for a concrete outfit.
+
+Real calls, 2026-10-31, all 25 ideas × 4 variants, on the instructions as committed after review
+round 1. Each Korean idea's row records its translation (seconds, tokens, the translator's model),
+and both time and cost below include it; the earlier table here left it out:
+
+| Row | Schema | Hit / fixed / repaired / unknown | Rare | Char + series | Rating | s / call | $ / 1k ideas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `deepseek-flash` | 92.0 % | 90.7 / 1.8 / 0.0 / 7.6 % | 0.4 % | 76.5 % | 98.0 % | 5.0 | 1.70 |
+| `deepseek-flash` + repair | 92.0 % | 90.7 / 1.8 / 5.0 / 2.6 % | 0.4 % | 82.4 % | 98.0 % | 5.9 | 1.93 |
+| `gemini-3.5-flash-lite` | 96.0 % | 84.1 / 1.4 / 0.0 / 14.5 % | 0.5 % | 58.8 % | 88.0 % | 2.8 | 2.34 |
+| `gemini-3.5-flash-lite` + repair | 96.0 % | 84.1 / 1.4 / 8.3 / 6.2 % | 0.5 % | 82.4 % | 88.0 % | 3.8 | 2.77 |
+
+- Hit rose for both (DeepSeek 81.9 → 90.7 %, Gemini 69.9 → 84.1 %).
+- The nine Korean ideas were translated by `gemini-3.5-flash-lite` in 0.8 s (DeepSeek run) and
+  0.6 s (Gemini run) on average; one translation per run was blocked, and that idea was expanded
+  from the Korean as written.
+- Character + series with the repair: DeepSeek 88.2 → 82.4 %, Gemini 82.4 → 82.4 %. Unknown
+  character tags: DeepSeek 4 of 92 (`kamado tanjiro`, all four variants of one idea), Gemini 20
+  of 92 (`asuka langley`, `saber`, `raiden shogun (genshin impact)` among them). One idea's miss
+  moves four variants at once, as noted for the repair round above, and the no-repair rows have
+  moved between recordings. Not a criterion of this change, and the repair round is outside its
+  scope.
+- DeepSeek failed `ko-bed-couple` on both tries.
+
+Live through the app (scratch data dir, Gemini, seed 4242, after review round 1), with the sheets
+"Miku" (`hatsune miku, vocaloid, twintails, very long hair, aqua hair, aqua eyes, detached
+sleeves, necktie, black skirt`) and "Aoi" (`black hair, blue eyes, short hair, suit, necktie,
+standing, outdoors`):
+
+- `미쿠의 랜덤 의상을 토대로 생성해줘` with Miku's chip: kind instruction, idea_en "Generate based
+  on Miku's random outfit.", stored prompt `safe, 1girl, hatsune miku, vocaloid, twintails, very
+  long hair, aqua hair, aqua eyes, sailor dress, white dress, blue sailor collar, smile, standing,
+  looking at viewer, upper body, portrait, indoors, room. Miku in a casual sailor dress.` The
+  sheet's clothing is gone, its identity is there, and the image shows her in a sailor dress.
+- `비 오는 밤, 네온사인이 비치는 골목에서 투명 우산을 쓴 소녀가 뒤돌아본다`: kind description,
+  idea_en "A rainy night, a girl with a transparent umbrella looks back in a neon-lit alleyway.",
+  stored prompt `safe, 1girl, black hair, long hair, brown eyes, raincoat, transparent umbrella,
+  holding umbrella, looking back, serious, standing, cowboy shot, full body, alley, city, wet
+  ground, night, rain, neon lights, reflection. A girl stands in a wet alleyway during a rainy
+  night, holding a transparent umbrella and looking back over her shoulder. Neon signs cast
+  colorful reflections on the puddles and pavement around her.`
+- `아오이가 비키니를 입고 실내에 앉아 있는 모습으로 그려줘` with Aoi's chip: stored prompt `safe,
+  1girl, black hair, blue eyes, short hair, bikini, sitting, upper body, indoors, room. Aoi sits
+  indoors while wearing a bikini, looking towards the viewer. The room has a simple indoor
+  background.` The sheet's `suit, necktie, standing, outdoors` gave way; its hair and eyes stayed.
