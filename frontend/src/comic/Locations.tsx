@@ -28,14 +28,9 @@ export function Locations() {
   const [editing, setEditing] = useState<Draft | null>(null)
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <p className="text-xs font-medium text-muted-foreground">
-          A scene set at a location renders with its tags and LoRAs. References are for you; no render sees them.
-        </p>
-        <Button size="sm" className="ml-auto shrink-0 text-sm" onClick={() => setEditing(EMPTY)}><Plus />New location</Button>
-      </div>
+      <Button size="sm" className="text-sm" onClick={() => setEditing(EMPTY)}><Plus />새 장소</Button>
       {isSuccess && locations.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">No locations yet. Start one, then set a scene there in an episode.</p>
+        <p className="pt-24 text-center text-sm text-muted-foreground">장소 없음</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
           {locations.map((l) => (
@@ -50,10 +45,10 @@ export function Locations() {
                   <span className="text-sm break-words">{l.name}</span>
                   {l.tags && <span className="line-clamp-2 text-xs font-medium text-muted-foreground" title={l.tags}>{l.tags}</span>}
                   <span className="mt-auto text-xs font-medium text-muted-foreground tabular-nums">
-                    Anima {(l.loras.anima ?? []).length} · {l.references.length} ref{l.references.length === 1 ? '' : 's'}
+                    Anima LoRA {(l.loras.anima ?? []).length} · 참고 그림 {l.references.length}
                   </span>
                   {l.warnings.length > 0 && (
-                    <span className="text-xs font-medium text-destructive" title={l.warnings.join('\n')}>{l.warnings.length} missing: {l.warnings[0]}</span>
+                    <span className="text-xs font-medium break-words text-destructive">없음 {l.warnings.length}: {l.warnings.join(' · ')}</span>
                   )}
                 </span>
               </button>
@@ -95,35 +90,35 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }}>
       <SheetHeader>
-        <SheetTitle className="text-base font-semibold">{d.id === undefined ? 'New location' : initial.name}</SheetTitle>
+        <SheetTitle className="text-base font-semibold">{d.id === undefined ? '새 장소' : initial.name}</SheetTitle>
         <SheetDescription className="text-xs font-medium">
-          An episode keeps a copy from when a scene first used it: an edit reaches it only when you refresh its sheets there.
+          에피소드는 복사본을 씀: 고친 내용은 그 에피소드에서 시트를 새로 고쳐야 들어감
         </SheetDescription>
       </SheetHeader>
       <div className="space-y-4 px-4 pb-4">
-        <Field label="Name">
-          <Input autoFocus aria-label="Name" value={d.name} className="h-8 text-sm" onChange={(e) => set({ name: e.target.value })} />
+        <Field label="이름">
+          <Input autoFocus aria-label="이름" value={d.name} className="h-8 text-sm" onChange={(e) => set({ name: e.target.value })} />
         </Field>
-        <Field label="Tags">
-          <Textarea rows={3} aria-label="Tags" value={d.tags} placeholder="cafe, indoors, wooden table, window, …" className="max-h-48 min-h-16 resize-none text-sm"
+        <Field label="태그">
+          <Textarea rows={3} aria-label="태그" value={d.tags} placeholder="cafe, indoors, wooden table, window, …" className="max-h-48 min-h-16 resize-none text-sm"
             onChange={(e) => set({ tags: e.target.value })} />
         </Field>
-        <Field label={`References, for you only (${d.references.length}/${MAX_REFERENCES}; drag to reorder)`}>
+        <Field label={`참고 그림, 그리기에는 안 쓰임 (${d.references.length}/${MAX_REFERENCES}, 끌어서 순서 변경)`}>
           <References value={d.references} onChange={(references) => set({ references })} />
         </Field>
-        <Field label="Anima LoRAs">
+        <Field label="Anima LoRA">
           <LoraChips value={d.anima} prompt={d.tags} onChange={(anima) => set({ anima })} onPrompt={(tags) => set({ tags })} />
         </Field>
-        <Field label="Note">
-          <Textarea rows={2} aria-label="Note" value={d.note} className="max-h-32 min-h-12 resize-none text-sm" onChange={(e) => set({ note: e.target.value })} />
+        <Field label="메모">
+          <Textarea rows={2} aria-label="메모" value={d.note} className="max-h-32 min-h-12 resize-none text-sm" onChange={(e) => set({ note: e.target.value })} />
         </Field>
         {warnings.length > 0 && (
           <ul className="space-y-1 text-xs font-medium text-destructive">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
         )}
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
         <div className="flex gap-2">
-          <Button type="submit" className="flex-1" disabled={!d.name.trim()}>Save</Button>
-          {d.id !== undefined && <Button type="button" variant="ghost" className="text-sm" onClick={() => void remove()}>Delete</Button>}
+          <Button type="submit" className="flex-1" disabled={!d.name.trim()}>저장</Button>
+          {d.id !== undefined && <Button type="button" variant="ghost" className="text-sm" onClick={() => void remove()}>삭제</Button>}
         </div>
       </div>
     </form>

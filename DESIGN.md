@@ -1423,6 +1423,9 @@ To do:    run every stage in order, stop where their judgement is needed, fix wh
 Success:  the exports download, and every stop said where to go and what to do there
 ```
 
+The three views below are replaced by the run-first editor. See "Comic editor: run first"
+further down.
+
 ```
 Episode views: [Pages | Script | Run]   aside, in Pages and Script: "Paused for review at Layouts"
                                          (or "Running: Renders", "Run stopped: needs a fix") → Run
@@ -1477,6 +1480,117 @@ Run, right (≤ 720 px):
 - A stage row that had nothing to do says why in its note ("1 panel already as sharp as drawn",
   "4 monochrome panels left as drawn"): a bare "done" next to a setting the user turned on reads
   as if the run ignored it (found in the live check).
+
+## Comic editor: run first
+
+```
+Who:      a creator opening an episode for the first time, with a situation and a cast
+To do:    write the situation, pick the cast, press 끝까지 실행, and fix single panels on the page
+Success:  a first page exports without opening anything else; every stage control is one fold away
+```
+
+This layout replaces the editor sketches in the phase sections above. Those sections still
+describe what each control does, but the controls now sit in the 세부 설정 fold. The phase 23
+views `Pages | Script | Run` and the episode-wide `Detail faces`, `Scene colours`, `Unifying
+pass` and `Keep poses in the pass` switches are gone.
+
+```
+│ ← 만화  비 오는 날의 재회                                        │ [⚙ 세부 설정 ⌄]          │
+│ 상황                                                 109/2000   │  (closed by default)      │
+│ [situation textarea]                                            │                           │
+│ (하나 ×) (미나 ×) (+ 캐릭터)                                     │  open, 440 px, scrolls:   │
+│ ┌ [▷ 끝까지 실행]  4쪽 · 컷 8개 · 약 1분 7초–4분 13초 ─────────┐ │  ▸ 실행                   │
+│ │ (running) 그리기 · 4/12단계 ▬▬▬▬▬──────          [⊘ 취소] │ │  ▸ 대본                   │
+│ │ (done) 끝남 · 2분 16초  PNG: 1쪽 2쪽 … PDF CBZ 레이어      │ │  ▸ 에피소드               │
+│ └────────────────────────────────────────────────────────────┘ │  ▸ 이 쪽 · 1쪽            │
+│ [▣ 1쪽] [▣ 2쪽] …                       ↶ ↷ [저장] 저장됨 · 148판 │  ▸ 고른 것                │
+│ (inline ask while a run waits on this page)                     │  ▸ 장면과 시트            │
+│ [−] 100% [+] [⤢]                                                │  ▸ 내보내기               │
+│ ┌──────────── page canvas ────────────┐                         │                           │
+│ └─────────────────────────────────────┘                         │                           │
+│ ┌ 1컷 확정        [↻ 다시 그리기] [후보 고르기] [말풍선 고치기] ┐ │  (sticky at the bottom)   │
+```
+
+- **Three regions, top to bottom:**
+  - The situation, with its character chips. It edits the same beats input that
+    세부 설정 › 대본 edits.
+  - The one 끝까지 실행 control: start, the preflight's counts and estimate, the stage and step
+    count with a bar while running, and the export links when the run is done.
+  - The pages: the page tabs with thumbnails, undo, redo, save and the revision, then the
+    canvas.
+
+  Nothing else shows until the fold opens. On a wide screen the fold is a 440 px column on the
+  right that scrolls on its own. Below `lg` it stacks under the pages.
+- **The run defaults to `to_end`.** 세부 설정 › 실행 can switch it to `단계마다 검토`. That
+  section also holds the export formats, the preflight defaults and notices, and each stage's
+  `다시 검토` and `이전으로`.
+- **A run waiting at a page gate asks on the page, above the canvas, with one 계속:**
+  - Layout: a thumbnail of the chosen frames, the chooser and its confidence, `[이대로 계속]`
+    and `[다른 레이아웃]`. The second button opens 세부 설정 › 이 쪽 with the layout picker.
+  - Render: a candidate picker for each panel in review on this page, and buttons to the other
+    pages with panels to pick.
+  - Balloons: one line, then 계속.
+
+  - A candidate whose panel was edited since it was drawn can't be kept from the page, as in
+    the panel bar (found in review).
+  - 계속 at the render step stays disabled while a panel has no kept candidate, and the line
+    beside it gives the count.
+  - A run that stopped at renders asks the same way: `to_end` can't accept a group of
+    candidates none of which could be scored, and the stop names no panel. The run control
+    then shows `아래 쪽에서 후보를 고른 뒤 계속` instead of its own `다시 시도` (found in
+    review).
+
+  A script gate (beats, page split, panels) shows `대본 열기` beside 계속 in the run control,
+  and that button opens 세부 설정 › 대본. A stop names its page or panel, and `보기` selects it.
+- **Selecting a panel shows a bar fixed to the bottom of the page column:**
+  - the panel number and its state;
+  - `다시 그리기`, which shows the candidate estimate in its title;
+  - `후보 고르기`, which opens the candidate picker in the bar;
+  - `말풍선 고치기`, which opens each line's text, emotion and overflow warning, plus
+    `말풍선 다시 놓기`;
+  - `확정` while the panel is in review.
+
+  The bar scrolls inside itself up to 60 % of the viewport height.
+- **Canvas badges sit at each frame's bottom-left, and a finished panel has none.**
+  - Balloons are placed from the top-right because the page reads right to left. A badge in
+    the top-right corner, as in phase 2, covered them: `확정` on every finished panel, and
+    `배치 확인` in the first-time run.
+- **The 세부 설정 sections, each its own fold:**
+
+  | Section | Contents |
+  |---|---|
+  | 실행 | the run's details |
+  | 대본 | the script stages |
+  | 에피소드 | title, renderer, colour mode, prompt expansion, candidates, CFG tail, face detail strength, 톤 통일 strength and run, 컷 업스케일, limits |
+  | 이 쪽 | the page list, the layout picker, balloon style, the page's object list |
+  | 고른 것 | the selected panel's prompt, scene, crop, pose, speakers, mirror, own pass and upscale; or the selected line or SFX |
+  | 장면과 시트 | scenes, location sheets with `시트 새로 고침`, the refresh review |
+  | 내보내기 | the export panel |
+
+  A control on the page that needs one of these, such as `다른 레이아웃`, a script gate or a
+  stop's target, opens the fold and scrolls only the fold's column. `scrollIntoView` also
+  moved the app's header (found in the live check).
+- **The removed switches** (user, 2026-10-31): Detail faces, Scene colours, Unifying pass and
+  Keep poses in the pass. Each existed only to turn a phase default off, so episodes now run
+  with the defaults.
+  - An older episode saved with one of them off shows a single line in 세부 설정 › 에피소드,
+    for example `얼굴 보정 꺼짐 (이 에피소드) [켜기]`, which puts the default back.
+  - The per-panel opt-outs stay: `원래 그림 쓰기` for the pass, `빼기` in scene colours and
+    the pose `끔` segment.
+  - `컷 업스케일` stays because it turns on a feature that is off by default.
+- **Every comics screen reads in Korean:** the list, 장소, 레이아웃, 포즈 라이브러리 and the
+  editor.
+  - Left in English on purpose: text the backend sends. That covers preflight notices, run
+    attention messages, pose reasons, layout hint notes, layout library descriptions and the
+    scorer message. The backend was out of this change, as in developer mode.
+  - Also left in English: model and provider names, and prompt tags.
+- **Reviewed against the five slop criteria:**
+  - The `view` switch, the separate Export PNG button and the render and accept buttons
+    repeated in the panel inspector are gone. Each did what another control already does.
+  - The explanatory sentences under balloons, upscale, the unifying pass, locations, the pose
+    library and the layout picker are gone.
+  - Object list rows still truncate, with the full text in their title. They are an index, and
+    고른 것 shows the whole text.
 
 ## Developer mode
 
