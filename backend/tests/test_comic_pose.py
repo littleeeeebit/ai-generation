@@ -243,7 +243,7 @@ def generated(c):
     assert b["counts"] == {"samples": 120, "generated": 0, "annotated": 0, "persons": 0, "reviewed": 0, "review": 10}
     r = c.post(f"/comic-pose-benchmarks/{b['id']}/samples/generate")
     assert r.status_code == 202, r.text
-    wait_for(c, r.json()["generation"]["job_id"], "done", timeout=60)
+    wait_for(c, r.json()["generation"]["job_id"], "done")
     return c.get(f"/comic-pose-benchmarks/{b['id']}").json()
 
 
@@ -252,7 +252,7 @@ def test_only_the_benchmarks_own_generation_fills_a_sample(pose_app):
     b = c.post("/comic-pose-benchmarks", json={}).json()
     item = {"sample_id": b["samples"][0]["id"], "prompt": "x", "seed": 1, "ratio": "3:4"}
     job = c.post("/jobs", json={"pipeline": "comic.pose_samples", "request": {"benchmark_id": b["id"], "items": [item]}}).json()
-    wait_for(c, job["id"], "failed", timeout=30)
+    wait_for(c, job["id"], "failed")
     assert c.get(f"/comic-pose-benchmarks/{b['id']}").json()["counts"]["generated"] == 0
 
 
@@ -305,7 +305,7 @@ def frozen(c):
     # a generation posted to /jobs by hand never lands on it: the job fails, the image and annotation stay
     item = {"sample_id": s["id"], "prompt": "x", "seed": 1, "ratio": "3:4"}
     job = c.post("/jobs", json={"pipeline": "comic.pose_samples", "request": {"benchmark_id": bid, "items": [item]}}).json()
-    wait_for(c, job["id"], "failed", timeout=30)
+    wait_for(c, job["id"], "failed")
     after = next(x for x in c.get(f"/comic-pose-benchmarks/{bid}").json()["samples"] if x["id"] == s["id"])
     assert (after["artifact_id"], after["annotation"]) == (s["artifact_id"], s["annotation"])
     return c.get(f"/comic-pose-benchmarks/{bid}").json()
@@ -316,7 +316,7 @@ def test_runs_measure_select_and_record_a_missing_checkpoint_as_excluded(pose_ap
     f = frozen(c)
     r = c.post(f"/comic-pose-benchmarks/{f['id']}/runs", json={"candidate_ids": ["dwpose", "vitpose", "rtmw", "bizarre"]})
     assert r.status_code == 202, r.text
-    wait_for(c, r.json()["runs_job"]["job_id"], "done", timeout=60)
+    wait_for(c, r.json()["runs_job"]["job_id"], "done")
     rep = c.get(f"/comic-pose-benchmarks/{f['id']}").json()["report"]
     rows = {x["id"]: x for x in rep["candidates"]}
     assert rows["dwpose"]["status"] == "done" and rows["dwpose"]["usable_recall"] == 1.0 and rows["dwpose"]["persons"] == 100
@@ -332,14 +332,14 @@ def test_runs_measure_select_and_record_a_missing_checkpoint_as_excluded(pose_ap
     # a job posted to /jobs by hand onto a finished run fails before measuring and leaves it
     runs = {"bizarre": rows["dwpose"]["run_id"]}
     job = c.post("/jobs", json={"pipeline": "comic.pose_bench", "request": {"benchmark_id": f["id"], "runs": runs}}).json()
-    wait_for(c, job["id"], "failed", timeout=30)
+    wait_for(c, job["id"], "failed")
     assert c.get(f"/comic-pose-benchmarks/{f['id']}").json()["report"] == rep
     # nor claim a run still marked running whose own job ended (cancelled while queued, not yet reconciled)
     store = c.app.state.store
     orphan = store.add(PoseRun(id="orphan", benchmark_id=f["id"], candidate_id="dwpose", job_id=r.json()["runs_job"]["job_id"],
                                result_json=json.dumps({"candidate": "dwpose", "status": "running"})))  # fmt: skip
     job = c.post("/jobs", json={"pipeline": "comic.pose_bench", "request": {"benchmark_id": f["id"], "runs": {"dwpose": orphan.id}}}).json()
-    wait_for(c, job["id"], "failed", timeout=30)
+    wait_for(c, job["id"], "failed")
     assert store.get(PoseRun, "orphan").status == "running"
 
 
@@ -404,7 +404,7 @@ def test_cancel_marks_the_current_and_later_runs_cancelled(pose_app, monkeypatch
 
     # vitpose measured first: a cancelled re-run must not drop that measurement
     first = c.post(f"/comic-pose-benchmarks/{f['id']}/runs", json={"candidate_ids": ["vitpose"]}).json()
-    wait_for(c, first["runs_job"]["job_id"], "done", timeout=60)
+    wait_for(c, first["runs_job"]["job_id"], "done")
     bench = next(p for p in c.app.state.queue.pipelines.values() if p.name == "comic.pose_bench")
     monkeypatch.setitem(bench.readers, "dwpose", Slow)
     r = c.post(f"/comic-pose-benchmarks/{f['id']}/runs", json={"candidate_ids": ["dwpose", "vitpose", "bizarre"]}).json()

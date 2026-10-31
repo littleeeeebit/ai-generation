@@ -11,7 +11,7 @@ import urllib.request
 import weakref
 
 import pytest
-from conftest import FakeRequest, wait_for
+from conftest import PATIENCE, FakeRequest, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from studio import settings as settings_mod
@@ -558,7 +558,7 @@ def test_backfill_tags_only_the_untagged_and_cancel_keeps_rows(settings, fake):
     with TestClient(app, base_url="http://127.0.0.1") as c:
         tagger.gate.clear()
         job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {}}).json()
-        assert tagger.reached.wait(10)
+        assert tagger.reached.wait(PATIENCE)
         c.delete(f"/jobs/{job['id']}")
         tagger.gate.set()
         assert wait_for(c, job["id"], "cancelled", "done")["status"] == "cancelled"
@@ -604,7 +604,7 @@ def test_retag_replaces_every_tagged_artifacts_rows_and_cancel_keeps_what_was_do
     with TestClient(app, base_url="http://127.0.0.1") as c:
         tagger.gate.clear()
         job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {"retag": True}}).json()
-        assert tagger.reached.wait(10)
+        assert tagger.reached.wait(PATIENCE)
         c.delete(f"/jobs/{job['id']}")
         tagger.gate.set()
         assert wait_for(c, job["id"], "cancelled", "done")["status"] == "cancelled"

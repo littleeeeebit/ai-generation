@@ -83,7 +83,7 @@ def ask(client, ep, page_ids=None):
 def asked(client, ep, page_ids=None):
     r = ask(client, ep, page_ids)
     assert r.status_code == 202, r.text
-    wait_for(client, r.json()["job_id"], "done", "failed", "cancelled", timeout=60)  # a retried run under a loaded full suite
+    wait_for(client, r.json()["job_id"], "done", "failed", "cancelled")
     return get(client, ep)
 
 

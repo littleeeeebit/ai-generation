@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from conftest import wait_for
+from conftest import PATIENCE, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from test_comic import FakeDetail, FakeI2I, FakeT2I, export_file, get, save
@@ -47,7 +47,7 @@ class HeldI2I(FakeI2I):
     def run(self, req, ctx):
         if self.requests:
             self.started.set()
-            assert self.hold.wait(20), "hold was never released"
+            assert self.hold.wait(PATIENCE), "hold was never released"
         yield from super().run(req, ctx)
 
 
@@ -221,7 +221,7 @@ def test_a_cancel_keeps_the_passed_panel_and_a_rerun_passes_only_the_rest(c, i2i
     ep, _, [a, b] = setup(c, colour=False)
     i2i.hold.clear()
     r, ep = run_unify(c, ep, [a, b], done=False)
-    assert i2i.started.wait(10)
+    assert i2i.started.wait(PATIENCE)
     ep = get(c, ep)
     assert ep["unify_run"]["at"] == b and ep["unify_run"]["done"] == 1 and ep["unify"][a]["current"]
     c.post(f"/comics/{ep['id']}/runs/{r.json()['run_id']}/cancel")
@@ -311,7 +311,7 @@ def run_upscale(c, ep, panel_ids, done="done"):
     r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()),
                                                  "stage": "upscale", "panel_ids": panel_ids})  # fmt: skip
     if r.status_code == 202 and done:
-        wait_for(c, r.json()["job_id"], done, timeout=30)
+        wait_for(c, r.json()["job_id"], done)
     return r, get(c, ep)
 
 
@@ -418,11 +418,11 @@ def test_the_source_is_the_pass_and_a_cancel_keeps_the_upscaled_panel(uc, upscal
     upscaler.hold.clear()
     r, ep = run_upscale(uc, ep, [b, a], done=None)  # in reading order whatever the order named
     assert r.status_code == 202, r.text
-    assert upscaler.started.wait(20)
+    assert upscaler.started.wait(PATIENCE)
     ep = get(uc, ep)
     assert ep["upscale_run"]["at"] == b and ep["upscale_run"]["done"] == 1 and ep["upscale"][a]["status"] == "done"
     uc.post(f"/comics/{ep['id']}/runs/{r.json()['run_id']}/cancel")
-    wait_for(uc, r.json()["job_id"], "cancelled", timeout=20)
+    wait_for(uc, r.json()["job_id"], "cancelled")
     upscaler.hold.set()
     ep = get(uc, ep)
     assert ep["upscale_run"]["status"] == "cancelled" and ep["upscale"][a]["status"] == "done" and ep["upscale"][b]["status"] is None

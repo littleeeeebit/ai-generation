@@ -127,7 +127,15 @@ First read the failure line the review reports: if the last status shows the job
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Partly supported; observed 2026-10-31, the fix is the commit that carries this page.
+
+- Failure lines read first: neither was a hang. The choice job (`test_transient_errors_retry_a_bounded_number_of_times[sent2-3-could not be reached]`, gate at d0c1aff) was `running` at progress 1.0 with its answer stored; the runner's run (`test_run_to_end_goes_from_the_situation_through_every_export[16]`, gate at b6f6441) was `running` with every stage up to colour done in order.
+- The 16-page case is slow in its own right, not only under load: idle and alone at 2799380 it took 99.20 s against the 300 s ceiling (passed, with its export and reuse assertions), 93.7 s earlier, and failed twice alone at the old 90 s ceiling.
+- Loaded run at the old ceilings (pytest pinned to one CPU core; test_comic, _choice, _bubbles, _post, _pose, _continuity, _export, _colour): 247 passed in 621 s. The prediction that failures spread across default-10 s waits did not hold at this load; no test came near a 10 s wait. The whole suite was not run with --durations=0 or twice under load: the task's rules forbid running the whole directory directly, so the experiment covered the comics files that hold most of the waits.
+- Fix: one `PATIENCE` (300 s, `STUDIO_TEST_PATIENCE` overrides it) and `deadline()` in conftest. `wait_for` lost its `timeout` argument and reads the status once more before raising a named test timeout. 21 per-call `timeout=` overrides went; `settle`, `wait_export`, `wait_for_asset`, eight ad-hoc deadline loops, the upscale test's `psutil.wait_procs` and 18 asserted event waits take the shared value. The fakes' unasserted hold gates (`gate.wait(10)` with no assert) keep 10 s: that is how a held fake lets go when a test cancels or never releases it, and no early release was observed.
+- After the fix, idle, the 13 changed files: the first run caught 25 failures, all `TypeError` from nine more `wait_for(..., timeout=)` calls an earlier grep missed (calls with nested parentheses). Removed; an AST walk over backend/tests then found no wait call passing `timeout=`. Re-run of those five files (test_comic_bubbles, _export, _mica, _pose, _post): 154 passed in 472.52 s. The other eight files passed in the first run, including test_comic_runner's 16-page case (85.15 s) and all five choice retry cases.
+
+Not shown: that the shared ceiling is what stops the next full-suite failure. The two failures this branch met were one 99 s test over a 90 s ceiling and one stall of more than 10 s inside a 26-minute suite; one-core load reproduced neither.
 
 ## Unresolved limits
 
