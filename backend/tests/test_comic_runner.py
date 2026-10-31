@@ -177,8 +177,9 @@ def start(w, ep, mode="to_end", formats=("png",), request_id=None, given=True):
     return w.c.post(f"/comics/{ep['id']}/run-to-end", json=body)
 
 
-def settle(w, ep, timeout=90):
-    """The episode once its run is no longer running."""
+def settle(w, ep, timeout=300):
+    """The episode once its run is no longer running. The 16-page run to export takes about 95 s
+    alone on this machine, longer under the full suite."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         doc = get(w.c, ep)
