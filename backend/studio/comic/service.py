@@ -2574,6 +2574,11 @@ def _snapshot_of(ep: Episode, sc: Script, stage: str, raw: dict) -> dict | None:
     return script_mod.panels_snapshot(sc, settings(ep))
 
 
+def leadless(sc: Script) -> bool:
+    """Whether the stored beats name no character: nothing after them can keep a person the same."""
+    return sc.beats is not None and not any(b.cast_refs for b in sc.beats.beats)
+
+
 def status(st: dict, sc: Script, stage: str) -> str:
     """`empty`, `review` or `accepted`. The split (the panel script) is accepted only while the
     beats (the split) it was accepted from are still the accepted ones: an edit to them sends it
@@ -2617,6 +2622,8 @@ def start_script(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     sc, extra = script(ep), {}
     if stage == "beats":
         inp = script_mod.BeatsInput.model_validate(raw)
+        if not inp.lead_ids:
+            raise Invalid(script_mod.NO_LEAD)
         _hold(store, sc, set(inp.lead_ids), set(inp.location_ids))
     elif stage == "pages":
         inp = script_mod.PagesInput.model_validate(raw)
@@ -2627,6 +2634,8 @@ def start_script(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         inp = script_mod.PanelsInput.model_validate(raw)
         if status(st, sc, "pages") != "accepted":
             raise Invalid("accept the page split first: the panel script is written from it")
+    if stage != "beats" and leadless(sc):
+        raise Invalid(script_mod.NO_LEAD)
     snap = _snapshot_of(ep, sc, stage, inp.model_dump())
     if stage == "panels":
         try:
@@ -2857,6 +2866,8 @@ def _accept_script(store: Store, ep: Episode, revision: int, stage: str, hash_: 
         raise Invalid(f"there is no {WHAT[stage]} to accept; generate or write it first")
     if hash_ != h:
         raise Conflict(f"the {WHAT[stage]} changed since you read it; reload it")
+    if stage == "beats" and leadless(sc):
+        raise Invalid(script_mod.NO_LEAD)
     if status(st, sc, stage) == "accepted":
         return ep
     if ep.revision != revision:

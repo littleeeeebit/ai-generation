@@ -56,7 +56,7 @@ from pydantic import ValidationError
 
 from studio.comic import export, layouts, lettering, mica, poses, scoring, service
 from studio.comic.models import Page
-from studio.comic.script import BeatsInput, PagesInput, PanelsInput
+from studio.comic.script import NO_LEAD, BeatsInput, PagesInput, PanelsInput
 from studio.engine import llm
 from studio.engine.registry import ANIMA, ANIMA_FOLDER
 from studio.jobs.store import Episode, Job, Store, now
@@ -329,6 +329,9 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     generates = [s for s, t in todo_script.items() if t == "generate"]
     if "beats" in generates and beats_in is None:
         blocking.append("write the situation, leads and locations (Script › Beats) or the beats first: there is nothing to run from")
+    # No character: generated beats would hold none, and stored beats without one leave the panels none to keep.
+    if ("beats" in generates and beats_in is not None and not beats_in.lead_ids) or service.leadless(sc):
+        blocking.append(NO_LEAD)
     provider = beats_in.provider if beats_in else "gemini"
     if generates and provider in llm.KEYS and not os.environ.get(llm.KEYS[provider], "").strip():
         blocking.append(f"{llm.KEYS[provider]} is not set: the script stages ask {llm.NAMES[provider]} "

@@ -166,6 +166,8 @@ export const DEFAULT_SCENE_COLOUR: SceneColour = { reference_panel_id: null, str
 export const colourMode = (p: Panel, settings?: Settings): ColourMode => p.colour_mode ?? settings?.colour_mode ?? 'colour'
 export type Doc = { title: string; revision: number; settings: Settings; pages: Page[]; scenes: Scene[] }
 export const MAX_LEADS = 3
+/** Why an episode with no character cannot run: script.NO_LEAD, word for word (a backend test checks). */
+export const NO_LEAD = '인물을 하나 이상 고름: 인물 시트가 없으면 컷마다 같은 사람으로 그릴 수 없음'
 export const SHOTS = { close_up: '클로즈업', bust: '가슴 위', cowboy: '허벅지 위', full_body: '전신', wide: '원경' } as const
 export type Shot = keyof typeof SHOTS
 /** A pose library entry as a picker lists it: shot, people and action tags. */

@@ -15,7 +15,7 @@ import {
   estimateKo, type Estimate, KO,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   hinted, moveLine, newSfx, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
-  RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  NO_LEAD, RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
@@ -894,9 +894,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             <Textarea id="situation" rows={3} value={form.situation} className="min-h-20 resize-y text-sm"
               placeholder="비 오는 카페에서 두 친구가 오랜만에 만난다." onChange={(e) => setForm({ situation: e.target.value })} />
             <CharacterChips value={form.lead_ids ?? []} max={MAX_CAST} onChange={(lead_ids) => setForm({ lead_ids })} />
+            {!form.lead_ids?.length && <p role="alert" className="text-xs font-medium break-words text-destructive">{NO_LEAD}</p>}
           </section>
 
-          <RunControl r={runner} asked={renderStop} onScript={() => openStage(run?.current_stage ?? 'beats')} onTarget={showTarget} />
+          <RunControl r={runner} asked={renderStop} shown={form.lead_ids?.length ? [] : [NO_LEAD]} onScript={() => openStage(run?.current_stage ?? 'beats')} onTarget={showTarget} />
 
           <section ref={pagesRef} aria-label="쪽" className="flex scroll-mt-2 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-1">
