@@ -845,6 +845,23 @@ def test_stored_episode_with_cast_less_beats_cannot_reach_the_panel_script(world
     assert r.status_code == 422 and r.json()["detail"] == script.NO_LEAD
     assert run_pages(c, ep).json()["detail"] == script.NO_LEAD
     assert script.NO_LEAD in c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={}).json()["blocking"]
+    # Nor does a panel script written by hand: it saves as a draft but is not accepted.
+    scene = str(uuid.uuid4())
+    doc = {"scenes": [{"id": scene}], "panels": [
+        {"id": q["id"], "page_id": p["id"], "order": q["order"], "scene_id": scene, "shot": "wide", "angle": "eye_level"}
+        for p in ep["pages"] for q in p["panels"]]}  # fmt: skip
+    ep = put_panels(c, ep, doc).json()
+    assert ep["script"]["panels_status"] == "review" and ep["script"]["panels_errors"] == []
+    r = accept_panels(c, ep)
+    assert r.status_code == 422 and r.json()["detail"] == script.NO_LEAD
+    assert get(c, ep)["script"]["panels_status"] == "review"
+    # A split still in review is not accepted from cast-less beats either.
+    ep = get(c, ep)
+    split["pages"][0]["summary"] = "다시 쓴 1쪽"
+    ep = c.put(f"/comics/{ep['id']}/page-split", json={"expected_revision": ep["revision"], "split": split}).json()
+    assert ep["script"]["split_status"] == "review"
+    r = accept_split(c, ep)
+    assert r.status_code == 422 and r.json()["detail"] == script.NO_LEAD
     assert world.gemini.calls == []
 
 

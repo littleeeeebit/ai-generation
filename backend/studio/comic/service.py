@@ -2866,7 +2866,7 @@ def _accept_script(store: Store, ep: Episode, revision: int, stage: str, hash_: 
         raise Invalid(f"there is no {WHAT[stage]} to accept; generate or write it first")
     if hash_ != h:
         raise Conflict(f"the {WHAT[stage]} changed since you read it; reload it")
-    if stage == "beats" and leadless(sc):
+    if leadless(sc):  # beats naming nobody, and the split and panel script made or written from them
         raise Invalid(script_mod.NO_LEAD)
     if status(st, sc, stage) == "accepted":
         return ep
