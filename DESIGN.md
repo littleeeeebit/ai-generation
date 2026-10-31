@@ -1541,8 +1541,11 @@ pass` and `Keep poses in the pass` switches are gone.
     `말풍선 다시 놓기`;
   - `확정` while the panel is in review.
 
-  The bar scrolls inside itself up to 60 % of the viewport height. A finished panel has no badge
-  on the canvas: the old `확정` badge sat on top of the balloons on every page.
+  The bar scrolls inside itself up to 60 % of the viewport height.
+- **Canvas badges sit at each frame's bottom-left, and a finished panel has none.**
+  - Balloons are placed from the top-right because the page reads right to left. A badge in
+    the top-right corner, as in phase 2, covered them: `확정` on every finished panel, and
+    `배치 확인` in the first-time run.
 - **The 세부 설정 sections, each its own fold:**
 
   | Section | Contents |

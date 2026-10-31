@@ -203,10 +203,11 @@ export function PageCanvas({ svg, page, lettered, width, selected, badges, flagg
               const b = bounds(p.polygon)
               const k = 1 / scale // the badge keeps its screen size at any zoom
               const w = Math.max(72, textWidth(badges[p.id]) + 16)
+              // bottom-left: balloons are placed from the top-right (read right to left), and a badge there covered them
               return (
-                <Group key={`badge-${p.id}`} x={(b.x + b.w) * W - 8 * k} y={b.y * H + 8 * k} scaleX={k} scaleY={k} listening={false}>
-                  <Rect x={-w} width={w} height={20} cornerRadius={4} fill="#171717" opacity={0.9} />
-                  <Text x={-w} width={w} height={20} text={badges[p.id]} align="center" verticalAlign="middle" fontSize={12} fontStyle="500" fill="#fafafa" />
+                <Group key={`badge-${p.id}`} x={b.x * W + 8 * k} y={(b.y + b.h) * H - 28 * k} scaleX={k} scaleY={k} listening={false}>
+                  <Rect width={w} height={20} cornerRadius={4} fill="#171717" opacity={0.9} />
+                  <Text width={w} height={20} text={badges[p.id]} align="center" verticalAlign="middle" fontSize={12} fontStyle="500" fill="#fafafa" />
                 </Group>
               )
             })}

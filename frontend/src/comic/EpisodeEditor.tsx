@@ -834,8 +834,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     <WithRunner episode={base} beatsDraft={beatsDraft} save={save} onServer={absorb} onReload={reload}
       onSent={(sent) => setBeatsDraft((d) => (d === sent ? null : d))}>
       {(runner) => (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden lg:pb-0">
-      <div className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
+    // each scroller is `relative`: an sr-only label inside takes it as its containing block instead of
+    // <main>, which it stretched into a second, document-wide scrollbar (found in the live check)
+    <div className="relative flex h-full flex-col gap-4 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden lg:pb-0">
+      <div className="relative flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 lg:pb-8">
           <header className="flex items-center gap-2">
             <Button variant="ghost" size="sm" className="text-sm" onClick={onBack}><ArrowLeft />만화</Button>
@@ -955,7 +957,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       </div>
 
       {/* Every stage's controls, folded: their defaults apply without opening it. */}
-      <details ref={inspector} aria-label="세부 설정" className="group/i shrink-0 lg:overflow-y-auto lg:open:w-[440px]">
+      <details ref={inspector} aria-label="세부 설정" className="group/i relative shrink-0 lg:overflow-y-auto lg:open:w-[440px]">
         <summary className="flex h-8 w-fit cursor-pointer list-none items-center gap-1.5 rounded-[6px] px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-open/i:text-foreground [&::-webkit-details-marker]:hidden">
           <Settings2 className="size-4" />세부 설정<ChevronDown className="size-4 transition-transform group-open/i:rotate-180" />
         </summary>
