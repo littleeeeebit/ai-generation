@@ -19,7 +19,8 @@ export function Settings() {
 
   async function save(name: string, value: string | boolean | null) {
     const { data, error } = await api.PATCH('/settings', { body: { [name]: value } })
-    setErrors((e) => ({ ...e, [name]: error ? errorText((error as { detail?: unknown }).detail) : '' }))
+    // shown under the row, which already names the variable
+    setErrors((e) => ({ ...e, [name]: error ? errorText((error as { detail?: unknown }).detail).replace(`${name}: `, '') : '' }))
     if (data) qc.setQueryData(settingsQuery.queryKey, data)
   }
   async function doRestart() {
@@ -34,20 +35,20 @@ export function Settings() {
 
   return (
     <div className="h-full overflow-y-auto px-4 pb-8">
-      <div className="mx-auto max-w-[720px] space-y-6">
-        <section className="flex min-h-9 flex-wrap items-center gap-3 rounded-[10px] border bg-card p-3" aria-live="polite">
-          <p className="flex-1 text-sm">
-            {pending === 0 ? 'The backend runs with these settings.' : `${pending} ${pending === 1 ? 'change waits' : 'changes wait'} for a restart.`}
-          </p>
-          {inTauri ? (
-            <Button size="sm" disabled={pending === 0 || restart.busy} onClick={() => void doRestart()}>
-              {restart.busy ? 'Restarting…' : 'Restart backend'}
-            </Button>
-          ) : (
-            pending > 0 && <p className="text-xs font-medium text-muted-foreground">Restart the backend command to apply them.</p>
+      <div className="mx-auto max-w-[960px] space-y-6">
+        <div aria-live="polite">
+          {(pending > 0 || restart.error) && (
+            <section className="flex min-h-9 flex-wrap items-center gap-3 rounded-[10px] border bg-card p-3">
+              <p className="flex-1 text-sm">바뀐 설정 {pending}개는 백엔드를 다시 시작하면 적용된다.</p>
+              {inTauri && (
+                <Button size="sm" disabled={pending === 0 || restart.busy} onClick={() => void doRestart()}>
+                  {restart.busy ? '다시 시작하는 중…' : '백엔드 다시 시작'}
+                </Button>
+              )}
+              {restart.error && <p className="w-full text-xs font-medium text-destructive">{restart.error}</p>}
+            </section>
           )}
-          {restart.error && <p className="w-full text-xs font-medium text-destructive">{restart.error}</p>}
-        </section>
+        </div>
         <ul className="divide-y">
           {rows.map((s) => (
             <Row key={s.name} setting={s} error={errors[s.name]} onSave={(v) => void save(s.name, v)} />
@@ -62,14 +63,14 @@ export function Settings() {
 function Row({ setting: s, error, onSave }: { setting: Setting; error?: string; onSave: (v: string | boolean | null) => void }) {
   const env = s.source === 'environment'
   return (
-    <li className="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[1fr_320px]">
+    <li className="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,480px)]">
       <div className="min-w-0 space-y-1">
-        <label htmlFor={s.name} className="block truncate font-mono text-xs font-medium" title={s.name}>{s.name}</label>
+        <label htmlFor={s.name} className="block font-mono text-xs font-medium break-all">{s.name}</label>
         <p className="text-sm text-muted-foreground">{s.help}</p>
-        {env && <p className="text-xs font-medium text-muted-foreground">Set in the environment, which wins over the file: a change here does nothing.</p>}
+        {env && <p className="text-xs font-medium text-muted-foreground">환경 변수로 정해져 있어 여기서 바꿔도 적용되지 않음</p>}
         {s.pending && !env && (
           <p className="text-xs font-medium text-muted-foreground">
-            Restart to apply{s.kind !== 'secret' && ` · running: ${s.running ?? `default (${s.default || 'off'})`}`}
+            다시 시작하면 적용{s.kind !== 'secret' && ` · 지금: ${s.running ? valueText(s, s.running) : `기본 (${valueText(s, s.default) || '없음'})`}`}
           </p>
         )}
         {error && <p className="text-xs font-medium text-destructive">{error}</p>}
@@ -81,22 +82,28 @@ function Row({ setting: s, error, onSave }: { setting: Setting; error?: string; 
 
 const selectClass = 'h-9 w-full min-w-0 rounded-[6px] border bg-background px-2 text-sm font-medium'
 
+/** A value as the screen says it: on/off for a switch, a model tag without its hf.co/owner/ path. */
+function valueText(s: Setting, v: string) {
+  if (s.kind === 'bool') return v === '1' ? '켜짐' : '꺼짐'
+  return s.kind === 'choice' ? v.split('/').pop()! : v
+}
+
 function control(s: Setting, onSave: (v: string | boolean | null) => void) {
   if (!s.editable) return <p className="py-2 text-sm break-all">{s.value ?? s.running ?? s.default}</p>
   if (s.kind === 'bool') {
     return (
       <select id={s.name} className={selectClass} value={s.value ?? ''} onChange={(e) => onSave(e.target.value === '' ? null : e.target.value === '1')}>
-        <option value="">Default ({s.default === '1' ? 'on' : 'off'})</option>
-        <option value="1">On</option>
-        <option value="0">Off</option>
+        <option value="">기본 ({valueText(s, s.default)})</option>
+        <option value="1">켜짐</option>
+        <option value="0">꺼짐</option>
       </select>
     )
   }
   if (s.kind === 'choice') {
     return (
-      <select id={s.name} className={selectClass} value={s.value ?? ''} onChange={(e) => onSave(e.target.value || null)}>
-        <option value="">Default ({s.default})</option>
-        {s.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+      <select id={s.name} className={selectClass} value={s.value ?? ''} title={s.value ?? s.default} onChange={(e) => onSave(e.target.value || null)}>
+        <option value="">기본 ({valueText(s, s.default)})</option>
+        {s.choices.map((c) => <option key={c} value={c} title={c}>{valueText(s, c)}</option>)}
       </select>
     )
   }
@@ -112,7 +119,7 @@ function TextSetting({ setting: s, onSave }: { setting: Setting; onSave: (v: str
     <Input
       id={s.name}
       value={text}
-      placeholder={s.default || 'not set'}
+      placeholder={s.default || '없음'}
       spellCheck={false}
       className="h-9 text-sm"
       onChange={(e) => setText(e.target.value)}
@@ -133,22 +140,24 @@ function Secret({ setting: s, onSave }: { setting: Setting; onSave: (v: string |
         type="password"
         autoComplete="off"
         value={text}
-        placeholder={s.set ? 'set · type to replace' : 'not set'}
+        placeholder={s.set ? '저장됨 · 입력하면 바뀜' : '없음'}
         className="h-9 text-sm"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') save() }}
       />
       {text ? (
-        <Button size="sm" className="h-9" onClick={save}>Save</Button>
+        <Button size="sm" className="h-9" onClick={save}>저장</Button>
       ) : (
-        s.set && s.source === 'file' && <Button size="sm" variant="secondary" className="h-9" onClick={() => onSave(null)}>Clear</Button>
+        s.set && s.source === 'file' && <Button size="sm" variant="secondary" className="h-9" onClick={() => onSave(null)}>지우기</Button>
       )}
     </>
   )
 }
 
+const STATUS: Record<string, string> = { queued: '대기 중', done: '끝남', failed: '실패', cancelled: '취소됨' }
+
 /** tags.backfill: tags every image and video made before tagging ran in the queue, or
- *  (Re-tag all) tags every one again, replacing its tags. */
+ *  ("모두 다시") tags every one again, replacing its tags. */
 function Backfill() {
   const [job, setJob] = useState<{ id: number; status: string; progress: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -167,7 +176,7 @@ function Backfill() {
     if (job?.status !== 'failed') return
     const mine = attempt.current
     void api.GET('/jobs/{id}', { params: { path: { id: job.id } } }).then(({ data }) => {
-      if (attempt.current === mine) setError(data?.error ?? 'failed')
+      if (attempt.current === mine) setError(data?.error ?? '실패')
     })
   }, [job?.id, job?.status])
   async function start(retag: boolean) {
@@ -180,24 +189,20 @@ function Backfill() {
   }
   const active = job && (job.status === 'queued' || job.status === 'running')
   return (
-    <section className="space-y-2 rounded-[10px] border bg-card p-3">
-      <h2 className="text-sm font-medium">Tag older images</h2>
-      <p className="text-sm text-muted-foreground">
-        New images and videos are tagged as they are made. This tags the ones made before, so gallery search finds them too.
-        Re-tag all replaces every image's tags with the current tagger's.
-      </p>
-      <div className="flex items-center gap-3">
-        {active ? (
-          <Button size="sm" variant="secondary" onClick={() => void api.DELETE('/jobs/{id}', { params: { path: { id: job.id } } })}>Cancel</Button>
-        ) : (
-          <>
-            <Button size="sm" onClick={() => void start(false)}>Tag untagged</Button>
-            <Button size="sm" variant="secondary" onClick={() => void start(true)}>Re-tag all</Button>
-          </>
-        )}
+    <section className="flex flex-wrap items-center gap-3 rounded-[10px] border bg-card p-3">
+      <h2 className="mr-auto text-sm font-medium">예전 그림과 영상에 태그 달기</h2>
+      {active ? (
+        <Button size="sm" variant="secondary" onClick={() => void api.DELETE('/jobs/{id}', { params: { path: { id: job.id } } })}>취소</Button>
+      ) : (
+        <>
+          <Button size="sm" onClick={() => void start(false)}>태그 없는 것만</Button>
+          <Button size="sm" variant="secondary" title="지금 태거로 모든 태그를 바꿔 단다" onClick={() => void start(true)}>모두 다시</Button>
+        </>
+      )}
+      <div className="flex w-full flex-wrap items-center gap-3 empty:hidden">
         {job && (
           <p className="text-xs font-medium text-muted-foreground tabular-nums" role="status">
-            #{job.id} {job.status === 'running' ? `${Math.round(job.progress * 100)}%` : job.status}
+            #{job.id} {job.status === 'running' ? `${Math.round(job.progress * 100)}%` : (STATUS[job.status] ?? job.status)}
           </p>
         )}
         {error && <p className="text-xs font-medium text-destructive">{error}</p>}

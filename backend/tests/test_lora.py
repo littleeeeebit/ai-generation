@@ -348,7 +348,7 @@ def test_loras_endpoint_meta_and_preview_fallback(settings):
         r = c.get("/loras")
         assert r.status_code == 200  # one bad file does not hide the others
         listed = {f["name"]: f for f in r.json()}
-        assert "unreadable" in listed["broken.safetensors"]["reason"]
+        assert "읽을 수 없음" in listed["broken.safetensors"]["reason"]
         assert listed["a.safetensors"]["selectable"] and listed["a.safetensors"]["top_tags"] == ["yuni"]
         assert listed["wan.safetensors"]["selectable"] and listed["wan.safetensors"]["family"] == "wan"
         assert listed["wan.safetensors"]["expert"] is None and listed["wan.safetensors"]["pair"] is None

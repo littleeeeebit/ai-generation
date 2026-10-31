@@ -308,7 +308,7 @@ def create_app(
     def idle(request: Request) -> None:
         """Refuse what would pull the ground from under a running job."""
         if request.app.state.queue.busy:
-            raise HTTPException(409, "a job is running; wait for it or cancel it first")
+            raise HTTPException(409, "작업이 도는 중: 끝나길 기다리거나 먼저 취소한다")
 
     @app.get("/health", response_model=Health)
     async def health(request: Request):
@@ -513,16 +513,16 @@ def create_app(
 
     def character_info(row: Character, context: dict) -> dict:
         warnings = []
-        for family, Ref in (("anima", LoraRef), ("wan", WanLoraRef), ("h3", H3LoraRef)):
+        for family, label, Ref in (("anima", "Anima", LoraRef), ("wan", "Wan", WanLoraRef), ("h3", "H3", H3LoraRef)):
             for ref in row.loras.get(family, []):
                 try:
                     Ref.model_validate(ref, context=context)
                 except ValidationError as e:
                     msg = e.errors()[0]["msg"].removeprefix("Value error, ")
-                    warnings.append(f"{family} LoRA {ref.get('name')!r}: {msg}")
+                    warnings.append(f"{label} 칸 — {msg}")
         for id in row.references:
             if context["artifacts"](id) is None:
-                warnings.append(f"reference #{id} was deleted")
+                warnings.append(f"참고 그림 #{id}이 지워짐")
         return {**row.model_dump(), "warnings": warnings}
 
     def character_values(body: dict, Model: type[CharacterPatch], request: Request) -> dict:
@@ -615,7 +615,7 @@ def create_app(
         starts the backend again. Queued jobs wait for the new one."""
         idle(request)
         if request.app.state.shutdown is None:
-            raise HTTPException(503, "this backend was not started by studio.server")
+            raise HTTPException(503, "studio.server로 시작한 백엔드가 아니라 스스로 다시 시작할 수 없음")
         request.app.state.exit_code = RESTART_EXIT
         background.add_task(request.app.state.shutdown)
         return {"exit_code": RESTART_EXIT}
@@ -633,7 +633,7 @@ def create_app(
             # ponytail: on the event loop, so no job can start mid-drop; it blocks the loop ~1 s.
             engine.unload(name)
         except KeyError:
-            raise HTTPException(404, f"no model {name!r} is held")
+            raise HTTPException(404, f"올라가 있지 않은 모델: {name!r}")
         return engine.status()
 
     @app.websocket("/events")

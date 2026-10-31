@@ -113,7 +113,7 @@ def test_a_removed_lora_is_a_warning_not_a_failure(c, settings):
     ch = c.post("/characters", json={"name": "A", "loras": {"anima": [{"name": "i.safetensors"}]}}).json()
     (settings.loras_dir / "i.safetensors").unlink()
     [listed] = c.get("/characters").json()
-    assert listed["id"] == ch["id"] and len(listed["warnings"]) == 1 and "i.safetensors" in listed["warnings"][0]
+    assert listed["id"] == ch["id"] and listed["warnings"] == ["Anima 칸 — LoRA 폴더에 없는 파일: 'i.safetensors'"]
 
 
 # --- resolution (pure) -----------------------------------------------------------------------------

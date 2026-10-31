@@ -110,7 +110,7 @@ class H3LoraRef(BaseModel):
         if not found.selectable:
             raise ValueError(f"LoRA {self.name!r}: {found.reason}")
         if found.family != "h3":
-            raise ValueError(f"LoRA {self.name!r} is a {found.family.capitalize()} LoRA, not an H3 one")
+            raise ValueError(f"LoRA {self.name!r}: {found.family.capitalize()} LoRA라 H3에 쓸 수 없음")
         self._path = path
         return self
 

@@ -21,15 +21,12 @@ export function Characters() {
   const [editing, setEditing] = useState<Draft | null>(null)
   return (
     <div className="h-full space-y-3 overflow-y-auto px-4 pb-8">
-      <div className="flex items-center">
-        <p className="text-xs font-medium text-muted-foreground">
-          A character's tags, LoRAs and references join any generation it is added to, as a chip in the bar.
-        </p>
-        <Button size="sm" className="ml-auto text-sm" onClick={() => setEditing(EMPTY)}><Plus />New character</Button>
+      <div className="flex justify-end">
+        <Button size="sm" className="text-sm" onClick={() => setEditing(EMPTY)}><Plus />새 캐릭터</Button>
       </div>
       {isSuccess && characters.length === 0 ? (
         <p className="pt-24 text-center text-sm text-muted-foreground">
-          No characters yet. Open an image in the gallery and use "Make character", or start a new one.
+          캐릭터가 없음. 갤러리 그림의 '캐릭터 만들기'나 새 캐릭터로 만든다.
         </p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
@@ -45,12 +42,14 @@ export function Characters() {
                   <span className="text-sm break-words">{c.name}</span>
                   {c.tags && <span className="line-clamp-2 text-xs font-medium text-muted-foreground" title={c.tags}>{c.tags}</span>}
                   <span className="mt-auto text-xs font-medium text-muted-foreground tabular-nums">
-                    {FAMILIES.map(([k, label]) => `${label} ${(c.loras[k] ?? []).length}`).join(' · ')}
-                    {' · '}{c.references.length} ref{c.references.length === 1 ? '' : 's'}
+                    {[
+                      ...FAMILIES.map(([k, label]) => [`${label} LoRA`, (c.loras[k] ?? []).length] as const),
+                      ['참고 그림', c.references.length] as const,
+                    ].filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`).join(' · ')}
                   </span>
                   {c.warnings.length > 0 && (
-                    <span className="text-xs font-medium text-destructive" title={c.warnings.join('\n')}>
-                      {c.warnings.length} missing: {c.warnings[0]}
+                    <span className="text-xs font-medium break-all text-destructive" title={c.warnings.join('\n')}>
+                      {c.warnings.length > 1 && `문제 ${c.warnings.length}개 · `}{c.warnings[0]}
                     </span>
                   )}
                 </span>
@@ -60,7 +59,7 @@ export function Characters() {
         </ul>
       )}
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <SheetContent className="w-[420px] gap-0 overflow-y-auto sm:max-w-[420px]">
+        <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-[480px] data-[side=right]:max-w-full data-[side=right]:sm:max-w-[480px]">
           {editing && (
             <Editor
               key={editing.id ?? 'new'}
@@ -109,16 +108,14 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }}>
       <SheetHeader>
-        <SheetTitle className="text-base font-semibold">{d.id === undefined ? 'New character' : initial.name}</SheetTitle>
-        <SheetDescription className="text-xs font-medium">
-          Resolved when a job starts: an edit reaches every job still waiting, never a finished result.
-        </SheetDescription>
+        <SheetTitle className="text-base font-semibold">{d.id === undefined ? '새 캐릭터' : initial.name}</SheetTitle>
+        <SheetDescription className="sr-only">캐릭터 시트 편집</SheetDescription>
       </SheetHeader>
       <div className="space-y-4 px-4 pb-4">
-        <Field label="Name">
+        <Field label="이름">
           <Input autoFocus value={d.name} className="h-8 text-sm" onChange={(e) => set({ name: e.target.value })} />
         </Field>
-        <Field label="Tags">
+        <Field label="태그">
           <Textarea
             rows={3}
             value={d.tags}
@@ -127,30 +124,30 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
             onChange={(e) => set({ tags: e.target.value })}
           />
         </Field>
-        <Field label={`References (${d.references.length}/${MAX_REFERENCES}, in order; drag to reorder)`}>
+        <Field label={`참고 그림 (${d.references.length}/${MAX_REFERENCES}, 끌어서 순서 바꿈)`}>
           <References value={d.references} onChange={(references) => set({ references })} />
         </Field>
-        <Field label="Anima LoRAs">
+        <Field label="Anima LoRA">
           <LoraChips value={(d.loras.anima ?? []) as LoraRef[]} prompt={d.tags} onChange={(v) => setLoras('anima', v)} onPrompt={(tags) => set({ tags })} />
         </Field>
-        <Field label="Wan LoRAs">
+        <Field label="Wan LoRA">
           <WanLoraChips value={(d.loras.wan ?? []) as WanLoraRef[]} onChange={(v) => setLoras('wan', v)} />
         </Field>
-        <Field label="H3 LoRAs">
+        <Field label="H3 LoRA">
           <H3LoraChips value={(d.loras.h3 ?? []) as H3LoraRef[]} onChange={(v) => setLoras('h3', v)} />
         </Field>
-        <Field label="Note">
+        <Field label="메모">
           <Textarea rows={2} value={d.note} className="max-h-32 min-h-12 resize-none text-sm" onChange={(e) => set({ note: e.target.value })} />
         </Field>
         {warnings.length > 0 && (
-          <ul className="space-y-1 text-xs font-medium text-destructive">
+          <ul className="space-y-1 text-xs font-medium break-all text-destructive">
             {warnings.map((w) => <li key={w}>{w}</li>)}
           </ul>
         )}
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
         <div className="flex gap-2">
-          <Button type="submit" className="flex-1" disabled={!d.name.trim()}>Save</Button>
-          {d.id !== undefined && <Button type="button" variant="ghost" className="text-sm" onClick={() => void remove()}>Delete</Button>}
+          <Button type="submit" className="flex-1" disabled={!d.name.trim()}>저장</Button>
+          {d.id !== undefined && <Button type="button" variant="ghost" className="text-sm" onClick={() => void remove()}>삭제</Button>}
         </div>
       </div>
     </form>
@@ -245,7 +242,7 @@ export function References({ value, onChange }: { value: number[]; onChange: (v:
           key={`${i}-${id}`}
           draggable
           tabIndex={0}
-          aria-label={`Reference ${i + 1}, image ${id}`}
+          aria-label={`참고 ${i + 1}, 그림 #${id}`}
           className={`relative size-16 cursor-grab overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${dragged === i ? 'opacity-40' : ''}`}
           onDragStart={() => setDragged(i)}
           onDragEnd={() => setDragged(null)}
@@ -260,7 +257,7 @@ export function References({ value, onChange }: { value: number[]; onChange: (v:
           <span className="absolute top-0.5 left-0.5 rounded-[4px] bg-background/80 px-1 text-xs font-medium tabular-nums">{i + 1}</span>
           <button
             type="button"
-            aria-label={`Remove reference ${i + 1}`}
+            aria-label={`참고 ${i + 1} 빼기`}
             className="absolute top-0 right-0 grid size-6 place-items-center bg-background/80 text-muted-foreground hover:text-foreground"
             onClick={() => onChange(value.filter((_, j) => j !== i))}
           >
@@ -287,22 +284,22 @@ function PickImage({ onPick }: { onPick: (id: number) => void }) {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <button type="button" aria-label="Add a reference from the gallery" className="grid size-16 place-items-center rounded-[6px] border border-dashed text-muted-foreground hover:text-foreground">
+        <button type="button" aria-label="갤러리에서 참고 그림 추가" className="grid size-16 place-items-center rounded-[6px] border border-dashed text-muted-foreground hover:text-foreground">
           <Plus className="size-4" />
         </button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content side="bottom" align="start" sideOffset={6} className="z-50 w-80 rounded-[10px] border bg-popover p-2 text-popover-foreground shadow-lg">
-          <p className="px-1 pb-2 text-xs font-medium text-muted-foreground">The newest images in the gallery</p>
+          <p className="px-1 pb-2 text-xs font-medium text-muted-foreground">갤러리의 최근 그림</p>
           {images.length === 0 ? (
-            <p className="px-1 pb-1 text-xs text-muted-foreground">No images yet.</p>
+            <p className="px-1 pb-1 text-xs text-muted-foreground">그림이 없음</p>
           ) : (
             <ul className="grid max-h-72 grid-cols-4 gap-1.5 overflow-y-auto">
               {images.map((a) => (
                 <li key={a.id}>
                   <button
                     type="button"
-                    aria-label={`Image ${a.id}`}
+                    aria-label={`그림 #${a.id}`}
                     className="block aspect-square w-full overflow-hidden rounded-[4px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     onClick={() => { onPick(a.id!); setOpen(false) }}
                   >

@@ -50,7 +50,7 @@ components:
   job-group: { chip-height: 28px, thumb: 20px, label: 'step #id ← #parent' }
   tag-search: { max-width: 720px, height: 36px, chips: '24px, excluded in destructive at 15%', suggestions: 'dictionary, by post count' }
   tag-chip: { height: 28px, label: 'tag + score', action: 'search for it' }
-  settings-row: { max-width: 720px, columns: '1fr 320px', name: 'mono label', secret: 'write-only, shows set / not set' }
+  settings-row: { max-width: 960px, columns: '1fr 480px', name: 'mono label, wraps (never truncated)', secret: 'write-only, shows set / not set', restart: 'a bar only while a change waits', help: 'Korean, served by the backend' }
   model-row: { max-width: 960px, status-dot: 'primary loaded, muted present, destructive missing', badge: 'Ollama' }
   character-card: { min-column: 200px, thumb: 'square, first reference', preview: '2 lines of tags', counts: 'Anima n · Wan n · H3 n · n refs' }
   character-chip: { height: 28px, thumb: 20px, name-max: 160px, deleted: destructive, picker: '320px popover, search name and tags' }
@@ -257,9 +257,10 @@ image mode  │ [← 텍스트→그림]  부분 다시 그리기  [▣ #276]  [
 
 "Gallery / LoRAs" in the header switch the main area (view state, no router). Cards in a grid
 (min 240px): preview (pinned image, else the newest image that used the LoRA, else a
-placeholder), name, a badge (`2.9B` or `base → remapped`), rank/alpha, TE, a favourite star,
-a trigger-word field (saved on blur or Enter) and the top training tags. "Use" adds a chip and
-returns to the gallery. Files that cannot be used (SDXL, unsupported variants; Wan until phase
+placeholder), name, a badge (`2.9B`, `기본 → 변환`, `Wan · 높은/낮은 노이즈` or `H3`), rank/alpha,
+TE, a favourite star, a trigger-word field (saved on blur or Enter) and the top training tags.
+"쓰기" adds a chip and returns to the gallery; when the bar's mode cannot take the file, the reason
+shows above the disabled button. Files that cannot be used (SDXL, unsupported variants; Wan until phase
 8) sit in a collapsed section, dimmed, each with its reason. The detail drawer lists an image's LoRAs with
 "Set as preview".
 
@@ -397,8 +398,8 @@ Text to video
 - Wan LoRA chips: a pair (`x_high` + `x_low`) is one chip named `x_high/low`, with an H and an L
   strength; a file for one expert has only its own; a file for both has both. The picker lists a
   pair once, badged `pair`, `high only`, `low only` or `both`. The Anima picker lists only Anima
-  files. On the LoRA screen a Wan card is badged `Wan · high` / `Wan · low`, and "Use" says why
-  it is disabled when the bar's mode cannot take that family.
+  files. On the LoRA screen a Wan card is badged `Wan · 높은 노이즈` / `Wan · 낮은 노이즈`, and the
+  card says above "쓰기" why it is disabled when the bar's mode cannot take that family.
 - "Upscale ×2" is a switch beside Faces, as Faces is: a second result, the first kept.
 - Animate has no ratio picker (user, 2026-09-26): the clip is the first frame's own ratio, the
   image shrunk to the megapixel budget. Text to video's ratio chips are the image's; the clip
@@ -437,21 +438,22 @@ past 400px once a fifth view joined).
 Characters screen:
 
 ```
-│ A character's tags, LoRAs and references join any generation …        [+ New character] │
+│                                                                           [+ 새 캐릭터] │
 │ ┌────────┐ ┌────────┐                                                                   │
 │ │ first  │ │   ☺    │   cards, min 200px, first reference as a square thumbnail          │
 │ │ ref    │ │        │                                                                   │
 │ Yuki     │ Aoi      │   name (body)                                                     │
 │ red scarf, blue eyes…   tags, two lines (label)                                         │
-│ Anima 1 · Wan 0 · H3 0 · 2 refs    missing: a removed LoRA or deleted reference         │
+│ Anima LoRA 1 · 참고 그림 2    counts above zero only; then the first warning, wrapped    │
 ```
 
-- A card opens the editor in a right sheet, the drawer's size: name, tags (textarea), references
+- A card opens the editor in a right sheet, 480px (an Anima chip with its two strengths is ~370px
+  wide): name, tags (textarea), references
   (thumbnails numbered in order; drag or ArrowLeft/ArrowRight to reorder, ✕ to remove, "+" picks
   from the newest 48 gallery images), then the LoRA chips per family (Anima, Wan, H3 — the bar's
-  own chips; an Anima LoRA's tag suggestions go into the sheet's tags), a note, and Save / Delete.
-  The sheet's one sentence of help says when an edit takes effect: when a job starts, so it
-  reaches every waiting job and never a finished result.
+  own chips; an Anima LoRA's tag suggestions go into the sheet's tags), a note, and 저장 / 삭제.
+  An edit takes effect when a job starts, so it reaches every waiting job and never a finished
+  result; the screen carries no sentence saying so.
 - Warnings (a LoRA file removed, a reference deleted) show on the card and in the editor; the
   sheet still loads.
 

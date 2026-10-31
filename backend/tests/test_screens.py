@@ -115,6 +115,7 @@ def test_settings_patch_refuses_what_it_must(tmp_path, clean_env, fake):
             {"STUDIO_SAGE": False, "GELBOORU_USER_ID": "12a"},
         ):
             assert c.patch("/settings", json=body).status_code == 422, body
+        assert c.patch("/settings", json={"STUDIO_SAGE": "yes"}).json()["detail"] == "STUDIO_SAGE: 켜기나 끄기만 받음"
         assert not (tmp_path / ".env").exists()
         trace = tmp_path / "trace.pickle"
         ok = c.patch("/settings", json={"STUDIO_SAGE": False, "STUDIO_H3_MEMTRACE": str(trace)})
@@ -123,6 +124,8 @@ def test_settings_patch_refuses_what_it_must(tmp_path, clean_env, fake):
         rows = {r["name"]: r for r in ok.json()}
         assert rows["STUDIO_SAGE"] | {"source": "file", "value": "0", "running": None, "pending": True} == rows["STUDIO_SAGE"]
         assert rows["STUDIO_DATA_DIR"]["editable"] is False
+        # The screen shows each help as served, so every one is Korean.
+        assert [n for n, r in rows.items() if not any("가" <= ch <= "힣" for ch in r["help"])] == []
 
 
 def test_secret_round_trip_never_returns_the_value(tmp_path, clean_env, fake, monkeypatch):
@@ -633,7 +636,7 @@ def test_a_retag_that_cannot_tag_one_image_keeps_its_rows_and_fails_naming_it(se
         job = c.post("/jobs", json={"pipeline": "tags.backfill", "request": {"retag": True}}).json()
         end = wait_for(c, job["id"], "done", "failed")
     assert end["status"] == "failed", "an incomplete re-tag never reads as done"
-    assert f"1 of 2 could not be tagged and keep their earlier tags: #{ids[0]}" in end["error"]
+    assert f"2개 중 1개는 태그를 달지 못해 전의 태그를 그대로 둠: #{ids[0]}" in end["error"]
     store = Store(settings.db_path)
     assert [{t.tag for t in store.tags(i)} for i in ids] == [{"general"}, {"rating:g", "1girl"}]
     store.close()

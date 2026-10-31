@@ -429,7 +429,7 @@ def test_anima_refuses_a_wan_lora(tmp_path):
     from studio.pipelines.t2i_anima import T2IAnimaRequest
 
     wan_lora(tmp_path / "loras" / "w.safetensors")
-    with pytest.raises(ValidationError, match="Wan LoRA, not an Anima one"):
+    with pytest.raises(ValidationError, match="Wan LoRA라 Anima에 쓸 수 없음"):
         T2IAnimaRequest.model_validate({"prompt": "x", "loras": [{"name": "w.safetensors"}]}, context={"loras_dir": tmp_path / "loras"})
 
 
