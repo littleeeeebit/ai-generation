@@ -5,9 +5,17 @@ import { api, errorText, modelsQuery, type ModelInfo } from './api'
 import { Button } from './components/ui/button'
 
 const FAMILIES: [string, string][] = [
-  ['image', 'Image'], ['control', 'Control'], ['video', 'Video'], ['upscale', 'Upscale'], ['llm', 'Prompt expansion'],
+  ['image', '그림'], ['control', '제어'], ['video', '영상'], ['upscale', '업스케일'], ['llm', '프롬프트 확장'],
 ]
-const RESIDENCY: Record<string, string> = { gpu: 'on GPU', ram: 'in RAM', disk: 'not loaded' }
+const RESIDENCY: Record<string, string> = { gpu: 'GPU에 올라감', ram: 'RAM에 있음', disk: '안 올라감' }
+/** What a pipeline is called where the user starts it; several pipelines share one name. */
+const USE: Record<string, string> = {
+  't2i.anima': '텍스트→그림', 't2i.moss': '텍스트→그림 (MOSS)', 'i2i.anima': '다시 그리기', 'inpaint.anima': '부분 다시 그리기',
+  'detail.face': '얼굴 다듬기', 't2v.anima_wan': '텍스트→영상', 'i2v.wan22': '움직이기', 'comic.render': '만화',
+  't2v.anima_h3': '텍스트→영상 (H3)', 't2va.h3': '텍스트→영상 (H3)', 'ref2va.h3': '텍스트→영상 (H3)', 'i2va.h3': '움직이기 (H3)',
+  'fl2va.h3': '움직이기 (H3)', 'upscale.seedvr2': '업스케일', 'sam.mask': '클릭 마스크', 'tags.backfill': '태그 달기',
+}
+const uses = (pipelines: string[]) => [...new Set(pipelines.map((p) => USE[p] ?? p))].join(', ')
 
 const gb = (bytes: number) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`)
 
@@ -59,40 +67,40 @@ function Row({ model: m, onUnload }: { model: ModelInfo; onUnload: () => void })
         />
         <h3 className="min-w-0 text-sm font-medium break-words">{m.title}</h3>
         <span className="text-xs font-medium text-muted-foreground tabular-nums">
-          {m.present ? (m.size > 0 ? gb(m.size) : 'installed') : 'missing'}
+          {m.present ? (m.size > 0 ? gb(m.size) : '설치됨') : '없음'}
         </span>
         {m.location === 'ollama' && <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium">Ollama</span>}
         {m.residency && <span className="text-xs font-medium text-muted-foreground">{RESIDENCY[m.residency]}</span>}
         <span className="ml-auto flex gap-2">
-          {loaded && <Button size="sm" variant="secondary" onClick={onUnload}>Unload</Button>}
+          {loaded && <Button size="sm" variant="secondary" onClick={onUnload}>내리기</Button>}
         </span>
       </div>
       {m.pipelines.length > 0 && (
-        <p className="text-xs font-medium text-muted-foreground">Needed by {m.pipelines.join(', ')}</p>
+        <p className="text-xs font-medium text-muted-foreground">필요한 곳: {uses(m.pipelines)}</p>
       )}
       {m.fetch && (
         <div className="flex items-center gap-2">
-          <code className="min-w-0 flex-1 truncate rounded-[6px] bg-muted px-2 py-1.5 font-mono text-xs" title={m.fetch}>{m.fetch}</code>
-          <Button size="sm" variant="secondary" aria-label={`Copy the command for ${m.title}`} onClick={() => void copy()}>
+          <code className="min-w-0 flex-1 rounded-[6px] bg-muted px-2 py-1.5 font-mono text-xs break-all">{m.fetch}</code>
+          <Button size="sm" variant="secondary" aria-label={`${m.title} 받는 명령 복사`} onClick={() => void copy()}>
             <Copy className="size-3.5" />
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? '복사됨' : '복사'}
           </Button>
         </div>
       )}
       {!m.present && !m.fetch && m.location !== 'ollama' && (
-        <p className="text-xs font-medium text-muted-foreground">No command fetches this one: put the files below in place by hand.</p>
+        <p className="text-xs font-medium text-muted-foreground">받는 명령이 없어 아래 파일을 직접 둔다.</p>
       )}
       {m.files.length > 0 && (
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
             <ChevronRight className="size-3.5 group-open:rotate-90" />
-            {m.files.length} {m.files.length === 1 ? 'file' : 'files'}
+            파일 {m.files.length}개
           </summary>
           <ul className="mt-1 space-y-0.5">
             {m.files.map((f) => (
               <li key={f.path} className="flex gap-3 text-xs">
-                <span className={`min-w-0 flex-1 truncate font-mono ${f.present ? '' : 'text-destructive'}`} title={f.path}>{f.path}</span>
-                <span className="shrink-0 font-medium text-muted-foreground tabular-nums">{f.present ? gb(f.size) : 'missing'}</span>
+                <span className={`min-w-0 flex-1 font-mono break-all ${f.present ? '' : 'text-destructive'}`}>{f.path}</span>
+                <span className="shrink-0 font-medium text-muted-foreground tabular-nums">{f.present ? gb(f.size) : '없음'}</span>
               </li>
             ))}
           </ul>

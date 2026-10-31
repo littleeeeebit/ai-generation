@@ -7,7 +7,7 @@ import time
 import uuid
 
 import pytest
-from conftest import wait_for
+from conftest import deadline, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from test_comic import (
@@ -293,8 +293,8 @@ def test_a_resumed_continuation_draws_from_the_crop_it_made(w):
     w.faces.found, w.scorer.values = [(20.0, 5.0, 44.0, 25.0)], [0.4, 0.6]
     w.i2i.after.clear()  # the first candidate's image is saved; its step is not done
     run = render_panel(w.c, ep, panel=second["id"], count=2).json()
-    wait = time.monotonic() + 10
-    while not any(a["pipeline"] == "i2i.anima" for a in w.c.get(f"/comics/{ep['id']}/assets").json()) and time.monotonic() < wait:
+    end = deadline()
+    while not any(a["pipeline"] == "i2i.anima" for a in w.c.get(f"/comics/{ep['id']}/assets").json()) and time.monotonic() < end:
         time.sleep(0.05)
     w.c.delete(f"/jobs/{run['job_id']}")
     w.i2i.after.set()

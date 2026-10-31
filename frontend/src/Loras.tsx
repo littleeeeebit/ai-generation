@@ -5,8 +5,8 @@ import { fileUrl, loraLabel, lorasQuery, patchLora, pickable, type Lora, type Lo
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
 
-/** Every file under loras_dir: usable Anima and Wan LoRAs as cards, the rest dimmed with the
- *  reason. `refuse` says why "Use" cannot add a file to the bar in its current mode. */
+/** Every file under loras_dir: usable Anima, Wan and H3 LoRAs as cards, the rest dimmed with the
+ *  reason. `refuse` says why "쓰기" cannot add a file to the bar in its current mode; it shows above the button. */
 export function Loras({ onUse, refuse }: { onUse: (lora: Lora) => void; refuse: (lora: Lora) => string | null }) {
   const { data: loras = [], isSuccess } = useQuery(lorasQuery)
   const qc = useQueryClient()
@@ -20,7 +20,7 @@ export function Loras({ onUse, refuse }: { onUse: (lora: Lora) => void; refuse: 
   if (isSuccess && loras.length === 0) {
     return (
       <p className="pt-24 text-center text-sm text-muted-foreground">
-        No LoRAs found. Put .safetensors files in models/loras.
+        LoRA가 없음. models/loras에 .safetensors 파일을 둔다.
       </p>
     )
   }
@@ -35,13 +35,13 @@ export function Loras({ onUse, refuse }: { onUse: (lora: Lora) => void; refuse: 
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
             <ChevronRight className="size-3.5 group-open:rotate-90" />
-            Not usable here ({other.length})
+            쓸 수 없는 파일 {other.length}개
           </summary>
           <ul className="mt-2 space-y-1 opacity-60">
             {other.map((l) => (
-              <li key={l.name} className="flex gap-3 text-sm">
-                <span className="truncate">{l.name}</span>
-                <span className="shrink-0 text-xs font-medium text-muted-foreground">{l.reason}</span>
+              <li key={l.name} className="flex flex-wrap gap-x-3 text-sm">
+                <span className="break-all">{l.name}</span>
+                <span className="text-xs font-medium text-muted-foreground">{l.reason}</span>
               </li>
             ))}
           </ul>
@@ -57,9 +57,9 @@ function Card({ lora: l, refused, onPatch, onUse }: { lora: Lora; refused: strin
     <li className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
       <div className="aspect-square bg-muted">
         {l.preview_id != null ? (
-          <img src={fileUrl(l.preview_id)} alt={`Preview of ${label}`} loading="lazy" className="size-full object-cover" />
+          <img src={fileUrl(l.preview_id)} alt={`${label} 미리보기`} loading="lazy" className="size-full object-cover" />
         ) : (
-          <div className="grid size-full place-items-center text-xs font-medium text-muted-foreground">No image yet</div>
+          <div className="grid size-full place-items-center text-xs font-medium text-muted-foreground">미리보기 없음</div>
         )}
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3">
@@ -68,7 +68,7 @@ function Card({ lora: l, refused, onPatch, onUse }: { lora: Lora; refused: strin
           <button
             type="button"
             aria-pressed={l.favourite}
-            aria-label={`Favourite ${label}`}
+            aria-label={`${label} 즐겨찾기`}
             className="grid size-7 shrink-0 place-items-center text-muted-foreground hover:text-foreground aria-pressed:text-foreground"
             onClick={() => onPatch({ favourite: !l.favourite })}
           >
@@ -77,18 +77,21 @@ function Card({ lora: l, refused, onPatch, onUse }: { lora: Lora; refused: strin
         </div>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-muted-foreground tabular-nums">
           <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-foreground">
-            {l.family === 'wan' ? `Wan${l.expert ? ` · ${l.expert}` : ''}` : l.blocks === 40 ? '2.9B' : 'base → remapped'}
+            {l.family === 'wan' ? `Wan${l.expert ? ` · ${l.expert === 'high' ? '높은 노이즈' : '낮은 노이즈'}` : ''}` : l.family === 'h3' ? 'H3' : l.blocks === 40 ? '2.9B' : '기본 → 변환'}
           </span>
-          <span title="rank / alpha">r{l.rank ?? '?'} · α{l.alpha ?? '?'}</span>
-          {l.has_te && <span title="Also trains the text encoder">TE</span>}
+          <span title="랭크 · 알파">r{l.rank ?? '?'} · α{l.alpha ?? '?'}</span>
+          {l.has_te && <span title="텍스트 인코더도 학습함">TE</span>}
         </p>
         <TriggerWords value={l.trigger_words} onSave={(trigger_words) => onPatch({ trigger_words })} />
         {l.top_tags.length > 0 && (
           <p className="line-clamp-2 text-xs font-medium text-muted-foreground" title={l.top_tags.join(', ')}>{l.top_tags.join(', ')}</p>
         )}
-        <Button size="sm" className="mt-auto text-sm" disabled={refused !== null} title={refused ?? undefined} onClick={onUse}>
-          Use
-        </Button>
+        <div className="mt-auto space-y-1">
+          {refused && <p className="text-xs font-medium text-muted-foreground">{refused}</p>}
+          <Button size="sm" className="w-full text-sm" disabled={refused !== null} onClick={onUse}>
+            쓰기
+          </Button>
+        </div>
       </div>
     </li>
   )
@@ -105,8 +108,8 @@ function TriggerWords({ value, onSave }: { value: string[]; onSave: (v: string[]
   }
   return (
     <Input
-      aria-label="Trigger words"
-      placeholder="Trigger words, comma separated"
+      aria-label="트리거 단어 (쉼표로 구분)"
+      placeholder="트리거 단어"
       value={text ?? joined}
       className="h-8 text-sm"
       onChange={(e) => setText(e.target.value)}

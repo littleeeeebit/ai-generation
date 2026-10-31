@@ -138,7 +138,7 @@ def classify(name: str, header: dict, meta: dict) -> LoraFile:
     if any(WAN.match(k) for k in keys):
         return _classify_wan(name, header)
     if not any(KOHYA.match(k) or ANIMA_DOTTED.match(k) for k in keys):
-        return LoraFile(name, "other", reason="not an Anima LoRA")
+        return LoraFile(name, "other", reason="Anima·Wan·H3 LoRA가 아님")
     f = LoraFile(name, "anima")
     indices = {int(m.group(2)) for k in keys if (m := BLOCK.match(k))}
     f.blocks = len(indices)
@@ -153,11 +153,11 @@ def classify(name: str, header: dict, meta: dict) -> LoraFile:
     f.top_tags = _top_tags(meta.get("ss_tag_frequency"))
     for marker, kind in UNSUPPORTED.items():
         if any(marker in k for k in keys):
-            f.reason = f"{kind} is not supported"
+            f.reason = f"{kind}는 지원하지 않음"
             return f
     # The count alone is not enough: blocks 1..28 would pass and then index past the block map.
     if f.blocks not in (28, 40) or indices != set(range(f.blocks)):
-        f.reason = f"transformer blocks {_span(indices)} (expected 0–27 for base Anima or 0–39 for 2.9B)"
+        f.reason = f"트랜스포머 블록 {_span(indices)} (기본 Anima는 0–27, 2.9B는 0–39여야 함)"
     return f
 
 
@@ -170,10 +170,10 @@ def _classify_wan(name: str, header: dict) -> LoraFile:
     f.rank = max(downs) if downs else None
     for marker, kind in UNSUPPORTED.items():
         if any(marker in k for k in keys):
-            f.reason = f"{kind} is not supported"
+            f.reason = f"{kind}는 지원하지 않음"
             return f
     if not indices <= set(range(WAN_BLOCKS)):
-        f.reason = f"transformer blocks {_span(indices)} (expected within 0–39 for Wan2.2 14B)"
+        f.reason = f"트랜스포머 블록 {_span(indices)} (Wan2.2 14B는 0–39 안이어야 함)"
     return f
 
 
@@ -187,12 +187,12 @@ def _classify_h3(name: str, header: dict) -> LoraFile:
     f.has_te = any(k.startswith("lora_te") for k in keys)
     for marker, kind in UNSUPPORTED.items():
         if any(marker in k for k in keys):
-            f.reason = f"{kind} is not supported"
+            f.reason = f"{kind}는 지원하지 않음"
             return f
     if f.has_te:
-        f.reason = "text-encoder keys (lora_te_*): H3's encoder takes no LoRA"
+        f.reason = "텍스트 인코더 키(lora_te_*)가 있음: H3 인코더는 LoRA를 받지 않음"
     elif not indices <= set(range(H3_BLOCKS)):
-        f.reason = f"transformer blocks {_span(indices)} (expected within 0–49 for MiniMax H3)"
+        f.reason = f"트랜스포머 블록 {_span(indices)} (MiniMax H3는 0–49 안이어야 함)"
     return f
 
 
@@ -213,7 +213,7 @@ def expert_of(name: str) -> tuple[str | None, str | None]:
 
 
 def _span(indices: set[int]) -> str:
-    return f"{min(indices)}–{max(indices)} ({len(indices)})" if indices else "none"
+    return f"{min(indices)}–{max(indices)} ({len(indices)}개)" if indices else "없음"
 
 
 def _suffix(key: str) -> str:
@@ -241,7 +241,7 @@ def inspect(path: Path, name: str) -> LoraFile:
         header, meta = read_header(path)
         f = classify(name, header, meta)
     except Exception as e:  # noqa: BLE001 - any malformed header means "cannot use this file"
-        return LoraFile(name, "other", reason=f"unreadable header: {e!r}")
+        return LoraFile(name, "other", reason=f"헤더를 읽을 수 없음 ({type(e).__name__})")
     st = path.stat()
     f.size, f.mtime = st.st_size, st.st_mtime
     return f
@@ -268,11 +268,11 @@ def resolve(loras_dir: Path, name: str) -> Path:
         or ":" in name
         or rel.suffix != ".safetensors"
     ):
-        raise ValueError(f"invalid LoRA name {name!r}")
+        raise ValueError(f"올바르지 않은 LoRA 이름: {name!r}")
     root = loras_dir.resolve()
     path = (root / rel).resolve()
     if not path.is_relative_to(root) or not path.is_file():
-        raise ValueError(f"LoRA {name!r} not found in {loras_dir}")
+        raise ValueError(f"LoRA 폴더에 없는 파일: {name!r}")
     return path
 
 
@@ -411,7 +411,7 @@ def _plan(patches: list[Patch], state: LoraState) -> tuple[dict, dict]:
         header, _ = read_header(p.path)
         info = classify(p.name, header, {})
         if not info.selectable or info.family != "anima":
-            raise LoraError(f"{p.name}: {info.reason or f'a {info.family} LoRA, not an Anima one'}")
+            raise LoraError(f"{p.name}: {info.reason or f'{info.family} LoRA라 Anima에 쓸 수 없음'}")
         block_map = load_block_map(state.block_map_path) if info.blocks == 28 else None
         groups, unmatched = _groups(header)
         targets = {}
@@ -537,7 +537,7 @@ def wan_apply(expert, patches: list[WanPatch]) -> None:
         header, _ = read_header(p.path)
         info = classify(p.name, header, {})
         if not info.selectable or info.family != "wan":
-            raise LoraError(f"{p.name}: {info.reason or f'a {info.family} LoRA, not a Wan one'}")
+            raise LoraError(f"{p.name}: {info.reason or f'{info.family} LoRA라 Wan에 쓸 수 없음'}")
         groups, unmatched = _groups(header)
         targets = {}
         for module, parts in groups.items():
@@ -596,7 +596,7 @@ def h3_targets(name: str, header: dict, keys: dict) -> dict[str, Any]:
     when anything is not an H3 layer, or neither a low-rank pair nor a full delta."""
     info = classify(name, header, {})
     if not info.selectable or info.family != "h3":
-        raise LoraError(f"{name}: {info.reason or f'a {info.family} LoRA, not an H3 one'}")
+        raise LoraError(f"{name}: {info.reason or f'{info.family} LoRA라 H3에 쓸 수 없음'}")
     groups, unmatched = _groups(header)
     targets = {}
     for module, parts in groups.items():

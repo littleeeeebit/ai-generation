@@ -346,7 +346,7 @@ def test_the_comparison_runs_through_the_app_is_judged_blind_then_adopted(app_cl
     assert got.status_code == 202, got.text
     cid, job = got.json()["id"], got.json()["job_id"]
     assert c.post("/comic-choice-comparisons", json={"corpus_id": "v1"}).status_code == 409  # one at a time
-    wait_for(c, job, "done", timeout=60)
+    wait_for(c, job, "done")
     view = c.get(f"/comic-choice-comparisons/{cid}").json()
     m = view["metrics"]
     assert view["status"] == "needs_review" and (m["agreements"], m["needed"], m["count"]) == (178, 170, 200)
@@ -370,7 +370,7 @@ def test_the_comparison_runs_through_the_app_is_judged_blind_then_adopted(app_cl
     ep = two_panels(c)
     assert ep["layout_chooser"]["provider"] == "mica" and all(p["ready"] for p in ep["layout_chooser"]["providers"])
     r = ask(c, ep)
-    wait_for(c, r.json()["job_id"], "done", timeout=30)
+    wait_for(c, r.json()["job_id"], "done")
     stage = c.get(f"/comics/{ep['id']}").json()["layouts"][ep["pages"][0]["id"]]
     assert stage["provider"] == "mica" and stage["result"]["provider"] == "mica" and stage["runtime"]["released"]
     assert stage["status"] == "review" and stage["result"]["choice"] == "L01"
@@ -409,7 +409,7 @@ def test_a_cancel_after_the_last_question_still_fails_the_comparison(app_client,
         monkeypatch.setattr(mica.Helper, "close", lambda self: (self.proc is not None and cancel(), close(self))[1])
     got = c.post("/comic-choice-comparisons", json={"corpus_id": "v1"}).json()
     job["id"] = got["job_id"]
-    wait_for(c, got["job_id"], "cancelled", timeout=60)
+    wait_for(c, got["job_id"], "cancelled")
     view = c.get(f"/comic-choice-comparisons/{got['id']}").json()
     assert view["status"] == "failed" and view["error"] == "cancelled" and not view["adoptable"]
     assert c.post(f"/comic-choice-comparisons/{got['id']}/adopt", json={"report_hash": view["report_hash"]}).status_code == 422
@@ -430,7 +430,7 @@ def test_a_helper_that_cannot_start_fails_the_comparison_and_it_cannot_adopt(app
     monkeypatch.setenv("MICA_STUB", "exit")
     c = app_client
     got = c.post("/comic-choice-comparisons", json={"corpus_id": "v1"}).json()
-    wait_for(c, got["job_id"], "failed", timeout=60)
+    wait_for(c, got["job_id"], "failed")
     view = c.get(f"/comic-choice-comparisons/{got['id']}").json()
     assert view["status"] == "failed" and "exited with code 7" in view["error"] and view["metrics"] is None
     r = c.post(f"/comic-choice-comparisons/{got['id']}/adopt", json={"report_hash": view["report_hash"]})
@@ -449,7 +449,7 @@ def test_cancelling_a_mica_layout_run_while_it_loads_reaps_the_helper(app_client
         time.sleep(0.05)
     pid = c.helpers[0].proc.pid
     c.post(f"/comics/{ep['id']}/runs/{r['run_id']}/cancel")
-    wait_for(c, r["job_id"], "cancelled", timeout=20)
+    wait_for(c, r["job_id"], "cancelled")
     assert gone(pid)
     stage = c.get(f"/comics/{ep['id']}").json()["layouts"][ep["pages"][0]["id"]]
     assert stage["status"] == "cancelled" and stage["provider"] == "mica" and stage["runtime"]["released"]

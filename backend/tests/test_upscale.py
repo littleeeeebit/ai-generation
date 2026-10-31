@@ -8,7 +8,7 @@ from pathlib import Path
 
 import psutil
 import pytest
-from conftest import DEV_ORIGIN, WS, FakePipeline, wait_for
+from conftest import DEV_ORIGIN, PATIENCE, WS, FakePipeline, deadline, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from studio import storage
@@ -174,14 +174,14 @@ def test_cancel_kills_the_cli_and_its_child(app_client, monkeypatch, tmp_path):
     monkeypatch.setenv("FAKE_SEEDVR2", "hang")
     monkeypatch.setenv("FAKE_SEEDVR2_PIDS", str(pids))
     job = upscale(app_client, source=upload_image(app_client)["id"])
-    deadline = time.monotonic() + 30
+    end = deadline()
     while not pids.is_file() or not pids.read_text():
-        assert time.monotonic() < deadline, "the fake CLI never started"
+        assert time.monotonic() < end, "the fake CLI never started"
         time.sleep(0.05)
     procs = [psutil.Process(int(p)) for p in pids.read_text().split()]
     app_client.delete(f"/jobs/{job['id']}")
     assert wait_for(app_client, job["id"], "cancelled", "failed")["status"] == "cancelled"
-    _, alive = psutil.wait_procs(procs, timeout=10)
+    _, alive = psutil.wait_procs(procs, timeout=PATIENCE)
     assert not alive
 
 

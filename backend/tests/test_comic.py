@@ -9,7 +9,7 @@ import uuid
 
 import numpy as np
 import pytest
-from conftest import wait_for
+from conftest import deadline, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
@@ -146,14 +146,12 @@ def get(client, ep):
     return client.get(f"/comics/{ep['id']}").json()
 
 
-def wait_export(client, ep_id, export_id, timeout=30):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        st = client.get(f"/comics/{ep_id}/exports/{export_id}").json()
-        if st["status"] != "running":
-            return st
+def wait_export(client, ep_id, export_id):
+    end = deadline()
+    while (st := client.get(f"/comics/{ep_id}/exports/{export_id}").json())["status"] == "running":
+        assert time.monotonic() < end, f"test timeout: export {export_id} still running"
         time.sleep(0.02)
-    raise AssertionError(f"export {export_id} still running")
+    return st
 
 
 def export_page(client, ep, page_ids=None, fmt="png", override=True):
@@ -325,9 +323,9 @@ def test_an_export_keeps_a_run_started_while_it_rendered(client, monkeypatch):
     monkeypatch.setattr(render, "page_png", meanwhile)
     body = {"expected_revision": ep["revision"], "request_id": "x", "format": "png", "page_ids": [ep["pages"][0]["id"]]}
     out = client.post(f"/comics/{ep['id']}/exports", json=body).json()
-    deadline = time.monotonic() + 10
+    end = deadline()
     while (st := json.loads(store.get(Episode, ep["id"]).stage_state_json))["exports"][out["export_id"]]["status"] == "running":
-        assert time.monotonic() < deadline
+        assert time.monotonic() < end
         time.sleep(0.02)
     assert "other-tab" in st["runs"] and st["exports"][out["export_id"]]["status"] == "ready"
 
@@ -690,11 +688,11 @@ def test_a_duplicated_completion_changes_nothing(client):
 
 
 def wait_for_asset(client, ep):
-    for _ in range(500):
-        if arts := client.get(f"/comics/{ep['id']}/assets").json():
-            return arts
+    end = deadline()
+    while not (arts := client.get(f"/comics/{ep['id']}/assets").json()):
+        assert time.monotonic() < end, "test timeout: the step saved nothing"
         threading.Event().wait(0.02)
-    raise AssertionError("the step saved nothing")
+    return arts
 
 
 def test_a_restart_recovers_a_step_saved_before_the_process_stopped(settings, t2i, fake):

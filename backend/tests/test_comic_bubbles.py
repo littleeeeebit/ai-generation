@@ -8,7 +8,7 @@ import uuid
 
 import numpy as np
 import pytest
-from conftest import wait_for
+from conftest import PATIENCE, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 from studio.api.app import create_app
@@ -556,7 +556,7 @@ class Held(Faces):
 
     def detect(self, image):
         self.asked.set()
-        assert self.answer.wait(10)
+        assert self.answer.wait(PATIENCE)
         return super().detect(image)
 
 
@@ -572,7 +572,7 @@ def test_a_cancel_during_the_last_detection_places_nothing(held):
     ep = two_speakers(c)
     boxes = [b["box"] for b in ep["pages"][0]["bubbles"]]
     run = place(c, ep).json()
-    assert faces.asked.wait(10)
+    assert faces.asked.wait(PATIENCE)
     c.post(f"/comics/{ep['id']}/runs/{run['run_id']}/cancel")
     faces.answer.set()
     wait_for(c, run["job_id"], "cancelled")
@@ -586,7 +586,7 @@ def test_a_target_page_deleted_while_detecting_leaves_the_others_placed(held):
     ep = two_speakers(c, page_count=2)
     gone, kept = ep["pages"][0]["id"], ep["pages"][1]["id"]
     run = place(c, ep, page_ids=[gone, kept]).json()
-    assert faces.asked.wait(10)
+    assert faces.asked.wait(PATIENCE)
     ep = get(c, ep)
     ep["pages"] = ep["pages"][1:]
     ep["pages"][0].update(index=0, side="left")
@@ -690,7 +690,7 @@ def balloon_run(c, ep):
     r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()),
                "stage": "balloon_art", "bubble_ids": [ep["pages"][0]["bubbles"][0]["id"]]})
     assert r.status_code == 202, r.text
-    wait_for(c, r.json()["job_id"], "done", timeout=30)
+    wait_for(c, r.json()["job_id"], "done")
     return get(c, ep)
 
 
@@ -832,7 +832,7 @@ def test_generated_box_edit_invalidates_only_its_bubble_and_client_cannot_replac
     r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision":ep["revision"], "request_id":str(uuid.uuid4()),
                "stage":"balloon_art", "bubble_ids":[b["id"] for b in ep["pages"][0]["bubbles"]]})
     assert r.status_code == 202, r.text
-    wait_for(c, r.json()["job_id"], "done", timeout=30)
+    wait_for(c, r.json()["job_id"], "done")
     ep = get(c, ep)
     other_art = ep["pages"][0]["bubbles"][1]["generated"]["art_id"]
     b = ep["pages"][0]["bubbles"][0]
@@ -911,12 +911,12 @@ def test_generated_late_result_cannot_replace_an_edited_box(generated_app):
     paint.gate.clear()
     r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision":ep["revision"], "request_id":str(uuid.uuid4()),
                "stage":"balloon_art", "bubble_ids":[ep["pages"][0]["bubbles"][0]["id"]]})
-    assert r.status_code == 202 and paint.asked.wait(10)
+    assert r.status_code == 202 and paint.asked.wait(PATIENCE)
     ep = get(c, ep)
     ep["pages"][0]["bubbles"][0]["box"]["x"] += .02
     ep = save(c, ep).json()
     paint.gate.set()
-    wait_for(c, r.json()["job_id"], "done", timeout=30)
+    wait_for(c, r.json()["job_id"], "done")
     ep = get(c, ep)
     assert ep["pages"][0]["bubbles"][0]["generated"] is None
     assert len(c.get(f"/jobs/{r.json()['job_id']}/artifacts").json()) == 5, "late artwork remains available"
@@ -947,7 +947,7 @@ def test_generated_cancel_after_final_composite_does_not_adopt(generated_app, mo
     detect = bubbles.detect_interior
     def held(*args, **kwargs):
         entered.set()
-        assert release.wait(10)
+        assert release.wait(PATIENCE)
         return detect(*args, **kwargs)
     monkeypatch.setattr(bubbles, "detect_interior", held)
     r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()),
@@ -955,12 +955,12 @@ def test_generated_cancel_after_final_composite_does_not_adopt(generated_app, mo
     assert r.status_code == 202
     run = r.json()
     try:
-        assert entered.wait(10)
+        assert entered.wait(PATIENCE)
         assert len(c.get(f"/jobs/{run['job_id']}/artifacts").json()) == 5
         assert c.post(f"/comics/{ep['id']}/runs/{run['run_id']}/cancel").status_code == 202
     finally:
         release.set()
-    wait_for(c, run["job_id"], "cancelled", timeout=30)
+    wait_for(c, run["job_id"], "cancelled")
     ep = get(c, ep)
     assert ep["balloon_art_run"]["status"] == "cancelled"
     assert ep["pages"][0]["bubbles"][0]["generated"] is None
@@ -975,13 +975,13 @@ def test_generated_pending_cancellation_is_reported(generated_app):
     assert r.status_code == 202
     run = r.json()
     try:
-        assert paint.asked.wait(10)
+        assert paint.asked.wait(PATIENCE)
         assert c.post(f"/comics/{ep['id']}/runs/{run['run_id']}/cancel").status_code == 202
         pending = get(c, ep)["balloon_art_run"]
         assert pending["status"] == "running" and pending["cancelling"] is True
     finally:
         paint.gate.set()
-    wait_for(c, run["job_id"], "cancelled", timeout=30)
+    wait_for(c, run["job_id"], "cancelled")
     terminal = get(c, ep)["balloon_art_run"]
     assert terminal["status"] == "cancelled" and terminal["cancelling"] is False
 
@@ -1023,7 +1023,7 @@ def test_generated_cancel_at_store_boundary_cannot_complete(generated_app, monke
     r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": str(uuid.uuid4()),
                "stage": "balloon_art", "bubble_ids": [ep["pages"][0]["bubbles"][0]["id"]]})
     assert r.status_code == 202, r.text
-    wait_for(c, r.json()["job_id"], "cancelled", timeout=30)
+    wait_for(c, r.json()["job_id"], "cancelled")
     ep = get(c, ep)
     assert ep["balloon_art_run"]["status"] == "cancelled"
     assert (ep["pages"][0]["bubbles"][0]["generated"] is None) == (boundary == "balloon_painted")

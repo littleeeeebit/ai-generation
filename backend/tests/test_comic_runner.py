@@ -13,6 +13,7 @@ import uuid
 import zipfile
 
 import pytest
+from conftest import PATIENCE, deadline
 from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfReader
@@ -177,15 +178,16 @@ def start(w, ep, mode="to_end", formats=("png",), request_id=None, given=True):
     return w.c.post(f"/comics/{ep['id']}/run-to-end", json=body)
 
 
-def settle(w, ep, timeout=90):
+def settle(w, ep):
     """The episode once its run is no longer running."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    end = deadline()
+    while True:
         doc = get(w.c, ep)
         if doc["run"] and doc["run"]["status"] != "running":
             return doc
+        if time.monotonic() > end:
+            raise AssertionError(f"test timeout after {PATIENCE:g} s: the run never settled: {doc['run']}")
         time.sleep(0.05)
-    raise AssertionError(f"the run never settled: {get(w.c, ep)['run']}")
 
 
 def run_to(w, ep, **kw):
@@ -354,9 +356,9 @@ def test_one_run_per_episode_and_a_repeated_request_returns_it(world):
     assert again.status_code == 202 and again.json()["run_id"] == first.json()["run_id"]
     other = start(w, get(w.c, ep))
     assert other.status_code == 409 and "is running" in other.json()["detail"]
-    deadline = time.monotonic() + 30
+    end = deadline()
     while not w.jev.calls:
-        assert time.monotonic() < deadline
+        assert time.monotonic() < end
         time.sleep(0.05)
     run_id = first.json()["run_id"]
     r = w.c.post(f"/comics/{ep['id']}/runs/{run_id}/cancel")
@@ -465,9 +467,9 @@ def test_cancel_after_a_saved_candidate_and_resume_reuses_it(world):
     w.t2i.after.clear()  # the first candidate is saved, then the job holds
     ep = episode(w)
     assert start(w, ep).status_code == 202
-    deadline = time.monotonic() + 30
+    end = deadline()
     while not w.c.get(f"/comics/{ep['id']}/assets").json():  # the first candidate saved
-        assert time.monotonic() < deadline
+        assert time.monotonic() < end
         time.sleep(0.05)
     ep = get(w.c, ep)
     assert w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/cancel").status_code == 202
@@ -485,9 +487,9 @@ def test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_mis
     w.t2i.hold_at = 2  # the second panel's first candidate waits
     ep = episode(w)
     assert start(w, ep).status_code == 202
-    deadline = time.monotonic() + 30
+    end = deadline()
     while len(w.t2i.requests) < 3:
-        assert time.monotonic() < deadline
+        assert time.monotonic() < end
         time.sleep(0.05)
     threading.Timer(0.5, w.t2i.held.set).start()
     w.c.__exit__(None, None, None)  # the app stops under the run
@@ -561,7 +563,7 @@ def test_an_edit_while_balloons_are_placed_renders_again_before_exporting(world)
     w.faces.gate.clear()  # balloon placement waits in its detection
     ep = episode(w, candidates=1, colour_match=False, unify={"enabled": False})
     assert start(w, ep).status_code == 202
-    assert w.faces.entered.wait(60)
+    assert w.faces.entered.wait(PATIENCE)
     ep = get(w.c, ep)
     second_panel(ep)["prompt"] += ", umbrella"
     ep = save(w.c, ep).json()
@@ -587,7 +589,7 @@ def test_an_edit_while_exporting_exports_every_format_again_from_one_revision(wo
     monkeypatch.setattr(export, "write", held)
     ep = episode(w, candidates=1)
     assert start(w, ep, formats=["png", "cbz"]).status_code == 202
-    assert entered.wait(60)
+    assert entered.wait(PATIENCE)
     ep = get(w.c, ep)
     second_panel(ep)["lines"][0]["text"] = "다시 만나서 반가워."
     ep = save(w.c, ep).json()
@@ -674,9 +676,9 @@ def test_the_split_follows_the_input_the_current_beats_were_written_from(world, 
             "input": {**w.input, "page_count": 4, "model": model}}  # fmt: skip
     r = w.c.post(f"/comics/{ep['id']}/runs", json=body)
     assert r.status_code == 202, r.text
-    deadline = time.monotonic() + 60
+    end = deadline()
     while get(w.c, ep)["script"]["beats_run"]["status"] == "running":
-        assert time.monotonic() < deadline
+        assert time.monotonic() < end
         time.sleep(0.05)
     if regenerated == "failed":
         w.answers[:] = script_answers(1)[1:]
@@ -697,7 +699,7 @@ def test_a_balloon_moved_while_its_artwork_is_drawn_is_drawn_again_where_it_is(w
     w.paint.gate.clear()  # the artwork waits in its inpaint
     r = w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/resume", json={"expected_revision": ep["revision"]})
     assert r.status_code == 202, r.text
-    assert w.paint.asked.wait(60)
+    assert w.paint.asked.wait(PATIENCE)
     ep = get(w.c, ep)
     b = ep["pages"][0]["bubbles"][0]
     b.update(box={**b["box"], "x": b["box"]["x"] + 0.01}, position_locked=True)  # moved by hand, still clear

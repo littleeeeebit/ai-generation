@@ -34,7 +34,7 @@ class TagBackfill:
 
     def run(self, req: BackfillRequest, ctx: RunContext) -> list[Output]:
         if not self.tagger.available:
-            raise RuntimeError(f"the tagger is not installed; run `{tagger_mod.FETCH}`")
+            raise RuntimeError(f"태거가 설치되지 않음. `{tagger_mod.FETCH}`로 받는다")
         ctx.engine.lend_to_smalls()  # the GPU for the tagger, whatever the last job left on it
         total = ctx.with_store(lambda s: s.count_untagged(req.retag))
         done, after, missed = 0, 0, []
@@ -52,7 +52,7 @@ class TagBackfill:
                 ctx.progress(min(done / max(total, 1), 1.0))
             after = batch[-1].id
         if missed:  # the job fails, so an incomplete pass never reads as done; the rest stay tagged
-            kept = "keep their earlier tags" if req.retag else "stay untagged"
-            raise RuntimeError(f"{len(missed)} of {done} could not be tagged and {kept}: "
+            kept = "전의 태그를 그대로 둠" if req.retag else "태그 없이 남음"
+            raise RuntimeError(f"{done}개 중 {len(missed)}개는 태그를 달지 못해 {kept}: "
                                + ", ".join(f"#{i}" for i in missed[:20]) + (" …" if len(missed) > 20 else ""))
         return []

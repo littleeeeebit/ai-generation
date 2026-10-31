@@ -375,8 +375,8 @@ def test_an_unknown_module_or_a_text_encoder_key_refuses_the_file(tiny, tmp_path
         lora.h3_apply(tiny, state, [lora.H3Patch(unknown, "u.safetensors", 1.0)])
     te = h3_lora(tmp_path / "te.safetensors", ok | {"lora_te_layers_0_mlp_fc1.lora_down.weight": torch.zeros(2, 8)})
     info = lora.inspect(te, "te.safetensors")
-    assert info.family == "h3" and not info.selectable and "text-encoder" in info.reason
-    with pytest.raises(lora.LoraError, match="text-encoder"):
+    assert info.family == "h3" and not info.selectable and "텍스트 인코더" in info.reason
+    with pytest.raises(lora.LoraError, match="텍스트 인코더"):
         lora.h3_apply(tiny, state, [lora.H3Patch(te, "te.safetensors", 1.0)])
     assert state.applied == () and tiny.transformer_blocks[0].attn.to_qkv.loras == []
 

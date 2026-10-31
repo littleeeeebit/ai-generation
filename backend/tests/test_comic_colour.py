@@ -8,7 +8,7 @@ import uuid
 
 import numpy as np
 import pytest
-from conftest import wait_for
+from conftest import PATIENCE, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from test_comic import FakeDetail, FakeT2I, accept, export_page, get, new_episode, render_panel, save
@@ -239,7 +239,7 @@ class GatedMatch(ComicColourMatch):
         self.gate.set()
 
     def run(self, req, ctx):
-        assert self.gate.wait(20), "the gate was never opened"
+        assert self.gate.wait(PATIENCE), "the gate was never opened"
         return super().run(req, ctx)
 
 

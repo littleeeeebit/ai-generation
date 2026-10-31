@@ -129,7 +129,7 @@ export const controlType = (request: Record<string, unknown>): Control['type'] =
 
 /** A 422's detail list (or any other detail) as one line. */
 export function errorText(detail: unknown): string {
-  if (!Array.isArray(detail)) return String(detail ?? 'request failed')
+  if (!Array.isArray(detail)) return String(detail ?? '요청 실패')
   return detail.map((d: { loc?: unknown[]; msg?: string }) => {
     const at = d.loc?.at(-1)
     const msg = String(d.msg).replace(/^Value error, /, '') // pydantic's prefix on a validator's own message

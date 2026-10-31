@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 
@@ -10,6 +11,7 @@ from studio.engine.registry import ModelRegistry
 from studio.pipelines.base import Output, registry
 from studio.settings import Settings
 
+PATIENCE = float(os.environ.get("STUDIO_TEST_PATIENCE", "300"))  # seconds; see deadline()
 DEV_ORIGIN = "http://localhost:5173"
 WS = "ws://127.0.0.1/events"  # TestClient ignores base_url for WebSockets; the Host guard needs this
 
@@ -68,11 +70,19 @@ def client(settings, fake):
         yield c
 
 
-def wait_for(client, job_id, *statuses, timeout=10):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+def deadline() -> float:
+    """When a wait on background work gives up. Every such wait polls and returns the moment its
+    condition holds, so the ceiling only decides how long a real hang takes to report; it must
+    not be a test's normal duration, which a loaded machine stretches."""
+    return time.monotonic() + PATIENCE
+
+
+def wait_for(client, job_id, *statuses):
+    end = deadline()
+    while True:
         job = client.get(f"/jobs/{job_id}").json()
         if job["status"] in statuses:
             return job
+        if time.monotonic() > end:  # checked after the read: the last status seen is current
+            raise AssertionError(f"test timeout after {PATIENCE:g} s: job {job_id} never reached {statuses}; last {job}")
         time.sleep(0.02)
-    raise AssertionError(f"job {job_id} never reached {statuses}; last {job}")

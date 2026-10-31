@@ -262,29 +262,29 @@ KNOWN = {
     v.name: v
     for v in (
         # Moving the data dir moves every file the program owns: a manual step, not a setting.
-        Var("STUDIO_DATA_DIR", "path", "Models, outputs and studio.db", "the repository", editable=False),
-        Var("STUDIO_VAE_TILING", "bool", "Tiled VAE decode: 7.1 GiB peak instead of 11 at 1024²", _on(Settings.vae_tiling)),
-        Var("STUDIO_COMPILE", "bool", "torch.compile the transformer: faster steps, ~2 min on a shape's first run", _on(Settings.compile)),
-        Var("STUDIO_SAGE", "bool", "SageAttention; off is PyTorch SDPA, closer to ComfyUI's images, slower", _on(Settings.sage)),
-        Var("STUDIO_STEP_CACHE", "threshold", "Step cache (MagCache) on Anima's text-to-image sampling: steps are skipped while their error stays under this (0 off; higher skips more)", str(Settings.step_cache)),
-        Var("STUDIO_ANIMA_INT8", "bool", "Anima's transformer in INT8 (ConvRot, comfy-kitchen): faster steps, less VRAM; needs tools/quantize_anima.py once", _on(Settings.anima_int8)),
-        Var("STUDIO_RAM_BUDGET_GB", "float", "System RAM (GiB) models may stay in between jobs", str(Settings.ram_budget_gb)),
-        Var("STUDIO_H3_MEMTRACE", "file", "Diagnosis: each H3 job dumps a CUDA memory snapshot here"),
-        Var("GEMINI_API_KEY", "secret", "Gemini, for expansion, comic scripts, video prompts and translating Korean ideas"),
-        Var("DEEPSEEK_API_KEY", "secret", "DeepSeek (api.deepseek.com), for expansion, comic scripts, video prompts and translating Korean ideas"),
-        Var("TYPESAFE_API_KEY", "secret", "TypeSafe, for Jev's layout choice in comics (studio.comic.choice)"),
-        Var("STUDIO_GEMINI_MODEL", "choice", "Default Gemini model", Settings.gemini_model, GEMINI_MODELS),
-        Var("STUDIO_LOCAL_MODEL", "choice", "Default local model (Ollama)", Settings.local_model, LOCAL_MODELS),
-        Var("STUDIO_LOCAL_LLM_URL", "url", "Ollama base URL", Settings.local_llm_url),
-        Var("STUDIO_TRANSLATE_PROVIDER", "choice", "Who translates a Korean idea for the local model (the idea is sent there)",
+        Var("STUDIO_DATA_DIR", "path", "모델, 결과물, studio.db가 있는 폴더", "저장소 폴더", editable=False),
+        Var("STUDIO_VAE_TILING", "bool", "VAE를 조각으로 나눠 풂: 1024²에서 최대 메모리가 11 GiB 대신 7.1 GiB", _on(Settings.vae_tiling)),
+        Var("STUDIO_COMPILE", "bool", "트랜스포머를 torch.compile로 컴파일: 단계가 빨라지지만 새 크기의 첫 실행에 2분쯤 걸림", _on(Settings.compile)),
+        Var("STUDIO_SAGE", "bool", "SageAttention 사용. 끄면 PyTorch SDPA로, ComfyUI 그림에 더 가깝고 느림", _on(Settings.sage)),
+        Var("STUDIO_STEP_CACHE", "threshold", "Anima 텍스트→그림의 단계 캐시(MagCache): 오차가 이 값보다 작은 동안 단계를 건너뜀 (0은 끔, 클수록 많이 건너뜀)", str(Settings.step_cache)),
+        Var("STUDIO_ANIMA_INT8", "bool", "Anima 트랜스포머를 INT8(ConvRot, comfy-kitchen)로: 단계가 빠르고 VRAM을 덜 씀. tools/quantize_anima.py를 한 번 돌려야 함", _on(Settings.anima_int8)),
+        Var("STUDIO_RAM_BUDGET_GB", "float", "작업 사이에 모델이 머물 수 있는 시스템 RAM (GiB)", str(Settings.ram_budget_gb)),
+        Var("STUDIO_H3_MEMTRACE", "file", "진단용: H3 작업마다 CUDA 메모리 스냅숏을 이 파일에 씀"),
+        Var("GEMINI_API_KEY", "secret", "Gemini 열쇠. 확장, 만화 대본, 영상 프롬프트, 한국어 아이디어 번역에 씀"),
+        Var("DEEPSEEK_API_KEY", "secret", "DeepSeek(api.deepseek.com) 열쇠. 확장, 만화 대본, 영상 프롬프트, 한국어 아이디어 번역에 씀"),
+        Var("TYPESAFE_API_KEY", "secret", "TypeSafe 열쇠. 만화에서 Jev가 칸 배치를 고를 때 씀 (studio.comic.choice)"),
+        Var("STUDIO_GEMINI_MODEL", "choice", "기본 Gemini 모델", Settings.gemini_model, GEMINI_MODELS),
+        Var("STUDIO_LOCAL_MODEL", "choice", "기본 로컬 모델 (Ollama)", Settings.local_model, LOCAL_MODELS),
+        Var("STUDIO_LOCAL_LLM_URL", "url", "Ollama 주소", Settings.local_llm_url),
+        Var("STUDIO_TRANSLATE_PROVIDER", "choice", "로컬 모델에 넘길 한국어 아이디어를 번역할 서비스 (아이디어가 그곳으로 보내짐)",
             Settings.translate_provider, ("gemini", "deepseek")),
-        Var("STUDIO_LOCAL_CONTEXT", "int", "Tokens a local panel-script call may hold (Ollama num_ctx); more takes more VRAM", str(Settings.local_context)),
-        Var("STUDIO_MICA_PORT", "int", "Loopback port of the local Mica helper for comic layouts (only while it answers)", str(Settings.mica_port)),
+        Var("STUDIO_LOCAL_CONTEXT", "int", "로컬 모델의 칸 대본 요청 한 번이 담을 토큰 수 (Ollama num_ctx). 클수록 VRAM을 더 씀", str(Settings.local_context)),
+        Var("STUDIO_MICA_PORT", "int", "만화 칸 배치용 로컬 Mica 도우미의 포트 (응답할 때만 씀)", str(Settings.mica_port)),
         # A proxy URL can carry a password.
-        Var("HTTPS_PROXY", "secret", "HTTP proxy for the tag dictionary tool; the backend's Gemini and DeepSeek calls use it too"),
-        Var("GELBOORU_API_KEY", "secret", "Gelbooru, for tools/fetch_gelbooru_tags.py"),
-        Var("GELBOORU_USER_ID", "int", "Gelbooru user id, for tools/fetch_gelbooru_tags.py"),
-        Var("CIVITAI_TOKEN", "secret", "Civitai, for tools/convert_anima29b.py and the Wan experts (tools/fetch_models.py)"),
+        Var("HTTPS_PROXY", "secret", "태그 사전 도구가 쓰는 HTTP 프록시. 백엔드의 Gemini, DeepSeek 요청도 이것을 거침"),
+        Var("GELBOORU_API_KEY", "secret", "Gelbooru 열쇠. tools/fetch_gelbooru_tags.py에 씀"),
+        Var("GELBOORU_USER_ID", "int", "Gelbooru 사용자 번호. tools/fetch_gelbooru_tags.py에 씀"),
+        Var("CIVITAI_TOKEN", "secret", "Civitai 토큰. tools/convert_anima29b.py와 Wan 전문가 모델(tools/fetch_models.py)에 씀"),
     )
 }
 # A line that sets a variable, as python-dotenv reads it.
@@ -296,49 +296,49 @@ def check(name: str, value) -> str | None:
     remove the line (null or blank). Raises ValueError with a message a person can act on."""
     var = KNOWN.get(name)
     if var is None:
-        raise ValueError(f"unknown variable {name}")
+        raise ValueError(f"모르는 변수: {name}")
     if not var.editable:
-        raise ValueError(f"{name} is not changed here")
+        raise ValueError(f"{name}: 여기서 바꾸지 않음")
     if value is None or value == "":
         return None
     if var.kind == "bool":
         if not isinstance(value, bool):
-            raise ValueError(f"{name} takes true or false")
+            raise ValueError(f"{name}: 켜기나 끄기만 받음")
         return _on(value)
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
-        raise ValueError(f"{name} takes a {var.kind}")  # noqa: TRY004 - one error type, one 422
+        raise ValueError(f"{name}: 글자나 숫자만 받음")  # noqa: TRY004 - one error type, one 422
     text = str(value)
     if any(c in text for c in "\r\n\0=\"'"):
-        raise ValueError(f"{name}: newlines, NUL, '=' and quotes are not allowed")
+        raise ValueError(f"{name}: 줄바꿈, NUL, '=', 따옴표는 쓸 수 없음")
     if var.kind == "int" and not text.isdigit():
-        raise ValueError(f"{name} takes a whole number")
+        raise ValueError(f"{name}: 0 이상의 정수만 받음")
     if var.kind == "float":
         try:
             ok = float(text) > 0
         except ValueError:
             ok = False
         if not ok:
-            raise ValueError(f"{name} takes a number above 0")
+            raise ValueError(f"{name}: 0보다 큰 수만 받음")
     if var.kind == "threshold":
         try:
             ok = 0 <= float(text) < 1
         except ValueError:
             ok = False
         if not ok:
-            raise ValueError(f"{name} takes a number from 0 (off) to below 1")
+            raise ValueError(f"{name}: 0(끔) 이상 1 미만의 수만 받음")
     if var.kind == "url" and not re.fullmatch(r"https?://\S+", text):
-        raise ValueError(f"{name} takes an http:// or https:// URL")
+        raise ValueError(f"{name}: http:// 또는 https:// 주소만 받음")
     if var.kind == "choice" and text not in var.choices:
-        raise ValueError(f"{name} takes one of {', '.join(var.choices)}")
+        raise ValueError(f"{name}: {', '.join(var.choices)} 중 하나만 받음")
     if var.kind in ("path", "file"):
         p = Path(text)
         if not p.is_absolute():
-            raise ValueError(f"{name} takes an absolute path")
+            raise ValueError(f"{name}: 절대 경로만 받음")
         if not (p.exists() if var.kind == "path" else p.parent.is_dir()):
-            raise ValueError(f"{p if var.kind == 'path' else p.parent} does not exist")
+            raise ValueError(f"{p if var.kind == 'path' else p.parent} 폴더가 없음")
     # Whatever python-dotenv would read differently ('#' after a space, edge whitespace) is refused.
     if dotenv.dotenv_values(stream=io.StringIO(f"{name}={text}\n")).get(name) != text:
-        raise ValueError(f"{name}: the value would not read back as written")
+        raise ValueError(f"{name}: 쓴 그대로 다시 읽히지 않는 값 (공백 뒤의 # 이나 앞뒤 공백)")
     return text
 
 

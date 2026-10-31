@@ -131,5 +131,5 @@ def test_the_threshold_setting_takes_0_to_below_1(value, ok):
     if ok:
         assert settings_mod.check("STUDIO_STEP_CACHE", value) == value
     else:
-        with pytest.raises(ValueError, match="from 0"):
+        with pytest.raises(ValueError, match="0\\(끔\\) 이상 1 미만"):
             settings_mod.check("STUDIO_STEP_CACHE", value)

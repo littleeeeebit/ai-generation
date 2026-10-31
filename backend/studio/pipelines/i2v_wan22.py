@@ -73,7 +73,7 @@ class WanLoraRef(BaseModel):
         if not found.selectable:
             raise ValueError(f"LoRA {self.name!r}: {found.reason}")
         if found.family != "wan":
-            raise ValueError(f"LoRA {self.name!r} is a {found.family.capitalize()} LoRA, not a Wan one")
+            raise ValueError(f"LoRA {self.name!r}: {found.family.capitalize()} LoRA라 Wan에 쓸 수 없음")
         if found.expert is None:
             self._files = {"high": path, "low": path}
             return self

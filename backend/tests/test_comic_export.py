@@ -10,7 +10,7 @@ import uuid
 import zipfile
 
 import pytest
-from conftest import wait_for
+from conftest import PATIENCE, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfReader
@@ -447,13 +447,13 @@ def test_a_cancel_removes_only_its_temporary_folder(client, settings, monkeypatc
 
     def held(svg):
         started.set()
-        assert gate.wait(10)
+        assert gate.wait(PATIENCE)
         return page_png(svg)
 
     monkeypatch.setattr(render, "page_png", held)
     r = client.post(f"/comics/{ep['id']}/exports", json={"expected_revision": ep["revision"], "request_id": "c", "format": "cbz"})
     export_id = r.json()["export_id"]
-    assert started.wait(10) and (root / f".{export_id}.tmp").is_dir()
+    assert started.wait(PATIENCE) and (root / f".{export_id}.tmp").is_dir()
     threading.Timer(0.2, gate.set).start()
     st = client.post(f"/comics/{ep['id']}/exports/{export_id}/cancel").json()
     assert st["status"] == "cancelled" and st["files"] == []

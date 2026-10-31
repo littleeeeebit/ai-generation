@@ -218,12 +218,44 @@ class CharacterPatch(BaseModel):
     @model_validator(mode="after")
     def _references(self, info: ValidationInfo):
         for i, id in enumerate(self.references or ()):
-            artifact(info, id, "image", f"references[{i}]")
+            try:
+                artifact(info, id, "image", f"references[{i}]")
+            except ValueError:
+                if (info.context or {}).get("artifacts") is None:
+                    raise  # no lookup: fail closed, as every request does
+                raise ValueError(f"참고 그림 {i + 1}: 그림 #{id}이 없거나 그림이 아님") from None
         return self
 
 
 class CharacterIn(CharacterPatch):
     name: Name
+
+
+SHEET_FIELDS = {"name": "이름", "tags": "태그", "note": "메모", "references": "참고 그림", "loras": "LoRA"}
+
+
+def sheet_error(err: dict) -> str:
+    """One validation error of a character sheet, as the editor says it."""
+    loc = err["loc"]
+    field = SHEET_FIELDS.get(loc[0], str(loc[0])) if loc else ""
+    if loc[:1] == ("loras",) and len(loc) > 1:  # the family's slot, as the card's warnings name it
+        field = f"{ {'anima': 'Anima', 'wan': 'Wan', 'h3': 'H3'}.get(loc[1], loc[1]) } 칸"
+    ctx, kind = err.get("ctx") or {}, err["type"]
+    if kind == "string_too_long":
+        msg = f"{ctx['max_length']}자까지만 받음"
+    elif kind == "too_long":
+        msg = f"{ctx['max_length']}개까지만 받음"
+    elif kind == "string_too_short":
+        msg = "비어 있으면 안 됨"
+    elif kind == "greater_than_equal":
+        msg = f"{ctx['ge']} 이상이어야 함"
+    elif kind == "less_than_equal":
+        msg = f"{ctx['le']} 이하여야 함"
+    elif kind == "value_error":  # our validators' own messages, already Korean
+        msg = err["msg"].removeprefix("Value error, ")
+    else:
+        msg = "값이 올바르지 않음"
+    return f"{field}: {msg}" if field else msg
 
 
 class CharacterInfo(BaseModel):
@@ -308,7 +340,7 @@ def create_app(
     def idle(request: Request) -> None:
         """Refuse what would pull the ground from under a running job."""
         if request.app.state.queue.busy:
-            raise HTTPException(409, "a job is running; wait for it or cancel it first")
+            raise HTTPException(409, "작업이 도는 중: 끝나길 기다리거나 먼저 취소한다")
 
     @app.get("/health", response_model=Health)
     async def health(request: Request):
@@ -513,16 +545,16 @@ def create_app(
 
     def character_info(row: Character, context: dict) -> dict:
         warnings = []
-        for family, Ref in (("anima", LoraRef), ("wan", WanLoraRef), ("h3", H3LoraRef)):
+        for family, label, Ref in (("anima", "Anima", LoraRef), ("wan", "Wan", WanLoraRef), ("h3", "H3", H3LoraRef)):
             for ref in row.loras.get(family, []):
                 try:
                     Ref.model_validate(ref, context=context)
                 except ValidationError as e:
                     msg = e.errors()[0]["msg"].removeprefix("Value error, ")
-                    warnings.append(f"{family} LoRA {ref.get('name')!r}: {msg}")
+                    warnings.append(f"{label} 칸 — {msg}")
         for id in row.references:
             if context["artifacts"](id) is None:
-                warnings.append(f"reference #{id} was deleted")
+                warnings.append(f"참고 그림 #{id}이 지워짐")
         return {**row.model_dump(), "warnings": warnings}
 
     def character_values(body: dict, Model: type[CharacterPatch], request: Request) -> dict:
@@ -530,7 +562,8 @@ def create_app(
         try:
             checked = Model.model_validate(body, context=request.app.state.queue.context)
         except ValidationError as e:
-            raise HTTPException(422, json.loads(e.json(include_url=False)))
+            # The character editor shows this text as it comes.
+            raise HTTPException(422, " · ".join(sheet_error(err) for err in e.errors()))
         # Defaults filled inside a LoRA ref, so the sheet says what a job will run.
         return {k: v for k, v in checked.model_dump().items() if k in checked.model_fields_set and v is not None}
 
@@ -538,7 +571,7 @@ def create_app(
         try:
             return write()
         except IntegrityError:
-            raise HTTPException(409, "a character with this name already exists")
+            raise HTTPException(409, "같은 이름의 캐릭터가 이미 있음")
 
     @app.get("/characters", response_model=list[CharacterInfo])
     async def list_characters(request: Request):
@@ -553,7 +586,8 @@ def create_app(
 
     @app.patch("/characters/{id}", response_model=CharacterInfo)
     async def patch_character(id: int, body: dict[str, Any], request: Request):
-        found(store(request).get(Character, id), "character")
+        if store(request).get(Character, id) is None:
+            raise HTTPException(404, "이미 지워진 캐릭터")
         values = character_values(body, CharacterPatch, request)
         row = save_character(lambda: store(request).update(Character, id, **values, updated_at=now()))
         return character_info(row, request.app.state.queue.context)
@@ -562,7 +596,7 @@ def create_app(
     async def delete_character(id: int, request: Request):
         """The sheet only: the artifacts it names, and every result made with it, stay."""
         if not store(request).delete(Character, id):
-            raise HTTPException(404, "character not found")
+            raise HTTPException(404, "이미 지워진 캐릭터")
 
     @app.get("/llm", response_model=LlmInfo)
     async def llm_status():
@@ -615,7 +649,7 @@ def create_app(
         starts the backend again. Queued jobs wait for the new one."""
         idle(request)
         if request.app.state.shutdown is None:
-            raise HTTPException(503, "this backend was not started by studio.server")
+            raise HTTPException(503, "studio.server로 시작한 백엔드가 아니라 스스로 다시 시작할 수 없음")
         request.app.state.exit_code = RESTART_EXIT
         background.add_task(request.app.state.shutdown)
         return {"exit_code": RESTART_EXIT}
@@ -633,7 +667,7 @@ def create_app(
             # ponytail: on the event loop, so no job can start mid-drop; it blocks the loop ~1 s.
             engine.unload(name)
         except KeyError:
-            raise HTTPException(404, f"no model {name!r} is held")
+            raise HTTPException(404, f"올라가 있지 않은 모델: {name!r}")
         return engine.status()
 
     @app.websocket("/events")

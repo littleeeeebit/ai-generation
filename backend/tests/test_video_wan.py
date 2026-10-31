@@ -6,12 +6,13 @@ import itertools
 import json
 import re
 import threading
+import time
 
 import numpy as np
 import pytest
 import torch
 import torch.nn.functional as F
-from conftest import wait_for
+from conftest import deadline, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import BaseModel
@@ -429,7 +430,7 @@ def test_anima_refuses_a_wan_lora(tmp_path):
     from studio.pipelines.t2i_anima import T2IAnimaRequest
 
     wan_lora(tmp_path / "loras" / "w.safetensors")
-    with pytest.raises(ValidationError, match="Wan LoRA, not an Anima one"):
+    with pytest.raises(ValidationError, match="Wan LoRA라 Anima에 쓸 수 없음"):
         T2IAnimaRequest.model_validate({"prompt": "x", "loras": [{"name": "w.safetensors"}]}, context={"loras_dir": tmp_path / "loras"})
 
 
@@ -561,9 +562,8 @@ def test_cancel_in_step_two_keeps_step_one(settings):
     app = create_app(settings, registry(Chain(), *steps), ModelRegistry({}))
     with TestClient(app, base_url="http://127.0.0.1") as c:
         job = c.post("/jobs", json={"pipeline": "recipe.chain", "request": {}}).json()
-        for _ in range(500):
-            if c.get(f"/jobs/{job['id']}/artifacts").json():
-                break
+        end = deadline()
+        while not c.get(f"/jobs/{job['id']}/artifacts").json() and time.monotonic() < end:
             threading.Event().wait(0.02)
         c.delete(f"/jobs/{job['id']}")
         steps[1].gate.set()
