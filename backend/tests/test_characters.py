@@ -90,13 +90,22 @@ def test_crud_round_trip_and_refusals(c):
     assert ch["loras"]["anima"] == [{"name": "a.safetensors", "strength_model": 0.8, "strength_te": 1.0}]
     assert ch["loras"]["h3"] == []
 
-    assert c.post("/characters", json={**body, "name": "Aoi"}).status_code == 409
-    assert c.post("/characters", json={**body, "name": "B", "references": [upload(c, "mask")]}).status_code == 422
-    assert c.post("/characters", json={**body, "name": "B", "references": [ref] * 10}).status_code == 422
-    assert c.post("/characters", json={**body, "name": "B", "references": [999]}).status_code == 422
+    # The editor shows each refusal's text as it comes, so each is Korean.
+    def refused(status, json, detail):
+        r = c.post("/characters", json=json)
+        assert (r.status_code, r.json()["detail"]) == (status, detail)
+
+    refused(409, {**body, "name": "Aoi"}, "같은 이름의 캐릭터가 이미 있음")
+    mask = upload(c, "mask")
+    refused(422, {**body, "name": "B", "references": [mask]}, f"참고 그림 1: 그림 #{mask}이 없거나 그림이 아님")
+    refused(422, {**body, "name": "B", "references": [ref] * 10}, "참고 그림: 9개까지만 받음")
+    refused(422, {**body, "name": "B", "references": [999]}, "참고 그림 1: 그림 #999이 없거나 그림이 아님")
+    refused(422, {"name": "x" * 101}, "이름: 100자까지만 받음")
     # A LoRA of the wrong family, under the family it is filed as
-    assert c.post("/characters", json={"name": "B", "loras": {"anima": [{"name": "w_high.safetensors"}]}}).status_code == 422
-    assert c.post("/characters", json={"name": "  "}).status_code == 422
+    refused(422, {"name": "B", "loras": {"anima": [{"name": "w_high.safetensors"}]}},
+            "Anima 칸: LoRA 'w_high.safetensors': Wan LoRA라 Anima에 쓸 수 없음")
+    refused(422, {"name": "  "}, "이름: 비어 있으면 안 됨")
+    assert c.patch("/characters/12345", json={"name": "Z"}).json()["detail"] == "이미 지워진 캐릭터"
 
     other = c.post("/characters", json={"name": "Ren"}).json()
     assert c.patch(f"/characters/{other['id']}", json={"name": "Aoi"}).status_code == 409
