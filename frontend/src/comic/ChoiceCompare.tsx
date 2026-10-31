@@ -13,10 +13,12 @@ type Judgment = NonNullable<Item['judgment']>
 
 const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
 const STATUS: Record<Comparison['status'], string> = {
-  running: 'Running', needs_review: 'Needs your review', adopted: 'Mica adopted', retained_jev: 'Jev retained', failed: 'Failed',
+  running: '실행 중', needs_review: '판정 필요', adopted: 'Mica 채택', retained_jev: 'Jev 유지', failed: '실패',
 }
-const JUDGMENTS: [Judgment, string][] = [['better_a', 'A is better'], ['better_b', 'B is better'], ['equal', 'Equal'], ['neither', 'Neither fits']]
-const SHOT: Record<string, string> = { close_up: 'close-up', bust: 'bust', cowboy: 'cowboy', full_body: 'full body', wide: 'wide' }
+const JUDGMENTS: [Judgment, string][] = [['better_a', 'A가 낫다'], ['better_b', 'B가 낫다'], ['equal', '같다'], ['neither', '둘 다 아님']]
+const SHOT: Record<string, string> = { close_up: '클로즈업', bust: '흉상', cowboy: '허벅지까지', full_body: '전신', wide: '원경' }
+const ANGLE: Record<string, string> = { above: '위에서', below: '아래에서', dutch: '기울임' }
+const KIND: Record<string, string> = { action: '액션', against: '대치', dialogue: '대화', quiet: '정적', reveal: '드러냄' }
 
 const listQuery = { queryKey: ['choice-comparisons'], queryFn: async () => (await api.GET('/comic-choice-comparisons')).data! }
 
@@ -41,34 +43,31 @@ export function ChoiceCompare() {
     setOpen(data.id)
     await qc.invalidateQueries({ queryKey: listQuery.queryKey })
   }
-  if (!d) return list.isError ? <p role="alert" className="text-xs font-medium text-destructive">Could not load the comparisons.</p> : null
+  if (!d) return list.isError ? <p role="alert" className="text-xs font-medium text-destructive">비교 목록을 불러오지 못함</p> : null
   const current = d.current as Provider
-  const blocked = !d.jev.ready ? 'TYPESAFE_API_KEY is not set: enter it in Settings and restart the backend' : !d.mica.ready ? String(d.mica.why) : null
+  const blocked = !d.jev.ready ? 'TYPESAFE_API_KEY 없음: 설정에서 넣고 백엔드를 다시 시작' : !d.mica.ready ? String(d.mica.why) : null
   return (
     <div className="flex max-w-[960px] flex-col gap-4">
-      <section aria-label="Layout chooser" className="flex flex-col gap-2">
+      <section aria-label="레이아웃 비교" className="flex flex-col gap-2">
         <p className="text-sm">
-          Layout runs ask <span className="font-medium">{PROVIDER_NAME[current]}</span> unless a page names the other.
-          {current === 'jev' ? ' Mica is used by default only once a comparison adopts it.' : ''}
+          기본 레이아웃 선택: <span className="font-medium">{PROVIDER_NAME[current]}</span>
         </p>
         <p className="text-xs text-muted-foreground tabular-nums break-words">
-          Mica · {String(d.mica.model)} · rev {String(d.mica.revision).slice(0, 7)} · {String(d.mica.quant)} · runs locally, alone on the GPU
+          Mica · {String(d.mica.model)} · rev {String(d.mica.revision).slice(0, 7)} · {String(d.mica.quant)} · 로컬, GPU 단독 사용
           {d.mica.ready ? '' : ` · ${String(d.mica.why)}`}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" className="text-sm" disabled={!!running || !!blocked} onClick={() => void start()}>
-            Compare on the {d.corpora[0]} corpus (200 pages)
+            {d.corpora[0]} 코퍼스로 비교 (200쪽)
           </Button>
-          <span className="text-xs text-muted-foreground">
-            Both are asked every page, Jev first, then Mica with Anima moved off the GPU. About three minutes in all.
-          </span>
+          <span className="text-xs text-muted-foreground">약 3분</span>
         </div>
         {blocked && <p className="text-xs text-muted-foreground">{blocked}</p>}
         {error && <p role="alert" className="text-xs font-medium text-destructive break-words">{error}</p>}
       </section>
       {d.comparisons.length > 0 && (
-        <section aria-label="Comparisons" className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-muted-foreground">Comparisons</span>
+        <section aria-label="비교 기록" className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-muted-foreground">비교 기록</span>
           <ul className="flex flex-col">
             {d.comparisons.map((c) => (
               <li key={c.id}>
@@ -77,7 +76,7 @@ export function ChoiceCompare() {
                   onClick={() => setOpen(c.id)}>
                   <span className="text-muted-foreground">{new Date(c.created_at).toLocaleString()}</span>
                   <span className="font-medium">{STATUS[c.status as Comparison['status']] ?? c.status}</span>
-                  <span className="text-muted-foreground">{c.agreements !== null ? `${c.agreements} of ${c.count} agree` : c.error ?? ''}</span>
+                  <span className="text-muted-foreground">{c.agreements !== null ? `${c.count}쪽 중 ${c.agreements}쪽 일치` : c.error ?? ''}</span>
                 </button>
               </li>
             ))}
@@ -137,30 +136,30 @@ function Report({ id }: { id: string }) {
   const ms = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${Math.round(v * 1000)} ms`)
   const left = c.items.length - c.judged
   return (
-    <section aria-label="Comparison report" className="flex flex-col gap-3 border-t pt-3">
+    <section aria-label="비교 결과" className="flex flex-col gap-3 border-t pt-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-base font-semibold">{STATUS[c.status]}</h2>
         <span className="text-xs text-muted-foreground tabular-nums">
-          corpus {c.corpus_id} · {c.count} pages · adopt at {c.threshold}% · report {c.report_hash.slice(0, 8)}
+          코퍼스 {c.corpus_id} · {c.count}쪽 · 채택 기준 {c.threshold}% · 보고서 {c.report_hash.slice(0, 8)}
         </span>
         {c.status === 'running' && (
           <>
             <span role="status" className="text-xs font-medium text-muted-foreground tabular-nums">
-              {job.data ? `${Math.round(job.data.progress * 100)}% · ${job.data.progress < 0.5 ? 'asking Jev' : 'asking Mica'}` : 'queued'}
+              {job.data ? `${Math.round(job.data.progress * 100)}% · ${job.data.progress < 0.5 ? 'Jev에 묻는 중' : 'Mica에 묻는 중'}` : '대기 중'}
             </span>
-            <Button size="sm" variant="secondary" className="text-sm" onClick={() => void cancel()}>Cancel</Button>
+            <Button size="sm" variant="secondary" className="text-sm" onClick={() => void cancel()}>취소</Button>
           </>
         )}
       </div>
       {c.error && <p role="alert" className="text-xs font-medium text-destructive break-words">{c.error}</p>}
       {m && (
         <dl className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
-          <Stat label="Top-1 agreement" value={`${m.agreements} of ${m.count}`} note={`${(m.agreement_rate * 100).toFixed(1)}% · adopting needs ${m.needed}`} />
-          <Stat label="Failed answers" value={m.failures ? `Jev ${m.failures.jev} · Mica ${m.failures.mica}` : `${m.failed} in all`}
-            note={m.failures ? 'each counts as disagreement' : 'each counts as disagreement · by provider once all are judged'} />
-          <Stat label="Jev latency" value={`${ms(m.latency.jev.p50)} p50`} note={`${ms(m.latency.jev.p95)} p95 · ${m.models.jev.join(', ') || '–'}`} />
-          <Stat label="Mica latency" value={`${ms(m.latency.mica.p50)} p50`} note={`${ms(m.latency.mica.p95)} p95 · ${c.quant}`} />
-          <Stat label="Mica on the GPU" value={c.memory.peak_mib !== undefined && c.memory.baseline_mib !== undefined ? `${(Number(c.memory.peak_mib) - Number(c.memory.baseline_mib)).toLocaleString()} MiB` : '–'}
+          <Stat label="1순위 일치" value={`${m.count}쪽 중 ${m.agreements}쪽`} note={`${(m.agreement_rate * 100).toFixed(1)}% · 채택하려면 ${m.needed}쪽`} />
+          <Stat label="실패한 답" value={m.failures ? `Jev ${m.failures.jev} · Mica ${m.failures.mica}` : `모두 ${m.failed}`}
+            note={m.failures ? '불일치로 셈' : '불일치로 셈 · 모두 판정하면 쪽별로 공개'} />
+          <Stat label="Jev 응답 시간" value={`${ms(m.latency.jev.p50)} p50`} note={`${ms(m.latency.jev.p95)} p95 · ${m.models.jev.join(', ') || '–'}`} />
+          <Stat label="Mica 응답 시간" value={`${ms(m.latency.mica.p50)} p50`} note={`${ms(m.latency.mica.p95)} p95 · ${c.quant}`} />
+          <Stat label="Mica GPU 사용" value={c.memory.peak_mib !== undefined && c.memory.baseline_mib !== undefined ? `${(Number(c.memory.peak_mib) - Number(c.memory.baseline_mib)).toLocaleString()} MiB` : '–'}
             note={runtimeText(c.memory) ?? ''} />
         </dl>
       )}
@@ -168,11 +167,11 @@ function Report({ id }: { id: string }) {
       {c.status !== 'running' && c.status !== 'failed' && (
         <div className="flex flex-col gap-1.5">
           {c.status === 'adopted' ? (
-            <p className="text-sm">Mica is the default layout chooser since {String(c.adoption?.at ?? '')}.</p>
+            <p className="text-sm">{String(c.adoption?.at ?? '')}부터 Mica가 기본 레이아웃 선택</p>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" className="text-sm" disabled={!c.adoptable || busy} onClick={() => void adopt()}>Adopt Mica</Button>
-              <span className="text-xs text-muted-foreground">{c.adoptable ? 'Every check holds: layout runs will ask Mica unless a page names Jev.' : 'Jev stays the default.'}</span>
+              <Button size="sm" className="text-sm" disabled={!c.adoptable || busy} onClick={() => void adopt()}>Mica 채택</Button>
+              <span className="text-xs text-muted-foreground">{c.adoptable ? '모든 조건 충족' : 'Jev가 기본으로 남음'}</span>
             </div>
           )}
           {c.why_not.length > 0 && c.status !== 'adopted' && (
@@ -182,13 +181,13 @@ function Report({ id }: { id: string }) {
       )}
       {error && <p role="alert" className="text-xs font-medium text-destructive break-words">{error}</p>}
       {c.items.length > 0 && (
-        <section aria-label="Disagreements" className="flex flex-col gap-2">
+        <section aria-label="불일치" className="flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline gap-x-3">
-            <h3 className="text-sm font-medium">Where they disagree{c.judgeable || c.judged > 0 ? ` · ${c.judged} of ${c.items.length} judged` : ''}</h3>
+            <h3 className="text-sm font-medium">불일치{c.judgeable || c.judged > 0 ? ` · ${c.items.length}쪽 중 ${c.judged}쪽 판정` : ''}</h3>
             <span className="text-xs text-muted-foreground">
-              {!c.judgeable && c.judged === 0 ? 'Not judged: this comparison cannot be judged blind, so each page says which was Jev and which Mica.'
-                : c.revealed ? 'All judged: each page now says which was Jev and which Mica.'
-                : `A and B are Jev and Mica in an order drawn per page; which is which shows once all ${c.items.length} are judged (${left} left).`}
+              {!c.judgeable && c.judged === 0 ? '눈가림 판정 불가: 쪽마다 Jev·Mica를 밝힘'
+                : c.revealed ? '모두 판정함: A·B가 누구인지 공개'
+                : `A·B가 누구인지는 모두 판정하면 공개 (${left}쪽 남음)`}
             </span>
           </div>
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
@@ -222,10 +221,10 @@ function Preview({ side, label, provider }: { side: Side; label: string; provide
       {side.frames ? (
         <LayoutThumb layout={{ panels: side.frames.map((polygon, order) => ({ order, polygon })) }} className="aspect-[1702/2400] w-full rounded-[6px]" />
       ) : (
-        <div className="flex aspect-[1702/2400] w-full items-center justify-center rounded-[6px] bg-muted p-2 text-center text-xs text-muted-foreground">No answer</div>
+        <div className="flex aspect-[1702/2400] w-full items-center justify-center rounded-[6px] bg-muted p-2 text-center text-xs text-muted-foreground">답 없음</div>
       )}
       <figcaption className="text-xs font-medium tabular-nums">
-        {label} · {side.choice === 'NONE' ? 'NONE (generated)' : side.choice ?? 'failed'}<span className="text-muted-foreground">{who}</span>
+        {label} · {side.choice === 'NONE' ? 'NONE (생성)' : side.choice ?? '실패'}<span className="text-muted-foreground">{who}</span>
       </figcaption>
     </figure>
   )
@@ -237,19 +236,19 @@ function ItemCard({ item, onJudge, locked }: { item: Item; onJudge: (j: Judgment
     <li className="flex flex-col gap-2 rounded-[10px] border bg-card p-3">
       <div className="flex items-baseline gap-2 text-xs tabular-nums">
         <span className="font-medium">{item.id}</span>
-        <span className="text-muted-foreground">{item.panels} panel{item.panels === 1 ? '' : 's'} · {item.kind} · {intent.side} page</span>
+        <span className="text-muted-foreground">칸 {item.panels}개 · {KIND[item.kind] ?? item.kind} · {intent.side === 'left' ? '왼쪽' : intent.side === 'right' ? '오른쪽' : intent.side} 쪽</span>
       </div>
       {(intent.turn_hook || intent.emphasis_hint) && (
         <p className="text-xs text-muted-foreground break-words">
-          {intent.turn_hook && <>Turn: {intent.turn_hook}</>}{intent.turn_hook && intent.emphasis_hint ? ' · ' : ''}{intent.emphasis_hint && <>Emphasis: {intent.emphasis_hint}</>}
+          {intent.turn_hook && <>넘김: {intent.turn_hook}</>}{intent.turn_hook && intent.emphasis_hint ? ' · ' : ''}{intent.emphasis_hint && <>강조: {intent.emphasis_hint}</>}
         </p>
       )}
       <ol className="text-xs text-muted-foreground tabular-nums">
         {intent.panels.map((p, i) => (
-          <li key={i} className="truncate" title={p.action}>
-            {i + 1} · {SHOT[p.shot ?? ''] ?? p.shot}{p.angle && p.angle !== 'eye_level' ? `, ${p.angle.replace('_', ' ')}` : ''}
-            {' · '}{p.line_lengths?.length ? `${p.line_lengths.length} line${p.line_lengths.length === 1 ? '' : 's'}` : 'no lines'}
-            {' · '}emphasis {(p.emphasis ?? 0.5).toFixed(2)}{p.action ? ` · ${p.action}` : ''}
+          <li key={i} className="break-words">
+            {i + 1} · {SHOT[p.shot ?? ''] ?? p.shot}{p.angle && p.angle !== 'eye_level' ? `, ${ANGLE[p.angle] ?? p.angle}` : ''}
+            {' · '}{p.line_lengths?.length ? `대사 ${p.line_lengths.length}줄` : '대사 없음'}
+            {' · '}강조 {(p.emphasis ?? 0.5).toFixed(2)}{p.action ? ` · ${p.action}` : ''}
           </li>
         ))}
       </ol>
@@ -257,7 +256,7 @@ function ItemCard({ item, onJudge, locked }: { item: Item; onJudge: (j: Judgment
         <Preview side={item.a} label="A" provider={item.a_provider} />
         <Preview side={item.b} label="B" provider={item.b_provider} />
       </div>
-      <div role="group" aria-label={`Judge ${item.id}`} className="grid grid-cols-2 gap-1 rounded-[6px] bg-muted p-0.5">
+      <div role="group" aria-label={`${item.id} 판정`} className="grid grid-cols-2 gap-1 rounded-[6px] bg-muted p-0.5">
         {JUDGMENTS.map(([j, text]) => (
           <button key={j} type="button" aria-pressed={item.judgment === j} disabled={locked}
             className="h-6 rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

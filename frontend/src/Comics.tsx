@@ -4,12 +4,10 @@ import { useState } from 'react'
 import { api, errorText } from './api'
 import type { components } from './api/schema'
 import { MAX_PAGES } from './comic/doc'
-import { ChoiceCompare } from './comic/ChoiceCompare'
 import { EpisodeEditor } from './comic/EpisodeEditor'
 import { ImportEpisode } from './comic/ExportPanel'
 import { LayoutPicker, type Filters } from './comic/LayoutPicker'
 import { Locations } from './comic/Locations'
-import { PoseBenchmark } from './comic/PoseBenchmark'
 import { PoseLibrary } from './comic/PoseLibrary'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
@@ -20,29 +18,28 @@ const episodesQuery = { queryKey: ['comics'], queryFn: async () => (await api.GE
 const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
 
 /** Episodes, newest first, one opening in the editor, and a layered package imported as a new one
- * (phase 22); or the location sheets their scenes use, the
- * layout library, the layout chooser comparison (phase 12), the pose library (phase 16) and the pose
- * benchmark (phase 15). */
+ * (phase 22); or the location sheets their scenes use, the layout library and the pose library
+ * (phase 16). The layout chooser comparison and the pose benchmark are developer-mode screens. */
 export function Comics() {
   const { data: episodes = [], isSuccess } = useQuery(episodesQuery)
   const qc = useQueryClient()
   const [open, setOpen] = useState<string | null>(null)
   const [imported, setImported] = useState<{ id: string; warnings: string[] } | null>(null)
-  const [tab, setTab] = useState<'episodes' | 'locations' | 'layouts' | 'chooser' | 'poses' | 'pose'>('episodes')
+  const [tab, setTab] = useState<'episodes' | 'locations' | 'layouts' | 'poses'>('episodes')
   const [filters, setFilters] = useState<Filters>({ count: null, shape: null, order: null })
   if (open) return <EpisodeEditor key={open} id={open} onBack={() => setOpen(null)} />
   return (
     <div className="h-full space-y-3 overflow-y-auto px-4 pb-8">
       <div role="group" aria-label="Comics" className="flex w-fit max-w-full flex-wrap rounded-[6px] bg-muted p-0.5">
-        {(['episodes', 'locations', 'layouts', 'chooser', 'poses', 'pose'] as const).map((t) => (
+        {(['episodes', 'locations', 'layouts', 'poses'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tab === t}
             className="h-6 rounded-[4px] px-2.5 text-xs whitespace-nowrap font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => setTab(t)}>
-            {{ episodes: 'Episodes', locations: 'Locations', layouts: 'Layouts', chooser: 'Layout chooser', poses: 'Pose library', pose: 'Pose benchmark' }[t]}
+            {{ episodes: 'Episodes', locations: 'Locations', layouts: 'Layouts', poses: 'Pose library' }[t]}
           </button>
         ))}
       </div>
-      {tab === 'pose' ? <PoseBenchmark /> : tab === 'poses' ? <PoseLibrary /> :tab === 'chooser' ? <ChoiceCompare /> : tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} /> : tab === 'locations' ? <Locations /> : <>
+      {tab === 'poses' ? <PoseLibrary /> : tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} /> : tab === 'locations' ? <Locations /> : <>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <NewEpisode onCreated={setOpen} />
         <ImportEpisode onImported={(episodeId, warnings) => {

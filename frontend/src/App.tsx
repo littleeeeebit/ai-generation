@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, isTextMode, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, MOSS, runJob, T2I, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Characters } from './Characters'
+import { ChoiceCompare } from './comic/ChoiceCompare'
+import { PoseBenchmark } from './comic/PoseBenchmark'
 import { Comics } from './Comics'
 import { Gallery } from './Gallery'
 import { GenerateBar } from './GenerateBar'
@@ -12,11 +14,7 @@ import { PoseMapEditor } from './PoseEditor'
 import { detailValues, initialValues, ownRequest, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
 import { setLoras, setTurbo, TURBO_MODEL } from './turbo'
-
-const VIEWS = ['Gallery', 'Comics', 'Characters', 'LoRAs', 'Models', 'Settings'] as const
-const VIEW_LABEL: Record<(typeof VIEWS)[number], string> = {
-  Gallery: '갤러리', Comics: '만화', Characters: '캐릭터', LoRAs: 'LoRA', Models: '모델', Settings: '설정',
-}
+import { DEVELOPER_VIEWS, NORMAL_VIEWS, VIEW_LABEL, type DeveloperView, type NormalView } from './views'
 const EXTRACTING = { pose: '포즈', depth: '깊이', grey: '선' } as const
 
 /** useState whose value outlives a reload of the tab (Chrome reloaded it as an H3 job pinned its
@@ -102,7 +100,12 @@ export default function App() {
   }
   const { data: loraList = [] } = useQuery(lorasQuery)
   // Kept across a reload: a backend restart from Settings reloads the page onto the new backend.
-  const [view, setView] = useDraft<(typeof VIEWS)[number]>('view', 'Gallery')
+  const [view, setView] = useDraft<NormalView>('view', 'Gallery')
+  // Developer mode swaps the header's list for the measurement screens; each mode keeps its own view.
+  const [developer, setDeveloper] = useDraft('developer', false)
+  const [devView, setDevView] = useDraft<DeveloperView>('devView', 'PoseBenchmark')
+  const views: readonly (NormalView | DeveloperView)[] = developer ? DEVELOPER_VIEWS : NORMAL_VIEWS
+  const at = developer ? devView : view
   // The full-screen editor open over the gallery; `index` names the control chip it edits. A pose
   // just extracted is named by its map, since its chip is only added on the next render.
   const [editor, setEditor] = useState<
@@ -271,13 +274,13 @@ export default function App() {
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
         <h1 className="text-base font-semibold">studio</h1>
         <nav className="flex flex-wrap gap-1">
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <button
               key={v}
               type="button"
-              aria-current={view === v ? 'page' : undefined}
+              aria-current={at === v ? 'page' : undefined}
               className="h-7 rounded-[6px] px-2 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
-              onClick={() => setView(v)}
+              onClick={() => (developer ? setDevView(v as DeveloperView) : setView(v as NormalView))}
             >
               {VIEW_LABEL[v]}
             </button>
@@ -286,9 +289,22 @@ export default function App() {
         <p className="ml-auto text-xs font-medium text-muted-foreground tabular-nums">
           {h ? [h.ready ? '준비됨' : '시작 중', h.gpu, h.attention, h.model].filter(Boolean).join(' · ') : '연결 안 됨'}
         </p>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={developer}
+          className="h-7 rounded-[6px] border px-2 text-sm font-medium text-muted-foreground hover:text-foreground aria-checked:border-foreground aria-checked:bg-foreground aria-checked:text-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          onClick={() => setDeveloper(!developer)}
+        >
+          개발자
+        </button>
       </header>
       <main className="relative min-h-0 flex-1">
-        {view === 'Gallery' ? (
+        {developer ? (
+          <div className="h-full overflow-y-auto px-4 pb-8">
+            {devView === 'PoseBenchmark' ? <PoseBenchmark /> : <ChoiceCompare />}
+          </div>
+        ) : view === 'Gallery' ? (
           <>
             <Gallery
               onCopy={copy}
