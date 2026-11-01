@@ -16,7 +16,7 @@ import {
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   hinted, moveLine, newSfx, outdatedPlacement, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
   NO_LEAD, RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
-  type PanelPose,
+  type PanelPose, type Renderer,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type SfxSize, SFX_SIZES, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
@@ -71,6 +71,7 @@ const EXPAND_WITH: Record<Provider, string> = {
   gemini: 'Gemini (컷마다 태그를 Google로 보냄)', deepseek: 'DeepSeek (컷마다 태그를 중국 DeepSeek로 보냄)', local: '로컬 (이 PC 안에서)',
 }
 const MODE_LABEL: Record<ColourMode, string> = { colour: '컬러', monochrome: '흑백' }
+const RENDERER_LABEL: Record<Renderer, string> = { anima: 'Anima', moss: 'MOSS + CharRef', moss_page: 'MOSS 페이지' }
 // How comic.crop placed a continuation's cut (service.crop_box), as the last-source row says it.
 const CROP_PLACED: Record<string, string> = { faces: '얼굴 둘레로 ', focus: '고른 점에 맞춰 ', centre: '가운데로(얼굴 없음) ' }
 const CANDIDATE_READ_MS = 3000 // how often a running render's episode is re-read for its candidates
@@ -776,7 +777,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes, draft.settings, hinted(p, draft.scenes, everyDraft)) ? shownPreview.resolved[p.id] : undefined)
   const setSettings = (patch: Partial<Settings>, key: string | null = null) => change((d) => ({ ...d, settings: { ...d.settings, ...patch } }), key)
   const overrides = draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.colour_mode && p.colour_mode !== draft.settings.colour_mode).length, 0)
-  const moss = draft.settings.renderer === 'moss'
+  const moss = (draft.settings.renderer ?? 'anima') !== 'anima' // either MOSS renderer: Anima-only controls are off
   const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
   // 세부 설정: one fold; a section opens itself when something needs it (a script gate, a layout to pick).
   const reveal = (name: string) => {
@@ -1037,15 +1038,16 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             <fieldset className="flex min-w-0 flex-col gap-2">
               <legend className="pb-1.5 text-xs font-medium text-muted-foreground">그리기</legend>
               <div role="group" aria-label="렌더러" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
-                {(['anima', 'moss'] as const).map((m) => (
+                {(['anima', 'moss', 'moss_page'] as const).map((m) => (
                   <button key={m} type="button" aria-pressed={(draft.settings.renderer ?? 'anima') === m}
                     className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     onClick={() => setSettings({ renderer: m })}>
-                    {m === 'anima' ? 'Anima' : 'MOSS + CharRef'}
+                    {RENDERER_LABEL[m]}
                   </button>
                 ))}
               </div>
-              {moss && <p className="text-xs text-muted-foreground">컷마다 첫 인물을 그 인물의 첫 참고 그림으로 그림 · 포즈, 얼굴 보정, 이어 그리기, 톤 통일은 건너뜀</p>}
+              {draft.settings.renderer === 'moss' && <p className="text-xs text-muted-foreground">컷마다 첫 인물을 그 인물의 첫 참고 그림으로 그림 · 포즈, 얼굴 보정, 이어 그리기, 톤 통일은 건너뜀</p>}
+              {draft.settings.renderer === 'moss_page' && <p className="text-xs text-muted-foreground">쪽마다 한 번에 그림: 컷 틀에 맞춰 장면과 효과음까지 그리고, 말풍선과 대사는 그 위에 얹음 · 쪽의 첫 인물을 그 인물의 첫 참고 그림으로 그림 · 포즈, 얼굴 보정, 이어 그리기, 톤 통일, 색 맞추기는 건너뜀</p>}
               <div role="group" aria-label="색 모드" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
                 {(['colour', 'monochrome'] as const).map((m) => (
                   <button key={m} type="button" aria-pressed={draft.settings.colour_mode === m}
@@ -1683,8 +1685,9 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   // An expanding render's final prompt is known once its job expanded it (service.record_expansion).
   const sent = stage?.snapshot?.expanded ? stage.snapshot as { prompt: string; mono: { enabled: boolean; removed_tags: string[] } } : undefined
   // MOSS 3: the run's Picture 1 and the Anima-only stages it skipped (service.ANIMA_ONLY), each with its reason.
-  const moss = stage?.snapshot?.renderer === 'moss'
-    ? stage.snapshot as { picture?: { lead: number | null; artifact_id: number | null }; skipped?: { stage: string; reason: string }[] } : undefined
+  const moss = stage?.snapshot?.renderer === 'moss' || stage?.snapshot?.renderer === 'moss_page'
+    ? stage.snapshot as { renderer: 'moss' | 'moss_page'; picture?: { lead: number | null; artifact_id: number | null }; skipped?: { stage: string; reason: string }[] }
+    : undefined
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
@@ -1820,7 +1823,7 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
       </div>
       {moss && (
         <ul aria-label="MOSS로 그림" className="-mt-1 space-y-0.5 text-xs text-muted-foreground">
-          <li>MOSS + CharRef · {moss.picture?.artifact_id != null ? `그림 1: #${moss.picture.artifact_id}` : '참고 그림 없음: 태그로 그림'}</li>
+          <li>{RENDERER_LABEL[moss.renderer]} · {moss.picture?.artifact_id != null ? `그림 1: #${moss.picture.artifact_id}` : '참고 그림 없음: 태그로 그림'}</li>
           {(moss.skipped ?? []).map((s) => <li key={s.stage}>건너뜀: {s.reason}</li>)}
         </ul>
       )}

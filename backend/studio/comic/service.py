@@ -128,6 +128,14 @@ staging.VERIFIED), one drawn reversed or unverifiable is a notice. A mirror run 
 stores a flipped copy of a panel's art and sets the server's `Panel.mirror`, flipping every
 fraction of the art in the same write (set_mirror). Every reader of a panel's art goes through
 art_id: the copy while mirror is on and the copy is of the current image, else the image.
+
+MOSS 4: on the `moss_page` renderer a page is one comic.page_render job (start_page_render): t2i.moss
+draws the page from its JSON layout (studio.comic.pagelayout), started from a scaffold of its
+frames, SeedVR2 brings it to 2400 px tall, comic.page_cut cuts each frame. A page run (stage
+`page`) records the layout, the upscale and the timings; each panel gets a render run of one
+candidate that settles as a MOSS run does (page_rendered), and the page's sounds take the layout's
+places, locked: the model drew them (showing leaves them unlettered). Its balloons are vector and
+placed on the cuts by the bubble stage, as on any renderer.
 """
 
 import hashlib
@@ -150,6 +158,7 @@ from studio.comic import (
     layouts,
     lettering,
     mica,
+    pagelayout,
     poses,
     prompts,
     render,
@@ -226,7 +235,13 @@ T2I_ONLY = ("ratios", "megapixels", "detail_faces")  # what an i2i request of a 
 # MOSS 3: a panel on MOSS Base, the card's sampling (t2i.moss's defaults) at the render's megapixels,
 # CharRef drawing its first staged character from that character's first reference.
 MOSS_RENDER = {"variant": "base", "megapixels": RENDER["megapixels"], "batch": 1}
-PIPELINE = {"anima": "t2i.anima", "moss": "t2i.moss"}
+PIPELINE = {"anima": "t2i.anima", "moss": "t2i.moss", "moss_page": "t2i.moss"}
+# MOSS 4: a page on MOSS Base at its layout's canvas (pagelayout.CAP), the card's sampling, started
+# from the layout's scaffold (comic.page_scaffold: white gutters, the frames outlined) at this
+# strength: from noise the model draws its own grid, not the layout's. Measured on one page
+# (docs/plans/moss/4-page-layout.md): 0.8 keeps the scaffold's flat grey, 0.95 lets the grid drift.
+PAGE_RENDER = {"variant": "base", "batch": 1, "strength": 0.9, "negative_prompt": pagelayout.NEGATIVE}
+PAGE_STEPS = ("comic.page_render", "comic.page_scaffold", "comic.page_cut")
 # What a MOSS panel skips, and why: each one runs Anima on the panel, which would redraw it in Anima's style.
 ANIMA_ONLY = {
     "pose": "pose controls are Anima LLLite: the panel renders without its pose",
@@ -235,10 +250,18 @@ ANIMA_ONLY = {
     "unify": "the unifying pass is i2i.anima: the panel keeps its art",
     "loras": "the sheets' LoRAs are Anima LoRAs: MOSS takes none",
 }
+# What a `moss_page` panel skips besides: the scene colour match moved cuts of one page apart (navy to purple).
+PAGE_SKIPS = {"colour": "the page is one render: its panels already share its palette, so colour matching leaves them as drawn"}
 
 
 def moss(es: EpisodeSettings) -> bool:
-    return es.renderer == "moss"
+    """Either MOSS renderer: every Anima-only stage is skipped (ANIMA_ONLY)."""
+    return es.renderer in ("moss", "moss_page")
+
+
+def paged(es: EpisodeSettings) -> bool:
+    """MOSS 4: each page drawn at once by MOSS from its layout."""
+    return es.renderer == "moss_page"
 
 
 def detailing(es: EpisodeSettings) -> bool:
@@ -314,8 +337,8 @@ def _settings_storage(raw: dict, st: dict) -> dict:
         st["upscale_settings"] = up
     else:
         st.pop("upscale_settings", None)
-    if raw.pop("renderer", "anima") == "moss":
-        st["renderer"] = "moss"
+    if (renderer := raw.pop("renderer", "anima")) != "anima":
+        st["renderer"] = renderer
     else:
         st.pop("renderer", None)
     if (end := raw.pop("cfg_end", 1.0)) != 1.0:
@@ -641,6 +664,8 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     reference is its Picture 1 (picture_lead), not what it skips (ANIMA_ONLY: LoRAs, pose, the
     panel it continues from); an Anima panel hashes as before. Speed 2: an Anima panel's CFG end,
     when it is not 1."""
+    if paged(es):
+        return page_input_hash(page_with(ps, p), sc, es, ps)
     r = prompts.resolve(p, sc)
     hint = render_hint(p, sc, es, ps)[0] if p.scene_id is not None else None
     if moss(es):
@@ -682,6 +707,34 @@ def picture_lead(p: Panel, sc: Script, ps: list[Page]) -> int | None:
     order = staging.of(scene, scene_panels(ps, scene.id)) if scene is not None else []
     staged = [int(r[5:]) for r in order if r.startswith("lead:") and int(r[5:]) in p.leads]
     return next(iter([*staged, *p.leads]), None)
+
+
+def page_with(ps: list[Page], p: Panel) -> Page:
+    return next(page for page in ps if any(q.id == p.id for q in page.panels))
+
+
+def page_layout(page: Page, sc: Script, es: EpisodeSettings, ps: list[Page]) -> pagelayout.Layout:
+    return pagelayout.cached(page, sc, mono_panels(page, es), ps)
+
+
+def page_lead(page: Page, sc: Script, ps: list[Page]) -> int | None:
+    """MOSS 4: the lead a page draws from its reference: the picture_lead of its first panel with a lead."""
+    return next((lead for p in page.in_order() if (lead := picture_lead(p, sc, ps)) is not None), None)
+
+
+def page_image(lay: pagelayout.Layout) -> dict:
+    """The page's t2i.moss request (seed and reference aside): the compiled layout at the canvas."""
+    w, h = lay.t.width, lay.t.height
+    return {**PAGE_RENDER, "prompt": lay.prompt, "ratios": [f"{w}:{h}"], "megapixels": w * h / 1024**2}
+
+
+def page_input_hash(page: Page, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str:
+    """What every panel of a `moss_page` page hashes: the page's compiled layout, its canvas, the
+    settings and the lead whose reference is Picture 1. Stored balloon boxes and sound positions are
+    not in it (pagelayout.key), so writing a render's boxes back stales nothing."""
+    lay = page_layout(page, sc, es, ps)
+    return _hash({"v": HASH_VERSION, "pipeline": PAGE_STEPS[0], "model": MOSS_BASE, "prompt": lay.prompt,
+                  "canvas": [lay.t.width, lay.t.height], "settings": PAGE_RENDER, "picture": page_lead(page, sc, ps)})  # fmt: skip
 
 
 def picture(store: Store, lead: int | None) -> int | None:
@@ -1063,6 +1116,8 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
     ps, sc, es = pages(ep), script(ep), settings(ep)
+    if paged(es):  # MOSS 4: the panel's whole page, at once
+        return start_page_render(store, submit, ep, revision, request_id, panel_id)
     p = panel(ps, panel_id)
     if p is None:
         raise Invalid(f"no panel {panel_id} in this episode")
@@ -1105,10 +1160,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         if ref is not None:
             image["reference"] = ref
         shown = {"lead": lead, "artifact_id": ref}
-        posed = poses.plan(store, p, render_size(p))["status"] in ("applied", "error") or bool(p.controls)
-        would = {"loras": bool(r.loras), "pose": posed, "continuation": p.continues_from is not None,
-                 "detail": es.detail_faces, "unify": es.unify.enabled and p.scene_id is not None}
-        skipped = [{"stage": k, "reason": ANIMA_ONLY[k]} for k, on in would.items() if on]
+        skipped = _skips(store, p, r, es)
         pose, controls = None, []
     elif prev is not None:
         pose, controls = prev["snapshot"].get("pose"), prev["snapshot"].get("controls", [])
@@ -1173,6 +1225,146 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     st["panels"][panel_id] = {**st["panels"].get(panel_id, {}), "run_id": run_id}
     ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
     return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
+
+
+def _skips(store: Store, p: Panel, r: prompts.Resolved, es: EpisodeSettings) -> list[dict]:
+    """What a MOSS panel skips that would have run on Anima, each with its reason (ANIMA_ONLY)."""
+    posed = poses.plan(store, p, render_size(p))["status"] in ("applied", "error") or bool(p.controls)
+    would = {"loras": bool(r.loras), "pose": posed, "continuation": p.continues_from is not None,
+             "detail": es.detail_faces, "unify": es.unify.enabled and p.scene_id is not None}
+    return [{"stage": k, "reason": ANIMA_ONLY[k]} for k, on in would.items() if on]
+
+
+# --- MOSS 4: a page at once -----------------------------------------------------------------------
+
+
+def start_page_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
+                      panel_id: str) -> dict:
+    """Queue comic.page_render for the page holding `panel_id` (module docstring, MOSS 4): the page
+    run, and a render run of one candidate for each of its panels, stored with the job. Invalid while
+    a panel of the page renders. Returns the named panel's run."""
+    st = state(ep)
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    p = panel(ps, panel_id)
+    if p is None:
+        raise Invalid(f"no panel {panel_id} in this episode")
+    page = page_with(ps, p)
+    for q in page.panels:
+        if (run := _current_run(st, str(q.id))) is not None and run["status"] == "running":
+            raise Invalid(f"page {page.index + 1}, panel {q.order + 1} is rendering: the page is drawn at once, so wait for it")
+    lay = page_layout(page, sc, es, ps)
+    lead = page_lead(page, sc, ps)
+    ref = picture(store, lead)
+    seed = secrets.randbelow(2**32)
+    t = lay.t
+    image = {**page_image(lay), "seed": seed, **({"reference": ref} if ref is not None else {})}
+    cuts = {str(q.id): list(t.cut(pagelayout.frame_box(q))) for q in page.in_order()}
+    runs = {pid: str(uuid.uuid4()) for pid in cuts}
+    page_run = str(uuid.uuid4())
+    upscale = {"scale": t.scaled[1] / t.height, "max_resolution": UPSCALE_MAX, "seed": seed}
+    frames = [[list(t.to_canvas(x * pagelayout.W, y * pagelayout.H)) for x, y in q.polygon] for q in page.in_order()]
+    job = submit(PAGE_STEPS[0], {"episode_id": ep.id, "run_id": page_run, "image": image, "cuts": cuts, "frames": frames,
+                                 "scaled": list(t.scaled), "upscale": upscale})  # fmt: skip
+    concrete = json.loads(job.request_json)["image"]
+    h = page_input_hash(page, sc, es, ps)
+    shown = {"lead": lead, "artifact_id": ref}
+    for q in page.in_order():
+        pid = str(q.id)
+        r, fin = resolved(q, sc, es, ps)
+        group = PanelCandidates(count=1, base_seed=seed, items=[PanelCandidate(index=0, seed=seed)])
+        snap = {k: v for k, v in _snapshot(r, fin, concrete, None, q, group, None, None, None).items() if k != "hash"}
+        x0, y0, x1, y1 = cuts[pid]
+        snap["geometry"] |= {"render_size": [x1 - x0, y1 - y0], "clamped": False}
+        matched = es.colour_match and q.scene_id is not None and prompts.colour_mode(q, es) == "colour"
+        skipped = _skips(store, q, r, es) + ([{"stage": "colour", "reason": PAGE_SKIPS["colour"]}] if matched else [])
+        snap |= {"renderer": "moss_page", "page_run": page_run, "picture": shown, "skipped": skipped}
+        snap["hash"] = _hash(snap)
+        # A cut is saved with no seed, so recovery matches none: a page cut short is rendered again.
+        steps = [{"target": pid, "pipeline": "comic.page_cut", "request_hash": _hash({"page_run": page_run, "panel": pid}),
+                  "seed": seed, "parents": [], "outputs": None, "candidate": 0}]  # fmt: skip
+        st["runs"][runs[pid]] = {
+            "id": runs[pid], "stage": "render", "targets": [pid], "request_id": f"{request_id}:{pid}", "input_hash": h,
+            "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": steps, "attention": None,
+            "snapshot": snap, "candidates": group.model_dump(), "resumed_from": None, "keep": None,
+            "detail_hash": detail_hash(es), "phase": "rendering",
+        }  # fmt: skip
+        st["panels"][pid] = {**st["panels"].get(pid, {}), "run_id": runs[pid]}
+    st["runs"][page_run] = {
+        "id": page_run, "stage": "page", "targets": list(cuts), "request_id": request_id, "input_hash": h, "job_id": job.id,
+        "status": "running", "outputs": [], "error": None, "attention": None, "steps": [], "page_id": str(page.id),
+        "panel_runs": runs, "canvas": [t.width, t.height], "prompt": lay.prompt,
+        "picture": shown, "raw": None, "upscale": None, "notice": None, "timing": {},
+    }  # fmt: skip
+    st["requests"][request_id] = runs[panel_id]
+    st.setdefault("page_runs", {})[str(page.id)] = page_run
+    ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
+    return {"run_id": runs[panel_id], "job_id": job.id, "revision": ep.revision}
+
+
+def _page_running(store: Store, episode_id: str, run_id: str):
+    """The episode, its state, the page run, the pages, script and settings, the run's page and that
+    page's layout as it is now; None once the run is not running or a cancel was asked."""
+    if (found := _running(store, episode_id, run_id)) is None or found[2].get("cancel_requested"):
+        return None
+    ep, st, run = found
+    ps, sc, es = pages(ep), script(ep), settings(ep)
+    page = next((x for x in ps if str(x.id) == run["page_id"]), None)
+    if page is None:
+        return None
+    return ep, st, run, ps, sc, es, page, page_layout(page, sc, es, ps)
+
+
+def page_rendered(store: Store, episode_id: str, run_id: str, cuts: dict[str, int], made: dict) -> None:
+    """A page render's end: each panel's cut joins its run as the one candidate, selected, and the run
+    settles (_settle: the panel shows it while it still hashes as queued). When every panel settled
+    current, each sound takes its layout place, locked: the model drew it there.
+    `made`: what the job made (raw, upscaled, notice, timing), recorded on the page run."""
+    if (got := _page_running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run, ps, sc, es, page, lay = got
+    run.update(status="done", outputs=list(cuts.values()), raw=made.get("raw"), upscale=made.get("upscaled"),
+               notice=made.get("notice"), timing=made.get("timing", {}))  # fmt: skip
+    settled = []
+    for pid, rid in run["panel_runs"].items():
+        pr = st["runs"].get(rid)
+        if pr is None or pr["status"] != "running" or pid not in cuts:
+            continue
+        group = PanelCandidates.model_validate(pr["candidates"])
+        item = group.items[0]
+        item.raw_artifact_id, item.status, item.seconds = cuts[pid], "rendered", run["timing"].get("total")
+        _select(group)
+        group.timing = run["timing"]
+        item.detail = Detail(hash=pr["detail_hash"], status="disabled")
+        pr["candidates"] = group.model_dump()
+        pr["steps"][0]["outputs"] = [cuts[pid]]
+        _settle(ps, sc, es, st, pr)
+        settled.append(pr["status"] == "review")
+    if len(settled) == len(page.panels) and all(settled):
+        sounds = {s.id: s for s in lay.placed.sfx}
+        page.sfx[:] = [sounds[s.id].model_copy(update={"position_locked": True}) if s.id in sounds else s for s in page.sfx]
+    _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))
+
+
+def page_failed(store: Store, episode_id: str, run_id: str, error: str) -> None:
+    """A page render that raised: its panels' runs fail with it (a retry renders the page again)."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    run.update(status="failed", error=error)
+    for rid in run["panel_runs"].values():
+        if (pr := st["runs"].get(rid)) is not None and pr["status"] == "running":
+            group = PanelCandidates.model_validate(pr["candidates"])
+            group.items[0].status, group.items[0].error = "failed", error
+            pr.update(status="failed", error=error, candidates=group.model_dump())
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def page_estimate(st: dict) -> dict | None:
+    """What one page's render has taken in this episode (MOSS 4), as render_estimate does for candidates."""
+    times = [r["timing"]["total"] for r in st["runs"].values()
+             if r["stage"] == "page" and r["status"] == "done" and r["timing"].get("total")]  # fmt: skip
+    recent = times[-ESTIMATE_SAMPLES:]
+    return {"low": min(recent), "high": max(recent), "samples": len(recent)} if recent else None
 
 
 def _item(run: dict, index: int) -> tuple[PanelCandidates, PanelCandidate]:
@@ -1581,7 +1773,7 @@ def matchable(p: Panel, es: EpisodeSettings) -> bool:
     """Whether p's art is colour-matched in its scene: it has art and a scene, is drawn in colour
     and the user did not exclude it."""
     return (p.image_id is not None and p.scene_id is not None and prompts.colour_mode(p, es) == "colour"
-            and p.id not in es.colour_of(p.scene_id).excluded)  # fmt: skip
+            and p.id not in es.colour_of(p.scene_id).excluded and not paged(es))  # fmt: skip
 
 
 def accepted_now(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) -> bool:
@@ -1626,6 +1818,8 @@ def colour_plan(p: Panel, ref: Panel | None, es: EpisodeSettings, st: dict) -> d
         plan["status"] = "skipped_mono"
     elif p.id in col.excluded:
         plan["status"] = "excluded"
+    elif paged(es):  # MOSS 4: left as rendered (PAGE_SKIPS)
+        plan |= {"status": "identity", "page": True}
     elif ref is not None and ref.id == p.id:
         plan |= {"status": "identity", "reference_panel_id": str(p.id)}
     elif col.strength == 0:  # needs no reference: nothing moves
@@ -1680,8 +1874,17 @@ def showing(page: Page, panels_: dict, st: dict, es: EpisodeSettings | None = No
     shown = page.model_copy(deep=True)
     for p in shown.panels:
         p.image_id = v["shown_id"] if (v := panels_.get(str(p.id))) is not None else art_id(p, st)
+    # MOSS 4: a sound in a panel a page render drew is in its art already, so it is not lettered again.
+    drawn = {p.id for p in shown.panels if page_drawn(st, str(p.id))}
+    if drawn:
+        shown.sfx = [s for s in shown.sfx if (h := bubbles.home(shown, s)) is None or h.id not in drawn]
     sync_balloon_art(shown, settings_=es)
     return shown
+
+
+def page_drawn(st: dict, panel_id: str) -> bool:
+    """Whether the panel's current render is a page render's cut (MOSS 4)."""
+    return ((_current_run(st, panel_id) or {}).get("snapshot") or {}).get("renderer") == "moss_page"
 
 
 def colour_unfinished(page: Page, panels_: dict, sc: Script) -> str | None:
@@ -3519,7 +3722,7 @@ def render_estimate(st: dict) -> dict | None:
     """What one candidate's render has taken in this episode: the fastest and slowest of the latest
     ESTIMATE_SAMPLES (a cold start, loading Anima, among them shows as the slow end), or None
     before any. The editor multiplies it by the candidates a render makes."""
-    times = [c["seconds"] for r in st["runs"].values() if r.get("candidates")
+    times = [c["seconds"] for r in st["runs"].values() if r.get("candidates") and r["snapshot"].get("renderer") != "moss_page"
              for c in r["candidates"]["items"] if c.get("seconds") is not None]  # fmt: skip
     recent = times[-ESTIMATE_SAMPLES:]
     return {"low": min(recent), "high": max(recent), "samples": len(recent)} if recent else None

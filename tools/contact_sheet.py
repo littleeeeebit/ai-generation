@@ -159,7 +159,7 @@ def comic_rows(api: str, ep_id: str) -> list[tuple[list[tuple[str, Image.Image]]
                 placed = f"{r['px']:g} px · cost {r['cost']:.1f} · {', '.join(r['attention']) or 'no flags'}" if r else "not placed"
                 lock = " · placed by hand" if r and r["locked"] else ""
                 lines.append(f"{n}.{k} {names.get(ln['speaker_ref'], ln['speaker_ref'] or 'narration')} ({ln['emotion']}): {ln['text']} · {placed}{lock}")
-        exports = [x for x in ep["exports"] if x["page_id"] == page["id"]]
+        exports = [x for x in ep["exports"] if x.get("page_id") == page["id"]]  # a PDF or CBZ has no page
         if exports:
             png = get(api, f"/comics/{ep_id}/exports/{exports[-1]['id']}", raw=True)
             cells.append((f"export{' (stale)' if exports[-1]['stale'] else ''}", Image.open(io.BytesIO(png)).convert("RGB")))

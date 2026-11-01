@@ -475,12 +475,15 @@ def forward(transformer, latents: torch.Tensor, t, context: torch.Tensor, kv: di
 
 @timing.phase("sampling")
 def sample(transformer, positive, negative, size, steps: int, cfg: float, shift: float,
-           skip: int | None, seed: int, on_step=None, reference: torch.Tensor | None = None) -> torch.Tensor:  # fmt: skip
+           skip: int | None, seed: int, on_step=None, reference: torch.Tensor | None = None,
+           init: torch.Tensor | None = None, strength: float = 1.0) -> torch.Tensor:  # fmt: skip
     """MOSSImagePipeline.__call__'s loop for one image: float32 noise from a CPU generator, CFG
     with the negative branch skipping block `skip`, fp32 Euler updates; at CFG 1 no negative
     branch and `negative` may be None. `reference`: a reference's latents (reference_latents),
     whose K/V each branch computes once for this image and reuses every step; without one the
-    stock forward runs. Runs where the transformer is. Returns the latents."""
+    stock forward runs. `init` (init_latents of the image's size): the loop runs the last
+    `strength` of the schedule from the init noised to that step's sigma (σ·noise + (1−σ)·init).
+    Runs where the transformer is. Returns the latents."""
     from studio.engine.pipeline_moss_image import MOSSImageScheduler
 
     w, h = size
@@ -489,6 +492,12 @@ def sample(transformer, positive, negative, size, steps: int, cfg: float, shift:
     scheduler.set_timesteps(steps, device=device)
     gen = torch.Generator("cpu").manual_seed(seed)
     latents = torch.randn((1, LATENT_CHANNELS, h // PATCH, w // PATCH), generator=gen, dtype=torch.float32).to(device)
+    first = 0
+    if init is not None:
+        first = len(scheduler.timesteps) - max(1, round(len(scheduler.timesteps) * strength))
+        sigma = float(scheduler.sigmas[first])
+        latents = sigma * latents + (1 - sigma) * init.to(device, torch.float32)
+        scheduler.set_begin_index(first)
     pos, neg = positive[None], (negative[None] if cfg != 1.0 else None)
     skip_kwargs = {"skip_layers": [skip]} if skip is not None else {}
     skipped = frozenset(skip_kwargs.get("skip_layers", ()))
@@ -499,8 +508,8 @@ def sample(transformer, positive, negative, size, steps: int, cfg: float, shift:
         neg_kv = reference_kv(transformer, reference, neg.shape[1], skipped) if neg is not None else None
         stream = KvStream(next(iter(pos_kv.values())), device) if device.type == "cuda" else None
         log.info("moss reference %dx%d: K/V of both branches in %.1f s", *reference.shape[-2:], time.monotonic() - start)
-    n = len(scheduler.timesteps)
-    for i, t in enumerate(scheduler.timesteps):
+    n = len(scheduler.timesteps) - first
+    for i, t in enumerate(scheduler.timesteps[first:]):
         timing.step()
         with torch.no_grad():
             if reference is None:
@@ -557,6 +566,20 @@ def reference_latents(vae, picture) -> torch.Tensor:
     nh, nw = (max(PATCH, min(round(s / PATCH), o // PATCH) * PATCH) for s, o in ((nh, h), (nw, w)))
     if (nh, nw) != (h, w):
         img = F.interpolate(img, size=(nh, nw), mode="bilinear")
+    return _encode(vae, img)
+
+
+@timing.phase("VAE encode")
+def init_latents(vae, picture, size: tuple[int, int]) -> torch.Tensor:
+    """(1, 128, h/16, w/16) latents of an init picture (PIL) resized to the image's `size` (w, h), as reference_latents encodes."""
+    from PIL import Image
+    from torchvision.transforms.functional import to_tensor
+
+    return _encode(vae, to_tensor(picture.convert("RGB").resize(size, Image.Resampling.LANCZOS))[None])
+
+
+def _encode(vae, img: torch.Tensor) -> torch.Tensor:
+    """Pixels (1, 3, h, w) in 0–1 to latents: the posterior mean, packed 2×2 as (c pi pj), batch-norm normalised."""
     device = next(vae.parameters()).device
     with torch.no_grad():
         z = vae.encode((img * 2 - 1).to(device, vae.dtype)).latent_dist.mode()

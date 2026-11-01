@@ -90,6 +90,9 @@ PRIOR = {
     "script": (10, 90), "layout": (3, 25), "candidate": (37, 55), "score": (2, 11), "detail": (33, 52),
     "colour": (1, 7), "unify": (51, 66), "upscale": (41, 60), "detect": (1, 6), "balloon_art": (40, 120),
     "export": (1, 4), "moss_candidate": (125, 170),  # MOSS Base + CharRef at 832×1216 (docs/plans/moss/2-charref.md)
+    # MOSS 4: a page at 1024×1440, 45 of 50 steps from its scaffold: 251 s cold (40 s of it the load) on
+    # the RTX 3080 (docs/plans/moss/4-page-layout.md), the high end with a SeedVR2 upscale
+    "moss_page": (200, 320),
 }  # fmt: skip
 PAGE_BYTES = 6 * 1024**2  # about what one page weighs in a PNG, PDF or CBZ export, generously
 
@@ -266,6 +269,9 @@ def notices(ep: Episode) -> list[dict]:
                 why = "; ".join(s["reason"] for s in skipped)
                 out.append({"stage": "render", "target": str(p.id), "blocking": False,
                             "message": f"Page {page.index + 1}, panel {p.order + 1}: skipped on MOSS: {why}"})  # fmt: skip
+        pr = st["runs"].get(st.get("page_runs", {}).get(str(page.id)) or "")
+        if pr is not None and pr["status"] == "done" and pr.get("notice") and any(service.page_drawn(st, str(p.id)) for p in page.panels):  # MOSS 4
+            out.append({"stage": "render", "target": None, "blocking": False, "message": f"Page {page.index + 1}: {pr['notice']}"})
     return out
 
 
@@ -357,17 +363,30 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     info.append(f"layouts: {ready['name']}" + (" (adopted)" if named == "mica" else "" if layout_provider else " (Mica not adopted)"))
     # Rendering: Anima (or MOSS with CharRef), the scorer for more than one candidate, the face detailer.
     renders = len(render_todo(ep)) if todo_script["panels"] == "accepted" else high
-    for name in ("comic.render", service.PIPELINE[es.renderer], *(("detail.face",) if service.detailing(es) else ())):
+    paged = service.paged(es)
+    if paged:  # MOSS 4: a render is a page
+        renders = len({service.page_with(ps, service.panel(ps, pid)).id for pid, _ in render_todo(ep)}) \
+            if todo_script["panels"] == "accepted" else pages_n  # fmt: skip
+    for name in ("comic.render", service.PIPELINE[es.renderer], *(("detail.face",) if service.detailing(es) else ()),
+                 *(service.PAGE_STEPS if paged else ())):  # fmt: skip
         if renders and name not in pipelines:
             blocking.append(f"this server does not run {name}")
+    if paged and renders:
+        up = pipelines.get("upscale.seedvr2")
+        why = seedvr2_missing(up.weights_dir) if up is not None else "upscale.seedvr2 is not installed on this server"
+        if why:
+            info.append(f"SeedVR2 cannot run ({why}): each page is resized to 2400 px tall instead of upscaled")
     if renders and not service.moss(es) and engine is not None and engine.has(ANIMA) \
             and not (settings.models_dir / ANIMA_FOLDER / "modular_model_index.json").is_file():
         blocking.append(f"Anima is not converted at {ANIMA_FOLDER}: run `python tools/convert_anima29b.py`")
     if renders and service.moss(es) and not (settings.loras_dir / t2i_moss.CHARREF).is_file():
         blocking.append(f"MOSS panels draw their character through CharRef, which is missing: {t2i_moss.CHARREF_FETCH}")
-    if service.moss(es):
+    if paged:
+        info.append("renderer: MOSS page (each page drawn at once from its layout, its sound effects by the model, its balloons "
+                    "vector; pose controls, face detail, continuation, the unifying pass and colour matching are skipped)")  # fmt: skip
+    elif service.moss(es):
         info.append("renderer: MOSS Base + CharRef (pose controls, face detail, continuation and the unifying pass are skipped)")
-    if renders and es.candidates > 1 and (why := scoring.missing(settings)):
+    if renders and es.candidates > 1 and not paged and (why := scoring.missing(settings)):
         blocking.append(f"{es.candidates} candidates need the scorer: {why}")
     # Post stages.
     ups = service.post_view(ps, st, sc, es)[3]
@@ -404,6 +423,9 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     cand = own(service.render_estimate(st), PRIOR["moss_candidate" if service.moss(es) else "candidate"])
     per_render = [es.candidates * c + (PRIOR["score"][k] if es.candidates > 1 else 0) + (PRIOR["detail"][k] if service.detailing(es) else 0)
                   for k, c in enumerate(cand)]  # fmt: skip
+    if paged:  # a page each: its render, upscale and cut
+        per_render = list(own(service.page_estimate(st), PRIOR["moss_page"]))
+    fewest = renders if todo_script["panels"] == "accepted" or paged else low  # renders at the low end
     if todo_script["panels"] == "accepted":
         passes = service.post_view(ps, st, sc, es)[2]
         unifies = sum(1 for v in passes.values() if v["required"] and not v["current"])
@@ -413,7 +435,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     parts = {
         "script": lo_hi(len(generates), PRIOR["script"]),
         "layout": lo_hi(pages_n if asks else 0, PRIOR["layout"]),
-        "render": [renders * per_render[0] if todo_script["panels"] == "accepted" else low * per_render[0], renders * per_render[1]],
+        "render": [fewest * per_render[0], renders * per_render[1]],
         "colour": lo_hi(len(sc.scenes) or 1, PRIOR["colour"]) if es.colour_match else [0, 0],
         "unify": lo_hi(unifies, own(service.unify_estimate(st), PRIOR["unify"])),
         "upscale": lo_hi(upscaling, own(service.upscale_estimate(st), PRIOR["upscale"])),

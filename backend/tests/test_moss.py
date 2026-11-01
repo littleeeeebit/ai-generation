@@ -141,7 +141,21 @@ def test_a_moss_jobs_sampling_is_timed_with_its_steps():
     timing.run(rec, moss.sample, ZeroTransformer(), torch.randn(3, 8), torch.randn(3, 8), (32, 32), 4, 3.0, 5.0, 22, 0)
     assert rec.steps == 4 and set(rec.phases) == {"sampling"}  # two forwards a step, one step each
     # the job's other MOSS phases are the same marker on the engine's functions
-    assert all(f.__wrapped__ for f in (moss.embeds, moss.reference_latents, moss.decode, lora.moss_apply))
+    assert all(f.__wrapped__ for f in (moss.embeds, moss.reference_latents, moss.init_latents, moss.decode, lora.moss_apply))
+
+
+def test_an_init_runs_the_last_strength_of_the_schedule_from_the_init_noised_to_that_sigma():
+    """With a zero velocity the Euler steps leave the latents alone: what comes back is the start."""
+    from studio.engine.pipeline_moss_image import MOSSImageScheduler
+
+    t, init = ZeroTransformer(), torch.full((1, moss.LATENT_CHANNELS, 2, 2), 3.0)
+    out = moss.sample(t, torch.randn(3, 8), None, (32, 32), 10, 1.0, 5.0, 22, 0, init=init, strength=0.6)
+    assert len(t.seen) == 6
+    s = MOSSImageScheduler(shift=5.0)
+    s.set_timesteps(10)
+    sigma = float(s.sigmas[len(s.timesteps) - 6])
+    noise = torch.randn(out.shape, generator=torch.Generator("cpu").manual_seed(0))
+    assert 0.8 < sigma < 1 and torch.allclose(out, sigma * noise + (1 - sigma) * init)
 
 
 def test_the_key_map_names_missing_and_leftover_keys(tmp_path):
