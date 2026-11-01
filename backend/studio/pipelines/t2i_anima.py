@@ -14,6 +14,7 @@ from studio.pipelines.anima_base import (  # noqa: F401 - LoraRef, NEGATIVE: re-
     AnimaPipeline,
     AnimaRequest,
     LoraRef,
+    SnapRef,
     round16,
 )
 from studio.pipelines.base import Output, RunContext
@@ -46,6 +47,7 @@ class T2IAnimaRequest(AnimaRequest):
     # and weight syntax (studio.engine.parity). A request without the key is 1 (_legacy_engine).
     engine: Literal[1, 2] = 2
     detail_faces: detail_face.FaceDetail | None = Field(None, title="Detail faces")
+    snapref: SnapRef | None = Field(None, title="SnapRef")  # comic plan 24: draw the character from a picture
 
     @model_validator(mode="before")
     @classmethod
@@ -124,7 +126,8 @@ class T2IAnima(AnimaPipeline, RatioBag):
             ratio = self.draw(req.ratios)
             gen, detail = detail_face.spans(req, b)
             image = self.sample(
-                pipe, req, ctx, prompt=prompts[b], seed=seed, size=size(ratio, req.megapixels), span=gen
+                pipe, req, ctx, prompt=prompts[b], seed=seed, size=size(ratio, req.megapixels), span=gen,
+                reference=req.snapref,
             )
             # The assembled prompt and no expand: copying these back reproduces the image
             # without calling an LLM.
@@ -138,6 +141,7 @@ class T2IAnima(AnimaPipeline, RatioBag):
                     "origin": origins[b],
                 }
             ).model_dump()
-            out = Output(image=image, seed=seed, params=params, parents=[c.map for c in req.controls])
+            refs = req.snapref.images if req.snapref else []
+            out = Output(image=image, seed=seed, params=params, parents=[c.map for c in req.controls] + refs)
             outputs += detail_face.after(self, self.detailer, pipe, req, ctx, out, prompts[b], detail, len(outputs))
         return outputs

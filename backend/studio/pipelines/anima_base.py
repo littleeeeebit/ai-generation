@@ -90,6 +90,40 @@ def artifact(info: ValidationInfo, id: int, kind: str | tuple[str, ...], field: 
     return ref
 
 
+class SnapRef(BaseModel):
+    """Comic plan 24: one picture of the character(s) to draw, through SnapRef v1a (engine.snapref).
+    Two pictures are stitched side by side, left to right as listed: two people, each drawn from
+    their half, the prompt saying who stands where."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    images: list[int] = Field(min_length=1, max_length=2, title="Pictures")
+    strength: float = Field(0.0, ge=-3.0, le=3.0)  # attention to the reference, log scale; 0 = as trained
+    mode: Literal["cs", "char"] = "cs"  # cs: character and style; char: character only
+    megapixels: float = Field(1.0, ge=0.25, le=1.0, title="Megapixels")  # trained at <= 1 MP
+    guidance: float | None = Field(None, ge=1.0, le=15.0)  # ref guidance (one extra pass a step); None: off
+    in_uncond: bool = False  # the negative pass reads it too: weaker, closer to the prompt
+    _images: list[ArtifactRef] = PrivateAttr()
+
+    @model_validator(mode="after")
+    def _pictures(self, info: ValidationInfo):
+        self._images = [artifact(info, i, "image", "snapref") for i in self.images]
+        return self
+
+    def reference(self):
+        """The engine's Reference, its pictures read now; one removed since validation fails the job."""
+        from studio.engine import snapref
+
+        pictures = []
+        for ref in self._images:
+            if not ref.path.is_file():
+                raise FileNotFoundError(f"reference {ref.path.name} was removed after the job was queued")
+            with Image.open(ref.path) as im:
+                pictures.append(im.convert("RGB"))
+        image = pictures[0] if len(pictures) == 1 else snapref.stitch(pictures)
+        return snapref.Reference(image, self.strength, self.mode, self.megapixels, self.guidance, self.in_uncond)
+
+
 # Pose defaults higher: its card calls it "noticeably weaker" than the others.
 CONTROL_STRENGTH = {"pose": 1.5, "depth": 1.0, "any": 1.0}
 
@@ -431,11 +465,14 @@ class AnimaPipeline:
         span: tuple[float, float],
         latents=None,  # a source's, for i2i: sampling starts from it noised to `denoise`
         denoise: float = 1.0,
+        reference: SnapRef | None = None,  # plan 24
     ):
-        """One image on the text-to-image path, with the request's controls on while it runs."""
+        """One image on the text-to-image path, with the request's controls and reference on while
+        it runs. Ref guidance needs every step's CFG and its own extra pass, so it runs with no step
+        cache and no CFG tail; the job's timings say so."""
         import torch
 
-        from studio.engine import step_cache  # diffusers' hooks: loaded with the model, not at import
+        from studio.engine import snapref, step_cache  # diffusers' hooks: loaded with the model, not at import
 
         ks = self.sampler(req, seed, span, ctx, denoise=denoise)
         pipe.scheduler = ks
@@ -445,7 +482,18 @@ class AnimaPipeline:
             lllite.apply(pipe, controls, req.shift)
         # The step cache skips only on the trajectory it was calibrated on (engine.step_cache).
         cached = step_cache.eligible(req.sampler, req.scheduler, req.shift, req.steps, denoise)
+        stop = pipe.guider._stop if reference is not None else None
         try:
+            if reference is not None:
+                if not snapref.available(pipe):
+                    raise FileNotFoundError("SnapRef v1a not found; run `python tools/fetch_models.py snapref-v1a`")
+                snapref.apply(pipe, reference.reference(), size)
+                if reference.guidance is not None:
+                    if cached:
+                        timing.note("참고 유도: 스텝 캐시 끔")
+                    if stop < 1.0:
+                        timing.note(f"참고 유도: CFG를 모든 스텝에 씀 (cfg_end {stop:g} 끔)")
+                    cached, pipe.guider._stop = False, 1.0
             with step_cache.active(pipe, req.steps) if cached else contextlib.nullcontext():
                 return pipe(
                     prompt=prompt,
@@ -461,6 +509,9 @@ class AnimaPipeline:
         finally:
             if controls:
                 lllite.clear(pipe)
+            if reference is not None:
+                snapref.clear(pipe)
+                pipe.guider._stop = stop
 
 
 def source_image(req: SourceRequest, size: tuple[int, int] | None = None) -> Image.Image:

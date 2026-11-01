@@ -1287,6 +1287,27 @@ export interface paths {
         patch: operations["patch_character_characters__id__patch"];
         trace?: never;
     };
+    "/characters/{id}/reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Reference
+         * @description Comic plan 24: the sheet's reference picture drawn on Anima (character.reference); the
+         *     job puts it first among the sheet's references when it is done.
+         */
+        post: operations["render_reference_characters__id__reference_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/llm": {
         parameters: {
             query?: never;
@@ -2251,7 +2272,8 @@ export interface components {
          *     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
          *     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...);
          *     (phase 18) the unifying pass; (phase 21) per-panel upscaling; (MOSS 3) the panel renderer:
-         *     Anima, or MOSS Base with CharRef (docs/plans/moss/3-comic-renderer.md); (speed 2) the fraction
+         *     Anima, or MOSS Base with CharRef (docs/plans/moss/3-comic-renderer.md) per panel or, `moss_page`
+         *     (MOSS 4), a whole page at once (docs/plans/moss/4-page-layout.md); (speed 2) the fraction
          *     of an Anima render's steps CFG runs on: 1 for an episode without it, the image default for a
          *     new one (service.create).
          */
@@ -2638,6 +2660,25 @@ export interface components {
             };
             /** Tag Seconds */
             tag_seconds: number | null;
+        };
+        /**
+         * Identity
+         * @description A candidate's identity check (comic plan 24): the leads' identity tags the tagger found on it
+         *     and missed (comic.identity); `agreement` found / (found + missed), None with none countable.
+         */
+        Identity: {
+            /** Agreement */
+            agreement?: number | null;
+            /**
+             * Found
+             * @default []
+             */
+            found: string[];
+            /**
+             * Missed
+             * @default []
+             */
+            missed: string[];
         };
         /** ImportOut */
         ImportOut: {
@@ -3232,12 +3273,15 @@ export interface components {
              * @default pending
              * @enum {string}
              */
-            status: "pending" | "rendered" | "scored" | "failed";
+            status: "pending" | "rendered" | "scored" | "failed" | "dropped";
             /** Error */
             error?: string | null;
             /** Seconds */
             seconds?: number | null;
             detail?: components["schemas"]["Detail"] | null;
+            identity?: components["schemas"]["Identity"] | null;
+            /** Strength */
+            strength?: number | null;
         };
         /**
          * PanelCandidates
@@ -3256,7 +3300,7 @@ export interface components {
             /** Selected Index */
             selected_index?: number | null;
             /** Selected By */
-            selected_by?: ("score" | "manual" | "single") | null;
+            selected_by?: ("score" | "manual" | "single" | "identity") | null;
             /**
              * Selections
              * @default []
@@ -4689,7 +4733,7 @@ export interface components {
              * By
              * @enum {string}
              */
-            by: "score" | "manual" | "single";
+            by: "score" | "manual" | "single" | "identity";
             /** At */
             at: string;
         };
@@ -7484,6 +7528,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CharacterInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_reference_characters__id__reference_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Validation Error */

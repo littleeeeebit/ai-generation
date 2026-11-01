@@ -12,11 +12,11 @@ differences each one fixes were measured by tools/parity_compare.py:
 """
 
 from diffusers.modular_pipelines.anima.before_denoise import AnimaTextConditioningStep
-from diffusers.modular_pipelines.anima.denoise import AnimaLoopBeforeDenoiser
+from diffusers.modular_pipelines.anima.denoise import AnimaLoopBeforeDenoiser, AnimaLoopDenoiser
 from diffusers.modular_pipelines.anima.encoders import AnimaTextEncoderStep
 from diffusers.modular_pipelines.modular_pipeline_utils import InputParam
 
-from studio.engine import lllite, prompt, timing
+from studio.engine import lllite, prompt, snapref, timing
 
 ENGINE = InputParam("engine", default=1, type_hint=int, description="1: as shipped, 2: ComfyUI")
 
@@ -73,6 +73,16 @@ class LoopBeforeDenoiser(AnimaLoopBeforeDenoiser):
         return components, block_state
 
 
+class LoopDenoiser(AnimaLoopDenoiser):
+    """As shipped, but while a SnapRef reference is on (comic plan 24): each pass reads it or not,
+    and ref guidance adds its pass."""
+
+    def __call__(self, components, block_state, i, t):
+        if not snapref.active(components):
+            return super().__call__(components, block_state, i, t)
+        return snapref.denoise(self._guider_input_fields, components, block_state, i, t)
+
+
 # The pipeline's top-level blocks and the job phase each one's time counts as (engine.timing).
 PHASES = {"text_encoder": "text encode", "vae_encoder": "VAE encode", "denoise": "sampling", "decode": "VAE decode"}
 
@@ -97,3 +107,4 @@ def install(pipe) -> None:
     for core in blocks.sub_blocks["denoise"].sub_blocks.values():  # text2image, img2img
         core.sub_blocks["text_conditioning"] = TextConditioningStep()
         core.sub_blocks["denoise"].sub_blocks["before_denoiser"] = LoopBeforeDenoiser()
+        core.sub_blocks["denoise"].sub_blocks["denoiser"] = LoopDenoiser()

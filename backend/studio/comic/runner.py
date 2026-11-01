@@ -265,6 +265,10 @@ def notices(ep: Episode) -> list[dict]:
             if pose.get("status") == "no_match":
                 out.append({"stage": "render", "target": str(p.id), "message": f"Page {page.index + 1}, panel {p.order + 1}: {pose.get('reason')}",
                             "blocking": False})  # fmt: skip
+            if bare := [x["lead"] for x in ((run or {}).get("snapshot") or {}).get("pictures", []) if x["artifact_id"] is None]:
+                who = ", ".join(sc.sheets.characters[i].name if i in sc.sheets.characters else f"#{i}" for i in bare)
+                out.append({"stage": "render", "target": str(p.id), "blocking": False,  # plan 24
+                            "message": f"Page {page.index + 1}, panel {p.order + 1}: {who} has no reference picture, so is drawn from tags"})  # fmt: skip
             if skipped := ((run or {}).get("snapshot") or {}).get("skipped"):  # MOSS 3: Anima-only stages, skipped
                 why = "; ".join(s["reason"] for s in skipped)
                 out.append({"stage": "render", "target": str(p.id), "blocking": False,

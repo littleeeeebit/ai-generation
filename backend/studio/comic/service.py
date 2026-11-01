@@ -167,6 +167,7 @@ from studio.comic import (
 from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
+    MAX_CANDIDATES,
     MAX_PAGES,
     MAX_PANELS,
     MAX_SCENES,
@@ -179,6 +180,7 @@ from studio.comic.models import (
     Detail,
     EpisodeSettings,
     GeneratedBalloon,
+    Identity,
     Line,
     Page,
     Pages,
@@ -231,7 +233,10 @@ ESTIMATE_SAMPLES = 8  # the latest candidate render times a render's estimate is
 DETAIL = {"crop_factor": 2.5, "steps": 20, "max_faces": 4}
 # What a face is redrawn with in a panel of more than one character: no one's identity tags.
 GENERIC_FACE = "masterpiece, best quality, detailed face, detailed eyes"
-T2I_ONLY = ("ratios", "megapixels", "detail_faces")  # what an i2i request of a t2i one leaves out
+T2I_ONLY = ("ratios", "megapixels", "detail_faces", "snapref")  # what an i2i request of a t2i one leaves out
+# Plan 24: an Anima panel draws its first staged leads from their first references (SnapRef), stitched
+# side by side in one picture; the rest of its people from their tags.
+PICTURES = 2
 # MOSS 3: a panel on MOSS Base, the card's sampling (t2i.moss's defaults) at the render's megapixels,
 # CharRef drawing its first staged character from that character's first reference.
 MOSS_RENDER = {"variant": "base", "megapixels": RENDER["megapixels"], "batch": 1}
@@ -699,14 +704,32 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     })
 
 
-def picture_lead(p: Panel, sc: Script, ps: list[Page]) -> int | None:
-    """The lead a MOSS panel draws from its reference (Picture 1): the first of its leads in its
-    scene's staging (right to left, staging.of), else its first lead; None with no lead. Only one:
-    the other people of the panel are drawn from their tags."""
+def picture_leads(p: Panel, sc: Script, ps: list[Page]) -> list[int]:
+    """The panel's leads in its scene's staging (right to left, staging.of), then any it does not
+    stage in the panel's own order."""
     scene = next((s for s in sc.scenes if s.id == p.scene_id), None)
     order = staging.of(scene, scene_panels(ps, scene.id)) if scene is not None else []
     staged = [int(r[5:]) for r in order if r.startswith("lead:") and int(r[5:]) in p.leads]
-    return next(iter([*staged, *p.leads]), None)
+    return list(dict.fromkeys([*staged, *p.leads]))
+
+
+def picture_lead(p: Panel, sc: Script, ps: list[Page]) -> int | None:
+    """The lead a MOSS panel draws from its reference (Picture 1): the first of picture_leads;
+    None with no lead. Only one: the other people of the panel are drawn from their tags. An Anima
+    panel (plan 24) draws the first PICTURES of them."""
+    return next(iter(picture_leads(p, sc, ps)), None)
+
+
+def pictures(store: Store, p: Panel, sc: Script, ps: list[Page]) -> list[dict]:
+    """Plan 24: the Anima panel's first PICTURES staged leads, each with its first reference (None
+    without one), right to left as staged."""
+    return [{"lead": lead, "artifact_id": picture(store, lead)} for lead in picture_leads(p, sc, ps)[:PICTURES]]
+
+
+def snapref_images(shown: list[dict]) -> list[int]:
+    """The references a SnapRef render stitches, left to right: staging runs right to left, so the
+    lead staged right is drawn from the right half."""
+    return [x["artifact_id"] for x in reversed(shown) if x["artifact_id"] is not None]
 
 
 def page_with(ps: list[Page], p: Panel) -> Page:
@@ -1086,6 +1109,17 @@ def resumable(st: dict, panel_id: str, h: str) -> tuple[dict, PanelCandidates] |
     return run, PanelCandidates.model_validate(run["candidates"])
 
 
+def _to_render(c: PanelCandidate) -> dict:
+    return {"index": c.index, "seed": c.seed, **({"strength": c.strength} if c.strength is not None else {})}
+
+
+def strengthened(image: dict, strength: float | None) -> dict:
+    """The request an identity retry (plan 24) renders: its SnapRef at `strength`; as is for None."""
+    if strength is None or "snapref" not in image:
+        return image
+    return {**image, "snapref": {**image["snapref"], "strength": strength}}
+
+
 def candidate_step(image: dict, cont: dict | None, source: int | None, seed: int, t2i: str = PIPELINE["anima"]) -> tuple[str, dict]:
     """The step one candidate renders by: t2i from the prompt (`t2i`: the renderer's pipeline), or
     for a continuation (phase 14, Anima only) i2i from `source` (the source panel's image, or its
@@ -1184,6 +1218,11 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     image.pop("controls", None)
     if controls:  # none: the request is as it was before poses
         image["controls"] = controls
+    shown_refs = []  # plan 24: an Anima panel's staged leads and their references; a continuation keeps its source's people
+    if not moss(es) and link is None:
+        shown_refs = prev["snapshot"].get("pictures", []) if prev is not None else pictures(store, p, sc, ps)
+        if images := snapref_images(shown_refs):
+            image["snapref"] = {"images": images}
     cont = None
     if link is not None:
         t, src = link
@@ -1203,8 +1242,9 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     job = submit("comic.render", {
         "episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h,
         "image": {**image, "seed": group.base_seed}, "expand": expand, "colour_mode": fin.mode, "hint": fin.hint or None,
-        "count": group.count, "candidates": [{"index": c.index, "seed": c.seed} for c in todo],
+        "count": group.count, "candidates": [_to_render(c) for c in todo],
         "continuation": cont, "detail": _detail(p, r, fin.mode, es), "keep": keep, "renderer": es.renderer,
+        "identity": None if moss(es) else [s.tags for s in r.leads],
     })  # fmt: skip
     sent = json.loads(job.request_json)
     concrete = sent["image"]  # as t2i stores it, with its defaults
@@ -1212,12 +1252,15 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     steps = []
     parent = drawn or concrete.get("reference")  # i2i's source, or MOSS's Picture 1
     for c in todo:
-        name, request = candidate_step(concrete, cont, drawn, c.seed, PIPELINE[es.renderer])
+        name, request = candidate_step(strengthened(concrete, c.strength), cont, drawn, c.seed, PIPELINE[es.renderer])
         steps.append({"target": panel_id, "pipeline": name, "request_hash": _hash(request), "seed": c.seed,
                       "parents": [parent] if parent else [], "outputs": None, "candidate": c.index})  # fmt: skip
     snap = _snapshot(r, fin, concrete, expand, p, group, sent["detail"], cont, pose)
     if moss(es):
         snap = {k: v for k, v in snap.items() if k != "hash"} | {"renderer": "moss", "picture": shown, "skipped": skipped}
+        snap["hash"] = _hash(snap)
+    elif shown_refs:
+        snap = {k: v for k, v in snap.items() if k != "hash"} | {"pictures": shown_refs}
         snap["hash"] = _hash(snap)
     if prev is not None and expand is None and es.expand:  # the carried expansion, as the run it resumes recorded it
         snap = {k: v for k, v in snap.items() if k != "hash"} | {k: prev["snapshot"][k] for k in ("expand", "expanded", "mono")}
@@ -1418,6 +1461,45 @@ def candidate_failed(store: Store, episode_id: str, run_id: str, index: int, err
     _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
+def record_identity(store: Store, episode_id: str, run_id: str, checked: dict[int, dict], dropped: list[int]) -> None:
+    """Plan 24: each candidate's identity check (index -> models.Identity), and those it dropped
+    before scoring."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    group = PanelCandidates.model_validate(run["candidates"])
+    for c in group.items:
+        if c.index in checked:
+            c.identity = Identity.model_validate(checked[c.index])
+        if c.index in dropped:
+            c.status = "dropped"
+    run["candidates"] = group.model_dump()
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def plan_retry(store: Store, episode_id: str, run_id: str, image: dict, cont: dict | None, drawn: int | None,
+               pipeline: str, strength: float) -> list[dict]:
+    """Plan 24: the identity retry of a panel none of whose candidates agreed: as many more
+    candidates as it had (at most MAX_CANDIDATES in all), seeds going on from the base, each at
+    `strength`; planned as steps first, as start_render plans its own. Returns them to render."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return []
+    ep, st, run = found
+    group = PanelCandidates.model_validate(run["candidates"])
+    start = len(group.items)
+    n = min(group.count, MAX_CANDIDATES - start)
+    new = [PanelCandidate(index=i, seed=s, strength=strength)
+           for i, s in list(enumerate(seeds(group.base_seed, start + n)))[start:]]  # fmt: skip
+    group.items += new
+    for c in new:
+        name, request = candidate_step(strengthened(image, strength), cont, drawn, c.seed, pipeline)
+        run["steps"].append({"target": run["targets"][0], "pipeline": name, "request_hash": _hash(request), "seed": c.seed,
+                             "parents": [drawn] if drawn else [], "outputs": None, "candidate": c.index})  # fmt: skip
+    run["candidates"] = group.model_dump()
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
+    return [_to_render(c) for c in new]
+
+
 def candidate_files(store: Store, episode_id: str, run_id: str) -> dict[int, str]:
     """Each rendered candidate's image, index -> its path under the data dir, for scoring."""
     if (found := _running(store, episode_id, run_id)) is None:
@@ -1427,12 +1509,16 @@ def candidate_files(store: Store, episode_id: str, run_id: str) -> dict[int, str
 
 
 def _select(group: PanelCandidates) -> None:
-    """The group's automatic choice: its only candidate, or the highest score (the lower index on
-    a tie); none when nothing was scored. Recorded in its selections."""
-    if group.count == 1:
+    """The group's automatic choice: its only candidate, the only one the identity check left
+    (plan 24), or the highest score of those it left (the lower index on a tie); none when nothing
+    was scored. Recorded in its selections."""
+    pool = [c for c in group.items if c.status != "dropped" and c.raw_artifact_id is not None]
+    if len(group.items) == 1:
         index, by = 0, "single"
+    elif len(pool) == 1 and len(pool) < len([c for c in group.items if c.raw_artifact_id is not None]):
+        index, by = pool[0].index, "identity"
     else:
-        scored = [c for c in group.items if c.score is not None]
+        scored = [c for c in pool if c.score is not None]
         best = max(scored, key=lambda c: (c.score.value, -c.index), default=None)
         index, by = (best.index, "score") if best else (None, None)
     group.selected_index, group.selected_by = index, by

@@ -8,13 +8,15 @@ import { 초 } from './doc'
 type Stage = components['schemas']['PanelStage']
 type Group = components['schemas']['PanelCandidates']
 
-const BY: Record<string, string> = { score: '최고 점수', manual: '직접 고름', single: '하나뿐' }
+const BY: Record<string, string> = { score: '최고 점수', manual: '직접 고름', single: '하나뿐', identity: '인물 일치' }
 
 /**
  * A panel's candidates as a contact sheet: each image with its provisional score and seed, the
  * kept one marked and why, and Keep for the others while the render is finished and current.
  * An interrupted group offers Resume for what it is missing. Scores are the provisional scorer's
- * (phase 13) and say so: its criteria are not settled yet.
+ * (phase 13) and say so: its criteria are not settled yet. Each candidate's identity check (plan 24)
+ * shows how much of its leads' tags the tagger found and what it missed; one under the threshold
+ * was dropped before scoring.
  */
 export function CandidatePicker({ group, stage, current, mono, busy, onKeep, onResume, label = '후보' }: {
   label?: string
@@ -53,7 +55,14 @@ export function CandidatePicker({ group, stage, current, mono, busy, onKeep, onR
               <span className="text-xs font-medium tabular-nums" title={c.score ? `P(aesthetic) · ${c.score.scorer} @ ${c.score.version.slice(0, 8)}` : undefined}>
                 {c.index + 1}{c.score ? ` · ${c.score.value.toFixed(3)}` : finished && group.count > 1 ? ' · 점수 없음' : ''}
               </span>
-              <span className="text-xs text-muted-foreground tabular-nums break-all">시드 {c.seed}</span>
+              <span className="text-xs text-muted-foreground tabular-nums break-all">시드 {c.seed}{c.strength != null ? ` · 참고 강도 ${c.strength}` : ''}</span>
+              {c.identity?.agreement != null && (
+                <span className={`text-xs tabular-nums break-words ${c.status === 'dropped' ? 'text-destructive' : 'text-muted-foreground'}`}
+                  title={c.identity.found.length ? `찾음: ${c.identity.found.join(', ')}` : undefined}>
+                  인물 일치 {Math.round(c.identity.agreement * 100)}%{c.status === 'dropped' ? ' · 빠짐' : ''}
+                  {c.identity.missed.length > 0 && ` · 없음: ${c.identity.missed.join(', ')}`}
+                </span>
+              )}
               {kept ? (
                 <span className="flex h-7 items-center gap-1 text-xs font-medium"><Check className="size-3.5" />고름 · {BY[group.selected_by ?? ''] ?? ''}</span>
               ) : (
@@ -85,6 +94,7 @@ export function CandidatePicker({ group, stage, current, mono, busy, onKeep, onR
         <p className="text-xs text-muted-foreground tabular-nums">
           {초(t.total)}: {[
             t.render ? `그리기 ${초(t.render)}` : null, // a Keep's run only details
+            t.identity != null ? `인물 확인 ${초(t.identity)}` : null,
             t.score != null ? `CPU 점수 ${t.score.toFixed(1)}초` : null,
             t.detail != null ? `얼굴 보정 ${초(t.detail)}` : null,
           ].filter(Boolean).join(' · ')}

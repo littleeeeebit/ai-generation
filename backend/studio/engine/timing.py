@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 class Recorder:
     phases: dict[str, float] = field(default_factory=dict)  # name -> seconds, in first-seen order
     steps: int = 0  # steps of the outermost `sampling` phases
+    notes: list[str] = field(default_factory=list)  # what ran differently than asked, and why
     _outer: str | None = None  # the outermost phase running now
 
     def summary(self, total: float, peak_vram_gib: float | None) -> dict:
@@ -32,6 +33,7 @@ class Recorder:
             "total": round(total, 3),
             "other": round(max(total - sum(self.phases.values()), 0.0), 3),
             "peak_vram_gib": None if peak_vram_gib is None else round(peak_vram_gib, 2),
+            **({"notes": self.notes} if self.notes else {}),
         }
 
 
@@ -68,6 +70,13 @@ def phase(name: str) -> Iterator[None]:
         _sync()
         rec._outer = None
         rec.phases[name] = rec.phases.get(name, 0.0) + time.perf_counter() - t0
+
+
+def note(text: str) -> None:
+    """A line the job's timings carry (a cache or a CFG tail switched off, a size lowered); once each."""
+    rec = _current.get()
+    if rec is not None and text not in rec.notes:
+        rec.notes.append(text)
 
 
 def step() -> None:

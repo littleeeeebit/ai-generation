@@ -332,6 +332,68 @@
    ],
    "title": "Origin",
    "type": "object"
+  },
+  "SnapRef": {
+   "additionalProperties": false,
+   "description": "Comic plan 24: one picture of the character(s) to draw, through SnapRef v1a (engine.snapref).\nTwo pictures are stitched side by side, left to right as listed: two people, each drawn from\ntheir half, the prompt saying who stands where.",
+   "properties": {
+    "images": {
+     "items": {
+      "type": "integer"
+     },
+     "maxItems": 2,
+     "minItems": 1,
+     "title": "Pictures",
+     "type": "array"
+    },
+    "strength": {
+     "default": 0.0,
+     "maximum": 3.0,
+     "minimum": -3.0,
+     "title": "Strength",
+     "type": "number"
+    },
+    "mode": {
+     "default": "cs",
+     "enum": [
+      "cs",
+      "char"
+     ],
+     "title": "Mode",
+     "type": "string"
+    },
+    "megapixels": {
+     "default": 1.0,
+     "maximum": 1.0,
+     "minimum": 0.25,
+     "title": "Megapixels",
+     "type": "number"
+    },
+    "guidance": {
+     "anyOf": [
+      {
+       "maximum": 15.0,
+       "minimum": 1.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Guidance"
+    },
+    "in_uncond": {
+     "default": false,
+     "title": "In Uncond",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "images"
+   ],
+   "title": "SnapRef",
+   "type": "object"
   }
  },
  "additionalProperties": false,
@@ -377,6 +439,18 @@
    ],
    "default": null,
    "title": "Detail faces"
+  },
+  "snapref": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/SnapRef"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "title": "SnapRef"
   },
   "characters": {
    "default": [],

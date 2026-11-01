@@ -79,6 +79,7 @@ from studio.comic import (
     bubbles,
     choice,
     colour,
+    identity,
     lettering,
     mica,
     pose_benchmark,
@@ -110,6 +111,7 @@ class ToRender(BaseModel):
 
     index: int = Field(ge=0, lt=MAX_CANDIDATES)
     seed: int = Field(ge=0, lt=2**32)
+    strength: float | None = None  # plan 24: an identity retry's SnapRef strength
 
 
 class Continuation(BaseModel):
@@ -141,6 +143,7 @@ class ComicRenderRequest(BaseModel):
     continuation: Continuation | None = None  # phase 14: i2i from an earlier panel instead of t2i
     detail: dict | None = None  # phase 14: detail.face without source and seed ({prompt: None}: the render's); None: off
     keep: int | None = Field(None, ge=0, lt=MAX_CANDIDATES)  # phase 14: kept by the user; nothing rendered or scored
+    identity: list[str] | None = None  # plan 24: each lead's sheet tags, for the identity check; None: none
 
     @model_validator(mode="after")
     def _step(self, info: ValidationInfo):
@@ -721,8 +724,9 @@ class ComicRender:
     Request = ComicRenderRequest
 
     def __init__(self, expander=None, tags_path: Path | None = None, settings: Settings | None = None,
-                 score: Callable[[list[Path], dict], list] = scoring.score_images):
+                 score: Callable[[list[Path], dict], list] = scoring.score_images, tagger=None):
         self.expander, self.tags_path, self.settings, self.score = expander, tags_path, settings, score
+        self.tagger = tagger  # plan 24: the identity check; None or not installed: no check
 
     def run(self, req: ComicRenderRequest, ctx: RunContext) -> list[Output]:
         start = time.monotonic()
@@ -748,28 +752,38 @@ class ComicRender:
             ctx.with_store(lambda store: service.record_expansion(store, req.episode_id, req.run_id, fin.positive, fin.removed, hashes))
         # The run and its planned steps were stored at submit (service.start_render); a job that
         # ends between a step's save and its record is recovered from them.
-        rendered, n = 0.0, len(req.candidates)
         share = DETAIL_SHARE if req.detail is not None else 1.0  # of the job's progress; the detail has the rest
-        for k, c in enumerate(req.candidates):
-            began = time.monotonic()
-            try:
-                ids = ctx.step(*service.candidate_step(image, cont, drawn, c.seed, service.PIPELINE[req.renderer]),
-                               (share * k / n, share * (k + 1) / n))  # fmt: skip
-            except Cancelled:
-                raise
-            except Exception as e:
-                why = str(e) or type(e).__name__
-                ctx.with_store(lambda store, c=c, why=why: service.candidate_failed(store, req.episode_id, req.run_id, c.index, why))
-                raise
-            took = time.monotonic() - began
-            rendered += took
-            ctx.with_store(lambda store, c=c, ids=ids, took=took: service.candidate_rendered(store, req.episode_id, req.run_id, c.index, ids, took))
-        timing = {"render": round(rendered, 2)}
+        pipeline = service.PIPELINE[req.renderer]
+
+        def render(todo: list[ToRender], span: tuple[float, float]) -> float:
+            rendered, n, (lo, hi) = 0.0, len(todo), span
+            for k, c in enumerate(todo):
+                began = time.monotonic()
+                try:
+                    ids = ctx.step(*service.candidate_step(service.strengthened(image, c.strength), cont, drawn, c.seed, pipeline),
+                                   (lo + (hi - lo) * k / n, lo + (hi - lo) * (k + 1) / n))  # fmt: skip
+                except Cancelled:
+                    raise
+                except Exception as e:
+                    why = str(e) or type(e).__name__
+                    ctx.with_store(lambda store, c=c, why=why: service.candidate_failed(store, req.episode_id, req.run_id, c.index, why))
+                    raise
+                took = time.monotonic() - began
+                rendered += took
+                ctx.with_store(lambda store, c=c, ids=ids, took=took: service.candidate_rendered(store, req.episode_id, req.run_id, c.index, ids, took))
+            return rendered
+
+        timing = {"render": round(render(req.candidates, (0.0, share)), 2)}
+        pool = self._identity(req, ctx, image, cont, drawn, render, timing, share)
+        if pool is not None and len(pool) < 2:
+            model = None  # one left: nothing to score between
         scores = error = None
         if model is not None:
             ctx.check_cancel()
             ctx.with_store(lambda store: service.record_phase(store, req.episode_id, req.run_id, "scoring"))
             files = ctx.with_store(lambda store: service.candidate_files(store, req.episode_id, req.run_id))
+            if pool is not None:  # the identity check dropped the rest before scoring
+                files = {i: f for i, f in files.items() if i in pool}
             began = time.monotonic()
             try:
                 got = self.score([self.settings.data_dir / f for f in files.values()], model)
@@ -791,6 +805,47 @@ class ComicRender:
         timing["total"] = round(time.monotonic() - start, 2)
         ctx.with_store(lambda store: service.complete(store, req.episode_id, req.run_id, detail, timing))
         return []
+
+    def _identity(self, req: ComicRenderRequest, ctx: RunContext, image: dict, cont, drawn, render, timing: dict,
+                  share: float) -> set[int] | None:
+        """Plan 24: every rendered candidate tagged and checked against its leads' identity tags; those
+        under the threshold dropped. With none agreeing, a render drawing from references runs once more
+        at strength + RETRY_STRENGTH; with none agreeing still, the closest are kept. Returns the indices
+        left for scoring, or None when nothing was checked (no leads, no tagger, a keep run)."""
+        if req.keep is not None or not req.identity or self.tagger is None or not self.tagger.available or self.tags_path is None:
+            return None
+        want = identity.tags_of(req.identity, image["prompt"], tags.load(self.tags_path), req.colour_mode == "monochrome")
+        if not want:
+            return None
+        ctx.check_cancel()
+        ctx.with_store(lambda store: service.record_phase(store, req.episode_id, req.run_id, "identity"))
+        began, vocabulary, checked = time.monotonic(), self.tagger.vocabulary(), {}
+
+        def check() -> None:
+            files = ctx.with_store(lambda store: service.candidate_files(store, req.episode_id, req.run_id))
+            for i, f in files.items():
+                if i not in checked:
+                    with Image.open(self.settings.data_dir / f) as im:
+                        found = {t.name for t in self.tagger.tag(im.convert("RGB"))}
+                    checked[i] = identity.check(want, found, vocabulary)
+
+        check()
+        if not any(identity.agrees(v) for v in checked.values()) and image.get("snapref"):
+            strength = image["snapref"].get("strength", 0.0) + identity.RETRY_STRENGTH
+            retry = ctx.with_store(lambda store: service.plan_retry(store, req.episode_id, req.run_id, image, cont, drawn,
+                                                                     service.PIPELINE[req.renderer], strength))  # fmt: skip
+            timing["identity"] = round(time.monotonic() - began, 2)
+            ctx.with_store(lambda store: service.record_phase(store, req.episode_id, req.run_id, "rendering"))
+            timing["render"] = round(timing["render"] + render([ToRender.model_validate(c) for c in retry], (share, share)), 2)
+            began = time.monotonic()
+            check()
+        pool = {i for i, v in checked.items() if identity.agrees(v)}
+        if not pool and checked:  # none agrees even so: the closest go on
+            best = max(v["agreement"] or 0.0 for v in checked.values())
+            pool = {i for i, v in checked.items() if (v["agreement"] or 0.0) == best}
+        timing["identity"] = round(timing.get("identity", 0.0) + time.monotonic() - began, 2)
+        ctx.with_store(lambda store: service.record_identity(store, req.episode_id, req.run_id, checked, sorted(set(checked) - pool)))
+        return pool
 
     def _scorer(self, req: ComicRenderRequest, ctx: RunContext) -> dict:
         """The scorer's manifest (scoring.manifest); without it the run fails before any render."""

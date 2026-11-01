@@ -291,6 +291,15 @@ class Detail(Doc):
     seconds: float | None = None
 
 
+class Identity(Doc):
+    """A candidate's identity check (comic plan 24): the leads' identity tags the tagger found on it
+    and missed (comic.identity); `agreement` found / (found + missed), None with none countable."""
+
+    agreement: float | None = Field(None, ge=0, le=1)
+    found: list[str] = []
+    missed: list[str] = []
+
+
 class PanelCandidate(Doc):
     """One image of a panel's candidate group: its render seed, the raw image it made (before any
     later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
@@ -301,15 +310,18 @@ class PanelCandidate(Doc):
     seed: int = Field(ge=0, lt=2**32)
     raw_artifact_id: int | None = None
     score: Score | None = None
-    status: Literal["pending", "rendered", "scored", "failed"] = "pending"
+    # dropped (plan 24): under the identity threshold, so never scored or kept automatically
+    status: Literal["pending", "rendered", "scored", "failed", "dropped"] = "pending"
     error: str | None = None
     seconds: float | None = None  # its render, as measured in the job
     detail: Detail | None = None
+    identity: Identity | None = None
+    strength: float | None = None  # plan 24: the SnapRef strength of an identity retry; None: the request's
 
 
 class Selection(Doc):
     index: int
-    by: Literal["score", "manual", "single"]
+    by: Literal["score", "manual", "single", "identity"]
     at: str
 
 
@@ -323,7 +335,7 @@ class PanelCandidates(Doc):
     base_seed: int = Field(ge=0, lt=2**32)
     items: list[PanelCandidate]
     selected_index: int | None = None
-    selected_by: Literal["score", "manual", "single"] | None = None
+    selected_by: Literal["score", "manual", "single", "identity"] | None = None
     selections: list[Selection] = []
     score_error: str | None = None
     timing: dict[str, float] = {}  # seconds: render (the candidates this run made), score, detail, total

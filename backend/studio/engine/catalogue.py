@@ -19,6 +19,7 @@ class Entry:
     files: tuple[str, ...]
     dir: str  # under <data_dir>/models; settings.py reads it from there
     flat: bool = False  # saved by file name alone, not under its repository subfolder
+    sums: str | None = None  # one of `files`: the repository's SHA256SUMS, which every other file must match
 
     def saved(self, f: str) -> str:
         return f.rsplit("/", 1)[-1] if self.flat else f
@@ -76,6 +77,17 @@ ENTRIES = {
         "218b5466a07e8a79328dd8b73ff810706d73cb86",
         ("anima-turbo-lora-v0.2.safetensors",),
         "loras",
+    ),
+    # CircleStone Labs Non-Commercial License v1.2 (personal use), as the LLLites. SnapRef v1a, a
+    # reference adapter for base Anima (28 blocks; ref and tgt LoRA streams, format anima_ref_kv/1),
+    # placed on 2.9B through the block map (engine/snapref.py, comic plan 24). The repository's
+    # SHA256SUMS is fetched with it and checked.
+    "snapref-v1a": Entry(
+        "0ppxnhximxr/snapref-v1a",
+        "1771ed53fc2bdc279fca7c5b3c65ceefb825844a",
+        ("SHA256SUMS", "snapref_v1a.safetensors", "LICENSE.md", "NOTICE.txt"),
+        "controlnet/snapref-v1a",
+        sums="SHA256SUMS",
     ),
     # Apache-2.0. YOLOX-L person boxes and the 133-keypoint whole-body model, run by onnxruntime.
     "dwpose": Entry(
@@ -326,6 +338,8 @@ def specs(s: Settings) -> list[Spec]:
         fetched("lllite-pose", "LLLite 포즈 제어", "control"),
         fetched("lllite-depth", "LLLite 깊이 제어", "control"),
         fetched("lllite-any", "LLLite 선·스케치 제어", "control"),
+        # Needed only for a render with a reference picture (a lead's in a comic panel).
+        fetched("snapref-v1a", "SnapRef v1a (참고 그림으로 같은 인물)", "control"),
         fetched("dwpose", "DWPose 포즈 추출", "control"),
         # Apache-2.0. The pose extractor comic phase 15 selected; openmmlab zips, not a Hub repo.
         Spec("rtmw", "RTMW 애니메 포즈 추출", "control", tuple(s.rtmw_dir / f for f in preprocess.Rtmw.FILES),
