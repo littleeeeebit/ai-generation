@@ -232,6 +232,42 @@ Still open:
 - Balloons keep their position or move with their panel. Order, speaker proximity and face
   avoidance are phase 19's job and should take §6 as their spec.
 
+### The panel script against the checklist (2026-11-01)
+
+Refused by `script.check_panels`, so the panel call's one repair gets them back with the field
+path and the rule's name, and a hand-edited script is refused on save:
+
+- Shot variety: the same shot and angle three panels running within a page
+  (`panels.N.shot: shot variety: …`).
+- Establish, then go in (§5): a scene's first panel in reading order is `wide` or `full_body`
+  (`opens wide`).
+- One dominant panel, from the script: on a page of 3+ panels the highest emphasis is at least
+  0.3 above the page's median (`panels.N.emphasis: dominant panel: …`).
+- Rhythm (§3): two consecutive `close_up` panels that both carry lines (`close-up run`).
+
+Shown, per page, by `script.craft_report` on `EpisodeDoc.script.craft`, in the Panels stage and
+at the layout gate (pass, fail or not judgeable, with the measured value). A failing row that is
+not refused is a notice and blocks nothing:
+
+- The four rules above, plus SFX per page and lines per panel (both refused already by the
+  limits), and panel count 4–6 (a notice: a user-set count stays allowed; under 3 panels the
+  dominant-panel row reads as not judgeable, no hierarchy possible).
+- Once a page has a layout (the answer in review at the layout gate, else an applied
+  `layout_id`): the shortlist's `tiers`, `order` and `dominant` structure scores, each passing
+  at 0. Notices, since a deliberate stack and a stepped page still look alike to `tiers`.
+- The page split prompt asks for 4–6 panels a page by default and for one dominant moment a
+  page; the panel prompt states the four refused rules.
+
+Still open from the checklist:
+
+- Rows that need the rendered image or the balloons: balloon adjacency across panels, balloon
+  vs face, balloon inside its panel (phase 19's).
+- Tier gutter vs in-tier gutter, in-tier gutters staggered, importance as width (the peak
+  spanning a tier), beat group on a line, shaped and bleed panels, and the last panel leading
+  left are not reported.
+- A deliberate film-strip run (identical frames for passing time) is refused like any other
+  run of three; nothing marks it deliberate yet.
+
 ## Sources
 
 Editorial:

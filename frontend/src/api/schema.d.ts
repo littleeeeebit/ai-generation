@@ -1989,6 +1989,28 @@ export interface components {
             };
         };
         /**
+         * CraftRow
+         * @description One manga-craft checklist row of a page (script.craft_report).
+         */
+        CraftRow: {
+            /**
+             * Rule
+             * @enum {string}
+             */
+            rule: "panels" | "shots" | "opens_wide" | "dominant" | "close_ups" | "sfx" | "lines" | "tiers" | "order" | "dominant_area";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "na";
+            /** Value */
+            value: number | string[] | null;
+            /** Limit */
+            limit: number | number[] | string[] | null;
+            /** Refuses */
+            refuses: boolean;
+        };
+        /**
          * Detail
          * @description A kept candidate's face detail (phase 14): `done` made `artifact_id` from the raw image,
          *     `no_faces` found none to redraw (the raw image is used), `disabled` ran none. `hash`: the
@@ -3124,6 +3146,15 @@ export interface components {
             resident: string | null;
             /** Fetch */
             fetch: string | null;
+        };
+        /** PageCraft */
+        PageCraft: {
+            /** Page Id */
+            page_id: string;
+            /** Page */
+            page: number;
+            /** Rows */
+            rows: components["schemas"]["CraftRow"][];
         };
         /** PagePlacement */
         PagePlacement: {
@@ -4647,6 +4678,8 @@ export interface components {
             panels_errors: string[];
             /** Panels Plan */
             panels_plan: number[] | null;
+            /** Craft */
+            craft: components["schemas"]["PageCraft"][];
         };
         /** Selection */
         Selection: {

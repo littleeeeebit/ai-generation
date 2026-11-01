@@ -8,7 +8,7 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { LlmPicker } from '../ExpandControls'
 import type { JobState } from '../jobState'
-import { MAX_PAGES, MAX_PANELS, NO_LEAD, SFX_SIZES, SHOTS, type SfxSize } from './doc'
+import { craftLine, MAX_PAGES, MAX_PANELS, NO_LEAD, SFX_SIZES, SHOTS, type CraftRow, type CraftTone, type SfxSize } from './doc'
 import type { Episode } from './EpisodeEditor'
 import { beatsForm } from './runner'
 import { carried, handSplit, sideOf, turns, type Split, type SplitPage } from './split'
@@ -607,6 +607,10 @@ const parsePanels = (text: string): PanelsDoc | null => {
   }
 }
 
+// A hand-written script starts within the craft rules: the scene opens wide, no shot runs three times,
+// each page's first panel dominates.
+const HAND_SHOTS = ['wide', 'bust', 'close_up', 'cowboy', 'full_body'] as const
+
 /** A panel script to start from by hand: each page of the split with its panel count, panel i
  *  keeping the id of the page's frame i, all in the episode's first scene (or a new one). */
 function handPanels(episode: Episode): PanelsDoc | null {
@@ -617,7 +621,7 @@ function handPanels(episode: Episode): PanelsDoc | null {
     const frames = [...(episode.pages.find((p) => p.id === sp.id)?.panels ?? [])].sort((a, b) => a.order - b.order)
     return Array.from({ length: sp.target_panel_count }, (_, i): PanelScript => ({
       id: frames[i]?.id ?? crypto.randomUUID(), page_id: sp.id!, order: i, scene_id: scene.id, cast_refs: [],
-      shot: 'bust', angle: 'eye_level', action_tags: '', composition: '', visual_tags: '', emphasis: 0.5,
+      shot: HAND_SHOTS[i % HAND_SHOTS.length], angle: 'eye_level', action_tags: '', composition: '', visual_tags: '', emphasis: i === 0 ? 0.9 : 0.5,
       continues_from: null, lines: [], sfx: [],
     }))
   })
@@ -719,6 +723,7 @@ function PanelsStage({ episode, jobs, onServer, onReload, className }: StageProp
             {s.panels_errors.map((e) => <li key={e} className="break-words">{e}</li>)}
           </ul>
         )}
+        {!edited && <CraftReport craft={s.craft} />}
         {mode === 'list' ? (
           <>
             {edited || s.panels
@@ -739,6 +744,38 @@ function PanelsStage({ episode, jobs, onServer, onReload, className }: StageProp
         )}
       </section>
     </div>
+  )
+}
+
+const TONE: Record<CraftTone, [string, string]> = {
+  pass: ['통과', 'text-muted-foreground'], refused: ['거절', 'text-destructive'], notice: ['알림', 'text-foreground'], na: ['판단 못 함', 'text-muted-foreground'],
+}
+
+/** The panel script's manga-craft report (script.craft_report), a line per checklist row with what
+ *  was measured. A failing row the script is refused for reads destructive; any other is a notice
+ *  in plain foreground that blocks nothing. `pageId`: only that page (the layout gate). */
+export function CraftReport({ craft, pageId }: { craft: Episode['script']['craft']; pageId?: string }) {
+  const shown = pageId ? craft.filter((c) => c.page_id === pageId) : craft
+  if (shown.length === 0) return null
+  return (
+    <section aria-label="작법 점검" className="flex flex-col gap-2">
+      {!pageId && <span className="text-xs font-medium text-muted-foreground">작법 점검 · 알림은 확정을 막지 않음</span>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {shown.map((c) => (
+          <ul key={c.page_id} aria-label={`${c.page}쪽 작법 점검`} className="flex flex-col gap-0.5 rounded-[10px] border bg-card p-3 text-xs">
+            <li className="pb-0.5 text-sm font-medium">{c.page}쪽</li>
+            {c.rows.map((r) => {
+              const { label, text, tone } = craftLine(r as CraftRow)
+              return (
+                <li key={r.rule} className={`break-words tabular-nums ${TONE[tone][1]}`}>
+                  <span className="font-medium">{TONE[tone][0]}</span> · {label} · {text}
+                </li>
+              )
+            })}
+          </ul>
+        ))}
+      </div>
+    </section>
   )
 }
 

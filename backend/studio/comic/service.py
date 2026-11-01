@@ -3332,6 +3332,20 @@ def _run_view(run: dict | None) -> dict | None:
     }  # fmt: skip
 
 
+def craft_frames(ps: list[Page], lays: dict) -> dict[str, list[list[float]]]:
+    """Per page with a layout, its frames' boxes in reading order for the craft report: the answer
+    in review at the layout gate, else the page's own once a layout was applied (layout_id)."""
+    box = lambda poly: [min(x for x, _ in poly), min(y for _, y in poly), max(x for x, _ in poly), max(y for _, y in poly)]
+    out = {}
+    for page in ps:
+        lay = lays.get(str(page.id)) or {}
+        if lay.get("status") == "review" and lay.get("result"):
+            out[str(page.id)] = [box(f) for f in lay["result"]["frames"]]
+        elif page.layout_id is not None:
+            out[str(page.id)] = [box(p.polygon) for p in page.in_order()]
+    return out
+
+
 def _script_view(sc: Script, st: dict, ps: list[Page], limits: EpisodeSettings) -> dict:
     """Each script document (beats_*, split_*), where its stage stands (`empty`, `review` or
     `accepted`; `edited` once the accepted document, or for the split the beats it was accepted
@@ -3439,6 +3453,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     colour_scenes, colour_panels, passes, ups = post_view(ps, st, sc, es)
     placed, occupancy, checks = bubbles_view(ps, st, sc, es, ups)
     hashes = {str(p.id): page_hash(showing(p, ups, st, es), es) for p in ps}
+    lays = _layouts_view(ep, ps, st)
     exports = [
         {**{k: e[k] for k in ("id", "format", "status", "page_ids", "bytes", "error", "created_at")},
          "stale": any(hashes.get(pid) != h for pid, h in e["page_hashes"].items())}
@@ -3459,10 +3474,10 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             for s in held.values()
         ],
         "panels": stages,
-        "script": _script_view(sc, st, ps, es),
+        "script": {**_script_view(sc, st, ps, es), "craft": script_mod.craft_report(sc.panels, sc.page_split, es, craft_frames(ps, lays))},
         "attention": attention,
         "exports": exports,
-        "layouts": _layouts_view(ep, ps, st),
+        "layouts": lays,
         "layout_chooser": chooser(store, mica_missing),
         "render_estimate": render_estimate(st),
         "scorer_missing": scorer_missing,

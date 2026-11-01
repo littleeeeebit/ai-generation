@@ -11,6 +11,7 @@ The situation and the answer stay Korean: nothing here goes through the image-id
 
 import itertools
 import json
+import statistics
 import unicodedata
 import uuid
 from typing import Annotated
@@ -26,7 +27,7 @@ from pydantic import (
     model_validator,
 )
 
-from studio.comic import prompts
+from studio.comic import layouts, prompts
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_BEATS,
@@ -294,8 +295,11 @@ For each page return:
 - continued_beat_ids: [] or, when the page's first beat carries over from the page before, that \
 beat's key; the beat is then in beat_ids on both pages.
 - summary: one or two Korean sentences saying what the page shows.
-- target_panel_count: how many panels the page needs, 1 to {MAX_PANELS}.
-- emphasis_hint: in Korean, in a few words, the moment on the page that gets the most room.
+- target_panel_count: how many panels the page needs: 4 to 6 by default (1 to {MAX_PANELS} allowed; \
+fewer only for a page given to one big moment).
+- emphasis_hint: in Korean, in a few words, the moment on the page that gets the most room: its one \
+dominant panel. A page of 3 or more panels has exactly one, clearly larger than the rest; panels all \
+the same size read as no hierarchy.
 - turn_hook: only on a page the list marks "ends before a page turn": one Korean sentence on what \
 makes the reader turn the page (a question, a reveal about to come, a look off-panel; it need not \
 be a cliffhanger). null on every other page.
@@ -510,6 +514,11 @@ artist tags, and no names in tags or composition{{added}}.
 - A speaker is always in the panel's cast. A page holds at most {MAX_SFX} sound effects.
 - Staging: {STAGING_RULE}. Everyone keeps their side for the whole scene.
 - Follow each page's beats, summary and emphasis; the last panel before a page turn sets up its hook.
+- Camera (refused otherwise): a scene's first panel is wide or full_body, to show where it happens; \
+within a page never the same shot and angle three panels running; never two close_up panels with \
+lines one right after the other.
+- On a page of 3 or more panels one panel dominates: its emphasis at least 0.3 above the page's \
+median emphasis (e.g. 0.9 against 0.4 to 0.5 for the rest).
 """
 
 
@@ -693,7 +702,110 @@ def check_panels(doc: PanelsScript, split: PageSplit, limits: EpisodeSettings, l
         elif (t.scene_id, t.shot, t.angle) != (p.scene_id, p.shot, p.angle):
             errors.append(f"{where}: page {at[t.id][0] + 1}, panel {at[t.id][1] + 1} has another scene, shot or angle; "
                           "a panel continues only from one of the same scene, shot and angle")  # fmt: skip
+    return errors + craft_errors(doc, split)
+
+
+# --- the manga-craft rules a script can be judged by (docs/knowledge/manga-craft.md §3, §5, checklist)
+# Four are decidable from the script and fixable by the model, so check_panels refuses them; the
+# report (craft_report) also shows rows that are only notices, and the layout's structure scores.
+
+OPENING_SHOTS = ("wide", "full_body")  # a scene opens on one: it shows where it happens
+SAME_RUN = 3  # the same shot and angle this many panels running in a page
+LEAD_MARGIN = 0.3  # a page of 3+ panels: its top emphasis at least this above the page's median
+PANEL_RANGE = (4, 6)  # panels a page reads best with; a notice only, a user-set count stays allowed
+
+
+def _pages(doc: PanelsScript, split: PageSplit) -> list[tuple]:
+    """Each split page with its panels in reading order, as (index into doc.panels, panel)."""
+    on: dict = {sp.id: [] for sp in split.pages}
+    for i, p in enumerate(doc.panels):
+        if p.page_id in on:
+            on[p.page_id].append((i, p))
+    return [(sp, sorted(on[sp.id], key=lambda t: t[1].order)) for sp in split.pages]
+
+
+def _measure(doc: PanelsScript, split: PageSplit) -> list[dict]:
+    """Per split page, what the craft rules read off it: the panels completing a run of SAME_RUN
+    of one shot and angle, the longest run, the scenes it opens (their first panel in reading
+    order), the top emphasis over the median (3+ panels), and the close-ups with lines right after
+    another one."""
+    out, opened = [], set()
+    for sp, ps in _pages(doc, split):
+        m = {"page": sp, "panels": ps, "repeats": [], "run": 0, "opens": [], "lead": None, "close_ups": []}
+        run = 0
+        for k, (i, p) in enumerate(ps):
+            run = run + 1 if k and (ps[k - 1][1].shot, ps[k - 1][1].angle) == (p.shot, p.angle) else 1
+            m["run"] = max(m["run"], run)
+            if run >= SAME_RUN:
+                m["repeats"].append((i, k, p))
+            if p.scene_id not in opened:
+                opened.add(p.scene_id)
+                m["opens"].append((i, k, p))
+            talk = lambda q: q.shot == "close_up" and any(x.text.strip() for x in q.lines)
+            if k and talk(p) and talk(ps[k - 1][1]):
+                m["close_ups"].append((i, k))
+        if len(ps) >= 3:
+            em = [p.emphasis for _, p in ps]
+            top = max(range(len(ps)), key=lambda k: em[k])
+            m["lead"] = (round(em[top] - statistics.median(em), 4), ps[top][0], top, em[top], statistics.median(em))
+        out.append(m)
+    return out
+
+
+def craft_errors(doc: PanelsScript, split: PageSplit) -> list[str]:
+    """The craft rules check_panels refuses on, as `path: message` lines the repair can act on."""
+    errors = []
+    for m in _measure(doc, split):
+        n = m["page"].index + 1
+        for i, k, p in m["repeats"]:
+            errors.append(f"panels.{i}.shot: shot variety: page {n}, panels {k - 1}–{k + 1} are all {p.shot} at {p.angle}; "
+                          f"never the same shot and angle {SAME_RUN} panels running in a page: change this one's shot or angle")  # fmt: skip
+        for i, k, p in m["opens"]:
+            if p.shot not in OPENING_SHOTS:
+                errors.append(f"panels.{i}.shot: opens wide: page {n}, panel {k + 1} opens its scene as {p.shot}; "
+                              "a scene's first panel is wide or full_body, to show where it happens")  # fmt: skip
+        if m["lead"] and m["lead"][0] < LEAD_MARGIN - 1e-9:
+            d, i, k, top, med = m["lead"]
+            errors.append(f"panels.{i}.emphasis: dominant panel: page {n}'s highest emphasis {top:g} (panel {k + 1}) is {d:g} "
+                          f"above the median {med:g}; one panel dominates a page of 3 or more: make it at least "
+                          f"{LEAD_MARGIN:g} above the median")  # fmt: skip
+        for i, k in m["close_ups"]:
+            errors.append(f"panels.{i}.shot: close-up run: page {n}, panels {k} and {k + 1} are both close_up with lines; "
+                          "never two talking close-ups in a row: widen one of them or move its lines")  # fmt: skip
     return errors
+
+
+def craft_report(doc: PanelsScript | None, split: PageSplit | None, limits: EpisodeSettings,
+                 frames: dict[str, list[list[float]]]) -> list[dict]:
+    """Per split page, every checklist row the script or the layout decides, each
+    {rule, status: pass | fail | na, value, limit, refuses}: refuses rows fail check_panels too,
+    the rest are notices. `frames`: page id -> its layout's boxes (x0, y0, x1, y1) in reading order,
+    for the pages that have a layout (tiers, order, dominant_area); the others read na."""
+    if doc is None or split is None:
+        return []
+    row = lambda rule, ok, value, limit=None, refuses=False: {
+        "rule": rule, "status": "na" if ok is None else "pass" if ok else "fail", "value": value, "limit": limit, "refuses": refuses}
+    out = []
+    for m in _measure(doc, split):
+        ps = [p for _, p in m["panels"]]
+        n, opens = len(ps), [p.shot for _, _, p in m["opens"]]
+        lead = m["lead"][0] if m["lead"] else None
+        rows = [
+            row("panels", PANEL_RANGE[0] <= n <= PANEL_RANGE[1], n, list(PANEL_RANGE)),
+            row("shots", m["run"] < SAME_RUN if n else None, m["run"], SAME_RUN - 1, True),
+            row("opens_wide", all(s in OPENING_SHOTS for s in opens) if opens else None, opens, list(OPENING_SHOTS), True),
+            row("dominant", None if lead is None else lead >= LEAD_MARGIN - 1e-9, lead, LEAD_MARGIN, True),
+            row("close_ups", not m["close_ups"] if n else None, len(m["close_ups"]), 0, True),
+            row("sfx", sum(len(p.sfx) for p in ps) <= MAX_SFX, sum(len(p.sfx) for p in ps), MAX_SFX, True),
+            row("lines", max((len(p.lines) for p in ps), default=0) <= limits.bubbles_per_panel,
+                max((len(p.lines) for p in ps), default=0), limits.bubbles_per_panel, True),
+        ]  # fmt: skip
+        boxes = frames.get(str(m["page"].id))
+        parts = layouts.structure(boxes) if boxes else {}
+        rows += [row(rule, None if not parts else parts[k] == 0, round(parts[k], 4) if parts else None, 0)
+                 for rule, k in (("tiers", "tiers"), ("order", "order"), ("dominant_area", "dominant"))]  # fmt: skip
+        out.append({"page_id": str(m["page"].id), "page": m["page"].index + 1, "rows": rows})
+    return out
 
 
 def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: list[str]) -> PanelsScript:
