@@ -54,7 +54,8 @@ Stage state (`stage_state_json`):
               the sound fields the phase 19.5 base's Sfx and ScriptSfx forbid, held out of the
               pages, the script, panel runs' results and kept panel scripts (_sfx_storage, written
               by every episode write); `at` the box a page sound was stored at, so one the base
-              moved or added reads back locked. Absent: no writer of this version stored it
+              moved or added reads back locked. Absent: no writer of this version stored it; its
+              first write holds the sounds it has at the defaults
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
@@ -326,6 +327,7 @@ def _settings_storage(raw: dict, st: dict) -> dict:
 
 PAGE_SFX_HELD = ("size", "anchor", "rotation_hint", "position_locked")  # what the phase 19.5 base's Sfx forbids
 SCRIPT_SFX_HELD = ("size", "anchor")  # and its ScriptSfx
+PAGE_SFX_DEFAULTS = {k: Sfx.model_fields[k].default for k in PAGE_SFX_HELD}  # what a sound stored before them has
 
 
 def _script_sounds(doc: dict | None) -> list[dict]:
@@ -337,15 +339,19 @@ def _at(s: dict) -> list:
     return [s["x"], s["y"], s["rotation"], s["font_px"]]
 
 
-def _sfx_hold(sounds: list[dict], keys: tuple, old: dict, at: bool = False) -> dict:
-    """Pop `keys` off each sound, by its id; a sound already without them (stored, not read) keeps
-    what `old` holds for it. `at`: also the box it is stored at, so a move by the base shows."""
+def _sfx_hold(sounds: list[dict], keys: tuple, old: dict, at: bool = False, legacy: dict | None = None) -> dict:
+    """Pop `keys` off each sound, by its id. `at`: also the box it is stored at, so a move by the
+    base shows. A sound already without them (as stored) keeps what `old` holds for it, box and
+    all; one `old` does not hold gets `legacy` (the defaults: no writer of this version stored the
+    episode yet), else nothing (the base added it)."""
     out = {}
     for s in sounds:
         if keys[0] in s:
             out[s["id"]] = {k: s.pop(k) for k in keys if k in s} | ({"at": _at(s)} if at else {})
         elif s["id"] in old:
-            out[s["id"]] = old[s["id"]] | ({"at": _at(s)} if at else {})
+            out[s["id"]] = old[s["id"]]
+        elif legacy is not None:
+            out[s["id"]] = legacy | ({"at": _at(s)} if at else {})
     return out
 
 
@@ -369,32 +375,40 @@ def _removed_sounds(st: dict) -> list[dict]:
     return [s for e in st.get("script", {}).get("pages", {}).get("removed", []) for p in e["pages"] for s in p["sfx"]]
 
 
-def _sfx_storage(values: dict, stored: str = "{}") -> dict:
+def _sfx_storage(values: dict, row: Episode | None = None) -> dict:
     """Keep the pages, the script and the stage state readable by the phase 19.5 base, whose Sfx and
     ScriptSfx forbid the fields sound placement added: they are held in the stage state's `sfx`, per
     document (`pages` and `removed` page snapshots by sound id, with the box each is stored at;
     `script`; `runs`, each panel run's result; `replaced`, each kept panel script by its hash).
-    `stored`: the row's stage state, for what this write leaves as it is."""
+    Each is rebuilt from the document as this write leaves it (`values`, else `row`'s): a page sound
+    the base restored keeps what its snapshot held, and an episode no writer of this version stored
+    yet holds its sounds at the defaults, not as added by the base."""
     if not values.keys() & {"pages_json", "script_json", "stage_state_json"}:
         return values
-    old = json.loads(stored).get("sfx", {})
-    st = json.loads(values.get("stage_state_json", stored))
+    stored = {"pages_json": "[]", "script_json": "{}", "stage_state_json": "{}"} if row is None else         {"pages_json": row.pages_json, "script_json": row.script_json, "stage_state_json": row.stage_state_json}  # fmt: skip
+    old = json.loads(stored["stage_state_json"]).get("sfx")
+    legacy = PAGE_SFX_DEFAULTS if old is None else None
+    old = old or {}
+    st = json.loads(values.get("stage_state_json", stored["stage_state_json"]))
     st.pop("sfx", None)
-    held = {k: old.get(k, {}) for k in ("pages", "removed", "script", "runs", "replaced")}
+    pages_raw = json.loads(values.get("pages_json", stored["pages_json"]))
+    script_raw = json.loads(values.get("script_json", stored["script_json"]))
+    was_page, was_removed = old.get("pages", {}), old.get("removed", {})
+    held = {
+        "pages": _sfx_hold([s for p in pages_raw for s in p["sfx"]], PAGE_SFX_HELD, {**was_removed, **was_page}, True, legacy),
+        "removed": _sfx_hold(_removed_sounds(st), PAGE_SFX_HELD, {**was_page, **was_removed}, True, legacy),
+        "script": _sfx_hold(_script_sounds(script_raw.get("panels")), SCRIPT_SFX_HELD, old.get("script", {})),
+        "runs": {rid: _sfx_hold(_script_sounds(r["result"]), SCRIPT_SFX_HELD, old.get("runs", {}).get(rid, {}))
+                 for rid, r in st.get("runs", {}).items() if r.get("stage") == "panels" and r.get("result")},
+        "replaced": {e["hash"]: _sfx_hold(_script_sounds(e["panels"]), SCRIPT_SFX_HELD, old.get("replaced", {}).get(e["hash"], {}))
+                     for e in st.get("script", {}).get("panels", {}).get("replaced", [])},
+    }  # fmt: skip
+    out = dict(values)
     if "pages_json" in values:
-        raw = json.loads(values["pages_json"])
-        held["pages"] = _sfx_hold([s for p in raw for s in p["sfx"]], PAGE_SFX_HELD, old.get("pages", {}), at=True)
-        values["pages_json"] = json.dumps(raw, ensure_ascii=False)
+        out["pages_json"] = json.dumps(pages_raw, ensure_ascii=False)
     if "script_json" in values:
-        raw = json.loads(values["script_json"])
-        held["script"] = _sfx_hold(_script_sounds(raw.get("panels")), SCRIPT_SFX_HELD, old.get("script", {}))
-        values["script_json"] = json.dumps(raw, ensure_ascii=False)
-    held["removed"] = _sfx_hold(_removed_sounds(st), PAGE_SFX_HELD, old.get("removed", {}), at=True)
-    held["runs"] = {rid: _sfx_hold(_script_sounds(r["result"]), SCRIPT_SFX_HELD, old.get("runs", {}).get(rid, {}))
-                    for rid, r in st.get("runs", {}).items() if r.get("stage") == "panels" and r.get("result")}  # fmt: skip
-    held["replaced"] = {e["hash"]: _sfx_hold(_script_sounds(e["panels"]), SCRIPT_SFX_HELD, old.get("replaced", {}).get(e["hash"], {}))
-                        for e in st.get("script", {}).get("panels", {}).get("replaced", [])}  # fmt: skip
-    return {**values, "stage_state_json": json.dumps({**st, "sfx": held})}
+        out["script_json"] = json.dumps(script_raw, ensure_ascii=False)
+    return {**out, "stage_state_json": json.dumps({**st, "sfx": held})}
 
 
 def _sfx_held(ep: Episode) -> dict | None:
@@ -404,15 +418,13 @@ def _sfx_held(ep: Episode) -> dict | None:
 
 def _update(store: Store, ep_id: str, revision: int, **values) -> Episode | None:
     """The one way an episode row is written: store.update_episode, through _sfx_storage."""
-    row = store.get(Episode, ep_id)
-    return store.update_episode(ep_id, revision, **_sfx_storage(values, row.stage_state_json if row else "{}"))
+    return store.update_episode(ep_id, revision, **_sfx_storage(values, store.get(Episode, ep_id)))
 
 
 def put_state(store: Store, ep_id: str, st: dict) -> None:
     """Write the stage state alone, the revision left as it is (a run's or an export's bookkeeping),
     through _sfx_storage."""
-    row = store.get(Episode, ep_id)
-    store.update(Episode, ep_id, **_sfx_storage({"stage_state_json": json.dumps(st)}, row.stage_state_json if row else "{}"))
+    store.update(Episode, ep_id, **_sfx_storage({"stage_state_json": json.dumps(st)}, store.get(Episode, ep_id)))
 
 
 def settings(ep: Episode) -> EpisodeSettings:

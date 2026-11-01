@@ -142,6 +142,7 @@ def test_sound_placement_fields_survive_the_base_and_a_sound_it_moves_or_adds_is
     raw[0]["sfx"][0]["x"] = 0.2
     raw[0]["sfx"].append({**raw[0]["sfx"][0], "id": str(uuid.uuid4()), "text": "쾅", "y": 0.3})
     store.update_episode(row.id, row.revision, pages_json=json.dumps(raw))
+    service.put_state(store, row.id, service.state(store.get(Episode, row.id)))  # bookkeeping between: the move still shows
     moved, added = get(c, ep)["pages"][0]["sfx"]
     assert (moved["size"], moved["position_locked"], moved["x"]) == ("small", True, 0.2)
     assert (added["size"], added["anchor"], added["position_locked"]) == ("medium", None, True)
@@ -291,6 +292,55 @@ def test_base_can_restore_removed_generated_pages_without_losing_the_extension(g
     restored = client.get(f"/comics/{row.id}").json()["pages"][1]
     assert restored["bubbles"][0]["mode"] == "generated"
     assert restored["bubbles"][0]["generated"] == original["bubbles"][0]["generated"]
+
+
+def test_an_episode_stored_before_the_sound_fields_keeps_its_sounds_unlocked_through_any_write(generated_app):
+    """A main-branch row has no `sfx` in its stage state and none of the fields on its sounds: a write
+    that leaves the pages alone must not read its sounds back as added by the base (locked)."""
+    client, _ = generated_app
+    episode = new_episode(client, page_count=1)
+    store = client.app.state.store
+    row = store.get(Episode, episode["id"])
+    raw, st = json.loads(row.pages_json), json.loads(row.stage_state_json)
+    raw[0]["sfx"][0]["text"] = "쾅"
+    st.pop("sfx")
+    row = store.update_episode(row.id, row.revision, pages_json=json.dumps(raw), stage_state_json=json.dumps(st))  # as main stored it
+    assert service.pages(row)[0].sfx[0].position_locked is False
+    service.put_state(store, row.id, service.state(row))  # bookkeeping: the stage state alone
+    sound = service.pages(store.get(Episode, row.id))[0].sfx[0]
+    assert (sound.size, sound.anchor, sound.position_locked) == ("medium", None, False)
+    fresh = get(client, episode)
+    r = client.post(f"/comics/{episode['id']}/runs", json={"expected_revision": fresh["revision"], "request_id": str(uuid.uuid4()),
+                                                          "stage": "bubbles", "page_ids": [fresh["pages"][0]["id"]]})  # fmt: skip
+    assert r.status_code == 202, r.text
+    placed = get(client, episode)["pages"][0]["sfx"][0]
+    assert (placed["x"], placed["y"], placed["font_px"]) != (sound.x, sound.y, sound.font_px) and not placed["position_locked"]
+
+
+def test_a_page_the_base_restores_keeps_its_sound_fields_through_a_state_write(generated_app, settings, base_backend):
+    from studio.comic.models import blank_page
+
+    client, _ = generated_app
+    episode = new_episode(client, page_count=1)
+    page = episode["pages"][0]
+    page["sfx"][0] |= {"text": "쾅", "size": "large", "anchor": "lead:1", "rotation_hint": 20}
+    store = client.app.state.store
+    row = store.get(Episode, episode["id"])
+    st = service.state(row)
+    removed_id = str(uuid.uuid4())
+    st["script"]["pages"] = {"removed": [{"id": removed_id, "at": "2026-11-01T00:00:00Z", "pages": [page]}]}
+    row = service._write(store, row, row.revision, pages_json=service._dump([blank_page(0)]), stage_state_json=json.dumps(st))
+    result = start_reader(base_backend, settings, row.id, restore_id=removed_id)  # the base restores it: its snapshot goes
+    assert result.returncode == 0, result.stderr
+    want = ("large", "lead:1", 20, False)  # not locked either: the base restored it, it did not move it
+
+    def restored():
+        s = service.pages(store.get(Episode, row.id))[1].sfx[0]
+        return s.size, s.anchor, s.rotation_hint, s.position_locked
+
+    assert restored() == want
+    service.put_state(store, row.id, service.state(store.get(Episode, row.id)))
+    assert restored() == want
 
 
 @pytest.mark.parametrize("mutation", ["box", "crop", "frame", "emotion", "source"])
