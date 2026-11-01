@@ -822,6 +822,9 @@ class ComicRender:
         began, vocabulary, checked = time.monotonic(), self.tagger.vocabulary(), {}
 
         def check() -> None:
+            # Between renders: the tagger on the GPU (1 s an image) rather than the CPU (13-17 s in
+            # plan 24's live run); Anima comes back on the next render's or detail's get().
+            ctx.engine.lend_if_cheap()
             files = ctx.with_store(lambda store: service.candidate_files(store, req.episode_id, req.run_id))
             for i, f in files.items():
                 if i not in checked:
