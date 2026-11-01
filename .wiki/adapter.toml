@@ -3,6 +3,6 @@ agents = ["claude", "codex"]
 [slots]
 review_dir = "artifacts/review"
 gate_cmd = '"%USERPROFILE%\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest'
-live_cmd = "백엔드를 띄우고 해당 파이프라인 API를 실제로 호출해 산출물을 확인한다"
-server_stop = "직접 실행한 터미널에서 Ctrl+C"
+live_cmd = 'with STUDIO_DATA_DIR set to an absolute scratch folder under artifacts/ (models joined to the repo models/ by a junction), run "%USERPROFILE%\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m studio.server --port 8765, and npm run dev in frontend/ (Vite on 5173); open http://localhost:5173 in a visible Chrome, drive it over CDP, and view the result in the drawer'
+server_stop = 'by PID, found by port: netstat -ano | grep -E ":(8765|5173) .*LISTENING", check the command line of each PID is the studio.server python.exe or the Vite node.exe this session started, then taskkill //PID <pid> //F; stopping the background shell leaves the Vite node.exe on 5173'
 scratch_dirs = "artifacts/"
