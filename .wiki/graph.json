@@ -90,6 +90,11 @@
   },
   {
    "a": "docs/plans/comic/0-overview.md",
+   "b": "docs/plans/comic/24-identity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/0-overview.md",
    "b": "docs/plans/comic/3-lettering.md",
    "kind": "link"
   },
@@ -321,6 +326,16 @@
   {
    "a": "docs/plans/comic/23-automation.md",
    "b": "docs/plans/comic/22-exports.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/24-identity.md",
+   "b": "docs/plans/moss/3-comic-renderer.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/comic/24-identity.md",
+   "b": "docs/plans/comic/23-automation.md",
    "kind": "link"
   },
   {
@@ -624,8 +639,8 @@
   "docs/research/review-tag-expansion-repair-f3-1.md"
  ],
  "counts": {
-  "docs": 53,
-  "linked": 33,
+  "docs": 54,
+  "linked": 34,
   "read": 8,
   "orphans": 12,
   "pages": 12,
