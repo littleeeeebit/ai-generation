@@ -165,6 +165,7 @@ preserved. The 2026-09-24 rows originated in the studio plan.
 | 2026-09-26 | C7 lettering | SVG, editable; rasterized only on export, by the backend with the same fonts | No |
 | 2026-09-26 | Fonts | A few free (OFL) Korean fonts bundled, mapped by emotion | No |
 | 2026-09-29 | Reading order against the speaker's side | A phase 19.5 stages each scene's speakers (who stands right), checks renders against it and fixes a reversed one by a visible mirror, a new render or keeping it | No |
+| 2026-11-01 | SFX and balloon scale, place and turn | The panel script gives each sound a size class (small, medium, large) and an anchor (a cast key or `action`); the server does the geometry. Text scales with √(panel area / (page area / 5)): sounds at 120 · scale · φ^k (k = −1, 0, 1) clamped to the panel's inscribed box, balloon fits from 38 · scale down to max(24, 24 · scale). Sounds are placed by `bubbles.Field` with the balloons' energy (own weights: faces and balloons avoided, bodies free), turned along the bearing from their anchor within ±45° unless the script turns them; a user-moved sound is locked. The linear tail term becomes a Gaussian attraction 8 · (1 − exp(−d² / 2σ²)), σ = a quarter diagonal, so beside the speaker beats an empty corner while faces still win (placement version 3 re-places pages on open) | Replaces the linear tail and the fixed sound at x + 0.3w, y + 0.8h, 15 % of the panel height |
 
 ## Phases
 

@@ -2229,7 +2229,9 @@ export interface components {
          *     candidate's faces are redrawn, and at what denoise (within detail.face's limits); (phase 17)
          *     whether scenes are colour-matched, and each scene's reference and strength (scene id -> ...);
          *     (phase 18) the unifying pass; (phase 21) per-panel upscaling; (MOSS 3) the panel renderer:
-         *     Anima, or MOSS Base with CharRef (docs/plans/moss/3-comic-renderer.md).
+         *     Anima, or MOSS Base with CharRef (docs/plans/moss/3-comic-renderer.md); (speed 2) the fraction
+         *     of an Anima render's steps CFG runs on: 1 for an episode without it, the image default for a
+         *     new one (service.create).
          */
         EpisodeSettings: {
             /**
@@ -2300,6 +2302,11 @@ export interface components {
              * @enum {string}
              */
             renderer: "anima" | "moss";
+            /**
+             * Cfg End
+             * @default 1
+             */
+            cfg_end: number;
         };
         /** EpisodeSummary */
         EpisodeSummary: {
@@ -3131,6 +3138,11 @@ export interface components {
             placements: {
                 [key: string]: components["schemas"]["Placement"];
             };
+            /**
+             * Outdated
+             * @default false
+             */
+            outdated: boolean;
         };
         /**
          * PageSplit
@@ -4562,7 +4574,9 @@ export interface components {
         };
         /**
          * ScriptSfx
-         * @description A sound the panel makes; accepting places it in the panel, turned by the hint (degrees).
+         * @description A sound the panel makes; accepting places it in the panel (studio.comic.bubbles) at its
+         *     `size` class, near its `anchor` (a cast ref of the panel; None: the panel's action), turned by
+         *     the hint (degrees) when there is one.
          */
         ScriptSfx: {
             /**
@@ -4574,6 +4588,14 @@ export interface components {
             text: string;
             /** Rotation Hint */
             rotation_hint?: number | null;
+            /**
+             * Size
+             * @default medium
+             * @enum {string}
+             */
+            size: "small" | "medium" | "large";
+            /** Anchor */
+            anchor?: string | null;
         };
         /** ScriptView */
         ScriptView: {

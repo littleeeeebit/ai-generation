@@ -499,7 +499,9 @@ scene, the same shot and the same angle, a moment later.
 panel's cast; null for narration), emotion (normal, shout, thought, whisper, narration) and text \
 in Korean. A line's length counts every character, spaces and punctuation included.
   - sfx: at most {MAX_PANEL_SFX} sound effects: text in Korean, at most 12 characters ("쾅", \
-"두근두근"); rotation: -45 to 45 degrees, or null.
+"두근두근"); size: small, medium or large, how loud it is (a heartbeat small, a slammed door \
+large; sounds of one page differ when their loudness does); anchor: the cast key of who makes the \
+sound, or "action" for the panel's action (rain, a crash); rotation: -45 to 45 degrees, or null.
 
 Rules:
 - Exactly the panels each page lists: never more, never fewer.
@@ -600,6 +602,8 @@ class DraftLine(BaseModel):
 
 class DraftSfx(BaseModel):
     text: str
+    size: Closed = "medium"
+    anchor: Key | None = "action"  # a cast key of the panel, or "action" (null reads as it)
     rotation: float | None = None
 
 
@@ -659,6 +663,8 @@ def check_panels(doc: PanelsScript, split: PageSplit, limits: EpisodeSettings, l
                 errors.append(f"{at}.lines.{j}.text: {n} characters; a line holds at most {limits.max_chars}")
             if line.speaker_ref is not None and line.speaker_ref not in p.cast_refs:
                 errors.append(f"{at}.lines.{j}.speaker_ref: {line.speaker_ref} is not in the panel's cast_refs")
+        errors += [f"{at}.sfx.{j}.anchor: {x.anchor} is not in the panel's cast_refs"
+                   for j, x in enumerate(p.sfx) if x.anchor is not None and x.anchor not in p.cast_refs]
     for sp in split.pages:
         got = sorted(orders.get(sp.id, []))
         if got != list(range(sp.target_panel_count)):
@@ -739,6 +745,11 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
         for j, line in enumerate(p.lines):
             if line.speaker is not None and line.speaker.strip() not in cast:
                 errors.append(f"panels.{i}.lines.{j}.speaker: {line.speaker!r} is not in the panel's cast")
+        for j, x in enumerate(p.sfx):
+            if x.size.strip() not in ("small", "medium", "large"):
+                errors.append(f"panels.{i}.sfx.{j}.size: {x.size!r}; one of small, medium, large")
+            if (x.anchor or "action").strip() not in ("action", *cast):
+                errors.append(f"panels.{i}.sfx.{j}.anchor: {x.anchor!r} is neither 'action' nor in the panel's cast")
         if p.continues_from is not None and p.continues_from.strip() not in panel_keys:
             errors.append(f"panels.{i}.continues_from: {p.continues_from!r} is not a panel key")
     if errors:
@@ -761,7 +772,9 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
                 "lines": [{"id": next(line_ids, str(uuid.uuid4())), "emotion": line.emotion.strip(), "text": line.text.strip(),
                            "speaker_ref": cast_of[line.speaker.strip()] if line.speaker is not None else None}
                           for line in p.lines],
-                "sfx": [{"id": next(sfx_ids, str(uuid.uuid4())), "text": x.text.strip(), "rotation_hint": x.rotation} for x in p.sfx],
+                "sfx": [{"id": next(sfx_ids, str(uuid.uuid4())), "text": x.text.strip(), "rotation_hint": x.rotation,
+                         "size": x.size.strip(), "anchor": None if (a := (x.anchor or "action").strip()) == "action" else cast_of[a]}
+                        for x in p.sfx],
             })  # fmt: skip
     scene_id = {k: scene_ids[i] if i < len(scene_ids) else str(uuid.uuid4()) for k, i in scene_keys.items()}
     for p in raw:
@@ -822,7 +835,7 @@ _K, _NUM = "k" * 12, -0.12345678901234567  # the longest key; a float as long as
 PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_K, angle=_K,
                                 emphasis=_NUM, continues_from=_K), 2)  # fmt: skip
 LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_K, text="\r\n" * MAX_BREAKS), 4)  # breaks are not counted characters; CRLF is one
-SFX_FRAME = _frame(DraftSfx(text="", rotation=_NUM), 4)
+SFX_FRAME = _frame(DraftSfx(text="", size=_K, anchor=_K, rotation=_NUM), 4)
 SCENE_FRAME = _frame(DraftScene(key=_K, location=_K, staging=[_K] * MAX_STAGED), 2)
 EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
 ANSWER_FRAME = _frame(PanelsDraft(scenes=[], extras=[], panels=[]), 0)

@@ -3,6 +3,7 @@ bubbles stage through the app: imported synthetic art, fake detectors, the real 
 
 import copy
 import io
+import math
 import threading
 import uuid
 
@@ -95,7 +96,7 @@ def test_a_balloon_stays_off_faces_and_keeps_to_the_top_right_when_it_can():
 
 
 def test_bodies_cost_less_than_faces_but_are_avoided_when_the_panel_allows():
-    r = rec(bodies=[(0.0, 0.0, 0.7, 1.0)])  # the left 70% of the art is a body
+    r = rec(bodies=[(0.0, 0.0, 0.65, 1.0)])  # the left 65% is a body: the rest holds the balloon at the panel's scale
     _, [record] = placed(page_of(say()), r)
     assert record["explain"]["body"] == 0
     assert bubbles.WEIGHTS["face"] > bubbles.WEIGHTS["body"] > bubbles.WEIGHTS["bubble"]
@@ -217,8 +218,8 @@ def test_a_dragged_balloon_points_at_its_speaker_again_but_a_tip_moved_by_hand_s
     page = page_of(say(), leads=(1,), anchors=anchors)
     r = {str(page.panels[0].id): rec(faces=[(0.2, 0.35, 0.4, 0.65)])}
     first, records = bubbles.place(page, r, {})
-    moved = first.model_copy(deep=True)  # dragged to the far left: the old tip lies to its right
-    moved.bubbles[0].box = Box(x=0.07, y=0.06, w=first.bubbles[0].box.w, h=first.bubbles[0].box.h)
+    moved = first.model_copy(deep=True)  # dragged to the far left, over the face: the old tip lies to its right
+    moved.bubbles[0].box = Box(x=0.07, y=0.06, w=first.bubbles[0].box.w, h=0.1)
     moved.bubbles[0].position_locked = True
     again, _ = bubbles.place(moved, r, records)
     assert again.bubbles[0].box == moved.bubbles[0].box and again.bubbles[0].tail != first.bubbles[0].tail
@@ -329,7 +330,7 @@ def test_text_too_long_for_a_tiny_panel_overflows_at_the_minimum_size_and_stays_
 
 
 def test_sounds_and_protected_rectangles_are_occupied():
-    s = Sfx(text="쾅", x=0.8, y=0.12, font_px=160)
+    s = Sfx(text="쾅", x=0.8, y=0.12, font_px=160, position_locked=True)  # placed by hand: it stays, and is avoided
     x, y, w, h = lettering.sfx(s).box
     out, [record] = placed(page_of(say(who=None, emotion="narration"), leads=(), sfx=[s]), rec())
     assert overlap(px(out.bubbles[0]), (x, y, x + w, y + h)) == 0 and record["attention"] == []
@@ -341,13 +342,116 @@ def test_sounds_and_protected_rectangles_are_occupied():
 
 
 def test_a_turned_sound_is_occupied_as_drawn():
-    s = Sfx(text="AAAAAAAAAAAA", x=0.9, y=0.15, font_px=120, rotation=90)  # a vertical strip down the right
+    s = Sfx(text="AAAAAAAAAAAA", x=0.9, y=0.15, font_px=120, rotation=90, position_locked=True)  # a vertical strip down the right
     page = page_of(say("Hi", who=None, emotion="narration"), frame=(0.05, 0.05, 0.9, 0.9), size=(1702, 2400), leads=(), sfx=[s])
     out, [record] = placed(page, rec(size=(1702, 2400)))
     x, y, w, h = lettering.sfx(s).box
     cx, cy, k = x + w / 2, y + h / 2, s.stroke_px / 2
     upright = (cx - h / 2 - k, cy - w / 2 - k, cx + h / 2 + k, cy + w / 2 + k)
-    assert overlap(px(out.bubbles[0]), upright) == 0 and record["attention"] == []
+    cell = 0.9 * W / bubbles.RASTER * 0.9 * H / bubbles.RASTER  # placement sees the page in raster cells
+    assert overlap(px(out.bubbles[0]), upright) < cell and record["attention"] == []
+
+
+TALL = (0.05, 0.05, 0.9, 0.9)  # a frame of the page's shape, with art of it: drawn uncut
+PAGE_SIZE = (1702, 2400)
+
+
+def test_the_attraction_saturates_and_outweighs_a_fifth_of_a_body_at_half_a_diagonal():
+    lam, sigma = bubbles.WEIGHTS["tail"], bubbles.SIGMA
+    assert lam * (1 - math.exp(-((0.5 / sigma) ** 2) / 2)) > bubbles.WEIGHTS["body"] * 0.2
+    assert bubbles.WEIGHTS["face"] * 0.1 > lam  # covering a tenth of a face still costs more than the farthest place
+    # Beside the speaker, over some of their body, rather than in the empty far corner.
+    page = page_of(say("저기, 잠깐만요."), frame=TALL, size=PAGE_SIZE, leads=(1,),
+                   anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.25, 0.62))])  # fmt: skip
+    r = rec(faces=[(0.18, 0.56, 0.32, 0.68)], bodies=[(0.05, 0.5, 0.5, 1.0)], size=PAGE_SIZE)
+    out, [record] = placed(page, r)
+    box, face = px(out.bubbles[0]), face_rect(page, r)
+    gap = math.hypot(max(face[0] - box[2], box[0] - face[2], 0), max(face[1] - box[3], box[1] - face[3], 0))
+    _, _, fw, fh = page.panels[0].bounds
+    assert overlap(box, face) == 0 and gap < 0.3 * math.hypot(fw * W, fh * H), (box, face, record["explain"])
+
+
+def sound_page(*sounds, lines=(), **kw):
+    """A tall panel with `sounds`; the panel's and the sounds' ids fixed, so their seeds are."""
+    page = page_of(*(lines or [say("Hi", who=None, emotion="narration")]), frame=TALL, size=PAGE_SIZE, sfx=list(sounds), **kw)
+    page.panels[0].id = uuid.UUID(int=1)
+    for k, sound in enumerate(page.sfx):
+        sound.id = uuid.UUID(int=100 + k)
+    return page
+
+
+def inset(r, k=1.0):
+    """r less k raster cells a side: placement scores coverage on its raster (Field), not to the pixel."""
+    cw, ch = TALL[2] * W / bubbles.RASTER, TALL[3] * H / bubbles.RASTER
+    return r[0] + k * cw, r[1] + k * ch, r[2] - k * cw, r[3] - k * ch
+
+
+def test_sounds_take_their_size_class_stay_off_faces_and_balloons_and_repeat_exactly():
+    page = sound_page(Sfx(text="쾅", x=0.5, y=0.5, size="large"), Sfx(text="톡", x=0.5, y=0.5, size="small"), leads=())
+    r = rec(faces=[(0.4, 0.15, 0.6, 0.3)], bodies=[(0.3, 0.1, 0.7, 1.0)], size=PAGE_SIZE)
+    rs = {str(page.panels[0].id): r}
+    out, records = bubbles.place(page, rs, {})
+    big, small = out.sfx
+    p = page.panels[0]
+    assert (big.font_px, small.font_px) == (lettering.sfx_px(p, "large", "쾅", big.font_id), lettering.sfx_px(p, "small", "톡", small.font_id))
+    assert big.font_px / small.font_px == pytest.approx(lettering.PHI**2, rel=0.02)
+    feet = [bubbles.sound_footprint(s) for s in out.sfx]
+    for s, fp in zip(out.sfx, feet):
+        assert overlap(inset(fp), face_rect(page, r)) == 0 and overlap(inset(fp), px(out.bubbles[0])) == 0
+        assert records[str(s.id)]["attention"] == [] and records[str(s.id)]["explain"]["clean"] > 0
+        assert abs(s.rotation) <= bubbles.MAX_TURN
+    assert overlap(inset(feet[0]), feet[1]) == 0 and big.stroke_px == pytest.approx(17 / 120 * big.font_px, abs=0.01)
+    again, _ = bubbles.place(page, rs, {})
+    assert again.sfx == out.sfx  # seeded: the same panel places the same way every time
+    # Nothing bounds a lone sound but the art's centre: ties go by the sound's seed, not the lattice.
+    lone = sound_page(Sfx(text="쾅", x=0.5, y=0.5), leads=())
+    spots = set()
+    for k in range(4):
+        lone.sfx[0].id = uuid.UUID(int=k)
+        spots.add(bubbles.place(lone, {}, {})[0].sfx[0].x)
+    assert len(spots) > 1
+
+
+def test_a_sound_is_drawn_to_its_maker_and_turned_along_the_bearing_unless_the_script_turns_it():
+    anchors = [SpeakerAnchor(speaker_ref="lead:1", point=(0.75, 0.3)), SpeakerAnchor(speaker_ref="lead:2", point=(0.25, 0.3))]
+    r = rec(faces=[(0.68, 0.22, 0.82, 0.38), (0.18, 0.22, 0.32, 0.38)], bodies=[(0.55, 0.2, 0.95, 1.0), (0.05, 0.2, 0.45, 1.0)], size=PAGE_SIZE)
+    page = sound_page(Sfx(text="두근", x=0.5, y=0.5, anchor="lead:2"), anchors=anchors)
+    rs = {str(page.panels[0].id): r}
+    out, records = bubbles.place(page, rs, {})
+    s, occ = out.sfx[0], bubbles.occupancy(out.panels[0], r)
+    body = occ.bodies[1]
+    assert records[str(s.id)]["anchor"] == [round((body[0] + body[2]) / 2), round((body[1] + body[3]) / 2)]
+    assert body[0] <= s.x * W <= body[2] and records[str(s.id)]["explain"]["body"] > 0  # bodies are allowed
+    anchor = records[str(s.id)]["anchor"]
+    assert s.rotation == pytest.approx(float(bubbles.bearing(anchor, s.x * W, s.y * H)), abs=0.1)
+    hinted = page.model_copy(deep=True)
+    hinted.sfx[0].rotation_hint = -30
+    assert bubbles.place(hinted, rs, {})[0].sfx[0].rotation == -30
+    assert float(bubbles.bearing((0, 0), 10, -100)) == -45 and float(bubbles.bearing((0, 0), -10, -1)) == pytest.approx(5.71, abs=0.01)
+
+
+def test_a_locked_sound_or_one_in_no_panel_keeps_its_box():
+    locked = Sfx(text="쾅", x=0.3, y=0.4, font_px=200, rotation=7, position_locked=True)
+    gutter = Sfx(text="휙", x=0.99, y=0.99)  # outside the frame
+    page = sound_page(locked, gutter, Sfx(text="톡", x=0.5, y=0.5), leads=())
+    out, records = bubbles.place(page, {}, {})
+    assert out.sfx[:2] == page.sfx[:2] and out.sfx[2] != page.sfx[2]
+    assert overlap(inset(bubbles.sound_footprint(out.sfx[2])), bubbles.sound_footprint(locked)) == 0
+    assert set(records) == {str(b.id) for b in out.bubbles} | {str(out.sfx[2].id)}
+
+
+def test_a_turned_sound_shrinks_until_its_turned_box_fits_its_panel_or_is_flagged():
+    frame = (0.05, 0.4, 0.9, 0.1)
+    long = Sfx(text="가" * 12, x=0.5, y=0.45, size="large", rotation_hint=45)
+    page = page_of(frame=frame, leads=(), sfx=[long])
+    out, records = bubbles.place(page, {}, {})
+    x0, y0, x1, y1 = bubbles.sound_footprint(out.sfx[0])
+    fx0, fy0, fx1, fy1 = frame[0] * W, frame[1] * H, (frame[0] + frame[2]) * W, (frame[1] + frame[3]) * H
+    assert out.sfx[0].font_px < lettering.sfx_px(page.panels[0], "large", long.text, long.font_id)
+    assert (fx0 - 1, fy0 - 1) <= (x0, y0) and (x1, y1) <= (fx1 + 1, fy1 + 1) and records[str(long.id)]["attention"] == []
+    sliver = page_of(frame=(0.05, 0.4, 0.9, 0.02), leads=(), sfx=[long.model_copy(update={"y": 0.41})])  # 48 px tall: no size fits at 45°
+    out, records = bubbles.place(sliver, {}, {})
+    assert out.sfx[0].font_px == lettering.SFX_PX[0] and records[str(long.id)]["attention"] == ["overflow"]
 
 
 def test_a_turned_balloons_tail_reaches_from_its_own_edge():
@@ -748,7 +852,7 @@ def test_generated_upscaled_panel_bounds_prompt_pixels_retries_and_vector_restor
 @pytest.mark.parametrize("interior_kind", ["accepted", "manual"])
 def test_generated_line_edits_reletter_or_fall_back_and_shape_edits_invalidate(generated_app, interior_kind):
     c, paint = generated_app
-    ep = balloon_run(c, generated_episode(c, {"x": .2, "y": .1, "w": .15, "h": .1}))
+    ep = balloon_run(c, generated_episode(c, {"x": .2, "y": .1, "w": .3, "h": .15}))  # room for the line at a full page's scale
     b = ep["pages"][0]["bubbles"][0]
     assert b["generated"]["detection"] == "accepted"
     if interior_kind == "manual":

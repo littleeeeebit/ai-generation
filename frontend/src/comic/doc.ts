@@ -48,9 +48,16 @@ export type SpeakerAnchor = { speaker_ref: string; point: Point; source: 'manual
 /** A rectangle of the panel's art (fractions of it) balloons stay off (phase 19). */
 export type Region = Box & { id: string }
 export const MAX_REGIONS = 8
+/** A sound's loudness: its rung on the size ladder (lettering.sfx_px). */
+export type SfxSize = 'small' | 'medium' | 'large'
+export const SFX_SIZES: Record<SfxSize, string> = { small: '작게', medium: '보통', large: '크게' }
+/** `size`, `anchor` (who makes it, a cast ref; null the panel's action) and `rotation_hint` come
+ *  from the panel script; placement sets x, y, font_px and rotation from them unless
+ *  `position_locked` (placed by hand). */
 export type Sfx = {
   id: string; text: string; x: number; y: number; rotation: number; font_id: FontId; font_px: number
   fill: string; stroke: string; stroke_px: number; behind_bubbles: boolean
+  size?: SfxSize; anchor?: string | null; rotation_hint?: number | null; position_locked?: boolean
 }
 export type Crop = { mode: 'cover' | 'contain'; focal: Point }
 export const SIDES = ['top', 'right', 'bottom', 'left'] as const
@@ -141,6 +148,17 @@ export function upscaleTargets(ids: string[], views: Record<string, { required: 
   const waits = (pid: string) => !!views[pid].waits
   return { wanted: needed.filter((pid) => !waits(pid)), waiting: needed.filter(waits) }
 }
+/** The pages an opened episode has placed under older placement rules (bubbles.VERSION) to place
+ *  again, and the key it is sent under. None while none is outdated, while a placement runs (its
+ *  end re-reads the episode and this asks again), or when these same pages were already sent
+ *  (`sent`), so a run that failed is not sent again in a loop. */
+export function outdatedPlacement(episode: { id: string; bubbles: Record<string, { outdated?: boolean }>; bubbles_run?: { status: string } | null },
+  sent: ReadonlySet<string>): { key: string; pages: string[] } | null {
+  const pages = Object.entries(episode.bubbles).filter(([, v]) => v.outdated).map(([pid]) => pid)
+  const key = `${episode.id}:${pages.join(',')}`
+  return !pages.length || episode.bubbles_run?.status === 'running' || sent.has(key) ? null : { key, pages }
+}
+
 /** The unifying pass (models.UnifySettings): a light i2i per scene panel, strength 0.2–0.35;
  *  `original`: panels shown as before the pass. */
 export type UnifySettings = { enabled: boolean; strength: number; steps: number; retain_pose: boolean; original: string[] }
@@ -361,6 +379,7 @@ const bubbleFor = (line: Line, box: Box): Bubble =>
 export const newSfx = (): Sfx => ({
   id: uuid(), text: '', x: 0.3, y: 0.82, rotation: -12, font_id: 'black-han-sans', font_px: 120,
   fill: '#ffffff', stroke: '#000000', stroke_px: 17, behind_bubbles: false,
+  size: 'medium', anchor: null, rotation_hint: null, position_locked: false,
 })
 
 /** A new page as the backend makes one (models.blank_page): one frame with an empty line, its
@@ -716,6 +735,7 @@ export const KO: typeof EN = {
     order: '순서', polygon: '틀', border: '테두리', bleed_edges: '블리드', crop: '자르기', prompt: '프롬프트', leads: '주요 인물', scene_id: '장면',
     colour_mode: '색 모드', text: '글', emotion: '감정', box: '상자', tail: '꼬리', rotation: '회전', style_overrides: '스타일',
     font_id: '글꼴', font_px: '글자 크기', fill: '채움', stroke: '외곽선', stroke_px: '외곽선 두께', behind_bubbles: '말풍선 뒤',
+    size: '크기', anchor: '내는 사람',
   } as Record<string, string>)[f] ?? f,
 }
 
@@ -766,6 +786,8 @@ function entries(d: Snapshot, w: typeof EN): Map<string, [string, string]> {
       for (const f of ['text', 'x', 'y', 'rotation', 'font_id', 'font_px', 'fill', 'stroke', 'stroke_px', 'behind_bubbles'] as const) {
         out.set(`sfx:${s.id}:${f}`, [`${at} · ${w.sound(n + 1)} · ${w.field(f)}`, show(s[f])])
       }
+      for (const f of ['size', 'anchor'] as const) out.set(`sfx:${s.id}:${f}`, [`${at} · ${w.sound(n + 1)} · ${w.field(f)}`, show(s[f] ?? null)])
+      out.set(`sfx:${s.id}:locked`, [`${at} · ${w.sound(n + 1)} · ${w.locked}`, show(!!s.position_locked)])
     })
   })
   return out

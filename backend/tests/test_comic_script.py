@@ -12,14 +12,16 @@ import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode
+from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode, save
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
-from studio.comic import script, service
+from studio.comic import bubbles, lettering, script, service
 from studio.comic.models import (
     Beats,
+    EpisodeSettings,
     Line,
+    Page,
     Panel,
     PanelScript,
     Script,
@@ -698,6 +700,26 @@ def test_panel_script_rules():
     # An answer lists only the scenes its panels are in, so it holds no more scenes than the budget counts.
     spare = [*SCENES, {"key": "s3", "location": None, "lighting_tags": "neon", "time_tags": "night"}]
     assert "scenes.2: 's3' is in no panel" in panels_refused(snap, *TWO, scenes=spare)
+
+    # A sound's size class and its maker: a cast key of its panel becomes their ref, "action" (or null) none.
+    loud = pnl("p2", 1, cast=("c1", "x1"), sfx=["쾅", "톡"])
+    loud["sfx"] = [{"text": "쾅", "size": "large", "anchor": "x1", "rotation": None}, {"text": "톡", "size": "small", "anchor": None}]
+    first = pnl("p1", 1)
+    first["sfx"] = [{"text": "쏴아", "anchor": "action"}]
+    doc = build_panels(snap, first, loud, *TWO[2:])
+    [rain], [bang, tap] = doc.panels[0].sfx, doc.panels[1].sfx
+    assert (rain.size, rain.anchor) == ("medium", None)
+    assert (bang.size, bang.anchor, tap.size, tap.anchor) == ("large", f"extra:{doc.extras[0].id}", "small", None)
+    bad = pnl("p1", 1)
+    bad["sfx"] = [{"text": "쾅", "size": "huge", "anchor": "x1"}]
+    why = panels_refused(snap, bad, *TWO[1:])
+    assert "panels.0.sfx.0.size: 'huge'; one of small, medium, large" in why
+    assert "panels.0.sfx.0.anchor: 'x1' is neither 'action' nor in the panel's cast" in why
+    edited = doc.model_copy(deep=True)
+    edited.panels[0].sfx[0].anchor = "lead:7"  # a lead the panel does not draw, written by hand
+    edited.panels[0].cast_refs = []
+    edited.panels[0].lines = []
+    assert "panels.0.sfx.0.anchor: lead:7 is not in the panel's cast_refs" in script.check_panels(edited, script.frame(snap), EpisodeSettings(), {7})
     with pytest.raises(ValueError, match="at most 3 leads"):
         PanelScript(page_id=uuid.uuid4(), order=0, scene_id=uuid.uuid4(), shot="bust", angle="above",
                     cast_refs=[f"lead:{i}" for i in range(1, 5)])  # fmt: skip
@@ -765,7 +787,8 @@ def test_panel_budget_is_checked_before_anything_is_sent():
                "shot": "full_body", "angle": "eye_level", "action_tags": "x" * 200, "composition": "x" * 200,
                "visual_tags": "x" * 300, "emphasis": 0.12345678901234567, "continues_from": None,
                "lines": [{"speaker": k("x", 3 * i + 1), "emotion": "narration", "text": ("가" * 4 + "\r\n") * 10}] * 8,
-               "sfx": [{"text": "가" * 12, "rotation": -44.12345678901234}] * 2} for i in range(4)]  # fmt: skip
+               "sfx": [{"text": "가" * 12, "size": "medium", "anchor": k("x", 3 * i + 1), "rotation": -44.12345678901234}] * 2}
+              for i in range(4)]  # fmt: skip
     largest = json.dumps({"scenes": scenes, "extras": extras, "panels": panels}, indent=2, ensure_ascii=False)
     assert script.build_panels(script.PanelsDraft.model_validate_json(largest), snap, [], [])  # it is valid
     assert script.tokens(largest) <= script.budget(snap, "gemini", 0)["output"]
@@ -908,6 +931,11 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     page = ep["pages"][0]
     assert {b["line_id"] for b in page["bubbles"]} == {q["lines"][0]["id"] for q in (first, second)}
     assert [x["text"] for x in page["sfx"]] == ["쏴아"] and page["sfx"][0]["rotation"] == 10
+    # Placed in its panel at its size class (bubbles.place_sounds), not stamped at a fixed spot.
+    sound, frame = Sfx.model_validate(page["sfx"][0]), Panel.model_validate(first)
+    assert (sound.size, sound.anchor, sound.rotation_hint) == ("medium", None, 10)
+    assert sound.font_px == lettering.sfx_px(frame, "medium", "쏴아", sound.font_id)
+    assert bubbles.home(Page.model_validate(page), sound).id == frame.id
     assert ep["pages"][1]["panels"][0]["lines"] == [] and len(ep["pages"][1]["bubbles"]) == 1
     assert len(ep["scenes"]) == 2 and first["scene_id"] == ep["scenes"][0]["id"]
     assert ep["scenes"][0]["time_tags"] == "rain, afternoon"
@@ -944,6 +972,13 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     ep = accept_panels(c, ep).json()
     assert ep["panels"][second["id"]]["status"] == "review"
     assert ep["pages"][0]["sfx"][0]["text"] == "쏴아아" and ep["pages"][0]["sfx"][0]["id"] == page["sfx"][0]["id"]
+    # A sound the user moved keeps its box when the script is accepted again.
+    ep["pages"][0]["sfx"][0] |= {"x": 0.11, "y": 0.12, "font_px": 90, "rotation": 3, "position_locked": True}
+    ep = save(c, ep).json()
+    doc["panels"][0]["sfx"][0]["text"] = "쏴"
+    ep = accept_panels(c, put_panels(c, ep, doc).json()).json()
+    kept = ep["pages"][0]["sfx"][0]
+    assert (kept["text"], kept["x"], kept["y"], kept["font_px"], kept["rotation"]) == ("쏴", 0.11, 0.12, 90, 3)
     doc["panels"][1]["angle"] = "above"
     doc["panels"][1]["continues_from"] = None
     ep = accept_panels(c, put_panels(c, ep, doc).json()).json()

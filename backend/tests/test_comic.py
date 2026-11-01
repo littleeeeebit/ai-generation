@@ -15,7 +15,7 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
 from studio.api.app import create_app
-from studio.comic import models, render
+from studio.comic import lettering, models, render
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
 from studio.pipelines.anima_base import CFG_END
@@ -854,7 +854,8 @@ def test_preview_letters_the_draft_as_the_export_will(client):
     objects = {o["kind"]: o for o in body["objects"]}
     bubble, sfx = objects["bubble"], objects["sfx"]
     assert bubble["id"] == page["bubbles"][0]["id"] and bubble["font_id"] == "black-han-sans"
-    assert not bubble["overflow"] and 24 <= bubble["font_px"] <= 38 and bubble["line_boxes"]
+    lo, hi = lettering.text_px(models.Panel.model_validate(page["panels"][0]))  # the panel's range: it fills the page
+    assert not bubble["overflow"] and lo <= bubble["font_px"] <= hi and bubble["line_boxes"]
     x, y, w, h = bubble["interior"]
     assert all(x <= lx and lx + lw <= x + w and y <= ly and ly + lh <= y + h for lx, ly, lw, lh in bubble["line_boxes"])
     assert sfx["id"] == page["sfx"][0]["id"] and sfx["font_px"] == 120
