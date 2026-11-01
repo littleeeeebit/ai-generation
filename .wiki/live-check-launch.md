@@ -14,9 +14,13 @@ env with `STUDIO_DATA_DIR` set to an absolute scratch folder under `artifacts/` 
 a directory junction to the repo's `models/`), usually with `STUDIO_COMPILE=0`; start the frontend
 with `npm run dev` in `frontend/`, which serves on 5173 and nowhere else. The browser frontend
 looks for the backend at `http://127.0.0.1:8765` (`frontend/src/api.ts:207`), so use exactly that
-port. When the check ends, stop the backend and the Vite `node.exe` by PID (`netstat -ano` for
-`:5173` and `:8765`, then `taskkill //PID <pid> //F`); stopping the background shell is not
-enough. Never point a check at the repository's own `studio.db` and `outputs/`: that is the user's
+port. When the check ends, stop the backend and the Vite `node.exe` by PID, in PowerShell: find
+the listeners with `Get-NetTCPConnection -LocalPort 8765,5173 -State Listen`, confirm each
+`OwningProcess` is the process this session started with
+`Get-CimInstance Win32_Process -Filter "ProcessId=<pid>"` (its `CommandLine`), then
+`taskkill /PID <pid> /F`. Single slashes: the doubled `//PID` form is a Git Bash workaround that
+`taskkill.exe` rejects when PowerShell or cmd pass it unchanged. Stopping the background shell is
+not enough. Never point a check at the repository's own `studio.db` and `outputs/`: that is the user's
 gallery.
 
 Why. Every comic and MOSS live check ran this way (`docs/plans/comic/14-continuity.md:102`,
