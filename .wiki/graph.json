@@ -558,6 +558,7 @@
  "orphans": [
   "docs/plans/moss/1-engine.md",
   "docs/plans/moss/2-charref.md",
+  "docs/plans/moss/4-page-layout.md",
   "docs/plans/speed/1-profile-cache-fewstep.md",
   "docs/plans/speed/2-cfg-tail.md",
   "docs/plans/speed/3-anima-int8.md",
@@ -570,12 +571,12 @@
   "docs/research/review-tag-expansion-repair-f3-1.md"
  ],
  "counts": {
-  "docs": 52,
+  "docs": 53,
   "linked": 39,
   "read": 1,
-  "orphans": 12,
+  "orphans": 13,
   "pages": 4,
-  "decisions": 62,
-  "injectable_decisions": 9
+  "decisions": 65,
+  "injectable_decisions": 10
  }
 }
