@@ -243,7 +243,8 @@ path and the rule's name, and a hand-edited script is refused on save:
   (`opens wide`).
 - One dominant panel, from the script: on a page of 3+ panels the highest emphasis is at least
   0.3 above the page's median (`panels.N.emphasis: dominant panel: …`).
-- Rhythm (§3): two consecutive `close_up` panels that both carry lines (`close-up run`).
+- Rhythm (§3): two consecutive `close_up` panels that both carry lines, in reading order across
+  a page turn too (`close-up run`); unlike the shot run, which is judged within a page.
 
 Shown, per page, by `script.craft_report` on `EpisodeDoc.script.craft`, in the Panels stage and
 at the layout gate (pass, fail or not judgeable, with the measured value). A failing row that is

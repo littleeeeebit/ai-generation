@@ -516,7 +516,7 @@ artist tags, and no names in tags or composition{{added}}.
 - Follow each page's beats, summary and emphasis; the last panel before a page turn sets up its hook.
 - Camera (refused otherwise): a scene's first panel is wide or full_body, to show where it happens; \
 within a page never the same shot and angle three panels running; never two close_up panels with \
-lines one right after the other.
+lines one right after the other, across a page turn too.
 - On a page of 3 or more panels one panel dominates: its emphasis at least 0.3 above the page's \
 median emphasis (e.g. 0.9 against 0.4 to 0.5 for the rest).
 """
@@ -728,8 +728,10 @@ def _measure(doc: PanelsScript, split: PageSplit) -> list[dict]:
     """Per split page, what the craft rules read off it: the panels completing a run of SAME_RUN
     of one shot and angle, the longest run, the scenes it opens (their first panel in reading
     order), the top emphasis over the median (3+ panels), and the close-ups with lines right after
-    another one."""
+    another one: in reading order across a page turn too, unlike the shot run, which is a page's."""
     out, opened = [], set()
+    talk = lambda q: q.shot == "close_up" and any(x.text.strip() for x in q.lines)
+    before = None  # the panel read before this one, as (page number, panel number, panel)
     for sp, ps in _pages(doc, split):
         m = {"page": sp, "panels": ps, "repeats": [], "run": 0, "opens": [], "lead": None, "close_ups": []}
         run = 0
@@ -741,9 +743,9 @@ def _measure(doc: PanelsScript, split: PageSplit) -> list[dict]:
             if p.scene_id not in opened:
                 opened.add(p.scene_id)
                 m["opens"].append((i, k, p))
-            talk = lambda q: q.shot == "close_up" and any(x.text.strip() for x in q.lines)
-            if k and talk(p) and talk(ps[k - 1][1]):
-                m["close_ups"].append((i, k))
+            if before and talk(p) and talk(before[2]):
+                m["close_ups"].append((i, before[0], before[1], k + 1))
+            before = (sp.index + 1, k + 1, p)
         if len(ps) >= 3:
             em = [p.emphasis for _, p in ps]
             top = max(range(len(ps)), key=lambda k: em[k])
@@ -769,9 +771,10 @@ def craft_errors(doc: PanelsScript, split: PageSplit) -> list[str]:
             errors.append(f"panels.{i}.emphasis: dominant panel: page {n}'s highest emphasis {top:g} (panel {k + 1}) is {d:g} "
                           f"above the median {med:g}; one panel dominates a page of 3 or more: make it at least "
                           f"{LEAD_MARGIN:g} above the median")  # fmt: skip
-        for i, k in m["close_ups"]:
-            errors.append(f"panels.{i}.shot: close-up run: page {n}, panels {k} and {k + 1} are both close_up with lines; "
-                          "never two talking close-ups in a row: widen one of them or move its lines")  # fmt: skip
+        for i, pn, pk, k in m["close_ups"]:
+            was = f"panels {pk} and {k}" if pn == n else f"page {pn}'s last panel and panel {k}"
+            errors.append(f"panels.{i}.shot: close-up run: page {n}, {was} are both close_up with lines; "
+                          "never two talking close-ups in a row, a page turn included: widen one of them or move its lines")  # fmt: skip
     return errors
 
 

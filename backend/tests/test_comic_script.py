@@ -769,6 +769,9 @@ def test_craft_rules_refuse_with_paths_the_repair_can_act_on():
     why = no(*GOOD4[:2], pnl("p3", 1, shot="close_up"), pnl("p4", 1, shot="close_up", angle="below"))
     assert "panels.3.shot: close-up run: page 1, panels 3 and 4 are both close_up with lines" in why
     assert ok(*GOOD4[:2], pnl("p3", 1, shot="close_up"), pnl("p4", 1, shot="close_up", angle="below", lines=[]))
+    # ...a page turn included: page 1's last panel and page 2's first are read one after the other.
+    turn = panels_refused(psnap(), pnl("a", 1), pnl("b", 1, shot="close_up"), pnl("c", 2, shot="close_up"), pnl("d", 2, shot="bust"), scenes=ONE)
+    assert "panels.2.shot: close-up run: page 2, page 1's last panel and panel 1 are both close_up with lines" in turn
 
 
 class Scripted:
@@ -813,6 +816,12 @@ def test_craft_report_lists_every_judgeable_row_per_page():
     # Two panels: the count is a notice, no hierarchy can be judged, the equal frames fail as a notice.
     assert rows[1]["panels"] == ("fail", 2, False) and rows[1]["dominant"] == ("na", None, True)
     assert rows[1]["opens_wide"] == ("pass", ["wide"], True) and rows[1]["dominant_area"] == ("fail", 1.0, False)
+    # Talking close-ups across the turn count on the page of the second one.
+    turn = doc.model_copy(deep=True)
+    turn.panels[2].shot, turn.panels[3].shot, turn.panels[4].shot, turn.panels[4].lines = "cowboy", "close_up", "close_up", turn.panels[5].lines
+    turn.panels[5].shot = "bust"
+    ups = [{r["rule"]: (r["status"], r["value"]) for r in p["rows"]}["close_ups"] for p in script.craft_report(turn, split, EpisodeSettings(), {})]
+    assert ups == [("pass", 0), ("fail", 1)]
     # Without a layout the layout rows are not judgeable; without a script there is no report.
     bare = script.craft_report(doc, split, EpisodeSettings(), {})
     assert {r["rule"]: r["status"] for r in bare[0]["rows"]}["tiers"] == "na"
