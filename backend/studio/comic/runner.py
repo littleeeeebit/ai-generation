@@ -507,7 +507,7 @@ class Runner:
         for old in sorted(ended, key=lambda r: r["created_at"])[: max(0, len(ended) - KEPT_RUNS + 1)]:
             del held[old["id"]]
         held[run["id"]], st["orchestration"] = run, run["id"]
-        self.store.update(Episode, ep.id, stage_state_json=json.dumps(st))
+        service.put_state(self.store, ep.id, st)
         self._launch(ep.id, run["id"])
         return run
 
@@ -534,7 +534,7 @@ class Runner:
             if rec["status"] in ("stopped", "cancelled", "interrupted", "running"):
                 rec["status"] = "pending"
         st["orchestration"] = run_id
-        self.store.update(Episode, ep.id, stage_state_json=json.dumps(st))
+        service.put_state(self.store, ep.id, st)
         self._launch(ep.id, run_id)
         return run
 
@@ -660,7 +660,7 @@ class Runner:
                     if rec["status"] == "running":
                         rec.update(status="interrupted", note="the app stopped during this stage")
             if lost:
-                self.store.update(Episode, ep.id, stage_state_json=json.dumps(st))
+                service.put_state(self.store, ep.id, st)
 
     async def stop(self) -> None:
         """The app is stopping: the drives end where they are (recover marks them interrupted)."""
@@ -689,7 +689,7 @@ class Runner:
             return None
         change(run)
         run["updated_at"] = now().isoformat()
-        self.store.update(Episode, episode_id, stage_state_json=json.dumps(st))
+        service.put_state(self.store, episode_id, st)
         return run
 
     def _run(self, episode_id: str, run_id: str) -> dict | None:

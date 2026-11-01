@@ -10,8 +10,9 @@ import uuid
 from pathlib import Path
 
 import pytest
-from test_comic import new_episode, save
+from test_comic import get, new_episode, save
 from test_comic_bubbles import balloon_run, generated_app, generated_episode
+from test_comic_script import TWO, accept_panels, finished, panels_answer, put_panels, ready, run_panels, servers, world  # noqa: F401
 from studio.comic import service
 from studio.jobs.store import Episode
 
@@ -99,6 +100,51 @@ def test_base_startup_reads_current_episode(generated_app, settings, base_backen
     assert old["status"] == 200
     assert old["pages"][0]["panels"][0]["lines"] == episode["pages"][0]["panels"][0]["lines"]
     assert all(b["mode"] == "vector" and "generated" not in b for p in old["pages"] for b in p["bubbles"])
+
+
+def test_sound_placement_fields_survive_the_base_and_a_sound_it_moves_or_adds_is_kept(world, tmp_path, base_backend):
+    """The base's Sfx and ScriptSfx forbid size, anchor, rotation_hint and position_locked: they are held in
+    the stage state for the pages, the script, the panel run's result and the kept panel scripts."""
+    c = world.c
+    ep, lead = ready(world)
+    first = dict(TWO[0], sfx=[{"text": "쏴아", "rotation": 10, "size": "large", "anchor": "c1"}])
+    world.gemini_answers.append((200, panels_answer(first, *TWO[1:])))
+    ep = finished(world, ep, run_panels(c, ep))
+    doc = ep["script"]["panels"]
+    doc["panels"][0]["sfx"][0]["size"] = "small"
+    ep = accept_panels(c, put_panels(c, ep, doc).json()).json()
+    sound = ep["pages"][0]["sfx"][0]
+    world.gemini_answers.append((200, panels_answer(extras=())))  # a second run: the accepted script is kept to restore
+    ep = finished(world, ep, run_panels(c, ep))
+    assert ep["script"]["panels_run"]["status"] == "review", ep["script"]["panels_run"]
+    assert (sound["size"], sound["anchor"], sound["rotation_hint"], sound["position_locked"]) == ("small", f"lead:{lead}", 10, False)
+    row = c.app.state.store.get(Episode, ep["id"])
+    st = json.loads(row.stage_state_json)
+    on_pages = [s for p in json.loads(row.pages_json) for s in p["sfx"]]
+    in_scripts = [*(s for p in json.loads(row.script_json)["panels"]["panels"] for s in p["sfx"]),
+                  *(s for r in st["runs"].values() if r["stage"] == "panels" for p in r["result"]["panels"] for s in p["sfx"]),
+                  *(s for e in st["script"]["panels"]["replaced"] for p in e["panels"]["panels"] for s in p["sfx"])]
+    assert len(on_pages) == 1 and not any(k in s for s in on_pages for k in service.PAGE_SFX_HELD)
+    assert len(in_scripts) == 4 and not any(k in s for s in in_scripts for k in service.SCRIPT_SFX_HELD)
+
+    result = start_reader(base_backend, type("S", (), {"data_dir": tmp_path / "data"}), ep["id"], edit=True)
+    assert result.returncode == 0, result.stderr
+    fresh = get(c, ep)
+    assert fresh["pages"][0]["panels"][0]["lines"][0]["text"] == "네." and fresh["pages"][0]["sfx"][0] == sound
+    s = fresh["script"]
+    assert s["panels"]["panels"][0]["sfx"][0]["size"] == "medium" == s["panels_run"]["result"]["panels"][0]["sfx"][0]["size"]
+    kept = s["panels_replaced"][0]["panels"]["panels"][0]["sfx"][0]
+    assert (kept["size"], kept["anchor"]) == ("small", f"lead:{lead}")
+
+    # The base moves one sound and adds another by hand: both stay where it put them.
+    store, row = c.app.state.store, c.app.state.store.get(Episode, ep["id"])
+    raw = json.loads(row.pages_json)
+    raw[0]["sfx"][0]["x"] = 0.2
+    raw[0]["sfx"].append({**raw[0]["sfx"][0], "id": str(uuid.uuid4()), "text": "쾅", "y": 0.3})
+    store.update_episode(row.id, row.revision, pages_json=json.dumps(raw))
+    moved, added = get(c, ep)["pages"][0]["sfx"]
+    assert (moved["size"], moved["position_locked"], moved["x"]) == ("small", True, 0.2)
+    assert (added["size"], added["anchor"], added["position_locked"]) == ("medium", None, True)
 
 
 def test_upscale_settings_stay_out_of_the_base_settings_and_survive_its_save(generated_app, settings, base_backend):

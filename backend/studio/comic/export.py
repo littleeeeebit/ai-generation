@@ -327,7 +327,7 @@ def record(store: Store, episode_id: str, export_id: str, values: dict) -> bool:
         return False
     st = service.state(ep)
     st["exports"][export_id] = {**st["exports"].get(export_id, {}), **values}
-    store.update(Episode, ep.id, stage_state_json=json.dumps(st))
+    service.put_state(store, ep.id, st)
     return True
 
 
@@ -362,7 +362,7 @@ def recover(store: Store, data_dir: Path) -> None:
             except ValueError:
                 pass
         if lost:
-            store.update(Episode, ep.id, stage_state_json=json.dumps(st))
+            service.put_state(store, ep.id, st)
 
 
 # --- writers (a thread) -----------------------------------------------------------------------------
@@ -837,6 +837,7 @@ def compose(store: Store, episode_id: str, pkg: Package, ids: dict[int, int]) ->
         warnings.append(f"{n} earlier image{'s' if n != 1 else ''} (candidates and earlier passes) came along as episode assets, for rolling back")
     settings_ = service._settings_storage(es.model_dump(mode="json"), st)
     stored = service._page_storage(json.loads(service._dump(ps)), json.loads(settings_["stage_state_json"]))
-    ep = Episode(id=episode_id, title=d.title, schema_version=SCHEMA_VERSION, script_json=sc.model_dump_json(),
+    stored = service._sfx_storage({**stored, "script_json": sc.model_dump_json()})
+    ep = Episode(id=episode_id, title=d.title, schema_version=SCHEMA_VERSION,
                  settings_json=settings_["settings_json"], **stored)  # fmt: skip
     return ep, warnings

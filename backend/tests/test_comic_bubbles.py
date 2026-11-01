@@ -440,6 +440,20 @@ def test_a_locked_sound_or_one_in_no_panel_keeps_its_box():
     assert set(records) == {str(b.id) for b in out.bubbles} | {str(out.sfx[2].id)}
 
 
+def test_a_turned_sound_shrinks_until_its_turned_box_fits_its_panel_or_is_flagged():
+    frame = (0.05, 0.4, 0.9, 0.1)
+    long = Sfx(text="가" * 12, x=0.5, y=0.45, size="large", rotation_hint=45)
+    page = page_of(frame=frame, leads=(), sfx=[long])
+    out, records = bubbles.place(page, {}, {})
+    x0, y0, x1, y1 = bubbles.sound_footprint(out.sfx[0])
+    fx0, fy0, fx1, fy1 = frame[0] * W, frame[1] * H, (frame[0] + frame[2]) * W, (frame[1] + frame[3]) * H
+    assert out.sfx[0].font_px < lettering.sfx_px(page.panels[0], "large", long.text, long.font_id)
+    assert (fx0 - 1, fy0 - 1) <= (x0, y0) and (x1, y1) <= (fx1 + 1, fy1 + 1) and records[str(long.id)]["attention"] == []
+    sliver = page_of(frame=(0.05, 0.4, 0.9, 0.02), leads=(), sfx=[long.model_copy(update={"y": 0.41})])  # 48 px tall: no size fits at 45°
+    out, records = bubbles.place(sliver, {}, {})
+    assert out.sfx[0].font_px == lettering.SFX_PX[0] and records[str(long.id)]["attention"] == ["overflow"]
+
+
 def test_a_turned_balloons_tail_reaches_from_its_own_edge():
     size, turn = (1702, 2400), 45
     page = page_of(say("Hi"), frame=(0.05, 0.05, 0.9, 0.9), size=size, leads=(1,),

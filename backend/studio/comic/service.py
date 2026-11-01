@@ -49,6 +49,12 @@ Stage state (`stage_state_json`):
     layers:   {panel_id: [artifact_id]}      an imported episode's rollback images, which no run
               holds (phase 22; export.history packages them again)
     imported: {title, revision, document_hash, at}  the layered package it was imported from
+    sfx:      {pages, removed: {sfx_id: {size, anchor, rotation_hint, position_locked, at}},
+               script: {sfx_id: {size, anchor}}, runs: {run_id: {...}}, replaced: {hash: {...}}}
+              the sound fields the phase 19.5 base's Sfx and ScriptSfx forbid, held out of the
+              pages, the script, panel runs' results and kept panel scripts (_sfx_storage, written
+              by every episode write); `at` the box a page sound was stored at, so one the base
+              moved or added reads back locked. Absent: no writer of this version stored it
 
 A script run (stage `beats`, `pages` or `panels`) has no steps: its job saves no images. It adds `input`
 (what it was asked), `base` (the hash of the document it would replace), `result`, `usage` and,
@@ -253,8 +259,10 @@ class Invalid(ValueError):
 
 
 def pages(ep: Episode) -> list[Page]:
-    st = state(ep)
-    ps = Pages.model_validate({"pages": _page_data(json.loads(ep.pages_json), st)}).pages
+    st, raw = state(ep), json.loads(ep.pages_json)
+    if (held := _sfx_held(ep)) is not None:
+        _sfx_give([s for p in raw for s in p["sfx"]], {**held["removed"], **held["pages"]}, PAGE_SFX_HELD, at=True)
+    ps = Pages.model_validate({"pages": _page_data(raw, st)}).pages
     if any(b.generated is not None for p in ps for b in p.bubbles):
         es = settings(ep)
         shown = shown_ids(ps, st, post_view(ps, st, script(ep), es)[3])
@@ -316,6 +324,97 @@ def _settings_storage(raw: dict, st: dict) -> dict:
     return {"settings_json": json.dumps(raw), "stage_state_json": json.dumps(st)}
 
 
+PAGE_SFX_HELD = ("size", "anchor", "rotation_hint", "position_locked")  # what the phase 19.5 base's Sfx forbids
+SCRIPT_SFX_HELD = ("size", "anchor")  # and its ScriptSfx
+
+
+def _script_sounds(doc: dict | None) -> list[dict]:
+    """The sounds of a panel script's JSON (models.PanelsScript)."""
+    return [s for p in (doc or {}).get("panels", []) for s in p.get("sfx", [])]
+
+
+def _at(s: dict) -> list:
+    return [s["x"], s["y"], s["rotation"], s["font_px"]]
+
+
+def _sfx_hold(sounds: list[dict], keys: tuple, old: dict, at: bool = False) -> dict:
+    """Pop `keys` off each sound, by its id; a sound already without them (stored, not read) keeps
+    what `old` holds for it. `at`: also the box it is stored at, so a move by the base shows."""
+    out = {}
+    for s in sounds:
+        if keys[0] in s:
+            out[s["id"]] = {k: s.pop(k) for k in keys if k in s} | ({"at": _at(s)} if at else {})
+        elif s["id"] in old:
+            out[s["id"]] = old[s["id"]] | ({"at": _at(s)} if at else {})
+    return out
+
+
+def _sfx_give(sounds: list[dict], held: dict, keys: tuple, at: bool = False) -> None:
+    """Put the held fields back. A page sound the base moved, or added, comes back locked: the
+    user placed it by hand."""
+    for s in sounds:
+        if keys[0] in s:
+            continue
+        h = held.get(s["id"])
+        if h is None:
+            if at:
+                s["position_locked"] = True
+            continue
+        s.update({k: v for k, v in h.items() if k != "at"})
+        if at and h.get("at") != _at(s):
+            s["position_locked"] = True
+
+
+def _removed_sounds(st: dict) -> list[dict]:
+    return [s for e in st.get("script", {}).get("pages", {}).get("removed", []) for p in e["pages"] for s in p["sfx"]]
+
+
+def _sfx_storage(values: dict, stored: str = "{}") -> dict:
+    """Keep the pages, the script and the stage state readable by the phase 19.5 base, whose Sfx and
+    ScriptSfx forbid the fields sound placement added: they are held in the stage state's `sfx`, per
+    document (`pages` and `removed` page snapshots by sound id, with the box each is stored at;
+    `script`; `runs`, each panel run's result; `replaced`, each kept panel script by its hash).
+    `stored`: the row's stage state, for what this write leaves as it is."""
+    if not values.keys() & {"pages_json", "script_json", "stage_state_json"}:
+        return values
+    old = json.loads(stored).get("sfx", {})
+    st = json.loads(values.get("stage_state_json", stored))
+    st.pop("sfx", None)
+    held = {k: old.get(k, {}) for k in ("pages", "removed", "script", "runs", "replaced")}
+    if "pages_json" in values:
+        raw = json.loads(values["pages_json"])
+        held["pages"] = _sfx_hold([s for p in raw for s in p["sfx"]], PAGE_SFX_HELD, old.get("pages", {}), at=True)
+        values["pages_json"] = json.dumps(raw, ensure_ascii=False)
+    if "script_json" in values:
+        raw = json.loads(values["script_json"])
+        held["script"] = _sfx_hold(_script_sounds(raw.get("panels")), SCRIPT_SFX_HELD, old.get("script", {}))
+        values["script_json"] = json.dumps(raw, ensure_ascii=False)
+    held["removed"] = _sfx_hold(_removed_sounds(st), PAGE_SFX_HELD, old.get("removed", {}), at=True)
+    held["runs"] = {rid: _sfx_hold(_script_sounds(r["result"]), SCRIPT_SFX_HELD, old.get("runs", {}).get(rid, {}))
+                    for rid, r in st.get("runs", {}).items() if r.get("stage") == "panels" and r.get("result")}  # fmt: skip
+    held["replaced"] = {e["hash"]: _sfx_hold(_script_sounds(e["panels"]), SCRIPT_SFX_HELD, old.get("replaced", {}).get(e["hash"], {}))
+                        for e in st.get("script", {}).get("panels", {}).get("replaced", [])}  # fmt: skip
+    return {**values, "stage_state_json": json.dumps({**st, "sfx": held})}
+
+
+def _sfx_held(ep: Episode) -> dict | None:
+    """What _sfx_storage holds; None for an episode no writer of it has stored (its sounds carry the defaults)."""
+    return json.loads(ep.stage_state_json).get("sfx")
+
+
+def _update(store: Store, ep_id: str, revision: int, **values) -> Episode | None:
+    """The one way an episode row is written: store.update_episode, through _sfx_storage."""
+    row = store.get(Episode, ep_id)
+    return store.update_episode(ep_id, revision, **_sfx_storage(values, row.stage_state_json if row else "{}"))
+
+
+def put_state(store: Store, ep_id: str, st: dict) -> None:
+    """Write the stage state alone, the revision left as it is (a run's or an export's bookkeeping),
+    through _sfx_storage."""
+    row = store.get(Episode, ep_id)
+    store.update(Episode, ep_id, **_sfx_storage({"stage_state_json": json.dumps(st)}, row.stage_state_json if row else "{}"))
+
+
 def settings(ep: Episode) -> EpisodeSettings:
     raw = json.loads(ep.settings_json)
     held = json.loads(ep.stage_state_json)
@@ -329,11 +428,23 @@ def settings(ep: Episode) -> EpisodeSettings:
 
 
 def state(ep: Episode) -> dict:
-    return {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, "layouts": {}, "colour": {}, "unify": {}, **json.loads(ep.stage_state_json)}
+    st = {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, "layouts": {}, "colour": {}, "unify": {}, **json.loads(ep.stage_state_json)}
+    if (held := st.pop("sfx", None)) is not None:
+        _sfx_give(_removed_sounds(st), {**held["pages"], **held["removed"]}, PAGE_SFX_HELD, at=True)
+        for rid, r in st["runs"].items():
+            if r.get("stage") == "panels" and r.get("result"):
+                _sfx_give(_script_sounds(r["result"]), held["runs"].get(rid, {}), SCRIPT_SFX_HELD)
+        for e in st["script"].get("panels", {}).get("replaced", []):
+            _sfx_give(_script_sounds(e["panels"]), held["replaced"].get(e["hash"], {}), SCRIPT_SFX_HELD)
+    return st
 
 
 def script(ep: Episode) -> Script:
-    return Script.model_validate_json(ep.script_json)
+    if (held := _sfx_held(ep)) is None:
+        return Script.model_validate_json(ep.script_json)
+    raw = json.loads(ep.script_json)
+    _sfx_give(_script_sounds(raw.get("panels")), held["script"], SCRIPT_SFX_HELD)
+    return Script.model_validate(raw)
 
 
 _hash = prompts.digest
@@ -345,7 +456,7 @@ def _write(store: Store, ep: Episode, revision: int, **values) -> Episode:
         values.update(_settings_storage(json.loads(values["settings_json"]), st))
     if "pages_json" in values:
         values.update(_page_storage(json.loads(values["pages_json"]), st))
-    row = store.update_episode(ep.id, revision, **values)
+    row = _update(store, ep.id, revision, **values)
     if row is None:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
     return row
@@ -360,7 +471,7 @@ def create(store: Store, title: str, page_count: int) -> Episode:
     Pages(pages=ps)  # the same checks a save gets
     st = {"cfg_end": CFG_END}  # a new episode renders at the image default; an older one has none: 1
     return store.add(Episode(id=str(uuid.uuid4()), title=title, schema_version=SCHEMA_VERSION,
-                             **_page_storage(json.loads(_dump(ps)), st)))
+                             **_sfx_storage(_page_storage(json.loads(_dump(ps)), st))))
 
 
 def bind(store: Store, sc: Script, ps: list[Page]) -> None:
@@ -860,7 +971,7 @@ def record_expansion(store: Store, episode_id: str, run_id: str, prompt: str, re
     run["snapshot"] = {**snap, "hash": _hash(snap)}
     for step in run["steps"]:
         step["request_hash"] = request_hashes.get(step.get("candidate", 0), step["request_hash"])
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def record_crop(store: Store, episode_id: str, run_id: str, crop_id: int, request_hashes: dict[int, str]) -> None:
@@ -878,7 +989,7 @@ def record_crop(store: Store, episode_id: str, run_id: str, crop_id: int, reques
     for step in run["steps"]:
         step["parents"] = [crop_id]
         step["request_hash"] = request_hashes.get(step["candidate"], step["request_hash"])
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def record_phase(store: Store, episode_id: str, run_id: str, phase: str) -> None:
@@ -887,7 +998,7 @@ def record_phase(store: Store, episode_id: str, run_id: str, phase: str) -> None
         return
     ep, st, run = found
     run["phase"] = phase
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def _current_run(st: dict, panel_id: str) -> dict | None:
@@ -1079,7 +1190,7 @@ def candidate_rendered(store: Store, episode_id: str, run_id: str, index: int, i
     for step in run["steps"]:
         if step.get("candidate") == index:
             step["outputs"] = ids
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def candidate_failed(store: Store, episode_id: str, run_id: str, index: int, error: str) -> None:
@@ -1090,7 +1201,7 @@ def candidate_failed(store: Store, episode_id: str, run_id: str, index: int, err
     group, item = _item(run, index)
     item.status, item.error = "failed", error
     run["candidates"] = group.model_dump()
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def candidate_files(store: Store, episode_id: str, run_id: str) -> dict[int, str]:
@@ -1175,7 +1286,7 @@ def select(store: Store, episode_id: str, run_id: str, scores: dict[int, dict] |
         group.score_error = score_error
         _select(group)
     run["candidates"] = group.model_dump()
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
     kept = next((c for c in group.items if c.index == group.selected_index), None)
     return {"index": kept.index, "raw": kept.raw_artifact_id, "seed": kept.seed} if kept else None
 
@@ -1659,7 +1770,7 @@ def colour_matched(store: Store, episode_id: str, run_id: str, panel_id: str, ma
     now = p and p.scene_id and colour_plan(p, colour_reference(ps, st, sc, es, p.scene_id)[0], es, st)
     if entry is not None and entry["run_id"] == run_id and now and now["hash"] == plan["hash"]:
         entry["panels"][panel_id] = _colour_record(plan, run_id, store.get(Artifact, matched_id))
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def finish_colour(store: Store, episode_id: str, run_id: str) -> None:
@@ -1668,7 +1779,7 @@ def finish_colour(store: Store, episode_id: str, run_id: str) -> None:
         return
     ep, st, run = found
     run["status"] = "review"
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 # --- the unifying pass (phase 18)
@@ -1823,7 +1934,7 @@ def unify_at(store: Store, episode_id: str, run_id: str, panel_id: str) -> None:
         return
     ep, st, run = found
     run["at"] = panel_id
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def unified(store: Store, episode_id: str, run_id: str, panel_id: str, ids: list[int], seconds: float) -> None:
@@ -1848,7 +1959,7 @@ def unified(store: Store, episode_id: str, run_id: str, panel_id: str, ids: list
             status="done", pre_unify_id=plan["request"]["source"], unified_id=ids[0], seed=step["seed"],
             request_hash=step["request_hash"], hash=plan["hash"], run_id=run_id, seconds=round(seconds, 2),
         ).model_dump(mode="json")  # fmt: skip
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def finish_unify(store: Store, episode_id: str, run_id: str) -> None:
@@ -1857,7 +1968,7 @@ def finish_unify(store: Store, episode_id: str, run_id: str) -> None:
         return
     ep, st, run = found
     run.update(status="review", at=None)
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def _unify_run_view(st: dict) -> dict | None:
@@ -2053,7 +2164,7 @@ def upscale_at(store: Store, episode_id: str, run_id: str, panel_id: str) -> Non
         return
     ep, st, run = found
     run["at"] = panel_id
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def _upscale_record(store: Store, episode_id: str, run_id: str, panel_id: str, ids: list[int] | None = None, **result) -> None:
@@ -2072,7 +2183,7 @@ def _upscale_record(store: Store, episode_id: str, run_id: str, panel_id: str, i
     entry, now = st.get("upscale", {}).get(panel_id), post_view(ps, st, sc, es)[3].get(panel_id)
     if entry is not None and entry["run_id"] == run_id and now and now["hash"] == plan["hash"] and now["source_id"] == plan["source_id"]:
         entry["result"] = PanelUpscale(**plan, max_resolution=UPSCALE_MAX, run_id=run_id, **result).model_dump(mode="json")
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def upscaled(store: Store, episode_id: str, run_id: str, panel_id: str, ids: list[int], seconds: float) -> None:
@@ -2095,7 +2206,7 @@ def finish_upscale(store: Store, episode_id: str, run_id: str) -> None:
         return
     ep, st, run = found
     run.update(status="review", at=None)
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def _upscale_run_view(st: dict) -> dict | None:
@@ -2397,7 +2508,7 @@ def detected(store: Store, episode_id: str, run_id: str, panel_id: str, image_id
         if step["target"] == panel_id:
             step["outputs"] = []
     st.setdefault("occupancy", {})[panel_id] = {"image_id": image_id, "v": bubbles.DETECT_VERSION, "run_id": run_id, **found}
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def finish_bubbles(store: Store, episode_id: str, run_id: str) -> None:
@@ -2683,7 +2794,7 @@ def complete_script(store: Store, stage: str, episode_id: str, run_id: str, doc,
         if (old := _doc(sc, stage)) is not None:
             _keep_replaced(st, stage, old, run_id)
         setattr(sc, DOCS[stage][0], doc)
-    store.update_episode(ep.id, ep.revision, script_json=sc.model_dump_json(), stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, script_json=sc.model_dump_json(), stage_state_json=json.dumps(st))  # the event loop
 
 
 MAX_REPLACED = 10
@@ -2717,7 +2828,7 @@ def fail_run(store: Store, episode_id: str, run_id: str, error: str) -> None:
     if run is None or run["status"] != "running":
         return
     run.update(status="failed", error=error)
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def warn_run(store: Store, episode_id: str, run_id: str, warning: str) -> None:
@@ -2731,7 +2842,7 @@ def warn_run(store: Store, episode_id: str, run_id: str, warning: str) -> None:
     if run is None:
         return
     run["warning"] = warning
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def _paths(lines: list[str]) -> list[dict]:
@@ -3073,7 +3184,7 @@ def complete_layout(store: Store, episode_id: str, run_id: str, page_id: str, re
     if run is None or run["status"] != "running":
         return
     run["results"][page_id] = result
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
 
 
 def record_runtime(store: Store, episode_id: str, run_id: str, runtime: dict) -> None:
@@ -3084,7 +3195,7 @@ def record_runtime(store: Store, episode_id: str, run_id: str, runtime: dict) ->
     st = state(ep)
     if (run := st["runs"].get(run_id)) is not None:
         run["runtime"] = runtime
-        store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+        _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
 def finish_layout(store: Store, episode_id: str, run_id: str) -> bool:
@@ -3100,7 +3211,7 @@ def finish_layout(store: Store, episode_id: str, run_id: str) -> bool:
     errors = [r["error"] for r in run["results"].values() if "error" in r]
     answered = len(errors) < len(run["results"])
     run.update(status="review" if answered else "failed", error=None if answered else errors[0])
-    store.update_episode(ep.id, ep.revision, stage_state_json=json.dumps(st))
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
     return answered
 
 

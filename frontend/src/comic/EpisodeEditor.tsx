@@ -14,7 +14,7 @@ import {
   addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
   estimateKo, type Estimate, KO,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
-  hinted, moveLine, newSfx, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
+  hinted, moveLine, newSfx, outdatedPlacement, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
   NO_LEAD, RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type SfxSize, SFX_SIZES, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
@@ -166,21 +166,33 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     if (data) absorb(data as Episode)
   }, [id, absorb])
   useEffect(() => void reload(), [reload])
-  // Pages placed under older placement rules (bubbles.VERSION) are placed again once on open: a
-  // detected page is placed on the request, no job.
-  const replaced = useRef<string | null>(null)
+  // Pages placed under older placement rules (bubbles.VERSION) are placed again on open, and on each
+  // read after until they are sent: a running placement is waited out (its end re-reads), a
+  // revision conflict is tried again at the new revision, any other refusal is shown and not resent.
+  // A detected page is placed on the request, no job.
+  const sentOutdated = useRef(new Set<string>())
+  const sendingOutdated = useRef(false)
   const opened = doc?.base
   useEffect(() => {
-    if (!opened || replaced.current === opened.id) return
-    replaced.current = opened.id
-    const old = Object.entries(opened.bubbles).filter(([, v]) => v.outdated).map(([pid]) => pid)
-    if (!old.length || opened.bubbles_run?.status === 'running') return
+    const due = opened && !sendingOutdated.current ? outdatedPlacement(opened, sentOutdated.current) : null
+    if (!opened || !due) return
+    sendingOutdated.current = true
     void (async () => {
-      const { data } = await api.POST('/comics/{id}/runs', {
-        params: { path: { id } },
-        body: { expected_revision: opened.revision, request_id: crypto.randomUUID(), stage: 'bubbles', page_ids: old },
-      })
-      if (data?.job_id != null) setJobs((prev) => new Map(prev).set(data.job_id!, { status: 'queued', progress: 0 }))
+      try {
+        const { data, error, response } = await api.POST('/comics/{id}/runs', {
+          params: { path: { id } },
+          body: { expected_revision: opened.revision, request_id: crypto.randomUUID(), stage: 'bubbles', page_ids: due.pages },
+        })
+        if (data) {
+          sentOutdated.current.add(due.key)
+          if (data.job_id != null) setJobs((prev) => new Map(prev).set(data.job_id!, { status: 'queued', progress: 0 }))
+        } else if (response.status !== 409) {
+          sentOutdated.current.add(due.key)
+          setNote({ text: `말풍선 다시 놓기: ${detail(error)}`, error: true })
+        }
+      } finally {
+        sendingOutdated.current = false
+      }
       await reload()
     })()
   }, [opened, id, reload])
@@ -2233,7 +2245,7 @@ function Placed({ placement, status, locked, written, sound = false, onReset }: 
       {placement?.attention.map((a) => (
         <p key={a} role={a === 'collision' || a === 'overflow' ? 'alert' : undefined}
           className={`text-xs font-medium break-words ${a === 'collision' || a === 'overflow' ? 'text-destructive' : 'text-foreground'}`}>
-          {ATTENTION[a]}{a === 'unknown_speaker' && e?.speaker ? ` (${e.speaker})` : ''}{a === 'uncertain_detection' && e?.detection ? ` (${e.detection})` : ''}
+          {a === 'overflow' && sound ? '가장 작은 크기로도 컷에 안 들어감: 효과음을 줄이거나 컷을 키움' : ATTENTION[a]}{a === 'unknown_speaker' && e?.speaker ? ` (${e.speaker})` : ''}{a === 'uncertain_detection' && e?.detection ? ` (${e.detection})` : ''}
         </p>
       ))}
       {e && (

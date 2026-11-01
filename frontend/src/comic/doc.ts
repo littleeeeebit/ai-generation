@@ -148,6 +148,17 @@ export function upscaleTargets(ids: string[], views: Record<string, { required: 
   const waits = (pid: string) => !!views[pid].waits
   return { wanted: needed.filter((pid) => !waits(pid)), waiting: needed.filter(waits) }
 }
+/** The pages an opened episode has placed under older placement rules (bubbles.VERSION) to place
+ *  again, and the key it is sent under. None while none is outdated, while a placement runs (its
+ *  end re-reads the episode and this asks again), or when these same pages were already sent
+ *  (`sent`), so a run that failed is not sent again in a loop. */
+export function outdatedPlacement(episode: { id: string; bubbles: Record<string, { outdated?: boolean }>; bubbles_run?: { status: string } | null },
+  sent: ReadonlySet<string>): { key: string; pages: string[] } | null {
+  const pages = Object.entries(episode.bubbles).filter(([, v]) => v.outdated).map(([pid]) => pid)
+  const key = `${episode.id}:${pages.join(',')}`
+  return !pages.length || episode.bubbles_run?.status === 'running' || sent.has(key) ? null : { key, pages }
+}
+
 /** The unifying pass (models.UnifySettings): a light i2i per scene panel, strength 0.2–0.35;
  *  `original`: panels shown as before the pass. */
 export type UnifySettings = { enabled: boolean; strength: number; steps: number; retain_pose: boolean; original: string[] }

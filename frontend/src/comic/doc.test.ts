@@ -5,7 +5,7 @@ import {
   addLine, addPanel, blankPage, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds, unlink, unifyTargets, upscaleTargets, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
+  type StageView, estimateText, seconds, unlink, unifyTargets, upscaleTargets, outdatedPlacement, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
@@ -507,4 +507,19 @@ test("a scene's staging: its own list, else the speaking order; pruned of people
 test('line length counts composed syllables and skips line breaks', () => {
   assert.equal(lineLength('커피 한 잔\n주세요!'), 10) // spaces count
   assert.equal(lineLength('가'), 1) // conjoining jamo compose to 가
+})
+
+test('outdated pages are sent once each, not while a placement runs, and again only when they change', () => {
+  const ep = (outdated: string[], running = false) => ({
+    id: 'e', bubbles: Object.fromEntries(['p1', 'p2'].map((p) => [p, { outdated: outdated.includes(p) }])),
+    bubbles_run: running ? { status: 'running' } : { status: 'review' },
+  })
+  const sent = new Set<string>()
+  assert.equal(outdatedPlacement(ep(['p1', 'p2'], true), sent), null) // another window is placing: wait for its end
+  const due = outdatedPlacement(ep(['p2']), sent) // it placed p1 only: p2 still goes
+  assert.deepEqual(due, { key: 'e:p2', pages: ['p2'] })
+  assert.deepEqual(outdatedPlacement(ep(['p2']), sent), due) // a conflict leaves it unsent: asked again
+  sent.add(due!.key)
+  assert.equal(outdatedPlacement(ep(['p2']), sent), null) // sent: a failed run is not resent in a loop
+  assert.equal(outdatedPlacement(ep([]), sent), null)
 })

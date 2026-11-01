@@ -58,8 +58,10 @@ SFX_WEIGHTS: faces, balloons and other sounds avoided, bodies allowed, no readin
 attraction drawn to its anchor: the body box (the smallest holding the point) of the cast member
 it names, at their speaker anchor (the only body, when the panel draws only them and has no
 anchor), or the centre of the panel's art for the action (models.Sfx.anchor None). Its font px is
-lettering.sfx_px (its size class on the panel's ladder); its turn is the script's hint, else the
-bearing from the anchor to its centre, folded to read left to right and clamped to ±MAX_TURN.
+lettering.sfx_px (its size class on the panel's ladder), stepped down by SFX_SHRINK while its
+turned, outlined box fits nowhere in the frame (flagged `overflow` when it fits nowhere at
+lettering.SFX_PX's floor); its turn is the script's hint, else the bearing from the anchor to its
+centre, folded to read left to right and clamped to ±MAX_TURN.
 Positions are a GRID × GRID lattice of centres over the panel's bounding box, each scored at its
 own turn's bounds, wholly inside the frame (0.97 of it) and the page. Sounds go after the
 balloons, panel by panel in reading order, each in the panel whose frame holds its centre: clean
@@ -95,6 +97,7 @@ WEIGHTS = {"face": 100, "body": 30, "bubble": 20, "tail": 8, "reading": 2}  # ta
 SFX_WEIGHTS = {"face": 100, "body": 0, "bubble": 20, "tail": 8, "reading": 0}  # a sound's: bodies allowed
 SIGMA = 0.25  # the attraction's σ, of the panel's diagonal
 MAX_TURN = 45  # degrees: the steepest bearing a sound takes
+SFX_SHRINK = 0.92  # a sound's px step down while its turned box fits nowhere in its panel
 ASPECT = 1.8  # a text block's width to height before its balloon is sized
 GROW, GROW_STEPS = 1.06, 40  # a balloon too small for its text grows by this, at most this often
 TAIL_GAP = 12  # px a tail stops short of its speaker's face, or of another balloon
@@ -363,7 +366,9 @@ class Field:
         r0, r1, c0, c1 = self._cells(bx + ix, by + iy, bx + ix + iw, by + iy + ih, grow=True)
         cells = np.maximum((r1 - r0) * (c1 - c0), 1)
         fits = (_sum(self.inside, r0, r1, c0, c1) >= 0.97 * cells) & (bx >= -0.5) & (by >= -0.5) \
-            & (bx + w <= W + 0.5) & (by + h <= H + 0.5)  # fmt: skip
+            & (bx + w <= W + 0.5) & (by + h <= H + 0.5) \
+            & (bx + ix >= self.x0 - 0.5) & (by + iy >= self.y0 - 0.5) \
+            & (bx + ix + iw <= self.x0 + self.w + 0.5) & (by + iy + ih <= self.y0 + self.h + 0.5)  # the raster clips at the panel's bounds: past them is outside  # fmt: skip
         r0, r1, c0, c1 = self._cells(bx, by, bx + w, by + h)
         whole = (w / self.cw) * (h / self.ch)
         fits &= _sum(self.inside, r0, r1, c0, c1) >= (1 - OUTSIDE) * whole
@@ -589,19 +594,23 @@ def sound_footprint(s: Sfx) -> Rect:
 
 
 def place_sound(p: Panel, s: Sfx, f: Field, anchor) -> tuple[Sfx, dict]:
-    """The sound placed in its panel (module docstring, Sounds) and its record."""
-    px = lettering.sfx_px(p, s.size, s.text, s.font_id)
-    stroke = round(min(s.stroke_px / s.font_px * px, 60.0), 2)  # a restyled outline keeps its ratio
-    _, _, w, h = lettering.sfx(s.model_copy(update={"font_px": px, "x": 0.0, "y": 0.0})).box
+    """The sound placed in its panel (module docstring, Sounds) and its record. Its size is the
+    ladder's (lettering.sfx_px), stepped down while its turned, outlined box fits nowhere in the
+    panel; at the smallest size that still fits nowhere it is flagged `overflow`."""
     gx, gy = np.meshgrid(f.x0 + np.linspace(0, f.w, GRID), f.y0 + np.linspace(0, f.h, GRID))
     cx, cy = gx.ravel(), gy.ravel()
     turn = np.full(cx.shape, float(s.rotation_hint)) if s.rotation_hint is not None else bearing(anchor, cx, cy)
     c, sn = np.abs(np.cos(np.radians(turn))), np.abs(np.sin(np.radians(turn)))
-    rw, rh = (w + stroke) * c + (h + stroke) * sn, (w + stroke) * sn + (h + stroke) * c
-    bx, by = cx - rw / 2, cy - rh / 2
-    m = f.measure(bx, by, rw, rh, (0, 0, rw, rh), anchor, [], [], SFX_WEIGHTS, tail_path=False)
+    top = lettering.sfx_px(p, s.size, s.text, s.font_id)
+    for px in dict.fromkeys(max(lettering.SFX_PX[0], round(top * SFX_SHRINK**k)) for k in range(64)):
+        stroke = round(min(s.stroke_px / s.font_px * px, 60.0), 2)  # a restyled outline keeps its ratio
+        _, _, w, h = lettering.sfx(s.model_copy(update={"font_px": px, "x": 0.0, "y": 0.0})).box
+        rw, rh = (w + stroke) * c + (h + stroke) * sn, (w + stroke) * sn + (h + stroke) * c
+        m = f.measure(cx - rw / 2, cy - rh / 2, rw, rh, (0, 0, rw, rh), anchor, [], [], SFX_WEIGHTS, tail_path=False)
+        if m["fits"].any():
+            break
     clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0)
-    pool, flag = (clean, None) if clean.any() else (m["fits"], "collision") if m["fits"].any() else (np.ones_like(clean), "collision")
+    pool, flag = (clean, None) if clean.any() else (m["fits"], "collision") if m["fits"].any() else (np.ones_like(clean), "overflow")
     i = _pick(m, pool, _rng(p.id, s.id))
     placed = s.model_copy(update={"x": round(min(max(cx[i] / W, 0.0), 1.0), 4), "y": round(min(max(cy[i] / H, 0.0), 1.0), 4),
                                   "rotation": round(float(turn[i]), 1), "font_px": px, "stroke_px": stroke})  # fmt: skip
