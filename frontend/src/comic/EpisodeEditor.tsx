@@ -722,6 +722,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const lineOf = owners(page)
   const limits = draft.settings
   const candidates = draft.settings.candidates
+  // What one draw makes: a page render (MOSS 4) is always one unscored candidate, so it needs no scorer.
+  const drawn = draft.settings.renderer === 'moss_page' ? 1 : candidates
   // Add a line goes to the selected panel (or the selected line's) while it has room, else to the
   // first panel with room, in reading order.
   const hasRoom = (p: Panel) => p.lines.length < limits.bubbles_per_panel
@@ -993,8 +995,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 job={base.panels[actionPanel.id] ? jobs.get(base.panels[actionPanel.id].job_id) : undefined}
                 resolved={resolvedOf(actionPanel)}
                 busy={busy}
-                blocked={candidates > 1 ? base.scorer_missing : null}
-                candidates={candidates}
+                blocked={drawn > 1 ? base.scorer_missing : null}
+                candidates={drawn}
                 estimate={base.render_estimate}
                 mono={monoOf(actionPanel)}
                 tool={tool}
@@ -1068,8 +1070,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               )}
               <Num label="그리기당 후보 수" value={candidates} min={1} max={8}
                 onChange={(v) => setSettings({ candidates: Math.round(v) }, 'candidates')} />
-              <p className={`text-xs ${candidates > 1 && base.scorer_missing ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
-                {candidates === 1 ? '점수 없이 한 장' : base.scorer_missing ? `${candidates}장은 못 그림: ${base.scorer_missing}` : '점수가 가장 높은 후보를 씀'}
+              <p className={`text-xs ${drawn > 1 && base.scorer_missing ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+                {drawn === 1 ? '점수 없이 한 장' : base.scorer_missing ? `${candidates}장은 못 그림: ${base.scorer_missing}` : '점수가 가장 높은 후보를 씀'}
               </p>
               {!moss && <>
                 <Num label="CFG 끝" value={draft.settings.cfg_end} min={0.5} max={1} step={0.05}

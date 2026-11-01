@@ -270,7 +270,7 @@ def notices(ep: Episode) -> list[dict]:
                 out.append({"stage": "render", "target": str(p.id), "blocking": False,
                             "message": f"Page {page.index + 1}, panel {p.order + 1}: skipped on MOSS: {why}"})  # fmt: skip
         pr = st["runs"].get(st.get("page_runs", {}).get(str(page.id)) or "")
-        if pr is not None and pr["status"] == "done" and pr.get("notice") and any(service.page_drawn(st, str(p.id)) for p in page.panels):  # MOSS 4
+        if pr is not None and pr["status"] == "done" and pr.get("notice") and any(p.image_id in pr["outputs"] for p in page.panels):  # MOSS 4: shown cuts
             out.append({"stage": "render", "target": None, "blocking": False, "message": f"Page {page.index + 1}: {pr['notice']}"})
     return out
 

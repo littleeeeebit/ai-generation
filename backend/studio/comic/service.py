@@ -728,13 +728,20 @@ def page_image(lay: pagelayout.Layout) -> dict:
     return {**PAGE_RENDER, "prompt": lay.prompt, "ratios": [f"{w}:{h}"], "megapixels": w * h / 1024**2}
 
 
+def page_frames(page: Page, t: pagelayout.Transform) -> list[list[list[float]]]:
+    """The page's frame polygons on the canvas, in reading order: what comic.page_scaffold draws."""
+    return [[list(t.to_canvas(x * pagelayout.W, y * pagelayout.H)) for x, y in q.polygon] for q in page.in_order()]
+
+
 def page_input_hash(page: Page, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str:
-    """What every panel of a `moss_page` page hashes: the page's compiled layout, its canvas, the
-    settings and the lead whose reference is Picture 1. Stored balloon boxes and sound positions are
-    not in it (pagelayout.key), so writing a render's boxes back stales nothing."""
+    """What every panel of a `moss_page` page hashes: the page's compiled layout, its scaffold's frame
+    polygons (the layout holds only their boxes), its canvas, the settings and the lead whose
+    reference is Picture 1. Stored balloon boxes and sound positions are not in it (pagelayout.key),
+    so writing a render's boxes back stales nothing."""
     lay = page_layout(page, sc, es, ps)
     return _hash({"v": HASH_VERSION, "pipeline": PAGE_STEPS[0], "model": MOSS_BASE, "prompt": lay.prompt,
-                  "canvas": [lay.t.width, lay.t.height], "settings": PAGE_RENDER, "picture": page_lead(page, sc, ps)})  # fmt: skip
+                  "frames": page_frames(page, lay.t), "canvas": [lay.t.width, lay.t.height], "settings": PAGE_RENDER,
+                  "picture": page_lead(page, sc, ps)})  # fmt: skip
 
 
 def picture(store: Store, lead: int | None) -> int | None:
@@ -1253,6 +1260,12 @@ def start_page_render(store: Store, submit: Callable[[str, dict], Job], ep: Epis
         if (run := _current_run(st, str(q.id))) is not None and run["status"] == "running":
             raise Invalid(f"page {page.index + 1}, panel {q.order + 1} is rendering: the page is drawn at once, so wait for it")
     lay = page_layout(page, sc, es, ps)
+    # Every panel resolves before the job is queued: one that cannot (Invalid) leaves no page render behind.
+    prepared = {}
+    for q in page.in_order():
+        r, fin = resolved(q, sc, es, ps)
+        matched = es.colour_match and q.scene_id is not None and prompts.colour_mode(q, es) == "colour"
+        prepared[str(q.id)] = r, fin, _skips(store, q, r, es) + ([{"stage": "colour", "reason": PAGE_SKIPS["colour"]}] if matched else [])
     lead = page_lead(page, sc, ps)
     ref = picture(store, lead)
     seed = secrets.randbelow(2**32)
@@ -1262,21 +1275,18 @@ def start_page_render(store: Store, submit: Callable[[str, dict], Job], ep: Epis
     runs = {pid: str(uuid.uuid4()) for pid in cuts}
     page_run = str(uuid.uuid4())
     upscale = {"scale": t.scaled[1] / t.height, "max_resolution": UPSCALE_MAX, "seed": seed}
-    frames = [[list(t.to_canvas(x * pagelayout.W, y * pagelayout.H)) for x, y in q.polygon] for q in page.in_order()]
-    job = submit(PAGE_STEPS[0], {"episode_id": ep.id, "run_id": page_run, "image": image, "cuts": cuts, "frames": frames,
+    job = submit(PAGE_STEPS[0], {"episode_id": ep.id, "run_id": page_run, "image": image, "cuts": cuts, "frames": page_frames(page, t),
                                  "scaled": list(t.scaled), "upscale": upscale})  # fmt: skip
     concrete = json.loads(job.request_json)["image"]
     h = page_input_hash(page, sc, es, ps)
     shown = {"lead": lead, "artifact_id": ref}
     for q in page.in_order():
         pid = str(q.id)
-        r, fin = resolved(q, sc, es, ps)
+        r, fin, skipped = prepared[pid]
         group = PanelCandidates(count=1, base_seed=seed, items=[PanelCandidate(index=0, seed=seed)])
         snap = {k: v for k, v in _snapshot(r, fin, concrete, None, q, group, None, None, None).items() if k != "hash"}
         x0, y0, x1, y1 = cuts[pid]
         snap["geometry"] |= {"render_size": [x1 - x0, y1 - y0], "clamped": False}
-        matched = es.colour_match and q.scene_id is not None and prompts.colour_mode(q, es) == "colour"
-        skipped = _skips(store, q, r, es) + ([{"stage": "colour", "reason": PAGE_SKIPS["colour"]}] if matched else [])
         snap |= {"renderer": "moss_page", "page_run": page_run, "picture": shown, "skipped": skipped}
         snap["hash"] = _hash(snap)
         # A cut is saved with no seed, so recovery matches none: a page cut short is rendered again.
@@ -1871,20 +1881,22 @@ def colour_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> tu
 def showing(page: Page, panels_: dict, st: dict, es: EpisodeSettings | None = None) -> Page:
     """The page as it is drawn: each panel's art as `panels_` shows it (post_view's passes: a
     current pass, else a current match, in place of the art it was made from), else its art_id."""
+    # MOSS 4: a sound in a panel whose image is a page render's cut is in its art already, so it is not
+    # lettered again (read before the art below replaces image_id with a mirror or a pass made from it).
+    drawn = {p.id for p in page.panels if page_drawn(st, p)}
     shown = page.model_copy(deep=True)
     for p in shown.panels:
         p.image_id = v["shown_id"] if (v := panels_.get(str(p.id))) is not None else art_id(p, st)
-    # MOSS 4: a sound in a panel a page render drew is in its art already, so it is not lettered again.
-    drawn = {p.id for p in shown.panels if page_drawn(st, str(p.id))}
     if drawn:
         shown.sfx = [s for s in shown.sfx if (h := bubbles.home(shown, s)) is None or h.id not in drawn]
     sync_balloon_art(shown, settings_=es)
     return shown
 
 
-def page_drawn(st: dict, panel_id: str) -> bool:
-    """Whether the panel's current render is a page render's cut (MOSS 4)."""
-    return ((_current_run(st, panel_id) or {}).get("snapshot") or {}).get("renderer") == "moss_page"
+def page_drawn(st: dict, p: Panel) -> bool:
+    """Whether the image p holds is a page render's cut (MOSS 4), whatever its latest run: a page
+    render queued, failed or cancelled over an Anima image leaves that image, and its sounds, vector."""
+    return p.image_id is not None and any(r["stage"] == "page" and p.image_id in r["outputs"] for r in st["runs"].values())
 
 
 def colour_unfinished(page: Page, panels_: dict, sc: Script) -> str | None:
@@ -3613,7 +3625,8 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
     import), so the image reads stale after a failed or cancelled rerun too; the editor compares
     both hashes with the draft's (the preview's `input_hashes`). An export is stale once its page changed.
     A panel's stage also carries its run's candidates and, for an interrupted group still current,
-    what a resume renders; `render_estimate` one candidate's time so far; `scorer_missing`
+    what a resume renders; `render_estimate` one candidate's time so far (on `moss_page` one page's,
+    page_estimate, since a draw there is the page's one unscored candidate); `scorer_missing`
     (scoring.missing, passed in by the API) why more than one candidate cannot render now. Phase
     14: `images` (the kept candidate's raw and detailed ids and the detail's status), whether that
     detail is stale, whether the panel it continues from is to be detailed again (`source_stale`,
@@ -3682,7 +3695,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "exports": exports,
         "layouts": lays,
         "layout_chooser": chooser(store, mica_missing),
-        "render_estimate": render_estimate(st),
+        "render_estimate": page_estimate(st) if paged(es) else render_estimate(st),  # MOSS 4: one draw is a page
         "scorer_missing": scorer_missing,
         "colour_scenes": colour_scenes,
         "colour": colour_panels,

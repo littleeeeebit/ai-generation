@@ -601,7 +601,7 @@ class EpisodeDoc(BaseModel):
     exports: list[ExportEntry]
     layouts: dict[str, LayoutStage]  # page id -> its layout Choice and provenance; pages with neither left out
     layout_chooser: LayoutChooser
-    render_estimate: RenderEstimate | None  # one candidate's render time so far; None before any
+    render_estimate: RenderEstimate | None  # one candidate's render time so far (on moss_page one page's); None before any
     scorer_missing: str | None  # why more than one candidate cannot be rendered (no scorer), or None
     colour_scenes: dict[str, SceneColourView]  # scene id -> its colour match
     colour: dict[str, PanelColourView]  # panel id -> its colour match; panels with no art or no scene left out

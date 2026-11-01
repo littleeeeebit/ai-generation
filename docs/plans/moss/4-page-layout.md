@@ -105,12 +105,22 @@ Decisions this plan rests on (the spec `moss-page-layout-renderer`, 2026-11-01):
   `test_comic_moss_page.py`: a page render's request (t2i.moss at 1024 × 1440, Picture 1, the
   compiled layout and the negative, strength 0.9 from the scaffold, grey in each frame and white in
   the gutters), the cut sizes and each panel's run and skips, the resize notice without SeedVR2, the
-  sound written back locked and not lettered, the balloons left vector, nothing staled; the colour
-  match leaving the cuts as drawn. `test_moss.py`: an init runs the last `strength` of the schedule
-  from the init noised to that sigma. `test_comic_runner.py`: a run to end on `moss_page`
-  (preflight counts pages and uses the page prior; one render per page from its scaffold; every
-  stage done or skipped; the exports ready).
-- Frontend: `npm test`, `npm run build`.
+  sound written back locked and not lettered, the balloons left vector, nothing staled, the
+  editor's estimate the page's time; the colour match leaving the cuts as drawn; a sound dropped
+  only over an image a page render cut (a later failed or cancelled render of either renderer leaves
+  the shown image's rule); a frame reshaped within its box staling the page (the scaffold draws the
+  polygon, the layout only its box); a page with a panel that cannot resolve queuing no job.
+  `test_moss.py`: an init runs the last `strength` of the schedule from the init noised to that
+  sigma. `test_comic_runner.py`: a run to end on `moss_page` (preflight counts pages and uses the
+  page prior; one render per page from its scaffold; every stage done or skipped; the exports ready).
+- Frontend: `npm test`, `npm run build`. On `moss_page` a draw is one unscored candidate, so a
+  missing scorer does not disable 다시 그리기 (checked in the app with the scorer moved away).
+- Last focused run, after review round 1 (2026-11-01): `pytest test_comic_moss_page.py
+  test_comic_pagelayout.py test_moss.py test_comic_moss.py test_comic_runner.py -k "moss or page or
+  canvas or compiled or head or monochrome or layout or init"` 38 passed; the new tests failed on the
+  code before the repair (3 failed) and pass after it; the runner, MOSS, page and bubble files 101
+  passed; on the final code (with the page estimate) the runner, MOSS, page, layout and sampler
+  files 58 passed; `npm test` 81 passed, `npm run build` built.
 - Live, through the app on a scratch data dir: the phase-23 situation (비 오는 날의 재회, two leads
   with white-background references, 2 pages, 4–5 panels each) run to end on `moss_page`; recorded:
   seconds per page, peak VRAM, garbled Korean SFX out of total, balloons the placement gate stopped
@@ -155,8 +165,22 @@ Final run, measured:
   a dark umbrella).
 - Beside the same script rendered per panel on Anima (one grid image: the raw MOSS pages, the
   moss_page exports, the Anima pages): Anima's panels are sharper and follow each panel's prompt
-  more closely; the moss_page pages read as one drawing with one palette, and cost about 7½ min
-  against Anima's 25–43 min estimate for the same 8 panels at 2 candidates.
+  more closely; the moss_page pages read as one drawing with one palette.
+- Time against Anima, measured on the same episode, script and layout, same card, each run started
+  cold, read from the runs' stored stage times:
+
+  | | `moss_page` (final run) | Anima, per panel |
+  | --- | --- | --- |
+  | What one draw is | a page: 45 of 50 steps at 1024 × 1440 with CharRef, resized (no SeedVR2) | a panel: 2 candidates, face detail, scored |
+  | Render stage, 8 panels | 454.5 s: two page jobs of 254.5 s (42 s of it the model load) and 194.7 s; job peak 6.5 GiB | 626.2 s: eight panel jobs of 54–89 s (591 s together, 29 s of the first the model load; one candidate 11–14 s warm); job peak 6.3 GiB |
+  | Colour, unify | 0.4 s (colour left as drawn), unify skipped | 28.3 s, 242.6 s |
+  | To the balloon stage | 455 s | 897 s |
+  | Balloon stage | 16.3 s, accepted | 13.3 s, then stopped at the placement gate (page 1, panel 3) |
+  | End to end | 8 min 14 s with every export | stopped after 15 min 15 s; the stop waits for a person and is not counted |
+
+  The time at the gate is not in any figure: the run stops there and its clock stops with it. The
+  earlier note (Anima 25–43 min) was the runner's estimate before any Anima render; the measured
+  render stage is 10½ min.
 
 What it means: `moss_page` is usable as an option, with its limits in its note and here. The page
 render holds the layout's frames only from a scaffold. MOSS cannot be trusted with balloons, and
