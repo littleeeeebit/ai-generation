@@ -2139,7 +2139,7 @@ def sync_balloon_art(page: Page, settings_: EpisodeSettings | None = None, sourc
                 # Older documents retained the contour and confidence even during a fit fallback.
                 b.generated.interior_detection = "manual" if b.generated.detection == "manual" or b.generated.confidence == 1 else "accepted"
             room = bubbles.generated_room(b.generated.interior_polygon)
-            if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room) is None:
+            if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room, *lettering.text_px(p)) is None:
                 b.generated.detection = "fallback_vector"
                 b.generated.reason = "the line does not fit the stored interior at the minimum font size"
             else:
@@ -2265,7 +2265,7 @@ def manual_interior(store: Store, ep: Episode, revision: int, bubble_id: str, po
                 if im.size != (art.width, art.height) or not np.asarray(im.convert("L"))[mask > 0].all():
                     raise Invalid("the interior polygon must stay inside the generated artwork mask")
             room = bubbles.generated_room(polygon)
-            if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room) is None:
+            if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room, *lettering.text_px(p)) is None:
                 raise Invalid("the line does not fit this interior at the minimum font size")
             g.interior_polygon, g.interior, g.detection, g.reason, g.confidence = polygon, room, "manual", None, 1
             g.interior_detection = "manual"
@@ -2379,7 +2379,8 @@ def _place(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, run: dict)
         placed, records = bubbles.place(page, recs, prior, {pid: c["proposals"] for pid, c in checks.items()})
         sync_balloon_art(placed, es, shown)
         ps[i] = placed
-        held[str(page.id)] = {"run_id": run["id"], "hash": placement_hash(placed, shown, recs, checks), "placements": records}
+        held[str(page.id)] = {"run_id": run["id"], "hash": placement_hash(placed, shown, recs, checks), "placements": records,
+                              "v": bubbles.VERSION}  # fmt: skip
         flagged += sum(bool(r["attention"]) for r in records.values())
     # A target page deleted while its panels were detected is left out.
     run["input_hash"] = _hash({str(pg.id): held[str(pg.id)]["hash"] for pg in ps if str(pg.id) in run["targets"]})
@@ -2412,7 +2413,8 @@ def finish_bubbles(store: Store, episode_id: str, run_id: str) -> None:
 
 def bubbles_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, passes: dict) -> tuple[dict, dict, dict]:
     """Per page: its latest placement's run, records (bubble id -> bubbles.place's) and `status`:
-    `none` (never placed), `current` (the page still hashes as placed) or `stale`. Per panel with
+    `none` (never placed), `current` (the page still hashes as placed) or `stale`, and `outdated`
+    (placed by older rules than bubbles.VERSION: the editor places it again on open). Per panel with
     art: its detection of the image the page shows (None: not detected yet), each face with its
     identifying tags and who it is identified as (phase 19.5), whether it is `uncertain` and why,
     and `people` (the head count it expects). Then staging_view's checks."""
@@ -2424,7 +2426,8 @@ def bubbles_view(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, pass
     for page in ps:
         entry = held.get(str(page.id))
         status = "none" if entry is None else "current" if entry["hash"] == placement_hash(page, shown, recs, checks) else "stale"
-        out[str(page.id)] = {"status": status, "run_id": entry and entry["run_id"], "placements": entry["placements"] if entry else {}}
+        out[str(page.id)] = {"status": status, "run_id": entry and entry["run_id"], "placements": entry["placements"] if entry else {},
+                             "outdated": entry is not None and entry.get("v") != bubbles.VERSION}  # fmt: skip
     occ = {}
     for page in ps:
         for p in page.panels:
@@ -2894,12 +2897,15 @@ def _bubble(p: Panel, k: int, line: Line) -> Bubble:
     return Bubble(line_id=line.id, box=Box(x=round(bx, 4), y=round(by, 4), w=round(bw, 4), h=round(bh, 4)))
 
 
-def panels_plan(ps: list[Page], sc: Script) -> tuple[list[Page], Script, dict]:
+def panels_plan(ps: list[Page], sc: Script, recs: dict[str, dict | None] | None = None) -> tuple[list[Page], Script, dict]:
     """The pages and script accepting the panel script gives. Each script panel is written into
     the page panel with its id: its prompt (the action, composition and visual tags), leads,
     extras, scene, shot, angle, the panel it continues from (phase 14) and lines. A line keeps the balloon that draws its id; a new line
     gets one at the panel's top right; balloons of lines the script dropped go. The sounds of a
-    page it writes become the script's, each keeping the place and style of the sound with its id.
+    page it writes become the script's (text, size, anchor, turn hint), each keeping the style of
+    the sound with its id, and its box when the user placed it (position_locked); the rest are
+    placed in their panels around the balloons (bubbles.place_sounds; `recs`: panel id -> its
+    detection of the image the page shows).
     Frames, crops, art and the panels the script does not name stay. The script's scenes and
     extras join the episode's by id. Returns (pages, script, {pages: written, 1-based; problems:
     why it cannot be written})."""
@@ -2931,18 +2937,19 @@ def panels_plan(ps: list[Page], sc: Script) -> tuple[list[Page], Script, dict]:
             q.extras = [uuid.UUID(r[6:]) for r in sp.cast_refs if r.startswith("extra:")]
             q.scene_id, q.shot, q.angle, q.continues_from = sp.scene_id, sp.shot, sp.angle, sp.continues_from
             q.lines = [line.model_copy() for line in sp.lines]
-            x, y, w, h = q.bounds
-            for k, fx in enumerate(sp.sfx):
+            ix, iy, iw, ih = lettering.inscribed(q)  # an unlocked sound starts in its panel; place_sounds moves it
+            start = {"x": round((ix + iw / 2) / render.W, 4), "y": round((iy + ih / 2) / render.H, 4)}
+            for fx in sp.sfx:
+                script_ = {"text": fx.text, "size": fx.size, "anchor": fx.anchor, "rotation_hint": fx.rotation_hint}
                 if (old := sounds.get(fx.id)) is not None:
-                    page.sfx.append(old.model_copy(update={"text": fx.text}))
+                    page.sfx.append(old.model_copy(update=script_ | ({} if old.position_locked else start)))
                 else:
-                    page.sfx.append(Sfx(id=fx.id, text=fx.text, x=round(min(x + w * (0.3 + 0.35 * k), 1), 4),
-                                        y=round(y + h * 0.8, 4), font_px=max(24, min(120, round(h * render.H * 0.15))),
-                                        **({"rotation": fx.rotation_hint} if fx.rotation_hint is not None else {})))  # fmt: skip
+                    page.sfx.append(Sfx(id=fx.id, **script_, **start))
         drawn = {b.line_id for b in page.bubbles}
         lines = {line.id for q in page.panels for line in q.lines}
         page.bubbles = [b for b in page.bubbles if b.line_id in lines]
         page.bubbles += [_bubble(q, k, line) for q in page.in_order() for k, line in enumerate(q.lines) if line.id not in drawn]
+        page.sfx = bubbles.place_sounds(page, recs or {}).sfx
         written.append(page.index + 1)
     for mine, theirs in ((sc2.scenes, doc.scenes), (sc2.extras, doc.extras)):
         held = {x.id: i for i, x in enumerate(mine)}
@@ -2963,7 +2970,8 @@ def _accept_panels(store: Store, ep: Episode, revision: int, st: dict, sc: Scrip
         raise Invalid("accept the page split first: the panel script is checked against the accepted split")
     if errors := panels_errors(sc, settings(ep), pages(ep)):
         raise Invalid(_paths(errors))
-    new, sc2, _ = panels_plan(pages(ep), sc)
+    ps = pages(ep)
+    new, sc2, _ = panels_plan(ps, sc, detections(st, shown_ids(ps, st, post_view(ps, st, sc, settings(ep))[3])))
     try:
         sc2 = Script.model_validate(sc2.model_dump(mode="json"))  # an extra named like another the episode holds
         Pages(pages=new)
@@ -3481,7 +3489,7 @@ def unfinished(page: Page) -> str | None:
             n = panel_.lines.index(line) + 1
             return (
                 f"page {page.index + 1}, panel {panel_.order + 1}: line {n} does not fit its balloon even at "
-                f"{lettering.MIN_PX} px; shorten it, add a break or make the balloon larger"
+                f"{lettering.text_px(panel_)[0]} px; shorten it, add a break or make the balloon larger"
             )
     return None
 

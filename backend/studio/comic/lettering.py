@@ -10,6 +10,14 @@ line widths measured here are the widths drawn, in the browser and in resvg alik
 letting a renderer lay out a line put Chrome 3 px off resvg at 38 px). Where the chosen font has
 no glyph (Black Han Sans and Gaegu cover 2581 and 2350 of the 11172 Hangul syllables, and neither
 has "…"), Noto Sans KR draws that character, in a tspan of its own; no renderer picks a fallback.
+
+Scale. Text follows its panel's area, never its shape: scale(panel) = sqrt(A_panel / A_ref), with
+A_ref a fifth of the page (REF_SHARE), so a panel of a fifth of the page letters at 1 and one of
+four times the area at 2, whatever its aspect. A balloon's fit runs from DEFAULT_PX · scale down to
+MIN_PX · scale, never under MIN_PX (24, the floor). A sound's size is a rung of a golden ladder:
+SFX_BASE · scale · φ^k, k = -1, 0, 1 for small, medium and large (SFX_STEP; φ the golden ratio),
+clamped so its text, outline included (SFX_STROKE em), fits the panel's inscribed box (interior of
+its frame) and to the model's 24..400 px.
 """
 
 import hashlib
@@ -22,7 +30,7 @@ from xml.sax.saxutils import escape
 import cv2
 import numpy as np
 
-from studio.comic.models import Bubble, EpisodeSettings, Line, Page, Panel, Sfx, length
+from studio.comic.models import Bubble, EpisodeSettings, Line, Page, Panel, Sfx, area, length
 from studio.settings import REPO_ROOT
 
 W, H = 1702, 2400  # B5 ratio 1:1.41 at 2400 px tall: round(2400 / 1.41)
@@ -35,8 +43,14 @@ EMOTION_FONT = {
     "thought": "gaegu",
     "whisper": "gowun-dodum",
 }
-DEFAULT_PX = 38  # the fit starts here and shrinks
-MIN_PX = 24  # below this a line overflows instead
+DEFAULT_PX = 38  # the fit starts here (times the panel's scale) and shrinks
+MIN_PX = 24  # it ends here (times the scale, never under MIN_PX); below that a line overflows instead
+REF_SHARE = 5  # A_ref, the panel lettered at scale 1, is 1 / REF_SHARE of the page
+PHI = (1 + math.sqrt(5)) / 2
+SFX_BASE = 120  # px of a medium sound in a reference panel
+SFX_STEP = {"small": -1, "medium": 0, "large": 1}  # k of φ^k
+SFX_STROKE = 0.14  # a sound's outline, in em (placement keeps a restyled one's ratio)
+SFX_PX = (24, 400)  # models.Sfx.font_px's bounds
 LEADING = 1.3  # baseline to baseline, in em
 PAD = 0.08  # the interior's inset, of the bubble's shorter side
 TAIL_HALF = 0.22  # half the tail's base, as an angle on the balloon (radians)
@@ -278,18 +292,47 @@ def _place(text_lines: list[str], font_id: str, px: float, cx: float, cy: float)
     ]
 
 
-def fit_text(text: str, font_id: str, room: tuple[float, float, float, float]) -> tuple[float, list[str]] | None:
-    """The largest whole pixel size from DEFAULT_PX down to MIN_PX at which the wrapped text fits
-    the room, and its lines; None when it fits at none (binary search)."""
+def scale(p: Panel) -> float:
+    """sqrt(A_panel / A_ref): the panel's frame area over a fifth of the page's."""
+    return math.sqrt(abs(area(p.polygon)) * REF_SHARE)
+
+
+def text_px(p: Panel) -> tuple[int, int]:
+    """The balloon fit's range in the panel: (lowest, highest) whole px."""
+    s = scale(p)
+    lo = max(MIN_PX, round(MIN_PX * s))
+    return lo, max(lo, round(DEFAULT_PX * s))
+
+
+def inscribed(p: Panel) -> tuple[float, float, float, float]:
+    """The panel's inscribed box (x, y, w, h px): the interior of its frame."""
+    pts = [(u * W, v * H) for u, v in p.polygon]
+    xs, ys = zip(*pts)
+    return interior(pts, (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
+
+
+def sfx_px(p: Panel, size: str, text: str, font_id: str) -> int:
+    """A sound's font px in the panel: SFX_BASE · scale · φ^k, clamped to the inscribed box."""
+    px = SFX_BASE * scale(p) * PHI ** SFX_STEP[size]
+    _, _, iw, ih = inscribed(p)
+    em = width(text, font_id, 1) + SFX_STROKE  # the outline's half on either side
+    px = min(px, iw / max(em, 1e-6), ih / (1 + SFX_STROKE))
+    return int(min(max(round(px), SFX_PX[0]), SFX_PX[1]))
+
+
+def fit_text(text: str, font_id: str, room: tuple[float, float, float, float],
+             lo: int = MIN_PX, hi: int = DEFAULT_PX) -> tuple[float, list[str]] | None:
+    """The largest whole pixel size from `hi` down to `lo` (text_px's range) at which the wrapped
+    text fits the room, and its lines; None when it fits at none (binary search)."""
     _, _, w, h = room
 
     def fits(px):
         lines = wrap(text, font_id, px, w)
         return lines if lines is not None and block_height(len(lines), px) <= h else None
 
-    if (best := fits(MIN_PX)) is None:
+    if (best := fits(lo)) is None:
         return None
-    lo, hi, found = MIN_PX, DEFAULT_PX, (MIN_PX, best)
+    found = (lo, best)
     while lo < hi:
         mid = (lo + hi + 1) // 2
         if (lines := fits(mid)) is not None:
@@ -318,15 +361,17 @@ def _grown(box, k, limit):
 def bubble(b: Bubble, line: Line, owner: Panel) -> Layout:
     """Lay out one bubble. When its text fits at no size down to MIN_PX, the balloon grows about
     its centre as little as makes it fit, within its panel (and its own box, where it already
-    reaches outside the panel); failing that it keeps its box and overflows, drawn at MIN_PX."""
+    reaches outside the panel); failing that it keeps its box and overflows, drawn at the panel's
+    lowest size (text_px)."""
     kind = line.emotion
+    px_lo, px_hi = text_px(owner)
     font_id = b.style_overrides.font_id or EMOTION_FONT[kind]
     box = (b.box.x * W, b.box.y * H, b.box.w * W, b.box.h * H)
     if b.mode == "generated" and b.generated and b.generated.detection != "fallback_vector":
         # Generated artwork stays fixed; a capacity failure uses the ordinary vector path.
         from studio.comic.bubbles import generated_room
         room = generated_room(b.generated.interior_polygon)
-        fit = fit_text(line.text, font_id, room) if line.text.strip() else (DEFAULT_PX, [])
+        fit = fit_text(line.text, font_id, room, px_lo, px_hi) if line.text.strip() else (px_hi, [])
         if fit is not None:
             px, lines = fit
             return Layout(str(b.id), box, 0, font_id, px, lines,
@@ -338,7 +383,7 @@ def bubble(b: Bubble, line: Line, owner: Panel) -> Layout:
         local_tip = None if tip is None else _rotate(tip, c, -b.rotation)
         sh = shape(kind, bx, local_tip)
         room = interior(sh.body, bx)
-        return sh, room, (fit_text(line.text, font_id, room) if line.text.strip() else (DEFAULT_PX, []))
+        return sh, room, (fit_text(line.text, font_id, room, px_lo, px_hi) if line.text.strip() else (px_hi, []))
 
     sh, room, fit = attempt(box)
     grown = False
@@ -361,8 +406,8 @@ def bubble(b: Bubble, line: Line, owner: Panel) -> Layout:
             box, (sh, room, fit) = best
             grown = True
     overflow = fit is None
-    # Overflowing text is drawn at MIN_PX, wrapped where it can be: visibly past its balloon.
-    px, lines = (MIN_PX, wrap(line.text, font_id, MIN_PX, room[2], force=True)) if overflow else fit
+    # Overflowing text is drawn at the lowest size, wrapped where it can be: visibly past its balloon.
+    px, lines = (px_lo, wrap(line.text, font_id, px_lo, room[2], force=True)) if overflow else fit
     cx, cy = room[0] + room[2] / 2, room[1] + room[3] / 2
     return Layout(
         str(b.id), box, b.rotation, font_id, px, lines, _place(lines, font_id, px, cx, cy),

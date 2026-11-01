@@ -13,19 +13,23 @@ protected rectangles than the people it names: a region nothing was found in is 
 
 Placement. Lines are placed panel by panel in reading order, each panel's lines in their order.
 Each balloon is first sized as the phase 3 lettering draws it: the smallest box of its emotion's
-shape whose interior holds the text at the size tried, from lettering.DEFAULT_PX down to MIN_PX.
-Positions are a GRID × GRID lattice over the panel's bounding box, of the balloon's interior, which
+shape whose interior holds the text at the size tried, through the panel's range from
+lettering.DEFAULT_PX · scale down to MIN_PX · scale (lettering.text_px). Positions are a
+GRID × GRID lattice over the panel's bounding box, of the balloon's interior, which
 must lie inside the frame, with at most OUTSIDE of the box outside it (and the box inside the
-page). Each costs
+page). Each costs the energy
 
-    100·face + 30·body + 20·bubble + 4·tail + 2·reading
+    E = Σ WEIGHTS[t] · t = 100·face + 30·body + 20·bubble + 8·tail + 2·reading
 
 with face, body and bubble the share of the balloon's box they cover (bubble: the page's other
 balloons and its sounds, plus the share of the tail's path crossing them and of earlier balloons'
-lines to their speakers crossing the box: tails never cross), tail the distance from
-the box to its speaker's anchor over the panel's diagonal (1, the most, when the box is too near
-the speaker's face for a tail to show), and reading the box's distance from the
-panel's top right corner (half across, half down). A position is inverted when it would read before
+lines to their speakers crossing the box: tails never cross), tail the attraction to the speaker's
+anchor, 1 − exp(−d² / 2σ²) with d the distance from the box to the anchor and σ = SIGMA of the
+panel's diagonal (1, the most, when the box is too near the speaker's face for a tail to show), and
+reading the box's distance from the panel's top right corner (half across, half down). The
+attraction saturates: λ = 8 makes a balloon half a diagonal from its speaker (d = 2σ, 8·(1 − e⁻²)
+= 6.9) cost more than one covering a fifth of a body (30 · 0.2 = 6), and covering a tenth of a
+face (10) still costs more than the farthest place. A position is inverted when it would read before
 a balloon of an earlier line of its panel, or after a locked one of a later line: within a row (the
 two overlap vertically by half the lower one) the right one reads first, else the upper one. Clean
 positions cover no face and no balloon and invert nothing; while any exists at any size down to
@@ -48,8 +52,24 @@ tail and `unknown_speaker`: the largest face is never taken for anyone. The tail
 toward the anchor, stops TAIL_GAP short of a face the anchor is on and short of any other balloon,
 and reaches at most TAIL_REACH of the balloon's shorter side. Narration has none; a thought's tail
 is drawn as dots (lettering.shape).
+
+Sounds. A sound is a lettered object on the same field, scored by the same energy with
+SFX_WEIGHTS: faces, balloons and other sounds avoided, bodies allowed, no reading term, and the
+attraction drawn to its anchor: the body box (the smallest holding the point) of the cast member
+it names, at their speaker anchor (the only body, when the panel draws only them and has no
+anchor), or the centre of the panel's art for the action (models.Sfx.anchor None). Its font px is
+lettering.sfx_px (its size class on the panel's ladder); its turn is the script's hint, else the
+bearing from the anchor to its centre, folded to read left to right and clamped to ±MAX_TURN.
+Positions are a GRID × GRID lattice of centres over the panel's bounding box, each scored at its
+own turn's bounds, wholly inside the frame (0.97 of it) and the page. Sounds go after the
+balloons, panel by panel in reading order, each in the panel whose frame holds its centre: clean
+positions (no face, balloon or sound covered) first, else the cheapest that fits, flagged
+`collision`; ties are broken by a generator seeded with the panel's and the sound's ids, so a
+placement is the same every time and two sounds of a page are not stamped alike. A sound the user
+placed (position_locked), or in no panel, keeps its box, and the others avoid it.
 """
 
+import hashlib
 import logging
 import math
 from dataclasses import dataclass
@@ -60,19 +80,21 @@ from PIL import Image, ImageChops, ImageFilter
 
 from studio.comic import lettering, render
 from studio.comic.lettering import H, W
-from studio.comic.models import Box, Bubble, Line, Page, Panel, SpeakerAnchor
+from studio.comic.models import Box, Bubble, Line, Page, Panel, Sfx, SpeakerAnchor
 from studio.comic.poses import head_count
 
 log = logging.getLogger(__name__)
 
-VERSION = 2  # of the placement rules (2: a tail's way avoids other bodies too): a change here stales every page's placement
+VERSION = 3  # of the placement rules (2: a tail's way avoids other bodies too; 3: sounds placed, the attraction): a change here stales every page's placement
 DETECT_VERSION = 3  # of what a detection record holds (2: each face's identifying tags; 3: PixAI's): a change here detects every panel again
 FACE_GROW, BODY_GROW = 0.10, 0.05  # of a box's width and height, added on each side
 UNCERTAIN = 0.5  # a detection under this confidence is kept and makes its panel uncertain
 GRID = 64  # positions per side of the panel
 RASTER = 128  # overlap samples per side of the panel
-WEIGHTS = {"face": 100, "body": 30, "bubble": 20, "tail": 4, "reading": 2}
-SIZES = tuple(range(lettering.DEFAULT_PX, lettering.MIN_PX - 1, -2))  # font px tried, largest first
+WEIGHTS = {"face": 100, "body": 30, "bubble": 20, "tail": 8, "reading": 2}  # tail: λ of the attraction
+SFX_WEIGHTS = {"face": 100, "body": 0, "bubble": 20, "tail": 8, "reading": 0}  # a sound's: bodies allowed
+SIGMA = 0.25  # the attraction's σ, of the panel's diagonal
+MAX_TURN = 45  # degrees: the steepest bearing a sound takes
 ASPECT = 1.8  # a text block's width to height before its balloon is sized
 GROW, GROW_STEPS = 1.06, 40  # a balloon too small for its text grows by this, at most this often
 TAIL_GAP = 12  # px a tail stops short of its speaker's face, or of another balloon
@@ -250,7 +272,7 @@ def size(line: Line, font_id: str, px: int, max_w: float = math.inf, max_h: floa
         room = lettering.interior(lettering.shape(line.emotion, (0, 0, w, h), None).body, (0, 0, w, h))
         if room[2] > max_w or room[3] > max_h:
             return None
-        got = lettering.fit_text(text, font_id, room)
+        got = lettering.fit_text(text, font_id, room, px, px)
         if got is not None and got[0] >= px:
             return w, h, room
         w, h = w * GROW, h * GROW
@@ -330,9 +352,12 @@ class Field:
         gx, gy = np.meshgrid(xs, ys)
         return gx.ravel() - ix, gy.ravel() - iy
 
-    def measure(self, bx, by, w, h, room, point, earlier: list[Rect], later: list[Rect]) -> dict:
-        """Each box's terms, cost, whether it fits (its interior inside the frame, itself inside the
-        page) and whether it is inverted against the panel's other balloons."""
+    def measure(self, bx, by, w, h, room, point, earlier: list[Rect], later: list[Rect],
+                weights: dict = WEIGHTS, tail_path: bool = True) -> dict:
+        """Each box's terms, cost (the energy under `weights`), whether it fits (its interior inside
+        the frame, itself inside the page) and whether it is inverted against the panel's other
+        balloons. Boxes are arrays; w, h and room may be too. `tail_path`: a balloon's, whose tail
+        is drawn to `point` (a sound has only the attraction)."""
         bx, by = np.asarray(bx, float), np.asarray(by, float)
         ix, iy, iw, ih = room
         r0, r1, c0, c1 = self._cells(bx + ix, by + iy, bx + ix + iw, by + iy + ih, grow=True)
@@ -349,6 +374,11 @@ class Field:
         crosses = np.zeros(bx.shape, bool)
         cx, cy = bx + w / 2, by + h / 2
         if point is not None:
+            dx = np.maximum.reduce([bx - point[0], np.zeros_like(bx), point[0] - bx - w])
+            dy = np.maximum.reduce([by - point[1], np.zeros_like(by), point[1] - by - h])
+            sigma = SIGMA * math.hypot(self.w, self.h)
+            tail = 1 - np.exp(-(dx**2 + dy**2) / (2 * sigma**2))
+        if point is not None and tail_path:
             # The line from the balloon to its speaker over someone else's face: the tail reads as theirs.
             t = np.linspace(0.0, 1.0, 32)[None, :]
             sx, sy = cx[:, None] + t * (point[0] - cx[:, None]), cy[:, None] + t * (point[1] - cy[:, None])
@@ -358,9 +388,6 @@ class Field:
                     crosses |= ((sx >= r[0]) & (sx <= r[2]) & (sy >= r[1]) & (sy <= r[3])).any(axis=1)
             for x0, y0, x1, y1 in self.sights:  # or over an earlier balloon's: the tails cross
                 crosses |= _cut(cx, cy, point, (x0, y0), (x1, y1))
-            dx = np.maximum.reduce([bx - point[0], np.zeros_like(bx), point[0] - bx - w])
-            dy = np.maximum.reduce([by - point[1], np.zeros_like(by), point[1] - by - h])
-            tail = np.hypot(dx, dy) / math.hypot(self.w, self.h)
             # Too near the speaker's face for a tail to show: as bad as the panel's far corner.
             on = [r for r in self.faces if r[0] <= point[0] <= r[2] and r[1] <= point[1] <= r[3]]
             if on:
@@ -387,15 +414,16 @@ class Field:
             inverted |= ~before(e, box)
         for later_box in later:
             inverted |= ~before(box, later_box)
-        cost = (WEIGHTS["face"] * face + WEIGHTS["body"] * body + WEIGHTS["bubble"] * bubble
-                + WEIGHTS["tail"] * tail + WEIGHTS["reading"] * reading)  # fmt: skip
-        return {"fits": fits, "face": face, "body": body, "bubble": bubble, "tail": tail, "reading": reading,
-                "inverted": inverted, "crosses": crosses, "cost": cost}  # fmt: skip
+        terms = {"face": face, "body": body, "bubble": bubble, "tail": tail, "reading": reading}
+        cost = sum(weights[k] * v for k, v in terms.items())
+        return {"fits": fits, **terms, "inverted": inverted, "crosses": crosses, "cost": cost}
 
 
-def _pick(m: dict, pool: np.ndarray) -> int:
-    """The cheapest box of `pool`, the first in lattice order on a tie."""
-    return int(np.argmin(np.where(pool, np.round(m["cost"], 9), np.inf)))
+def _pick(m: dict, pool: np.ndarray, rng: np.random.Generator | None = None) -> int:
+    """The cheapest box of `pool`: on a tie the first in lattice order, or `rng`'s pick."""
+    cost = np.where(pool, np.round(m["cost"], 9), np.inf)
+    best = np.flatnonzero(cost == cost.min())
+    return int(best[0] if rng is None else rng.choice(best))
 
 
 def _explain(m: dict, i: int, **more) -> dict:
@@ -403,10 +431,12 @@ def _explain(m: dict, i: int, **more) -> dict:
         | {"inverted": bool(m["inverted"][i]), "crosses": bool(m["crosses"][i])} | more  # fmt: skip
 
 
-def search(f: Field, line: Line, font_id: str, point, earlier: list[Rect], later: list[Rect]):
-    """Where the line's balloon goes: (box x, y, w, h px, font px, explanation, flag or None)."""
+def search(f: Field, line: Line, font_id: str, point, earlier: list[Rect], later: list[Rect], px_range: tuple[int, int]):
+    """Where the line's balloon goes: (box x, y, w, h px, font px, explanation, flag or None).
+    `px_range`: the panel's (lettering.text_px), tried from the top in steps of 2 px."""
+    lo, hi = px_range
     tried = []
-    for px in SIZES:
+    for px in dict.fromkeys([*range(hi, lo - 1, -2), lo]):
         sized = size(line, font_id, px, f.w, f.h)
         if sized is None:
             continue
@@ -427,14 +457,14 @@ def search(f: Field, line: Line, font_id: str, point, earlier: list[Rect], later
         if m["fits"].any():
             i = _pick(m, m["fits"])
             return (at[0][i], at[1][i], w, h), px, _explain(m, i, px=px, fits=int(m["fits"].sum()), clean=0), "collision"
-    # Too big for the panel even at MIN_PX: kept visible at that size, capped to the panel.
-    w, h, _ = size(line, font_id, lettering.MIN_PX)
+    # Too big for the panel even at its lowest size: kept visible at that size, capped to the panel.
+    w, h, _ = size(line, font_id, lo)
     w, h = min(w, f.w), min(h, f.h)
     room = lettering.interior(lettering.shape(line.emotion, (0, 0, w, h), None).body, (0, 0, w, h))
     at = f.positions(w, h, (0, 0, w, h))
     m = f.measure(*at, w, h, room, point, earlier, later)
     i = _pick(m, np.ones_like(m["fits"]))
-    return (at[0][i], at[1][i], w, h), lettering.MIN_PX, _explain(m, i, px=lettering.MIN_PX, fits=0, clean=0), "overflow"
+    return (at[0][i], at[1][i], w, h), lo, _explain(m, i, px=lo, fits=0, clean=0), "overflow"
 
 
 def _enter(cx, cy, ux, uy, r: Rect) -> float | None:
@@ -511,15 +541,116 @@ def _point(pt) -> tuple[float, float] | None:
     return None if pt is None else (min(max(round(pt[0] / W, 4), 0.0), 1.0), min(max(round(pt[1] / H, 4), 0.0), 1.0))
 
 
+# --- sounds ---------------------------------------------------------------------------------
+
+
+def home(page: Page, s: Sfx) -> Panel | None:
+    """The panel a sound sits in: the first in reading order whose frame holds its centre."""
+    for p in page.in_order():
+        frame = np.array([(u * W, v * H) for u, v in p.polygon], np.float32)
+        if cv2.pointPolygonTest(frame, (s.x * W, s.y * H), False) >= 0:
+            return p
+    return None
+
+
+def _centre(r) -> tuple[float, float]:
+    return (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+
+
+def sound_anchor(p: Panel, s: Sfx, occ: Occupancy, points: dict) -> tuple[float, float]:
+    """What a sound is drawn toward (px): its maker's body box centre, or the panel's art centre."""
+    if s.anchor is not None and s.anchor in p.cast():
+        if (at := points.get(s.anchor)) is not None:
+            on = [r for r in occ.bodies if r[0] <= at[0] <= r[2] and r[1] <= at[1] <= r[3]]
+            return _centre(min(on, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))) if on else at
+        if len(occ.bodies) == 1 and len(p.cast()) == 1:
+            return _centre(occ.bodies[0])
+    if occ.art is not None:
+        ax, ay, aw, ah = occ.art
+        return ax + aw / 2, ay + ah / 2
+    x, y, w, h = p.bounds
+    return (x + w / 2) * W, (y + h / 2) * H
+
+
+def bearing(anchor, cx, cy) -> np.ndarray:
+    """The turn (degrees, clockwise) along the way from `anchor` to each centre, folded to read
+    left to right and clamped to ±MAX_TURN."""
+    a = np.degrees(np.arctan2(np.asarray(cy, float) - anchor[1], np.asarray(cx, float) - anchor[0]))
+    return np.clip((a + 90) % 180 - 90, -MAX_TURN, MAX_TURN)
+
+
+def _rng(*ids) -> np.random.Generator:
+    return np.random.default_rng(int.from_bytes(hashlib.sha256(":".join(map(str, ids)).encode()).digest()[:8], "little"))
+
+
+def sound_footprint(s: Sfx) -> Rect:
+    """A sound as drawn: turned, with its outline."""
+    return _turned(lettering.sfx(s).box, s.rotation, s.stroke_px / 2)
+
+
+def place_sound(p: Panel, s: Sfx, f: Field, anchor) -> tuple[Sfx, dict]:
+    """The sound placed in its panel (module docstring, Sounds) and its record."""
+    px = lettering.sfx_px(p, s.size, s.text, s.font_id)
+    stroke = round(min(s.stroke_px / s.font_px * px, 60.0), 2)  # a restyled outline keeps its ratio
+    _, _, w, h = lettering.sfx(s.model_copy(update={"font_px": px, "x": 0.0, "y": 0.0})).box
+    gx, gy = np.meshgrid(f.x0 + np.linspace(0, f.w, GRID), f.y0 + np.linspace(0, f.h, GRID))
+    cx, cy = gx.ravel(), gy.ravel()
+    turn = np.full(cx.shape, float(s.rotation_hint)) if s.rotation_hint is not None else bearing(anchor, cx, cy)
+    c, sn = np.abs(np.cos(np.radians(turn))), np.abs(np.sin(np.radians(turn)))
+    rw, rh = (w + stroke) * c + (h + stroke) * sn, (w + stroke) * sn + (h + stroke) * c
+    bx, by = cx - rw / 2, cy - rh / 2
+    m = f.measure(bx, by, rw, rh, (0, 0, rw, rh), anchor, [], [], SFX_WEIGHTS, tail_path=False)
+    clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0)
+    pool, flag = (clean, None) if clean.any() else (m["fits"], "collision") if m["fits"].any() else (np.ones_like(clean), "collision")
+    i = _pick(m, pool, _rng(p.id, s.id))
+    placed = s.model_copy(update={"x": round(min(max(cx[i] / W, 0.0), 1.0), 4), "y": round(min(max(cy[i] / H, 0.0), 1.0), 4),
+                                  "rotation": round(float(turn[i]), 1), "font_px": px, "stroke_px": stroke})  # fmt: skip
+    explain = _explain(m, i, px=px, fits=int(m["fits"].sum()), clean=int(clean.sum()), weights=SFX_WEIGHTS)
+    return placed, {"cost": explain["cost"], "attention": [flag] if flag else [], "explain": explain, "px": px,
+                    "anchor": [round(anchor[0]), round(anchor[1])], "locked": False, "tail": None}  # fmt: skip
+
+
+def _sounds(page: Page, occ: dict, points: dict, taken: dict[str, Rect], out: dict) -> None:
+    """Every written sound of `page` that is not locked and sits in a panel placed, in reading
+    order of their panels; `taken` (balloons, the sounds that stay) grows by each."""
+    homes = {s.id: home(page, s) for s in page.sfx}
+    at = {s.id: k for k, s in enumerate(page.sfx)}
+    for p in page.in_order():
+        for s in [s for s in page.sfx if s.text.strip() and not s.position_locked and homes[s.id] is p]:
+            f = Field(p, occ[p.id], [r for k, r in taken.items() if k != str(s.id)])
+            placed, out[str(s.id)] = place_sound(p, s, f, sound_anchor(p, s, occ[p.id], points[p.id]))
+            page.sfx[at[s.id]] = placed
+            taken[str(s.id)] = sound_footprint(placed)
+
+
+def _fixed_sounds(page: Page) -> dict[str, Rect]:
+    """The sounds placement keeps where they are (written, and locked or in no panel), as drawn."""
+    return {str(s.id): sound_footprint(s) for s in page.sfx
+            if s.text.strip() and (s.position_locked or home(page, s) is None)}  # fmt: skip
+
+
+def place_sounds(page: Page, recs: dict[str, dict | None]) -> Page:
+    """`page` with its sounds placed around its balloons as they are (no balloon moves): what
+    accepting a panel script does (service.panels_plan). `recs` as place's."""
+    page = page.model_copy(deep=True)
+    occ = {p.id: occupancy(p, recs.get(str(p.id))) for p in page.panels}
+    points = {p.id: anchor_points(p, occ[p.id]) for p in page.panels}
+    owner = page.owners()
+    taken = _fixed_sounds(page) | {str(b.id): _turned(lettering.bubble(b, owner[b.line_id][1], owner[b.line_id][0]).box, b.rotation)
+                                   for b in page.bubbles if b.line_id in owner and owner[b.line_id][1].text.strip()}  # fmt: skip
+    _sounds(page, occ, points, taken, {})
+    return page
+
+
 def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
           staged: dict[str, dict] | None = None) -> tuple[Page, dict[str, dict]]:
-    """The page with its balloons placed: every written line's balloon that is not locked moved,
+    """The page with its balloons and sounds placed: every written line's balloon that is not locked moved,
     set upright and its tail redrawn, a locked one kept (its tail redrawn when its speaker's anchor moved since
     `prior`, the last placement's records, or its tip is still where that placement drew it: a
     dragged balloon points at its speaker again, a tip the user moved stays). `recs`: panel id ->
     its detection of the image the page shows, or None. Returns the page and each written line's
-    balloon's record: {cost, attention, explain, px, anchor, locked, tail}. `staged`: panel id -> its
-    staging proposals (propose)."""
+    balloon's record: {cost, attention, explain, px, anchor, locked, tail}, and each placed sound's
+    (its anchor the point it is drawn to). `staged`: panel id -> its staging proposals (propose)."""
     page = page.model_copy(deep=True)
     for b in page.bubbles:
         if b.mode == "generated" and b.generated and b.generated.detection != "fallback_vector":
@@ -530,10 +661,7 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
         propose(p, recs.get(str(p.id)), (staged or {}).get(str(p.id)))
         occ[p.id] = occupancy(p, recs.get(str(p.id)))
         points[p.id] = anchor_points(p, occ[p.id])
-    taken: dict[str, Rect] = {}  # sounds, locked balloons and those placed so far
-    for s in page.sfx:  # as drawn: turned, with its outline
-        if s.text.strip():
-            taken[str(s.id)] = _turned(lettering.sfx(s).box, s.rotation, s.stroke_px / 2)
+    taken: dict[str, Rect] = _fixed_sounds(page)  # the sounds that stay, locked balloons and those placed so far
     owner = {x.id: (x, p) for p in page.panels for x in p.lines}
 
     def footprint(b: Bubble) -> Rect:  # a locked balloon as lettering draws it: grown when its text needs it, and turned
@@ -570,19 +698,20 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
                     b.tail = _point(tail((x, y, x + w, y + h), point, line.emotion, occ[p.id].faces, others, b.rotation))
                     auto = b.tail and list(b.tail)
             else:
-                (x, y, w, h), px, explain, flag = search(f, line, font_id, point, placed, later)
+                (x, y, w, h), px, explain, flag = search(f, line, font_id, point, placed, later, lettering.text_px(p))
                 b.box, b.rotation = _box(x, y, w, h), 0.0  # placed upright: a turn left by Reset placement goes with the box
                 b.tail = _point(tail(box := _rect(b.box), point, line.emotion, occ[p.id].faces, others))
                 auto = b.tail and list(b.tail)
             attention = [a for a, on in (("unknown_speaker", why is not None), ("collision", flag == "collision"),
                                          ("overflow", flag == "overflow"), ("uncertain_detection", occ[p.id].uncertain is not None)) if on]  # fmt: skip
-            explain |= {"speaker": why, "detection": occ[p.id].uncertain}
+            explain |= {"speaker": why, "detection": occ[p.id].uncertain, "weights": WEIGHTS}
             out[str(b.id)] = {"cost": explain["cost"], "attention": attention, "explain": explain, "px": px, "anchor": anchor,
                               "locked": b.position_locked, "tail": auto}  # fmt: skip
             taken[str(b.id)] = box
             placed.append(box)
             if b.tail is not None and point is not None:
                 sights.append(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, *point))
+    _sounds(page, occ, points, taken, out)
     return page, out
 
 

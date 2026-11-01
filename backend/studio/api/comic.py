@@ -541,7 +541,7 @@ class Placement(BaseModel):
 
     cost: float
     attention: list[Literal["unknown_speaker", "collision", "overflow", "uncertain_detection"]]
-    explain: dict[str, Any]  # the cost's terms (face, body, bubble, tail, reading), px, fits, clean, speaker, detection
+    explain: dict[str, Any]  # the energy's terms (face, body, bubble, tail, reading), cost, px, fits, clean, speaker, detection
     px: float  # the font size it was sized at
     anchor: list[float] | None  # its tail's anchor on the page (px); None: no tail
     locked: bool  # kept where the user put it
@@ -550,7 +550,8 @@ class Placement(BaseModel):
 class PagePlacement(BaseModel):
     status: Literal["none", "current", "stale"]  # stale: the page no longer hashes as it was placed
     run_id: str | None
-    placements: dict[str, Placement]  # bubble id -> its record; empty lines left out
+    placements: dict[str, Placement]  # bubble or sound id -> its record; empty lines and sounds left out
+    outdated: bool = False  # placed under older rules (bubbles.VERSION): the editor places it again on open
 
 
 class BubblesRun(BaseModel):

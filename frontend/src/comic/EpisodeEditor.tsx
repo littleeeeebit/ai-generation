@@ -17,7 +17,7 @@ import {
   hinted, moveLine, newSfx, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
   NO_LEAD, RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose,
-  type PanelState, type Point, type Scene, type Settings, type Sfx, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
+  type PanelState, type Point, type Scene, type Settings, type Sfx, type SfxSize, SFX_SIZES, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
 import { ExportPanel } from './ExportPanel'
@@ -48,6 +48,10 @@ type PanelMirror = components['schemas']['PanelMirror']
 const FACE_GROW = 0.1
 const BODY_GROW = 0.05
 /** What a placement flag means, as the line inspector says it (bubbles.place). */
+/** The placement energy's terms (studio.comic.bubbles), in the order the inspector lists them. */
+const ENERGY: [string, string][] = [
+  ['face', '얼굴 가림'], ['body', '몸 가림'], ['bubble', '말풍선·효과음 가림'], ['tail', '화자에게서 멂'], ['reading', '읽기 시작점에서 멂'],
+]
 const ATTENTION: Record<Placement['attention'][number], string> = {
   unknown_speaker: '꼬리 없음: 이 컷에 화자 위치가 없음',
   collision: '얼굴이나 다른 말풍선을 가리거나 읽는 순서가 어긋남: 옮김',
@@ -162,6 +166,24 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     if (data) absorb(data as Episode)
   }, [id, absorb])
   useEffect(() => void reload(), [reload])
+  // Pages placed under older placement rules (bubbles.VERSION) are placed again once on open: a
+  // detected page is placed on the request, no job.
+  const replaced = useRef<string | null>(null)
+  const opened = doc?.base
+  useEffect(() => {
+    if (!opened || replaced.current === opened.id) return
+    replaced.current = opened.id
+    const old = Object.entries(opened.bubbles).filter(([, v]) => v.outdated).map(([pid]) => pid)
+    if (!old.length || opened.bubbles_run?.status === 'running') return
+    void (async () => {
+      const { data } = await api.POST('/comics/{id}/runs', {
+        params: { path: { id } },
+        body: { expected_revision: opened.revision, request_id: crypto.randomUUID(), stage: 'bubbles', page_ids: old },
+      })
+      if (data?.job_id != null) setJobs((prev) => new Map(prev).set(data.job_id!, { status: 'queued', progress: 0 }))
+      await reload()
+    })()
+  }, [opened, id, reload])
 
   // Comic jobs' progress from the events; a comic job's end re-reads (and so reconciles) the episode.
   // A running render or unifying pass is re-read every few seconds too, so its candidates (a pass's
@@ -640,7 +662,10 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           return { ...r, x: Math.min(x, 1 - r.w), y: Math.min(y, 1 - r.h) }
         }) }))
       }
-    } else editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === c.id ? { ...q, x: c.x, y: c.y, ...(c.font_px && { font_px: c.font_px }), ...(c.rotation !== undefined && { rotation: c.rotation }) } : q)) }))
+    } else editPage((p) => ({ ...p, sfx: p.sfx.map((q) => (q.id === c.id ? {
+      // Placed by hand, as a balloon: placement keeps it from now on.
+      ...q, x: c.x, y: c.y, ...(c.font_px && { font_px: c.font_px }), ...(c.rotation !== undefined && { rotation: c.rotation }), position_locked: true,
+    } : q)) }))
   }
   const editBubble = (id: string, patch: Partial<Bubble>, key: string | null = null) =>
     editPage((p) => ({ ...p, bubbles: p.bubbles.map((q) => (q.id === id ? { ...q, ...patch } : q)) }), key)
@@ -1238,6 +1263,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               <SfxInspector
                 key={chosen.id}
                 sfx={chosen}
+                placement={placement?.placements[chosen.id]}
+                placementStatus={placement?.status ?? 'none'}
                 onChange={(patch, key) => editSfx(chosen.id, patch, key)}
                 onDelete={() => { editPage((p) => ({ ...p, sfx: p.sfx.filter((q) => q.id !== chosen.id) })); setSelected(null) }}
               />
@@ -2188,16 +2215,18 @@ function LineInspector({ bubble, line, owner, panels, limits, lettered, who, pla
 
 /** A balloon's placement (phase 19): placed by hand or not, what was flagged, and why it went where
  *  it did — the cost's terms, which the inspector shows rather than a bare score. */
-function Placed({ placement, status, locked, written, onReset }: {
-  placement?: Placement; status: PagePlacement['status']; locked: boolean; written: boolean; onReset: () => void
+function Placed({ placement, status, locked, written, sound = false, onReset }: {
+  placement?: Placement; status: PagePlacement['status']; locked: boolean; written: boolean; sound?: boolean; onReset: () => void
 }) {
-  const e = placement?.explain as Record<string, number | string | boolean | null> | undefined
-  const share = (k: string) => `${Math.round(Number(e?.[k] ?? 0) * 100)}%`
+  const e = placement?.explain as Record<string, number | string | boolean | null | Record<string, number>> | undefined
+  const weights = (e?.weights ?? {}) as Record<string, number>
+  // The energy's terms (bubbles.WEIGHTS, or SFX_WEIGHTS for a sound): weight × term = its share of the cost.
+  const terms = ENERGY.filter(([k]) => weights[k] !== undefined && (weights[k] !== 0 || Number(e?.[k] ?? 0) !== 0))
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">
-          {locked ? '손으로 놓음: 자동 배치가 건드리지 않음' : !written ? '빈 대사: 놓지 않음' : !placement ? '아직 안 놓음' : status === 'stale' ? '자동으로 놓음 (마지막 수정 전)' : '자동으로 놓음'}
+          {locked ? '손으로 놓음: 자동 배치가 건드리지 않음' : !written ? (sound ? '빈 효과음: 놓지 않음' : '빈 대사: 놓지 않음') : !placement ? '아직 안 놓음' : status === 'stale' ? '자동으로 놓음 (마지막 수정 전)' : '자동으로 놓음'}
         </span>
         {locked && <Button size="sm" variant="ghost" className="ml-auto text-sm" onClick={onReset}><LockOpen />자동 배치로</Button>}
       </div>
@@ -2209,10 +2238,20 @@ function Placed({ placement, status, locked, written, onReset }: {
       ))}
       {e && (
         <details className="text-xs text-muted-foreground">
-          <summary className="cursor-pointer font-medium">여기 놓은 이유 · 비용 {Number(e.cost).toFixed(2)}</summary>
+          <summary className="cursor-pointer font-medium">여기 놓은 이유 · 에너지 {Number(e.cost).toFixed(2)}</summary>
+          <table aria-label="에너지 항" className="mt-1 w-full tabular-nums">
+            <tbody>
+              {terms.map(([k, label]) => (
+                <tr key={k}>
+                  <td className="pr-2">{k === 'tail' && sound ? '내는 곳에서 멂' : label}</td>
+                  <td className="text-right">{weights[k]} × {Number(e[k] ?? 0).toFixed(3)}</td>
+                  <td className="pl-2 text-right font-medium text-foreground">{(weights[k] * Number(e[k] ?? 0)).toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <p className="pt-1 tabular-nums break-words">
-            얼굴 {share('face')}, 몸 {share('body')}, 말풍선 {share('bubble')} 가림 · 꼬리 길이 컷의 {share('tail')} · 읽기 시작점에서 {share('reading')}
-            {e.inverted ? ' · 읽는 순서가 어긋남' : ''}{e.crosses ? ' · 화자까지 선이 다른 얼굴이나 꼬리와 겹침' : ''} · 글자 {placement!.px}px · 들어가는 자리 {String(e.fits)}곳 중 깨끗한 곳 {String(e.clean)}
+            {e.inverted ? '읽는 순서가 어긋남 · ' : ''}{e.crosses ? '화자까지 선이 다른 얼굴이나 꼬리와 겹침 · ' : ''}글자 {placement!.px}px · 들어가는 자리 {String(e.fits)}곳 중 깨끗한 곳 {String(e.clean)}
           </p>
         </details>
       )}
@@ -2935,13 +2974,22 @@ function RefreshReview({ refresh, busy, onApply, onCancel, onShow }: {
   )
 }
 
-function SfxInspector({ sfx, onChange, onDelete }: {
-  sfx: Sfx; onChange: (patch: Partial<Sfx>, key: string | null) => void; onDelete: () => void
+function SfxInspector({ sfx, placement, placementStatus, onChange, onDelete }: {
+  sfx: Sfx; placement?: Placement; placementStatus: PagePlacement['status']
+  onChange: (patch: Partial<Sfx>, key: string | null) => void; onDelete: () => void
 }) {
   const key = (f: string) => `${sfx.id}:${f}`
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="pb-1.5 text-xs font-medium text-muted-foreground">효과음</legend>
+      <Placed placement={placement} status={placementStatus} locked={!!sfx.position_locked} written={!!sfx.text.trim()} sound
+        onReset={() => onChange({ position_locked: false }, null)} />
+      <label className="flex min-w-0 flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">크기 (대본)</span>
+        <select aria-label="효과음 크기" className={SELECT} value={sfx.size ?? 'medium'} onChange={(e) => onChange({ size: e.target.value as SfxSize }, null)}>
+          {(Object.keys(SFX_SIZES) as SfxSize[]).map((k) => <option key={k} value={k}>{SFX_SIZES[k]}</option>)}
+        </select>
+      </label>
       <div className="grid grid-cols-2 gap-2">
         <Input id={`field-${sfx.id}`} aria-label="효과음 글자" value={sfx.text} maxLength={12} placeholder="쾅!" className="h-8 text-sm"
           onChange={(e) => onChange({ text: e.target.value }, key('text'))} />
@@ -2952,7 +3000,7 @@ function SfxInspector({ sfx, onChange, onDelete }: {
       <div className="grid grid-cols-2 gap-2">
         {([['x', 'X (%)', 0, 100, 0.5], ['y', 'Y (%)', 0, 100, 0.5], ['font_px', '크기 (px)', 24, 400, 1], ['rotation', '회전 (°)', -180, 180, 1]] as const).map(([f, label, min, max, st]) => (
           <Num key={f} label={label} value={f === 'x' || f === 'y' ? pct(sfx[f]) : sfx[f]} min={min} max={max} step={st}
-            onChange={(v) => onChange({ [f]: f === 'x' || f === 'y' ? v / 100 : Math.round(v) }, key(f))} />
+            onChange={(v) => onChange({ [f]: f === 'x' || f === 'y' ? v / 100 : Math.round(v), position_locked: true }, key(f))} />
         ))}
         {(['fill', 'stroke'] as const).map((f) => (
           <label key={f} className="flex min-w-0 flex-col gap-1.5">

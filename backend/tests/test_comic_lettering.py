@@ -87,9 +87,10 @@ def test_missing_glyphs_fall_back_to_noto_in_their_own_run():
 
 @pytest.mark.parametrize("emotion", ["normal", "shout", "thought", "whisper", "narration"])
 def test_every_line_box_lies_inside_the_interior_inside_the_box(emotion):
-    page, b, *_ = one_bubble("정말이야? 믿을 수가 없어!\n다시 말해 봐", emotion, tail=(0.5, 0.4))
+    page, b, _, p = one_bubble("정말이야? 믿을 수가 없어!\n다시 말해 봐", emotion, tail=(0.5, 0.4))
     lay = L.page(page)[str(b.id)]
-    assert not lay.overflow and L.MIN_PX <= lay.font_px <= L.DEFAULT_PX
+    lo, hi = L.text_px(p)
+    assert not lay.overflow and lo <= lay.font_px <= hi
     assert len(lay.lines) >= 2 and lay.lines[-1] == "다시 말해 봐"
     assert inside(lay.interior, lay.box)
     pad = L.PAD * min(lay.box[2], lay.box[3])
@@ -126,11 +127,12 @@ def test_the_tail_is_outside_the_interior_and_the_shapes_differ():
 
 
 def test_font_shrinks_then_the_balloon_grows_then_overflow_is_reported():
-    page, b, line, _ = one_bubble("네", box=(0.3, 0.1, 0.25, 0.1))
-    assert L.page(page)[str(b.id)].font_px == L.DEFAULT_PX
-    line.text = "오늘은 정말로 이상한 하루였어. 너도 그렇지 않았어?"
+    page, b, line, p = one_bubble("네", box=(0.3, 0.1, 0.25, 0.1))
+    lo, hi = L.text_px(p)  # a frame of 0.81 of the page: twice the reference panel's sizes
+    assert L.page(page)[str(b.id)].font_px == hi == round(L.DEFAULT_PX * L.scale(p))
+    page, b, line, _ = one_bubble("오늘은 정말로 이상한 하루였어. 너도 그렇지 않았어?", box=(0.3, 0.1, 0.45, 0.15))
     lay = L.page(page)[str(b.id)]
-    assert L.MIN_PX <= lay.font_px < L.DEFAULT_PX and not lay.grown and not lay.overflow
+    assert lo < lay.font_px < hi and not lay.grown and not lay.overflow
     bigger = L.wrap(line.text, "noto-sans-kr", lay.font_px + 1, lay.interior[2])
     assert bigger is None or L.block_height(len(bigger), lay.font_px + 1) > lay.interior[3]  # the largest that fits
     # A small balloon with a long line: it grows about its centre, inside its panel.
@@ -143,7 +145,7 @@ def test_font_shrinks_then_the_balloon_grows_then_overflow_is_reported():
     # One eojeol wider than any balloon the panel allows: overflow, drawn at the minimum, box kept.
     page, b, *_ = one_bubble("가" * 40, box=(0.4, 0.4, 0.12, 0.05), panel=(0.35, 0.35, 0.25, 0.12))
     lay = L.page(page)[str(b.id)]
-    assert lay.overflow and lay.font_px == L.MIN_PX and not lay.grown
+    assert lay.overflow and lay.font_px == L.text_px(models.Panel(polygon=models.rect(0.35, 0.35, 0.25, 0.12)))[0] and not lay.grown
     assert lay.lines == ["가" * 40]
 
 
@@ -225,3 +227,34 @@ def test_the_export_draws_every_line_inside_its_balloon():
         ly0 = min(lb[1] for lb in lay.line_boxes)
         ly1 = max(lb[1] + lb[3] for lb in lay.line_boxes)
         assert lx0 - 2 <= ink[0] and ink[2] <= lx1 + 2 and ly0 - 2 <= ink[1] and ink[3] <= ly1 + 2, (emotion, ink, (lx0, ly0, lx1, ly1))
+
+
+def test_scale_follows_area_not_aspect():
+    """lettering.scale, sound px and the balloon fit's range: equal at equal area whatever the
+    aspect, doubled when the area quadruples (within rounding)."""
+    rng = np.random.default_rng(7)
+    for _ in range(40):
+        a = rng.uniform(0.02, 0.1)  # a frame's area, of the page (four times it still fits the page)
+        aspects = rng.uniform(0.7, 1.4, size=2)
+        frames = [models.Panel(polygon=models.rect(0.02, 0.02, (a * k) ** 0.5, (a / k) ** 0.5)) for k in aspects]
+        big = models.Panel(polygon=models.rect(0.02, 0.02, 2 * (a * aspects[0]) ** 0.5, 2 * (a / aspects[0]) ** 0.5))
+        s = [L.scale(p) for p in frames]
+        assert s[0] == pytest.approx(s[1]) == pytest.approx((5 * a) ** 0.5)
+        assert L.scale(big) == pytest.approx(2 * s[0])
+        for size in ("small", "medium", "large"):
+            px = [L.sfx_px(p, size, "쾅", "black-han-sans") for p in frames]
+            assert abs(px[0] - px[1]) <= 1, (a, aspects, size)
+            if 2 * px[0] < L.SFX_PX[1]:
+                assert abs(L.sfx_px(big, size, "쾅", "black-han-sans") - 2 * px[0]) <= 2, (a, size)
+        lo, hi = L.text_px(frames[0])
+        assert lo == max(L.MIN_PX, round(L.MIN_PX * s[0])) and hi == max(lo, round(L.DEFAULT_PX * s[0]))
+    # The ladder: φ apart in a reference panel (a fifth of the page); a long sound clamped to the frame.
+    ref = models.Panel(polygon=models.rect(0.1, 0.1, 0.2**0.5, 0.2**0.5))
+    small, medium, large = (L.sfx_px(ref, k, "쾅", "black-han-sans") for k in ("small", "medium", "large"))
+    assert medium == L.SFX_BASE and small == round(L.SFX_BASE / L.PHI) and large == round(L.SFX_BASE * L.PHI)
+    _, _, iw, _ = L.inscribed(ref)
+    long = L.sfx_px(ref, "large", "두근두근두근두근", "black-han-sans")
+    assert long < large and L.width("두근두근두근두근", "black-han-sans", long) <= iw
+    # A balloon in a reference panel letters from DEFAULT_PX; one in four times the area from twice it.
+    assert L.text_px(ref) == (L.MIN_PX, L.DEFAULT_PX)
+    assert L.text_px(models.Panel(polygon=models.rect(0.05, 0.05, 2 * 0.2**0.5, 2 * 0.2**0.5))) == (2 * L.MIN_PX, 2 * L.DEFAULT_PX)

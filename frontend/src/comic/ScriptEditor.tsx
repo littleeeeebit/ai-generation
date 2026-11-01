@@ -8,7 +8,7 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { LlmPicker } from '../ExpandControls'
 import type { JobState } from '../jobState'
-import { MAX_PAGES, MAX_PANELS, NO_LEAD, SHOTS } from './doc'
+import { MAX_PAGES, MAX_PANELS, NO_LEAD, SFX_SIZES, SHOTS, type SfxSize } from './doc'
 import type { Episode } from './EpisodeEditor'
 import { beatsForm } from './runner'
 import { carried, handSplit, sideOf, turns, type Split, type SplitPage } from './split'
@@ -591,6 +591,7 @@ function SplitCards({ pages, beats, onBeat, onPage }: {
   )
 }
 
+const PICK = 'h-8 min-w-0 rounded-lg border border-input bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 const ANGLES: Record<PanelScript['angle'], string> = { eye_level: '눈높이', above: '위에서', below: '아래에서', dutch: '기울임' }
 const SIDE: Record<string, string> = { left: '왼쪽', right: '오른쪽' }
 const EMOTION: Record<string, string> = { normal: '보통', shout: '외침', thought: '생각', whisper: '속삭임', narration: '내레이션' }
@@ -820,12 +821,25 @@ function PanelCards({ doc, episode, maxChars, onPanel }: {
                 )
               })}
               {p.sfx.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">효과음</span>
-                  {p.sfx.map((x, k) => (
-                    <Input key={x.id ?? k} aria-label={`${label}, ${p.order + 1}컷, 효과음 ${k + 1}`} value={x.text} maxLength={12} className="h-8 w-28 text-sm"
-                      onChange={(e) => onPanel(p.id!, (q) => ({ ...q, sfx: q.sfx.map((y, i) => (i === k ? { ...y, text: e.target.value } : y)) }))} />
-                  ))}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">효과음 · 크기와 내는 사람에 따라 놓임</span>
+                  {p.sfx.map((x, k) => {
+                    const at = `${label}, ${p.order + 1}컷, 효과음 ${k + 1}`
+                    const edit = (patch: Partial<typeof x>) => onPanel(p.id!, (q) => ({ ...q, sfx: q.sfx.map((y, i) => (i === k ? { ...y, ...patch } : y)) }))
+                    return (
+                      <div key={x.id ?? k} className="flex flex-wrap items-center gap-2">
+                        <Input aria-label={at} value={x.text} maxLength={12} className="h-8 w-28 text-sm" onChange={(e) => edit({ text: e.target.value })} />
+                        <select aria-label={`${at} 크기`} className={PICK} value={x.size ?? 'medium'} onChange={(e) => edit({ size: e.target.value as SfxSize })}>
+                          {(Object.keys(SFX_SIZES) as SfxSize[]).map((v) => <option key={v} value={v}>{SFX_SIZES[v]}</option>)}
+                        </select>
+                        <select aria-label={`${at} 내는 사람`} className={PICK} value={x.anchor ?? ''} onChange={(e) => edit({ anchor: e.target.value || null })}>
+                          <option value="">동작</option>
+                          {p.cast_refs.map((r) => <option key={r} value={r}>{who(r)}</option>)}
+                          {x.anchor && !p.cast_refs.includes(x.anchor) && <option value={x.anchor}>{who(x.anchor)} (컷에 없음)</option>}
+                        </select>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </article>

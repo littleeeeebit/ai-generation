@@ -105,6 +105,9 @@ def _one_line(v: str) -> str:
 Text = Annotated[str, AfterValidator(_text)]
 Frac = Annotated[float, Field(ge=0, le=1)]
 Point = tuple[Frac, Frac]
+# One spelling per sheet (no leading zero): refs are compared as strings, and a lead is written as int(id).
+CastRef = Annotated[str, StringConstraints(pattern=r"^(lead:[1-9][0-9]*|extra:[0-9a-f-]{36})$")]
+SfxSize = Literal["small", "medium", "large"]  # a sound's loudness: its rung on lettering's size ladder
 
 
 class Doc(BaseModel):
@@ -417,11 +420,20 @@ class Region(Box):
 
 
 class Sfx(Doc):
+    """A sound effect. Placement (studio.comic.bubbles) sets its centre, font size and turn from
+    its panel's geometry: `size` its rung on the size ladder, `anchor` who makes it (a cast ref of
+    the panel it sits in; None: the panel's action), `rotation_hint` the script's turn, which wins
+    over the bearing from its anchor. `position_locked`: placed by the user, so placement keeps it."""
+
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
     text: Annotated[Text, Field(max_length=12), AfterValidator(_one_line)] = ""
     x: Frac  # the text's centre
     y: Frac
     rotation: float = Field(-12, ge=-180, le=180)  # degrees, clockwise
+    size: SfxSize = "medium"
+    anchor: CastRef | None = None
+    rotation_hint: float | None = Field(None, ge=-45, le=45)
+    position_locked: bool = False
     font_id: FontId = "black-han-sans"
     font_px: int = Field(120, ge=24, le=400)  # output pixels
     fill: Colour = "#ffffff"
@@ -743,8 +755,6 @@ def scaffold(id: uuid.UUID, index: int, count: int) -> Page:
 
 
 Tags = Annotated[Text, Field(max_length=500)]
-# One spelling per sheet (no leading zero): refs are compared as strings, and a lead is written as int(id).
-CastRef = Annotated[str, StringConstraints(pattern=r"^(lead:[1-9][0-9]*|extra:[0-9a-f-]{36})$")]
 MAX_STAGED = MAX_LEADS + MAX_PANEL_EXTRAS
 
 
@@ -900,11 +910,15 @@ MAX_PANEL_SFX = 2
 
 
 class ScriptSfx(Doc):
-    """A sound the panel makes; accepting places it in the panel, turned by the hint (degrees)."""
+    """A sound the panel makes; accepting places it in the panel (studio.comic.bubbles) at its
+    `size` class, near its `anchor` (a cast ref of the panel; None: the panel's action), turned by
+    the hint (degrees) when there is one."""
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
     text: Annotated[Text, Field(max_length=12), AfterValidator(_one_line), AfterValidator(_written)]
     rotation_hint: float | None = Field(None, ge=-45, le=45)
+    size: SfxSize = "medium"
+    anchor: CastRef | None = None
 
 
 class PanelScript(Doc):
