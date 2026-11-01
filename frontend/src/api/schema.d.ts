@@ -2323,7 +2323,7 @@ export interface components {
              * @default anima
              * @enum {string}
              */
-            renderer: "anima" | "moss";
+            renderer: "anima" | "moss" | "moss_page";
             /**
              * Cfg End
              * @default 1

@@ -33,7 +33,7 @@ from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
-from studio.jobs.store import Job
+from studio.jobs.store import Episode, Job
 from studio.pipelines import t2i_moss
 from studio.pipelines.base import registry
 from studio.recipes.comic import (
@@ -46,6 +46,9 @@ from studio.recipes.comic import (
     ComicColourMatch,
     ComicCrop,
     ComicLayout,
+    ComicPageCut,
+    ComicPageRender,
+    ComicPageScaffold,
     ComicPages,
     ComicPanels,
     ComicRender,
@@ -132,7 +135,7 @@ def world(tmp_path, monkeypatch):
         ComicBeats(expander), ComicPages(expander), ComicPanels(expander), ComicLayout(w.jev.transport),
         ComicRender(None, None, w.settings, w.scorer), ComicCrop(), w.t2i, w.moss, w.i2i, w.detail, ComicColour(), ComicColourMatch(),
         ComicUnify(), ComicBubbles(faces, bodies), ComicBalloonArt(w.settings.data_dir), ComicBalloonCrop(), ComicBalloonComposite(),
-        w.paint), ModelRegistry({}), expander)  # fmt: skip
+        ComicPageRender(), ComicPageCut(), ComicPageScaffold(), w.paint), ModelRegistry({}), expander)  # fmt: skip
     try:
         with TestClient(w.app(), base_url="http://127.0.0.1") as c:
             w.c = c
@@ -415,6 +418,37 @@ def test_a_moss_run_renders_every_panel_on_moss_and_reports_the_anima_only_steps
     assert len(skipped) == 2 and not any(a["blocking"] for a in skipped)
     assert all(service.ANIMA_ONLY["detail"] in a["message"] and service.ANIMA_ONLY["unify"] in a["message"] for a in skipped)
     assert {export_of(w, ep, f)["status"] for f in ("png", "pdf", "cbz")} == {"ready"}
+
+
+def test_a_moss_page_run_draws_each_page_at_once_and_runs_to_every_export(world):
+    w = world
+    w.settings.loras_dir.mkdir(parents=True, exist_ok=True)
+    (w.settings.loras_dir / t2i_moss.CHARREF).write_bytes(b"charref")
+    ep = episode(w, pages=2, renderer="moss_page")
+    [lead] = w.input["lead_ids"]
+    ref = upload(w.c)
+    assert w.c.patch(f"/characters/{lead}", json={"references": [ref]}).status_code == 200
+    pre = w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": w.input, "formats": ["png"]}).json()
+    assert pre["blocking"] == [] and pre["counts"]["renders"] == 2
+    assert pre["estimate"]["parts"]["render"] == [2 * runner.PRIOR["moss_page"][0], 2 * runner.PRIOR["moss_page"][1]]
+    assert any("MOSS page" in n for n in pre["notices"]) and any("SeedVR2 cannot run" in n for n in pre["notices"])
+    ep = run_to(w, get(w.c, ep), formats=["png", "pdf"])
+    run = ep["run"]
+    assert run["status"] == "done", run
+    assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"), "unify": "skipped", "upscale": "skipped", "balloon_art": "skipped"}
+    # One page render each, every request at the page canvas from its scaffold with the lead's reference.
+    page_jobs = [j for j in jobs(w) if j.pipeline == "comic.page_render"]
+    assert len(page_jobs) == 2 and len(w.moss.requests) == 2 and not [j for j in jobs(w) if j.pipeline == "comic.render"]
+    assert {tuple(r["ratios"]) for r in w.moss.requests} == {("1024:1440",)} and {r["reference"] for r in w.moss.requests} == {ref}
+    assert all(r["init"] is not None and r["strength"] == 0.9 for r in w.moss.requests)
+    assert w.t2i.requests == w.i2i.requests == w.detail.requests == w.paint.requests == []
+    # The balloons are vector, placed on the cuts by the bubble stage; each page says it was resized.
+    assert all(b["mode"] == "vector" for p in ep["pages"] for b in p["bubbles"])
+    messages = [a["message"] for a in run["attention"]]
+    assert sum("SeedVR2 cannot run" in m for m in messages) == 2 and any("colour matching leaves them as drawn" in m for m in messages)
+    assert {export_of(w, ep, f)["status"] for f in ("png", "pdf")} == {"ready"}
+    # The next preflight times a page from this episode's own renders.
+    assert service.page_estimate(service.state(w.c.app.state.store.get(Episode, ep["id"])))["samples"] == 2
 
 
 def test_preflight_refuses_a_moss_run_without_charref(world):

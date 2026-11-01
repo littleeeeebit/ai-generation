@@ -50,6 +50,10 @@ each panel's page shows after colour and unify (never the lettered page), never 
 
 comic.bubbles (phase 19) detects the faces and bodies of the panels whose shown image has no
 detection yet, then places the run's pages' balloons (studio.comic.bubbles). It saves nothing.
+
+comic.page_render (MOSS 4) draws a whole page by one t2i.moss step from its JSON layout, started from
+the page's frames (comic.page_scaffold), upscales it by upscale.seedvr2 and cuts its frames by
+comic.page_cut.
 """
 
 import contextlib
@@ -61,7 +65,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -88,7 +92,7 @@ from studio.comic.models import MAX_CANDIDATES, MAX_PAGES, MAX_PANELS, ColourMod
 from studio.engine import tags
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import ExpandError
-from studio.pipelines import anima_base
+from studio.pipelines import anima_base, upscale_seedvr2
 from studio.pipelines.anima_base import Expand
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, RunContext
 from studio.recipes.base import check_step
@@ -583,6 +587,133 @@ class ComicBalloonArt:
         ctx.with_store(lambda store: service.finish_balloon_art(store, req.episode_id, req.run_id))
         ctx.check_cancel()
         return []
+
+
+# --- MOSS 4: a page at once
+
+
+class ComicPageRenderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    episode_id: str
+    run_id: str  # the page run (service.start_page_render)
+    image: dict  # the t2i.moss request: the page's compiled layout at its canvas, checked and stored as t2i.moss stores it
+    cuts: dict[str, tuple[int, int, int, int]] = Field(min_length=1, max_length=MAX_PANELS)  # panel id -> its box in the image at `scaled`
+    frames: list[list[tuple[float, float]]] = Field(min_length=1, max_length=MAX_PANELS)  # each panel's polygon, canvas px: the scaffold
+    scaled: tuple[int, int]  # the canvas at 1/s: what the page image is resized to before it is cut
+    upscale: dict  # upscale.seedvr2's request without its source
+
+    @model_validator(mode="after")
+    def _step(self, info: ValidationInfo):
+        self.image = check_step(info, "t2i.moss", {**self.image, "batch": 1})
+        return self
+
+
+class ComicPageScaffoldRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    size: tuple[int, int]
+    frames: list[list[tuple[float, float]]] = Field(min_length=1, max_length=MAX_PANELS)
+
+
+class ComicPageScaffold:
+    """comic.page_scaffold (MOSS 4): the page's frames as t2i.moss's init: white gutters, each panel
+    filled mid-grey inside a black outline. From noise MOSS draws a grid of its own; started from this,
+    its panels fall on the layout's."""
+
+    name = "comic.page_scaffold"
+    Request = ComicPageScaffoldRequest
+    FILL, LINE = (150, 150, 150), 6
+
+    def run(self, req: ComicPageScaffoldRequest, ctx: RunContext) -> list[Output]:
+        image = Image.new("RGB", tuple(req.size), "white")
+        draw = ImageDraw.Draw(image)
+        for poly in req.frames:
+            draw.polygon([tuple(p) for p in poly], fill=self.FILL, outline="black", width=self.LINE)
+        return [Output(image=image, seed=None, params=req.model_dump(), parents=[])]
+
+
+class ComicPageCutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: int
+    size: tuple[int, int]
+    boxes: list[tuple[int, int, int, int]] = Field(min_length=1, max_length=MAX_PANELS)
+    _source: ArtifactRef = PrivateAttr()
+
+    @model_validator(mode="after")
+    def _inside(self, info: ValidationInfo):
+        self._source = anima_base.artifact(info, self.source, "image", "source")
+        for x0, y0, x1, y1 in self.boxes:
+            if not (0 <= x0 < x1 <= self.size[0] and 0 <= y0 < y1 <= self.size[1]):
+                raise ValueError(f"the cut {[x0, y0, x1, y1]} is not inside the {self.size[0]} × {self.size[1]} page")
+        return self
+
+
+class ComicPageCut:
+    """comic.page_cut (MOSS 4): the page image resized to `size` (the canvas at 1/s, whatever size
+    SeedVR2 rounded to) and each box cut out of it, one image each, in order; parent the page image."""
+
+    name = "comic.page_cut"
+    Request = ComicPageCutRequest
+
+    def run(self, req: ComicPageCutRequest, ctx: RunContext) -> list[Output]:
+        if not req._source.path.is_file():
+            raise FileNotFoundError(f"source #{req.source} was removed after the job was queued")
+        with Image.open(req._source.path) as im:
+            page = im.convert("RGB")
+        if page.size != tuple(req.size):
+            page = page.resize(req.size, Image.Resampling.LANCZOS)
+        return [Output(image=page.crop(box), seed=None, params={"box": list(box), "size": list(req.size)}, parents=[req.source])
+                for box in req.boxes]
+
+
+class ComicPageRender:
+    """comic.page_render (MOSS 4): one page drawn by t2i.moss from its layout, started from the
+    page's frames (comic.page_scaffold), brought to 2400 px tall by upscale.seedvr2 (resized instead,
+    and said so, without SeedVR2's weights), cut into its frames by comic.page_cut. Each panel then
+    takes its cut (service.page_rendered); its balloons are placed on it by the bubble stage."""
+
+    name = "comic.page_render"
+    Request = ComicPageRenderRequest
+
+    def __init__(self, seedvr2_weights: Path | None = None):
+        self.weights = seedvr2_weights
+
+    def run(self, req: ComicPageRenderRequest, ctx: RunContext) -> list[Output]:
+        start = time.monotonic()
+        timing = {"render": 0.0, "upscale": 0.0}
+        try:
+            w, h = (int(v) for v in req.image["ratios"][0].split(":"))
+            [scaffold] = ctx.step("comic.page_scaffold", {"size": [w, h], "frames": req.frames}, (0.0, 0.0))
+            cuts, made = self._draw(req, ctx, {**req.image, "init": scaffold}, timing)
+        except Cancelled:
+            raise
+        except Exception as e:
+            why = str(e) or type(e).__name__
+            ctx.with_store(lambda store: service.page_failed(store, req.episode_id, req.run_id, why))
+            raise
+        made["timing"] = {k: round(v, 2) for k, v in timing.items()} | {"total": round(time.monotonic() - start, 2)}
+        ctx.with_store(lambda store: service.page_rendered(store, req.episode_id, req.run_id, cuts, made))
+        ctx.progress(1.0)
+        return []
+
+    def _draw(self, req: ComicPageRenderRequest, ctx: RunContext, image: dict, timing: dict):
+        began = time.monotonic()
+        [raw] = ctx.step("t2i.moss", image, (0.0, 0.8))
+        timing["render"] += time.monotonic() - began
+        why = upscale_seedvr2.missing(self.weights) if self.weights is not None else "this server has no SeedVR2 weights folder"
+        source, up, notice = raw, None, None
+        if why is None:
+            began = time.monotonic()
+            [up] = ctx.step("upscale.seedvr2", {**req.upscale, "source": raw, "batch_size": 1}, (0.8, 0.95))
+            timing["upscale"] += time.monotonic() - began
+            source = up
+        else:
+            notice = f"SeedVR2 cannot run ({why}): the page was resized to {req.scaled[0]} × {req.scaled[1]} instead"
+        ids = ctx.step("comic.page_cut", {"source": source, "size": list(req.scaled), "boxes": [list(b) for b in req.cuts.values()]},
+                       (0.95, 1.0))  # fmt: skip
+        return dict(zip(req.cuts, ids, strict=True)), {"raw": raw, "upscaled": up, "notice": notice}
 
 
 class ComicRender:

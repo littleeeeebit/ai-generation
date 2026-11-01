@@ -315,8 +315,9 @@ class Field:
     """A panel's rasters over its bounding box (RASTER a side): its frame, the faces, the bodies
     and what else is taken (other balloons, sounds), as summed-area tables."""
 
-    def __init__(self, p: Panel, occ: Occupancy, taken: list[Rect], sights: list[Rect] = ()):
+    def __init__(self, p: Panel, occ: Occupancy, taken: list[Rect], sights: list[Rect] = (), outside: float = OUTSIDE):
         x, y, w, h = p.bounds
+        self.outside = outside  # the most of a box that may lie outside the frame
         self.sights = sights  # earlier balloons' lines to their speakers: x0, y0 (centre), x1, y1 (anchor)
         self.x0, self.y0, self.w, self.h = x * W, y * H, w * W, h * H
         self.cw, self.ch = self.w / RASTER, self.h / RASTER
@@ -371,7 +372,7 @@ class Field:
             & (bx + ix + iw <= self.x0 + self.w + 0.5) & (by + iy + ih <= self.y0 + self.h + 0.5)  # the raster clips at the panel's bounds: past them is outside  # fmt: skip
         r0, r1, c0, c1 = self._cells(bx, by, bx + w, by + h)
         whole = (w / self.cw) * (h / self.ch)
-        fits &= _sum(self.inside, r0, r1, c0, c1) >= (1 - OUTSIDE) * whole
+        fits &= _sum(self.inside, r0, r1, c0, c1) >= (1 - self.outside) * whole
         face = _sum(self.face, r0, r1, c0, c1) / whole
         body = _sum(self.body, r0, r1, c0, c1) / whole
         bubble = _sum(self.taken, r0, r1, c0, c1) / whole
@@ -619,14 +620,14 @@ def place_sound(p: Panel, s: Sfx, f: Field, anchor) -> tuple[Sfx, dict]:
                     "anchor": [round(anchor[0]), round(anchor[1])], "locked": False, "tail": None}  # fmt: skip
 
 
-def _sounds(page: Page, occ: dict, points: dict, taken: dict[str, Rect], out: dict) -> None:
+def _sounds(page: Page, occ: dict, points: dict, taken: dict[str, Rect], out: dict, outside: float = OUTSIDE) -> None:
     """Every written sound of `page` that is not locked and sits in a panel placed, in reading
     order of their panels; `taken` (balloons, the sounds that stay) grows by each."""
     homes = {s.id: home(page, s) for s in page.sfx}
     at = {s.id: k for k, s in enumerate(page.sfx)}
     for p in page.in_order():
         for s in [s for s in page.sfx if s.text.strip() and not s.position_locked and homes[s.id] is p]:
-            f = Field(p, occ[p.id], [r for k, r in taken.items() if k != str(s.id)])
+            f = Field(p, occ[p.id], [r for k, r in taken.items() if k != str(s.id)], outside=outside)
             placed, out[str(s.id)] = place_sound(p, s, f, sound_anchor(p, s, occ[p.id], points[p.id]))
             page.sfx[at[s.id]] = placed
             taken[str(s.id)] = sound_footprint(placed)
@@ -652,14 +653,15 @@ def place_sounds(page: Page, recs: dict[str, dict | None]) -> Page:
 
 
 def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
-          staged: dict[str, dict] | None = None) -> tuple[Page, dict[str, dict]]:
+          staged: dict[str, dict] | None = None, outside: float = OUTSIDE) -> tuple[Page, dict[str, dict]]:
     """The page with its balloons and sounds placed: every written line's balloon that is not locked moved,
     set upright and its tail redrawn, a locked one kept (its tail redrawn when its speaker's anchor moved since
     `prior`, the last placement's records, or its tip is still where that placement drew it: a
     dragged balloon points at its speaker again, a tip the user moved stays). `recs`: panel id ->
     its detection of the image the page shows, or None. Returns the page and each written line's
     balloon's record: {cost, attention, explain, px, anchor, locked, tail}, and each placed sound's
-    (its anchor the point it is drawn to). `staged`: panel id -> its staging proposals (propose)."""
+    (its anchor the point it is drawn to). `staged`: panel id -> its staging proposals (propose).
+    `outside`: the most of a box that may lie outside its frame (MOSS 4's page layout keeps them in)."""
     page = page.model_copy(deep=True)
     for b in page.bubbles:
         if b.mode == "generated" and b.generated and b.generated.detection != "fallback_vector":
@@ -688,7 +690,7 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
             later = [taken[str(drawn[x.id].id)] for x in written[k + 1 :] if drawn[x.id].position_locked]
             point, why = speaker(line, p, points[p.id])
             others = [r for bid, r in taken.items() if bid != str(b.id)]
-            f = Field(p, occ[p.id], others, sights)
+            f = Field(p, occ[p.id], others, sights, outside)
             font_id = b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion]
             anchor = point and [round(point[0]), round(point[1])]
             if b.position_locked:
@@ -720,7 +722,7 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
             placed.append(box)
             if b.tail is not None and point is not None:
                 sights.append(((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, *point))
-    _sounds(page, occ, points, taken, out)
+    _sounds(page, occ, points, taken, out, outside)
     return page, out
 
 

@@ -134,8 +134,9 @@ export type Settings = {
   cfg_end: number // speed 2: the fraction of an Anima render's steps CFG runs on (0.5–1; 1 for an older episode)
 }
 /** The panel renderer: Anima, or MOSS Base with CharRef, which skips Anima's pose, face detail,
- *  continuation and unifying pass (service.ANIMA_ONLY). */
-export type Renderer = 'anima' | 'moss'
+ *  continuation and unifying pass (service.ANIMA_ONLY), per panel or (MOSS 4, `moss_page`) a whole
+ *  page at once from its layout. */
+export type Renderer = 'anima' | 'moss' | 'moss_page'
 /** Per-panel SeedVR2 (models.UpscaleSettings): the episode's default, each panel's override and the
  *  panels shown as their source. */
 export type UpscaleSettings = { enabled: boolean; panels: Record<string, boolean>; original: string[] }
@@ -663,7 +664,7 @@ const renderOf = (p: Panel, scenes: Scene[], settings: Settings | undefined, ord
     colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null,
     p.pose ?? DEFAULT_POSE, p.controls ?? [], order, settings?.renderer ?? 'anima',
     // speed 2: an Anima panel's CFG end (service.input_hash); 1 for an episode without it, none for MOSS
-    settings?.renderer === 'moss' ? null : (settings?.cfg_end ?? 1)])
+    (settings?.renderer ?? 'anima') !== 'anima' ? null : (settings?.cfg_end ?? 1)])
 
 /** The people a panel's render hint (phase 19.5, service.render_hint) puts on their sides, right to
  *  left: the staged people it draws, when two or more; else none. `panels`: the episode's, in

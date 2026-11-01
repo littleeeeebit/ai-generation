@@ -9,6 +9,11 @@ A reference picture (Base only: an image artifact, or a character's first refere
 character through the CharRef v2 LoRA (docs/plans/moss/2-charref.md): the LoRA is applied, the
 prompt gets the card's prefix once, and both branches see the picture (the negative is the empty
 prompt with it, as in the card's workflow).
+
+An init picture (an image artifact, resized to the image) starts the loop part-way down the
+schedule: only the last `strength` of the steps run, from the init noised to that step's sigma.
+At shift 5 the sigmas stay high (0.95 at strength 0.8), so an init steers the big shapes, such as
+a comic page's frames (docs/plans/moss/4-page-layout.md), and leaves the drawing to the model.
 """
 
 import math
@@ -74,8 +79,25 @@ class T2IMossRequest(WithCharacters):
     # Base only: the character in this image is drawn (CharRef v2 at this strength).
     reference: int | None = Field(None, title="Reference")
     reference_strength: float = Field(1.0, ge=0.0, le=2.0, title="Reference strength")
+    # The image starts from this picture, the last `strength` of the steps run (1: from noise).
+    init: int | None = Field(None, title="Init image")
+    strength: float = Field(1.0, gt=0.0, le=1.0, title="Strength")
     _reference: ArtifactRef | None = PrivateAttr(None)
+    _init: ArtifactRef | None = PrivateAttr(None)
     _charref: Path | None = PrivateAttr(None)
+
+    @model_validator(mode="after")
+    def _init_picture(self, info: ValidationInfo):
+        if self.init is not None:
+            self._init = artifact(info, self.init, "image", "init")
+        return self
+
+    def init_picture(self) -> Image.Image:
+        """The init picture, RGB; one removed since validation fails the job."""
+        if not self._init.path.is_file():
+            raise FileNotFoundError(f"init #{self.init} was removed after the job was queued")
+        with Image.open(self._init.path) as im:
+            return im.convert("RGB")
 
     @model_validator(mode="after")
     def _reference_picture(self, info: ValidationInfo):
@@ -146,10 +168,12 @@ class T2IMoss(RatioBag):
                 ctx.progress(first + (last - first) * i / n)
                 ctx.check_cancel()
 
-            latents = moss.sample(models.transformer, positive, negative, size(ratio, req.megapixels), req.steps,
-                                  req.cfg, req.shift, req.uncond_skip_layer, seed, on_step, reference)  # fmt: skip
+            wh = size(ratio, req.megapixels)
+            init = moss.init_latents(models.vae, req.init_picture(), wh) if req.init is not None else None
+            latents = moss.sample(models.transformer, positive, negative, wh, req.steps, req.cfg, req.shift,
+                                  req.uncond_skip_layer, seed, on_step, reference, init, req.strength)  # fmt: skip
             image = moss.decode(models.vae, latents)
             params = req.model_copy(update={"seed": seed, "batch": 1, "ratios": [ratio], "prompt": prompt}).model_dump()
-            parents = [req.reference] if req.reference is not None else []
+            parents = [id for id in (req.reference, req.init) if id is not None]
             outputs.append(Output(image=image, seed=seed, params=params, parents=parents))
         return outputs
