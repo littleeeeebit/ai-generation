@@ -624,10 +624,10 @@ def test_a_split_result_after_the_beats_changed_is_stale(world):
 # --- the panel script (phase 7)
 
 
-def pnl(key, page, scene="s1", cast=("c1",), shot="cowboy", angle="eye_level", lines=None, sfx=(), cont=None):
+def pnl(key, page, scene="s1", cast=("c1",), shot="wide", angle="eye_level", lines=None, sfx=(), cont=None, emphasis=0.5):
     return {"key": key, "page": page, "scene": scene, "cast": list(cast), "shot": shot, "angle": angle,
             "action_tags": "sitting, holding cup, smile", "composition": "character on the right",
-            "visual_tags": "cafe, window, rain", "emphasis": 0.5, "continues_from": cont,
+            "visual_tags": "cafe, window, rain", "emphasis": emphasis, "continues_from": cont,
             "lines": [{"speaker": "c1", "emotion": "normal", "text": "오랜만이야."}] if lines is None else lines,
             "sfx": [{"text": t, "rotation": 10} for t in sfx]}  # fmt: skip
 
@@ -670,7 +670,7 @@ def test_panel_script_rules():
     doc = build_panels(snap, *TWO)
     [clerk] = doc.extras
     p1, p2, p3, _ = doc.panels
-    assert [(p.order, p.shot, p.angle) for p in doc.panels] == [(0, "cowboy", "eye_level"), (1, "cowboy", "eye_level"),
+    assert [(p.order, p.shot, p.angle) for p in doc.panels] == [(0, "wide", "eye_level"), (1, "wide", "eye_level"),
                                                                  (0, "wide", "eye_level"), (1, "close_up", "below")]  # fmt: skip
     assert p2.cast_refs == ["lead:7", f"extra:{clerk.id}"] and p2.continues_from == p1.id and p1.scene_id != p3.scene_id
     assert p1.lines[0].text == "오랜만이야." and p1.lines[0].speaker_ref == "lead:7" and p1.sfx[0].text == "쏴아"
@@ -738,6 +738,104 @@ def test_panel_script_rules():
     assert "an extra is defined twice" in twice
     listed = psnap(extras=[clerk.model_dump(mode="json")])
     assert "'x1' is already listed" in panels_refused(listed, *TWO, extras=({**CLERK, "tags": "1girl"},))
+
+
+# A page of four within the craft rules: opens wide, no shot runs three times, panel 1 dominates by
+# exactly the margin, the close-up with lines follows a bust.
+ONE = SCENES[:1]
+GOOD4 = (pnl("p1", 1, emphasis=0.8), pnl("p2", 1, shot="bust"), pnl("p3", 1, shot="close_up"), pnl("p4", 1, shot="bust", angle="above"))
+
+
+def test_craft_rules_refuse_with_paths_the_repair_can_act_on():
+    snap = psnap(counts=(4,))
+    ok = lambda *ps: build_panels(snap, *ps, scenes=ONE)
+    no = lambda *ps: panels_refused(snap, *ps, scenes=ONE)
+    assert ok(*GOOD4)
+    # Shot variety: the same shot and angle three panels running in a page; another angle breaks the run.
+    why = no(GOOD4[0], *(pnl(f"p{i}", 1, shot="bust") for i in (2, 3, 4)))
+    assert "panels.3.shot: shot variety: page 1, panels 2–4 are all bust at eye_level" in why
+    assert ok(GOOD4[0], *(pnl(f"p{i}", 1, shot="bust", angle=a) for i, a in ((2, "eye_level"), (3, "eye_level"), (4, "below"))))
+    # Opens wide: a scene's first panel in reading order is wide or full_body, on whatever page it opens.
+    assert "panels.0.shot: opens wide: page 1, panel 1 opens its scene as bust" in no(pnl("p1", 1, shot="bust", emphasis=0.8), *GOOD4[1:])
+    assert "panels.2.shot: opens wide: page 1, panel 3 opens its scene as close_up" in panels_refused(
+        snap, *GOOD4[:2], pnl("p3", 1, scene="s2", shot="close_up"), GOOD4[3])
+    assert ok(pnl("p1", 1, shot="full_body", emphasis=0.8), *GOOD4[1:])
+    # Dominant panel: on a page of 3+, the top emphasis at least 0.3 above the median.
+    flat = no(pnl("p1", 1), *GOOD4[1:])
+    assert "panels.0.emphasis: dominant panel: page 1's highest emphasis 0.5 (panel 1) is 0 above the median 0.5" in flat
+    assert "dominant panel" in no(pnl("p1", 1, emphasis=0.79), *GOOD4[1:])
+    assert build_panels(psnap(), *TWO)  # pages of 2: no hierarchy to ask for
+    # Close-up run: two close_up panels in a row that both carry lines; one without lines passes.
+    why = no(*GOOD4[:2], pnl("p3", 1, shot="close_up"), pnl("p4", 1, shot="close_up", angle="below"))
+    assert "panels.3.shot: close-up run: page 1, panels 3 and 4 are both close_up with lines" in why
+    assert ok(*GOOD4[:2], pnl("p3", 1, shot="close_up"), pnl("p4", 1, shot="close_up", angle="below", lines=[]))
+    # ...a page turn included: page 1's last panel and page 2's first are read one after the other.
+    turn = panels_refused(psnap(), pnl("a", 1), pnl("b", 1, shot="close_up"), pnl("c", 2, shot="close_up"), pnl("d", 2, shot="bust"), scenes=ONE)
+    assert "panels.2.shot: close-up run: page 2, page 1's last panel and panel 1 are both close_up with lines" in turn
+
+
+class Scripted:
+    """An expander answering from a list, recording what each call was sent."""
+
+    def __init__(self, *answers):
+        self.answers, self.sent = list(answers), []
+
+    def generate_structured(self, messages, provider, model, schema, context):
+        self.sent.append(messages)
+        return schema.model_validate_json(self.answers.pop(0)), {"tokens_out": 1}
+
+
+def test_a_craft_refusal_goes_back_once_with_its_rule_then_fails():
+    snap = psnap(counts=(4,))
+    same = panels_answer(GOOD4[0], *(pnl(f"p{i}", 1, shot="bust") for i in (2, 3, 4)), scenes=ONE)
+    fake = Scripted(same, panels_answer(*GOOD4, scenes=ONE))
+    doc, usage = script.generate_panels(fake, snap, [], [], "gemini", "m", lambda: None, None)
+    assert [p.shot for p in doc.panels] == ["wide", "bust", "close_up", "bust"]
+    assert any("panels.3.shot: shot variety" in r for r in usage[0]["refused"])
+    assert "panels.3.shot: shot variety" in fake.sent[1][-1]["content"]
+    with pytest.raises(script.Rejected, match="shot variety"):
+        script.generate_panels(Scripted(same, same), snap, [], [], "gemini", "m", lambda: None, None)
+    # The prompts teach the rules the checks refuse on.
+    assert "never the same shot and angle three panels running" in script.PANEL_INSTRUCTIONS
+    assert "4 to 6 by default" in script.PAGE_INSTRUCTIONS and "dominant panel" in script.PAGE_INSTRUCTIONS
+
+
+def test_craft_report_lists_every_judgeable_row_per_page():
+    snap = psnap(counts=(4, 2))
+    doc = build_panels(snap, *GOOD4, pnl("p5", 2, scene="s2", lines=[]), pnl("p6", 2, scene="s2", shot="close_up", angle="below"))
+    split = script.frame(snap)
+    tiers = [[0, 0, 1, 0.5], [0.67, 0.52, 1, 1], [0.34, 0.52, 0.66, 1], [0, 0.52, 0.33, 1]]  # a wide lead over three
+    stack = [[0, 0, 1, 0.49], [0, 0.51, 1, 1]]  # two equal frames: no lead
+    report = script.craft_report(doc, split, EpisodeSettings(), {str(split.pages[0].id): tiers, str(split.pages[1].id): stack})
+    rows = [{r["rule"]: (r["status"], r["value"], r["refuses"]) for r in p["rows"]} for p in report]
+    assert [p["page"] for p in report] == [1, 2]
+    assert rows[0] == {"panels": ("pass", 4, False), "shots": ("pass", 1, True), "opens_wide": ("pass", ["wide"], True),
+                       "dominant": ("pass", 0.3, True), "close_ups": ("pass", 0, True), "sfx": ("pass", 0, True),
+                       "lines": ("pass", 1, True), "tiers": ("pass", 0, False), "order": ("pass", 0, False),
+                       "dominant_area": ("pass", 0, False)}  # fmt: skip
+    # Two panels: the count is a notice, no hierarchy can be judged, the equal frames fail as a notice.
+    assert rows[1]["panels"] == ("fail", 2, False) and rows[1]["dominant"] == ("na", None, True)
+    assert rows[1]["opens_wide"] == ("pass", ["wide"], True) and rows[1]["dominant_area"] == ("fail", 1.0, False)
+    # Talking close-ups across the turn count on the page of the second one.
+    turn = doc.model_copy(deep=True)
+    turn.panels[2].shot, turn.panels[3].shot, turn.panels[4].shot, turn.panels[4].lines = "cowboy", "close_up", "close_up", turn.panels[5].lines
+    turn.panels[5].shot = "bust"
+    ups = [{r["rule"]: (r["status"], r["value"]) for r in p["rows"]}["close_ups"] for p in script.craft_report(turn, split, EpisodeSettings(), {})]
+    assert ups == [("pass", 0), ("fail", 1)]
+    # Without a layout the layout rows are not judgeable; without a script there is no report.
+    bare = script.craft_report(doc, split, EpisodeSettings(), {})
+    assert {r["rule"]: r["status"] for r in bare[0]["rows"]}["tiers"] == "na"
+    assert script.craft_report(None, split, EpisodeSettings(), {}) == []
+
+
+def test_craft_frames_read_the_answer_in_review_else_an_applied_layout():
+    blank, laid, asked = (scaffold(uuid.uuid4(), i, 2) for i in range(3))
+    laid.layout_id = "gen-1"
+    frames = [[[0.5, 0], [1, 0], [1, 1], [0.5, 1]], [[0, 0], [0.5, 0], [0.5, 1], [0, 1]]]
+    lays = {str(asked.id): {"status": "review", "result": {"frames": frames}}, str(blank.id): {"status": "failed", "result": None}}
+    out = service.craft_frames([blank, laid, asked], lays)
+    assert str(blank.id) not in out and out[str(asked.id)] == [[0.5, 0, 1, 1], [0, 0, 0.5, 1]]
+    assert len(out[str(laid.id)]) == 2
 
 
 def test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys():
@@ -871,7 +969,8 @@ def test_stored_episode_with_cast_less_beats_cannot_reach_the_panel_script(world
     # Nor does a panel script written by hand: it saves as a draft but is not accepted.
     scene = str(uuid.uuid4())
     doc = {"scenes": [{"id": scene}], "panels": [
-        {"id": q["id"], "page_id": p["id"], "order": q["order"], "scene_id": scene, "shot": "wide", "angle": "eye_level"}
+        {"id": q["id"], "page_id": p["id"], "order": q["order"], "scene_id": scene, "shot": ("wide", "bust", "cowboy", "bust")[q["order"]],
+         "angle": "eye_level", "emphasis": 0.9 if q["order"] == 0 else 0.5}
         for p in ep["pages"] for q in p["panels"]]}  # fmt: skip
     ep = put_panels(c, ep, doc).json()
     assert ep["script"]["panels_status"] == "review" and ep["script"]["panels_errors"] == []
@@ -911,6 +1010,10 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     ep = finished(world, ep, run_panels(c, ep))
     s = ep["script"]
     assert s["panels_status"] == "review" and s["panels_errors"] == [] and s["panels_plan"] == [1, 2]
+    # The craft report rides on the script: every row per page, no layout yet on scaffold pages.
+    rows = {r["rule"]: r["status"] for r in s["craft"][0]["rows"]}
+    assert list(rows) == ["panels", "shots", "opens_wide", "dominant", "close_ups", "sfx", "lines", "tiers", "order", "dominant_area"]
+    assert (rows["panels"], rows["dominant"], rows["opens_wide"], rows["tiers"]) == ("fail", "na", "pass", "na")
     doc = s["panels"]
     assert [p["id"] for p in doc["panels"]] == frames  # each script panel is the frame it is written into
     assert doc["panels"][0]["lines"][0]["text"] == "오랜만이야." and doc["panels"][0]["sfx"][0]["text"] == "쏴아"
@@ -926,7 +1029,7 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     [clerk] = ep["script"]["panels"]["extras"]
     first, second = sorted(ep["pages"][0]["panels"], key=lambda q: q["order"])
     assert first["prompt"] == "sitting, holding cup, smile, character on the right, cafe, window, rain"
-    assert (first["shot"], first["angle"], first["leads"]) == ("cowboy", "eye_level", [lead])
+    assert (first["shot"], first["angle"], first["leads"]) == ("wide", "eye_level", [lead])
     assert second["extras"] == [clerk["id"]] and first["lines"][0]["text"] == "오랜만이야."
     page = ep["pages"][0]
     assert {b["line_id"] for b in page["bubbles"]} == {q["lines"][0]["id"] for q in (first, second)}
@@ -943,7 +1046,7 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     # The script makes a concrete request for the existing render: shot, angle, lead, extra, scene.
     r = c.post(f"/comics/{ep['id']}/preview", json={"page": page})
     prompt = r.json()["resolved"][second["id"]]["prompt"]
-    for tag in ("cowboy shot", "1girl, short hair", "1boy, apron", "window light", "afternoon"):
+    for tag in ("wide shot", "1girl, short hair", "1boy, apron", "window light", "afternoon"):
         assert tag in prompt, prompt
     # The script's continues_from reaches the page (phase 14): the second is drawn from the first's image.
     assert second["continues_from"] == first["id"]
@@ -1005,6 +1108,8 @@ def test_hand_edits_are_checked_whole(world):
         return r.json()["detail"][0]
 
     assert refused(lambda d: d["panels"][3].update(continues_from=d["panels"][1]["id"]))["loc"] == ["panels", 3, "continues_from"]
+    opens = refused(lambda d: d["panels"][2].update(shot="bust"))  # a craft rule, named in the refusal
+    assert opens["loc"] == ["panels", 2, "shot"] and opens["msg"].startswith("opens wide: page 2, panel 1 opens its scene as bust")
     assert refused(lambda d: d["panels"][0]["lines"][0].update(speaker_ref="lead:999"))["loc"] == ["panels", 0, "lines", 0, "speaker_ref"]
     assert refused(lambda d: d["panels"][0]["lines"][0].update(text="가" * 41))["msg"] == "41 characters; a line holds at most 40"
     assert "an extra is defined twice" in refused(lambda d: d["extras"].append({**d["extras"][0], "id": str(uuid.uuid4())}))["msg"]

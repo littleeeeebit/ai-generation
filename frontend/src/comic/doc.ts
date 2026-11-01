@@ -191,6 +191,29 @@ export type Shot = keyof typeof SHOTS
 /** A pose library entry as a picker lists it: shot, people and action tags. */
 export const entryLabel = (e: { shot: string; head_count: number; action_tags: string[] }) =>
   `${SHOTS[e.shot as Shot]} · ${e.head_count}명${e.action_tags.length ? ` · ${e.action_tags.join(', ')}` : ''}`
+/** A row of the panel script's craft report (script.craft_report), as one Korean line: what it
+ *  checks, what was measured, and its tone. A failing row the script is refused for is `refused`;
+ *  any other failing row is a `notice`, which never blocks. */
+export type CraftRow = { rule: string; status: 'pass' | 'fail' | 'na'; value: number | string[] | null; limit: number | number[] | string[] | null; refuses: boolean }
+export type CraftTone = 'pass' | 'refused' | 'notice' | 'na'
+const shotsKo = (v: unknown) => (Array.isArray(v) ? v.map((s) => SHOTS[s as Shot] ?? s).join(', ') : '')
+const CRAFT: Record<string, [string, (r: CraftRow) => string, string]> = { // label, measured value, why na
+  panels: ['컷 수', (r) => `${r.value}개 (4–6개가 보통)`, ''],
+  shots: ['샷 변화', (r) => `같은 샷·앵글 최대 ${r.value}연속 (2까지)`, '컷 없음'],
+  opens_wide: ['장면 첫 컷', (r) => `${shotsKo(r.value)} (원경이나 전신)`, '이 쪽에서 시작하는 장면 없음'],
+  dominant: ['주인공 컷', (r) => `가장 높은 강조가 가운데값보다 ${r.value} 높음 (${r.limit} 이상)`, '컷이 3개 미만이라 크고 작은 컷의 위계를 만들 수 없음'],
+  close_ups: ['대사 있는 클로즈업 연달아', (r) => `${r.value}번 (0번)`, '컷 없음'],
+  sfx: ['효과음', (r) => `${r.value}/${r.limit}개`, ''],
+  lines: ['컷당 대사', (r) => `최대 ${r.value}/${r.limit}줄`, ''],
+  tiers: ['단 사이 틈 일직선', (r) => `어긋난 몫 ${r.value} (0)`, '레이아웃 전'],
+  order: ['틀 순서', (r) => (r.value === 0 ? '읽히는 순서와 같음' : '읽히는 순서와 다름'), '레이아웃 전'],
+  dominant_area: ['가장 큰 틀', (r) => (r.value === 0 ? '다음 틀의 1.5배 이상' : `두드러지지 않음 (${r.value}, 0이 통과)`), '레이아웃 전'],
+}
+export function craftLine(r: CraftRow): { label: string; text: string; tone: CraftTone } {
+  const [label, value, na] = CRAFT[r.rule] ?? [r.rule, () => String(r.value), '']
+  const tone: CraftTone = r.status === 'na' ? 'na' : r.status === 'pass' ? 'pass' : r.refuses ? 'refused' : 'notice'
+  return { label, text: r.status === 'na' ? na : value(r), tone }
+}
 export const MAX_SCENES = 32
 
 /** JSON with sorted keys: objects the client makes and the server's dumps compare equal. */

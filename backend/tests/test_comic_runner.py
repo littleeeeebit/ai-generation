@@ -156,7 +156,9 @@ def script_answers(pages: int, per_page: int = 2) -> list[str]:
                                 "문이 열린다." if turns(k, pages) else None))  # fmt: skip
     scenes = SCENES if pages > 1 else SCENES[:1]
     say = [{"speaker": "c1", "emotion": "normal", "text": "오랜만이야."}]
-    panels = [pnl(f"p{k}_{j}", k + 1, scene="s1" if k % 2 == 0 else "s2", lines=say) for k in range(pages) for j in range(per_page)]
+    # Within the craft rules: each page opens wide and leads with that panel, then bust and cowboy in turn.
+    panels = [pnl(f"p{k}_{j}", k + 1, scene="s1" if k % 2 == 0 else "s2", lines=say, shot=("bust", "cowboy")[j % 2] if j else "wide",
+                  emphasis=0.5 if j else 0.9) for k in range(pages) for j in range(per_page)]  # fmt: skip
     return [answer(nb), split_answer(*split), json.dumps({"scenes": scenes, "extras": [], "panels": panels}, ensure_ascii=False)]
 
 

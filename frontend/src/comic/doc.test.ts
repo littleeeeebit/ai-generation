@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  addLine, addPanel, blankPage, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
+  addLine, addPanel, blankPage, craftLine, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
   type StageView, estimateText, seconds, unlink, unifyTargets, upscaleTargets, outdatedPlacement, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
@@ -522,4 +522,15 @@ test('outdated pages are sent once each, not while a placement runs, and again o
   sent.add(due!.key)
   assert.equal(outdatedPlacement(ep(['p2']), sent), null) // sent: a failed run is not resent in a loop
   assert.equal(outdatedPlacement(ep([]), sent), null)
+})
+
+test('a craft row reads as one Korean line; only a refused failure is destructive, the rest are notices', () => {
+  const row = (rule: string, status: 'pass' | 'fail' | 'na', value: number | string[] | null, refuses = true) =>
+    craftLine({ rule, status, value, limit: rule === 'dominant' ? 0.3 : null, refuses })
+  assert.deepEqual(row('shots', 'fail', 3), { label: '샷 변화', text: '같은 샷·앵글 최대 3연속 (2까지)', tone: 'refused' })
+  assert.deepEqual(row('panels', 'fail', 2, false), { label: '컷 수', text: '2개 (4–6개가 보통)', tone: 'notice' })
+  assert.equal(row('opens_wide', 'pass', ['wide', 'bust']).text, '원경, 가슴 위 (원경이나 전신)')
+  assert.equal(row('dominant', 'pass', 0.4).text, '가장 높은 강조가 가운데값보다 0.4 높음 (0.3 이상)')
+  assert.deepEqual(row('dominant', 'na', null), { label: '주인공 컷', text: '컷이 3개 미만이라 크고 작은 컷의 위계를 만들 수 없음', tone: 'na' })
+  assert.equal(row('order', 'fail', 1, false).text, '읽히는 순서와 다름')
 })

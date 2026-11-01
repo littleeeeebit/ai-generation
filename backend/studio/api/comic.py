@@ -316,6 +316,22 @@ class SplitPlan(BaseModel):
     removed: list[PlanRemoved]
 
 
+class CraftRow(BaseModel):
+    """One manga-craft checklist row of a page (script.craft_report)."""
+
+    rule: Literal["panels", "shots", "opens_wide", "dominant", "close_ups", "sfx", "lines", "tiers", "order", "dominant_area"]
+    status: Literal["pass", "fail", "na"]  # na: not judgeable (no scene opens here, under 3 panels, no layout yet)
+    value: float | int | list[str] | None  # what was measured
+    limit: float | int | list[int] | list[str] | None  # what passes
+    refuses: bool  # a failing row refuses the script (check_panels); otherwise a notice
+
+
+class PageCraft(BaseModel):
+    page_id: str
+    page: int  # 1-based
+    rows: list[CraftRow]
+
+
 class ScriptView(BaseModel):
     beats: Beats | None
     beats_hash: str | None  # what Accept sends back
@@ -340,6 +356,7 @@ class ScriptView(BaseModel):
     panels_replaced: list[ReplacedPanels]
     panels_errors: list[str]  # why it cannot be accepted as the split, sheets, limits and pages are now
     panels_plan: list[int] | None  # the pages (1-based) accepting it writes; None while it cannot be
+    craft: list[PageCraft]  # the panel script's manga-craft report per split page; [] without both
 
 
 class LayoutChoice(BaseModel):

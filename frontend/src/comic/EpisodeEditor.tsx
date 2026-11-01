@@ -27,7 +27,7 @@ import { PageCanvas, type Change, type Lettered, type Occupancy, type Target } f
 import { PoseCapture, Skeleton, type Entry, type Plan } from './PoseLibrary'
 import { RunControl, RunDetails } from './RunPanel'
 import { beatsForm, PAGE_GATES, useRunner, type Runner } from './runner'
-import { MAX_SITUATION, ScriptEditor, type ScriptStep } from './ScriptEditor'
+import { CraftReport, MAX_SITUATION, ScriptEditor, type ScriptStep } from './ScriptEditor'
 
 type Stage = components['schemas']['PanelStage']
 type Refresh = components['schemas']['RefreshOut']
@@ -856,6 +856,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           </div>
         </div>
       ) : <p className="text-sm font-medium">{pageIx + 1}쪽 레이아웃 · {page.layout_id ? '그대로' : '답 없음'}</p>)}
+      {gate === 'layout' && <CraftReport craft={base.script.craft} pageId={page.id} />}
       {gate === 'render' && (pickHere.length ? pickHere.map((p) => (
         <CandidatePicker key={p.id} label={`${p.order + 1}컷 후보`} group={base.panels[p.id].candidates!} stage={base.panels[p.id]} current={states[p.id]?.status !== 'stale'} mono={monoOf(p)}
           busy={busy || runner.busy} onKeep={(i) => void keepCandidate(p.id, i)} onResume={() => void renderPanel(p.id, true)} />
