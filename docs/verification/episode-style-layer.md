@@ -1,20 +1,37 @@
 # Episode style verification
 
-The review follow-up supplies focused checks and running-app evidence for episode-wide
-style settings. It changes no production code or tests. Those files remain identical to
-implementation commit `173263c7fc89b066284f3f5cfc3567eb09e9824c`. The round completion report
-binds the repeated checks and browser evidence to the final documentation commit.
+Production source remains at implementation commit
+`173263c7fc89b066284f3f5cfc3567eb09e9824c`. The test baseline is
+`054418a27ad385c141e560592bae907b2d29b3ab`: the complete API settings assertion now includes
+both empty style defaults, and the duplicate API-default assertion was removed from the
+style storage test. Its model-default, storage and frozen-reader checks remain.
+
+The following Git trees identify the reviewed content independently of documentation-only
+commits. Each tree must match the corresponding path at the checked head:
+
+| Content | Git tree |
+| --- | --- |
+| `backend/studio` | `03c914aaa0a2f71ac7a79dc7c8d8d7e71693be65` |
+| `backend/tests` | `9ff917d2edc329409b8efb78fd19f74f5fd33198` |
+| `frontend` | `37b1f0e6a6ceb45fcdba52f70009ee3891654d6a` |
+
+Focused checks below are repeated after this receipt update is committed. The round
+completion supplies that exact head and the actual command results; earlier receipts
+are historical evidence, not a claim that the revised tests have already passed.
 
 ## Focused checks
 
 From the repository root, in the existing conda environment:
 
 ```powershell
-conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_style.py backend/tests/test_comic_prompts.py backend/tests/test_comic_moss.py backend/tests/test_comic_moss_page.py backend/tests/test_comic_continuity.py backend/tests/test_comic_post.py backend/tests/test_comic_pagelayout.py -q
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic.py backend/tests/test_comic_style.py backend/tests/test_comic_prompts.py backend/tests/test_comic_moss.py backend/tests/test_comic_moss_page.py backend/tests/test_comic_continuity.py backend/tests/test_comic_post.py backend/tests/test_comic_pagelayout.py -q
 ```
 
-The focused set contains 120 cases, including 17 episode-style cases. In particular:
+The focused set contains 171 cases, including the revised general comic tests and all
+17 episode-style cases. In particular:
 
+- `test_line_limits_are_the_episodes_settings` checks the complete API settings shape,
+  including empty style defaults, and retains the episode's lettering-limit checks.
 - `test_style_defaults_storage_and_old_reader_save` covers empty defaults, saved values,
   an actual frozen older reader saving the episode, and clearing the settings.
 - `test_style_precedes_camera_and_sheets_with_tag_and_lora_dedupe` covers tag order,
@@ -65,9 +82,13 @@ The visible Playwright browser opens the agent-created episode and its previousl
    the style field widths are 421 and 353 px. Its text is 14 px with 20 px line height and
    8 x 10 px padding. No browser page errors occur.
 
-The assertions, final head id, returned values and inspected screenshots are retained under
+The browser run was recorded at `2d5d25b5680e22a992e696a6da2782b0dbc7dca5`, before the
+test-only repair. Its assertions, returned values and inspected screenshots are retained under
 `artifacts/episode-style-layer/results/review-1/`, outside Git as required for run outputs.
-The round completion supplies their paths and the actual check results. The browser check
+Its production and frontend trees match the content table above, so this evidence is reused
+for the unchanged app; it does not establish that the revised tests pass. Fresh focused-check
+results for the final head are retained under `artifacts/episode-style-layer/results/review-3/`
+and are supplied in the round completion. The browser check
 establishes selection, persistence, request composition and staleness; it does not measure
 the synthetic LoRA's visual effect or rerun GPU generation. Backend and Vite listeners are
 stopped by their verified process ids after the check. Repository-wide verification remains
