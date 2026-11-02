@@ -176,3 +176,82 @@ tools/contact_sheet.py '22,24' --out artifacts/cast-stage/results/live/adjustmen
 Real GPU evidence is Anima; MOSS request construction and reference binding are covered by
 the synthetic backend cases. The check's backend and Vite listeners are stopped by verified
 process IDs after evidence capture. Repository-wide verification remains pending with the server.
+
+## Review round 1 repairs
+
+F1. Sheet creation and slot binding now commit in one database transaction through
+`POST /characters` with a `cast_slot` origin. A retry for an already saved slot returns the
+existing sheet without another insert or revision change. A conflicting episode revision,
+duplicate name or failed write cannot leave a new unbound sheet. The editor drops late UI
+results after navigation, while the server owns completion of the durable operation.
+The separate binding route and session-storage recovery path were removed.
+
+The caller audit found one cast save flow with these two dependent writes. The ordinary
+Characters editor also creates sheets, but does not bind them to episodes and keeps its
+existing behavior. The cast helper, API, browser fixture, generated API types and original
+live-check script now use the single-request operation.
+
+F2. The shared active-work check reads each job's current state rather than the slot's last
+saved status. Deletion uses that check without changing the episode revision. Three other
+call sites use the same check: candidate generation, candidate picking and sheet saving;
+the generation call also serves redraws. The two cancellation loops still use the recorded
+job IDs to cancel removed slots; they do not block deletion or save completion.
+
+The new regressions were run before the fixes. The sheet-creation API test failed, the
+navigation browser test reopened an unfinished slot, and 16 terminal/missing-job deletion
+cases returned 409. Eight cases with genuinely queued/running jobs already passed.
+An initial reconcile-before-delete approach was discarded after the existing removal test
+showed that a refused deletion changed the revision. The final read-only check preserves it.
+
+The focused backend check covers atomic save and retry, revision and write-failure rollback,
+duplicate-name correction, and a 24-case property table: candidate/redraw, stored queued/running,
+and current queued/running/done/failed/cancelled/missing job. Only currently active work blocks
+deletion, and refusal leaves the stored episode unchanged.
+
+The test cleanup audit covers `backend/tests/test_comic_cast.py`, `test_characters.py`,
+the deletion cases in `test_comic.py`, `frontend/src/comic/cast.test.ts`,
+`frontend/tests/cast.test.mjs` and `comics.test.mjs`. The old separate-binding assertion was
+replaced with atomic creation checks for mismatched name, tags and reference. The duplicate
+ordinary character-name assertion was removed from the slot-order test; the stronger cast
+duplicate-name recovery case and ordinary character API tests retain that coverage. No
+obsolete skip or xfail remains in these tests.
+
+`node tools/cast_repair_check.mjs` used the real scratch backend on 8765 and Vite on 5173.
+It reused this session's generated portrait and seeded only new agent-owned repair episodes;
+there were no new GPU renders or provider calls. It held a real save response after the
+server committed, clicked back to the list, released the response, reopened the episode and
+saw sheet 8 bound to its slot. It then seeded another episode with a stored running candidate
+whose actual job was done, clicked Delete in the list and confirmed it. Deletion returned
+204 and the card disappeared, with zero episode-open requests before deletion. Both screenshots
+were inspected; no browser page errors occurred.
+
+The save episode is `da3f3eeb-2ccc-4d7b-8de7-5336c6c45842`; the deleted fixture was
+`dc7776f6-d68d-4f82-9763-feb9ab1ca1a7`. The report and screenshots are under
+`artifacts/cast-stage/results/review-1/`, outside Git. Earlier attempts stopped at a browser
+locator ambiguity and a Windows conda restriction on multiline command arguments. The check
+now scopes the Back button to the editor and writes its synthetic fixture helper to a scratch
+file before running it in the conda environment.
+
+Frontend checks after the cleanup: two cast helper cases and six browser cases passed.
+`npm run gen:api`, `npm run build` and `npm run lint` passed; lint reported the same six
+unrelated warnings in existing components. No repository-wide gate or final verification
+was repeated during the repair; those remain server-owned.
+
+The combined backend command was `conda run --no-capture-output -n ai-generation python -m pytest
+backend/tests/test_comic_cast.py backend/tests/test_characters.py backend/tests/test_comic.py
+-k 'test_comic_cast or test_characters or delete' -q --tb=short`: 66 passed, 40 deselected
+in 84.82 seconds. Frontend commands were `node --test src/comic/cast.test.ts` (2 passed)
+and `node --test tests/cast.test.mjs tests/comics.test.mjs` (6 passed).
+
+A final edge-case audit added `test_sheet_save_waits_for_completed_redraw_adoption_and_retagging`.
+It first failed because a finished job with a still-pending redraw record allowed saving the
+previous picture. Saving now also requires redraw results to be adopted and re-tagged; current
+job state alone is sufficient only for deciding whether GPU work is active. The regression
+checks refusal before adoption, refusal before re-tagging, and successful saving of the new
+picture afterward. This protects the same final-picture rule while the shared work check
+uses live job state. The subsequent focused run and scratch browser check cover this final code.
+`conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_cast.py
+-q --tb=short` passed all 40 cases in 40.34 seconds. The scratch browser check passed again
+after that final guard, with the IDs recorded above. One attempted focused rerun never reached
+pytest because simultaneous conda activation collided on a temporary file; launching it after
+backend activation completed resolved that transport failure.

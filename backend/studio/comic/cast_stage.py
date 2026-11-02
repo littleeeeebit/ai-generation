@@ -113,8 +113,12 @@ def chosen(slot: Slot) -> Candidate:
     return next(c for c in slot.candidates if c.id == slot.chosen_id)
 
 
-def active(slot: Slot) -> bool:
-    return any(c.status in ("queued", "running") for c in [*slot.candidates, *slot.redraws])
+def active(store, slot: Slot) -> bool:
+    for candidate in [*slot.candidates, *slot.redraws]:
+        job = store.get(Job, candidate.job_id)
+        if job is not None and job.status in ("queued", "running"):
+            return True
+    return False
 
 
 def image_request(es: EpisodeSettings, gender: str, tags: str, seed: int) -> tuple[str, dict]:
@@ -126,14 +130,20 @@ def image_request(es: EpisodeSettings, gender: str, tags: str, seed: int) -> tup
     return "t2i.moss", {**image, "variant": "base", "steps": 50, "cfg": 3.0, "shift": 5.0}
 
 
-def write(store, ep: Episode, revision: int, slots: list[Slot]) -> Episode:
+def state_values(ep: Episode, slots: list[Slot]) -> dict:
     from studio.comic import service
 
     st = service.state(ep)
     st["cast"] = [s.model_dump(mode="json") for s in slots]
     # Validate the complete stored shape before writing, including slot and sheet uniqueness.
     read(ep.model_copy(update={"stage_state_json": json.dumps(st)}))
-    return service._write(store, ep, revision, stage_state_json=json.dumps(st))
+    return {"stage_state_json": json.dumps(st)}
+
+
+def write(store, ep: Episode, revision: int, slots: list[Slot]) -> Episode:
+    from studio.comic import service
+
+    return service._write(store, ep, revision, **state_values(ep, slots))
 
 
 def editable(ep: Episode, revision: int) -> list[Slot]:
@@ -205,7 +215,7 @@ def generate(store, queue, ep: Episode, revision: int, slot_id: str, request_id:
         return ep
     slots = editable(ep, revision)
     slot = slot_of(slots, slot_id)
-    if active(slot):
+    if active(store, slot):
         raise service.Invalid("후보를 그리고 있습니다. 끝난 뒤 다시 시도하세요.")
     if groups is not None and (slot.chosen_id is None or len(slot.redraws) >= MAX_REDRAWS):
         raise service.Invalid("후보를 먼저 고르세요. 다시 그리기는 인물당 4회까지입니다.")
@@ -237,7 +247,7 @@ def pick(store, ep: Episode, revision: int, slot_id: str, candidate_id: uuid.UUI
 
     slots = editable(ep, revision)
     slot = slot_of(slots, slot_id)
-    if active(slot) or not any(c.id == candidate_id and c.artifact_id is not None and c.status == "done" for c in slot.candidates):
+    if active(store, slot) or not any(c.id == candidate_id and c.artifact_id is not None and c.status == "done" for c in slot.candidates):
         raise service.Invalid("이 슬롯에서 완성된 후보를 고르세요.")
     slot.chosen_id, slot.groups = candidate_id, groups
     for r in slot.redraws:
@@ -246,23 +256,36 @@ def pick(store, ep: Episode, revision: int, slot_id: str, candidate_id: uuid.UUI
     return write(store, ep, revision, slots)
 
 
-def bind(store, ep: Episode, revision: int, slot_id: str, sheet_id: int) -> Episode:
+def create_sheet(store, ep: Episode, revision: int, slot_id: str, values: dict) -> Character:
     from studio.comic import service
 
-    slots = editable(ep, revision)
+    slots = read(ep) or []
     slot = slot_of(slots, slot_id, mutable=False)
-    if slot.sheet_id == sheet_id:
-        return ep
-    if slot.sheet_id is not None or slot.chosen_id is None or active(slot) \
+    # A terminal redraw still needs its picture adopted and re-tagged before the sheet is saved.
+    if slot.chosen_id is None or active(store, slot) \
+            or any(r.status in ("queued", "running") for r in slot.redraws) \
             or any(r.artifact_id == chosen(slot).artifact_id and r.status == "done" and not r.retagged for r in slot.redraws):
         raise service.Invalid("완성된 후보를 먼저 고르세요.")
-    sheet = store.get(Character, sheet_id)
-    if sheet is None or store.get(Artifact, chosen(slot).artifact_id) is None \
-            or sheet.name != slot.name.strip() or sheet.tags != slot.groups.tags() \
-            or not sheet.references or sheet.references[0] != chosen(slot).artifact_id:
+    if store.get(Artifact, chosen(slot).artifact_id) is None \
+            or values.get("name") != slot.name.strip() or values.get("tags", "") != slot.groups.tags() \
+            or values.get("references") != [chosen(slot).artifact_id]:
         raise service.Invalid("인물 시트의 이름, 태그와 첫 참고 그림이 고른 후보와 다릅니다.")
-    slot.sheet_id = sheet_id
-    return write(store, ep, revision, slots)
+    # A lost response may be retried with the original revision after the slot was already saved.
+    if slot.sheet_id is not None:
+        sheet = store.get(Character, slot.sheet_id)
+        if sheet is None:
+            raise service.Invalid("저장된 인물 시트가 없습니다.")
+        return sheet
+    editable(ep, revision)
+
+    def bound_values(sheet_id):
+        slot.sheet_id = sheet_id
+        return service._sfx_storage(state_values(ep, slots), ep)
+
+    sheet = store.add_episode_character(Character(**values), ep.id, revision, bound_values)
+    if sheet is None:
+        raise service.Conflict("에피소드가 바뀌었습니다. 다시 불러오세요.")
+    return sheet
 
 
 def reconcile(store, ep: Episode) -> Episode:

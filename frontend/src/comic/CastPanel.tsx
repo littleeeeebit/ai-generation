@@ -106,24 +106,19 @@ export function CastPanel({ episode, onServer, onReload, beforeAction }: {
     if (!current()) return e
     const s = e.cast!.find((x) => x.id === slot.id)!
     const picture = s.candidates!.find((c) => c.id === s.chosen_id)!
-    const key = `cast.sheet.${e.id}.${s.id}`
-    let sheetId = Number(sessionStorage.getItem(key)) || null
-    if (sheetId == null) {
-      const made = await api.POST('/characters', { body: { name: s.name, tags: groupTags(s.groups ?? emptyGroups()), references: [picture.artifact_id!] } })
-      if (!current()) return e
-      if (!made.data) {
-        if (made.response.status === 409) {
-          setNameErrors((errors) => ({ ...errors, [s.id]: '같은 이름의 캐릭터가 이미 있음' }))
-          throw new Error('같은 이름의 캐릭터가 이미 있음')
-        }
-        throw new Error(errorText((made.error as { detail?: unknown })?.detail))
+    const made = await api.POST('/characters', { body: {
+      name: s.name, tags: groupTags(s.groups ?? emptyGroups()), references: [picture.artifact_id!],
+      cast_slot: { episode_id: e.id, slot_id: s.id, expected_revision: e.revision },
+    } })
+    if (!current()) return e
+    if (!made.data) {
+      if ((made.error as { detail?: unknown })?.detail === '같은 이름의 캐릭터가 이미 있음') {
+        setNameErrors((errors) => ({ ...errors, [s.id]: '같은 이름의 캐릭터가 이미 있음' }))
       }
-      sheetId = made.data.id
-      sessionStorage.setItem(key, String(sheetId))
+      throw new Error(errorText((made.error as { detail?: unknown })?.detail))
     }
-    const result = check(await api.POST('/comics/{id}/cast/{slot_id}/bind', { params: paths(e, s.id), body: { expected_revision: e.revision, sheet_id: sheetId } }))
+    const result = check(await api.GET('/comics/{id}', { params: { path: { id: e.id } } }))
     if (!current()) return result
-    sessionStorage.removeItem(key)
     void qc.invalidateQueries({ queryKey: ['characters'] })
     return result
   })

@@ -96,7 +96,7 @@ try {
       assert.notEqual(original.artifact_id, adjusted.artifact_id)
       await card.screenshot({ path: disk('after.png') })
     }
-    const saved = page.waitForResponse((r) => r.url().endsWith('/bind') && r.request().method() === 'POST')
+    const saved = page.waitForResponse((r) => r.url().endsWith('/characters') && r.request().method() === 'POST')
     await card.getByRole('button', { name: '시트로 저장' }).click()
     const response = await saved
     assert.ok(response.ok(), await response.text())

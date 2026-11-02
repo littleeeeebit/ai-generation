@@ -3,20 +3,21 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chromium } from 'playwright'
 
-async function open(page, intercept = async () => {}, cast = null) {
+async function open(page, intercept = async () => {}, cast = null, duplicate = true) {
   await page.routeWebSocket('ws://127.0.0.1:8765/events', () => {})
   let ep = { id: 'scratch-cast', revision: 1, cast, script: { beats_status: 'empty' }, run: null }
   const calls = []
   let nextSlot = 0
-  let duplicate = true
   await page.route('http://127.0.0.1:8765/**', async (route) => {
     const req = route.request(), path = new URL(req.url()).pathname, body = req.postDataJSON()
     calls.push({ path, body })
     if (await intercept(route, path)) return
+    if (req.method() === 'GET' && path === '/comics/scratch-cast') return route.fulfill({ json: structuredClone(ep) })
     if (path.endsWith('/poster')) return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG48AAAAASUVORK5CYII=', 'base64') })
     if (path.includes('/appearance')) return route.fulfill({ json: { tags: 'black hair, blue eyes, white shirt, tall' } })
     if (path === '/characters') {
-      if (duplicate) { duplicate = false; return route.fulfill({ status: 409, json: { detail: 'duplicate name' } }) }
+      if (duplicate) { duplicate = false; return route.fulfill({ status: 409, json: { detail: '같은 이름의 캐릭터가 이미 있음' } }) }
+      if (body.cast_slot) { ep.cast.find((s) => s.id === body.cast_slot.slot_id).sheet_id = 42; ep.revision++ }
       return route.fulfill({ status: 201, json: { id: 42 } })
     }
     assert.equal(body.expected_revision, ep.revision)
@@ -40,7 +41,6 @@ async function open(page, intercept = async () => {}, cast = null) {
         slot.redraws.push({ job_id: 20 + slot.redraws.length, candidate_id: chosen.id, artifact_id: chosen.artifact_id, status: 'done', retagged: false })
         slot.groups = body.groups
       }
-      if (action === 'bind') slot.sheet_id = body.sheet_id
       if (action === 'remove') ep.cast = ep.cast.filter((s) => s.id !== id)
     }
     ep.revision++
@@ -93,6 +93,32 @@ test('cast creates slots, generates and picks, redraws and retags, shows name co
     assert.equal(calls.filter((x) => x.path === '/characters' && x.body == null).length, 0)
     await page.waitForFunction(() => document.querySelectorAll('article').length === 1)
   } finally { await browser.close() }
+})
+
+test('leaving during sheet creation reopens a bound slot without creating a second sheet', async () => {
+  const browser = await chromium.launch()
+  let release
+  try {
+    const page = await browser.newPage()
+    let entered
+    const held = new Promise((resolve) => { release = resolve })
+    const started = new Promise((resolve) => { entered = resolve })
+    const calls = await open(page, async (_route, path) => {
+      if (path === '/characters') { entered(); await held }
+      return false
+    }, [{ id: 'slot-1', gender: 'female', name: 'Hana', candidate_count: 1,
+      chosen_id: 'c', groups: { hair: 'black hair', eyes: '', outfit: '', body: '' },
+      candidates: [{ id: 'c', job_id: 1, seed: 70, artifact_id: 100, status: 'done' }], redraws: [] }], false)
+    await page.getByRole('button', { name: '시트로 저장' }).click()
+    await started
+    await page.getByRole('button', { name: 'Leave cast', exact: true }).click()
+    const returned = page.waitForResponse((r) => new URL(r.url()).pathname === '/characters')
+    release()
+    await returned
+    await page.getByRole('button', { name: 'Reopen cast', exact: true }).click()
+    await page.getByText('시트 #42 · 주연으로 연결됨').waitFor({ timeout: 3000 })
+    assert.equal(calls.filter((x) => x.path === '/characters').length, 1)
+  } finally { release?.(); await browser.close() }
 })
 
 test('leaving the cast while appearance is read cannot submit a late pick', async () => {

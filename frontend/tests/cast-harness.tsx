@@ -3,7 +3,7 @@ import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CastPanel } from '../src/comic/CastPanel'
-import { connect, resolveBaseUrl } from '../src/api'
+import { api, connect, resolveBaseUrl } from '../src/api'
 import '../src/index.css'
 import type { Episode } from '../src/comic/EpisodeEditor'
 
@@ -15,6 +15,10 @@ export async function mount(initial: Episode) {
     const [shown, setShown] = useState(true)
     return <QueryClientProvider client={client}>
       <button onClick={() => setShown(false)}>Leave cast</button>
+      <button onClick={async () => {
+        const result = await api.GET('/comics/{id}', { params: { path: { id: initial.id } } })
+        if (result.data) { setEpisode(result.data); setShown(true) }
+      }}>Reopen cast</button>
       {shown && <CastPanel episode={episode} onServer={setEpisode} onReload={async () => {}} beforeAction={async (revision) => revision} />}
     </QueryClientProvider>
   }

@@ -16,7 +16,7 @@ from studio.comic.models import Beats
 from studio.engine.registry import ModelRegistry
 from studio.engine.tagger import Tag
 from studio.engine.tags import GENERAL
-from studio.jobs.store import Episode
+from studio.jobs.store import Episode, Job
 from studio.pipelines.base import registry
 from studio.pipelines.t2i_anima import T2IAnimaRequest
 from studio.recipes.comic import ComicBeatsRequest
@@ -88,11 +88,60 @@ def picked(c, ep, index=0, candidate=0):
 
 
 def saved_sheet(c, ep, index=0):
-    s = ep["cast"][index]
-    item = next(x for x in s["candidates"] if x["id"] == s["chosen_id"])
-    r = c.post("/characters", json={"name": s["name"], "tags": cast.Groups.model_validate(s["groups"]).tags(), "references": [item["artifact_id"]]})
+    r = c.post("/characters", json=sheet_request(ep, index))
     assert r.status_code == 201, r.text
-    return action(c, ep, "bind", index=index, sheet_id=r.json()["id"])
+    return get(c, ep)
+
+
+def sheet_request(ep, index=0):
+    slot = ep["cast"][index]
+    candidate = next(x for x in slot["candidates"] if x["id"] == slot["chosen_id"])
+    return {"name": slot["name"], "tags": cast.Groups.model_validate(slot["groups"]).tags(),
+            "references": [candidate["artifact_id"]],
+            "cast_slot": {"episode_id": ep["id"], "slot_id": slot["id"], "expected_revision": ep["revision"]}}
+
+
+def test_sheet_creation_binds_before_response_and_retries_return_the_same_sheet(c):
+    ep = edit(c, counts(c, new_episode(c, page_count=1), 1, 0))
+    ep = picked(c, finished(c, action(c, ep, "generate", request_id=str(uuid.uuid4()))))
+    body = sheet_request(ep)
+    made = c.post("/characters", json=body)
+    assert made.status_code == 201, made.text
+    reopened = get(c, ep)
+    assert reopened["cast"][0]["sheet_id"] == made.json()["id"]
+    revision = reopened["revision"]
+    retry = c.post("/characters", json=body)
+    assert retry.status_code == 201 and retry.json()["id"] == made.json()["id"]
+    assert len(c.get("/characters").json()) == 1
+    assert get(c, ep)["revision"] == revision
+
+
+@pytest.mark.parametrize("kind", ["candidate", "redraw"])
+@pytest.mark.parametrize("stored_status", ["queued", "running"])
+@pytest.mark.parametrize("job_status", ["queued", "running", "done", "failed", "cancelled", None])
+def test_delete_cast_uses_current_jobs_without_opening_the_episode(c, kind, stored_status, job_status):
+    """Only currently queued or running work blocks deletion, for both cast job kinds."""
+    ep = new_episode(c, page_count=1)
+    store = c.app.state.store
+    job = store.add(Job(pipeline="t2i.anima", request_json="{}", status=job_status or "done"))
+    candidate = cast.Candidate(job_id=job.id, seed=12, tags="black hair", status=stored_status)
+    slot = cast.Slot(gender="female")
+    if kind == "candidate":
+        slot.candidates = [candidate]
+    else:
+        slot.redraws = [cast.Redraw(**candidate.model_dump(), candidate_id=uuid.uuid4(), groups=cast.Groups())]
+    store.update(Episode, ep["id"], stage_state_json=json.dumps({"cast": [slot.model_dump(mode="json")]}))
+    if job_status is None:
+        store.delete(Job, job.id)
+    assert len(c.get("/comics").json()) == 1  # The list does not open or reconcile an episode.
+    before = store.get(Episode, ep["id"])
+    response = c.delete(f"/comics/{ep['id']}")
+    active = job_status in ("queued", "running")
+    assert response.status_code == (409 if active else 204), response.text
+    assert (store.get(Episode, ep["id"]) is not None) == active
+    if active:
+        after = store.get(Episode, ep["id"])
+        assert (after.revision, after.stage_state_json) == (before.revision, before.stage_state_json)
 
 
 def test_slots_persist_and_validate_without_changing_legacy_episodes(c):
@@ -170,18 +219,16 @@ def test_redraw_keeps_seed_retags_and_cap_survives_candidate_picks(c):
     action(c, ep, "redraw", status=422, request_id=str(uuid.uuid4()), groups={"outfit": "jacket"})
 
 
-def test_sheet_binding_order_duplicate_name_and_removal_keep_sheets(c):
+def test_sheet_order_and_removal_keep_sheets(c):
     ep = counts(c, new_episode(c, page_count=1))
     for index in (1, 0):
         ep = edit(c, ep, name=f"Cast {index}", index=index)
         ep = picked(c, finished(c, action(c, ep, "generate", index=index, request_id=str(uuid.uuid4()))), index=index)
-        action(c, ep, "bind", index=index, status=422, sheet_id=999)
         ep = saved_sheet(c, ep, index=index)
     ids = [s["sheet_id"] for s in ep["cast"]]
     row = c.app.state.store.get(Episode, ep["id"])
     assert cast.leads(row) == ids and cast.input_of(row, {"lead_ids": list(reversed(ids))})["lead_ids"] == ids
     assert cast.unfinished(row) is None
-    assert c.post("/characters", json={"name": "Cast 0"}).status_code == 409
     ep = action(c, ep, "remove")
     assert cast.leads(c.app.state.store.get(Episode, ep["id"])) == [ids[1]]
     assert len(c.get("/characters").json()) == 2
@@ -241,7 +288,7 @@ def test_removing_an_active_slot_cancels_work_and_does_not_adopt_late_images(c):
     assert get(c, ep)["cast"] == []
 
 
-def test_style_validation_queues_nothing_and_sheet_binding_checks_final_picture(c):
+def test_style_validation_queues_nothing_and_sheet_creation_checks_final_picture(c):
     ep = edit(c, counts(c, new_episode(c, page_count=1), 1, 0), count=8)
     store = c.app.state.store
     row = store.get(Episode, ep["id"])
@@ -254,5 +301,58 @@ def test_style_validation_queues_nothing_and_sheet_binding_checks_final_picture(
     store.update(Episode, row.id, stage_state_json=json.dumps(st))
     ep = picked(c, finished(c, action(c, ep, "generate", request_id=str(uuid.uuid4()))))
     assert len(ep["cast"][0]["candidates"]) == 8
-    wrong = c.post("/characters", json={"name": ep["cast"][0]["name"], "tags": "wrong tags"}).json()
-    action(c, ep, "bind", status=422, sheet_id=wrong["id"])
+    body = sheet_request(ep)
+    for difference in ({"name": "Other name"}, {"tags": "other tags"}, {"references": []}):
+        assert c.post("/characters", json={**body, **difference}).status_code == 422
+    assert c.get("/characters").json() == []
+
+
+@pytest.mark.parametrize("failure", ["revision", "write"])
+def test_sheet_and_binding_roll_back_together_when_the_episode_cannot_be_written(c, monkeypatch, failure):
+    ep = edit(c, counts(c, new_episode(c, page_count=1), 1, 0))
+    ep = picked(c, finished(c, action(c, ep, "generate", request_id=str(uuid.uuid4()))))
+    store = c.app.state.store
+    original = store.add_episode_character
+
+    def interrupted(sheet, id, revision, values):
+        if failure == "revision":
+            store.update_episode(id, revision, title="Concurrent edit")
+        else:
+            def values(_sheet_id):
+                raise RuntimeError("synthetic write failure")
+        return original(sheet, id, revision, values)
+
+    monkeypatch.setattr(store, "add_episode_character", interrupted)
+    if failure == "revision":
+        assert c.post("/characters", json=sheet_request(ep)).status_code == 409
+    else:
+        with pytest.raises(RuntimeError, match="synthetic write failure"):
+            c.post("/characters", json=sheet_request(ep))
+    assert c.get("/characters").json() == []
+    assert get(c, ep)["cast"][0]["sheet_id"] is None
+    monkeypatch.setattr(store, "add_episode_character", original)
+    assert saved_sheet(c, get(c, ep))["cast"][0]["sheet_id"] is not None
+
+
+def test_duplicate_cast_name_leaves_no_binding_and_can_be_corrected(c):
+    ep = edit(c, counts(c, new_episode(c, page_count=1), 1, 0))
+    ep = picked(c, finished(c, action(c, ep, "generate", request_id=str(uuid.uuid4()))))
+    assert c.post("/characters", json={"name": ep["cast"][0]["name"]}).status_code == 201
+    assert c.post("/characters", json=sheet_request(ep)).status_code == 409
+    assert get(c, ep)["cast"][0]["sheet_id"] is None
+    ep = saved_sheet(c, edit(c, ep, name="Distinct name"))
+    assert ep["cast"][0]["sheet_id"] is not None and len(c.get("/characters").json()) == 2
+
+
+def test_sheet_save_waits_for_completed_redraw_adoption_and_retagging(c):
+    ep = edit(c, counts(c, new_episode(c, page_count=1), 1, 0))
+    ep = picked(c, finished(c, action(c, ep, "generate", request_id=str(uuid.uuid4()))))
+    ep = action(c, ep, "redraw", request_id=str(uuid.uuid4()), groups={"outfit": "red jacket"})
+    wait_for(c, ep["cast"][0]["redraws"][0]["job_id"], "done")
+    assert c.post("/characters", json=sheet_request(ep)).status_code == 422
+    ep = get(c, ep)
+    assert c.post("/characters", json=sheet_request(ep)).status_code == 422
+    assert c.get("/characters").json() == []
+    ep = saved_sheet(c, picked(c, ep))
+    sheet = c.get("/characters").json()[0]
+    assert sheet["references"] == [ep["cast"][0]["redraws"][0]["artifact_id"]]

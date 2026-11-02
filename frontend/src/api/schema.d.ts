@@ -173,23 +173,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/comics/{id}/cast/{slot_id}/bind": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Cast Bind */
-        post: operations["cast_bind_comics__id__cast__slot_id__bind_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/comics/{id}/bubbles/{bubble_id}/interior": {
         parameters: {
             query?: never;
@@ -1910,13 +1893,6 @@ export interface components {
             /** Candidates */
             candidates: components["schemas"]["studio__api__comic__Candidate"][];
             fallback: components["schemas"]["GeneratedLayout"];
-        };
-        /** CastBind */
-        CastBind: {
-            /** Expected Revision */
-            expected_revision: number;
-            /** Sheet Id */
-            sheet_id: number;
         };
         /** CastCounts */
         CastCounts: {
@@ -5789,42 +5765,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CastRedraw"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EpisodeDoc"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cast_bind_comics__id__cast__slot_id__bind_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                slot_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CastBind"];
             };
         };
         responses: {

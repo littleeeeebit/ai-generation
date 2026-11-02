@@ -1637,8 +1637,9 @@ tags stay in body/other. A group edit requires a same-seed redraw before sheet s
 tags the new picture, and the editor reads its appearance again, including after reload. Four
 redraw attempts are allowed per slot across picks and new candidate batches; failed attempts count.
 
-Saving calls `POST /characters`, uses the chosen picture as reference 1, and binds that sheet
-to the slot. Duplicate-name errors appear at the name field. Saved slots are read-only except
+Saving calls `POST /characters`, uses the chosen picture as reference 1, and creates the sheet
+and slot binding in one transaction. A retry returns the saved sheet; leaving the editor cannot
+interrupt the binding. Duplicate-name errors appear at the name field. Saved slots are read-only except
 for removal; removal keeps the sheet in Characters. Cast changes stop when beats are accepted
 or an episode run is active. The beats form takes lead IDs in slot order, and unfinished slots
 show their own blocking message before the no-lead check.

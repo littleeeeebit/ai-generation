@@ -6,6 +6,7 @@ import logging
 import os
 import shutil
 import tempfile
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -42,6 +43,7 @@ from studio.api.events import Hub
 from studio.comic import export as comic_export
 from studio.comic import runner as comic_runner
 from studio.comic import service as comic_service
+from studio.comic import cast_stage
 from studio.engine import attention, catalogue, lora
 from studio.engine import tagger as tagger_mod
 from studio.engine import tags as tags_mod
@@ -53,6 +55,7 @@ from studio.jobs.store import (
     Artifact,
     ArtifactTag,
     Character,
+    Episode,
     Job,
     LoraMeta,
     Store,
@@ -228,8 +231,14 @@ class CharacterPatch(BaseModel):
         return self
 
 
+class CharacterCastSlot(comic_api.CastRevision):
+    episode_id: uuid.UUID
+    slot_id: uuid.UUID
+
+
 class CharacterIn(CharacterPatch):
     name: Name
+    cast_slot: CharacterCastSlot | None = None
 
 
 SHEET_FIELDS = {"name": "이름", "tags": "태그", "note": "메모", "references": "참고 그림", "loras": "LoRA"}
@@ -582,7 +591,20 @@ def create_app(
     @app.post("/characters", response_model=CharacterInfo, status_code=201)
     async def create_character(body: dict[str, Any], request: Request):
         values = character_values(body, CharacterIn, request)
-        row = save_character(lambda: store(request).add(Character(**values)))
+        origin = values.pop("cast_slot", None)
+        if origin is None:
+            row = save_character(lambda: store(request).add(Character(**values)))
+        else:
+            ep = store(request).get(Episode, str(origin["episode_id"]))
+            if ep is None:
+                raise HTTPException(404, "에피소드가 없습니다.")
+            try:
+                row = save_character(lambda: cast_stage.create_sheet(store(request), ep, origin["expected_revision"],
+                                                                     str(origin["slot_id"]), values))
+            except comic_service.Conflict as e:
+                raise HTTPException(409, str(e))
+            except comic_service.Invalid as e:
+                raise HTTPException(422, str(e))
         return character_info(row, request.app.state.queue.context)
 
     @app.patch("/characters/{id}", response_model=CharacterInfo)
