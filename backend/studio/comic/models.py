@@ -103,6 +103,7 @@ def _one_line(v: str) -> str:
 
 
 Text = Annotated[str, AfterValidator(_text)]
+Tags = Annotated[Text, Field(max_length=500)]
 Frac = Annotated[float, Field(ge=0, le=1)]
 Point = tuple[Frac, Frac]
 # One spelling per sheet (no leading zero): refs are compared as strings, and a lead is written as int(id).
@@ -187,6 +188,14 @@ class UpscaleSettings(Doc):
         return self.panels.get(panel_id, self.enabled)
 
 
+class StyleLora(Doc):
+    """A stored Anima ref; the API checks the file when chosen, the queue again when rendered."""
+
+    name: str
+    strength_model: float = Field(1.0, ge=-4.0, le=4.0)
+    strength_te: float = Field(1.0, ge=-4.0, le=4.0)
+
+
 class EpisodeSettings(Doc):
     """The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
@@ -197,11 +206,14 @@ class EpisodeSettings(Doc):
     Anima, or MOSS Base with CharRef (docs/plans/moss/3-comic-renderer.md) per panel or, `moss_page`
     (MOSS 4), a whole page at once (docs/plans/moss/4-page-layout.md); (speed 2) the fraction
     of an Anima render's steps CFG runs on: 1 for an episode without it, the image default for a
-    new one (service.create)."""
+    new one (service.create). The episode's style tags and Anima LoRAs join every render,
+    face detail and unifying pass; MOSS keeps the tags and reports the LoRAs as skipped."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
     colour_mode: ColourMode = "colour"
+    style_tags: Tags = ""
+    style_loras: list[StyleLora] = Field([], max_length=8)
     expand: RenderExpand | None = None
     candidates: int = Field(2, ge=1, le=MAX_CANDIDATES)
     detail_faces: bool = True
@@ -771,7 +783,6 @@ def scaffold(id: uuid.UUID, index: int, count: int) -> Page:
     return Page(id=id, index=index, side=side(index), panels=panels)
 
 
-Tags = Annotated[Text, Field(max_length=500)]
 MAX_STAGED = MAX_LEADS + MAX_PANEL_EXTRAS
 
 

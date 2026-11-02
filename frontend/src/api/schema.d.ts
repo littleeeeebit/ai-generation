@@ -2275,7 +2275,8 @@ export interface components {
          *     Anima, or MOSS Base with CharRef (docs/plans/moss/3-comic-renderer.md) per panel or, `moss_page`
          *     (MOSS 4), a whole page at once (docs/plans/moss/4-page-layout.md); (speed 2) the fraction
          *     of an Anima render's steps CFG runs on: 1 for an episode without it, the image default for a
-         *     new one (service.create).
+         *     new one (service.create). The episode's style tags and Anima LoRAs join every render,
+         *     face detail and unifying pass; MOSS keeps the tags and reports the LoRAs as skipped.
          */
         EpisodeSettings: {
             /**
@@ -2294,6 +2295,16 @@ export interface components {
              * @enum {string}
              */
             colour_mode: "colour" | "monochrome";
+            /**
+             * Style Tags
+             * @default
+             */
+            style_tags: string;
+            /**
+             * Style Loras
+             * @default []
+             */
+            style_loras: components["schemas"]["StyleLora"][];
             expand?: components["schemas"]["RenderExpand"] | null;
             /**
              * Candidates
@@ -4916,6 +4927,24 @@ export interface components {
             exports: {
                 [key: string]: string;
             };
+        };
+        /**
+         * StyleLora
+         * @description A stored Anima ref; the API checks the file when chosen, the queue again when rendered.
+         */
+        StyleLora: {
+            /** Name */
+            name: string;
+            /**
+             * Strength Model
+             * @default 1
+             */
+            strength_model: number;
+            /**
+             * Strength Te
+             * @default 1
+             */
+            strength_te: number;
         };
         /** TagSuggestion */
         TagSuggestion: {

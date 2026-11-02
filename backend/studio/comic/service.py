@@ -252,7 +252,7 @@ ANIMA_ONLY = {
     "continuation": "previous-panel i2i is i2i.anima: the panel renders from its prompt",
     "detail": "the face detailer is detail.face on Anima: the kept candidate is used as rendered",
     "unify": "the unifying pass is i2i.anima: the panel keeps its art",
-    "loras": "the sheets' LoRAs are Anima LoRAs: MOSS takes none",
+    "loras": "the episode's style and sheets' LoRAs are Anima LoRAs: MOSS takes none",
 }
 # What a `moss_page` panel skips besides: the scene colour match moved cuts of one page apart (navy to purple).
 PAGE_SKIPS = {"colour": "the page is one render: its panels already share its palette, so colour matching leaves them as drawn"}
@@ -334,7 +334,7 @@ def _page_storage(raw: list[dict], st: dict) -> dict:
 
 def _settings_storage(raw: dict, st: dict) -> dict:
     """Keep the settings readable by the phase 19.5 base, whose settings forbid unknown fields:
-    per-panel upscaling (phase 21), the renderer (MOSS 3) and the CFG end (speed 2) are held in the
+    per-panel upscaling (phase 21), the renderer (MOSS 3), the CFG end (speed 2) and episode style are held in the
     stage metadata, and only when they are not the default."""
     up = raw.pop("upscale", None)
     if up is not None and UpscaleSettings.model_validate(up) != UpscaleSettings():
@@ -349,6 +349,11 @@ def _settings_storage(raw: dict, st: dict) -> dict:
         st["cfg_end"] = end
     else:
         st.pop("cfg_end", None)
+    for key in ("style_tags", "style_loras"):
+        if value := raw.pop(key, None):
+            st[key] = value
+        else:
+            st.pop(key, None)
     return {"settings_json": json.dumps(raw), "stage_state_json": json.dumps(st)}
 
 
@@ -464,6 +469,9 @@ def settings(ep: Episode) -> EpisodeSettings:
         raw["renderer"] = held["renderer"]
     if "cfg_end" in held:
         raw["cfg_end"] = held["cfg_end"]
+    for key in ("style_tags", "style_loras"):
+        if key in held:
+            raw[key] = held[key]
     return EpisodeSettings.model_validate(raw)
 
 
@@ -667,12 +675,13 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     before phase 16. Phase 19.5: the render hint, when the panel has one (render_hint), so a
     staging or line edit that moves its people to other sides stales it; a panel without one
     hashes as before. MOSS 3: a MOSS panel hashes its prompt, size, settings and the lead whose
-    reference is its Picture 1 (picture_lead), not what it skips (ANIMA_ONLY: LoRAs, pose, the
+    reference is its Picture 1 (picture_lead), not what it skips (ANIMA_ONLY: sheet LoRAs, pose, the
     panel it continues from); an Anima panel hashes as before. Speed 2: an Anima panel's CFG end,
-    when it is not 1."""
+    when it is not 1. Episode style settings count even when deduped or skipped, so an edit
+    stales every panel and its recorded skip information; empty styles preserve old hashes."""
     if paged(es):
         return page_input_hash(page_with(ps, p), sc, es, ps)
-    r = prompts.resolve(p, sc)
+    r = prompts.resolve(p, sc, es)
     hint = render_hint(p, sc, es, ps)[0] if p.scene_id is not None else None
     if moss(es):
         return _hash({
@@ -683,6 +692,7 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
             "size": render_size(p),
             "settings": MOSS_RENDER,
             "picture": picture_lead(p, sc, ps),
+            **({"style": es.model_dump(include={"style_tags", "style_loras"})} if es.style_tags or es.style_loras else {}),
             **({"mono": prompts.colour_words()[0]} if prompts.colour_mode(p, es) == "monochrome" else {}),
             **({"expand": es.expand.model_dump()} if es.expand else {}),
             **({"hint": hint} if hint else {}),
@@ -694,6 +704,7 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
         "prompt": r.prompt,
         "size": render_size(p),
         "settings": RENDER,
+        **({"style": es.model_dump(include={"style_tags", "style_loras"})} if es.style_tags or es.style_loras else {}),
         **({"cfg_end": es.cfg_end} if es.cfg_end != 1.0 else {}),
         **({"loras": r.loras} if r.loras else {}),
         **({"mono": prompts.colour_words()[0]} if prompts.colour_mode(p, es) == "monochrome" else {}),
@@ -738,7 +749,7 @@ def page_with(ps: list[Page], p: Panel) -> Page:
 
 
 def page_layout(page: Page, sc: Script, es: EpisodeSettings, ps: list[Page]) -> pagelayout.Layout:
-    return pagelayout.cached(page, sc, mono_panels(page, es), ps)
+    return pagelayout.cached(page, sc, mono_panels(page, es), ps, style_tags=es.style_tags)
 
 
 def page_lead(page: Page, sc: Script, ps: list[Page]) -> int | None:
@@ -765,7 +776,8 @@ def page_input_hash(page: Page, sc: Script, es: EpisodeSettings, ps: list[Page])
     lay = page_layout(page, sc, es, ps)
     return _hash({"v": HASH_VERSION, "pipeline": PAGE_STEPS[0], "model": MOSS_BASE, "prompt": lay.prompt,
                   "frames": page_frames(page, lay.t), "canvas": [lay.t.width, lay.t.height], "settings": PAGE_RENDER,
-                  "picture": page_lead(page, sc, ps)})  # fmt: skip
+                  "picture": page_lead(page, sc, ps),
+                  **({"style": es.model_dump(include={"style_tags", "style_loras"})} if es.style_tags or es.style_loras else {})})  # fmt: skip
 
 
 def picture(store: Store, lead: int | None) -> int | None:
@@ -959,7 +971,7 @@ def _detail(p: Panel, r: prompts.Resolved, mode: str, es: EpisodeSettings) -> di
     """The detail.face request a render runs on its kept candidate, without its source and seed;
     None with detail off. With one character or none, the render's own prompt (`prompt` None: the
     render's as sent, expanded or not) and LoRAs. With more, a generic face prompt with the scene's
-    tags and only the location's LoRAs: detection finds faces, not whose they are, so no one's
+    tags, episode style and only style/location LoRAs: detection finds faces, not whose they are, so no one's
     identity is drawn onto a face picked by its size (per-character prompts wait for manual face
     anchors)."""
     if not detailing(es):
@@ -968,8 +980,9 @@ def _detail(p: Panel, r: prompts.Resolved, mode: str, es: EpisodeSettings) -> di
     if len(p.leads) + len(p.extras) <= 1:
         return {**knobs, "prompt": None, "loras": r.loras}
     scene = [r.location.tags if r.location else "", *((r.scene.lighting_tags, r.scene.time_tags) if r.scene else ())]
-    face = prompts.finalise(prompts.join(GENERIC_FACE, *scene), mode, "face")
-    return {**knobs, "prompt": face.positive, "loras": r.location.loras if r.location else []}
+    face = prompts.finalise(prompts.join(GENERIC_FACE, es.style_tags, *scene), mode, "face")
+    return {**knobs, "prompt": face.positive,
+            "loras": prompts.merge([ref.model_dump() for ref in es.style_loras], r.location.loras if r.location else [])}
 
 
 def render_hint(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> tuple[str | None, str | None]:
@@ -986,7 +999,7 @@ def resolved(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> tuple
     """The panel's request as a render would send it: its sheets, scene and LoRAs, and the prompt
     finalised in its colour mode, ending with its render hint (Invalid when it cannot be sent)."""
     try:
-        r = prompts.resolve(p, sc)
+        r = prompts.resolve(p, sc, es)
         fin = prompts.finalise(r.prompt, prompts.colour_mode(p, es), "render", render_hint(p, sc, es, ps)[0])
     except prompts.Unbound as e:
         raise Invalid(str(e))
@@ -995,7 +1008,8 @@ def resolved(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> tuple
     if not r.prompt.strip():
         raise Invalid(f"panel {p.order + 1} has no prompt, and its leads and scene bring no tags")
     if len(r.loras) > MAX_LORAS:
-        names = ", ".join(s.name for s in (*r.leads, *([r.location] if r.location else [])))
+        names = ", ".join([*(["episode style LoRAs"] if es.style_loras else []),
+                           *(s.name for s in (*r.leads, *([r.location] if r.location else [])))])
         raise Invalid(f"panel {p.order + 1}: {names} bring the LoRAs to {len(r.loras)}; a render takes at most {MAX_LORAS}")
     return r, fin
 

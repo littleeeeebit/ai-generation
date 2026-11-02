@@ -1,5 +1,7 @@
 /** The episode document as the backend stores it (studio/comic/models.py). Coordinates are
  * fractions of the page; the page is W × H output pixels. */
+import type { LoraRef } from '../api'
+
 export const W = 1702
 export const H = 2400
 export const MAX_PAGES = 16
@@ -122,6 +124,8 @@ export type ColourMode = 'colour' | 'monochrome'
 /** The episode's lettering limits and render defaults (models.EpisodeSettings). */
 export type Settings = {
   max_chars: number; bubbles_per_panel: number; colour_mode: ColourMode
+  style_tags: string
+  style_loras: Required<LoraRef>[]
   expand?: { provider: 'gemini' | 'deepseek' | 'local'; model?: string | null } | null
   candidates: number // phase 13: images a render makes, 1 unscored (default 2)
   detail_faces: boolean // phase 14: the kept candidate's faces redrawn (default on)
@@ -654,7 +658,7 @@ export type PanelState = { status: string; imageStale: boolean }
 
 /** What a panel's render depends on in the draft: its prompt, its frame (the size t2i makes), its
  *  leads and its scene as `scenes` has it, its colour mode and the episode's expansion as
- *  `settings` has them with its renderer and CFG end, and the panel it continues from with the strength. The backend hashes
+ *  `settings` has them with its style, renderer and CFG end, and the panel it continues from with the strength. The backend hashes
  *  these with the episode's sheet copies (and the source panel's image); this only says whether
  *  they changed. */
 export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings, order: string[] = []) =>
@@ -662,7 +666,7 @@ export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings
 const renderOf = (p: Panel, scenes: Scene[], settings: Settings | undefined, order: string[]) =>
   JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras,
     colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null,
-    p.pose ?? DEFAULT_POSE, p.controls ?? [], order, settings?.renderer ?? 'anima',
+    p.pose ?? DEFAULT_POSE, p.controls ?? [], order, settings?.renderer ?? 'anima', settings?.style_tags ?? '', settings?.style_loras ?? [],
     // speed 2: an Anima panel's CFG end (service.input_hash); 1 for an episode without it, none for MOSS
     (settings?.renderer ?? 'anima') !== 'anima' ? null : (settings?.cfg_end ?? 1)])
 
@@ -742,6 +746,7 @@ export type Difference = { label: string; mine: string; theirs: string }
 
 /** The words a conflict's labels are made of; the screens pass KO. */
 const EN = {
+  style_tags: 'Style tags', style_loras: 'Style LoRAs',
   title: 'Title', max_chars: 'Characters per line', bubbles_per_panel: 'Lines per panel', renderer: 'Renderer', colour_mode: 'Colour mode',
   expand: 'Expansion', candidates: 'Candidates per render', colour_match: 'Colour matching', unify: 'Unifying pass', upscale: 'Panel upscale',
   scene: (n: number) => `Scene ${n}`, sceneColour: 'colour match', page: (n: number) => `Page ${n}`, position: 'position', layout: 'layout',
@@ -750,6 +755,7 @@ const EN = {
   field: (f: string) => ({ polygon: 'frame', bleed_edges: 'bleed', scene_id: 'scene', colour_mode: 'colour mode', style_overrides: 'style' } as Record<string, string>)[f] ?? f,
 }
 export const KO: typeof EN = {
+  style_tags: '화풍 태그', style_loras: '화풍 LoRA',
   title: '제목', max_chars: '대사 한 줄 글자 수', bubbles_per_panel: '컷당 대사 수', renderer: '렌더러', colour_mode: '색 모드',
   expand: '프롬프트 확장', candidates: '그리기당 후보 수', colour_match: '장면 색 맞춤', unify: '톤 통일', upscale: '컷 업스케일',
   scene: (n) => `장면 ${n}`, sceneColour: '색 맞춤', page: (n) => `${n}쪽`, position: '위치', layout: '레이아웃',
@@ -769,6 +775,8 @@ function entries(d: Snapshot, w: typeof EN): Map<string, [string, string]> {
   out.set('settings:max_chars', [w.max_chars, show(d.settings.max_chars)])
   out.set('settings:bubbles_per_panel', [w.bubbles_per_panel, show(d.settings.bubbles_per_panel)])
   out.set('settings:renderer', [w.renderer, show(d.settings.renderer ?? 'anima')])
+  out.set('settings:style_tags', [w.style_tags, d.settings.style_tags ?? ''])
+  out.set('settings:style_loras', [w.style_loras, show(d.settings.style_loras ?? [])])
   out.set('settings:colour_mode', [w.colour_mode, show(d.settings.colour_mode)])
   out.set('settings:expand', [w.expand, show(d.settings.expand ?? 'off')])
   out.set('settings:candidates', [w.candidates, show(d.settings.candidates)])
