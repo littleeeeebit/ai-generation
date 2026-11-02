@@ -21,7 +21,6 @@ from studio.jobs.store import Episode
 def test_style_defaults_storage_and_old_reader_save(c, settings, base_backend):
     ep = new_episode(c, page_count=1)
     assert EpisodeSettings().style_tags == "" and EpisodeSettings().style_loras == []
-    assert ep["settings"]["style_tags"] == "" and ep["settings"]["style_loras"] == []
     style = {"style_tags": "watercolor, soft lines", "style_loras": [lora("a", 0.6)]}
     ep = save(c, ep, settings={**ep["settings"], **style}).json()
     row = c.app.state.store.get(Episode, ep["id"])

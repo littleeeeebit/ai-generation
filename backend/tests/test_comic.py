@@ -875,6 +875,7 @@ def test_a_tail_joins_the_bubble_outline_and_panels_draw_in_reading_order():
 def test_line_limits_are_the_episodes_settings(client):
     ep = new_episode(client, page_count=1)
     assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour", "expand": None, "candidates": 2,
+                              "style_tags": "", "style_loras": [],
                               "detail_faces": True, "detail_strength": 0.4, "colour_match": True, "scene_colour": {},
                               "unify": {"enabled": True, "strength": 0.25, "steps": 30, "retain_pose": False, "original": []},
                               "upscale": {"enabled": False, "panels": {}, "original": []}, "renderer": "anima",
