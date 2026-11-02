@@ -9,6 +9,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { LlmPicker } from '../ExpandControls'
+import { LoraChips } from '../LoraChips'
 import { advance, type JobState } from '../jobState'
 import {
   addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
@@ -1039,6 +1040,21 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             </label>
             <fieldset className="flex min-w-0 flex-col gap-2">
               <legend className="pb-1.5 text-xs font-medium text-muted-foreground">그리기</legend>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">화풍 태그</span>
+                <Textarea rows={2} maxLength={500} value={draft.settings.style_tags ?? ''} className="min-h-16 resize-none text-sm"
+                  placeholder="watercolor, soft lines, …"
+                  onChange={(e) => setSettings({ style_tags: e.target.value }, 'style_tags')} />
+              </label>
+              <fieldset className="flex min-w-0 flex-col gap-2">
+                <legend className="pb-1.5 text-xs font-medium text-muted-foreground">화풍 LoRA · Anima</legend>
+                <LoraChips value={draft.settings.style_loras ?? []} prompt={draft.settings.style_tags ?? ''}
+                  onChange={(refs) => setSettings({ style_loras: refs.map((ref) => ({ strength_model: 1, strength_te: 1, ...ref })) })}
+                  onPrompt={(style_tags) => setSettings({ style_tags }, 'style_tags')} />
+                {moss && (draft.settings.style_loras?.length ?? 0) > 0 && (
+                  <p className="text-xs text-muted-foreground">MOSS는 화풍 태그만 사용하고 Anima LoRA는 건너뜀</p>
+                )}
+              </fieldset>
               <div role="group" aria-label="렌더러" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
                 {(['anima', 'moss', 'moss_page'] as const).map((m) => (
                   <button key={m} type="button" aria-pressed={(draft.settings.renderer ?? 'anima') === m}

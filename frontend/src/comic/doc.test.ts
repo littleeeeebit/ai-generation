@@ -9,6 +9,16 @@ import {
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
+test('episode style edits invalidate the preview inputs and appear in conflicts', () => {
+  const base = doc('hello', 1)
+  const panel = base.pages[0].panels[0]
+  for (const style of [{ style_tags: 'watercolor' }, { style_loras: [{ name: 'style.safetensors', strength_model: 0.6 }] }]) {
+    const changed = { ...base, settings: { ...base.settings, ...style } }
+    assert.notEqual(renderInputs(panel, [], base.settings), renderInputs(panel, [], changed.settings))
+    assert.equal(draftHash(panel, panel, null, [], [], changed.settings, base.settings), '')
+    assert.equal(differences(changed, base).length, 1)
+  }
+})
 const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'): Doc => ({
   title: 'Scratch',
   revision,

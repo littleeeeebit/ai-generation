@@ -1,11 +1,11 @@
 """A panel's render request resolved from the episode: its prompt and LoRAs (phase 4).
 
 Tags join in layers: the panel's own prompt (an accepted panel script writes its action,
-composition and visual tags there), its shot size and camera angle (phase 7, SHOTS and ANGLES),
+composition and visual tags there), the episode's style tags, its shot size and camera angle (phase 7, SHOTS and ANGLES),
 then each lead's tags in lead order, the extras' (phase 7), the location's, the scene's lighting
 and time of day. A tag a layer before already holds is left out, so each appears once; the panel's prompt is
 kept as typed, weights and schedules included, and a later layer is cut only at top-level commas,
-so a weighted group stays whole. LoRAs join in the same order: the panel's own (none yet), the
+so a weighted group stays whole. LoRAs join in precedence order: the episode's style LoRAs, the
 leads', the location's; a name already there keeps the earlier strengths.
 
 The sheets are the episode's copies (models.Script.sheets), so a live sheet edited or deleted
@@ -126,7 +126,7 @@ class Unbound(ValueError):
     """A panel names a scene or a sheet the episode does not hold."""
 
 
-def resolve(p: Panel, sc: Script) -> Resolved:
+def resolve(p: Panel, sc: Script, es: EpisodeSettings | None = None) -> Resolved:
     scene = None
     if p.scene_id is not None:
         scene = next((s for s in sc.scenes if s.id == p.scene_id), None)
@@ -149,10 +149,10 @@ def resolve(p: Panel, sc: Script) -> Resolved:
         if location is None:
             raise Unbound(f"location #{scene.location_id} is not bound to the episode")
     camera = ", ".join(t for t in (SHOTS.get(p.shot or ""), ANGLES.get(p.angle or "")) if t)
-    layers = [camera, *(s.tags for s in leads), *(e.tags for e in extras), location.tags if location else ""]
+    layers = [es.style_tags if es else "", camera, *(s.tags for s in leads), *(e.tags for e in extras), location.tags if location else ""]
     if scene is not None:
         layers += [scene.lighting_tags, scene.time_tags]
-    loras = merge(*(s.loras for s in leads), location.loras if location else [])
+    loras = merge([ref.model_dump() for ref in es.style_loras] if es else [], *(s.loras for s in leads), location.loras if location else [])
     return Resolved(join(p.prompt, *layers), loras, leads, location, scene, extras)
 
 

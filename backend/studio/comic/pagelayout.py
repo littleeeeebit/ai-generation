@@ -256,11 +256,11 @@ def _clip(r: Rect) -> Rect:
     return max(0.0, r[0]), max(0.0, r[1]), min(float(W), r[2]), min(float(H), r[3])
 
 
-def panel_caption(p: Panel, sc: Script, mono: bool) -> str:
+def panel_caption(p: Panel, sc: Script, mono: bool, style_tags: str = "") -> str:
     r = prompts.resolve(p, sc)
     camera = ", ".join(t for t in (prompts.SHOTS.get(p.shot or ""), prompts.ANGLES.get(p.angle or "")) if t)
     scene = [r.scene.lighting_tags, r.scene.time_tags] if r.scene else []
-    content = prompts.join(p.prompt, camera, r.location.tags if r.location else "", *scene)
+    content = prompts.join(p.prompt, style_tags, camera, r.location.tags if r.location else "", *scene)
     content = _clean(content, mono).strip(", ")
     return f"{FRAME_CAPTION}" + (f". Inside the panel: {content}" if content else "")
 
@@ -273,7 +273,7 @@ def summary(page: Page, mono: bool) -> dict:
     return {"meta": ["manga", "comic page"], "canvas": "multi_panel", "caption": caption}
 
 
-def build(page: Page, sc: Script, mono_panels: set, ps: list[Page], t: Transform | None = None) -> Layout:
+def build(page: Page, sc: Script, mono_panels: set, ps: list[Page], t: Transform | None = None, style_tags: str = "") -> Layout:
     """The page's layout (module docstring). `mono_panels`: the ids of its monochrome panels."""
     t = t or transform()
     placing = blank(page)
@@ -291,7 +291,7 @@ def build(page: Page, sc: Script, mono_panels: set, ps: list[Page], t: Transform
         roles.append(role)
 
     for p in placed.in_order():
-        add("object", panel_caption(p, sc, p.id in mono_panels), frame_box(p), {"kind": "panel", "id": str(p.id)})
+        add("object", panel_caption(p, sc, p.id in mono_panels, style_tags), frame_box(p), {"kind": "panel", "id": str(p.id)})
     for p in placed.in_order():
         pm = p.id in mono_panels
         for ref, (_, body) in figs[p.id].items():
@@ -313,20 +313,20 @@ _CACHE: dict[str, Layout] = {}
 CACHED = 64
 
 
-def key(page: Page, sc: Script, mono_panels: set, ps: list[Page]) -> str:
+def key(page: Page, sc: Script, mono_panels: set, ps: list[Page], style_tags: str = "") -> str:
     """What build reads, hashed: the page, the people order of each of its panels, the sheet and extra tags, the scenes."""
     data = {"page": blank(page).model_dump(mode="json"), "people": {str(p.id): people(p, sc, ps) for p in page.panels},
             "sheets": {i: s.tags for i, s in sc.sheets.characters.items()}, "locations": {i: s.tags for i, s in sc.sheets.locations.items()},
             "extras": {str(e.id): e.tags for e in sc.extras}, "scenes": [s.model_dump(mode="json") for s in sc.scenes],
-            "mono": sorted(str(i) for i in mono_panels), "t": [CAP, PAGE]}  # fmt: skip
+            "mono": sorted(str(i) for i in mono_panels), "style_tags": style_tags, "t": [CAP, PAGE]}  # fmt: skip
     return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def cached(page: Page, sc: Script, mono_panels: set, ps: list[Page]) -> Layout:
+def cached(page: Page, sc: Script, mono_panels: set, ps: list[Page], style_tags: str = "") -> Layout:
     """build, kept for the latest CACHED page inputs (a view hashes every panel of the page)."""
-    k = key(page, sc, mono_panels, ps)
+    k = key(page, sc, mono_panels, ps, style_tags)
     if k not in _CACHE:
         if len(_CACHE) >= CACHED:
             _CACHE.pop(next(iter(_CACHE)))
-        _CACHE[k] = build(page, sc, mono_panels, ps)
+        _CACHE[k] = build(page, sc, mono_panels, ps, style_tags=style_tags)
     return _CACHE[k]

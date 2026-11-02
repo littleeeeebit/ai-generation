@@ -1572,7 +1572,7 @@ pass` and `Keep poses in the pass` switches are gone.
   |---|---|
   | 실행 | the run's details |
   | 대본 | the script stages |
-  | 에피소드 | title, renderer, colour mode, prompt expansion, candidates, CFG tail, face detail strength, 톤 통일 strength and run, 컷 업스케일, limits |
+  | 에피소드 | title, style tags (after the panel prompt, before camera and leads), Anima style LoRAs (generate-bar chips; episode strengths win over sheets; skipped on MOSS), renderer, colour mode, prompt expansion, candidates, CFG tail, face detail strength, 톤 통일 strength and run, 컷 업스케일, limits |
   | 이 쪽 | the page list, the layout picker, balloon style, the page's object list |
   | 고른 것 | the selected panel's prompt, scene, crop, pose, speakers, mirror, own pass and upscale; or the selected line or SFX |
   | 장면과 시트 | scenes, location sheets with `시트 새로 고침`, the refresh review |

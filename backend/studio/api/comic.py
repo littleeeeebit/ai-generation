@@ -1433,6 +1433,12 @@ def router(settings: Settings) -> APIRouter:
 
     @r.patch("/{id}", response_model=EpisodeDoc)
     async def patch_episode(id: str, body: EpisodePatch, request: Request):
+        if body.settings is not None:
+            for ref in body.settings.style_loras:
+                try:
+                    LoraRef.model_validate(ref.model_dump(), context=request.app.state.queue.context)
+                except ValidationError as e:
+                    raise _422(e)
         ep = call(service.save, store(request), episode(request, id), body.expected_revision, body.pages, body.title,
                   body.settings, body.scenes)  # fmt: skip
         return view(request, ep)
