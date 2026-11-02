@@ -492,7 +492,7 @@ episode's images live here, never in the gallery).
 
 ```
 │ Title [A new episode]  Pages (1–16) [4]  [+ New episode]                                  │
-│ [Café scratch episode / 4 pages · date]   cards, min 200px                                │
+│ [Café scratch episode / 4 pages · date] [삭제]   cards, min 200px                         │
 Editor
 │ ← Comics      ┌──────────── page canvas ────────────┐   [Save] [Export PNG]  saved · rev 5  │
 │ [title]       │ the backend's SVG of the draft page │   note line (always reserved)        │
@@ -503,6 +503,17 @@ Editor
 │ …             └─────────────────────────────────────┘   Sound effect · Size · Rotation     │
 ```
 
+- Each episode card has a separate `삭제` control. Its confirmation names the episode title and
+  warns that deletion cannot be undone; cancelling sends no request. Confirming calls
+  `DELETE /comics/{id}` and removes the card without a reload after success. While that request
+  is pending its delete control is disabled. A `409` response keeps the card and displays the
+  backend's Korean refusal below its delete control. The backend refuses deletion while any
+  stage run, run-to-end orchestration or export has status `running`; the list mirrors that gate.
+  A panel mirror or image-import request also blocks deletion before its first wait and until it
+  finishes or fails, including the interval before any run record exists. Overlapping requests
+  each keep that protection until they end; unrelated episodes remain deletable.
+  Deletion removes the episode and its exports. Images its jobs made remain hidden from the
+  gallery; cleaning them up is outside phase 1. There is no undo and deletion never cancels a run.
 - The canvas is the backend's canonical SVG (the export's source), so what it shows is what the
   PNG will be; the inspector's fields are the keyboard path to everything the canvas selects.
 - Render and Image file save a dirty draft first: the backend renders what is stored. A render or

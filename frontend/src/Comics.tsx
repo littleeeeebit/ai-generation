@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText } from './api'
 import type { components } from './api/schema'
@@ -63,23 +63,48 @@ export function Comics() {
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
           {episodes.map((e: Summary) => (
-            <li key={e.id}>
-              <button
-                type="button"
-                className="flex size-full flex-col gap-1 rounded-[10px] border bg-card p-3 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                onClick={() => setOpen(e.id)}
-              >
-                <span className="text-sm break-words">{e.title}</span>
-                <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                  {e.page_count}쪽 · {new Date(e.updated_at).toLocaleString()}
-                </span>
-              </button>
-            </li>
+            <EpisodeCard key={e.id} episode={e} onOpen={() => setOpen(e.id)} />
           ))}
         </ul>
       )}
       </>}
     </div>
+  )
+}
+
+function EpisodeCard({ episode: e, onOpen }: { episode: Summary; onOpen: () => void }) {
+  const qc = useQueryClient()
+  const removal = useMutation({
+    mutationFn: async () => {
+      await qc.cancelQueries({ queryKey: episodesQuery.queryKey })
+      const { error } = await api.DELETE('/comics/{id}', { params: { path: { id: e.id } } })
+      if (error) throw new Error(detail(error))
+    },
+    onSuccess: () => {
+      qc.setQueryData<Summary[]>(episodesQuery.queryKey, (held) => held?.filter((ep) => ep.id !== e.id))
+      void qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
+    },
+  })
+  return (
+    <li className="flex flex-col rounded-[10px] border bg-card">
+      <button
+        type="button"
+        className="flex flex-1 flex-col gap-1 rounded-[10px] p-3 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        onClick={onOpen}
+      >
+        <span className="text-sm break-words">{e.title}</span>
+        <span className="text-xs font-medium text-muted-foreground tabular-nums">
+          {e.page_count}쪽 · {new Date(e.updated_at).toLocaleString()}
+        </span>
+      </button>
+      <div className="px-3 pb-3">
+        <Button size="sm" variant="destructive" aria-label={`${e.title} 삭제`} disabled={removal.isPending}
+          onClick={() => {
+            if (window.confirm(`“${e.title}” 에피소드를 삭제할까요?\n삭제한 에피소드는 되돌릴 수 없습니다.`)) removal.mutate()
+          }}><Trash2 />{removal.isPending ? '삭제 중…' : '삭제'}</Button>
+        {removal.error && <p role="alert" className="mt-2 text-xs font-medium text-destructive">{removal.error.message}</p>}
+      </div>
+    </li>
   )
 }
 

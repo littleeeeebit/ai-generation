@@ -1,0 +1,38 @@
+{
+  "responses": [
+    {
+      "method": "DELETE",
+      "url": "http://127.0.0.1:8765/comics/a073dcc7-2c73-47c2-995b-bf0df83a9007",
+      "status": 204
+    },
+    {
+      "method": "DELETE",
+      "url": "http://127.0.0.1:8765/comics/8ba68c13-8ff1-4bd8-9bbf-0199834f6e9f",
+      "status": 409
+    }
+  ],
+  "screenshots": [
+    "idle-deleted.png",
+    "running-refused.png",
+    "running-refused-400.png"
+  ],
+  "runningJob": {
+    "id": 1,
+    "status": "running",
+    "run_id": "b4607457-7bbd-4c0a-9908-74d4055c8864"
+  },
+  "cancelPrompt": "“유휴 에피소드 삭제 확인” 에피소드를 삭제할까요?\n삭제한 에피소드는 되돌릴 수 없습니다.",
+  "confirmPrompt": "“유휴 에피소드 삭제 확인” 에피소드를 삭제할까요?\n삭제한 에피소드는 되돌릴 수 없습니다.",
+  "refusalPrompt": "“실행 중 삭제 거절 확인” 에피소드를 삭제할까요?\n삭제한 에피소드는 되돌릴 수 없습니다.",
+  "refusal": "실행 중인 작업이 있어 에피소드를 삭제할 수 없습니다. 작업이 끝나거나 취소된 후 다시 시도하세요.",
+  "measurements": {
+    "width": 400,
+    "scrollWidth": 400,
+    "cardWidth": 368,
+    "cardPadding": "12px",
+    "buttonHeight": 28
+  },
+  "pageErrors": [],
+  "navigationsDuringDeletion": 0,
+  "result": "PASS: cancel, idle 204, real running run 409, Korean refusal, no reload, 400px layout"
+}

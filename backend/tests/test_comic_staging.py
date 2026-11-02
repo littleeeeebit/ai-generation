@@ -2,9 +2,12 @@
 with a stub tagger, the check and its flags, staging proposals, and the mirror through the app:
 imported synthetic art, fake detectors and tagger, the real comic.bubbles recipe."""
 
+import asyncio
 import io
 import json
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -34,6 +37,8 @@ from test_comic_script import (  # noqa: F401 - servers and world are fixtures
     world,
 )
 
+from studio import storage
+from studio.api import comic
 from studio.api.app import create_app
 from studio.comic import bubbles, prompts, script, service, staging
 from studio.comic.models import (
@@ -412,6 +417,106 @@ def mirror(c, ep, on=True, request_id=None, panel=None):
     body = {"expected_revision": ep["revision"], "request_id": request_id or str(uuid.uuid4()), "stage": "mirror",
             "panel_ids": [panel or ep["pages"][0]["panels"][0]["id"]], "mirror": on}  # fmt: skip
     return c.post(f"/comics/{ep['id']}/runs", json=body)
+
+
+@pytest.mark.parametrize("kind", ["mirror", "import"])
+@pytest.mark.parametrize("checkpoint", ["prepare", "save"])
+@pytest.mark.parametrize("fails", [False, True])
+def test_episode_deletion_waits_for_request_writers_at_every_await(app, monkeypatch, kind, checkpoint, fails):
+    """Every request that can still save episode data prevents deletion until it has unwound."""
+    c = app
+    ep, _, _ = staged_episode(c)
+    entered, release = threading.Event(), threading.Event()
+    queue = c.app.state.queue
+    if checkpoint == "prepare":
+        target = "studio.api.comic._mirrored" if kind == "mirror" else "studio.storage.read_upload"
+        original = comic._mirrored if kind == "mirror" else storage.read_upload
+
+        def held(*args, **kwargs):
+            entered.set()
+            assert release.wait(10)
+            if fails:
+                raise RuntimeError("synthetic writer failure")
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(target, held)
+    else:
+        original = queue._save
+
+        async def held(*args, **kwargs):
+            entered.set()
+            while not release.is_set():
+                await asyncio.sleep(0.01)
+            if fails:
+                raise RuntimeError("synthetic writer failure")
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(queue, "_save", held)
+
+    def write():
+        if kind == "mirror":
+            return mirror(c, ep)
+        buf = io.BytesIO()
+        Image.fromarray(art()).save(buf, "PNG")
+        return c.post(f"/comics/{ep['id']}/imports", files={"file": ("synthetic.png", buf.getvalue(), "image/png")},
+                      data={"panel_id": ep["pages"][0]["panels"][0]["id"], "expected_revision": ep["revision"]})
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(write)
+        try:
+            assert entered.wait(10)
+            before = get(c, ep)
+            response = c.delete(f"/comics/{ep['id']}")
+            assert response.status_code == 409
+            assert "실행 중인 작업" in response.json()["detail"]
+            assert get(c, ep)["pages"] == before["pages"]
+            other = new_episode(c)
+            assert c.delete(f"/comics/{other['id']}").status_code == 204
+        finally:
+            release.set()
+        if fails:
+            with pytest.raises(RuntimeError, match="synthetic writer failure"):
+                pending.result(timeout=10)
+        else:
+            result = pending.result(timeout=10)
+            assert result.status_code == (202 if kind == "mirror" else 200), result.text
+    assert c.delete(f"/comics/{ep['id']}").status_code == 204
+
+
+def test_episode_deletion_waits_for_every_overlapping_mirror_request(app, monkeypatch):
+    c = app
+    ep, _, _ = staged_episode(c)
+    queue = c.app.state.queue
+    original = queue._save
+    entered = [threading.Event(), threading.Event()]
+    release = [threading.Event(), threading.Event()]
+    arrivals = []
+
+    async def held(*args, **kwargs):
+        slot = len(arrivals)
+        arrivals.append(slot)
+        entered[slot].set()
+        while not release[slot].is_set():
+            await asyncio.sleep(0.01)
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(queue, "_save", held)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(mirror, c, ep)
+        try:
+            assert entered[0].wait(10)
+            second = pool.submit(mirror, c, ep)
+            assert entered[1].wait(10)
+            assert c.delete(f"/comics/{ep['id']}").status_code == 409
+            release[0].set()
+            assert first.result(timeout=10).status_code == 202
+            assert not second.done()
+            assert c.delete(f"/comics/{ep['id']}").status_code == 409
+        finally:
+            for gate in release:
+                gate.set()
+        assert second.result(timeout=10).status_code == 409  # the first request changed the revision
+    assert c.delete(f"/comics/{ep['id']}").status_code == 204
 
 
 def test_a_reversed_panel_mirrored_reads_staged_and_its_anchors_follow_the_faces(app, settings):

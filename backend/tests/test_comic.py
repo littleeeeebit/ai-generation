@@ -189,6 +189,51 @@ def test_create_reopen_and_page_limits(client):
     assert len(new_episode(client, page_count=16)["pages"]) == 16
 
 
+@pytest.mark.parametrize(("group", "status"), [
+    ("runs", "running"), ("orchestrations", "running"), ("exports", "running"),
+    ("runs", "review"), ("orchestrations", "paused"), ("exports", "ready"),
+    ("runs", "cancelled"), ("orchestrations", "cancelled"), ("exports", "cancelled"),
+])
+def test_delete_checks_all_episode_runs_and_preserves_refused_data(client, settings, group, status):
+    ep = new_episode(client, page_count=1)
+    store = client.app.state.store
+    row = store.get(Episode, ep["id"])
+    st = json.loads(row.stage_state_json)
+    st[group] = {"older": {"status": status}, "latest": {"status": "ready" if group == "exports" else "done"}}
+    store.update(Episode, row.id, stage_state_json=json.dumps(st))
+    folder = settings.data_dir / "comics" / row.id
+    folder.mkdir(parents=True)
+    marker = folder / "export.txt"
+    marker.write_text("synthetic export", encoding="utf-8")
+
+    response = client.delete(f"/comics/{row.id}")
+    if status == "running":
+        assert response.status_code == 409
+        assert response.json()["detail"] == "실행 중인 작업이 있어 에피소드를 삭제할 수 없습니다. 작업이 끝나거나 취소된 후 다시 시도하세요."
+        assert json.loads(store.get(Episode, row.id).stage_state_json) == st
+        assert marker.read_text(encoding="utf-8") == "synthetic export"
+        assert [e["id"] for e in client.get("/comics").json()] == [row.id]
+    else:
+        assert response.status_code == 204 and response.content == b""
+        assert store.get(Episode, row.id) is None and not folder.exists()
+        assert client.get("/comics").json() == []
+        assert client.delete(f"/comics/{row.id}").status_code == 404
+
+
+def test_delete_refuses_a_real_running_render_then_allows_idle(client, t2i):
+    ep = with_prompt(client, new_episode(client, page_count=1))
+    t2i.gate.clear()
+    try:
+        run = render_panel(client, ep).json()
+        assert client.delete(f"/comics/{ep['id']}").status_code == 409
+        assert get(client, ep)["id"] == ep["id"]
+    finally:
+        t2i.gate.set()
+    wait_for(client, run["job_id"], "done")
+    assert client.delete(f"/comics/{ep['id']}").status_code == 204
+    assert client.get("/artifacts").json()["items"] == []
+
+
 def test_stale_revision_is_409_and_text_is_validated(client):
     ep = new_episode(client)
     ep["pages"][0]["panels"][0]["lines"][0]["text"] = "커피 한 잔\n주세요!"

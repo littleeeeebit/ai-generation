@@ -1,0 +1,17 @@
+{
+  "responses": [
+    {
+      "status": 409,
+      "method": "DELETE"
+    },
+    {
+      "status": 204,
+      "method": "DELETE"
+    }
+  ],
+  "refusal": "실행 중인 작업이 있어 에피소드를 삭제할 수 없습니다. 작업이 끝나거나 취소된 후 다시 시도하세요.",
+  "mirrorStatus": 202,
+  "navigations": 0,
+  "pageErrors": [],
+  "result": "PASS: in-flight mirror upload refused deletion with 409; completed mirror returned 202; later deletion returned 204 without reload"
+}
