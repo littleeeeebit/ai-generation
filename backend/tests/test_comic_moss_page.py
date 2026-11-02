@@ -30,10 +30,7 @@ class PageMoss(FakeMoss):
 
 
 @pytest.fixture
-def pw(settings, fake):
-    settings.loras_dir.mkdir(parents=True, exist_ok=True)
-    (settings.loras_dir / t2i_moss.CHARREF).write_bytes(b"charref")
-
+def pw(settings, fake, comic_moss_models):
     class World:
         moss = PageMoss()
 

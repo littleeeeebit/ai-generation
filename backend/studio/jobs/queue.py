@@ -15,7 +15,7 @@ from pathlib import Path
 from studio import storage
 from studio.api.events import Hub
 from studio.engine import timing
-from studio.jobs.store import Artifact, Character, Job, Store, now
+from studio.jobs.store import Artifact, Character, Episode, Job, Store, now
 from studio.pipelines import cast
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, Pipeline, RunContext
 
@@ -68,10 +68,12 @@ class JobQueue:
         # `pipelines`: a recipe validates its steps' requests against the pipelines they name.
         # `characters`: whether a sheet exists (its content is read only when the job runs).
         self.context = {
+            "models_dir": data_dir / "models",
             "loras_dir": loras_dir,
             "artifacts": self._artifact,
             "pipelines": pipelines,
             "characters": lambda id: store.get(Character, id),
+            "episodes": lambda id: store.get(Episode, id),
         }
         # Per-job (and per-upload) folders for intermediate files, inside data_dir so a finished
         # video moves to outputs/ by a rename.

@@ -64,6 +64,22 @@ def settings(tmp_path):
 
 
 @pytest.fixture
+def comic_moss_models(settings, monkeypatch):
+    """Install synthetic catalogue files; production hashing and directory checks still run."""
+    import hashlib
+    from dataclasses import replace
+    from studio.engine.catalogue import COMIC_MOSS, ENTRIES
+
+    monkeypatch.setitem(ENTRIES, "moss-charref", replace(ENTRIES["moss-charref"], sha256=hashlib.sha256(b"charref").hexdigest()))
+    for name in COMIC_MOSS:
+        e = ENTRIES[name]
+        for f in e.files:
+            p = settings.models_dir / e.dir / e.saved(f)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"charref" if name == "moss-charref" else b"model")
+
+
+@pytest.fixture
 def client(settings, fake):
     app = create_app(settings, registry(fake), ModelRegistry({}))
     with TestClient(app, base_url="http://127.0.0.1") as c:

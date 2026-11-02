@@ -32,17 +32,15 @@ from studio.comic import models, service
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode
 from studio.pipelines.base import registry
-from studio.pipelines.t2i_moss import CHARREF, PREFIX
+from studio.pipelines.t2i_moss import PREFIX
 from studio.recipes.comic import ComicCrop, ComicRender
 
 MINA, HANA = "mina, 1girl, long hair, black hair", "hana, 1girl, short hair, blonde hair"
 
 
 @pytest.fixture
-def w(settings, fake):
+def w(settings, fake, comic_moss_models):
     install_scorer(settings)
-    settings.loras_dir.mkdir(parents=True, exist_ok=True)
-    (settings.loras_dir / CHARREF).write_bytes(b"charref")  # t2i.moss's request checks it is there
 
     class World:
         t2i, moss, i2i, detail, scorer = FakeT2I(), FakeMoss(), FakeI2I(), FakeDetail(faces=1), Scorer()

@@ -87,6 +87,12 @@ def main() -> None:
         if name in CIVITAI:
             fetch_civitai(name, CIVITAI[name], models)
             continue
+        if name == "moss-charref":
+            from studio.engine.comic_dependencies import Installer
+
+            Installer(models)._download()
+            print(f"{name}: verified in {models / ENTRIES[name].dir}")
+            continue
         e = ENTRIES[name]
         dest = models / e.dir
         for f in e.files:

@@ -60,7 +60,6 @@ from studio.comic.script import NO_LEAD, BeatsInput, PagesInput, PanelsInput
 from studio.engine import llm
 from studio.engine.registry import ANIMA, ANIMA_FOLDER
 from studio.jobs.store import Episode, Job, Store, now
-from studio.pipelines import t2i_moss
 from studio.pipelines.upscale_seedvr2 import missing as seedvr2_missing
 from studio.settings import Settings
 
@@ -386,8 +385,10 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     if renders and not service.moss(es) and engine is not None and engine.has(ANIMA) \
             and not (settings.models_dir / ANIMA_FOLDER / "modular_model_index.json").is_file():
         blocking.append(f"Anima is not converted at {ANIMA_FOLDER}: run `python tools/convert_anima29b.py`")
-    if renders and service.moss(es) and not (settings.loras_dir / t2i_moss.CHARREF).is_file():
-        blocking.append(f"MOSS panels draw their character through CharRef, which is missing: {t2i_moss.CHARREF_FETCH}")
+    if service.moss(es):
+        from studio.engine.comic_dependencies import missing
+
+        blocking.extend(missing(settings.models_dir))
     if paged:
         info.append("renderer: MOSS page (each page drawn at once from its layout, its sound effects by the model, its balloons "
                     "vector; pose controls, face detail, continuation, the unifying pass and colour matching are skipped)")  # fmt: skip
@@ -556,6 +557,11 @@ class Runner:
             raise service.Conflict(f"the episode changed since revision {revision}; reload it")
         if (cur := _active(st, run_id)) is not None:
             raise service.Conflict(f"another run of this episode is {cur['status']}: continue or cancel it first")
+        if service.moss(service.settings(ep)):
+            from studio.engine.comic_dependencies import missing
+
+            if reasons := missing(self.settings.models_dir):
+                raise service.Invalid("; ".join(reasons))
         run["continue"] = run["current_stage"] if run["status"] == "paused" else None
         run.update(status="running", error=None, cancel_requested=False, finished_at=None, resumed_revision=ep.revision)
         run["attention"] = [a for a in run["attention"] if not a["blocking"]]

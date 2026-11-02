@@ -99,8 +99,11 @@ def leads(ep: Episode) -> list[int] | None:
 
 
 def unfinished(ep: Episode) -> str | None:
-    if any(s.sheet_id is None for s in read(ep) or []):
-        return "인물 후보를 고르고 모든 인물 슬롯을 시트로 저장하세요."
+    pending = [f"인물 {i + 1}{' (' + s.name + ')' if s.name else ''}: "
+               + ("후보를 고르고 시트로 저장하세요" if s.chosen_id is None else "시트로 저장하세요")
+               for i, s in enumerate(read(ep) or []) if s.sheet_id is None]
+    if pending:
+        return " · ".join(pending)
     return None
 
 
@@ -220,6 +223,13 @@ def generate(store, queue, ep: Episode, revision: int, slot_id: str, request_id:
     if groups is not None and (slot.chosen_id is None or len(slot.redraws) >= MAX_REDRAWS):
         raise service.Invalid("후보를 먼저 고르세요. 다시 그리기는 인물당 4회까지입니다.")
     es = service.settings(ep)
+    if service.moss(es):
+        from studio.engine.comic_dependencies import require
+
+        try:
+            require(queue.context)
+        except ValueError as e:
+            raise service.Invalid(str(e)) from e
     planned = []
     for _ in range(1 if groups is not None else slot.candidate_count):
         tags = groups.tags() if groups is not None else ", ".join(random.choice(words) for words in WORDS)

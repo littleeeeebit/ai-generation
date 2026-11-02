@@ -1612,6 +1612,7 @@ cast slots retain their selected sheets. The PR #63 no-lead checks remain in the
 
 ```text
 ← Comics · episode title
+MOSS models · missing dependency / destination  [Install CharRef] [Recheck]
 Cast                 Male [1]  Female [1]    Up to 8 total
 ┌ Male · Name [____________]  Candidates [1–8] [Generate candidates] [Remove]
 │ [candidate / seed] [candidate / seed] …
@@ -1631,6 +1632,13 @@ The count row creates episode-owned slots, with one candidate by default. At mos
 and eight candidates per generation; GPU work uses the existing serial queue. The episode's
 renderer draws every portrait: Anima receives its style tags and style LoRAs, while both MOSS
 renderers use MOSS Base with style tags. MOSS style LoRAs are skipped as elsewhere in the editor.
+
+Either MOSS renderer shows dependency recovery above the cast, using the existing card, button
+and typography tokens. The card names missing models and the running backend's resolved
+destination. Install is explicit, with byte progress, failure and retry; Recheck also handles
+external installation or removal. New candidates, redraws and Run to end stay disabled until
+readiness is confirmed. Existing candidate selection, sheet saving and document edits remain
+available. Dependency blockers and slot-selection/sheet-save blockers stay separate.
 
 Picking reads the existing appearance route. All tags stay editable in four groups; unclassified
 tags stay in body/other. A group edit requires a same-seed redraw before sheet saving. The queue

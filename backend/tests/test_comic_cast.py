@@ -169,7 +169,7 @@ def test_slots_persist_and_validate_without_changing_legacy_episodes(c):
 
 
 @pytest.mark.parametrize("renderer", ["anima", "moss", "moss_page"])
-def test_requests_use_episode_renderer_style_and_seeds(c, settings, renderer):
+def test_requests_use_episode_renderer_style_and_seeds(c, settings, renderer, comic_moss_models):
     write(settings.loras_dir / "style.safetensors", kohya(40))
     ep = counts(c, new_episode(c, page_count=1), 0, 1)
     ep = save(c, ep, settings={**ep["settings"], "renderer": renderer, "style_tags": "watercolor, ink", "style_loras": [{"name": "style.safetensors", "strength_model": 0.6, "strength_te": 0.8}]}).json()

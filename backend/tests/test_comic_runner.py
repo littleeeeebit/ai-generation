@@ -34,7 +34,6 @@ from studio.comic.models import turns
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
 from studio.jobs.store import Episode, Job
-from studio.pipelines import t2i_moss
 from studio.pipelines.base import registry
 from studio.recipes.comic import (
     ComicBalloonArt,
@@ -396,10 +395,8 @@ def test_optional_stages_off_are_skipped(world):
     assert w.i2i.requests == [] and not {"comic.colour_match", "comic.unify"} & {j.pipeline for j in jobs(w)}
 
 
-def test_a_moss_run_renders_every_panel_on_moss_and_reports_the_anima_only_steps_skipped(world):
+def test_a_moss_run_renders_every_panel_on_moss_and_reports_the_anima_only_steps_skipped(world, comic_moss_models):
     w = world
-    w.settings.loras_dir.mkdir(parents=True, exist_ok=True)
-    (w.settings.loras_dir / t2i_moss.CHARREF).write_bytes(b"charref")
     ep = episode(w, renderer="moss")
     [lead] = w.input["lead_ids"]
     ref = upload(w.c)
@@ -420,10 +417,8 @@ def test_a_moss_run_renders_every_panel_on_moss_and_reports_the_anima_only_steps
     assert {export_of(w, ep, f)["status"] for f in ("png", "pdf", "cbz")} == {"ready"}
 
 
-def test_a_moss_page_run_draws_each_page_at_once_and_runs_to_every_export(world):
+def test_a_moss_page_run_draws_each_page_at_once_and_runs_to_every_export(world, comic_moss_models):
     w = world
-    w.settings.loras_dir.mkdir(parents=True, exist_ok=True)
-    (w.settings.loras_dir / t2i_moss.CHARREF).write_bytes(b"charref")
     ep = episode(w, pages=2, renderer="moss_page")
     [lead] = w.input["lead_ids"]
     ref = upload(w.c)
@@ -456,7 +451,21 @@ def test_preflight_refuses_a_moss_run_without_charref(world):
     ep = episode(w, renderer="moss")
     r = w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": w.input, "formats": ["png"]})
     assert r.status_code == 200, r.text
-    assert any(t2i_moss.CHARREF_FETCH in b for b in r.json()["blocking"])
+    assert any("moss-charref" in b and str(w.settings.loras_dir) in b for b in r.json()["blocking"])
+
+
+@pytest.mark.parametrize("renderer", ["moss", "moss_page"])
+def test_resume_refuses_removed_moss_dependencies_without_advancing_the_run(world, comic_moss_models, renderer):
+    from studio.engine.catalogue import ENTRIES
+
+    w = world
+    ep = run_to(w, episode(w, renderer=renderer), mode="review")
+    assert ep["run"]["status"] == "paused"
+    (w.settings.loras_dir / ENTRIES["moss-charref"].files[0]).unlink()
+    before = len(jobs(w))
+    r = w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/resume", json={"expected_revision": ep["revision"]})
+    assert r.status_code == 422 and "moss-charref" in r.text
+    assert len(jobs(w)) == before and get(w.c, ep)["run"]["status"] == "paused"
 
 
 def test_none_takes_the_generated_layout(world):

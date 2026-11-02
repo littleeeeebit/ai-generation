@@ -22,6 +22,8 @@ import {
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
 import { CastPanel } from './CastPanel'
+import { Dependencies } from './Dependencies'
+import { useDependencies } from './useComicDependencies'
 import { ExportPanel } from './ExportPanel'
 import { LayoutPicker, LayoutThumb, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
@@ -111,6 +113,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // `base` is the last document the server sent, `draft` what the editor shows (base + local
   // edits), `history` the local undo stack: saved state is what a reload trusts, not this.
   const [doc, setDoc] = useState<{ base: Episode; draft: Episode; history: History } | null>(null)
+  const dependencies = useDependencies(id, !!doc && (doc.draft.settings.renderer ?? 'anima') !== 'anima')
+  const modelsReady = dependencies.data?.ready
+  useEffect(() => {
+    if (modelsReady !== undefined) void qc.invalidateQueries({ queryKey: ['models'] })
+  }, [modelsReady, qc])
   // Another window saved: its document, until the user keeps theirs or loads it.
   const [conflict, setConflict] = useState<Episode | null>(null)
   const [stash, setStash] = useState<Snapshot | null>(null) // the draft set aside by "Load theirs"
@@ -352,6 +359,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
 
   /** Render the panel's candidates (the episode's count), or with `resume` finish its interrupted ones. */
   const renderPanel = (panelId: string, resume = false) => act(async () => {
+    if (dependencies.blocked) return setNote({ text: 'MOSS 모델을 먼저 준비하세요.', error: true })
     const revision = await save()
     if (revision === null) return
     const { data, error } = await api.POST('/comics/{id}/runs', {
@@ -864,7 +872,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       {gate === 'layout' && <CraftReport craft={base.script.craft} pageId={page.id} />}
       {gate === 'render' && (pickHere.length ? pickHere.map((p) => (
         <CandidatePicker key={p.id} label={`${p.order + 1}컷 후보`} group={base.panels[p.id].candidates!} stage={base.panels[p.id]} current={states[p.id]?.status !== 'stale'} mono={monoOf(p)}
-          busy={busy || runner.busy} onKeep={(i) => void keepCandidate(p.id, i)} onResume={() => void renderPanel(p.id, true)} />
+          busy={busy || runner.busy} generationBlocked={dependencies.blocked} onKeep={(i) => void keepCandidate(p.id, i)} onResume={() => void renderPanel(p.id, true)} />
       )) : <p className="text-sm font-medium">{pageIx + 1}쪽에 고를 후보 없음</p>)}
       {gate === 'render' && pickElsewhere.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 text-xs font-medium text-muted-foreground">
@@ -874,7 +882,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       )}
       {gate === 'bubbles' && <p className="text-sm font-medium">말풍선 검토 · 고칠 말풍선을 눌러 고침</p>}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" className="text-sm" disabled={busy || runner.busy || (gate === 'render' && (unkept > 0 || detailing))} onClick={() => void runner.resume()}>
+        <Button size="sm" className="text-sm" disabled={busy || runner.busy || dependencies.blocked || (gate === 'render' && (unkept > 0 || detailing))} onClick={() => void runner.resume()}>
           <Play />{gate === 'layout' && ask?.status === 'review' ? '이대로 계속' : '계속'}
         </Button>
         {gate === 'render' && (unkept > 0 || detailing) && (
@@ -890,7 +898,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   )
 
   return (
-    <WithRunner episode={base} beatsDraft={beatsDraft} save={save} onServer={absorb} onReload={reload}
+    <WithRunner episode={base} beatsDraft={beatsDraft} save={save} onServer={absorb} onReload={reload} readinessVersion={dependencies.version} dependencyBlocked={dependencies.blocked}
       onSent={(sent) => setBeatsDraft((d) => (d && JSON.stringify(beatsForm(base, d)) === JSON.stringify(sent) ? null : d))}>
       {(runner) => (
     // each scroller is `relative`: an sr-only label inside takes it as its containing block instead of
@@ -929,7 +937,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             </div>
           )}
 
-          <CastPanel key={id} episode={base} onServer={absorb} onReload={reload} beforeAction={(revision) => save(draft, revision)} />
+          {moss && <Dependencies state={dependencies} />}
+          <CastPanel key={id} episode={base} onServer={absorb} onReload={reload} generationBlocked={dependencies.blocked} beforeAction={(revision) => save(draft, revision)} />
 
           <section aria-label="상황" className="flex flex-col gap-2">
             <div className="flex items-baseline">
@@ -998,7 +1007,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 job={base.panels[actionPanel.id] ? jobs.get(base.panels[actionPanel.id].job_id) : undefined}
                 resolved={resolvedOf(actionPanel)}
                 busy={busy}
-                blocked={drawn > 1 ? base.scorer_missing : null}
+                blocked={dependencies.blocked ? 'MOSS 모델을 먼저 준비하세요.' : drawn > 1 ? base.scorer_missing : null}
                 candidates={drawn}
                 estimate={base.render_estimate}
                 mono={monoOf(actionPanel)}
@@ -1496,7 +1505,7 @@ function PanelActions({ panel, bubbles, lettered, maxChars, stage, state, job, r
       )}
       {blocked && <p role="alert" className="text-xs font-medium break-words text-destructive">후보 {candidates}장은 못 그림: {blocked}</p>}
       {tool === 'pick' && group && stage && (
-        <CandidatePicker group={group} stage={stage} current={shown !== 'stale'} mono={mono} busy={busy || running} onKeep={onKeep} onResume={onResume} />
+        <CandidatePicker group={group} stage={stage} current={shown !== 'stale'} mono={mono} busy={busy || running} generationBlocked={!!blocked} onKeep={onKeep} onResume={onResume} />
       )}
       {tool === 'lines' && (
         <div className="flex flex-col gap-3">
