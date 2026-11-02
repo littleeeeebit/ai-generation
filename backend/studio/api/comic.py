@@ -1429,7 +1429,10 @@ def router(settings: Settings) -> APIRouter:
     async def delete_episode(id: str, request: Request):
         """The episode and its exports. The images its jobs made stay (hidden from the gallery;
         cleaning them up is not part of phase 1)."""
-        episode(request, id)
+        st = service.state(episode(request, id))
+        if any(run.get("status") == "running"
+               for group in ("runs", "orchestrations", "exports") for run in st.get(group, {}).values()):
+            raise HTTPException(409, "실행 중인 작업이 있어 에피소드를 삭제할 수 없습니다. 작업이 끝나거나 취소된 후 다시 시도하세요.")
         store(request).delete(Episode, id)
         shutil.rmtree(service.exports_dir(settings.data_dir, id), ignore_errors=True)
 
