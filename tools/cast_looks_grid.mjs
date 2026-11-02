@@ -4,14 +4,14 @@ import { createRequire } from 'node:module'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 
 const { chromium } = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright')
-const out = new URL('../artifacts/cast-stage/results/', import.meta.url)
+const out = new URL('../artifacts/cast-stage/results/looks-v2/', import.meta.url)
 await mkdir(out, { recursive: true })
 const seed = 20261102
-const common = 'solo, adult, portrait, upper body, front view, looking at viewer, standing, neutral expression, white background, simple background, black hair, short hair, brown eyes, white shirt'
+const common = 'anime screencap, cel shading, flat color, solo, young adult, age 25, portrait, upper body, front view, looking at viewer, standing, neutral expression, white background, simple background, black hair, short hair, brown eyes, white shirt'
 const levels = [
-  ['plain', 'small eyes, thick eyebrows, flat nose, round face'],
-  ['ordinary', 'average face'],
-  ['attractive', 'beautiful, detailed eyes, symmetrical face'],
+  ['plain', 'small eyes, thick eyebrows'],
+  ['ordinary', ''],
+  ['attractive', { male: 'bishounen', female: 'bishoujo' }],
 ]
 const browser = await chromium.launch({ headless: false })
 const records = []
@@ -24,9 +24,10 @@ try {
   await page.getByRole('button', { name: '2:3', exact: true }).click()
   await page.getByRole('spinbutton', { name: '시드', exact: true }).fill(String(seed))
   await page.getByRole('spinbutton', { name: 'CFG 끝', exact: true }).fill('1')
-  for (const [gender, genderTags] of [['male', '1boy, male focus, mature male'], ['female', '1girl, mature female']]) {
-    for (const [level, tags] of levels) {
-      const prompt = `${genderTags}, ${common}, ${tags}`
+  for (const [gender, genderTags] of [['male', '1boy, male focus'], ['female', '1girl']]) {
+    for (const [level, additional] of levels) {
+      const tags = typeof additional === 'string' ? additional : additional[gender]
+      const prompt = [common, genderTags, tags].filter(Boolean).join(', ')
       await page.getByRole('textbox', { name: '프롬프트', exact: true }).fill(prompt)
       const submitted = page.waitForResponse((r) => r.url().endsWith('/jobs') && r.request().method() === 'POST')
       await page.getByRole('button', { name: '생성', exact: true }).click()
@@ -60,13 +61,13 @@ try {
   const cards = []
   for (const r of records) {
     const image = (await readFile(new URL(r.file, out))).toString('base64')
-    cards.push(`<article><h2>${r.gender} / ${r.level}</h2><img src="data:image/png;base64,${image}"><p>${r.tags}</p><small>Artifact ${r.artifact} / seed ${r.seed}</small></article>`)
+    cards.push(`<article><h2>${r.gender} / ${r.level}</h2><img src="data:image/png;base64,${image}"><p>${r.tags || '(no additional looks tags)'}</p><small>Artifact ${r.artifact} / seed ${r.seed}</small></article>`)
   }
-  const html = `<!doctype html><meta charset="utf-8"><style>body{font:16px/1.45 Arial;background:#171717;color:#fafafa;padding:20px;margin:0}h1{font-size:22px}h2{font-size:18px;margin:0 0 10px}main{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}article{background:#222;padding:14px}img{width:100%;height:440px;object-fit:contain;background:#fff}p{min-height:48px}small{color:#bbb}header p{min-height:0}</style><header><h1>Proposed looks levels — same seed, Anima, 1 MP, 30 steps, CFG 4.5, CFG end 1</h1><p>Shared tags: ${common}</p><p>Male: 1boy, male focus, mature male. Female: 1girl, mature female. No LoRAs or prompt expansion.</p></header><main>${cards.join('')}</main>`
+  const html = `<!doctype html><meta charset="utf-8"><style>body{font:16px/1.45 Arial;background:#171717;color:#fafafa;padding:20px;margin:0}h1{font-size:22px}h2{font-size:18px;margin:0 0 10px}main{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}article{background:#222;padding:14px}img{width:100%;height:440px;object-fit:contain;background:#fff}p{min-height:48px}small{color:#bbb}header p{min-height:0}</style><header><h1>Revised looks levels — same seed, Anima, 1 MP, 30 steps, CFG 4.5, CFG end 1</h1><p>Shared tags: ${common}</p><p>Male: 1boy, male focus. Female: 1girl. No LoRAs or prompt expansion.</p></header><main>${cards.join('')}</main>`
   await writeFile(new URL('looks.html', out), html)
   await page.setContent(html)
   await page.screenshot({ path: new URL('looks-grid.png', out).pathname.replace(/^\/(\w:)/, '$1'), fullPage: true })
-  console.log('PASS: six app-generated images; tagged comparison at artifacts/cast-stage/results/looks-grid.png')
+  console.log('PASS: six app-generated images; tagged comparison at artifacts/cast-stage/results/looks-v2/looks-grid.png')
 } finally {
   await browser.close()
 }

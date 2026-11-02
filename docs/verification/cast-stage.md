@@ -10,7 +10,8 @@ Run `node tools/cast_looks_grid.mjs` from the repository root with the normal sc
 8765 and Vite on 5173. It drives the visible browser's existing image form, fills the prompt,
 ratio, seed and CFG end, clicks Generate six times, and reads each completed job and image.
 Assertions check the submitted seed, prompt, batch, empty LoRAs and disabled expansion. No paid
-provider is called. `node --check tools/cast_looks_grid.mjs` also passes.
+provider is called. `node --check tools/cast_looks_grid.mjs` also passes. The initial grid below
+was produced by the tool at `67a0125`; the current tool reproduces the revised comparison.
 
 The run on 2026-11-02 used `artifacts/cast-stage/data`, with model directory junctions excluding
 LoRAs. That folder is empty. The backend uses `STUDIO_COMPILE=0`; every render is sequential.
@@ -42,3 +43,36 @@ The runner was corrected and the complete six-image run above then passed its as
 
 The grid establishes only the looks comparison on Anima. It does not establish cast persistence,
 candidate editing, MOSS behavior, character creation, or run-to-end acceptance.
+
+## Revised comparison and settled redraw limit
+
+The person requested revised tags and selected a cumulative limit of four appearance redraws
+per slot, counted across candidate picks. That limit is a requirement for the implementation;
+the revised looks tags still require a separate visual judgment.
+
+The revised tool completed six more renders through the same running scratch app. The outputs
+are in `artifacts/cast-stage/results/looks-v2/`, with the same filenames as the first comparison.
+The source HTML embeds the six original images and writes the exact prompt tags beside them.
+
+The common prompt is `anime screencap, cel shading, flat color, solo, young adult, age 25,
+portrait, upper body, front view, looking at viewer, standing, neutral expression, white
+background, simple background, black hair, short hair, brown eyes, white shirt`.
+Male adds `1boy, male focus`; female adds `1girl`. The previous mature tags are removed.
+
+| Proposed level | Additional tags | Male artifact | Female artifact |
+| --- | --- | --- | --- |
+| plain | `small eyes, thick eyebrows` | 8 | 11 |
+| ordinary | none | 9 | 12 |
+| attractive | `bishounen` (male), `bishoujo` (female) | 10 | 13 |
+
+Every job completed at 832 × 1248, seed 20261102, 1 MP, 30 steps, CFG 4.5, CFG end 1.
+The first render took 31.027 s including model loading; the remaining five took 16.415–16.864 s.
+Peak allocated VRAM was 6.01–6.05 GiB. A readback assertion over jobs 8–13 verified that every
+request field except the prompt was identical, including disabled expansion, empty LoRAs,
+no face detail and no reference. Result: `PASS: six completed jobs have identical settings,
+with only their prompt tags changed`.
+
+Visual inspection: the style is more consistent, but ordinary and attractive remain nearly
+identical, especially for the female pair. This is insufficient to claim three reliable looks
+levels. The person has not confirmed this revised tag set. Cast implementation and its
+acceptance checks remain pending; no repository gate or final verification has been run.
