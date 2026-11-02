@@ -36,3 +36,37 @@ control, removal after success, the exact refusal message, card retention and ab
 The repository-wide pytest gate remains server-owned. Focused implementation checks do not
 replace that gate. Generated images are retained and hidden, as specified; undo, image cleanup
 and cancelling a run as part of deletion are outside this change.
+
+## Review repair: requests that have not recorded a run yet
+
+The mirror request previously waited for image flipping and upload before it recorded its run.
+The regression `test_episode_deletion_waits_for_request_writers_at_every_await` initially failed:
+deletion returned `204` during that wait instead of `409`. One other exposed writer had the same
+gap: importing an image into an existing episode. New-episode imports publish their episode only
+after their uploads finish; queued stages and exports record running state before yielding.
+
+The deletion gate now also counts active episode-writing requests before they yield. The count
+is local to one episode and is cleared when a request finishes or fails. It covers the run
+request and the panel image-import request. Each overlapping request retains its own protection.
+No run is cancelled by deletion, and generated-image cleanup remains outside this repair.
+
+The regression table covers mirror and image import during preparation and saving, each with
+success and failure. It asserts refusal, unchanged page data, deletion of an unrelated episode,
+and successful deletion after the request unwinds. The additional
+`test_episode_deletion_waits_for_every_overlapping_mirror_request` checks that finishing one of
+two requests does not allow deletion while the other can still write. All nine cases passed.
+The test cleanup audit retained existing lifecycle and mirror behavior checks; none were obsolete
+or superseded by these concurrent-request checks.
+
+The running-app check used separate synthetic data under `artifacts/delete-episode-mirror-live/`,
+the normal backend on port 8765 and Vite on port 5173. A scratch-only replacement for the queue's
+image save held an actual mirror upload before it could save its artifact. Model tagging was
+disabled for the synthetic image, and the browser's LoRA listing was intercepted as before.
+Clicking the card's delete control and confirming returned `409`, retained the card, and showed
+the Korean refusal while the mirror had no completed run record. Releasing the upload let the
+mirror request finish with `202`; confirming deletion again then returned `204` and removed the
+card without a reload. The inspected 400 px screenshot and response record are committed as
+`delete-episode/mirror-refused.png` and `delete-episode/mirror-browser-evidence.json`.
+
+The frontend API types were regenerated from the scratch backend and had no content changes;
+the frontend build passed. The full repository gate remains owned by the review server.

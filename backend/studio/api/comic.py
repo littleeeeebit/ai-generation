@@ -8,10 +8,11 @@ import io
 import json
 import shutil
 import uuid
+from collections import Counter
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 from pydantic import (
@@ -1335,6 +1336,17 @@ def _mirrored(path) -> Image.Image:
 
 def router(settings: Settings) -> APIRouter:
     r = APIRouter(prefix="/comics", tags=["comics"])
+    episode_writers: Counter[str] = Counter()
+
+    async def writing_episode(id: str):
+        # Request-based writers must be visible before their first await, until they finish or fail.
+        episode_writers[id] += 1
+        try:
+            yield
+        finally:
+            episode_writers[id] -= 1
+            if not episode_writers[id]:
+                del episode_writers[id]
 
     def store(request: Request) -> Store:
         return request.app.state.store
@@ -1430,7 +1442,7 @@ def router(settings: Settings) -> APIRouter:
         """The episode and its exports. The images its jobs made stay (hidden from the gallery;
         cleaning them up is not part of phase 1)."""
         st = service.state(episode(request, id))
-        if any(run.get("status") == "running"
+        if episode_writers[id] or any(run.get("status") == "running"
                for group in ("runs", "orchestrations", "exports") for run in st.get(group, {}).values()):
             raise HTTPException(409, "실행 중인 작업이 있어 에피소드를 삭제할 수 없습니다. 작업이 끝나거나 취소된 후 다시 시도하세요.")
         store(request).delete(Episode, id)
@@ -1441,7 +1453,7 @@ def router(settings: Settings) -> APIRouter:
         ep = call(service.manual_interior, store(request), episode(request, id), body.expected_revision, bubble_id, body.polygon, settings.data_dir)
         return view(request, ep)
 
-    @r.post("/{id}/runs", response_model=RunOut, status_code=202)
+    @r.post("/{id}/runs", response_model=RunOut, status_code=202, dependencies=[Depends(writing_episode)])
     async def start_run(id: str, body: RunIn, request: Request):
         submit = request.app.state.queue.submit
         if body.stage == "layout":
@@ -1611,7 +1623,7 @@ def router(settings: Settings) -> APIRouter:
         episode(request, id)
         return store(request).episode_artifacts(id)
 
-    @r.post("/{id}/imports", response_model=EpisodeDoc)
+    @r.post("/{id}/imports", response_model=EpisodeDoc, dependencies=[Depends(writing_episode)])
     async def import_image(id: str, request: Request, file: UploadFile, panel_id: str = Form(), expected_revision: int = Form()):
         """An image file as a panel's art, stored under a comic.import job (never the gallery)."""
         ep = episode(request, id)
