@@ -6,3 +6,6 @@ gate_cmd = '"%USERPROFILE%\anaconda3\Scripts\conda.exe" run --no-capture-output 
 live_cmd = 'with STUDIO_DATA_DIR set to an absolute scratch folder under artifacts/ (models joined to the repo models/ by a junction), run "%USERPROFILE%\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m studio.server --port 8765, and npm run dev in frontend/ (Vite on 5173); open http://localhost:5173 in a visible Chrome, drive it over CDP, and view the result in the drawer'
 server_stop = 'by PID, found by port: netstat -ano | grep -E ":(8765|5173) .*LISTENING", check the command line of each PID is the studio.server python.exe or the Vite node.exe this session started, then taskkill //PID <pid> //F; stopping the background shell leaves the Vite node.exe on 5173'
 scratch_dirs = "artifacts/"
+[guard]
+network_hosts = ["huggingface.co"]
+executables = ["conda", "python", "npm", "npx", "node", "chrome", "nvidia-smi", "netstat", "taskkill", "git", "gh"]

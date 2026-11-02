@@ -179,6 +179,7 @@ from studio.comic.models import (
     Detail,
     EpisodeSettings,
     GeneratedBalloon,
+    Identity,
     Line,
     Page,
     Pages,
@@ -231,7 +232,10 @@ ESTIMATE_SAMPLES = 8  # the latest candidate render times a render's estimate is
 DETAIL = {"crop_factor": 2.5, "steps": 20, "max_faces": 4}
 # What a face is redrawn with in a panel of more than one character: no one's identity tags.
 GENERIC_FACE = "masterpiece, best quality, detailed face, detailed eyes"
-T2I_ONLY = ("ratios", "megapixels", "detail_faces")  # what an i2i request of a t2i one leaves out
+T2I_ONLY = ("ratios", "megapixels", "detail_faces", "snapref")  # what an i2i request of a t2i one leaves out
+# Plan 24: an Anima panel draws its first staged leads from their first references (SnapRef), stitched
+# side by side in one picture; the rest of its people from their tags.
+PICTURES = 2
 # MOSS 3: a panel on MOSS Base, the card's sampling (t2i.moss's defaults) at the render's megapixels,
 # CharRef drawing its first staged character from that character's first reference.
 MOSS_RENDER = {"variant": "base", "megapixels": RENDER["megapixels"], "batch": 1}
@@ -414,6 +418,7 @@ def _sfx_storage(values: dict, row: Episode | None = None) -> dict:
     old = old or {}
     st = json.loads(values.get("stage_state_json", stored["stage_state_json"]))
     st.pop("sfx", None)
+    _candidate_storage(st)
     pages_raw = json.loads(values.get("pages_json", stored["pages_json"]))
     script_raw = json.loads(values.get("script_json", stored["script_json"]))
     was_page, was_removed = old.get("pages", {}), old.get("removed", {})
@@ -471,6 +476,7 @@ def state(ep: Episode) -> dict:
                 _sfx_give(_script_sounds(r["result"]), held["runs"].get(rid, {}), SCRIPT_SFX_HELD)
         for e in st["script"].get("panels", {}).get("replaced", []):
             _sfx_give(_script_sounds(e["panels"]), held["replaced"].get(e["hash"], {}), SCRIPT_SFX_HELD)
+    _candidate_give(st)
     return st
 
 
@@ -699,14 +705,32 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     })
 
 
-def picture_lead(p: Panel, sc: Script, ps: list[Page]) -> int | None:
-    """The lead a MOSS panel draws from its reference (Picture 1): the first of its leads in its
-    scene's staging (right to left, staging.of), else its first lead; None with no lead. Only one:
-    the other people of the panel are drawn from their tags."""
+def picture_leads(p: Panel, sc: Script, ps: list[Page]) -> list[int]:
+    """The panel's leads in its scene's staging (right to left, staging.of), then any it does not
+    stage in the panel's own order."""
     scene = next((s for s in sc.scenes if s.id == p.scene_id), None)
     order = staging.of(scene, scene_panels(ps, scene.id)) if scene is not None else []
     staged = [int(r[5:]) for r in order if r.startswith("lead:") and int(r[5:]) in p.leads]
-    return next(iter([*staged, *p.leads]), None)
+    return list(dict.fromkeys([*staged, *p.leads]))
+
+
+def picture_lead(p: Panel, sc: Script, ps: list[Page]) -> int | None:
+    """The lead a MOSS panel draws from its reference (Picture 1): the first of picture_leads;
+    None with no lead. Only one: the other people of the panel are drawn from their tags. An Anima
+    panel (plan 24) draws the first PICTURES of them."""
+    return next(iter(picture_leads(p, sc, ps)), None)
+
+
+def pictures(store: Store, p: Panel, sc: Script, ps: list[Page]) -> list[dict]:
+    """Plan 24: the Anima panel's first PICTURES staged leads, each with its first reference (None
+    without one), right to left as staged."""
+    return [{"lead": lead, "artifact_id": picture(store, lead)} for lead in picture_leads(p, sc, ps)[:PICTURES]]
+
+
+def snapref_images(shown: list[dict]) -> list[int]:
+    """The references a SnapRef render stitches, left to right: staging runs right to left, so the
+    lead staged right is drawn from the right half."""
+    return [x["artifact_id"] for x in reversed(shown) if x["artifact_id"] is not None]
 
 
 def page_with(ps: list[Page], p: Panel) -> Page:
@@ -859,7 +883,7 @@ def image_detail_stale(st: dict, es: EpisodeSettings, p: Panel) -> bool:
         return False
     current = _current_run(st, str(p.id))
     for run in [*([current] if current else []), *reversed(st["runs"].values())]:
-        for c in (run.get("candidates") or {}).get("items", []):
+        for c in group_of(run).model_dump()["items"] if run.get("candidates") else []:
             d = c.get("detail")
             if d and d["artifact_id"] == p.image_id:
                 return d["hash"] != detail_hash(es)
@@ -1083,7 +1107,113 @@ def resumable(st: dict, panel_id: str, h: str) -> tuple[dict, PanelCandidates] |
     run = _current_run(st, panel_id)
     if run is None or not run.get("candidates") or run["status"] not in ("cancelled", "failed") or run["input_hash"] != h:
         return None
-    return run, PanelCandidates.model_validate(run["candidates"])
+    return run, group_of(run)
+
+
+HELD = ("identity", "strength")  # plan 24's candidate fields, which the PR-base PanelCandidate forbids
+CHECKS = "identity_checks"  # the stage-state key _candidate_storage holds plan 24's extension under
+
+
+def group_of(run: dict) -> PanelCandidates:
+    """A run's candidate group, its plan 24 extension included (state merged it: _candidate_give)."""
+    return PanelCandidates.model_validate(run["candidates"])
+
+
+def put_group(run: dict, group: PanelCandidates) -> None:
+    run["candidates"] = group.model_dump()
+
+
+def _candidate_storage(st: dict) -> None:
+    """Keep every render run readable, recoverable and rewritable by the PR base (before plan 24),
+    whose PanelCandidate forbids `identity` and `strength`, knows no `dropped` status, and whose
+    recovery looks up every pending step's candidate in the stored group. The base sees each group
+    as it was before its identity check: its own `count` candidates, their steps, and a selection
+    among them (a dropped one as rendered or scored). Held under st[CHECKS]: `checks`, each rendered
+    candidate's check, retry strength and drop by its image (raw_artifact_id), so a group the base
+    carries into a new run (keep, resume) keeps them and an entry whose image is gone is ignored;
+    `runs`, per run, the retry candidates (index >= count), their steps and a selection among them.
+    Idempotent: a state stored as is merges its holdings first (_candidate_give)."""
+    _candidate_give(st)
+    checks, runs = {}, {}
+    for rid, run in st.get("runs", {}).items():
+        raw = run.get("candidates")
+        if not raw:
+            continue
+        count, base, held = raw["count"], [], {}
+        for c in raw["items"]:
+            if c["index"] >= count:
+                held.setdefault("items", []).append(c)
+                continue
+            d = {k: v for k, v in c.items() if k not in HELD}
+            own = {k: c[k] for k in HELD if c.get(k) is not None}
+            if c["status"] == "dropped":
+                own["dropped"], d["status"] = True, "scored" if c.get("score") is not None else "rendered"
+            if own and c.get("raw_artifact_id") is not None:
+                checks[str(c["raw_artifact_id"])] = own
+            base.append(d)
+        if steps := [s for s in run["steps"] if s.get("candidate", -1) >= count]:
+            held["steps"] = steps
+            run["steps"] = [s for s in run["steps"] if s.get("candidate", -1) < count]
+        run["candidates"] = {**raw, "items": base}
+        if raw.get("selected_index") is not None and raw["selected_index"] >= count:
+            held["selected"] = [raw["selected_index"], raw["selected_by"]]
+            run["candidates"].update(selected_index=None, selected_by=None)
+        if held:
+            runs[rid] = held
+    if checks or runs:
+        st[CHECKS] = {"checks": checks, "runs": runs}
+    else:
+        st.pop(CHECKS, None)
+
+
+def _candidate_give(st: dict) -> None:
+    """What _candidate_storage held, back on each run: the checks by image (never over a value the
+    run has), its retry candidates, steps and selection. A run the PR base carried a group into
+    (keep, resume: `resumed_from`, the same base seed) and stored without them takes the retry
+    candidates of the run it came from."""
+    held = st.pop(CHECKS, None) or {}
+    checks, kept, runs, done = held.get("checks", {}), held.get("runs", {}), st.get("runs", {}), set()
+
+    def give(rid: str) -> None:
+        if rid in done:
+            return
+        done.add(rid)
+        run, raw = runs[rid], runs[rid].get("candidates")
+        if not raw:
+            return
+        own = kept.get(rid)
+        src = run.get("resumed_from")
+        if own is None and src in runs and (runs[src].get("candidates") or {}).get("base_seed") == raw["base_seed"]:
+            give(src)
+            own = {"items": [dict(c) for c in runs[src]["candidates"]["items"] if c["index"] >= raw["count"]]}
+        own = own or {}
+        for c in raw["items"]:
+            check = checks.get(str(c.get("raw_artifact_id")), {}) if c["index"] < raw["count"] else {}
+            for k in HELD:
+                if c.get(k) is None and check.get(k) is not None:
+                    c[k] = check[k]
+            if check.get("dropped") and c["status"] in ("rendered", "scored"):
+                c["status"] = "dropped"
+        have = {c["index"] for c in raw["items"]}
+        raw["items"] += [c for c in own.get("items", []) if c["index"] not in have]
+        planned = {s.get("candidate") for s in run["steps"]}
+        run["steps"] += [s for s in own.get("steps", []) if s["candidate"] not in planned]
+        if own.get("selected") and raw.get("selected_index") is None:
+            raw["selected_index"], raw["selected_by"] = own["selected"]
+
+    for rid in runs:
+        give(rid)
+
+
+def _to_render(c: PanelCandidate) -> dict:
+    return {"index": c.index, "seed": c.seed, **({"strength": c.strength} if c.strength is not None else {})}
+
+
+def strengthened(image: dict, strength: float | None) -> dict:
+    """The request an identity retry (plan 24) renders: its SnapRef at `strength`; as is for None."""
+    if strength is None or "snapref" not in image:
+        return image
+    return {**image, "snapref": {**image["snapref"], "strength": strength}}
 
 
 def candidate_step(image: dict, cont: dict | None, source: int | None, seed: int, t2i: str = PIPELINE["anima"]) -> tuple[str, dict]:
@@ -1141,7 +1271,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     if resume or keep is not None:
         if keep is not None:  # keep checked the run and the candidate
             prev = _current_run(st, panel_id)
-            group = PanelCandidates.model_validate(prev["candidates"]).model_copy(update={"timing": {}})
+            group = group_of(prev).model_copy(update={"timing": {}})
             if group.selected_index != keep:
                 group.selected_index, group.selected_by = keep, "manual"
                 group.selections.append(Selection(index=keep, by="manual", at=now().isoformat()))
@@ -1184,6 +1314,11 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     image.pop("controls", None)
     if controls:  # none: the request is as it was before poses
         image["controls"] = controls
+    shown_refs = []  # plan 24: an Anima panel's staged leads and their references; a continuation keeps its source's people
+    if not moss(es) and link is None:
+        shown_refs = prev["snapshot"].get("pictures", []) if prev is not None else pictures(store, p, sc, ps)
+        if images := snapref_images(shown_refs):
+            image["snapref"] = {"images": images}
     cont = None
     if link is not None:
         t, src = link
@@ -1203,8 +1338,9 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     job = submit("comic.render", {
         "episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h,
         "image": {**image, "seed": group.base_seed}, "expand": expand, "colour_mode": fin.mode, "hint": fin.hint or None,
-        "count": group.count, "candidates": [{"index": c.index, "seed": c.seed} for c in todo],
+        "count": group.count, "candidates": [_to_render(c) for c in todo],
         "continuation": cont, "detail": _detail(p, r, fin.mode, es), "keep": keep, "renderer": es.renderer,
+        "identity": None if moss(es) else [s.tags for s in r.leads],
     })  # fmt: skip
     sent = json.loads(job.request_json)
     concrete = sent["image"]  # as t2i stores it, with its defaults
@@ -1212,12 +1348,15 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     steps = []
     parent = drawn or concrete.get("reference")  # i2i's source, or MOSS's Picture 1
     for c in todo:
-        name, request = candidate_step(concrete, cont, drawn, c.seed, PIPELINE[es.renderer])
+        name, request = candidate_step(strengthened(concrete, c.strength), cont, drawn, c.seed, PIPELINE[es.renderer])
         steps.append({"target": panel_id, "pipeline": name, "request_hash": _hash(request), "seed": c.seed,
                       "parents": [parent] if parent else [], "outputs": None, "candidate": c.index})  # fmt: skip
     snap = _snapshot(r, fin, concrete, expand, p, group, sent["detail"], cont, pose)
     if moss(es):
         snap = {k: v for k, v in snap.items() if k != "hash"} | {"renderer": "moss", "picture": shown, "skipped": skipped}
+        snap["hash"] = _hash(snap)
+    elif shown_refs:
+        snap = {k: v for k, v in snap.items() if k != "hash"} | {"pictures": shown_refs}
         snap["hash"] = _hash(snap)
     if prev is not None and expand is None and es.expand:  # the carried expansion, as the run it resumes recorded it
         snap = {k: v for k, v in snap.items() if k != "hash"} | {k: prev["snapshot"][k] for k in ("expand", "expanded", "mono")}
@@ -1225,9 +1364,11 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     st["runs"][run_id] = {
         "id": run_id, "stage": "render", "targets": [panel_id], "request_id": request_id, "input_hash": h,
         "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": steps, "attention": None,
-        "snapshot": snap, "candidates": group.model_dump(), "resumed_from": prev and prev["id"],
+        "snapshot": snap, "resumed_from": prev and prev["id"],
         "keep": keep, "detail_hash": detail_hash(es), "phase": "rendering" if keep is None else "detailing",
+        "checks_identity": bool(sent["identity"]),  # plan 24: its candidates are checked before any is chosen
     }  # fmt: skip
+    put_group(st["runs"][run_id], group)  # a carried group keeps its identity checks and retry
     st["requests"][request_id] = run_id
     st["panels"][panel_id] = {**st["panels"].get(panel_id, {}), "run_id": run_id}
     ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
@@ -1295,9 +1436,10 @@ def start_page_render(store: Store, submit: Callable[[str, dict], Job], ep: Epis
         st["runs"][runs[pid]] = {
             "id": runs[pid], "stage": "render", "targets": [pid], "request_id": f"{request_id}:{pid}", "input_hash": h,
             "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": steps, "attention": None,
-            "snapshot": snap, "candidates": group.model_dump(), "resumed_from": None, "keep": None,
+            "snapshot": snap, "resumed_from": None, "keep": None,
             "detail_hash": detail_hash(es), "phase": "rendering",
         }  # fmt: skip
+        put_group(st["runs"][runs[pid]], group)
         st["panels"][pid] = {**st["panels"].get(pid, {}), "run_id": runs[pid]}
     st["runs"][page_run] = {
         "id": page_run, "stage": "page", "targets": list(cuts), "request_id": request_id, "input_hash": h, "job_id": job.id,
@@ -1339,13 +1481,13 @@ def page_rendered(store: Store, episode_id: str, run_id: str, cuts: dict[str, in
         pr = st["runs"].get(rid)
         if pr is None or pr["status"] != "running" or pid not in cuts:
             continue
-        group = PanelCandidates.model_validate(pr["candidates"])
+        group = group_of(pr)
         item = group.items[0]
         item.raw_artifact_id, item.status, item.seconds = cuts[pid], "rendered", run["timing"].get("total")
         _select(group)
         group.timing = run["timing"]
         item.detail = Detail(hash=pr["detail_hash"], status="disabled")
-        pr["candidates"] = group.model_dump()
+        put_group(pr, group)
         pr["steps"][0]["outputs"] = [cuts[pid]]
         _settle(ps, sc, es, st, pr)
         settled.append(pr["status"] == "review")
@@ -1363,9 +1505,10 @@ def page_failed(store: Store, episode_id: str, run_id: str, error: str) -> None:
     run.update(status="failed", error=error)
     for rid in run["panel_runs"].values():
         if (pr := st["runs"].get(rid)) is not None and pr["status"] == "running":
-            group = PanelCandidates.model_validate(pr["candidates"])
+            group = group_of(pr)
             group.items[0].status, group.items[0].error = "failed", error
-            pr.update(status="failed", error=error, candidates=group.model_dump())
+            pr.update(status="failed", error=error)
+            put_group(pr, group)
     _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
 
 
@@ -1378,7 +1521,7 @@ def page_estimate(st: dict) -> dict | None:
 
 
 def _item(run: dict, index: int) -> tuple[PanelCandidates, PanelCandidate]:
-    group = PanelCandidates.model_validate(run["candidates"])
+    group = group_of(run)
     return group, next(c for c in group.items if c.index == index)
 
 
@@ -1400,7 +1543,7 @@ def candidate_rendered(store: Store, episode_id: str, run_id: str, index: int, i
     ep, st, run = found
     group, item = _item(run, index)
     item.raw_artifact_id, item.status, item.error, item.seconds = ids[0], "rendered", None, round(seconds, 2)
-    run["candidates"] = group.model_dump()
+    put_group(run, group)
     for step in run["steps"]:
         if step.get("candidate") == index:
             step["outputs"] = ids
@@ -1414,25 +1557,70 @@ def candidate_failed(store: Store, episode_id: str, run_id: str, index: int, err
     ep, st, run = found
     group, item = _item(run, index)
     item.status, item.error = "failed", error
-    run["candidates"] = group.model_dump()
+    put_group(run, group)
     _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def record_identity(store: Store, episode_id: str, run_id: str, checked: dict[int, dict], dropped: list[int]) -> None:
+    """Plan 24: each candidate's identity check (index -> models.Identity), and those it dropped
+    before scoring."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return
+    ep, st, run = found
+    group = group_of(run)
+    for c in group.items:
+        if c.index in checked:
+            c.identity = Identity.model_validate(checked[c.index])
+        if c.index in dropped:
+            c.status = "dropped"
+    put_group(run, group)
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
+
+
+def plan_retry(store: Store, episode_id: str, run_id: str, image: dict, cont: dict | None, drawn: int | None,
+               pipeline: str, strength: float) -> list[dict]:
+    """Plan 24: the identity retry of a panel none of whose candidates agreed: as many more
+    candidates as the group has (indices count..2*count-1, below MAX_INDEX), seeds going on from the
+    base, each at `strength`; planned as steps first, as start_render plans its own. Returns them to
+    render. Once per group: a group that already holds retry candidates (a resumed run, its retry
+    carried over and rendered by the resume) gets none."""
+    if (found := _running(store, episode_id, run_id)) is None:
+        return []
+    ep, st, run = found
+    group = group_of(run)
+    if any(c.strength is not None for c in group.items):
+        return []
+    start = len(group.items)
+    new = [PanelCandidate(index=i, seed=s, strength=strength)
+           for i, s in list(enumerate(seeds(group.base_seed, start + group.count)))[start:]]  # fmt: skip
+    group.items += new
+    for c in new:
+        name, request = candidate_step(strengthened(image, strength), cont, drawn, c.seed, pipeline)
+        run["steps"].append({"target": run["targets"][0], "pipeline": name, "request_hash": _hash(request), "seed": c.seed,
+                             "parents": [drawn] if drawn else [], "outputs": None, "candidate": c.index})  # fmt: skip
+    put_group(run, group)
+    _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))
+    return [_to_render(c) for c in new]
 
 
 def candidate_files(store: Store, episode_id: str, run_id: str) -> dict[int, str]:
     """Each rendered candidate's image, index -> its path under the data dir, for scoring."""
     if (found := _running(store, episode_id, run_id)) is None:
         return {}
-    group = PanelCandidates.model_validate(found[2]["candidates"])
+    group = group_of(found[2])
     return {c.index: store.get(Artifact, c.raw_artifact_id).path for c in group.items if c.raw_artifact_id is not None}
 
 
 def _select(group: PanelCandidates) -> None:
-    """The group's automatic choice: its only candidate, or the highest score (the lower index on
-    a tie); none when nothing was scored. Recorded in its selections."""
-    if group.count == 1:
-        index, by = 0, "single"
+    """The group's automatic choice among the candidates the identity check (plan 24) did not drop:
+    the only one left (`single`), or the highest score (the lower index on a tie). None when it
+    dropped them all, or nothing was scored: the user keeps one, a dropped one included. Recorded
+    in its selections."""
+    pool = [c for c in group.items if c.status != "dropped" and c.raw_artifact_id is not None]
+    if len(pool) == 1:
+        index, by = pool[0].index, "single"
     else:
-        scored = [c for c in group.items if c.score is not None]
+        scored = [c for c in pool if c.score is not None]
         best = max(scored, key=lambda c: (c.score.value, -c.index), default=None)
         index, by = (best.index, "score") if best else (None, None)
     group.selected_index, group.selected_by = index, by
@@ -1450,7 +1638,7 @@ def _chosen(run: dict) -> tuple[int | None, int | None, list[int]]:
     candidate's (none selected: None), detailed when it was (phase 14), or before phase 13 its last
     step's last output. The detailed images are among those it made, after the raw ones."""
     if run.get("candidates"):
-        group = PanelCandidates.model_validate(run["candidates"])
+        group = group_of(run)
         made = [c.raw_artifact_id for c in group.items if c.raw_artifact_id is not None]
         made += [c.detail.artifact_id for c in group.items if c.detail and c.detail.artifact_id is not None]
         kept = next((c for c in group.items if c.index == group.selected_index), None)
@@ -1492,14 +1680,14 @@ def select(store: Store, episode_id: str, run_id: str, scores: dict[int, dict] |
     if (found := _running(store, episode_id, run_id)) is None:
         return None
     ep, st, run = found
-    group = PanelCandidates.model_validate(run["candidates"])
+    group = group_of(run)
     if run.get("keep") is None:
         for c in group.items:
             if scores and c.index in scores:
                 c.score, c.status = Score.model_validate(scores[c.index]), "scored"
         group.score_error = score_error
         _select(group)
-    run["candidates"] = group.model_dump()
+    put_group(run, group)
     _update(store, ep.id, ep.revision, stage_state_json=json.dumps(st))  # the event loop
     kept = next((c for c in group.items if c.index == group.selected_index), None)
     return {"index": kept.index, "raw": kept.raw_artifact_id, "seed": kept.seed} if kept else None
@@ -1516,12 +1704,12 @@ def complete(store: Store, episode_id: str, run_id: str, detail: dict | None = N
         return
     ep, st, run = found
     ps = pages(ep)
-    group = PanelCandidates.model_validate(run["candidates"])
+    group = group_of(run)
     group.timing = timing or {}
     kept = next((c for c in group.items if c.index == group.selected_index), None)
     if kept is not None and "detail_hash" in run:
         kept.detail = Detail(hash=run["detail_hash"], **(detail or {"status": "disabled"}))
-    run["candidates"] = group.model_dump()
+    put_group(run, group)
     _settle(ps, script(ep), settings(ep), st, run)
     _write(store, ep, ep.revision, pages_json=_dump(ps), stage_state_json=json.dumps(st))  # the event loop: nothing wrote in between
 
@@ -1566,10 +1754,11 @@ def _recover(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run:
 def _recover_candidates(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run: dict, job: Job | None, st: dict) -> None:
     """_recover for a candidate group: every candidate step with nothing recorded is matched
     against what the job saved (pipeline, seed and parents; each candidate has its own seed), and
-    one found exactly joins the group. A single candidate, once rendered, settles; a group of more
-    ends as its job did (a crash: failed), keeping what it rendered, to resume: it was never scored.
+    one found exactly joins the group. A single candidate, once rendered and identity-checked when
+    the run asked for it, settles; a group of more ends as its job did (a crash: failed), keeping
+    what it rendered, to resume: it was never scored.
     More than one match is ambiguous and attaches nothing for that candidate."""
-    group = PanelCandidates.model_validate(run["candidates"])
+    group = group_of(run)
     saved = store.job_artifacts(job.id) if job is not None else []
     taken = {c.raw_artifact_id for c in group.items}
     ambiguous = []
@@ -1588,14 +1777,17 @@ def _recover_candidates(store: Store, ps: list[Page], sc: Script, es: EpisodeSet
             taken.add(found[0])
         elif found:
             ambiguous.append((step["candidate"], found))
-    run["candidates"] = group.model_dump()
+    put_group(run, group)
     how = f"job #{job.id}, which ended {job.status}" + (f" ({job.error})" if job.error else "") if job is not None else "a job that is gone"
     # A single rendered candidate, or a keep run (its choice made at submit): settled without the
-    # face detail it may not have finished, which the panel then offers to run again.
-    if run.get("keep") is not None or (group.count == 1 and not group.missing()):
+    # face detail it may not have finished, which the panel then offers to run again. Not one whose
+    # identity check (plan 24) has not run on every rendered candidate: it ends as a group does, and
+    # its resume checks them before choosing.
+    unchecked = run.get("checks_identity") and any(c.identity is None for c in group.items if c.raw_artifact_id is not None)
+    if run.get("keep") is not None or (group.count == 1 and not group.missing() and not unchecked):
         if run.get("keep") is None:
             _select(group)
-        run["candidates"] = group.model_dump()
+        put_group(run, group)
         _settle(ps, sc, es, st, run)
         run["attention"] = f"recovered from {how}"
         return
@@ -1703,7 +1895,7 @@ def detail_stale(run: dict, es: EpisodeSettings) -> bool:
     it is used as rendered at any setting (turning detail on again finds none, off uses it raw)."""
     if not run.get("candidates") or run["status"] == "running":
         return False
-    group = PanelCandidates.model_validate(run["candidates"])
+    group = group_of(run)
     kept = next((c for c in group.items if c.index == group.selected_index), None)
     if kept is None or (kept.detail is not None and kept.detail.status == "no_faces"):
         return False
@@ -1730,7 +1922,7 @@ def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision
         raise Invalid(f"the render is {run['status']}: resume it or render again before keeping a candidate")
     if input_hash(p, sc, es, ps) != run["input_hash"]:
         raise Conflict("the panel changed since these candidates were made; render it again")
-    group = PanelCandidates.model_validate(run["candidates"])
+    group = group_of(run)
     item = next((c for c in group.items if c.index == index), None)
     if item is None or item.raw_artifact_id is None:
         raise Invalid(f"candidate {index + 1} has no image")
@@ -1747,7 +1939,7 @@ def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision
     if group.selected_index != index:
         group.selected_index, group.selected_by = index, "manual"
         group.selections.append(Selection(index=index, by="manual", at=now().isoformat()))
-    run["candidates"] = group.model_dump()
+    put_group(run, group)
     if run["status"] == "accepted":
         run["status"] = "review"
     _show(ps, p, image_of(item), item.seed, _render_size(run))
@@ -3655,7 +3847,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
                 "image_hash": image_hash, "image_stale": image_hash is not None and image_hash != h,
                 "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
                 "snapshot": run.get("snapshot"),  # None for a run queued before phase 4
-                "candidates": run.get("candidates"),  # None before phase 13
+                "candidates": group_of(run).model_dump() if run.get("candidates") else None,  # None before phase 13
                 "resume": [c.index for c in found[1].missing()] if (found := resumable(st, str(p.id), h)) else None,
                 "images": _images(run),
                 "detail_stale": detail_stale(run, es),
@@ -3722,7 +3914,7 @@ def _images(run: dict) -> dict | None:
     image and how that detail went; None while nothing is kept."""
     if not run.get("candidates"):
         return None
-    group = PanelCandidates.model_validate(run["candidates"])
+    group = group_of(run)
     kept = next((c for c in group.items if c.index == group.selected_index), None)
     if kept is None:
         return None
@@ -3735,8 +3927,8 @@ def render_estimate(st: dict) -> dict | None:
     """What one candidate's render has taken in this episode: the fastest and slowest of the latest
     ESTIMATE_SAMPLES (a cold start, loading Anima, among them shows as the slow end), or None
     before any. The editor multiplies it by the candidates a render makes."""
-    times = [c["seconds"] for r in st["runs"].values() if r.get("candidates") and r["snapshot"].get("renderer") != "moss_page"
-             for c in r["candidates"]["items"] if c.get("seconds") is not None]  # fmt: skip
+    times = [c.seconds for r in st["runs"].values() if r.get("candidates") and r["snapshot"].get("renderer") != "moss_page"
+             for c in group_of(r).items if c.seconds is not None]  # fmt: skip
     recent = times[-ESTIMATE_SAMPLES:]
     return {"low": min(recent), "high": max(recent), "samples": len(recent)} if recent else None
 

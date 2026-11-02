@@ -21,9 +21,10 @@ import { split, t2vRequest, toRequest, type Values } from './request'
 // (MOSS Base or SFT); source, mask and MOSS's reference are chips,
 // never numbers; controls are chips, detail_faces and upscale switches); every other schema field
 // becomes a knob in the row under the prompt (MOSS's reference strength only with a reference).
+// Anima's snapref is set by the comic renderer and the character sheet, not here (comic plan 24).
 const PLACED = new Set([
   'prompt', 'negative_prompt', 'ratios', 'loras', 'expand', 'origin', 'engine', 'source', 'mask',
-  'controls', 'detail_faces', 'face_prompt', 'upscale', 'characters', 'cast', 'variant', 'reference',
+  'controls', 'detail_faces', 'face_prompt', 'upscale', 'characters', 'cast', 'variant', 'reference', 'snapref',
 ])
 
 export function GenerateBar(props: {

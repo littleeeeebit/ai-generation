@@ -141,6 +141,11 @@ class Settings:
         }
 
     @property
+    def snapref_path(self) -> Path:
+        """SnapRef v1a, the reference adapter (comic plan 24), with its SHA256SUMS beside it."""
+        return self.models_dir / "controlnet" / "snapref-v1a" / "snapref_v1a.safetensors"
+
+    @property
     def dwpose_dir(self) -> Path:
         return self.models_dir / "pose" / "dwpose"
 

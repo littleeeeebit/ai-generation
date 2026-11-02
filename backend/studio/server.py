@@ -37,6 +37,7 @@ from studio.pipelines.t2i_moss import T2IMoss
 from studio.pipelines.tag_backfill import TagBackfill
 from studio.pipelines.upscale_seedvr2 import UpscaleSeedVR2, cli_command
 from studio.pipelines.video_retime import VideoRetime
+from studio.recipes.character import CharacterReference
 from studio.recipes.comic import (
     ComicBalloonArt,
     ComicBalloonComposite,
@@ -126,7 +127,8 @@ def main() -> None:
             T2VAH3(expander),
             Ref2VAH3(expander),
             T2VAnimaH3(),
-            ComicRender(expander, settings.tags_path, settings),
+            ComicRender(expander, settings.tags_path, settings, tagger=tagger),
+            CharacterReference(),
             ComicCrop(detailer.detector),
             ComicPageRender(settings.seedvr2_weights_dir),
             ComicPageCut(),

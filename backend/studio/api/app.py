@@ -63,6 +63,7 @@ from studio.pipelines.anima_base import AnimaRequest, LoraRef, artifact
 from studio.pipelines.base import Output, Pipeline
 from studio.pipelines.h3 import H3LoraRef, H3Request, Ref2VARequest
 from studio.pipelines.i2v_wan22 import I2VRequest, WanLoraRef
+from studio.recipes import character as character_recipe
 from studio.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -591,6 +592,22 @@ def create_app(
         values = character_values(body, CharacterPatch, request)
         row = save_character(lambda: store(request).update(Character, id, **values, updated_at=now()))
         return character_info(row, request.app.state.queue.context)
+
+    @app.post("/characters/{id}/reference", response_model=Job, status_code=202)
+    async def render_reference(id: int, request: Request):
+        """Comic plan 24: the sheet's reference picture drawn on Anima (character.reference); the
+        job puts it first among the sheet's references when it is done."""
+        row = store(request).get(Character, id)
+        if row is None:
+            raise HTTPException(404, "이미 지워진 캐릭터")
+        if not row.tags.strip():
+            raise HTTPException(422, "태그가 있어야 참고 그림을 그릴 수 있음")
+        if "character.reference" not in pipelines:
+            raise HTTPException(404, "unknown pipeline 'character.reference'")
+        try:
+            return request.app.state.queue.submit("character.reference", {"character_id": id, "image": character_recipe.image_request(row)})
+        except ValidationError as e:
+            raise HTTPException(422, json.loads(e.json(include_url=False)))
 
     @app.delete("/characters/{id}", status_code=204)
     async def delete_character(id: int, request: Request):

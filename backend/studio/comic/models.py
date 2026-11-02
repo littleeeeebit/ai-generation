@@ -143,6 +143,9 @@ class RenderExpand(Doc):
 
 
 MAX_CANDIDATES = 8
+# Plan 24: a group and its one identity retry, as many again; retry candidates are held outside the
+# stored group (service._candidate_storage), whose indices a reader before plan 24 bounds at 8.
+MAX_INDEX = 2 * MAX_CANDIDATES
 
 
 class SceneColour(Doc):
@@ -291,20 +294,33 @@ class Detail(Doc):
     seconds: float | None = None
 
 
+class Identity(Doc):
+    """A candidate's identity check (comic plan 24): the leads' identity tags the tagger found on it
+    and missed (comic.identity); `agreement` found / (found + missed), None with none countable."""
+
+    agreement: float | None = Field(None, ge=0, le=1)
+    found: list[str] = []
+    missed: list[str] = []
+
+
 class PanelCandidate(Doc):
     """One image of a panel's candidate group: its render seed, the raw image it made (before any
     later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
     render failed (`error`); both are what a resume renders. `detail`: its face detail once it was
-    kept (phase 14), an image of its own, never another candidate."""
+    kept (phase 14), an image of its own, never another candidate. Plan 24's `identity`,
+    `strength` and `dropped` are stored apart from the group (service._candidate_storage)."""
 
-    index: int = Field(ge=0, lt=MAX_CANDIDATES)
+    index: int = Field(ge=0, lt=MAX_INDEX)
     seed: int = Field(ge=0, lt=2**32)
     raw_artifact_id: int | None = None
     score: Score | None = None
-    status: Literal["pending", "rendered", "scored", "failed"] = "pending"
+    # dropped (plan 24): under the identity threshold, so never scored or kept automatically
+    status: Literal["pending", "rendered", "scored", "failed", "dropped"] = "pending"
     error: str | None = None
     seconds: float | None = None  # its render, as measured in the job
     detail: Detail | None = None
+    identity: Identity | None = None
+    strength: float | None = None  # plan 24: the SnapRef strength of an identity retry; None: the request's
 
 
 class Selection(Doc):

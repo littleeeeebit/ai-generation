@@ -286,7 +286,7 @@ def load_anima(settings: Settings) -> Any:
     import torch
     from diffusers import ModularPipeline
 
-    from studio.engine import attention, lllite, lora, parity
+    from studio.engine import attention, lllite, lora, parity, snapref
 
     from studio.engine import quant
 
@@ -308,6 +308,7 @@ def load_anima(settings: Settings) -> Any:
         pipe.vae.enable_tiling()
     attention.select(pipe.transformer, pipe.text_conditioner, sage=settings.sage)
     lllite.install(pipe, folder / BLOCK_MAP)  # before compile: the graph is traced over it
+    snapref.install(pipe, settings.snapref_path, folder / BLOCK_MAP)  # after the LLLites: it wraps their linears
     if settings.step_cache > 0:  # after the LLLites, which sit inside the blocks it hooks; before compile
         from studio.engine import step_cache
 

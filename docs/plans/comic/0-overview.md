@@ -153,6 +153,7 @@ preserved. The 2026-09-24 rows originated in the studio plan.
 | 2026-09-26 | C5 unifying pass | On by default | Yes — recommended off |
 | 2026-09-26 | Colour | Colour by default; monochrome is an option | No |
 | 2026-10-29 | Panel renderer | An episode setting: Anima (default) or MOSS Base + CharRef, Picture 1 the panel's first staged character's first reference. On MOSS the pose controls, face detail, previous-panel i2i and unifying pass (all Anima) are skipped and recorded per panel (`docs/plans/moss/3-comic-renderer.md`) | No |
+| 2026-11-02 | Lead identity on Anima | SnapRef v1a on 2.9B (through the block map) reads each panel's first two staged leads' first references, stitched; ref guidance off. A tagger identity check drops candidates under 0.6 before the aesthetic score, retrying once at strength + 1 (`24-identity.md`) | No — 2.9B passed the grid's margin, so base v1.0 was not needed |
 | 2026-09-26 | Monochrome | `monochrome, greyscale, screentone` added, and every colour tag removed — prompt, expansion and character-sheet tags alike — by a colour-word dictionary match (`blue hair`, `red eyes`, `colorful`, …) | Adds the colour-tag removal |
 
 ### Bubbles and lettering

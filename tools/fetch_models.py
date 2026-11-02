@@ -6,6 +6,7 @@ python tools/fetch_models.py seedvr2 seedvr2-code
 python tools/fetch_models.py wan22-high wan22-low wan22-umt5 wan21-vae
 python tools/fetch_models.py h3-configs h3-vae h3-audio-vae h3-encoder-int8
 python tools/fetch_models.py moss-base-int8 moss-sft-int8 moss-encoder-int8 moss-vae moss-configs
+python tools/fetch_models.py snapref-v1a
 python tools/fetch_models.py --list
 
 Files already present are skipped (a partial Hugging Face download resumes). The entries are in
@@ -97,7 +98,35 @@ def main() -> None:
             if e.flat:  # local_dir keeps the repository subfolder; lift the file out of it
                 got.replace(dest / e.saved(f))
                 shutil.rmtree(dest / f.split("/")[0], ignore_errors=True)
+        if e.sums is not None:
+            bad = check_sums(dest, e)
+            if bad:
+                for f in bad:
+                    (dest / f).unlink(missing_ok=True)  # fetched again next time
+                raise SystemExit(f"{name}: {', '.join(bad)} do not match {e.sums}; removed")
+            print(f"{name}: {len(e.files) - 1} files match {e.sums}")
         print(f"{name}: ready in {dest}")
+
+
+def check_sums(dest: Path, e) -> list[str]:
+    """The entry's files whose sha256 is not the one its SHA256SUMS (`sha  *./path` lines) names;
+    a file the sums do not list counts as not matching."""
+    import hashlib
+
+    from studio.engine.snapref import read_sums
+
+    sums = read_sums(dest / e.sums)
+    bad = []
+    for f in e.files:
+        if f == e.sums:
+            continue
+        h = hashlib.sha256()
+        with open(dest / e.saved(f), "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 22), b""):
+                h.update(chunk)
+        if sums.get(f) != h.hexdigest():
+            bad.append(f)
+    return bad
 
 
 if __name__ == "__main__":

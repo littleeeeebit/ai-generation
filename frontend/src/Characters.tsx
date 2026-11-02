@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
-import { api, charactersQuery, errorText, MAX_REFERENCES, posterUrl, type Character, type CharacterLoras, type H3LoraRef, type LoraRef, type WanLoraRef } from './api'
+import { api, awaitJob, charactersQuery, errorText, MAX_REFERENCES, posterUrl, type Character, type CharacterLoras, type H3LoraRef, type LoraRef, type WanLoraRef } from './api'
 import { CharacterThumb } from './CharacterChips'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
@@ -126,6 +126,10 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
         </Field>
         <Field label={`참고 그림 (${d.references.length}/${MAX_REFERENCES}, 끌어서 순서 바꿈)`}>
           <References value={d.references} onChange={(references) => set({ references })} />
+          {d.id !== undefined && (
+            <MakeReference id={d.id} unsaved={d.tags !== initial.tags}
+              onMade={(art) => setD((v) => ({ ...v, references: [art, ...v.references.filter((r) => r !== art)].slice(0, MAX_REFERENCES) }))} />
+          )}
         </Field>
         <Field label="Anima LoRA">
           <LoraChips value={(d.loras.anima ?? []) as LoraRef[]} prompt={d.tags} onChange={(v) => setLoras('anima', v)} onPrompt={(tags) => set({ tags })} />
@@ -222,6 +226,42 @@ export function Field({ label, children }: { label: string; children: React.Reac
     <div className="space-y-1.5">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       {children}
+    </div>
+  )
+}
+
+/** Comic plan 24: the sheet's saved tags drawn on Anima on a white ground, whole and standing
+ *  (character.reference); the job puts the picture first among the sheet's references, and the
+ *  draft takes it too. A comic panel draws its lead from that first reference. */
+function MakeReference({ id, unsaved, onMade }: { id: number; unsaved: boolean; onMade: (artifact: number) => void }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // awaitJob, not a refetchInterval query: an interval pauses while the window is hidden, and the
+  // button would stay busy after the job ended.
+  async function start() {
+    setError(null)
+    setBusy(true)
+    try {
+      onMade(await awaitJob(async () => {
+        const { data, error: e } = await api.POST('/characters/{id}/reference', { params: { path: { id } } })
+        if (e || !data) throw new Error(errorText((e as { detail?: unknown } | undefined)?.detail))
+        return data.id
+      }))
+      qc.invalidateQueries({ queryKey: charactersQuery.queryKey })
+    } catch (e) {
+      setError((e as Error).message || '그리지 못함')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Button type="button" size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={() => void start()}>
+        {busy ? '그리는 중…' : '참고 그림 만들기'}
+      </Button>
+      <span className="text-xs text-muted-foreground">{unsaved ? '저장한 태그로 그림' : '흰 배경 · 전신 · 정면, 첫 참고 그림이 됨'}</span>
+      {error && <span role="alert" className="text-xs text-destructive break-words">{error}</span>}
     </div>
   )
 }
