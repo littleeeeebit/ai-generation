@@ -54,7 +54,7 @@ from collections.abc import Callable
 
 from pydantic import ValidationError
 
-from studio.comic import export, layouts, lettering, mica, poses, scoring, service
+from studio.comic import cast_stage, export, layouts, lettering, mica, poses, scoring, service
 from studio.comic.models import Page
 from studio.comic.script import NO_LEAD, BeatsInput, PagesInput, PanelsInput
 from studio.engine import llm
@@ -290,9 +290,9 @@ def _script_input(ep: Episode, given: dict | None) -> dict | None:
     if service.status(st, sc, "beats") != "empty" and (written := _written_from(ep)) is not None:
         return written
     if given is not None:
-        return given
+        return cast_stage.input_of(ep, given)
     run = st["runs"].get(service._stage(st, "beats").get("run_id") or "")
-    return run and run.get("input")
+    return cast_stage.input_of(ep, run and run.get("input"))
 
 
 def _written_from(ep: Episode) -> dict | None:
@@ -325,6 +325,9 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     secret, and no provider stands in for another."""
     ps, st, sc, es = service.pages(ep), service.state(ep), service.script(ep), service.settings(ep)
     blocking, info = [], []
+    cast_problem = cast_stage.unfinished(ep)
+    if cast_problem:
+        blocking.append(cast_problem)
     inp = _script_input(ep, given)
     try:
         beats_in = BeatsInput.model_validate(inp) if inp is not None else None
@@ -332,7 +335,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         blocking.append(f"the situation input is not valid: {e.errors()[0]['msg']}")
         beats_in = None
     if given is not None and beats_in is not None and service.status(service.state(ep), sc, "beats") != "empty" \
-            and not _same_input(given, _written_from(ep)):
+            and not _same_input(cast_stage.input_of(ep, given), _written_from(ep)):
         blocking.append("the situation, leads or locations differ from the ones these beats were written from: generate the beats "
                         "again in Script › Beats to run from them, or put the form back as the beats were written")  # fmt: skip
     todo_script = {s: script_todo(ep, s) for s in SCRIPT}
@@ -340,7 +343,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     if "beats" in generates and beats_in is None:
         blocking.append("write the situation, leads and locations (Script › Beats) or the beats first: there is nothing to run from")
     # No character: generated beats would hold none, and stored beats without one leave the panels none to keep.
-    if ("beats" in generates and beats_in is not None and not beats_in.lead_ids) or service.leadless(sc):
+    if (not cast_problem and "beats" in generates and beats_in is not None and not beats_in.lead_ids) or service.leadless(sc):
         blocking.append(NO_LEAD)
     provider = beats_in.provider if beats_in else "gemini"
     if generates and provider in llm.KEYS and not os.environ.get(llm.KEYS[provider], "").strip():

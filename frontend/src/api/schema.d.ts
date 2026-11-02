@@ -71,6 +71,125 @@ export interface paths {
         patch: operations["patch_episode_comics__id__patch"];
         trace?: never;
     };
+    "/comics/{id}/cast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Cast Counts */
+        patch: operations["cast_counts_comics__id__cast_patch"];
+        trace?: never;
+    };
+    "/comics/{id}/cast/{slot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Cast Edit */
+        patch: operations["cast_edit_comics__id__cast__slot_id__patch"];
+        trace?: never;
+    };
+    "/comics/{id}/cast/{slot_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast Remove */
+        post: operations["cast_remove_comics__id__cast__slot_id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/cast/{slot_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast Generate */
+        post: operations["cast_generate_comics__id__cast__slot_id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/cast/{slot_id}/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast Pick */
+        post: operations["cast_pick_comics__id__cast__slot_id__pick_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/cast/{slot_id}/redraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast Redraw */
+        post: operations["cast_redraw_comics__id__cast__slot_id__redraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comics/{id}/cast/{slot_id}/bind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cast Bind */
+        post: operations["cast_bind_comics__id__cast__slot_id__bind_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}/bubbles/{bubble_id}/interior": {
         parameters: {
             query?: never;
@@ -1769,18 +1888,6 @@ export interface components {
             /** Steps */
             steps: number;
         };
-        /** Candidate */
-        Candidate: {
-            /** Layout Id */
-            layout_id: string;
-            /** Score */
-            score: number;
-            /** Parts */
-            parts: {
-                [key: string]: number;
-            };
-            template: components["schemas"]["LayoutTemplate"];
-        };
         /** CandidatesIn */
         CandidatesIn: {
             /** Page Id */
@@ -1801,8 +1908,70 @@ export interface components {
             /** Matching */
             matching: number;
             /** Candidates */
-            candidates: components["schemas"]["Candidate"][];
+            candidates: components["schemas"]["studio__api__comic__Candidate"][];
             fallback: components["schemas"]["GeneratedLayout"];
+        };
+        /** CastBind */
+        CastBind: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Sheet Id */
+            sheet_id: number;
+        };
+        /** CastCounts */
+        CastCounts: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Male */
+            male: number;
+            /** Female */
+            female: number;
+        };
+        /** CastEdit */
+        CastEdit: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Name */
+            name: string;
+            /** Candidate Count */
+            candidate_count: number;
+        };
+        /** CastGenerate */
+        CastGenerate: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
+        /** CastPick */
+        CastPick: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            groups: components["schemas"]["Groups"];
+        };
+        /** CastRedraw */
+        CastRedraw: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            groups: components["schemas"]["Groups"];
+        };
+        /** CastRevision */
+        CastRevision: {
+            /** Expected Revision */
+            expected_revision: number;
         };
         /** CharacterInfo */
         CharacterInfo: {
@@ -2119,6 +2288,8 @@ export interface components {
             }[];
             /** Scenes */
             scenes: components["schemas"]["Scene"][];
+            /** Cast */
+            cast: components["schemas"]["Slot"][] | null;
             /** Sheets */
             sheets: components["schemas"]["BoundSheet"][];
             /** Panels */
@@ -2645,6 +2816,29 @@ export interface components {
             features: components["schemas"]["LayoutFeatures"];
             /** Description */
             description: string;
+        };
+        /** Groups */
+        Groups: {
+            /**
+             * Hair
+             * @default
+             */
+            hair: string;
+            /**
+             * Eyes
+             * @default
+             */
+            eyes: string;
+            /**
+             * Outfit
+             * @default
+             */
+            outfit: string;
+            /**
+             * Body
+             * @default
+             */
+            body: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4264,6 +4458,41 @@ export interface components {
             /** Problems */
             problems: string[];
         };
+        /** Redraw */
+        Redraw: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Job Id */
+            job_id: number;
+            /** Seed */
+            seed: number;
+            /** Tags */
+            tags: string;
+            /** Artifact Id */
+            artifact_id?: number | null;
+            /**
+             * Status
+             * @default queued
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed" | "cancelled";
+            /** Error */
+            error?: string | null;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            groups: components["schemas"]["Groups"];
+            /**
+             * Retagged
+             * @default false
+             */
+            retagged: boolean;
+        };
         /** RefreshIn */
         RefreshIn: {
             /** Expected Revision */
@@ -4791,6 +5020,46 @@ export interface components {
             /** Renders */
             renders: boolean;
         };
+        /** Slot */
+        Slot: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /**
+             * Gender
+             * @enum {string}
+             */
+            gender: "male" | "female";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Candidate Count
+             * @default 1
+             */
+            candidate_count: number;
+            /**
+             * Candidates
+             * @default []
+             */
+            candidates: components["schemas"]["studio__comic__cast_stage__Candidate"][];
+            /** Chosen Id */
+            chosen_id?: string | null;
+            groups?: components["schemas"]["Groups"];
+            /** Sheet Id */
+            sheet_id?: number | null;
+            /**
+             * Redraws
+             * @default []
+             */
+            redraws: components["schemas"]["Redraw"][];
+            /** Request Id */
+            request_id?: string | null;
+        };
         /** SourceCrop */
         SourceCrop: {
             /** Size */
@@ -5102,6 +5371,42 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** Candidate */
+        studio__api__comic__Candidate: {
+            /** Layout Id */
+            layout_id: string;
+            /** Score */
+            score: number;
+            /** Parts */
+            parts: {
+                [key: string]: number;
+            };
+            template: components["schemas"]["LayoutTemplate"];
+        };
+        /** Candidate */
+        studio__comic__cast_stage__Candidate: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Job Id */
+            job_id: number;
+            /** Seed */
+            seed: number;
+            /** Tags */
+            tags: string;
+            /** Artifact Id */
+            artifact_id?: number | null;
+            /**
+             * Status
+             * @default queued
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed" | "cancelled";
+            /** Error */
+            error?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -5269,6 +5574,257 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EpisodePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_counts_comics__id__cast_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastCounts"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_edit_comics__id__cast__slot_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_remove_comics__id__cast__slot_id__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastRevision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_generate_comics__id__cast__slot_id__generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_pick_comics__id__cast__slot_id__pick_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_redraw_comics__id__cast__slot_id__redraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastRedraw"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cast_bind_comics__id__cast__slot_id__bind_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                slot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastBind"];
             };
         };
         responses: {

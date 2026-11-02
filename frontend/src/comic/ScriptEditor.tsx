@@ -100,7 +100,7 @@ function BeatsStage({ episode, jobs, onServer, onReload, beatsDraft: draft, setB
     })
     if (error || !data) return fail('form', pathErrors(detail(error)))
     // The new run holds this input now; a draft edited meanwhile, or not the one sent (Retry), stays.
-    setDraft((d) => (d === input ? null : d))
+    setDraft((d) => (d && JSON.stringify(beatsForm(episode, d)) === JSON.stringify(input) ? null : d))
     await onReload()
   })
 

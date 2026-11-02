@@ -12,15 +12,16 @@ import { LlmPicker } from '../ExpandControls'
 import { LoraChips } from '../LoraChips'
 import { advance, type JobState } from '../jobState'
 import {
-  addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
+  NO_LEAD, addLine, addPanel, applyLayout, blankPage, panelsBeyond, bounds, clampBox, clampPoint, differences, dirty, draftHash, editLine, EMOTION_FONT, EMOTIONS, emptyHistory,
   estimateKo, type Estimate, KO,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   hinted, moveLine, newSfx, outdatedPlacement, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
-  NO_LEAD, RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
   type PanelPose, type Renderer,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type SfxSize, SFX_SIZES, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
+import { CastPanel } from './CastPanel'
 import { ExportPanel } from './ExportPanel'
 import { LayoutPicker, LayoutThumb, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
@@ -318,12 +319,12 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
 
   /** Save when there is something to save (`next`: a draft an action just made, not rendered yet);
    *  the revision to act on next. */
-  async function save(next: Episode = draft): Promise<number | null> {
-    if (!dirty(base, next)) return base.revision
+  async function save(next: Episode = draft, revision = base.revision): Promise<number | null> {
+    if (!dirty(base, next)) return revision
     sending.current = next
     const { data, error, response } = await api.PATCH('/comics/{id}', {
       params: { path: { id } },
-      body: { expected_revision: base.revision, pages: next.pages, title: next.title, settings: next.settings, scenes: next.scenes },
+      body: { expected_revision: revision, pages: next.pages, title: next.title, settings: next.settings, scenes: next.scenes },
     }).finally(() => (sending.current = null))
     if (response.status === 409) {
       await reload() // shows what the other window saved, next to this draft
@@ -890,7 +891,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
 
   return (
     <WithRunner episode={base} beatsDraft={beatsDraft} save={save} onServer={absorb} onReload={reload}
-      onSent={(sent) => setBeatsDraft((d) => (d === sent ? null : d))}>
+      onSent={(sent) => setBeatsDraft((d) => (d && JSON.stringify(beatsForm(base, d)) === JSON.stringify(sent) ? null : d))}>
       {(runner) => (
     // each scroller is `relative`: an sr-only label inside takes it as its containing block instead of
     // <main>, which it stretched into a second, document-wide scrollbar (found in the live check)
@@ -928,6 +929,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             </div>
           )}
 
+          <CastPanel key={id} episode={base} onServer={absorb} onReload={reload} beforeAction={(revision) => save(draft, revision)} />
+
           <section aria-label="상황" className="flex flex-col gap-2">
             <div className="flex items-baseline">
               <label htmlFor="situation" className="text-xs font-medium text-muted-foreground">상황</label>
@@ -935,8 +938,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             </div>
             <Textarea id="situation" rows={3} value={form.situation} className="min-h-20 resize-y text-sm"
               placeholder="비 오는 카페에서 두 친구가 오랜만에 만난다." onChange={(e) => setForm({ situation: e.target.value })} />
-            <CharacterChips value={form.lead_ids ?? []} max={MAX_CAST} onChange={(lead_ids) => setForm({ lead_ids })} />
-            {!form.lead_ids?.length && <p role="alert" className="text-xs font-medium break-words text-destructive">{NO_LEAD}</p>}
+            {base.cast == null && (form.lead_ids?.length ?? 0) > 0 && <CharacterChips value={form.lead_ids ?? []} max={MAX_CAST} onChange={(lead_ids) => setForm({ lead_ids })} />}
           </section>
 
           <RunControl r={runner} asked={renderStop} shown={form.lead_ids?.length ? [] : [NO_LEAD]} onScript={() => openStage(run?.current_stage ?? 'beats')} onTarget={showTarget} />

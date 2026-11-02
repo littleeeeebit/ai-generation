@@ -76,3 +76,103 @@ Visual inspection: the style is more consistent, but ordinary and attractive rem
 identical, especially for the female pair. This is insufficient to claim three reliable looks
 levels. The person has not confirmed this revised tag set. Cast implementation and its
 acceptance checks remain pending; no repository gate or final verification has been run.
+
+The person subsequently selected `Remove looks`. No looks field ships. The four-redraw limit
+remains in scope, and the production cast implementation follows this decision.
+
+## Implementation and focused checks
+
+The production feature is `comic/cast_stage.py`, the `/comics/{id}/cast` routes and
+`comic/CastPanel.tsx`. Slots live in episode stage metadata, with stable UUIDs; no table or
+column migration is needed. Existing episodes without that metadata retain their selected
+character sheets. Cast metadata writes validate the complete stored shape and use episode
+revisions. General episode saves preserve and validate it. Candidates and redraw history are
+server-owned; clients cannot attach arbitrary artifacts through a document save.
+
+The cast routes create/update/remove slots, queue each candidate through the existing t2i
+pipeline, pick, redraw and bind a created character sheet. The renderer switch and both style
+strengths are tested against real request models, with synthetic LoRA files. Both MOSS modes
+use `t2i.moss` Base for portraits, without a reference or Anima LoRAs. The joined appearance
+groups are capped at the character sheet's 2000-character limit before GPU submission.
+
+Focused commands, from the repository root unless noted:
+
+| Command | Result |
+| --- | --- |
+| `conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_cast.py -q` | 11 passed in 16.35 s after the final cleanup pass |
+| `conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic.py backend/tests/test_comic_script.py backend/tests/test_comic_runner.py -q` | 113 passed in 585.14 s |
+| `node --test src/comic/cast.test.ts src/comic/doc.test.ts` in `frontend/` | 44 passed, 0 failed |
+| `node --test tests/cast.test.mjs` in `frontend/` | 4 passed, 0 failed |
+| `npm run gen:api` in `frontend/` | regenerated from the final normal backend on 8765 |
+| `npm run build` in `frontend/` | passed; existing Vite configuration and large-chunk warnings |
+| `npm run lint` in `frontend/` | exit 0; six existing warnings outside changed files |
+| `node --check tools/cast_looks_grid.mjs` and `node --check tools/cast_stage_check.mjs` | passed |
+
+The 113-case run exercises the existing no-lead gate, script acceptance and runner behavior.
+It is reused after the later cast-only joined-tag bound and frontend lifecycle fixes: those
+do not change the existing paths. The cast suite and frontend checks ran again after those
+changes. The browser regression cases cover the candidate-count/name-save race, editing a
+duplicate name and saving with one click, all four redraws and re-tags, sheet creation and
+removal, retirement during an appearance read, completed-redraw recovery under Strict Mode,
+and further name typing while a prior save is pending. Generate and Save persist the displayed
+metadata before doing dependent work, rather than relying on a successful blur request.
+
+The final cleanup audit retained all current regression cases. No obsolete path, duplicate
+test, superseded intermediate test, skip or xfail needed removal. The weak status-only generic
+save assertion was folded into an assertion that the saved cast remains identical; temporary
+debug output was removed. No repository-wide pytest command or final verification was run.
+There is no `verification.toml` or hosted workflow in this checkout; the server owns the
+repository gate and final verification.
+
+## Running app evidence
+
+The normal backend and Vite run on 8765 and 5173 with the same absolute scratch data directory
+used for calibration. The agent authored every prompt and generated every inspected image.
+The scratch LoRA directory remains empty. No user gallery, LoRA metadata or secrets were read.
+
+`node tools/cast_stage_check.mjs` created episode `b0d2624a-bee7-4f3e-b007-ddabc7d70958` through
+the visible browser, entered one male and one female slot, set names, and selected the episode
+style `watercolor, soft pastel colors`. It requested two candidates for the male slot and one
+for the female slot, clicked Generate, waited for the real queue and selected each first image.
+It changed the male outfit group to `red jacket, white shirt`, clicked the same-seed redraw,
+waited for re-tagging, and saved both slots through `POST /characters` and cast binding.
+
+An earlier rehearsal stopped at an incorrect exact-name selector when reopening the episode
+(the existing list button also names the date). That selector was corrected. After the final
+metadata-buffer repair and cleanup audit, the complete command above ran again on a new episode,
+including fresh GPU candidates, redraw, re-tag, sheet creation, reload, measurements and run start.
+The earlier rehearsal is retained under `artifacts/cast-stage/results/live-before-final/`.
+
+The final run through the browser:
+
+1. Reopened both saved slots from the episode list. Their selected candidates, groups, redraw
+   count and sheet IDs persisted; sheets 5 and 6 use the chosen pictures as reference 1.
+2. Measured the editor at 1440 px and 400 px. Document widths equal viewport widths. Cast
+   widths are 768 px and 353 px, with matching scroll widths; cards have 12 px padding.
+   Inputs use 14 px text and 20 px line height. The narrow name field is at least 162 px wide,
+   and its full value is available as a title. Muted labels against cards measure 6.94:1.
+3. Entered the English agent-authored café situation, selected the local script provider,
+   and clicked Run to end. The request carried both saved sheet IDs in slot order and the
+   server returned `running`; no NO_LEAD stop occurred.
+4. Clicked Cancel at local beats work, before any hosted layout call. The final status is
+   `cancelled`, with no attention errors and later stages still pending. No paid call was made.
+
+Final command output: `PASS: b0d2624a-bee7-4f3e-b007-ddabc7d70958; two persisted slots, three
+candidates, one same-seed redraw and re-tag, two sheets, local run started then cancelled`.
+No browser page errors occurred. The acceptance asks that the run starts; this is not a claim
+that this scratch episode completed its script, pages or exports.
+
+The original male portrait is artifact 22, the adjusted portrait 24, both seed 1258995434.
+Artifacts 23 and 25 are the other two candidates. The cold render took 37.243 s; the remaining
+three took 13.611–14.077 s, with a 6.07 GiB peak allocated VRAM. Visual inspection of the labelled contact sheet confirms that
+the black jacket became red and the watercolor style remains; the face and eye interpretation
+can still vary under a tag redraw. The final tagger output, not the requested tags alone,
+is what the sheet stores.
+
+Artifacts remain outside Git under `artifacts/cast-stage/results/live/`: `report.json`,
+`before.png`, `after.png`, `width-1440.png`, `width-400.png` and `adjustment-grid.png`.
+The contact sheet was produced with `conda run --no-capture-output -n ai-generation python
+tools/contact_sheet.py '22,24' --out artifacts/cast-stage/results/live/adjustment-grid.png`.
+Real GPU evidence is Anima; MOSS request construction and reference binding are covered by
+the synthetic backend cases. The check's backend and Vite listeners are stopped by verified
+process IDs after evidence capture. Repository-wide verification remains pending with the server.

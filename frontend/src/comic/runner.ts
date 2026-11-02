@@ -3,6 +3,7 @@ import { api, errorText } from '../api'
 import type { components } from '../api/schema'
 import type { Episode } from './EpisodeEditor'
 import { FORMATS, type Format } from './exports'
+import { castLeads } from './cast'
 
 type BeatsInput = components['schemas']['BeatsInput']
 type Preflight = components['schemas']['RunPreflightOut']
@@ -12,8 +13,12 @@ export const PAGE_GATES: string[] = ['layout', 'render', 'bubbles']
 
 /** The Beats form as it stands: the user's draft, else the latest beats run's input, else empty.
  *  The editor's situation region edits its situation and leads; 세부 설정 › 대본 the rest. */
-export const beatsForm = (episode: Episode, draft: BeatsInput | null): BeatsInput => draft ?? episode.script.beats_run?.input ?? {
-  situation: '', page_count: episode.pages.length, lead_ids: [], location_ids: [], provider: 'gemini', model: null,
+export const beatsForm = (episode: Episode, draft: BeatsInput | null): BeatsInput => {
+  const form = draft ?? episode.script.beats_run?.input ?? {
+    situation: '', page_count: episode.pages.length, lead_ids: [], location_ids: [], provider: 'gemini', model: null,
+  }
+  const ids = castLeads(episode.cast, form.lead_ids)
+  return ids.length === (form.lead_ids?.length ?? 0) && ids.every((id, i) => id === form.lead_ids?.[i]) ? form : { ...form, lead_ids: ids }
 }
 
 const POLL_MS = 1500 // ponytail: a running run is re-read on a timer; a run event on the socket if this shows
@@ -38,7 +43,7 @@ export function useRunner({ episode, beatsDraft, save, onServer, onReload, onSen
   const [pre, setPre] = useState<{ key: string; data: Preflight } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const input = beatsDraft ?? episode.script.beats_run?.input ?? null
+  const input = beatsForm(episode, beatsDraft)
   const sent = input?.situation.trim() ? input : null
   const key = JSON.stringify([id, episode.revision, formats, sent])
 
