@@ -28,6 +28,7 @@ from sqlalchemy.exc import IntegrityError
 
 from studio import storage
 from studio.comic import (
+    cast_stage,
     choice,
     export,
     layouts,
@@ -64,6 +65,7 @@ from studio.comic.models import (
     Point,
     Scene,
     Script,
+    Text,
     overlaps,
 )
 from studio.comic.script import BeatsInput, PagesInput, PanelsInput
@@ -149,6 +151,34 @@ class EpisodeSummary(BaseModel):
     revision: int
     page_count: int
     updated_at: datetime
+
+
+class CastRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+
+
+class CastCounts(CastRevision):
+    male: int = Field(ge=0, le=8)
+    female: int = Field(ge=0, le=8)
+
+
+class CastEdit(CastRevision):
+    name: Annotated[Text, Field(max_length=100)]
+    candidate_count: int = Field(ge=1, le=8)
+
+
+class CastGenerate(CastRevision):
+    request_id: uuid.UUID
+
+
+class CastPick(CastRevision):
+    candidate_id: uuid.UUID
+    groups: cast_stage.Groups
+
+
+class CastRedraw(CastGenerate):
+    groups: cast_stage.Groups
 
 
 class PanelImages(BaseModel):
@@ -596,6 +626,7 @@ class EpisodeDoc(BaseModel):
     settings: EpisodeSettings
     pages: list[dict[str, Any]]  # studio.comic.models.Page
     scenes: list[Scene]
+    cast: list[cast_stage.Slot] | None  # None: the episode still uses the existing sheet picker
     sheets: list[BoundSheet]
     panels: dict[str, PanelStage]  # panel id -> its current render run
     script: ScriptView
@@ -1429,7 +1460,37 @@ def router(settings: Settings) -> APIRouter:
     @r.get("/{id}", response_model=EpisodeDoc)
     async def get_episode(id: str, request: Request):
         """The episode with its ended runs reconciled against their jobs and saved images."""
-        return view(request, service.reconcile(store(request), episode(request, id)))
+        return view(request, service.reconcile(store(request), cast_stage.reconcile(store(request), episode(request, id))))
+
+    @r.patch("/{id}/cast", response_model=EpisodeDoc)
+    async def cast_counts(id: str, body: CastCounts, request: Request):
+        return view(request, call(cast_stage.counts, store(request), request.app.state.queue, episode(request, id),
+                                  body.expected_revision, body.male, body.female))
+
+    @r.patch("/{id}/cast/{slot_id}", response_model=EpisodeDoc)
+    async def cast_edit(id: str, slot_id: str, body: CastEdit, request: Request):
+        return view(request, call(cast_stage.update, store(request), episode(request, id), body.expected_revision,
+                                  slot_id, body.name, body.candidate_count))
+
+    @r.post("/{id}/cast/{slot_id}/remove", response_model=EpisodeDoc)
+    async def cast_remove(id: str, slot_id: str, body: CastRevision, request: Request):
+        return view(request, call(cast_stage.remove, store(request), request.app.state.queue, episode(request, id),
+                                  body.expected_revision, slot_id))
+
+    @r.post("/{id}/cast/{slot_id}/generate", response_model=EpisodeDoc)
+    async def cast_generate(id: str, slot_id: str, body: CastGenerate, request: Request):
+        return view(request, call(cast_stage.generate, store(request), request.app.state.queue, episode(request, id),
+                                  body.expected_revision, slot_id, body.request_id))
+
+    @r.post("/{id}/cast/{slot_id}/pick", response_model=EpisodeDoc)
+    async def cast_pick(id: str, slot_id: str, body: CastPick, request: Request):
+        return view(request, call(cast_stage.pick, store(request), episode(request, id), body.expected_revision,
+                                  slot_id, body.candidate_id, body.groups))
+
+    @r.post("/{id}/cast/{slot_id}/redraw", response_model=EpisodeDoc)
+    async def cast_redraw(id: str, slot_id: str, body: CastRedraw, request: Request):
+        return view(request, call(cast_stage.generate, store(request), request.app.state.queue, episode(request, id),
+                                  body.expected_revision, slot_id, body.request_id, body.groups))
 
     @r.patch("/{id}", response_model=EpisodeDoc)
     async def patch_episode(id: str, body: EpisodePatch, request: Request):
@@ -1447,8 +1508,9 @@ def router(settings: Settings) -> APIRouter:
     async def delete_episode(id: str, request: Request):
         """The episode and its exports. The images its jobs made stay (hidden from the gallery;
         cleaning them up is not part of phase 1)."""
-        st = service.state(episode(request, id))
-        if episode_writers[id] or any(run.get("status") == "running"
+        ep = episode(request, id)
+        st = service.state(ep)
+        if episode_writers[id] or any(cast_stage.active(store(request), s) for s in cast_stage.read(ep) or []) or any(run.get("status") == "running"
                for group in ("runs", "orchestrations", "exports") for run in st.get(group, {}).values()):
             raise HTTPException(409, "실행 중인 작업이 있어 에피소드를 삭제할 수 없습니다. 작업이 끝나거나 취소된 후 다시 시도하세요.")
         store(request).delete(Episode, id)

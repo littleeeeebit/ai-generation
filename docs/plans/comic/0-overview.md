@@ -27,6 +27,7 @@ one another. Add small comic modules when needed, registered in `server.py`.
 ### Stage flow
 
 ```text
+episode cast slots → portrait candidates → pick / same-seed tag-group edits → character sheets
 situation + cast + locations + settings
   → beats [gate] → page split [gate] → panel script [gate]
   → layout [gate]
@@ -40,6 +41,15 @@ Continuation belongs to rendering: a dependent panel consumes its predecessor’
 detailed art before colour matching. Render in dependency order. Gates pause for edits.
 Run to end skips successful review gates; errors stop the affected dependency chain.
 Manual operations remain available.
+
+The cast stage lives above the situation inside the episode editor. Gender counts create up
+to eight episode-owned slots; each generates one to eight portraits with the episode renderer
+and style layer. Picking and editing use the existing appearance route, queue and tagger.
+Four redraw attempts per slot are allowed across candidate picks. Saving makes an ordinary
+character sheet with the chosen picture as its first reference, then binds it as a lead in
+slot order. Removing a slot before beats acceptance leaves its sheet in Characters. Looks was
+removed after the person's comparison-grid judgment. See [the layout](../../../DESIGN.md#comic-cast-stage)
+and [verification](../../verification/cast-stage.md). The existing no-lead gate remains.
 
 ### Persistent contracts
 

@@ -421,6 +421,19 @@ class Store:
             s.commit()
             return s.get(Episode, id) if done.rowcount == 1 else None
 
+    def add_episode_character(self, sheet: Character, id: str, revision: int,
+                              values: Callable[[int], dict]) -> Character | None:
+        """Create a sheet and bind it in the episode together; a failed revision check rolls both back."""
+        with Session(self._engine, expire_on_commit=False) as s:
+            s.add(sheet)
+            s.flush()
+            done = s.exec(update(Episode).where(Episode.id == id, Episode.revision == revision)
+                          .values(**values(sheet.id), revision=revision + 1, updated_at=now()))
+            if done.rowcount != 1:
+                return None
+            s.commit()
+            return sheet
+
     def lora_metas(self) -> dict[str, LoraMeta]:
         with Session(self._engine) as s:
             return {m.name: m for m in s.exec(select(LoraMeta))}

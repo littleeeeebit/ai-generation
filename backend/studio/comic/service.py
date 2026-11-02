@@ -152,6 +152,7 @@ import numpy as np
 from PIL import Image
 
 from studio.comic import (
+    cast_stage,
     bubbles,
     choice,
     colour,
@@ -555,6 +556,7 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     limits, the new ones when they change with it, and overlapping frames (Invalid), and the scenes
     when they come too. A panel's image, seed and render size stay what the store holds: only a
     render or an import sets them."""
+    cast_stage.read(ep)
     new = Pages.model_validate({"pages": raw_pages}).pages
     if (why := lettering.check(new, new_settings or settings(ep))) is not None:
         raise Invalid(why)
@@ -3169,6 +3171,10 @@ def start_script(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
     sc, extra = script(ep), {}
     if stage == "beats":
         inp = script_mod.BeatsInput.model_validate(raw)
+        if why := cast_stage.unfinished(ep):
+            raise Invalid(why)
+        if (ids := cast_stage.leads(ep)) is not None:
+            inp.lead_ids = ids
         if not inp.lead_ids:
             raise Invalid(script_mod.NO_LEAD)
         _hold(store, sc, set(inp.lead_ids), set(inp.location_ids))
@@ -3890,6 +3896,7 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
         "settings": es.model_dump(),
         "pages": [p.model_dump(mode="json") for p in ps],
         "scenes": [s.model_dump(mode="json") for s in sc.scenes],
+        "cast": None if cast_stage.read(ep) is None else [s.model_dump(mode="json") for s in cast_stage.read(ep)],
         "sheets": [
             {**s.model_dump(), "kind": kind, "live": _live(store, Model, s)}
             for kind, Model, held in (("character", Character, sc.sheets.characters), ("location", Location, sc.sheets.locations))

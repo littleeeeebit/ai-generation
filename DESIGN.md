@@ -1603,6 +1603,60 @@ pass` and `Keep poses in the pass` switches are gone.
   - Object list rows still truncate, with the full text in their title. They are an index, and
     고른 것 shows the whole text.
 
+## Comic: cast stage
+
+Who: a creator starting an episode without character sheets. To do: make and finish its cast
+before writing the situation. Success: each finished slot is a character sheet bound as a lead.
+This replaces the bare character chips in the run-first sketch above. Existing episodes without
+cast slots retain their selected sheets. The PR #63 no-lead checks remain in the backend.
+
+```text
+← Comics · episode title
+Cast                 Male [1]  Female [1]    Up to 8 total
+┌ Male · Name [____________]  Candidates [1–8] [Generate candidates] [Remove]
+│ [candidate / seed] [candidate / seed] …
+│ [chosen portrait]   Hair   [tags]
+│                     Eyes   [tags]
+│                     Outfit [tags]
+│                     Body / other [tags]
+│                     [Redraw with same seed]  0/4  [Save as sheet]
+└ Sheet #id · bound as lead (after saving)
+┌ Female · …
+Situation [textarea]
+[Run to end]
+Page tabs · canvas · existing editor controls
+```
+
+The count row creates episode-owned slots, with one candidate by default. At most eight slots
+and eight candidates per generation; GPU work uses the existing serial queue. The episode's
+renderer draws every portrait: Anima receives its style tags and style LoRAs, while both MOSS
+renderers use MOSS Base with style tags. MOSS style LoRAs are skipped as elsewhere in the editor.
+
+Picking reads the existing appearance route. All tags stay editable in four groups; unclassified
+tags stay in body/other. A group edit requires a same-seed redraw before sheet saving. The queue
+tags the new picture, and the editor reads its appearance again, including after reload. Four
+redraw attempts are allowed per slot across picks and new candidate batches; failed attempts count.
+
+Saving calls `POST /characters`, uses the chosen picture as reference 1, and creates the sheet
+and slot binding in one transaction. A retry returns the saved sheet; leaving the editor cannot
+interrupt the binding. Duplicate-name errors appear at the name field. Saved slots are read-only except
+for removal; removal keeps the sheet in Characters. Cast changes stop when beats are accepted
+or an episode run is active. The beats form takes lead IDs in slot order, and unfinished slots
+show their own blocking message before the no-lead check.
+
+Reuse the existing dark neutral palette, 14/20 controls, 12/16 labels and notes, 8 px within
+groups, 16 px between slots, 12 px card padding and 10 px card radii. Candidate buttons wrap;
+the chosen portrait and groups stack on narrow screens. All inputs have labels, selection uses
+`aria-pressed`, errors use `role=alert`, and asynchronous progress uses `role=status`.
+
+Requests belong to the local episode captured when the panel mounts. Metadata writes are
+serialized and revision-checked. A screen generation token discards late results and prevents
+dependent writes after retirement; already accepted queue jobs keep their ordinary assets.
+
+Looks is deliberately absent. After two labelled same-seed comparison grids, the person chose
+to remove it: ordinary and attractive did not separate reliably. The comparison record is in
+[cast-stage verification](docs/verification/cast-stage.md).
+
 ## Developer mode
 
 ```
