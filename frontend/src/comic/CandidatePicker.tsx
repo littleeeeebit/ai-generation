@@ -8,7 +8,7 @@ import { 초 } from './doc'
 type Stage = components['schemas']['PanelStage']
 type Group = components['schemas']['PanelCandidates']
 
-const BY: Record<string, string> = { score: '최고 점수', manual: '직접 고름', single: '하나뿐', identity: '인물 일치' }
+const BY: Record<string, string> = { score: '최고 점수', manual: '직접 고름', single: '하나뿐' }
 
 /**
  * A panel's candidates as a contact sheet: each image with its provisional score and seed, the

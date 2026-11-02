@@ -5,13 +5,15 @@ Fake t2i, scorer and tagger; synthetic sheets, dictionary and images."""
 import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
-from test_comic import FakeDetail, FakeI2I, FakeT2I, get
+from test_comic import FakeDetail, FakeI2I, FakeT2I, get, render_panel
 from test_comic_candidates import (  # noqa: F401 - an autouse fixture
     Scorer,
     install_scorer,
+    keep,
     synthetic_sizes,
 )
 from test_comic_moss import rendered, stored, two_leads
+from test_comic_rollback import checkout, start_reader
 
 from studio.api.app import create_app
 from studio.comic import identity, runner, service
@@ -31,8 +33,8 @@ HANA = ["short_hair", "blonde_hair"]
 
 
 class StubTagger:
-    """Stands in for the PixAI tagger: each call answers with the next of `answers` (tag names), then
-    with both leads' tags."""
+    """Stands in for the PixAI tagger: each call answers with the next of `answers` (tag names, or an
+    exception it raises), then with both leads' tags."""
 
     available = True
 
@@ -45,7 +47,10 @@ class StubTagger:
 
     def tag(self, image):
         self.calls += 1
-        return [Tag(n, 0, 0.9) for n in (self.answers.pop(0) if self.answers else MINA + HANA)]
+        answer = self.answers.pop(0) if self.answers else MINA + HANA
+        if isinstance(answer, Exception):
+            raise answer
+        return [Tag(n, 0, 0.9) for n in answer]
 
 
 @pytest.fixture
@@ -121,33 +126,112 @@ def test_candidates_under_the_threshold_are_dropped_before_scoring(w):
     # in the panel's lead order: Hana, then Mina
     assert first["identity"] == {"agreement": 1.0, "found": HANA + MINA, "missed": []}
     assert second["status"] == "dropped" and second["identity"] == {"agreement": 0.25, "found": ["long_hair"], "missed": [*HANA, "black_hair"]}
-    assert group["selected_index"] == 0 and group["selected_by"] == "identity" and w.scorer.calls == []
+    assert group["selected_index"] == 0 and group["selected_by"] == "single" and w.scorer.calls == []
     assert "identity" in group["timing"]
 
 
-def test_a_panel_none_of_whose_candidates_agree_renders_once_more_at_a_higher_strength(w):
+@pytest.mark.parametrize("count", [1, 5, 8])
+def test_a_panel_none_of_whose_candidates_agree_renders_as_many_again_at_a_higher_strength(w, count):
     ep, *_ = two_leads(w.c, renderer="anima")
-    w.tagger.answers = [[], [], MINA + HANA, MINA + HANA]
-    w.scorer.values = [0.3, 0.8]
-    ep = rendered(w.c, ep, count=2)
+    w.tagger.answers = [[]] * count  # the first `count` agree with nothing; the retry's all agree
+    w.scorer.values = [0.5] * count
+    ep = rendered(w.c, ep, count=count)
     group = stage(w, ep)["candidates"]
-    assert [r.get("snapref", {}).get("strength") for r in w.t2i.requests] == [None, None, 1.0, 1.0]
-    assert [c["status"] for c in group["items"]] == ["dropped", "dropped", "scored", "scored"]
-    assert [c["strength"] for c in group["items"]] == [None, None, 1.0, 1.0]
-    assert [c["seed"] for c in group["items"]] == [group["base_seed"] + i for i in range(4)]
-    [paths] = w.scorer.calls  # only the two that agree are scored
-    assert len(paths) == 2 and group["selected_index"] == 3 and group["selected_by"] == "score"
+    assert [r.get("snapref", {}).get("strength") for r in w.t2i.requests] == [None] * count + [1.0] * count
+    assert [c["index"] for c in group["items"]] == list(range(2 * count))
+    assert [c["status"] for c in group["items"]] == ["dropped"] * count + ["scored" if count > 1 else "rendered"] * count
+    assert [c["strength"] for c in group["items"]] == [None] * count + [1.0] * count
+    assert [c["seed"] for c in group["items"]] == [group["base_seed"] + i for i in range(2 * count)]
+    assert [len(p) for p in w.scorer.calls] == ([count] if count > 1 else [])  # only those that agree are scored
+    assert group["selected_index"] == count and group["selected_by"] == ("score" if count > 1 else "single")
     run = service._current_run(service.state(stored(w.c, ep)), ep["pages"][0]["panels"][0]["id"])
-    assert [s["candidate"] for s in run["steps"]] == [0, 1, 2, 3] and all(s["outputs"] for s in run["steps"])
+    assert [s["candidate"] for s in run["steps"]] == list(range(2 * count)) and all(s["outputs"] for s in run["steps"])
 
 
-def test_with_none_agreeing_after_the_retry_the_closest_go_on(w):
+# Forms of a group none of whose candidates ever agrees: (count, references kept, tagger answers).
+NONE_AGREE = {
+    "one candidate without references (no retry)": (1, False, [[]]),
+    "two candidates and their retry": (2, True, [[], [], ["long_hair"], ["long_hair", "black_hair"]]),
+}
+
+
+@pytest.mark.parametrize("form", NONE_AGREE)
+def test_with_none_agreeing_none_is_selected_and_the_user_keeps_one(w, form):
+    count, references, answers = NONE_AGREE[form]
+    ep, mina, hana, _ = two_leads(w.c, renderer="anima")
+    if not references:
+        for lead in (mina, hana):
+            w.c.patch(f"/characters/{lead}", json={"references": []})
+    w.tagger.answers = list(answers)
+    ep = rendered(w.c, ep, count=count)
+    st, pid = stage(w, ep), ep["pages"][0]["panels"][0]["id"]
+    group = st["candidates"]
+    assert [c["status"] for c in group["items"]] == ["dropped"] * len(answers) and w.scorer.calls == []
+    assert group["selected_index"] is None and group["selected_by"] is None and group["selections"] == []
+    assert "identity" in group["score_error"] and st["run_status"] == "review"
+    assert get(w.c, ep)["pages"][0]["panels"][0]["image_id"] is None  # nothing kept for the panel by itself
+    last = len(answers) - 1
+    doc = keep(w.c, get(w.c, ep), pid, last)  # a dropped one, kept by hand
+    group = doc["panels"][pid]["candidates"]
+    assert group["selected_index"] == last and group["selected_by"] == "manual"
+    assert doc["pages"][0]["panels"][0]["image_id"] is not None
+
+
+class Died(RuntimeError):
+    """Not a ScoreError: the job fails, to be resumed."""
+
+
+# Where a run fails after its identity retry was planned: (first run's tagger answers, scorer failure).
+AFTER_RETRY = {
+    "tagging the retry": ([[], [], Died("tagger")], None),
+    "scoring the retry": ([[], []], Died("scorer")),
+}
+
+
+@pytest.mark.parametrize("where", AFTER_RETRY)
+def test_a_resumed_run_never_retries_its_group_again(w, where):
+    answers, fail = AFTER_RETRY[where]
     ep, *_ = two_leads(w.c, renderer="anima")
-    w.tagger.answers = [[], [], ["long_hair"], ["long_hair", "black_hair"]]
-    ep = rendered(w.c, ep, count=2)
+    w.tagger.answers, w.scorer.fail = list(answers), fail
+    r = render_panel(w.c, get(w.c, ep), count=2)
+    assert wait_for(w.c, r.json()["job_id"], "done", "failed")["status"] == "failed"
+    assert len(w.t2i.requests) == 4 and stage(w, ep)["resume"] == []
+    w.tagger.answers, w.scorer.fail = [[]] * 4, None  # the resume finds none agreeing either
+    r = render_panel(w.c, get(w.c, ep), count=None, resume=True)
+    assert r.status_code == 202, r.text
+    assert wait_for(w.c, r.json()["job_id"], "done")["status"] == "done"
     group = stage(w, ep)["candidates"]
-    assert [c["status"] for c in group["items"]][:3] == ["dropped"] * 3
-    assert group["selected_index"] == 3 and group["selected_by"] == "identity"
+    assert len(w.t2i.requests) == 4 and [c["index"] for c in group["items"]] == [0, 1, 2, 3]
+    assert [c["strength"] for c in group["items"]] == [None, None, 1.0, 1.0]
+    assert group["selected_index"] is None and [c["status"] for c in group["items"]] == ["dropped"] * 4
+    run = service._current_run(service.state(stored(w.c, ep)), ep["pages"][0]["panels"][0]["id"])
+    assert run["steps"] == []  # the resume planned nothing to render
+
+
+PR_BASE = "962d721d39226bf163f15075fc9bf0844b195631"  # the reader this branch must roll back to
+
+
+@pytest.fixture(scope="module")
+def pr_base(tmp_path_factory):
+    return checkout(tmp_path_factory, PR_BASE)
+
+
+def test_a_checked_group_reads_and_edits_on_the_pr_base_and_keeps_its_checks(w, settings, pr_base):
+    ep, *_ = two_leads(w.c, renderer="anima")
+    w.tagger.answers = [[]] * 7 + [["long_hair"]]  # none of eight agree: a retry of eight, indices 8..15
+    w.scorer.values = [0.1] * 7 + [0.9]
+    ep = rendered(w.c, ep, count=8)
+    before = stage(w, ep)["candidates"]
+    assert before["selected_index"] == 15 and len(before["items"]) == 16
+    run = service._current_run(service.state(stored(w.c, ep)), ep["pages"][0]["panels"][0]["id"])
+    base_items = run["candidates"]["items"]  # what the PR base reads: its own fields and statuses only
+    assert len(base_items) == 8 and not any(k in c for c in base_items for k in service.HELD)
+    assert {c["status"] for c in base_items} <= {"pending", "rendered", "scored", "failed"}
+    for edit in (False, True):
+        result = start_reader(pr_base, settings, ep["id"], edit=edit)
+        assert result.returncode == 0, result.stderr
+        after = stage(w, ep)["candidates"]
+        assert after["items"] == before["items"] and after["selected_index"] == 15 and after["selected_by"] == "score"
 
 
 # --- the sheet's reference ------------------------------------------------------------------------------

@@ -3258,7 +3258,8 @@ export interface components {
          * @description One image of a panel's candidate group: its render seed, the raw image it made (before any
          *     later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
          *     render failed (`error`); both are what a resume renders. `detail`: its face detail once it was
-         *     kept (phase 14), an image of its own, never another candidate.
+         *     kept (phase 14), an image of its own, never another candidate. Plan 24's `identity`,
+         *     `strength` and `dropped` are stored apart from the group (service.put_group).
          */
         PanelCandidate: {
             /** Index */
@@ -3300,7 +3301,7 @@ export interface components {
             /** Selected Index */
             selected_index?: number | null;
             /** Selected By */
-            selected_by?: ("score" | "manual" | "single" | "identity") | null;
+            selected_by?: ("score" | "manual" | "single") | null;
             /**
              * Selections
              * @default []
@@ -4733,7 +4734,7 @@ export interface components {
              * By
              * @enum {string}
              */
-            by: "score" | "manual" | "single" | "identity";
+            by: "score" | "manual" | "single";
             /** At */
             at: string;
         };

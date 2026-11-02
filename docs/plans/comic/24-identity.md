@@ -120,8 +120,18 @@ Each candidate's PixAI tags are matched against its leads' identity tags with `t
 Those tags are the sheet tags the dictionary files as general that name hair colour, length or
 style, eye colour, or an outfit noun, limited to what the final prompt still asks for. Candidates
 under `THRESHOLD` are dropped before aesthetic scoring. If no candidate agrees, the panel renders
-once more at SnapRef strength + 1. The candidate picker shows each candidate's agreement and the
-tags it missed.
+once more at SnapRef strength + 1: as many candidates again as the group has (indices `count` to
+`2*count-1`, below `MAX_INDEX` = 16), once per group, so a resumed run never retries again. A
+dropped candidate is never selected automatically: when none agrees even after the retry, the run
+waits in review with no selection and a score error saying so, and the user keeps one by hand,
+a dropped one included. The candidate picker shows each candidate's agreement and the tags it
+missed.
+
+Storage stays readable by the PR base (962d721), whose `PanelCandidate` forbids unknown fields and
+whose statuses and `selected_by` values are fewer: `service.put_group` keeps the base fields in the
+run's `candidates` (a dropped candidate stored as `rendered` or `scored`, indices from 8 on left
+out) and holds `identity`, `strength`, `dropped` and the retry candidates past 8 under the run's
+`identity` key; `service.group_of` merges them on every read.
 
 ### 5. The grid
 
@@ -160,8 +170,10 @@ fit in free VRAM, `ref_megapixels` falls to 0.5 and a timing note records it.
 - the 0.5 MP fallback note, the K/V size, stitch, shrink and APG.
 
 `backend/tests/test_comic_identity.py` covers identity tags by category, drop before scoring, the
-one retry at strength + 1, the closest going on after it, stitched order, the no-reference notice,
-and the sheet's reference route. `backend/tests/test_fetch_models.py` covers the SHA256SUMS check
+one retry at strength + 1 for groups of 1, 5 and 8, no automatic selection when none agrees (with
+and without a retry) and a dropped candidate kept by hand, a resumed run that never retries again,
+the PR-base reader reading and editing an episode with a 16-candidate checked group, stitched
+order, the no-reference notice, and the sheet's reference route. `backend/tests/test_fetch_models.py` covers the SHA256SUMS check
 of a pinned entry.
 
 ### Live in the app

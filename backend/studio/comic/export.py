@@ -250,8 +250,8 @@ def history(ps: list[Page], st: dict) -> dict[str, list[int]]:
             for run in st["runs"].values():
                 if run.get("panel_id") == pid:
                     held |= set(run.get("outputs", []))
-                    for c in (run.get("candidates") or {}).get("items", []):
-                        held |= {i for i in (c.get("raw_artifact_id"), (c.get("detail") or {}).get("artifact_id")) if i is not None}
+                    for c in service.group_of(run).items if run.get("candidates") else []:  # retry candidates included
+                        held |= {i for i in (c.raw_artifact_id, c.detail and c.detail.artifact_id) if i is not None}
             for e in st.get("colour", {}).values():
                 held |= ids_in(e.get("panels", {}).get(pid, {}))
             for key in ("unify", "upscale", "mirror"):

@@ -19,13 +19,18 @@ from studio.jobs.store import Episode
 BASE = "e256ff53c4ac608784142d631ea5e1703c1e12e2"  # frozen phase 19.5 reader
 
 
+def checkout(tmp_path_factory, commit: str) -> Path:
+    """The backend as it was at `commit`, to start as a frozen reader (start_reader)."""
+    into = tmp_path_factory.mktemp(f"base-{commit[:7]}")
+    archive = subprocess.check_output(["git", "archive", commit, "backend", "assets"], cwd=Path(__file__).resolve().parents[2])
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
+        tree.extractall(into, filter="data")
+    return into / "backend"
+
+
 @pytest.fixture(scope="module")
 def base_backend(tmp_path_factory):
-    checkout = tmp_path_factory.mktemp("phase20-base")
-    archive = subprocess.check_output(["git", "archive", BASE, "backend", "assets"], cwd=Path(__file__).resolve().parents[2])
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
-        tree.extractall(checkout, filter="data")
-    return checkout / "backend"
+    return checkout(tmp_path_factory, BASE)
 
 
 def start_reader(base_backend, settings, episode_id, edit=False, restore_id=None, mutation=None):

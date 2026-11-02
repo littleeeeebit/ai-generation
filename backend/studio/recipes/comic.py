@@ -89,7 +89,14 @@ from studio.comic import (
     service,
     staging,
 )
-from studio.comic.models import MAX_CANDIDATES, MAX_PAGES, MAX_PANELS, ColourMode, Frac
+from studio.comic.models import (
+    MAX_CANDIDATES,
+    MAX_INDEX,
+    MAX_PAGES,
+    MAX_PANELS,
+    ColourMode,
+    Frac,
+)
 from studio.engine import tags
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import ExpandError
@@ -109,7 +116,7 @@ DETAIL_SHARE = 0.85
 class ToRender(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    index: int = Field(ge=0, lt=MAX_CANDIDATES)
+    index: int = Field(ge=0, lt=MAX_INDEX)
     seed: int = Field(ge=0, lt=2**32)
     strength: float | None = None  # plan 24: an identity retry's SnapRef strength
 
@@ -139,10 +146,10 @@ class ComicRenderRequest(BaseModel):
     colour_mode: ColourMode = "colour"  # what the expanded prompt is finalised in
     hint: str | None = None  # phase 19.5: the render hint the expanded prompt ends with (staging.hint)
     count: int = Field(1, ge=1, le=MAX_CANDIDATES)  # the group's candidates; more than one are scored
-    candidates: list[ToRender] = Field(max_length=MAX_CANDIDATES)  # those still to render, in order
+    candidates: list[ToRender] = Field(max_length=MAX_INDEX)  # those still to render, in order
     continuation: Continuation | None = None  # phase 14: i2i from an earlier panel instead of t2i
     detail: dict | None = None  # phase 14: detail.face without source and seed ({prompt: None}: the render's); None: off
-    keep: int | None = Field(None, ge=0, lt=MAX_CANDIDATES)  # phase 14: kept by the user; nothing rendered or scored
+    keep: int | None = Field(None, ge=0, lt=MAX_INDEX)  # phase 14: kept by the user; nothing rendered or scored
     identity: list[str] | None = None  # plan 24: each lead's sheet tags, for the identity check; None: none
 
     @model_validator(mode="after")
@@ -775,9 +782,11 @@ class ComicRender:
 
         timing = {"render": round(render(req.candidates, (0.0, share)), 2)}
         pool = self._identity(req, ctx, image, cont, drawn, render, timing, share)
+        scores = error = None
         if pool is not None and len(pool) < 2:
             model = None  # one left: nothing to score between
-        scores = error = None
+            if not pool:
+                error = "no candidate agreed with the leads' identity tags; keep one by hand"
         if model is not None:
             ctx.check_cancel()
             ctx.with_store(lambda store: service.record_phase(store, req.episode_id, req.run_id, "scoring"))
@@ -810,8 +819,9 @@ class ComicRender:
                   share: float) -> set[int] | None:
         """Plan 24: every rendered candidate tagged and checked against its leads' identity tags; those
         under the threshold dropped. With none agreeing, a render drawing from references runs once more
-        at strength + RETRY_STRENGTH; with none agreeing still, the closest are kept. Returns the indices
-        left for scoring, or None when nothing was checked (no leads, no tagger, a keep run)."""
+        at strength + RETRY_STRENGTH, once a group (service.plan_retry); with none agreeing still, all are
+        dropped and none is selected: the user keeps one by hand. Returns the indices left for scoring,
+        or None when nothing was checked (no leads, no tagger, a keep run)."""
         if req.keep is not None or not req.identity or self.tagger is None or not self.tagger.available or self.tags_path is None:
             return None
         want = identity.tags_of(req.identity, image["prompt"], tags.load(self.tags_path), req.colour_mode == "monochrome")
@@ -843,9 +853,6 @@ class ComicRender:
             began = time.monotonic()
             check()
         pool = {i for i, v in checked.items() if identity.agrees(v)}
-        if not pool and checked:  # none agrees even so: the closest go on
-            best = max(v["agreement"] or 0.0 for v in checked.values())
-            pool = {i for i, v in checked.items() if (v["agreement"] or 0.0) == best}
         timing["identity"] = round(timing.get("identity", 0.0) + time.monotonic() - began, 2)
         ctx.with_store(lambda store: service.record_identity(store, req.episode_id, req.run_id, checked, sorted(set(checked) - pool)))
         return pool

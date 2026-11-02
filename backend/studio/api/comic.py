@@ -44,6 +44,7 @@ from studio.comic.models import (
     DEFAULT_PAGES,
     EXPORT_SCHEMA,
     MAX_CANDIDATES,
+    MAX_INDEX,
     MAX_PAGES,
     MAX_PANELS,
     MAX_SCENES,
@@ -208,7 +209,7 @@ class RenderEstimate(BaseModel):
 class KeepIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int
-    candidate_index: int = Field(ge=0, lt=MAX_CANDIDATES)
+    candidate_index: int = Field(ge=0, lt=MAX_INDEX)
 
 
 class Attention(BaseModel):
