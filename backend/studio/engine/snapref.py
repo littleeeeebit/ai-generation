@@ -517,4 +517,3 @@ def active(pipe) -> bool:
 
 def guided(pipe) -> bool:
     return active(pipe) and pipe.studio_snapref.active.ref.guidance is not None
-
