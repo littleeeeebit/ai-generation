@@ -33,7 +33,10 @@ from pathlib import Path
 
 import torch
 import torch.nn.functional as F
-from diffusers.models.transformers.transformer_cosmos import CosmosAttnProcessor2_0, CosmosTransformerBlock
+from diffusers.models.transformers.transformer_cosmos import (
+    CosmosAttnProcessor2_0,
+    CosmosTransformerBlock,
+)
 from torch import nn
 
 from studio.engine import lora, quant, timing
@@ -397,7 +400,7 @@ def encode(pipe, w: Weights, latent: torch.Tensor, context: torch.Tensor, target
     if tr.config.concat_padding_mask:
         x = torch.cat([x, torch.zeros_like(x[:, :1])], dim=1)
     _, _, _, hl, wl = latent.shape
-    p_t, p_h, p_w = tr.config.patch_size
+    _, p_h, p_w = tr.config.patch_size
     hp, wp = hl // p_h, wl // p_w
     h0 = round((target_hw[0] // p_h) / 2 - hp / 2)
     w0 = round((target_hw[1] // p_w) / 2 - wp / 2)
@@ -503,7 +506,7 @@ def denoise(fields: dict, components, block_state, i: int, t) -> tuple:
         base = forward(batches[-1], False)  # uncond (cond under no CFG) without the reference
         sigma = float(components.scheduler.sigmas[i])
         x = block_state.latents.float()
-        x0 = lambda v: x - sigma * v.float()  # noqa: E731 - flow: x0 = x - sigma * v
+        x0 = lambda v: x - sigma * v.float()  # flow: x0 = x - sigma * v
         mixed = x0(out) + (ref.guidance - 1.0) * (x0(batches[-1].noise_pred) - x0(base))
         out = ((x - apg(mixed, x0(batches[0].noise_pred))) / sigma).to(out.dtype)
     block_state.noise_pred = out
