@@ -115,7 +115,18 @@ Extend test_a_checked_group_reads_and_edits_on_the_pr_base_and_keeps_its_checks.
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Hypothesis confirmed, and the review's recovery case reproduced, by running the actual PR-base application. The 962d721 checkout was started as a subprocess on the test's data dir (`base_does` in backend/tests/test_comic_identity.py), with the base's own test fakes as pipelines, and did what the experiment names. Run against 3aed624's storage (source stashed, new tests kept), 5 of 6 new tests failed:
+
+- test_the_pr_base_recovers_a_group_interrupted_in_its_retry: the base's GET crashed in its reconcile with `StopIteration` (an async generator raised it).
+- test_a_group_the_pr_base_carries_into_a_new_run_keeps_its_checks_and_retry[keeps a candidate with face detail on]: after the base's keep, candidates 0..7 read back as `rendered` with no identity, not `dropped`. The base's keep run had rebuilt the group without run['identity'].
+- the same test's [recovers and resumes an interrupted retry] form, and both forms of test_recovery_never_chooses_a_single_candidate_whose_identity_check_did_not_run (F5, the same round), also failed.
+- test_this_version_recovers_a_group_interrupted_in_its_retry_with_what_the_job_saved passed on both storages.
+
+The fix is the commit after cebd668, 'Hold plan 24's candidate extension in the stage state by image, out of the PR base's group and steps' (service._candidate_storage / _candidate_give). With it, all of these pass, along with test_a_checked_group_reads_and_edits_on_the_pr_base_and_keeps_its_checks and test_a_held_check_follows_its_image_and_is_ignored_once_the_image_differs.
+
+The held data sits at the write and read boundary of the stage state, not in the run. Checks, strength and drops are keyed by raw_artifact_id. Retry candidates, their steps and a selection among them are held per run, and a run the base wrote takes them from its `resumed_from` run when the base seed matches. The base's stored group holds only its own count, steps and a selection among them.
+
+One limit remains: after a rollback the base itself selects as it did before plan 24. A single candidate is chosen without a check, and a base resume scores dropped candidates too, because it cannot know about drops. The current version keeps its own rule.
 
 ## Unresolved limits
 

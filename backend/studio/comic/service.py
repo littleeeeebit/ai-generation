@@ -167,7 +167,6 @@ from studio.comic import (
 from studio.comic import script as script_mod
 from studio.comic.models import (
     MAX_BREAKS,
-    MAX_CANDIDATES,
     MAX_PAGES,
     MAX_PANELS,
     MAX_SCENES,
@@ -419,6 +418,7 @@ def _sfx_storage(values: dict, row: Episode | None = None) -> dict:
     old = old or {}
     st = json.loads(values.get("stage_state_json", stored["stage_state_json"]))
     st.pop("sfx", None)
+    _candidate_storage(st)
     pages_raw = json.loads(values.get("pages_json", stored["pages_json"]))
     script_raw = json.loads(values.get("script_json", stored["script_json"]))
     was_page, was_removed = old.get("pages", {}), old.get("removed", {})
@@ -476,6 +476,7 @@ def state(ep: Episode) -> dict:
                 _sfx_give(_script_sounds(r["result"]), held["runs"].get(rid, {}), SCRIPT_SFX_HELD)
         for e in st["script"].get("panels", {}).get("replaced", []):
             _sfx_give(_script_sounds(e["panels"]), held["replaced"].get(e["hash"], {}), SCRIPT_SFX_HELD)
+    _candidate_give(st)
     return st
 
 
@@ -1110,43 +1111,98 @@ def resumable(st: dict, panel_id: str, h: str) -> tuple[dict, PanelCandidates] |
 
 
 HELD = ("identity", "strength")  # plan 24's candidate fields, which the PR-base PanelCandidate forbids
+CHECKS = "identity_checks"  # the stage-state key _candidate_storage holds plan 24's extension under
 
 
 def group_of(run: dict) -> PanelCandidates:
-    """A run's candidate group as this version reads it: the stored group with plan 24's extension
-    (run["identity"], put_group) laid over it."""
-    ext = run.get("identity") or {}
-    raw = run["candidates"]
-    items = [{**c, **ext.get("items", {}).get(str(c["index"]), {})} for c in raw["items"]] + ext.get("extra", [])
-    return PanelCandidates.model_validate({**raw, "items": items})
+    """A run's candidate group, its plan 24 extension included (state merged it: _candidate_give)."""
+    return PanelCandidates.model_validate(run["candidates"])
 
 
 def put_group(run: dict, group: PanelCandidates) -> None:
-    """Store a run's group so a reader from before plan 24 still validates it, as the sound fields
-    are held out of the pages (_sfx_storage): `candidates` keeps only that reader's fields and values
-    (a dropped candidate as rendered or scored); run["identity"] holds each candidate's check, retry
-    strength and drop by index (`items`), and whole the retry candidates past MAX_CANDIDATES (`extra`),
-    which that reader's index bound refuses. That reader sees the group as before the check: a kept
-    retry candidate past its bound reads as none kept, and the panel's image stays as shown."""
-    base, held, extra = [], {}, []
-    for c in group.items:
-        d = c.model_dump()
-        if c.index >= MAX_CANDIDATES:
-            extra.append(d)
+    run["candidates"] = group.model_dump()
+
+
+def _candidate_storage(st: dict) -> None:
+    """Keep every render run readable, recoverable and rewritable by the PR base (before plan 24),
+    whose PanelCandidate forbids `identity` and `strength`, knows no `dropped` status, and whose
+    recovery looks up every pending step's candidate in the stored group. The base sees each group
+    as it was before its identity check: its own `count` candidates, their steps, and a selection
+    among them (a dropped one as rendered or scored). Held under st[CHECKS]: `checks`, each rendered
+    candidate's check, retry strength and drop by its image (raw_artifact_id), so a group the base
+    carries into a new run (keep, resume) keeps them and an entry whose image is gone is ignored;
+    `runs`, per run, the retry candidates (index >= count), their steps and a selection among them.
+    Idempotent: a state stored as is merges its holdings first (_candidate_give)."""
+    _candidate_give(st)
+    checks, runs = {}, {}
+    for rid, run in st.get("runs", {}).items():
+        raw = run.get("candidates")
+        if not raw:
             continue
-        own = {k: d[k] for k in HELD if d[k] is not None}
-        for k in HELD:
-            del d[k]
-        if c.status == "dropped":
-            own["status"], d["status"] = "dropped", "scored" if c.score is not None else "rendered"
-        if own:
-            held[str(c.index)] = own
-        base.append(d)
-    run["candidates"] = {**group.model_dump(exclude={"items"}), "items": base}
-    if held or extra:
-        run["identity"] = {"items": held, "extra": extra}
+        count, base, held = raw["count"], [], {}
+        for c in raw["items"]:
+            if c["index"] >= count:
+                held.setdefault("items", []).append(c)
+                continue
+            d = {k: v for k, v in c.items() if k not in HELD}
+            own = {k: c[k] for k in HELD if c.get(k) is not None}
+            if c["status"] == "dropped":
+                own["dropped"], d["status"] = True, "scored" if c.get("score") is not None else "rendered"
+            if own and c.get("raw_artifact_id") is not None:
+                checks[str(c["raw_artifact_id"])] = own
+            base.append(d)
+        if steps := [s for s in run["steps"] if s.get("candidate", -1) >= count]:
+            held["steps"] = steps
+            run["steps"] = [s for s in run["steps"] if s.get("candidate", -1) < count]
+        run["candidates"] = {**raw, "items": base}
+        if raw.get("selected_index") is not None and raw["selected_index"] >= count:
+            held["selected"] = [raw["selected_index"], raw["selected_by"]]
+            run["candidates"].update(selected_index=None, selected_by=None)
+        if held:
+            runs[rid] = held
+    if checks or runs:
+        st[CHECKS] = {"checks": checks, "runs": runs}
     else:
-        run.pop("identity", None)
+        st.pop(CHECKS, None)
+
+
+def _candidate_give(st: dict) -> None:
+    """What _candidate_storage held, back on each run: the checks by image (never over a value the
+    run has), its retry candidates, steps and selection. A run the PR base carried a group into
+    (keep, resume: `resumed_from`, the same base seed) and stored without them takes the retry
+    candidates of the run it came from."""
+    held = st.pop(CHECKS, None) or {}
+    checks, kept, runs, done = held.get("checks", {}), held.get("runs", {}), st.get("runs", {}), set()
+
+    def give(rid: str) -> None:
+        if rid in done:
+            return
+        done.add(rid)
+        run, raw = runs[rid], runs[rid].get("candidates")
+        if not raw:
+            return
+        own = kept.get(rid)
+        src = run.get("resumed_from")
+        if own is None and src in runs and (runs[src].get("candidates") or {}).get("base_seed") == raw["base_seed"]:
+            give(src)
+            own = {"items": [dict(c) for c in runs[src]["candidates"]["items"] if c["index"] >= raw["count"]]}
+        own = own or {}
+        for c in raw["items"]:
+            check = checks.get(str(c.get("raw_artifact_id")), {}) if c["index"] < raw["count"] else {}
+            for k in HELD:
+                if c.get(k) is None and check.get(k) is not None:
+                    c[k] = check[k]
+            if check.get("dropped") and c["status"] in ("rendered", "scored"):
+                c["status"] = "dropped"
+        have = {c["index"] for c in raw["items"]}
+        raw["items"] += [c for c in own.get("items", []) if c["index"] not in have]
+        planned = {s.get("candidate") for s in run["steps"]}
+        run["steps"] += [s for s in own.get("steps", []) if s["candidate"] not in planned]
+        if own.get("selected") and raw.get("selected_index") is None:
+            raw["selected_index"], raw["selected_by"] = own["selected"]
+
+    for rid in runs:
+        give(rid)
 
 
 def _to_render(c: PanelCandidate) -> dict:
@@ -1310,6 +1366,7 @@ def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, 
         "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": steps, "attention": None,
         "snapshot": snap, "resumed_from": prev and prev["id"],
         "keep": keep, "detail_hash": detail_hash(es), "phase": "rendering" if keep is None else "detailing",
+        "checks_identity": bool(sent["identity"]),  # plan 24: its candidates are checked before any is chosen
     }  # fmt: skip
     put_group(st["runs"][run_id], group)  # a carried group keeps its identity checks and retry
     st["requests"][request_id] = run_id
@@ -1697,8 +1754,9 @@ def _recover(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run:
 def _recover_candidates(store: Store, ps: list[Page], sc: Script, es: EpisodeSettings, run: dict, job: Job | None, st: dict) -> None:
     """_recover for a candidate group: every candidate step with nothing recorded is matched
     against what the job saved (pipeline, seed and parents; each candidate has its own seed), and
-    one found exactly joins the group. A single candidate, once rendered, settles; a group of more
-    ends as its job did (a crash: failed), keeping what it rendered, to resume: it was never scored.
+    one found exactly joins the group. A single candidate, once rendered and identity-checked when
+    the run asked for it, settles; a group of more ends as its job did (a crash: failed), keeping
+    what it rendered, to resume: it was never scored.
     More than one match is ambiguous and attaches nothing for that candidate."""
     group = group_of(run)
     saved = store.job_artifacts(job.id) if job is not None else []
@@ -1722,8 +1780,11 @@ def _recover_candidates(store: Store, ps: list[Page], sc: Script, es: EpisodeSet
     put_group(run, group)
     how = f"job #{job.id}, which ended {job.status}" + (f" ({job.error})" if job.error else "") if job is not None else "a job that is gone"
     # A single rendered candidate, or a keep run (its choice made at submit): settled without the
-    # face detail it may not have finished, which the panel then offers to run again.
-    if run.get("keep") is not None or (group.count == 1 and not group.missing()):
+    # face detail it may not have finished, which the panel then offers to run again. Not one whose
+    # identity check (plan 24) has not run on every rendered candidate: it ends as a group does, and
+    # its resume checks them before choosing.
+    unchecked = run.get("checks_identity") and any(c.identity is None for c in group.items if c.raw_artifact_id is not None)
+    if run.get("keep") is not None or (group.count == 1 and not group.missing() and not unchecked):
         if run.get("keep") is None:
             _select(group)
         put_group(run, group)

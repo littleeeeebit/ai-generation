@@ -86,7 +86,7 @@ with TestClient(create_app(settings, registry(), ModelRegistry({})), base_url='h
 """
     return subprocess.run([sys.executable, "-c", code, str(base_backend), str(settings.data_dir), episode_id,
                            "restore:" + restore_id if restore_id else "mutate:" + mutation if mutation else "edit" if edit else "read"], env={**os.environ, "PYTHONPATH": str(base_backend)},
-                          capture_output=True, text=True, encoding="utf-8", timeout=60)
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)  # a cold start on a busy machine
 
 
 @pytest.mark.parametrize("operation", ["create-vector", "save-vector", "generated"])

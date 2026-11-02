@@ -127,11 +127,26 @@ waits in review with no selection and a score error saying so, and the user keep
 a dropped one included. The candidate picker shows each candidate's agreement and the tags it
 missed.
 
-Storage stays readable by the PR base (962d721), whose `PanelCandidate` forbids unknown fields and
-whose statuses and `selected_by` values are fewer: `service.put_group` keeps the base fields in the
-run's `candidates` (a dropped candidate stored as `rendered` or `scored`, indices from 8 on left
-out) and holds `identity`, `strength`, `dropped` and the retry candidates past 8 under the run's
-`identity` key; `service.group_of` merges them on every read.
+Storage stays readable, recoverable and rewritable by the PR base (962d721). Its `PanelCandidate`
+forbids unknown fields, it knows fewer statuses and `selected_by` values, and its recovery looks up
+every pending step's candidate in the stored group. The split happens where every episode row is
+written (`service._candidate_storage`, called from `_sfx_storage`) and is undone where the stage
+state is read (`service._candidate_give`, from `state`), as the sound fields are. The base sees each
+group as it was before its identity check: its own `count` candidates, their steps, and a selection
+among them, with a dropped candidate stored as `rendered` or `scored`. Held under the stage-state
+key `identity_checks`:
+
+- `checks`: each rendered candidate's check, retry strength and drop, keyed by its image
+  (`raw_artifact_id`). A group the base carries into a new run (its keep with face detail on, its
+  resume) keeps them, and an entry whose image is gone is ignored.
+- `runs`: per run, the retry candidates (index `count` and up), their steps, and a selection among
+  them. A run the base wrote from a carried group (`resumed_from`, same base seed) takes the retry
+  candidates of the run it came from.
+
+After a rollback the base picks as it did before plan 24 (a single candidate is chosen without a
+check). This version never selects automatically before the check: a single candidate whose job
+failed before its requested check ran (`checks_identity` on the run) is not settled by recovery but
+left failed, and its resume checks it before choosing.
 
 ### 5. The grid
 
@@ -172,7 +187,10 @@ fit in free VRAM, `ref_megapixels` falls to 0.5 and a timing note records it.
 `backend/tests/test_comic_identity.py` covers identity tags by category, drop before scoring, the
 one retry at strength + 1 for groups of 1, 5 and 8, no automatic selection when none agrees (with
 and without a retry) and a dropped candidate kept by hand, a resumed run that never retries again,
-the PR-base reader reading and editing an episode with a 16-candidate checked group, stitched
+recovery that never chooses a single candidate whose check did not run, and the PR-base application
+(a 962d721 checkout run as a subprocess on the same data dir) reading, editing, recovering a group
+interrupted in its retry, keeping a candidate with face detail on, and resuming. After each of
+these, this version still reads every check, drop and retry candidate. Also covered: stitched
 order, the no-reference notice, and the sheet's reference route. `backend/tests/test_fetch_models.py` covers the SHA256SUMS check
 of a pinned entry.
 

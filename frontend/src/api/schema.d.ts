@@ -3259,7 +3259,7 @@ export interface components {
          *     later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
          *     render failed (`error`); both are what a resume renders. `detail`: its face detail once it was
          *     kept (phase 14), an image of its own, never another candidate. Plan 24's `identity`,
-         *     `strength` and `dropped` are stored apart from the group (service.put_group).
+         *     `strength` and `dropped` are stored apart from the group (service._candidate_storage).
          */
         PanelCandidate: {
             /** Index */

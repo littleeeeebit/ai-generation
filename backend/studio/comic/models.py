@@ -143,8 +143,8 @@ class RenderExpand(Doc):
 
 
 MAX_CANDIDATES = 8
-# Plan 24: a group and its one identity retry, as many again; indices from MAX_CANDIDATES on are
-# held outside the stored group (service.put_group), which a reader before plan 24 bounds at 8.
+# Plan 24: a group and its one identity retry, as many again; retry candidates are held outside the
+# stored group (service._candidate_storage), whose indices a reader before plan 24 bounds at 8.
 MAX_INDEX = 2 * MAX_CANDIDATES
 
 
@@ -308,7 +308,7 @@ class PanelCandidate(Doc):
     later pass such as a face detail) and its score. `pending`: not rendered yet, `failed`: its
     render failed (`error`); both are what a resume renders. `detail`: its face detail once it was
     kept (phase 14), an image of its own, never another candidate. Plan 24's `identity`,
-    `strength` and `dropped` are stored apart from the group (service.put_group)."""
+    `strength` and `dropped` are stored apart from the group (service._candidate_storage)."""
 
     index: int = Field(ge=0, lt=MAX_INDEX)
     seed: int = Field(ge=0, lt=2**32)
