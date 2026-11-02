@@ -631,6 +631,7 @@
   "docs/plans/speed/2-cfg-tail.md",
   "docs/plans/speed/3-anima-int8.md",
   "docs/plans/speed/4-tensorrt.md",
+  "docs/research/review-anima-identity-snapref-reference-f4-1.md",
   "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
   "docs/research/review-expand-structured-order-f1-1.md",
   "docs/research/review-expand-structured-order-f1-2.md",
@@ -639,10 +640,10 @@
   "docs/research/review-tag-expansion-repair-f3-1.md"
  ],
  "counts": {
-  "docs": 54,
+  "docs": 55,
   "linked": 34,
   "read": 8,
-  "orphans": 12,
+  "orphans": 13,
   "pages": 12,
   "decisions": 66,
   "injectable_decisions": 10
