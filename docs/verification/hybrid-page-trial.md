@@ -175,7 +175,7 @@ pose and wrists remain somewhat stiff; this is a local improvement, not an anato
 guarantee. The full page retains its faces, background, framing and approved height difference.
 The visible before/after window offers enlarged hand crops, the full lettered pages and
 original PNG links. Its two controls were exercised with no browser page errors. The person's
-judgment of this refinement is pending; the remaining fifteen-page draft was not regenerated.
+judgment was pending at that checkpoint; the remaining fifteen-page draft was not regenerated.
 
 Evidence remains outside Git in `artifacts/romcom-approved/results/hybrid-page/hands/`:
 `report.json`, `manifest.json`, mask/source/output images, preserved before and after crops,
@@ -191,3 +191,20 @@ PID 81924 and Vite PID 13124 were stopped after checking their command lines and
 instance/destination. The file-based comparison remains open. Both trial JavaScript drivers
 pass `node --check`; `git diff --check` passes. No new model download, paid provider call,
 production-code change, push, PR or review was started for this refinement.
+
+## Accepted one-page result
+
+The person selected `Keep this version` after reviewing the hand refinement. The accepted
+comparison artifact is `artifacts/romcom-approved/results/hybrid-page/hands/refined-lettered.png`
+(1702 × 2400), with `refined-page.png` retaining the 1024 × 1440 art without vector dialogue.
+The previous hybrid, raw MOSS image, earlier Anima page and fifteen-page Anima draft remain
+preserved. This acceptance closes the one-page hybrid experiment; it does not approve an
+automatic hybrid renderer, accept the earlier fifteen-page draft's quality, or authorize
+regenerating it. The supervised mask/anchor preparation and remaining wrist stiffness are
+explicit limits. The final comparison window remains open independently of the stopped
+scratch servers. No further generation was performed after acceptance.
+
+The original dependency-recovery and normal-desktop acceptance conditions remain satisfied
+by their existing receipts. The complete Anima draft remains delivered as requested, with its
+documented defects. Focused verification is recorded above and in the linked receipts;
+the repository-wide gate and final verification remain pending and server-owned.
