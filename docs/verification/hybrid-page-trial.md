@@ -145,3 +145,49 @@ and Vite PID 80176 were stopped after process and instance/destination verificat
 The final file-based comparison window was reopened against the last lettered PNGs and
 its controls were rechecked; it remains open. No new fifteen-page run, push, PR or review
 was started. The next step depends on the person's visual judgment.
+
+## Approved hand refinement checkpoint
+
+The person selected `Refine this hybrid`: repair the final panel's overlapping hands on
+this one page, preserving the previous hybrid and all other pages. This does not authorize
+a fifteen-page hybrid replacement or a new automatic renderer. The agent treated both
+interacting hands as one connected region rather than repainting each person's hand in
+isolation. The reviewed mask includes their sleeve junctions but excludes both faces.
+
+The resumed backend instance was `f32d155a-0351-411b-b357-d3c37f42e608`, with the same
+absolute `artifacts/romcom-approved/data/models` destination. The production `GenerateBar`
+was mounted in the existing isolated harness, the actual Generate button was clicked, and
+its POST response was watched before submission. Job 156 produced artifact 139 in 43.839
+seconds, peak allocated VRAM 6.14 GiB. It used the existing Anima LLLite inpainting weight,
+30 steps, CFG 4.5, CFG end 1, strength 0.85, grow 0, feather 8 and seed 202611041. The
+request includes the exact artist tag. No SnapRef was used for this hands-only pass; the
+unmasked faces and clothes provide context. There was one attempt, with no hidden reroll.
+
+The context rectangle is `(432, 1120, 368, 320)` on the 1024 × 1440 hybrid page, enlarged
+to 928 × 800 for generation. Its bounded mask covers the clasp and adjacent sleeves.
+The resulting crop is composited back inside the original mask. Exact comparisons confirm
+zero changed pixels outside the working mask and zero outside the final page hand mask.
+The original six-line lettering document, speaker anchors and protected head regions are
+reused unchanged; text still fits. Previous hybrid PNGs and lettering are retained.
+
+Visual inspection shows a much clearer clasp in place of the fused fingers. The contact
+pose and wrists remain somewhat stiff; this is a local improvement, not an anatomy quality
+guarantee. The full page retains its faces, background, framing and approved height difference.
+The visible before/after window offers enlarged hand crops, the full lettered pages and
+original PNG links. Its two controls were exercised with no browser page errors. The person's
+judgment of this refinement is pending; the remaining fifteen-page draft was not regenerated.
+
+Evidence remains outside Git in `artifacts/romcom-approved/results/hybrid-page/hands/`:
+`report.json`, `manifest.json`, mask/source/output images, preserved before and after crops,
+`refined-page.png`, `refined-lettered.png`, `composite-check.json`, `browser-check.json` and
+the visible comparison screenshot. The assert-based preparation, actual-form driver,
+composite and viewer scripts are in the agent-owned artifact directory. The composite check
+reported `PASS: zero changed pixels outside hand mask; original six-line lettering reused
+unchanged`. No production code or contracts changed after commit `0159409`; its focused
+regression evidence above is reused. This checkpoint changes documentation only.
+
+After the comparison opened and its final screenshot was inspected, the scratch backend
+PID 81924 and Vite PID 13124 were stopped after checking their command lines and the backend
+instance/destination. The file-based comparison remains open. Both trial JavaScript drivers
+pass `node --check`; `git diff --check` passes. No new model download, paid provider call,
+production-code change, push, PR or review was started for this refinement.
