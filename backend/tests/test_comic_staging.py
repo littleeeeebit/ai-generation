@@ -16,12 +16,7 @@ from PIL import Image
 from pydantic import ValidationError
 from test_comic import get, new_episode, save
 from test_comic_bubbles import FRAME, SIZE, Bodies, Faces, page_of, placed_ep, rec, say
-from test_comic_prompts import (  # noqa: F401 - cx and t2i are fixtures
-    character,
-    cx,
-    rendered,
-    t2i,
-)
+from test_comic_prompts import character
 from test_comic_script import (  # noqa: F401 - servers and world are fixtures
     SCENES,
     TWO,
@@ -714,20 +709,6 @@ def test_the_preview_binds_the_cast_of_every_draft_page_it_reads(app):
     assert "Mina" in sheets and "Hana" not in sheets, "a preview stores nothing"
 
 
-def test_an_expanded_render_expands_without_the_hint_and_ends_with_it(cx, t2i):  # noqa: F811
-    mina, hana = character(cx, "Mina", "1girl, long hair"), character(cx, "Hana", "1girl, short hair")
-    ep = new_episode(cx)
-    scene = str(uuid.uuid4())
-    ep["pages"][0]["panels"][0].update(prompt="talking", leads=[mina, hana], scene_id=scene)
-    settings = {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "monochrome", "expand": {"provider": "gemini", "model": None}}
-    ep = save(cx, ep, settings=settings, scenes=[{"id": scene, "staging": [f"lead:{hana}", f"lead:{mina}"]}])
-    assert ep.status_code == 200, ep.text
-    doc, req = rendered(cx, t2i, ep.json())
-    hint = "The girl with short hair stands on the right; the girl with long hair stands on the left."
-    [(locked, _)] = cx.expander.locked
-    assert hint not in locked and req["prompt"].endswith(f"under a clear sky., {hint}")
-    snap = doc["panels"][ep.json()["pages"][0]["panels"][0]["id"]]["snapshot"]
-    assert snap["hint"] == hint and snap["prompt"] == req["prompt"]
 
 
 def test_extras_are_identified_by_their_own_tags():

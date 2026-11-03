@@ -89,13 +89,55 @@ def foreground(found: list, count: int, size: tuple[int, int]) -> list[tuple]:
         return []
     if len(valid) < count:
         raise Review(f"found {len(valid)} foreground people for {count} scripted people")
-    if len(valid) > count and area(valid[count]) >= area(valid[count - 1]) * .15:
-        raise Review("extra comparable foreground people were detected; character assignment is unsafe")
+    if len(valid) > count:
+        last = valid[count - 1][0]
+        for item in valid[count:]:
+            b = item[0]
+            clearly_smaller = (area(item) < area(valid[count - 1]) * .2 and
+                               b[2] - b[0] < (last[2] - last[0]) * .35 and
+                               b[3] - b[1] < (last[3] - last[1]) * .7)
+            if not clearly_smaller:
+                raise Review("extra comparable foreground people were detected; character assignment is unsafe")
     return sorted(valid[:count], key=lambda item: (item[0][0] + item[0][2]) / 2)
 
 
+def frame_polygons(image: Image.Image, count: int) -> list[list[tuple[int, int]]]:
+    """Keep slanted closed frame outlines when no straight gutter separates their columns."""
+    if not 1 <= count <= 8:raise Review('a comic page needs between one and eight panels')
+    try:
+        return [[(a,b),(c,b),(c,d),(a,d)] for a,b,c,d in frames(image,count)]
+    except Review as original:
+        from studio.comic import layouts
+
+        ink = (np.asarray(image.convert('RGB')).max(axis=2) < 90).astype(np.uint8)
+        contours, _ = cv2.findContours(ink, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        polygons = []
+        for contour in contours:
+            if cv2.contourArea(contour) < image.width * image.height * .03:
+                continue
+            polygon = cv2.approxPolyDP(contour, .005 * cv2.arcLength(contour, True), True)
+            if not 3 <= len(polygon) <= 8 or not cv2.isContourConvex(polygon):
+                raise original
+            if cv2.contourArea(polygon, oriented=True) < 0:polygon = polygon[::-1]
+            polygons.append([tuple(map(int, point)) for point in polygon.reshape(-1,2)])
+        if len(polygons) != count:raise original
+        boxes = []
+        for polygon in polygons:
+            xs, ys = zip(*polygon);a,b,c,d = min(xs),min(ys),max(xs),max(ys)
+            dx,dy = (c-a)*.02,(d-b)*.02
+            boxes.append([a+dx,b+dy,c-dx,d-dy])
+        order = layouts.reading(boxes)
+        if order is None:raise Review('the detected frame outlines have no unambiguous right-to-left order')
+        return [polygons[i] for i in order]
+
+
 def face_owners(bodies, faces):
-    """Associate each head once; overlapping body rectangles must not share a neighbour's head."""
+    """Ignore tiny background heads, then associate each foreground head once."""
+    if bodies:
+        min_width = min(b[2] - b[0] for b, _ in bodies)
+        min_height = min(b[3] - b[1] for b, _ in bodies)
+        faces = [(b, score) for b, score in faces
+                 if b[2] - b[0] >= min_width * .08 or b[3] - b[1] >= min_height * .08]
     if len(faces) > len(bodies):
         raise Review('more faces than foreground people were detected; inspect extra or duplicated heads')
     owned = [[] for _ in bodies]
@@ -106,6 +148,8 @@ def face_owners(bodies, faces):
                       if b[0] <= fx <= b[2] and face[1] < b[1] + (b[3] - b[1]) * .5 and fy <= b[3]]
         if candidates:
             owned[min(candidates)[1]].append((face, confidence))
+    if any(len(heads) > 1 for heads in owned):
+        raise Review('extra or duplicated heads were detected on one foreground person')
     return owned
 
 

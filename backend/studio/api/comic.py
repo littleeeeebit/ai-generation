@@ -1601,9 +1601,7 @@ def router(settings: Settings) -> APIRouter:
 
     @r.post("/{id}/panels/{panel_id}/keep", response_model=EpisodeDoc)
     async def keep_candidate(id: str, panel_id: str, body: KeepIn, request: Request):
-        """Keep another of the panel's current candidates as its image (a manual selection). With
-        face detail on and that candidate not detailed at the current setting, a run details it
-        first (the panel's stage shows it running); keeping the kept one then details it again."""
+        """Select saved candidate artwork without starting another generation or detail job."""
         ep = call(service.keep, store(request), request.app.state.queue.submit, episode(request, id), body.expected_revision,
                   panel_id, body.candidate_index)  # fmt: skip
         return view(request, ep)
@@ -1780,7 +1778,7 @@ def router(settings: Settings) -> APIRouter:
                       "render_size": hybrid.CANVAS, "ratio_clamped": False,
                       'source_id': None, 'source_error': None, 'pose': {'status': 'off'}, 'pose_error': None}
             try:
-                r = prompts.resolve(p, sc, es)
+                r, _ = service.resolved(p, sc, es, ps)
                 fin = prompts.finalise(r.prompt, prompts.colour_mode(p, es), 'render')
                 common['hybrid'] = {'prompt': composition, 'size': hybrid.CANVAS, 'corrections': [
                     {'name': actors[key]['name'], 'prompt': hybrid.correction_prompt(es.style_tags, actors[key], spec['description'], actors),

@@ -58,7 +58,10 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
     target = service.panel(ps, panel_id)
     if target is None:
         raise service.Invalid("the panel is not in this episode")
-    page = service.page_with(ps, target);h = input_hash(page, sc, es)
+    page = service.page_with(ps, target)
+    for p in page.in_order():
+        service.resolved(p, sc, es, ps)
+    h = input_hash(page, sc, es)
     if any((r := service._current_run(st, str(p.id))) and r['status'] == 'running' for p in page.panels):
         raise service.Invalid("this page is already rendering")
     old = next((r for r in reversed(list(st['runs'].values()))
@@ -169,12 +172,13 @@ def review(store, episode_id, run_id, message):
     service._write(store, ep, ep.revision, stage_state_json=json.dumps(st))
 
 
-def build_page(page, frames, cuts, annotations):
+def build_page(page, frames, cuts, annotations, polygons=None):
     from studio.comic.models import Region, SpeakerAnchor
 
     page=page.model_copy(deep=True)
-    for p, box, art, people in zip(page.in_order(), frames, cuts, annotations, strict=True):
+    for i, (p, box, art, people) in enumerate(zip(page.in_order(), frames, cuts, annotations, strict=True)):
         x0,y0,x1,y1=box;p.polygon=[(x0/1024,y0/1440),(x1/1024,y0/1440),(x1/1024,y1/1440),(x0/1024,y1/1440)]
+        if polygons is not None:p.polygon=[(x/1024,y/1440) for x,y in polygons[i]]
         service._show([page],p,art,None,(round(x1*1702/1024)-round(x0*1702/1024),round(y1*2400/1440)-round(y0*2400/1440)))
         p.border.enabled=False;p.crop.mode='contain';p.anchors=[];p.protected=[]
         for person in people:

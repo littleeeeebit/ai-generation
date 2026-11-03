@@ -6,9 +6,6 @@ import pytest
 import torch
 from test_comic import get, new_episode, render_panel, save
 from test_comic_candidates import synthetic_sizes  # noqa: F401
-from test_comic_continuity import one_panel, rendered, w  # noqa: F401
-from test_comic_moss import two_leads, w as moss_world  # noqa: F401
-from test_comic_moss_page import pw  # noqa: F401
 from test_comic_prompts import bound, c, character, location, lora, sheet, t2i  # noqa: F401
 from test_comic_rollback import base_backend, start_reader  # noqa: F401
 from test_lora import kohya, write
@@ -71,11 +68,12 @@ def test_style_precedes_camera_and_sheets_with_tag_and_lora_dedupe():
     assert r.loras == [chosen, lora("b"), lora("c"), lora("d")]
 
 
-@pytest.mark.parametrize("renderer", ["anima", "moss", "moss_page"])
+@pytest.mark.parametrize("renderer", ["anima", "moss", "moss_page", "hybrid"])
 def test_style_changes_every_panels_render_hash(renderer):
     page = Page(index=0, side="left", panels=[Panel(polygon=rect(0, 0, 1, 0.45), prompt="park"),
                         Panel(order=1, polygon=rect(0, 0.5, 1, 0.45), prompt="cafe")])
-    sc, es = Script(), EpisodeSettings(renderer=renderer)
+    sc, es = Script(sheets={'characters': {1: sheet(1, 'long hair')}}), EpisodeSettings(renderer=renderer)
+    for p in page.panels:p.leads = [1]
     before = [service.input_hash(p, sc, es, [page]) for p in page.panels]
     for style in ({"style_tags": "park"}, {"style_tags": "watercolor"}, {"style_loras": [lora("a")]},
                   {"style_loras": [lora("a", 0.5)]}, {"style_loras": [{**lora("a"), "strength_te": 0.5}]}):
@@ -94,26 +92,23 @@ def test_style_loras_name_the_source_when_the_merged_list_overflows(c):
     assert r.status_code == 422 and "episode style LoRAs, Aoi, Scratch café bring the LoRAs to 9" in r.text
 
 
-def test_candidates_face_detail_and_unify_keep_the_style(w, settings):
-    w.scorer.values = [0.2, 0.9]
-    write(settings.loras_dir / "a.safetensors", kohya(40))
-    ep = one_panel(w.c, style_tags="watercolor, soft lines", style_loras=[lora("a", 0.6)])
-    sid = str(Scene().id)
-    ep["pages"][0]["panels"][0]["scene_id"] = sid
-    ep = save(w.c, ep, scenes=[{"id": sid}], settings={**ep["settings"], "colour_match": False}).json()
-    ep = rendered(w.c, ep, count=2)
-    assert len(w.t2i.requests) == 2
-    for request in [*w.t2i.requests, *w.detail.requests]:
-        assert "watercolor, soft lines" in request["prompt"] and request["loras"] == [lora("a", 0.6)]
-    row = w.c.app.state.store.get(Episode, ep["id"])
-    ps, st, sc, es = service.pages(row), service.state(row), service.script(row), service.settings(row)
-    p = ps[0].panels[0]
-    tint = service.colour_view(ps, st, sc, es)[1][str(p.id)]
-    plan = service.unify_plan(ps, st, sc, es, p, tint)
-    assert plan["error"] is None and "watercolor, soft lines" in plan["request"]["prompt"]
-    assert plan["request"]["loras"] == [lora("a", 0.6)]
-    ep = save(w.c, ep, settings={**ep["settings"], "style_tags": "ink"}).json()
-    assert ep["panels"][str(p.id)]["status"] == "stale"
+def test_hybrid_composition_and_individual_corrections_keep_style_and_both_strengths():
+    from studio.comic import hybrid, hybrid_service
+    scene = Scene(location_id=7)
+    sc = Script(scenes=[scene], sheets={'characters': {1: sheet(1, 'long hair', [lora('a', .2), lora('b')])},
+                                       'locations': {7: sheet(7, 'park', [lora('a', .1), lora('c')])}})
+    page = Page(index=0, side='left', panels=[Panel(polygon=rect(0, 0, 1, 1), prompt='standing', leads=[1], scene_id=scene.id)])
+    chosen = {**lora('a', .6), 'strength_te': .8}
+    es = EpisodeSettings(renderer='hybrid', style_tags=r'@wagashi \(dagashiya\)', style_loras=[chosen])
+    actors, panels = hybrid_service.specification(page, sc, es)
+    assert es.style_tags in hybrid.composition_prompt(page, panels, actors, es.style_tags)
+    actor = actors['lead:1']
+    assert es.style_tags in hybrid.correction_prompt(es.style_tags, actor, panels[0]['description'], actors)
+    assert prompts.merge(actor['loras'], panels[0]['loras']) == [chosen, lora('b'), lora('c')]
+    before = hybrid_service.input_hash(page, sc, es)
+    for field, value in [('strength_model', .7), ('strength_te', .9)]:
+        changed = EpisodeSettings.model_validate({**es.model_dump(), 'style_loras': [{**chosen, field: value}]})
+        assert hybrid_service.input_hash(page, sc, changed) != before
 
 
 def test_generic_face_keeps_style_without_drawing_a_leads_identity():
@@ -128,16 +123,3 @@ def test_generic_face_keeps_style_without_drawing_a_leads_identity():
     assert face["prompt"] == prompts.join(service.GENERIC_FACE, es.style_tags, "park", "sunlight")
     assert face["loras"] == [lora("a", 0.6), lora("c")]
     assert "blue lines" not in service._detail(p, r, "monochrome", es)["prompt"]
-
-
-@pytest.mark.parametrize("world", ["moss_world", "pw"])
-def test_both_moss_renderers_send_style_tags_and_report_skipped_loras(request, world, settings):
-    w = request.getfixturevalue(world)
-    write(settings.loras_dir / "style.safetensors", kohya(40))
-    ep, *_ = two_leads(w.c, renderer="moss_page" if world == "pw" else "moss",
-                      style_tags="watercolor, soft lines", style_loras=[lora("style")])
-    ep = rendered(w.c, ep)
-    [sent] = w.moss.requests
-    assert "watercolor, soft lines" in sent["prompt"] and "loras" not in sent
-    stage = ep["panels"][ep["pages"][0]["panels"][0]["id"]]
-    assert {"stage": "loras", "reason": service.ANIMA_ONLY["loras"]} in stage["snapshot"]["skipped"]

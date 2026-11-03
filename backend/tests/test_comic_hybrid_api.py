@@ -100,3 +100,12 @@ def test_preview_describes_the_shared_page_request_and_refuses_invalid_monochrom
     response = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0], 'settings': settings})
     assert response.status_code == 200, response.text
     assert response.json()['resolved'][ep['pages'][0]['panels'][0]['id']]['error']
+
+
+def test_an_unresolved_panel_refuses_the_whole_page_before_queueing(world):
+    c = world.c;ep = new_episode(c, page_count=1)
+    before = len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    r = render_panel(c, ep)
+    assert r.status_code == 422 and 'no prompt' in r.text
+    assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
+    assert world.moss.requests == []

@@ -1101,7 +1101,9 @@ class Runner:
                 return "cancelled", None, None
             if ended is None or ended["status"] not in ("review", "accepted"):
                 why = (ended or {}).get("attention") or (ended or {}).get("error") or "it did not finish"
-                return "stopped", f"{where} failed: {why}. Retry renders it again", pid
+                recovery = ("Saved page work is retained. Retry resumes it; Draw starts a new composition."
+                            if ((ended or {}).get('snapshot') or {}).get('renderer') == 'hybrid' else 'Retry renders it again')
+                return "stopped", f"{where} failed: {why}. {recovery}", pid
         found = [n for n in notices(self._ep(episode_id)) if n["stage"] == "render"]
         self._attend(episode_id, run_id, "render", found)
         moss = sum("skipped on MOSS" in n["message"] for n in found)

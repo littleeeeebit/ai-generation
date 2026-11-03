@@ -16,7 +16,7 @@ from test_comic_candidates import (  # noqa: F401 - an autouse fixture
     install_scorer,
     synthetic_sizes,
 )
-from test_comic_moss import rendered, stored, two_leads, w  # noqa: F401 - w: a fixture
+from test_comic_moss import stored, two_leads, w  # noqa: F401 - w: a fixture
 from test_expand import CTX, FakeEngine
 
 from studio.comic import service
@@ -88,14 +88,15 @@ def test_a_new_episode_renders_at_the_default_and_one_without_the_value_at_1(w):
     assert save(w.c, ep, settings={**ep["settings"], "cfg_end": 0.4}).status_code == 422
 
 
-def test_the_render_request_carries_the_episodes_value_and_a_change_stales_the_panel(w):
+def test_a_historical_anima_render_keeps_its_cfg_tail_setting_and_staleness(w):
+    from test_comic_colour import accepted_import, imported
     ep, *_ = two_leads(w.c, renderer="anima", cfg_end=0.8)
     p = ep["pages"][0]["panels"][0]
     ps, sc, es = service.pages(stored(w.c, ep)), service.script(stored(w.c, ep)), service.settings(stored(w.c, ep))
     panel = service.panel(ps, p["id"])
     assert service.input_hash(panel, sc, es, ps) != service.input_hash(panel, sc, es.model_copy(update={"cfg_end": 1.0}), ps)
-    ep = rendered(w.c, ep)
-    assert w.t2i.requests[-1]["cfg_end"] == 0.8
-    assert ep["panels"][p["id"]]["status"] == "review"
+    ep = imported(w.c, ep, p['id'], (80, 100, 120))
+    ep = accepted_import(w.c, ep, p['id'])
+    assert ep["panels"][p["id"]]["status"] == "accepted"
     ep = save(w.c, ep, settings={**ep["settings"], "cfg_end": 0.7}).json()
     assert get(w.c, ep)["panels"][p["id"]]["status"] == "stale"

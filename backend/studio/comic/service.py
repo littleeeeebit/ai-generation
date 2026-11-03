@@ -1777,14 +1777,9 @@ def detail_stale(run: dict, es: EpisodeSettings) -> bool:
 
 
 def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, panel_id: str, index: int) -> Episode:
-    """The user's choice among the panel's current candidates, recorded as a manual selection. The
-    run must have finished (review or accepted) and the panel still hash as it did. With face detail
-    on, a candidate not detailed at the current setting is detailed first: a new run carries the
-    group over (start_render's `keep`) and the panel takes the image when it ends. Otherwise its
-    image (detailed, or raw) is the panel's at once, and keeping another one than an accepted run's
-    sends it back to review. What was made from the old choice goes stale with the image (exports,
-    and the panels continuing from this one). Every candidate stays an episode asset. Keeping the
-    kept one again changes nothing, unless its detail is stale: that details it again."""
+    """Choose an existing candidate without queuing new generation. A finished current run is
+    required; existing detail images and all alternatives remain available. A different choice
+    returns an accepted render to review and stales anything made from the previous image."""
     st, ps, sc, es = state(ep), pages(ep), script(ep), settings(ep)
     p = panel(ps, panel_id)
     if p is None:
@@ -3850,7 +3845,9 @@ def refresh_sheets(store: Store, ep: Episode, revision: int, scene_ids: list[str
             warnings += [f"{kind.capitalize()} {row.name}: {w}" for w in warn(row.loras or {})]
             copy = prompts.sheet(row)
             if (copy.hash, copy.name) != (held[id].hash, held[id].name):
-                changes.append({"kind": kind, "id": id, "name": copy.name, "renders": copy.hash != held[id].hash})
+                changes.append({"kind": kind, "id": id, "name": copy.name,
+                                "renders": copy.hash != held[id].hash or
+                                (es.renderer == 'hybrid' and kind == 'character' and copy.name != held[id].name)})
                 written.append([kind, id, copy.name, copy.hash])
                 held[id] = copy
     affected = [

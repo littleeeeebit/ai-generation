@@ -6,13 +6,13 @@ import { fileURLToPath } from 'node:url'
 
 const { chromium } = createRequire(new URL('../frontend/package.json', import.meta.url))('playwright')
 const out = new URL('../artifacts/moss-readiness/results/', import.meta.url)
-const owned = JSON.parse(await readFile(new URL('normal-agent-episode.json', out), 'utf8'))
-const active = JSON.parse(await readFile(new URL('normal-active-backend.json', out), 'utf8'))
+const owned = JSON.parse(await readFile(new URL('normal-hybrid-agent-episode.json', out), 'utf8'))
+const active = JSON.parse(await readFile(new URL('normal-hybrid-active-backend.json', out), 'utf8'))
 const base = `http://127.0.0.1:${active.port}`
 const report = { episode: owned.id, backend: active, steps: [], jobs: [], saved: [], pageErrors: [] }
 const step = async (name, values = {}) => {
   report.steps.push({ name, ...values })
-  await writeFile(new URL('normal-desktop-report.json', out), JSON.stringify(report, null, 2) + '\n')
+  await writeFile(new URL('normal-hybrid-desktop-report.json', out), JSON.stringify(report, null, 2) + '\n')
   console.log(name)
 }
 const browser = await chromium.connectOverCDP('http://127.0.0.1:9222')
@@ -44,14 +44,6 @@ const clickReply = async (button, suffix) => {
   assert.ok(r.ok(), await r.text())
   return r.json()
 }
-const details = page.locator('details[aria-label="세부 설정"]')
-const choose = async (name) => {
-  if (!(await details.getAttribute('open'))) await details.locator(':scope > summary').click()
-  const settings = details.locator('details').filter({ has: page.locator('summary', { hasText: /^에피소드$/ }) })
-  if ((await settings.getAttribute('open')) === null) await settings.locator(':scope > summary').click()
-  await page.getByRole('group', { name: '렌더러', exact: true }).getByRole('button', { name, exact: true }).click()
-  await details.locator(':scope > summary').click()
-}
 const latestPreflight = async () => {
   let ep = await api()
   const r = await page.request.post(`${base}/comics/${owned.id}/run-to-end/preflight`, { data: {
@@ -63,8 +55,7 @@ const latestPreflight = async () => {
 const slotBlockers = (p) => p.blocking.filter((b) => /인물 \d|시트로 저장|후보를 고르고/.test(b))
 await page.getByText('Agent-owned normal-app verification', { exact: true }).waitFor()
 assert.ok(await page.evaluate(() => '__TAURI_INTERNALS__' in window), 'must be the native desktop host')
-await choose('MOSS + CharRef')
-const dependency = page.getByRole('region', { name: 'MOSS 모델 준비', exact: true })
+const dependency = page.getByRole('region', { name: '만화 모델 준비', exact: true })
 await wait(async () => (await dependency.getByRole('heading').innerText()).includes('준비됨'))
 const refreshed = page.waitForResponse((r) => r.url() === `${base}/comic-dependencies`)
 await dependency.getByRole('button', { name: '모델 다시 확인' }).click()
@@ -80,17 +71,18 @@ await page.getByRole('article', { name: '인물 2', exact: true }).waitFor()
 await page.getByRole('textbox', { name: '상황', exact: true }).fill('An adult courier returns a lost key in a sunlit park.')
 assert.match(slotBlockers(await latestPreflight()).join(' '), /인물 1.*인물 2/)
 for (let i = 0; i < 2; i++) {
-  if (i === 1) await choose('MOSS 페이지')
   const card = page.getByRole('article', { name: `인물 ${i + 1}`, exact: true })
-  await card.getByRole('textbox', { name: `인물 ${i + 1} 이름` }).fill(`Agent MOSS ${owned.id.slice(0, 8)} lead ${i + 1}`)
+  await card.getByRole('textbox', { name: `인물 ${i + 1} 이름` }).fill(`Agent hybrid ${owned.id.slice(0, 8)} lead ${i + 1}`)
   const sent = await clickReply(card.getByRole('button', { name: '후보 뽑기', exact: true }), '/generate')
   const jobId = sent.cast[i].candidates[0].job_id
   const job = await wait(async () => { const j = await api(`/jobs/${jobId}`); return ['done', 'failed', 'cancelled'].includes(j.status) && j }, 20 * 60_000)
   assert.equal(job.status, 'done', job.error)
-  assert.equal(job.pipeline, 't2i.moss')
-  assert.equal(JSON.parse(job.request_json).variant, 'base')
+  assert.equal(job.pipeline, 't2i.anima')
+  const request = JSON.parse(job.request_json)
+  assert.equal(request.engine, 2)
+  assert.deepEqual(request.ratios, ['2:3'])
   report.jobs.push({ id: job.id, timings: job.timings })
-  await step(`normal desktop real MOSS candidate ${i + 1} completed`)
+  await step(`normal desktop real Anima portrait candidate ${i + 1} completed`)
   await wait(async () => !(await card.getByRole('button', { name: '후보 1 선택', exact: true }).isDisabled()))
   await clickReply(card.getByRole('button', { name: '후보 1 선택', exact: true }), '/pick')
   await card.getByRole('img', { name: '고른 인물', exact: true }).waitFor()
@@ -116,7 +108,7 @@ await wait(async () => (await dependency.getByRole('heading').innerText()).inclu
 const pf = await latestPreflight()
 assert.equal(slotBlockers(pf).length, 0)
 assert.ok(!pf.blocking.some((b) => b.includes('인물을 하나 이상')))
-await page.screenshot({ path: fileURLToPath(new URL('normal-desktop-saved.png', out)), fullPage: true })
+await page.screenshot({ path: fileURLToPath(new URL('normal-hybrid-desktop-saved.png', out)), fullPage: true })
 report.transport = await page.evaluate(() => window.normalMossEvidence)
 assert.deepEqual(report.transport.blocked, [])
 assert.deepEqual(report.pageErrors, [])

@@ -3,10 +3,12 @@ identity check picks among candidates before aesthetics, and a sheet's reference
 Fake t2i, scorer and tagger; synthetic sheets, dictionary and images."""
 
 import json
+import uuid
 
 import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
+from PIL import Image
 from test_comic import FakeDetail, FakeI2I, FakeT2I, get, render_panel
 from test_comic_candidates import (  # noqa: F401 - an autouse fixture
     Scorer,
@@ -14,7 +16,7 @@ from test_comic_candidates import (  # noqa: F401 - an autouse fixture
     keep,
     synthetic_sizes,
 )
-from test_comic_moss import rendered, stored, two_leads
+from test_comic_moss import stored, two_leads
 from test_comic_rollback import checkout, start_reader
 
 from studio.api.app import create_app
@@ -22,7 +24,8 @@ from studio.comic import identity, runner, service
 from studio.engine import tags
 from studio.engine.registry import ModelRegistry
 from studio.engine.tagger import Tag
-from studio.jobs.store import Job
+from studio.jobs.store import Artifact, Episode, Job
+from studio.comic.models import Detail, Identity, PanelCandidate, PanelCandidates, Score, Selection
 from studio.pipelines.base import registry
 from studio.recipes.character import POSE, CharacterReference
 from studio.recipes.comic import ComicCrop, ComicRender
@@ -80,32 +83,10 @@ def stage(w, ep):
 # --- the references -------------------------------------------------------------------------------------
 
 
-def test_an_anima_panel_stitches_its_staged_leads_references_the_right_one_on_the_right(w):
-    ep, mina, hana, refs = two_leads(w.c, renderer="anima")
-    ep = rendered(w.c, ep)
-    [req] = w.t2i.requests
-    # Mina speaks first, so she stands on the right (staging runs right to left): her picture is the right half.
-    assert req["snapref"] == {"images": [refs["hana"][0], refs["mina"][0]]}
-    assert "on the right" in req["prompt"] and "on the left" in req["prompt"]  # the render hint names the sides
-    assert stage(w, ep)["snapshot"]["pictures"] == [{"lead": mina, "artifact_id": refs["mina"][0]},
-                                                   {"lead": hana, "artifact_id": refs["hana"][0]}]  # fmt: skip
 
 
-def test_a_lead_without_a_reference_is_drawn_from_tags_with_a_notice(w):
-    ep, _, hana, refs = two_leads(w.c, renderer="anima")
-    w.c.patch(f"/characters/{hana}", json={"references": []})
-    ep = rendered(w.c, ep)
-    assert w.t2i.requests[0]["snapref"] == {"images": [refs["mina"][0]]}
-    found = [n["message"] for n in runner.notices(stored(w.c, ep)) if n["stage"] == "render"]
-    assert "Page 1, panel 1: Hana has no reference picture, so is drawn from tags" in found
 
 
-def test_no_reference_at_all_sends_no_snapref(w):
-    ep, mina, hana, _ = two_leads(w.c, renderer="anima")
-    for lead in (mina, hana):
-        w.c.patch(f"/characters/{lead}", json={"references": []})
-    rendered(w.c, ep)
-    assert "snapref" not in w.t2i.requests[0]
 
 
 # --- the identity check ---------------------------------------------------------------------------------
@@ -120,35 +101,8 @@ def test_the_identity_tags_are_hair_eyes_and_outfit_the_prompt_asks_for():
     assert identity.tags_of([sheet], prompt.replace(", school uniform", ""), d, monochrome=True) == ["short_hair", "bob_cut"]
 
 
-def test_candidates_under_the_threshold_are_dropped_before_scoring(w):
-    ep, *_ = two_leads(w.c, renderer="anima")
-    w.tagger.answers = [MINA + HANA, ["long_hair"]]  # the second shows a quarter of the four
-    ep = rendered(w.c, ep, count=2)
-    group = stage(w, ep)["candidates"]
-    first, second = group["items"]
-    # in the panel's lead order: Hana, then Mina
-    assert first["identity"] == {"agreement": 1.0, "found": HANA + MINA, "missed": []}
-    assert second["status"] == "dropped" and second["identity"] == {"agreement": 0.25, "found": ["long_hair"], "missed": [*HANA, "black_hair"]}
-    assert group["selected_index"] == 0 and group["selected_by"] == "single" and w.scorer.calls == []
-    assert "identity" in group["timing"]
 
 
-@pytest.mark.parametrize("count", [1, 5, 8])
-def test_a_panel_none_of_whose_candidates_agree_renders_as_many_again_at_a_higher_strength(w, count):
-    ep, *_ = two_leads(w.c, renderer="anima")
-    w.tagger.answers = [[]] * count  # the first `count` agree with nothing; the retry's all agree
-    w.scorer.values = [0.5] * count
-    ep = rendered(w.c, ep, count=count)
-    group = stage(w, ep)["candidates"]
-    assert [r.get("snapref", {}).get("strength") for r in w.t2i.requests] == [None] * count + [1.0] * count
-    assert [c["index"] for c in group["items"]] == list(range(2 * count))
-    assert [c["status"] for c in group["items"]] == ["dropped"] * count + ["scored" if count > 1 else "rendered"] * count
-    assert [c["strength"] for c in group["items"]] == [None] * count + [1.0] * count
-    assert [c["seed"] for c in group["items"]] == [group["base_seed"] + i for i in range(2 * count)]
-    assert [len(p) for p in w.scorer.calls] == ([count] if count > 1 else [])  # only those that agree are scored
-    assert group["selected_index"] == count and group["selected_by"] == ("score" if count > 1 else "single")
-    run = service._current_run(service.state(stored(w.c, ep)), ep["pages"][0]["panels"][0]["id"])
-    assert [s["candidate"] for s in run["steps"]] == list(range(2 * count)) and all(s["outputs"] for s in run["steps"])
 
 
 # Forms of a group none of whose candidates ever agrees: (count, references kept, tagger answers).
@@ -161,12 +115,7 @@ NONE_AGREE = {
 @pytest.mark.parametrize("form", NONE_AGREE)
 def test_with_none_agreeing_none_is_selected_and_the_user_keeps_one(w, form):
     count, references, answers = NONE_AGREE[form]
-    ep, mina, hana, _ = two_leads(w.c, renderer="anima")
-    if not references:
-        for lead in (mina, hana):
-            w.c.patch(f"/characters/{lead}", json={"references": []})
-    w.tagger.answers = list(answers)
-    ep = rendered(w.c, ep, count=count)
+    ep = checked_eight(w, count=count, retry=references, agree=False)
     st, pid = stage(w, ep), ep["pages"][0]["panels"][0]["id"]
     group = st["candidates"]
     assert [c["status"] for c in group["items"]] == ["dropped"] * len(answers) and w.scorer.calls == []
@@ -191,24 +140,6 @@ AFTER_RETRY = {
 }
 
 
-@pytest.mark.parametrize("where", AFTER_RETRY)
-def test_a_resumed_run_never_retries_its_group_again(w, where):
-    answers, fail = AFTER_RETRY[where]
-    ep, *_ = two_leads(w.c, renderer="anima")
-    w.tagger.answers, w.scorer.fail = list(answers), fail
-    r = render_panel(w.c, get(w.c, ep), count=2)
-    assert wait_for(w.c, r.json()["job_id"], "done", "failed")["status"] == "failed"
-    assert len(w.t2i.requests) == 4 and stage(w, ep)["resume"] == []
-    w.tagger.answers, w.scorer.fail = [[]] * 4, None  # the resume finds none agreeing either
-    r = render_panel(w.c, get(w.c, ep), count=None, resume=True)
-    assert r.status_code == 202, r.text
-    assert wait_for(w.c, r.json()["job_id"], "done")["status"] == "done"
-    group = stage(w, ep)["candidates"]
-    assert len(w.t2i.requests) == 4 and [c["index"] for c in group["items"]] == [0, 1, 2, 3]
-    assert [c["strength"] for c in group["items"]] == [None, None, 1.0, 1.0]
-    assert group["selected_index"] is None and [c["status"] for c in group["items"]] == ["dropped"] * 4
-    run = service._current_run(service.state(stored(w.c, ep)), ep["pages"][0]["panels"][0]["id"])
-    assert run["steps"] == []  # the resume planned nothing to render
 
 
 PR_BASE = "962d721d39226bf163f15075fc9bf0844b195631"  # the reader this branch must roll back to
@@ -282,12 +213,43 @@ def raw_run(w, ep) -> dict:
     return st["runs"][st["panels"][ep["pages"][0]["panels"][0]["id"]]["run_id"]]
 
 
-def checked_eight(w) -> dict:
-    """A group of eight none of which agrees, and its retry of eight (indices 8..15), the last kept."""
+def checked_eight(w, count=8, retry=True, agree=True) -> dict:
+    """Saved pre-hybrid identity/retry records for real reader and recovery checks."""
     ep, *_ = two_leads(w.c, renderer="anima")
-    w.tagger.answers = [[]] * 7 + [["long_hair"]]
-    w.scorer.values = [0.1] * 7 + [0.9]
-    return rendered(w.c, ep, count=8)
+    from test_comic import save
+    ep = save(w.c, ep, settings={**ep['settings'], 'detail_faces': True}).json()
+    store = w.c.app.state.store;row = store.get(Episode, ep['id'])
+    ps, sc, es, st = service.pages(row), service.script(row), service.settings(row), service.state(row)
+    p = ps[0].panels[0];pid = str(p.id);rid = str(uuid.uuid4());total = count * (2 if retry else 1)
+    job = store.add(Job(pipeline='comic.render', request_json=json.dumps({'episode_id': ep['id'], 'run_id': rid}), status='done'))
+    items, steps = [], []
+    for i in range(total):
+        path = f'historical-identity-{uuid.uuid4()}.png'
+        Image.new('RGB', (64, 90), (30+i, 90, 220)).save(w.c.app.state.queue.data_dir / path)
+        art = store.add(Artifact(job_id=job.id, pipeline='t2i.anima', path=path, width=64, height=90, seed=7+i, request_json='{}'))
+        found = HANA + MINA if i >= count and agree else []
+        identity_ = Identity(agreement=1 if found else 0, found=found, missed=[] if found else HANA+MINA)
+        score = Score(value=.9 if i==total-1 else .1, scorer='synthetic', version='synthetic', preprocess='synthetic') if found else None
+        items.append(PanelCandidate(index=i, seed=7+i, raw_artifact_id=art.id, status='scored' if found else 'dropped',
+                                    identity=identity_, score=score, strength=1 if i>=count else None))
+        steps.append({'pipeline': 't2i.anima', 'candidate': i, 'seed': 7+i, 'parents': [], 'outputs': [art.id]})
+    selected = total-1 if agree and retry else None
+    group = PanelCandidates(count=count, base_seed=7, items=items, selected_index=selected, selected_by='score' if selected is not None else None,
+                            selections=[] if selected is None else [Selection(index=selected, by='score', at='2026-11-03T00:00:00Z')],
+                            score_error=None if selected is not None else 'identity checks did not agree')
+    if selected is not None:
+        items[selected].detail = Detail(status='done', artifact_id=items[selected].raw_artifact_id, hash=service.detail_hash(es))
+        p.image_id = items[selected].raw_artifact_id
+    resolved, fin = service.resolved(p, sc, es, ps)
+    concrete = {**service.RENDER, 'prompt': fin.positive, 'seed': 7, 'loras': resolved.loras}
+    snap = service._snapshot(resolved, fin, concrete, None, p, group, None, None, None)
+    run = {'id': rid, 'stage': 'render', 'targets': [pid], 'request_id': rid, 'job_id': job.id,
+           'input_hash': service.input_hash(p, sc, es, ps), 'status': 'review', 'outputs': [i.raw_artifact_id for i in items],
+           'error': None, 'attention': None, 'snapshot': snap, 'steps': steps, 'keep': None,
+           'detail_hash': service.detail_hash(es), 'phase': 'done'}
+    service.put_group(run, group);st['runs'][rid] = run;st['panels'][pid] = {'run_id': rid}
+    service._write(store, row, row.revision, pages_json=service._dump(ps), stage_state_json=json.dumps(st))
+    return get(w.c, ep)
 
 
 def interrupt_from(w, ep, index: int) -> None:
@@ -397,20 +359,15 @@ UNCHECKED_SINGLE = {
 
 @pytest.mark.parametrize("form", UNCHECKED_SINGLE)
 def test_recovery_never_chooses_a_single_candidate_whose_identity_check_did_not_run(w, form):
-    answers, again, held = UNCHECKED_SINGLE[form]
-    ep, *_ = two_leads(w.c, renderer="anima")
-    w.tagger.answers = list(answers)
-    r = render_panel(w.c, get(w.c, ep), count=1)
-    assert wait_for(w.c, r.json()["job_id"], "done", "failed")["status"] == "failed"
+    _, _, held = UNCHECKED_SINGLE[form]
+    ep = checked_eight(w, count=1, retry=held==2, agree=False)
+    store = w.c.app.state.store;row = stored(w.c, ep);saved = service.state(row)
+    run = service._current_run(saved, ep['pages'][0]['panels'][0]['id']);run['checks_identity'] = True
+    service.put_state(store, row.id, saved)
+    interrupt_from(w, ep, held-1)
     st = stage(w, ep)  # the read reconciles the run
     assert st["run_status"] == "failed" and st["resume"] == [] and len(st["candidates"]["items"]) == held
     assert st["candidates"]["selected_index"] is None and get(w.c, ep)["pages"][0]["panels"][0]["image_id"] is None
-    w.tagger.answers = list(again)
-    r = render_panel(w.c, get(w.c, ep), count=None, resume=True)  # the resume checks before choosing
-    assert wait_for(w.c, r.json()["job_id"], "done")["status"] == "done"
-    group = stage(w, ep)["candidates"]
-    assert all(c["identity"] for c in group["items"]) and len(w.t2i.requests) == held
-    assert group["selected_index"] == held - 1 and group["selected_by"] == "single"
 
 
 # --- the sheet's reference ------------------------------------------------------------------------------

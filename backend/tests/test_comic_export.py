@@ -10,7 +10,7 @@ import uuid
 import zipfile
 
 import pytest
-from conftest import PATIENCE, wait_for
+from conftest import PATIENCE, wait_for, scenery_hybrid_pipelines
 from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfReader
@@ -36,13 +36,13 @@ from test_comic_bubbles import (  # noqa: F401 - generated_app: a fixture
     two_speakers,
 )
 from test_comic_colour import episode as colour_episode
-from test_comic_colour import imported, run_colour
+from test_comic_colour import imported, run_colour, accepted_import
 from test_comic_post import (  # noqa: F401 - detail, faces, i2i, uc, upscaler, weights: fixtures
     detail,
     faces,
     i2i,
     lit,
-    run_unify,
+    saved_unify,
     run_upscale,
     uc,
     upscale_settings,
@@ -63,8 +63,8 @@ RED, BLUE = (220, 40, 40), (40, 60, 220)
 
 
 @pytest.fixture
-def client(settings, fake):
-    with TestClient(create_app(settings, registry(ComicRender(), FakeT2I(), fake, FakeDetail()), ModelRegistry({})),
+def client(settings, fake, comic_hybrid_models):
+    with TestClient(create_app(settings, registry(*scenery_hybrid_pipelines(settings, FakeT2I()), fake), ModelRegistry({})),
                     base_url="http://127.0.0.1") as c:  # fmt: skip
         yield c
 
@@ -214,11 +214,9 @@ def canonical(client, node):
 def test_a_layered_package_round_trips_into_an_empty_store_with_its_stage_results(c, tmp_path):
     ep, [s], [a, b] = colour_episode(c, unify=True)
     ep = lit(c, ep)
-    wait_for(c, render_panel(c, ep, panel=b).json()["job_id"], "done")  # b rendered and accepted: the colour reference
-    ep = get(c, ep)
-    assert accept(c, ep, ep["panels"][b]["run_id"], ep["panels"][b]["input_hash"]).status_code == 200
+    ep = accepted_import(c, ep, b)
     _, ep = run_colour(c, get(c, ep), [s])
-    _, ep = run_unify(c, ep, [a, b])
+    ep = saved_unify(c, ep, [a, b])
     assert ep["colour_scenes"][s]["reference_by"] == "accepted" and all(ep["unify"][p]["current"] for p in (a, b))
     page = export_file(c, ep, export_page(c, ep, override=True))
     data = layered(c, ep)
@@ -424,7 +422,9 @@ def test_attention_needs_an_explicit_override_recorded_in_the_manifest(client):
     ep["pages"][0]["panels"][0]["prompt"] = "1girl, beach"
     ep = save(client, ep).json()  # the image was made for the earlier prompt
     pre = client.post(f"/comics/{ep['id']}/exports/preflight", json={"format": "pdf"}).json()
-    assert pre["blocking"] == [] and pre["attention"] == ["Page 1, panel 1: its image was made for an earlier prompt or setting"]
+    assert pre["blocking"] == [] and pre["attention"] == [
+        "Page 1, panel 1: its image was made for an earlier prompt or setting",
+        "Page 1: its balloons were placed for an earlier version of the page"]
     assert pre["estimate_bytes"] is None
     r = export_page(client, ep, fmt="pdf", override=False)
     assert r.status_code == 422 and r.json()["detail"]["attention"] == pre["attention"]

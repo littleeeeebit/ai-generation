@@ -35,6 +35,23 @@ def test_frame_count_mismatch_never_invents_missing_frames():
         hybrid.frames(page((512, 720), [1, 2, 1]), 5)
 
 
+def test_slanted_gutters_keep_the_actual_polygons_and_read_right_to_left():
+    from studio.comic.models import Page, Panel, overlaps
+    from studio.comic import hybrid_service
+    image = Image.new('RGB', (512,720), 'white');draw = ImageDraw.Draw(image)
+    regions = [[(10,10),(235,10),(250,350),(10,350)],[(247,10),(502,10),(502,350),(262,350)],
+               [(10,365),(502,365),(502,710),(10,710)]]
+    for poly in regions:draw.polygon(poly, fill=(150,180,160), outline='black', width=3)
+    found = hybrid.frame_polygons(image,3)
+    assert len(found) == 3 and min(x for x,y in found[0]) > min(x for x,y in found[1])
+    assert len({x for x,y in found[0]}) > 2
+    frames = [(min(x for x,y in p),min(y for x,y in p),max(x for x,y in p),max(y for x,y in p)) for p in found]
+    source = Page(index=0,side='left',panels=[Panel(order=i,polygon=[(x/512,y/720) for x,y in p]) for i,p in enumerate(regions)])
+    rendered = hybrid_service.build_page(source,frames,[1,2,3],[[],[],[]],found)
+    assert overlaps(rendered) is None
+    assert rendered.panels[0].polygon == [(x/1024,y/1440) for x,y in found[0]]
+
+
 def test_frame_gutters_allow_a_small_head_intrusion_but_not_white_scenery():
     image = page((512, 720), [1, 2, 1]);draw = ImageDraw.Draw(image)
     draw.rectangle((300, 220, 335, 255), fill='black')
@@ -82,6 +99,27 @@ def test_one_actor_keeps_each_panels_location_loras_instead_of_the_last_location
     assert [r['name'] for r in actors['lead:1']['loras']] == ['lead']
     assert [[r['name'] for r in prompts.merge(actors['lead:1']['loras'], p['loras'])] for p in panels] == [
         ['lead', 'location-2'], ['lead', 'location-3']]
+
+
+def test_distant_narrow_bystanders_do_not_count_as_a_second_foreground_lead():
+    lead = ((20, 0, 480, 700), .94)
+    distant = ((500, 180, 630, 580), .9)
+    assert hybrid.foreground([distant, lead], 1, (1000, 750)) == [lead]
+    # A cropped figure or a shorter companion can have little area but remains comparable.
+    for companion in [((500, 350, 800, 550), .9), ((500, 200, 730, 600), .9)]:
+        with pytest.raises(hybrid.Review, match='extra comparable'):
+            hybrid.foreground([lead, companion], 1, (1000, 750))
+
+
+def test_tiny_background_faces_do_not_turn_one_foreground_body_into_two_heads():
+    bodies = [((200, 40, 650, 740), .95)]
+    face = ((350, 90, 550, 300), .93)
+    tiny = ((220, 250, 232, 262), .44)
+    assert hybrid.face_owners(bodies, [face, tiny]) == [[face]]
+    with pytest.raises(hybrid.Review, match='more faces'):
+        hybrid.face_owners(bodies, [face, ((400, 100, 600, 300), .9)])
+    with pytest.raises(hybrid.Review, match='duplicated heads'):
+        hybrid.face_owners([*bodies, ((700, 0, 950, 700), .9)], [face, ((400, 100, 600, 300), .9)])
 
 
 def test_overlapping_person_masks_never_depend_on_correction_order():

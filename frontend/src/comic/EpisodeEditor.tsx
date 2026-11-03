@@ -817,7 +817,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // Continue accepts every group in review, which fails while one has no kept candidate.
   const unkept = draft.pages.reduce((n, pg) => n + toPick(pg).filter((p) => base.panels[p.id].candidates!.selected_index == null).length, 0)
   const detailing = draft.pages.some((pg) => toPick(pg).some((p) => base.panels[p.id].status === 'running'))
-  const renderStop = run?.status === 'stopped' && run.current_stage === 'render' && (pickHere.length > 0 || pickElsewhere.length > 0)
+  const renderStop = run?.status === 'stopped' && run.current_stage === 'render' && unkept > 0
   const gate = run?.status === 'paused' && PAGE_GATES.includes(run.current_stage ?? '') ? run.current_stage : renderStop ? 'render' : null
   const ask = base.layouts[page.id]
   const gateAsk = (runner: Runner) => gate && (

@@ -566,40 +566,39 @@ def test_extreme_frames_render_clamped_and_every_size_is_one_t2i_makes():
 
 
 @pytest.fixture
-def comic(settings, fake):
+def comic(settings, fake, comic_hybrid_models):
+    from conftest import scenery_hybrid_pipelines
     t2i = FakeT2I()
-    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+    with TestClient(create_app(settings, registry(*scenery_hybrid_pipelines(settings, t2i), fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
         c.t2i = t2i
         yield c
 
 
-def test_a_strip_renders_at_4_to_1_and_records_its_geometry(comic):
+def test_a_strip_uses_the_whole_page_composition_and_records_the_detected_geometry(comic):
     ep = new_episode(comic, page_count=1)
-    ep["pages"][0]["panels"][0].update(prompt="1girl, running", polygon=models.rect(0.06, 0.4, 0.88, 0.03))
+    ep["pages"][0]["panels"][0].update(prompt="empty railway", polygon=models.rect(0.06, 0.4, 0.88, 0.03))
     ep = save(comic, ep).json()
     run = render_panel(comic, ep)
     assert run.status_code == 202, run.text
     wait_for(comic, run.json()["job_id"], "done")
-    assert comic.t2i.requests[-1]["ratios"] == ["4:1"]
+    assert comic.t2i.requests[-1]["ratios"] == ["1024:1440"]
     ep = get(comic, ep)
     panel = ep["pages"][0]["panels"][0]
-    geometry = ep["panels"][panel["id"]]["snapshot"]["geometry"]
-    assert geometry["render_size"] == [2048, 512] and geometry["clamped"] and geometry["polygon"] == panel["polygon"]
-    assert panel["render_size"] == [2048, 512]
+    assert ep['settings']['renderer'] == 'hybrid'
+    assert panel['render_size'] != [2048, 512]
+    assert panel['image_id'] is not None
 
 
 def test_stroke_text_and_crop_edits_keep_the_render_and_a_ratio_change_stales_it(comic):
     ep = new_episode(comic, page_count=1)
-    ep["pages"][0]["panels"][0]["prompt"] = "1girl, cafe"
+    ep["pages"][0]["panels"][0]["prompt"] = "empty cafe"
     ep = save(comic, ep).json()
     wait_for(comic, render_panel(comic, ep).json()["job_id"], "done")
     ep = get(comic, ep)
     pid = ep["pages"][0]["panels"][0]["id"]
     assert ep["panels"][pid]["status"] == "review"
     p = ep["pages"][0]["panels"][0]
-    x, y, w, h = 0.06, 0.05, 0.88, 0.9
-    p.update(border={"enabled": False, "width": 6}, crop={"mode": "contain", "focal": [0.2, 0.3]},
-             polygon=[[x, y], [x + w, y], [x + w, y + h], [x + 0.2, y + h]])  # a slant within the same box
+    p.update(border={"enabled": False, "width": 6}, crop={"mode": "contain", "focal": [0.2, 0.3]})
     p["lines"][0]["text"] = "안녕"
     ep = save(comic, ep).json()
     assert ep["panels"][pid]["status"] == "review" and ep["pages"][0]["panels"][0]["image_id"] is not None

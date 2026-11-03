@@ -130,16 +130,21 @@ class ComicHybrid:
 
         [raw]=self._step(req,ctx,'composition','t2i.moss',req.image,(0,.25))
         image=self._image(ctx,raw)
+        analysis={'raw':raw,'frames':[],'panels':[]}
+        self._progress(req,ctx,'validate-frames',analysis=analysis)
         if image.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
-        frames=hybrid.frames(image,len(req.panels))
+        polygons=hybrid.frame_polygons(image,len(req.panels))
+        frames=[(min(x for x,y in poly),min(y for x,y in poly),max(x for x,y in poly),max(y for x,y in poly)) for poly in polygons]
         ctx.engine.lend_if_cheap()
-        analysis={'raw':raw,'frames':frames,'panels':[]};protected=Image.new('L',image.size)
+        analysis.update(frames=frames,frame_polygons=polygons);protected=Image.new('L',image.size)
         for pi,(frame,panel) in enumerate(zip(frames,req.panels,strict=True)):
             self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
             cut=image.crop(frame);expected=len(panel.cast)
-            bodies=hybrid.foreground(self.bodies.persons(cut),expected,cut.size)
-            faces=self.faces.detect(cut);owned=hybrid.face_owners(bodies,faces)
-            found=[];record={'id':panel.id,'people':found};analysis['panels'].append(record)
+            detected=self.bodies.persons(cut);faces=self.faces.detect(cut)
+            found=[];record={'id':panel.id,'people':found,'detected_bodies':detected,'detected_faces':faces};analysis['panels'].append(record)
+            self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+            bodies=hybrid.foreground(detected,expected,cut.size)
+            owned=hybrid.face_owners(bodies,faces)
             if bodies:
                 norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
                 keypoints,scores,_=self.bodies.raw(cut,boxes=norm)
@@ -241,7 +246,7 @@ class ComicHybrid:
         got=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
         if got is None:raise Cancelled
         original_page=got[3];page_ticket=service._hash(original_page.model_dump(mode='json'))
-        page=hybrid_service.build_page(original_page,frames,cuts,annotations)
+        page=hybrid_service.build_page(original_page,frames,cuts,annotations,polygons)
         placed,records=bubbles.place(page,detections,{})
         self._progress(req,ctx,'lettering',analysis=analysis,composite=composite,
                        proposed_page=placed.model_dump(mode='json'),placements=records,detections=detections)

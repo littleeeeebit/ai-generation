@@ -65,7 +65,7 @@ a matching retained attempt or refuses before submission. A newer unrelated atte
 hide matching checkpoints. Only an explicit Draw action starts a new composition. Fresh runs
 are no longer marked as resumed when collecting timing estimates.
 
-The third page remains under development. Job 266's actual source contained an extra head;
+The third page exposed further shared failures. Job 266's actual source contained an extra head;
 face detection found it although body detection counted only two people. The shared workflow
 now refuses excess heads early and its compiler states each character appears once per frame.
 Job 267 tested that compiler change and produced the correct head count. Its next pause came
@@ -91,10 +91,11 @@ links and right-to-left keyboard navigation. Static poses and minor clothing/sho
 
 Run outputs and the browser controller are under `artifacts/romcom-approved/results/hybrid-production/`
 and `artifacts/romcom-approved/hybrid-production.mjs`, outside Git. The receipt does not yet
-claim automatic parity with every supervised trial, unfamiliar-cast acceptance or normal-desktop
-adoption of the complete hybrid workflow. The Run to end check reuses completed art and manually
+claim automatic parity with every supervised trial or a normal-store comic render. The initial
+Run to end check reuses completed art and manually
 accepted agent-authored script/layout fixtures; it does not exercise paid script/layout providers
-or establish a new multi-page orchestration render run.
+or establish a new multi-page orchestration render run; the later fresh two-page check below
+supplies that separate evidence.
 
 The editor was operated at 1440 and 400 px. Actual MOSS composition and per-character Anima
 prompts, including the exact artist tag, are visible. Retired pose, continuation and unifying
@@ -110,6 +111,54 @@ revision change; the subsequent Run to end used the current revision and verifie
 formats. Harness timing/readback bugs did not trigger replacement artwork.
 
 ## Focused checks so far
+
+The later fixture migration keeps saved pre-hybrid art, candidates, identity retries, colour
+matches and unifying results as historical records instead of queuing retired generators.
+Existing selection, sheet-copy refresh, staleness, layered rollback and frozen-reader recovery
+checks remain. Obsolete per-panel sampling/expansion tests are retired; current recipe tests
+check that old candidate counts still produce one shared page and that saved candidates can
+be selected with CharRef absent, without queuing a job. A new validation regression refuses
+an unresolved panel before any page work is submitted. Preview uses the same named LoRA-limit
+validation. A hybrid character-name refresh correctly reports its effect on composition.
+
+`python -m pytest backend/tests/test_comic_colour.py backend/tests/test_comic_layouts.py backend/tests/test_comic_script.py backend/tests/test_comic_post.py backend/tests/test_comic_moss.py backend/tests/test_comic_moss_page.py backend/tests/test_cfg_tail.py -q --tb=short --maxfail=3`
+passed 153 cases in 156.32 seconds. The prompt/style/hybrid-API set passed 72 cases in 96.53
+seconds. The export set with its two associated reference/script checks passed 14 cases in
+94.69 seconds. The candidate set passed 21 cases in 38.90 seconds. The identity set passed
+11 cases with two remaining obsolete generation setups; those were rewritten to seed saved
+unchecked candidates, and their focused recovery check then passed both cases in 8.72 seconds.
+Subsequent frame/foreground regressions passed 35 helper cases in 12.15 seconds.
+After those changes, the helper/hybrid-API/identity/history/CFG set passed 63 cases in
+84.81 seconds. Regenerated API types and the frontend build passed; lint exited 0 with the
+same six unrelated warnings. The build retains the existing Vite configuration and chunk warnings.
+
+A new isolated two-page, six-panel bakery-walk episode, with a newly generated and editor-saved
+Anima portrait, exercised fresh Run to end generation. Job 272 saved source 338 and paused on
+background-person counting. The actual distant passer-by was 17% of the main figure's area,
+29% of its width and 60% of its height. Foreground comparison now uses all three measurements;
+cropped and shorter comparable companions still stop the workflow. Job 273 resumed the same
+source and exposed a 12-pixel background face beside a 205-pixel foreground face. Tiny heads
+are filtered at foreground scale; comparable and duplicated heads remain guarded. Job 274
+reused source 338 and completed its corrections and automatic lettering. Job 275 composed page
+two, source 352. Its three frames are correct, but a sloping vertical gutter defeated the
+straight-column parser. Closed-outline extraction now preserves actual polygons and uses the
+existing RTL ordering helper. The actual source and synthetic slanted-gutter regression were
+checked. Job 276 resumed the same second-page source and completed its corrections and
+lettering. The original Run to end then finished all stages and PNG/PDF/CBZ, with no browser
+errors and no paid-provider jobs. Independent download verification found two 1702 × 2400
+PNGs, two PDF pages, and byte-identical PNGs in the CBZ with ComicInfo. Each of the six actual
+corrections and both final composites has zero changed pixels outside its masks. The complete
+run's jobs saved exactly two MOSS compositions: artifacts 338 and 352. All recovery reused
+them. Both exported pages were visually inspected: the new character's bangs, brown eyes and
+black jacket follow the portrait; Korean text is readable, faces are clear and tails point
+toward the speaker. The lower outfit varies because the portrait and saved tags do not define
+it. This is an isolated automatic acceptance fixture, separate from the approved date draft.
+
+That actual multi-page stop also exposed a frontend error: completed page-one candidates hid
+Retry for a failed page two. The editor now asks for candidate selection only while a candidate
+actually remains unselected. Its visible Retry was used to resume the retained page. Failed
+frame and people checks now retain the raw source and detections before validation. All new
+evidence remains in `artifacts/romcom-approved/results/hybrid-production/new-two-page/`.
 
 The hybrid helper/service tests cover image-derived frames, unique assignment, faceless head
 seeding, mask safety, text-cleanup refusal, managed artifact kinds/bounds, unchanged pixels,
@@ -127,5 +176,21 @@ now waits for the source pipeline to enter before editing. The subsequent focuse
 `python -m pytest backend/tests/test_comic.py backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_cast.py backend/tests/test_comic_dependencies.py -q --tb=short --maxfail=3`
 passed 140 cases in 145.70 seconds. The dependency browser regressions passed five cases,
 including late episode/backend responses and failed readiness/preflight refreshes.
-Final code, remaining affected fixtures, checks and test cleanup remain
-pending. Repository-wide verification is server-owned.
+The current single-workflow native desktop check also passed on agent-owned episode
+`9f5fc4de-34f1-4f16-b750-5be6c5eda144`. Nonsecret readiness identified backend instance
+`81811a5b-daee-44b5-9800-709ec3ad17ec` on port 17851 and the resolved normal model directory
+`C:\Users\dasdk\PycharmProjects\ai-generation\models`. CharRef was valid there; the pinned
+SnapRef preview was installed into that confirmed directory with the existing fetch tool.
+The open editor's Recheck then reported all twelve dependencies ready on the same instance,
+without an episode edit or backend restart. Through actual native browser controls the agent
+generated two Anima engine-2 portraits at 2:3, selected each candidate and saved both sheets.
+Each save cleared only its corresponding unfinished-slot blocker. Reload retained both sheet
+bindings and first references, and the no-lead blocker was absent. The guarded harness made
+no out-of-scope requests and reported no page errors. Its screenshot was visually inspected.
+This proves normal-backend readiness and cast persistence, not a normal-store comic render.
+The report and screenshot are `artifacts/moss-readiness/results/normal-hybrid-desktop-report.json`
+and `normal-hybrid-desktop-saved.png`, outside Git. `node tools/normal_moss_check.mjs` exited 0:
+`PASS: normal native app readiness refresh and two durable sheet saves verified by agent`.
+
+Final code, remaining affected fixtures, checks and test cleanup remain pending.
+Repository-wide verification is server-owned.
