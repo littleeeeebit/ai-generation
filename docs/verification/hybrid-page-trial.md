@@ -1,0 +1,147 @@
+# One-page MOSS to Anima hybrid trial
+
+## Revised demonstration requirement
+
+After rejecting the fifteen-page Anima draft's quality, the person selected a one-page
+hybrid experiment: MOSS draws the first approved page as one image from natural language;
+Anima then corrects its six character appearances using the approved references. Keep the
+faceless tall boy, short girl, casual clothes and exact episode tag
+`@wagashi \(dagashiya\)`. This is a comparison checkpoint, not approval to replace the
+renderer, regenerate fifteen pages or ship an automatic hybrid comic mode.
+
+The previous readiness requirements and evidence remain in
+[moss-readiness.md](moss-readiness.md). The earlier draft and references remain in
+[romcom-snapref-comparison.md](romcom-snapref-comparison.md). Nothing in private stores,
+user galleries, secrets, logs, LoRA metadata or ComfyUI was inspected or changed.
+
+## Small production change
+
+`inpaint.anima` now accepts the existing optional `SnapRef` request model. It verifies
+reference artifact kinds through that model, captures the reference before the target's
+LLLite inpainting control is installed, and repaints through the existing sampler and mask
+composite. Optional reference guidance forces full-step CFG; inpainting already has no step
+cache. Success and exceptions clear the reference and restore the CFG endpoint. Output
+parents include the actual reference images. With no reference, the existing sampling,
+LLLite control and composite remain unchanged. No conditioning mathematics, character
+selection, renderer default or global negative-prompt default changed.
+
+The general image form still has no new public SnapRef picker. A scratch-only harness in
+`frontend/tests/hybrid-page.*` prefills the production `GenerateBar`, displays the reference
+and mounts the production `MaskEditor`. It verifies the resolved scratch destination before
+mounting. Actual button clicks call real routes; it supplies no fake rendering responses.
+Its query cache disables unrelated catalogues. This is test apparatus, not a product screen.
+
+## Isolated execution
+
+The backend uses the absolute data directory `artifacts/romcom-approved/data`, an empty
+agent-created provider env file, `STUDIO_COMPILE=0` and
+`STUDIO_SNAPREF_VERSION=v2a-pre2`. It runs on 8765; Vite runs on 5173. References are the
+approved agent-generated Anima artifacts 8 and 10. The existing 65,772,872-byte LLLite
+inpainting weight was hard-linked into the owned scratch control directory; no model was
+downloaded or written into the normal model directory.
+
+The initial budget was one 1.40625 MP MOSS render and six sequential approximately 0.8 MP
+Anima crops, on the RTX 3080 10 GB with 64 GB RAM and about 134 GiB disk free. Two additional
+background-only inpainting passes removed MOSS's unwanted balloons. The second repairs an
+incomplete first removal mask; it is not a concealed character reroll. SAM masks were
+prepared before restarting the scratch backend to release its resident GPU model, so it
+would not compete with reference-guided Anima. No paid providers were called.
+
+MOSS job 105, artifact 88, used Base + CharRef at 1.0, reference 10, 1024 × 1440, 50 steps,
+CFG 3, shift 5 and negative-branch skip 22. Its English prompt described all four panels
+and both characters; there was no JSON layout or scaffold. It took 322.827 seconds including
+96.577 seconds of cold loading; peak allocated VRAM was 6.43 GiB. MOSS kept four frames
+and varied the gestures, but added garbled balloons despite the prompt and changed the
+girl's trousers into a skirt. Only the girl was an image reference; the boy was described.
+
+The agent selected six context rectangles and prompted SAM through the actual mask editor.
+The first pass missed some hair/clothes or included a neighbour's sleeve. Additional
+positive/negative clicks repaired four masks. All mask attempts remain in the evidence.
+This preparation was supervised, not an automatic person-to-reference assignment system.
+
+| Correction | Job | Artifact | Seconds | Peak allocated GiB |
+| --- | --- | --- | --- | --- |
+| Initial balloon removal | 145 | 128 | 76.982 | 6.14 |
+| Panel 1 boy | 146 | 129 | 45.529 | 7.46 |
+| Panel 2 girl | 147 | 130 | 44.473 | 7.46 |
+| Panel 3 boy | 148 | 131 | 46.153 | 7.46 |
+| Panel 3 girl | 149 | 132 | 43.043 | 7.46 |
+| Panel 4 boy | 150 | 133 | 38.275 | 7.46 |
+| Panel 4 girl | 151 | 134 | 39.280 | 7.47 |
+| Balloon outline/tail mask repair | 153 | 136 | 33.628 | 6.24 |
+
+Each character correction used its own single reference, SnapRef v2a-pre2 `cs` at strength
+0, reference budget 1 MP, inpaint strength 0.55, 30 steps, CFG 4.5, CFG end 1, mask grow 0
+and feather 8. Each actual job's timing notes name the adapter, and its output parents name
+the reference. The actual artist tag is present in all six character requests. Both cleanup
+passes have no SnapRef and operate only on balloon masks. All eight inpainting jobs finished.
+The inpainting browser receipts record no page errors or failed requests.
+
+The final scratch instance is `e2569c5b-bf90-41d1-a62a-ba7ca8fda55f`. Its resolved model
+root remains below `artifacts/romcom-approved/data/models`; restarts did not change the
+store or references. Job requests and IDs, rather than process-local state, identify outputs.
+
+## Inspection and scope limits
+
+The page was assembled at the original 1024 × 1440 by resizing only corrected crops and
+compositing inside their masks. Exact pixel comparisons found zero changed pixels outside
+each job's mask and zero outside the union of final page correction masks. The original
+MOSS page is retained, including its garbled text. The comparison's MOSS baseline receives
+the same balloon cleanup as the hybrid, so the character comparison does not confuse
+text removal with identity correction.
+
+The approved six Korean lines were lettered afterward with the existing comic Page models,
+placement and SVG/PNG renderer, at 1702 × 2400. This is offline fixture assembly using
+file-backed image keys, not persisted artifact IDs or a new integrated episode renderer.
+The actual generated panel cuts supply the pixels. Placement uses inspected head regions
+and confirmed speaker anchors. The last exchange and one middle balloon were adjusted
+editorially for reading order, head clearance and visible tails. Final checks confirm six
+fitted text objects per version, no protected-head intersections and tail endpoints outside
+the balloon bodies. Head protection does not prove all possible semantic placement errors.
+
+Visual inspection: the hybrid retains the whole-page MOSS scene/perspective and gets closer
+to the approved Anima hair, eyes, facial rendering and clothes; the girl in panel 3 now has
+trousers. It does not solve anatomy. The overlapping hands in the final panel remain malformed,
+and some facial attitude and shading changed. The person must judge the style; no quality
+pass, reliable fully automatic correction or reference-adapter superiority is claimed.
+
+The visible comparison provides cleaned MOSS versus hybrid with the same Korean dialogue,
+the untouched MOSS original, the previous Anima page, both approved references, six original
+crop/output pairs and the final masks. Full-resolution PNGs are linked in that window.
+Generated evidence and assert-based trial scripts stay outside Git under
+`artifacts/romcom-approved/results/hybrid-page/` and its parent.
+
+## Focused checks and test cleanup
+
+All Python commands use the existing `ai-generation` conda environment.
+
+| Command | Final result |
+| --- | --- |
+| `python -m pytest backend/tests/test_image_editing.py backend/tests/test_control_detailer.py -q` | 69 passed in 104.39 s |
+| `python -m pytest backend/tests/test_image_editing.py::test_inpainting_uses_its_reference_and_clears_it_before_the_next_job backend/tests/test_image_editing.py::test_lineage_and_the_composite -q` | 5 passed in 21.27 s after retaining the original parent-list semantics |
+| `npm run gen:api` in `frontend/` | Regenerated against the updated scratch backend; no committed schema difference |
+| `npm run build` in `frontend/` | Passed; existing Vite configuration and large-chunk warnings |
+| `npm run lint` in `frontend/` | Passed; six existing warnings outside changed files |
+| `npx tsc --noEmit --jsx react-jsx --module ESNext --moduleResolution bundler --target ES2022 --esModuleInterop --skipLibCheck --types vite/client,node tests/hybrid-page.tsx` | Passed after the harness's schema type/shape guard |
+| `node artifacts/romcom-approved/hybrid-form-check.mjs` | PASS: final production form mounts with reference and exact style, no new jobs or page errors |
+| `python artifacts/romcom-approved/hybrid-composite.py` | PASS: crop and page pixels outside all correction masks are unchanged |
+| `python artifacts/romcom-approved/hybrid-letter-check.py` | PASS: both six-line pages fit, avoid protected heads and have visible tail endpoints |
+
+The initial affected test run found one stale golden schema description left by the earlier
+SnapRef version-selection change: 1 failed, 68 passed. Only that description was updated;
+no field or validation assertion was removed. The new parametrized regression covers real
+API reference validation, successful masked composition/lineage, missing weights, failed
+reference capture, interrupted sampling, CFG restoration, LLLite cleanup, and the following
+reference-free job. The cleanup audit retained all current image-editing/detailer regressions
+and the golden schema check; it found no obsolete tests, duplicate coverage to remove or
+expired skips/xfails. Final repository verification remains server-owned and pending.
+
+The final parent-list cleanup preserves the original reference-free lineage expression.
+All recorded trial parent arrays contain unique IDs, so the final expression produces the
+same provenance for these actual jobs; the five focused lineage/cleanup checks ran after
+that change. The successful GPU evidence is reused for unchanged sampling and masks.
+After final checks, only the owned progress browsers were closed. Scratch backend PID 50100
+and Vite PID 80176 were stopped after process and instance/destination verification.
+The final file-based comparison window was reopened against the last lettered PNGs and
+its controls were rechecked; it remains open. No new fifteen-page run, push, PR or review
+was started. The next step depends on the person's visual judgment.
