@@ -1,14 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Blend, Check, ChevronDown, Crosshair, FlipHorizontal2, ImageUp, Images, LayoutGrid, LockOpen, Maximize2, MessageSquare, Palette, Play, Plus, Redo2, RefreshCw, RotateCcw, ScanFace, Settings2, Sparkles, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Check, ChevronDown, Crosshair, FlipHorizontal2, ImageUp, Images, LayoutGrid, LockOpen, Maximize2, MessageSquare, Palette, Play, Plus, Redo2, RefreshCw, RotateCcw, Settings2, Trash2, Undo2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, baseUrl, errorText, locationsQuery, loraLabel, MAX_CONTROLS, onEvent, posesQuery, posterUrl, runJob, type Location, type Provider } from '../api'
+import { api, baseUrl, errorText, locationsQuery, loraLabel, onEvent, posesQuery, posterUrl, type Location } from '../api'
 import type { components } from '../api/schema'
 import { CharacterChips } from '../CharacterChips'
-import { ControlChips } from '../ControlChips'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
-import { LlmPicker } from '../ExpandControls'
 import { LoraChips } from '../LoraChips'
 import { advance, type JobState } from '../jobState'
 import {
@@ -16,17 +14,18 @@ import {
   estimateKo, type Estimate, KO,
   fitPolygon, FONTS, H, inOrder, insertVertex, land, lineLength, linesToRemoveFirst, MAX_PAGES, MAX_PANELS, MAX_SCENES, MAX_SFX, MAX_VERTICES, MIN_VERTICES,
   hinted, moveLine, newSfx, outdatedPlacement, owners, panelState, previewBalloon, prune, rebase, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel, setBleed, SIDES, staged,
-  RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, DEFAULT_POSE, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, entryLabel, UNIFY_STRENGTH, unifyTargets, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
-  type PanelPose, type Renderer,
+  RUN_STAGES, 초, step, unlink, W, withFrame, withOwned, artRect, onArt, ofArt, speakers as speakersOf, cast as castOf, MAX_REGIONS, type SpeakerAnchor, DEFAULT_SCENE_COLOUR, colourMode, upscaleTargets, type UnifySettings, type UpscaleSettings, type SceneColour, type Box, type Bubble, type ColourMode, type Doc, type FontId, type History, type Line, type Page, type Panel,
+  type Renderer,
   type PanelState, type Point, type Scene, type Settings, type Sfx, type SfxSize, SFX_SIZES, type Snapshot, PROVIDER_NAME, type Provider as Chooser,
 } from './doc'
 import { CandidatePicker } from './CandidatePicker'
 import { CastPanel } from './CastPanel'
+import { Dependencies } from './Dependencies'
+import { useDependencies } from './useComicDependencies'
 import { ExportPanel } from './ExportPanel'
 import { LayoutPicker, LayoutThumb, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
 import { LocationThumb } from './Locations'
 import { PageCanvas, type Change, type Lettered, type Occupancy, type Target } from './PageCanvas'
-import { PoseCapture, Skeleton, type Entry, type Plan } from './PoseLibrary'
 import { RunControl, RunDetails } from './RunPanel'
 import { beatsForm, PAGE_GATES, useRunner, type Runner } from './runner'
 import { CraftReport, MAX_SITUATION, ScriptEditor, type ScriptStep } from './ScriptEditor'
@@ -37,7 +36,6 @@ type Resolved = components['schemas']['Resolved']
 type SceneColourView = components['schemas']['SceneColourView']
 type PanelColourView = components['schemas']['PanelColourView']
 type PanelUnifyView = components['schemas']['PanelUnifyView']
-type UnifyRun = components['schemas']['UnifyRun']
 type PanelUpscaleView = components['schemas']['PanelUpscaleView']
 type UpscaleRun = components['schemas']['UpscaleRun']
 type PagePlacement = components['schemas']['PagePlacement']
@@ -68,12 +66,15 @@ const snapshot = (d: Doc): Snapshot => ({ title: d.title, settings: d.settings, 
 /** Native selects, sized as the inspector's inputs. */
 const SELECT = 'h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
 const EMOTION_LABEL: Record<Line['emotion'], string> = { normal: '보통', shout: '외침', thought: '생각', whisper: '속삭임', narration: '내레이션' }
-// What leaves the machine, said where the choice is made.
-const EXPAND_WITH: Record<Provider, string> = {
-  gemini: 'Gemini (컷마다 태그를 Google로 보냄)', deepseek: 'DeepSeek (컷마다 태그를 중국 DeepSeek로 보냄)', local: '로컬 (이 PC 안에서)',
-}
 const MODE_LABEL: Record<ColourMode, string> = { colour: '컬러', monochrome: '흑백' }
-const RENDERER_LABEL: Record<Renderer, string> = { anima: 'Anima', moss: 'MOSS + CharRef', moss_page: 'MOSS 페이지' }
+const RENDERER_LABEL: Record<Renderer, string> = { anima: 'Anima', moss: 'MOSS + CharRef', moss_page: 'MOSS 페이지', hybrid: 'MOSS 구성 · Anima 인물 보정' }
+const HYBRID_PHASE: Record<string, string> = {
+  queued: '작업을 기다리는 중', composition: '쪽 전체 구도를 그리는 중', segment: '인물 영역을 찾는 중',
+  crop: '인물 보정 영역을 준비하는 중', mask: '인물 마스크를 만드는 중', 'validate-mask': '마스크를 검사하는 중',
+  identify: '참고 그림과 인물을 연결하는 중', cleanup: '그림 속 불필요한 글자를 정리하는 중', 'cleanup-mask': '정리할 영역을 검사하는 중',
+  'cleanup-paint': '배경을 복원하는 중', correct: '참고 그림으로 인물을 보정하는 중', composite: '보정한 인물을 쪽에 합치는 중',
+  verify: '보정된 인물을 확인하는 중', 'verify-identities': '인물 확인 완료', cuts: '쪽을 컷으로 나누는 중', lettering: '대사를 배치하는 중',
+}
 // How comic.crop placed a continuation's cut (service.crop_box), as the last-source row says it.
 const CROP_PLACED: Record<string, string> = { faces: '얼굴 둘레로 ', focus: '고른 점에 맞춰 ', centre: '가운데로(얼굴 없음) ' }
 const CANDIDATE_READ_MS = 3000 // how often a running render's episode is re-read for its candidates
@@ -111,6 +112,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // `base` is the last document the server sent, `draft` what the editor shows (base + local
   // edits), `history` the local undo stack: saved state is what a reload trusts, not this.
   const [doc, setDoc] = useState<{ base: Episode; draft: Episode; history: History } | null>(null)
+  const dependencies = useDependencies(id, !!doc)
+  const modelsReady = dependencies.data?.ready
+  useEffect(() => {
+    if (modelsReady !== undefined) void qc.invalidateQueries({ queryKey: ['models'] })
+  }, [modelsReady, qc])
   // Another window saved: its document, until the user keeps theirs or loads it.
   const [conflict, setConflict] = useState<Episode | null>(null)
   const [stash, setStash] = useState<Snapshot | null>(null) // the draft set aside by "Load theirs"
@@ -215,7 +221,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       setJobs((prev) => advance(prev.has(e.id) ? prev : new Map(prev).set(e.id, seen), e.id, seen))
       if (['done', 'failed', 'cancelled'].includes(e.status)) void reload()
       // ponytail: a timed re-read, one GET per CANDIDATE_READ_MS while rendering; an event per recorded candidate if that shows
-      else if (['comic.render', 'comic.unify', 'comic.upscale', 'comic.balloon_art'].includes(e.pipeline) && !trailing.current) {
+      else if (['comic.render', 'comic.hybrid', 'comic.unify', 'comic.upscale', 'comic.balloon_art'].includes(e.pipeline) && !trailing.current) {
         const wait = Math.max(0, lastRead.current + CANDIDATE_READ_MS - Date.now())
         trailing.current = setTimeout(() => {
           trailing.current = undefined
@@ -263,7 +269,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         if (r.ok) {
           const { page: sent, pages, scenes, settings }: { page: Page; pages: Page[]; scenes: Scene[]; settings: Settings } = JSON.parse(pageKey)
           const all = pages.flatMap((pg) => inOrder(pg.panels))
-          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings, hinted(p, scenes, all))]))
+          const inputs = Object.fromEntries(sent.panels.map((p) => [p.id, renderInputs(p, scenes, settings, hinted(p, scenes, all), sent)]))
           const lettered = Object.fromEntries((body.objects as Lettered[]).map((o) => [o.id, o]))
           setPreview({ key: previewKey, balloon_art: body.balloon_art, page: sent.id, sheets: sheetsKey, svg: body.svg, hashes: body.input_hashes, inputs, lettered, resolved: body.resolved, problems: body.problems })
           setPreviewError(null)
@@ -352,6 +358,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
 
   /** Render the panel's candidates (the episode's count), or with `resume` finish its interrupted ones. */
   const renderPanel = (panelId: string, resume = false) => act(async () => {
+    if (dependencies.blocked) return setNote({ text: 'MOSS 모델을 먼저 준비하세요.', error: true })
     const revision = await save()
     if (revision === null) return
     const { data, error } = await api.POST('/comics/{id}/runs', {
@@ -398,28 +405,6 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     const { data, error } = await api.POST('/comics/{id}/runs', {
       params: { path: { id } },
       body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'colour', scene_ids: [sceneId] },
-    })
-    if (error || !data) return setNote({ text: detail(error), error: true })
-    const job = data.job_id
-    if (job != null) setJobs((prev) => (prev.has(job) ? prev : new Map(prev).set(job, { status: 'queued', progress: 0 })))
-    await reload()
-  })
-
-  /** The unifying pass (phase 18) over the named panels, with the draft saved first. */
-  // The panels that need a pass (of `panelIds`, or all), chosen after the save from the episode as
-  // saved: the draft may have deleted panels, or staled or restored passes, the last read predates.
-  const unifyPanels = (panelIds?: string[]) => act(async () => {
-    const revision = await save()
-    if (revision === null) return
-    const { data: saved } = await api.GET('/comics/{id}', { params: { path: { id } } })
-    if (!saved) return
-    const ep = saved as Episode
-    const ids = unifyTargets(ep.pages.flatMap((pg) => inOrder(pg.panels).map((p) => p.id)).filter((pid) => !panelIds || panelIds.includes(pid)),
-      ep.unify, ep.settings.unify, ep.settings.unify).wanted
-    if (!ids.length) return absorb(ep) // nothing left to pass; the status lines say so
-    const { data, error } = await api.POST('/comics/{id}/runs', {
-      params: { path: { id } },
-      body: { expected_revision: revision, request_id: crypto.randomUUID(), stage: 'unify', panel_ids: ids },
     })
     if (error || !data) return setNote({ text: detail(error), error: true })
     const job = data.job_id
@@ -701,7 +686,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const savedOrder = (p: Panel) => { const q = savedPanels.get(p.id); return q ? hinted(q, base.scenes, everySaved) : [] }
   const states: Record<string, PanelState> = Object.fromEntries(panels.flatMap((p) => (base.panels[p.id]
     ? [[p.id, panelState(base.panels[p.id], draftHash(p, savedPanels.get(p.id), shownPreview, draft.scenes, base.scenes, draft.settings, base.settings,
-      hinted(p, draft.scenes, everyDraft), savedOrder(p)))]] : [])))
+      hinted(p, draft.scenes, everyDraft), savedOrder(p), page, base.pages.find(pg => pg.id === page.id)))]] : [])))
   // A panel whose colour mode overrides the episode's says so, on its frame and in the list.
   const badges = Object.fromEntries(panels.flatMap((p) => {
     const tint = base.colour[p.id]
@@ -723,9 +708,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const lettered = (preview?.page === page.id ? preview.lettered : undefined) ?? {} // the server's state never changes it: no flicker while it is read again
   const lineOf = owners(page)
   const limits = draft.settings
-  const candidates = draft.settings.candidates
   // What one draw makes: a page render (MOSS 4) is always one unscored candidate, so it needs no scorer.
-  const drawn = draft.settings.renderer === 'moss_page' ? 1 : candidates
+  const drawn = 1
   // Add a line goes to the selected panel (or the selected line's) while it has room, else to the
   // first panel with room, in reading order.
   const hasRoom = (p: Panel) => p.lines.length < limits.bubbles_per_panel
@@ -767,21 +751,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     }
   })()
   // A panel's resolved request, while the preview was made from what the panel now is.
-  /** The panels p can continue from: read earlier in the episode, of its scene, shot and angle
-   *  (service.source's rule), plus the one it links to now, whatever it is, so the select shows it. */
-  const sourcesFor = (p: Panel) => {
-    const all = draft.pages.flatMap((pg) => pg.panels.map((q) => ({ q, at: [pg.index, q.order] as const, label: `${pg.index + 1}쪽 ${q.order + 1}컷` })))
-    const here = all.find((e) => e.q.id === p.id)?.at
-    return all
-      .filter(({ q, at }) => q.id === p.continues_from || (here && (at[0] < here[0] || (at[0] === here[0] && at[1] < here[1]))
-        && q.scene_id === p.scene_id && q.shot === p.shot && q.angle === p.angle))
-      .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1])
-      .map(({ q, label }) => ({ id: q.id, label: `${label} · ${q.prompt.trim().slice(0, 40) || '프롬프트 없음'}` }))
-  }
-  const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes, draft.settings, hinted(p, draft.scenes, everyDraft)) ? shownPreview.resolved[p.id] : undefined)
+  const resolvedOf = (p: Panel) => (shownPreview?.inputs[p.id] === renderInputs(p, draft.scenes, draft.settings, hinted(p, draft.scenes, everyDraft), page) ? shownPreview.resolved[p.id] : undefined)
   const setSettings = (patch: Partial<Settings>, key: string | null = null) => change((d) => ({ ...d, settings: { ...d.settings, ...patch } }), key)
   const overrides = draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.colour_mode && p.colour_mode !== draft.settings.colour_mode).length, 0)
-  const moss = (draft.settings.renderer ?? 'anima') !== 'anima' // either MOSS renderer: Anima-only controls are off
   const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
   // 세부 설정: one fold; a section opens itself when something needs it (a script gate, a layout to pick).
   const reveal = (name: string) => {
@@ -845,7 +817,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // Continue accepts every group in review, which fails while one has no kept candidate.
   const unkept = draft.pages.reduce((n, pg) => n + toPick(pg).filter((p) => base.panels[p.id].candidates!.selected_index == null).length, 0)
   const detailing = draft.pages.some((pg) => toPick(pg).some((p) => base.panels[p.id].status === 'running'))
-  const renderStop = run?.status === 'stopped' && run.current_stage === 'render' && (pickHere.length > 0 || pickElsewhere.length > 0)
+  const renderStop = run?.status === 'stopped' && run.current_stage === 'render' && unkept > 0
   const gate = run?.status === 'paused' && PAGE_GATES.includes(run.current_stage ?? '') ? run.current_stage : renderStop ? 'render' : null
   const ask = base.layouts[page.id]
   const gateAsk = (runner: Runner) => gate && (
@@ -864,7 +836,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       {gate === 'layout' && <CraftReport craft={base.script.craft} pageId={page.id} />}
       {gate === 'render' && (pickHere.length ? pickHere.map((p) => (
         <CandidatePicker key={p.id} label={`${p.order + 1}컷 후보`} group={base.panels[p.id].candidates!} stage={base.panels[p.id]} current={states[p.id]?.status !== 'stale'} mono={monoOf(p)}
-          busy={busy || runner.busy} onKeep={(i) => void keepCandidate(p.id, i)} onResume={() => void renderPanel(p.id, true)} />
+          busy={busy || runner.busy} generationBlocked={dependencies.blocked} onKeep={(i) => void keepCandidate(p.id, i)} onResume={() => void renderPanel(p.id, true)} />
       )) : <p className="text-sm font-medium">{pageIx + 1}쪽에 고를 후보 없음</p>)}
       {gate === 'render' && pickElsewhere.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 text-xs font-medium text-muted-foreground">
@@ -874,7 +846,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
       )}
       {gate === 'bubbles' && <p className="text-sm font-medium">말풍선 검토 · 고칠 말풍선을 눌러 고침</p>}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" className="text-sm" disabled={busy || runner.busy || (gate === 'render' && (unkept > 0 || detailing))} onClick={() => void runner.resume()}>
+        <Button size="sm" className="text-sm" disabled={busy || runner.busy || dependencies.blocked || (gate === 'render' && (unkept > 0 || detailing))} onClick={() => void runner.resume()}>
           <Play />{gate === 'layout' && ask?.status === 'review' ? '이대로 계속' : '계속'}
         </Button>
         {gate === 'render' && (unkept > 0 || detailing) && (
@@ -890,7 +862,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   )
 
   return (
-    <WithRunner episode={base} beatsDraft={beatsDraft} save={save} onServer={absorb} onReload={reload}
+    <WithRunner episode={base} beatsDraft={beatsDraft} save={save} onServer={absorb} onReload={reload} readinessVersion={dependencies.version} dependencyBlocked={dependencies.blocked}
       onSent={(sent) => setBeatsDraft((d) => (d && JSON.stringify(beatsForm(base, d)) === JSON.stringify(sent) ? null : d))}>
       {(runner) => (
     // each scroller is `relative`: an sr-only label inside takes it as its containing block instead of
@@ -929,7 +901,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             </div>
           )}
 
-          <CastPanel key={id} episode={base} onServer={absorb} onReload={reload} beforeAction={(revision) => save(draft, revision)} />
+          <Dependencies state={dependencies} />
+          <CastPanel key={id} episode={base} onServer={absorb} onReload={reload} generationBlocked={dependencies.blocked} beforeAction={(revision) => save(draft, revision)} />
 
           <section aria-label="상황" className="flex flex-col gap-2">
             <div className="flex items-baseline">
@@ -998,7 +971,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 job={base.panels[actionPanel.id] ? jobs.get(base.panels[actionPanel.id].job_id) : undefined}
                 resolved={resolvedOf(actionPanel)}
                 busy={busy}
-                blocked={drawn > 1 ? base.scorer_missing : null}
+                blocked={dependencies.blocked ? 'MOSS 모델을 먼저 준비하세요.' : drawn > 1 ? base.scorer_missing : null}
                 candidates={drawn}
                 estimate={base.render_estimate}
                 mono={monoOf(actionPanel)}
@@ -1053,21 +1026,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 <LoraChips value={draft.settings.style_loras ?? []} prompt={draft.settings.style_tags ?? ''}
                   onChange={(refs) => setSettings({ style_loras: refs.map((ref) => ({ strength_model: 1, strength_te: 1, ...ref })) })}
                   onPrompt={(style_tags) => setSettings({ style_tags }, 'style_tags')} />
-                {moss && (draft.settings.style_loras?.length ?? 0) > 0 && (
-                  <p className="text-xs text-muted-foreground">MOSS는 화풍 태그만 사용하고 Anima LoRA는 건너뜀</p>
-                )}
+                <p className="text-xs text-muted-foreground">Anima 인물 후보와 인물 보정에 화풍 태그와 LoRA를 적용합니다.</p>
               </fieldset>
-              <div role="group" aria-label="렌더러" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
-                {(['anima', 'moss', 'moss_page'] as const).map((m) => (
-                  <button key={m} type="button" aria-pressed={(draft.settings.renderer ?? 'anima') === m}
-                    className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    onClick={() => setSettings({ renderer: m })}>
-                    {RENDERER_LABEL[m]}
-                  </button>
-                ))}
-              </div>
-              {draft.settings.renderer === 'moss' && <p className="text-xs text-muted-foreground">컷마다 첫 인물을 그 인물의 첫 참고 그림으로 그림 · 포즈, 얼굴 보정, 이어 그리기, 톤 통일은 건너뜀</p>}
-              {draft.settings.renderer === 'moss_page' && <p className="text-xs text-muted-foreground">쪽마다 한 번에 그림: 컷 틀에 맞춰 장면과 효과음까지 그리고, 말풍선과 대사는 그 위에 얹음 · 쪽의 첫 인물을 그 인물의 첫 참고 그림으로 그림 · 포즈, 얼굴 보정, 이어 그리기, 톤 통일, 색 맞추기는 건너뜀</p>}
+              <p className="text-xs text-muted-foreground">MOSS로 쪽 전체 구도를 그리고, 인물마다 자기 참고 그림으로 Anima 보정 후 대사를 배치합니다. 불확실한 단계는 저장한 상태로 검토를 기다립니다.</p>
               <div role="group" aria-label="색 모드" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
                 {(['colour', 'monochrome'] as const).map((m) => (
                   <button key={m} type="button" aria-pressed={draft.settings.colour_mode === m}
@@ -1078,41 +1039,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 ))}
               </div>
               {overrides > 0 && <p className="text-xs text-muted-foreground tabular-nums">컷 {overrides}개는 자기 색 모드</p>}
-              <Button size="sm" variant={draft.settings.expand ? 'secondary' : 'ghost'} aria-pressed={!!draft.settings.expand} className="self-start text-sm"
-                onClick={() => setSettings({ expand: draft.settings.expand ? null : { provider: 'gemini', model: null } })}>
-                <Sparkles />프롬프트 확장
-              </Button>
-              {draft.settings.expand && (
-                <LlmPicker value={{ provider: draft.settings.expand.provider, model: draft.settings.expand.model }} labels={EXPAND_WITH} label="확장 모델"
-                  className="w-full" modelClassName="w-full" onChange={(v) => setSettings({ expand: v })} />
-              )}
-              <Num label="그리기당 후보 수" value={candidates} min={1} max={8}
-                onChange={(v) => setSettings({ candidates: Math.round(v) }, 'candidates')} />
-              <p className={`text-xs ${drawn > 1 && base.scorer_missing ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
-                {drawn === 1 ? '점수 없이 한 장' : base.scorer_missing ? `${candidates}장은 못 그림: ${base.scorer_missing}` : '점수가 가장 높은 후보를 씀'}
-              </p>
-              {!moss && <>
-                <Num label="CFG 끝" value={draft.settings.cfg_end} min={0.5} max={1} step={0.05}
-                  onChange={(v) => setSettings({ cfg_end: Math.round(v * 100) / 100 }, 'cfg_end')} />
-                {draft.settings.detail_faces
-                  ? <Num label="얼굴 보정 세기" value={draft.settings.detail_strength} min={0.05} max={1} step={0.05}
-                      onChange={(v) => setSettings({ detail_strength: Math.round(v * 100) / 100 }, 'detail_strength')} />
-                  : <Nondefault what="얼굴 보정 꺼짐" fix="켜기" onFix={() => setSettings({ detail_faces: true })} />}
-              </>}
-              {!draft.settings.colour_match && <Nondefault what="장면 색 맞춤 꺼짐" fix="켜기" onFix={() => setSettings({ colour_match: true })} />}
-              {!moss && <UnifyControls
-                settings={draft.settings.unify}
-                saved={base.settings.unify}
-                views={base.unify}
-                order={order}
-                run={base.unify_run}
-                estimate={base.unify_estimate}
-                job={base.unify_run?.job_id != null ? jobs.get(base.unify_run.job_id) : undefined}
-                busy={busy}
-                onChange={(patch, key) => setSettings({ unify: { ...draft.settings.unify, ...patch } }, key && `unify-${key}`)}
-                onRun={() => void unifyPanels()}
-                onCancel={(runId) => void cancelRun(runId)}
-              />}
+              <p className="text-xs text-muted-foreground">쪽마다 한 번 생성하고 인물을 보정합니다. 별도의 얼굴 보정·이어 그리기·톤 통일은 적용하지 않습니다.</p>
               <UpscaleControls
                 settings={draft.settings.upscale}
                 views={base.upscale}
@@ -1208,11 +1135,6 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 }), key)}
                 onReorder={(by) => editPage((p) => reorderPanel(p, chosen.id, by))}
                 onDelete={() => { editPage((p) => removePanel(p, chosen.id)); setSelected(null) }}
-                onKeep={(i) => void keepCandidate(chosen.id, i)}
-                sources={sourcesFor(chosen as Panel)}
-                detailFaces={draft.settings.detail_faces}
-                episodeId={id}
-                poses={library.data ?? []}
                 onImport={(f) => void importImage(chosen.id, f)}
               />
             )}
@@ -1227,6 +1149,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 onChange={(fn, key) => editPanel(chosen.id, fn, key)}
                 staging={base.staging[chosen.id]}
                 busy={busy}
+                generationBlocked={dependencies.blocked}
                 onMirror={() => void mirrorPanel(chosen.id, !(chosen as Panel).mirror)}
                 onRender={() => void renderPanel(chosen.id)}
               />
@@ -1241,17 +1164,15 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 onMirror={(on) => void mirrorPanel(chosen.id, on)}
               />
             )}
-            {chosen && selected?.kind === 'panel' && base.unify[chosen.id] && (
+            {chosen && selected?.kind === 'panel' && base.unify[chosen.id]?.result && (
               <PanelPass
                 key={`pass-${chosen.id}`}
                 view={base.unify[chosen.id]}
                 settings={draft.settings.unify}
                 original={draft.settings.unify.original.includes(chosen.id)}
                 mono={monoOf(chosen as Panel)}
-                busy={busy || base.unify_run?.status === 'running'}
                 onOriginal={(on) => setSettings({ unify: { ...draft.settings.unify,
                   original: on ? [...draft.settings.unify.original, chosen.id] : draft.settings.unify.original.filter((x) => x !== chosen.id) } })}
-                onRun={() => void unifyPanels([chosen.id])}
               />
             )}
             {chosen && selected?.kind === 'panel' && base.upscale[chosen.id] && (
@@ -1397,17 +1318,6 @@ function WithRunner({ children, ...props }: Parameters<typeof useRunner>[0] & { 
   return <>{children(useRunner(props))}</>
 }
 
-/** A setting an older episode turned off that the phases keep on (or on that they keep off): one
- *  line, and the way back to the default. The switch itself is gone. */
-function Nondefault({ what, fix, onFix }: { what: string; fix: string; onFix: () => void }) {
-  return (
-    <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-      {what} (이 에피소드)
-      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onFix}>{fix}</Button>
-    </p>
-  )
-}
-
 /** The selected panel's actions, on the page: where its render stands, 다시 그리기, 후보 고르기, and
  *  말풍선 고치기 (its lines' text and emotion, then the page's balloons placed again). */
 function PanelActions({ panel, bubbles, lettered, maxChars, stage, state, job, resolved, busy, blocked, candidates, estimate, mono, tool, onTool,
@@ -1481,6 +1391,11 @@ function PanelActions({ panel, bubbles, lettered, maxChars, stage, state, job, r
               <Images />후보 고르기
             </Button>
           )}
+          {stage?.snapshot?.renderer === 'hybrid' && !running && (
+            <Button size="sm" variant="ghost" className="text-sm" disabled={busy || !!blocked} onClick={onResume}>
+              <RefreshCw />저장한 단계부터 검사·처리
+            </Button>
+          )}
           {panel.lines.length > 0 && (
             <Button size="sm" variant={tool === 'lines' ? 'secondary' : 'ghost'} aria-pressed={tool === 'lines'} className="text-sm" onClick={() => toggle('lines')}>
               <MessageSquare />말풍선 고치기
@@ -1496,7 +1411,7 @@ function PanelActions({ panel, bubbles, lettered, maxChars, stage, state, job, r
       )}
       {blocked && <p role="alert" className="text-xs font-medium break-words text-destructive">후보 {candidates}장은 못 그림: {blocked}</p>}
       {tool === 'pick' && group && stage && (
-        <CandidatePicker group={group} stage={stage} current={shown !== 'stale'} mono={mono} busy={busy || running} onKeep={onKeep} onResume={onResume} />
+        <CandidatePicker group={group} stage={stage} current={shown !== 'stale'} mono={mono} busy={busy || running} generationBlocked={!!blocked} onKeep={onKeep} onResume={onResume} />
       )}
       {tool === 'lines' && (
         <div className="flex flex-col gap-3">
@@ -1669,7 +1584,7 @@ function ObjectList({ page, panels, selected, badges, lettered, onSelect, onAddP
 type PanelPatch = Partial<Panel> | ((now: Panel) => Partial<Panel>)
 
 function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, count, linesFirst, stage, state, busy,
-  sources, detailFaces, episodeId, poses, onChange, onReorder, onDelete, onKeep, onImport }: {
+  onChange, onReorder, onDelete, onImport }: {
   panel: Page['panels'][number]
   scenes: Scene[]
   sceneLabel: (s: Scene) => string
@@ -1680,14 +1595,9 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   stage?: Stage
   state?: PanelState // the stage read against the draft
   busy: boolean
-  sources: { id: string; label: string }[] // the panels it can continue from
-  detailFaces: boolean // the episode's setting: a stale detail is redone, or the raw image used
-  episodeId: string
-  poses: Entry[] // the pose library
   onChange: (patch: PanelPatch, key: string | null) => void
   onReorder: (by: -1 | 1) => void
   onDelete: () => void
-  onKeep: (index: number) => void
   onImport: (f: File) => void
 }) {
   const file = useRef<HTMLInputElement>(null)
@@ -1708,6 +1618,10 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   const moss = stage?.snapshot?.renderer === 'moss' || stage?.snapshot?.renderer === 'moss_page'
     ? stage.snapshot as { renderer: 'moss' | 'moss_page'; picture?: { lead: number | null; artifact_id: number | null }; skipped?: { stage: string; reason: string }[] }
     : undefined
+  const hybrid = stage?.snapshot?.hybrid as {
+    phase: string; raw?: number; composite?: number; review?: string
+    people?: { source: number; mask?: number; corrected?: number; cast?: string }[]
+  } | undefined
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
@@ -1734,76 +1648,22 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
           <option value="monochrome">{MODE_LABEL.monochrome}</option>
         </select>
       </label>
-      <div className="flex items-end gap-2">
-        <label className="flex min-w-0 flex-auto flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">이어 그릴 컷</span>
-          <select className={SELECT} value={panel.continues_from ?? ''} onChange={(e) => onChange({ continues_from: e.target.value || null }, null)}>
-            <option value="">없음: 프롬프트로 그림</option>
-            {sources.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        </label>
-        {panel.continues_from && (
-          <div className="w-24 shrink-0">
-            <Num label="세기" value={panel.continuation_strength} min={0.2} max={0.8} step={0.05}
-              onChange={(v) => onChange({ continuation_strength: Math.min(0.8, Math.max(0.2, Math.round(v * 100) / 100)) }, key('continuation-strength'))} />
-          </div>
-        )}
-      </div>
-      {!panel.continues_from && sources.length === 0 && (
-        <p className="-mt-2 text-xs text-muted-foreground">장면·샷·앵글이 같은 앞 컷 없음</p>
-      )}
-      {panel.continues_from && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">원본 모양이 다를 때 자르기</span>
-          <div role="group" aria-label="원본 자르기" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
-            {([null, 'point'] as const).map((m) => (
-              <button key={String(m)} type="button" aria-pressed={(panel.continuation_focus != null) === (m === 'point')}
-                className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                onClick={() => onChange({ continuation_focus: m ? panel.continuation_focus ?? [0.5, 0.5] : null }, null)}>
-                {m ? '고른 점 가운데' : '얼굴 둘레'}
-              </button>
-            ))}
-          </div>
-          {panel.continuation_focus && (
-            <div className="grid grid-cols-2 gap-2">
-              {(['x', 'y'] as const).map((axis, i) => (
-                <Num key={axis} label={`원본 ${axis.toUpperCase()} (%)`} value={pct(panel.continuation_focus![i])} min={0} max={100} step={1}
-                  onChange={(v) => {
-                    const f = [...panel.continuation_focus!] as [number, number]
-                    f[i] = Math.min(1, Math.max(0, v / 100))
-                    onChange({ continuation_focus: f }, key(`continuation-focus-${axis}`))
-                  }} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      <PoseFields panel={panel} poses={poses} resolved={resolved} stage={stage} episodeId={episodeId} onChange={onChange} />
       <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="그리기가 보내는 것">
         <span className="text-xs font-medium text-muted-foreground">그릴 때 쓰는 것</span>
         {!resolved ? <span className="text-xs text-muted-foreground">계산 중</span>
           : resolved.error ? <span role="alert" className="text-xs font-medium text-destructive">{resolved.error}</span>
           : <>
-            <span className="line-clamp-4 text-xs break-words" title={resolved.prompt ?? ''}>{resolved.prompt}</span>
-            {resolved.colour_mode === 'monochrome' && (
-              <span className="text-xs text-muted-foreground break-words">
-                {resolved.removed_tags.length ? `흑백: ${resolved.removed_tags.join(' · ')} 뺌` : '흑백: 뺄 색 태그 없음'}
-              </span>
-            )}
-            {/* Phase 19.5: the prompt ends with who stands where, after any expansion. */}
-            {(resolved.hint || resolved.hint_note) && (
-              <span className="text-xs text-muted-foreground break-words">
-                {resolved.hint ? `끝에 장면 배치: ${resolved.hint}` : `${resolved.hint_note[0].toUpperCase()}${resolved.hint_note.slice(1)}.`}
-              </span>
-            )}
-            {resolved.expand && (
-              <span className="text-xs text-muted-foreground">LLM이 그릴 때 확장{resolved.colour_mode === 'monochrome' ? ' · 색 태그도 뺌' : ''}</span>
-            )}
-            {resolved.loras.length > 0 && (
-              <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                {resolved.loras.map((l) => `${loraLabel(String(l.name))} ×${l.strength_model ?? 1}`).join(' · ')}
-              </span>
-            )}
+            {resolved.hybrid && <>
+              <details className="min-w-0 text-xs">
+                <summary className="cursor-pointer font-medium focus-visible:ring-2 focus-visible:ring-ring">MOSS 쪽 전체 구성 프롬프트</summary>
+                <p className="mt-1 whitespace-pre-wrap break-words">{resolved.hybrid.prompt}</p>
+              </details>
+              {resolved.hybrid.corrections.map((correction, i) => <details key={i} className="min-w-0 text-xs">
+                <summary className="cursor-pointer font-medium focus-visible:ring-2 focus-visible:ring-ring">{correction.name} · Anima 인물 보정 프롬프트</summary>
+                <p className="mt-1 whitespace-pre-wrap break-words">{correction.prompt}</p>
+                {!!correction.loras.length && <p className="mt-1 text-muted-foreground">{correction.loras.map(l => `${loraLabel(String(l.name))} ×${l.strength_model ?? 1}`).join(' · ')}</p>}
+              </details>)}
+            </>}
           </>}
         {resolved && (
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
@@ -1827,6 +1687,22 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
             {` · 세기 ${stage.continuation.strength}`}
           </span>
         </div>
+      )}
+      {hybrid && (
+        <section aria-label="하이브리드 처리 기록" className="flex flex-col gap-2 rounded-[6px] border p-2">
+          <span className="text-xs font-medium">MOSS 구성 · Anima 인물 보정</span>
+          <span role={hybrid.review ? 'alert' : 'status'} className="text-xs break-words text-muted-foreground">
+            {hybrid.review ?? (hybrid.phase === 'done' ? '인물 보정과 대사 배치 완료' : HYBRID_PHASE[hybrid.phase.split(':')[0]] ?? '처리 중')}
+          </span>
+          {hybrid.raw != null && <a href={posterUrl(hybrid.raw)} target="_blank" rel="noreferrer" className="text-xs underline focus-visible:ring-2 focus-visible:ring-ring">MOSS 원본 #{hybrid.raw} 열기</a>}
+          {hybrid.composite != null && <a href={posterUrl(hybrid.composite)} target="_blank" rel="noreferrer" className="text-xs underline focus-visible:ring-2 focus-visible:ring-ring">Anima 보정 결과 #{hybrid.composite} 열기</a>}
+          {!!hybrid.people?.length && <div className="flex flex-wrap gap-2">
+            {hybrid.people.map(person => <div key={person.source} className="flex flex-col gap-1">
+              <img src={posterUrl(person.source)} alt={`인물 보정 원본 #${person.source}`} className="h-24 w-auto rounded-[4px]" />
+              {person.mask != null && <a href={posterUrl(person.mask)} target="_blank" rel="noreferrer" className="text-xs underline focus-visible:ring-2 focus-visible:ring-ring">마스크 #{person.mask}</a>}
+            </div>)}
+          </div>}
+        </section>
       )}
       {sent && (
         <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="지난 그리기가 보낸 것">
@@ -1868,17 +1744,13 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
             className={`max-h-48 w-full rounded-[6px] bg-muted object-contain ${mono ? 'grayscale' : ''}`} />
           <p className={`text-xs tabular-nums ${redetail ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
             {running && stage.phase === 'detailing' ? `#${kept.selected_raw_id} · 얼굴 보정 중`
-              : redetail ? `${detailFaces ? '얼굴 보정 설정이 바뀜: 다시 보정' : '얼굴 보정 꺼짐: 원본 씀'}${shown === 'review' ? ' (확정 전)' : ''}`
+              : redetail ? '이전 얼굴 보정 설정과 다른 보관 그림'
               : kept.detail_status === 'done' ? `#${view === 'raw' ? kept.selected_raw_id : kept.detailed_id} · 얼굴 보정 ${초(kept.detail_seconds ?? 0)}`
               : kept.detail_status === 'no_faces' ? `#${kept.selected_raw_id} · 얼굴 없음: 원본 씀`
               : kept.detail_status === 'disabled' ? `#${kept.selected_raw_id} · 얼굴 보정 꺼져 있었음`
               : `#${kept.selected_raw_id} · 얼굴 보정 이전 그림`}
           </p>
-          {redetail && group.selected_index != null && (
-            <Button size="sm" variant="secondary" className="self-start text-sm" disabled={busy || running} onClick={() => onKeep(group.selected_index!)}>
-              {detailFaces ? <><ScanFace />다시 보정</> : '원본 쓰기'}
-            </Button>
-          )}
+
         </section>
       )}
       {!group && (panel.image_id != null || late != null) && (
@@ -1962,135 +1834,6 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   )
 }
 
-const POSE_MODE: Record<PanelPose['mode'], string> = { auto: '자동', pinned: '고정', off: '끔' }
-
-/** The panel's pose (phase 16): Auto takes the library's best fit when it renders, Pinned one entry
- *  at one revision, Off none. The preview shows the skeleton a render takes now, and why; the last
- *  render's map and reason sit under it. Depth and line maps of its image join the pose, three
- *  controls in all. Save pose adds its rendered image to the library. */
-function PoseFields({ panel, poses, resolved, stage, episodeId, onChange }: {
-  panel: Panel
-  poses: Entry[]
-  resolved?: Resolved
-  stage?: Stage
-  episodeId: string
-  onChange: (patch: PanelPatch, key: string | null) => void
-}) {
-  const pose = panel.pose ?? DEFAULT_POSE
-  const controls = panel.controls ?? []
-  const [capture, setCapture] = useState(false)
-  const [extracting, setExtracting] = useState<{ busy: string | null; error: string | null }>({ busy: null, error: null })
-  const set = (patch: Partial<PanelPose>, k: string | null = null) => onChange({ pose: { ...pose, ...patch } }, k && `${panel.id}:pose-${k}`)
-  const plan = resolved?.pose as Plan | undefined
-  const last = stage?.pose as Plan | null | undefined
-  const pinned = poses.find((e) => e.id === pose.pose_id)
-  const [w, h] = resolved?.render_size ?? [1, 1]
-  const pick = (e: Entry) => set({ mode: 'pinned', pose_id: e.id, pose_revision: e.revision })
-  async function extract(type: 'depth' | 'grey') {
-    setExtracting({ busy: `${type === 'grey' ? '선' : '깊이'} 추출 중`, error: null })
-    try {
-      const map = await runJob('control.extract', { source: panel.image_id, type })
-      // Onto the controls the panel has now: chips edited or removed while this ran stay as they are.
-      onChange((now) => ({ controls: [...(now.controls ?? []), { type: type === 'grey' ? 'any' : 'depth', map, strength: 1, start: 0, end: 1 }] }), null)
-      setExtracting({ busy: null, error: null })
-    } catch (e) {
-      setExtracting({ busy: null, error: `${type === 'grey' ? '선' : '깊이'} 추출: ${(e as Error).message}` })
-    }
-  }
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">포즈</legend>
-      <div role="group" aria-label="포즈" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
-        {(['auto', 'pinned', 'off'] as const).map((m) => (
-          <button key={m} type="button" aria-pressed={pose.mode === m} disabled={m === 'pinned' && poses.length === 0}
-            title={m === 'pinned' && poses.length === 0 ? '포즈 라이브러리가 비어 있음' : undefined}
-            className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            onClick={() => {
-              if (m === pose.mode) return
-              if (m !== 'pinned') return set({ mode: m, pose_id: null, pose_revision: null })
-              pick(poses.find((e) => e.id === plan?.entry_id) ?? poses[0])
-            }}>
-            {POSE_MODE[m]}
-          </button>
-        ))}
-      </div>
-      {pose.mode === 'pinned' && (
-        <div className="flex items-end gap-2">
-          <label className="flex min-w-0 flex-auto flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">고정한 포즈</span>
-            <select className={SELECT} value={pose.pose_id ?? ''} onChange={(e) => { const p = poses.find((q) => q.id === e.target.value); if (p) pick(p) }}>
-              {!pinned && <option value={pose.pose_id ?? ''}>{pose.pose_id?.slice(0, 8)} (지워짐)</option>}
-              {poses.map((e) => <option key={e.id} value={e.id}>{e.id.slice(0, 8)} · {entryLabel(e)}</option>)}
-            </select>
-          </label>
-          {pinned && pinned.revision !== pose.pose_revision && (
-            <Button size="sm" variant="secondary" className="text-sm" onClick={() => pick(pinned)}>{pinned.revision}판으로 고정</Button>
-          )}
-        </div>
-      )}
-      {pose.mode !== 'off' && (
-        <>
-          <div className="grid grid-cols-3 gap-2">
-            <Num label="세기" value={pose.strength} min={0} max={2} step={0.05} onChange={(v) => set({ strength: v }, 'strength')} />
-            <Num label="시작" value={pose.start} min={0} max={1} step={0.05} onChange={(v) => set({ start: v, end: Math.max(v, pose.end) }, 'start')} />
-            <Num label="끝" value={pose.end} min={0} max={1} step={0.05} onChange={(v) => set({ end: v, start: Math.min(v, pose.start) }, 'end')} />
-          </div>
-          <div role="group" aria-label="포즈 맞춤" className="flex h-7 w-fit rounded-[6px] bg-muted p-0.5">
-            {(['contain', 'cover'] as const).map((f) => (
-              <button key={f} type="button" aria-pressed={pose.fit === f}
-                className="rounded-[4px] px-2.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                onClick={() => set({ fit: f })}>
-                {f === 'contain' ? '포즈 전체, 가운데' : '그림 채우기'}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <div className="flex gap-2 rounded-[6px] border p-2" aria-label="그릴 때 쓰는 포즈">
-        {plan?.status === 'applied' && (
-          <Skeleton people={plan.keypoints ?? []} w={w} h={h} className="h-20 w-auto shrink-0 rounded-[4px] bg-black" />
-        )}
-        <span role={plan?.status === 'error' || resolved?.pose_error ? 'alert' : undefined}
-          className={`text-xs break-words ${plan?.status === 'error' || resolved?.pose_error ? 'font-medium text-destructive' : plan?.status === 'no_match' ? 'font-medium' : 'text-muted-foreground'}`}>
-          {!plan ? '계산 중' : resolved?.pose_error && plan.status !== 'error' ? `${plan.reason} · 못 그림: ${resolved.pose_error}` : plan.reason}
-        </span>
-      </div>
-      {last && (
-        <div className="flex items-center gap-2" aria-label="지난 그리기의 포즈">
-          {last.control_artifact_id != null && (
-            <img src={posterUrl(last.control_artifact_id)} alt="지난 그리기의 포즈 맵" className="h-12 w-auto rounded-[4px] bg-black object-contain" />
-          )}
-          <span className="text-xs text-muted-foreground tabular-nums break-words">
-            지난 그리기{last.control_artifact_id != null ? ` (맵 #${last.control_artifact_id})` : ''}: {last.reason}
-          </span>
-        </div>
-      )}
-      <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">그림의 깊이와 선 (포즈 포함 컨트롤 {MAX_CONTROLS}개)</span>
-        <ControlChips value={controls} busy={extracting.busy} error={extracting.error}
-          onChange={(cs) => onChange({ controls: cs as Panel['controls'] }, null)} onEdit={() => {}} />
-      </div>
-      {panel.image_id != null && (
-        <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant="ghost" className="text-sm" disabled={!!extracting.busy || controls.length >= MAX_CONTROLS} onClick={() => void extract('depth')}>깊이</Button>
-          <Button size="sm" variant="ghost" className="text-sm" disabled={!!extracting.busy || controls.length >= MAX_CONTROLS} onClick={() => void extract('grey')}>선</Button>
-          <Button size="sm" variant="secondary" className="ml-auto text-sm" disabled={panel.seed == null}
-            title={panel.seed == null ? '가져온 그림은 라이브러리에 못 넣음' : `#${panel.image_id}의 포즈를 라이브러리에 추가`}
-            onClick={() => setCapture(true)}>
-            포즈 저장
-          </Button>
-        </div>
-      )}
-      {capture && panel.image_id != null && (
-        <PoseCapture episodeId={episodeId} panelId={panel.id} source={panel.image_id} onClose={() => setCapture(false)} />
-      )}
-    </fieldset>
-  )
-}
-
-/** The selected line: what it says (text, emotion, panel) and how its balloon draws it (font
- *  override, box, rotation, tail). The status row under the text is the preview's lettering:
- *  the size it fits at, a balloon grown to fit, or an overflow that blocks the export. */
 function LineInspector({ bubble, line, owner, panels, limits, lettered, who, placement, placementStatus, onLine, onBubble, onMove, onDelete, artworkBusy, artworkChecking, artworkError, artworkStatus, artworkJob, onCancelArt, pageSvg, onGenerate, onInterior }: {
   bubble: Bubble
   line: Line
@@ -2464,7 +2207,7 @@ function BalloonControls({ page, placement, occupancy, staging, run, job, unsave
 
 /** The panel's speakers (phase 19): where each is in the art, proposed or confirmed, and the areas
  *  balloons stay off beside what was detected. Anchors and areas are fractions of the art. */
-function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, busy, onMirror, onRender }: {
+function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, busy, generationBlocked, onMirror, onRender }: {
   panel: Panel
   view?: PanelOccupancy
   who: (ref: string) => string
@@ -2473,6 +2216,7 @@ function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, 
   onChange: (fn: (q: Panel) => Panel, key: string | null) => void
   staging?: PanelStaging // phase 19.5: the saved panel's check against its scene's staging
   busy: boolean
+  generationBlocked: boolean
   onMirror: () => void // saves, then mirrors the panel (or shows it as drawn again)
   onRender: () => void
 }) {
@@ -2507,7 +2251,7 @@ function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, 
       {staging?.status === 'reversed' && (
         <div className="flex flex-wrap gap-1">
           {!kept && <Button size="sm" variant="secondary" className="h-7 text-xs" disabled={busy} onClick={onMirror}><FlipHorizontal2 />{panel.mirror ? '그린 대로 보이기' : '좌우 반전'}</Button>}
-          {!kept && <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} onClick={onRender}><RefreshCw />다시 그리기</Button>}
+          {!kept && <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy || generationBlocked} onClick={onRender}><RefreshCw />다시 그리기</Button>}
           <Button size="sm" variant="ghost" className="h-7 text-xs" aria-pressed={kept}
             onClick={() => onChange((q) => ({ ...q, staging_kept: kept ? null : q.image_id }), null)}>{kept ? '그린 대로 두지 않기' : '그린 대로 두기'}</Button>
         </div>
@@ -2566,74 +2310,13 @@ function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, 
   )
 }
 
-/** The unifying pass (phase 18), on by default: its strength and the run over every panel that
- *  needs it, with its cost before and its progress during. An episode saved with it off, or with
- *  poses held in the pass, says so in one line with the way back to the default. */
-function UnifyControls({ settings, saved, views, order, run, estimate, job, busy, onChange, onRun, onCancel }: {
-  settings: UnifySettings // the draft's
-  saved: UnifySettings // the saved episode's, which `views` were read under
-  views: Record<string, PanelUnifyView>
-  order: (readonly [string, string])[] // every draft panel's id and label, in reading order
-  run?: UnifyRun | null
-  estimate?: Estimate | null
-  job?: JobState
-  busy: boolean
-  onChange: (patch: Partial<UnifySettings>, key: string | null) => void
-  onRun: () => void // saves, then passes what the saved episode needs
-  onCancel: (runId: string) => void
-}) {
-  const label = new Map(order)
-  const inScene = order.filter(([pid]) => views[pid])
-  // Unsaved knobs stale every pass once saved: the run then covers every panel it may pass.
-  const edited = (['strength', 'steps', 'retain_pose'] as const).some((k) => settings[k] !== saved[k])
-  const { wanted, waiting } = unifyTargets(inScene.map(([pid]) => pid), views, settings, saved)
-  const running = run?.status === 'running'
-  const cost = estimateKo(wanted.length, estimate)
-  const status = running
-    ? (run.cancelling ? '취소하는 중'
-      : `${run.targets.length}개 중 ${Math.min(run.done + 1, run.targets.length)}번째${run.at ? `: ${label.get(run.at) ?? '컷'} (#${run.at_source})` : ''}${job?.status === 'running' ? ` · ${Math.round(job.progress * 100)}%` : ''}`)
-    : run?.status === 'failed' ? `실패: ${run.error ?? '알 수 없는 오류'} · 그 전에 끝난 컷은 남음`
-    : run?.status === 'cancelled' ? `${run.targets.length}개 중 ${run.done}개 뒤 취소됨 · 톤 통일이 나머지를 함`
-    : !settings.enabled ? null
-    : wanted.length ? `톤 통일할 컷 ${wanted.length}개${edited ? ' (새 설정)' : ''} · ${cost ?? '시간 측정 전'}`
-    : inScene.length ? '장면 컷 모두 톤 통일됨' : '그림 있는 장면 컷 없음'
-  return (
-    <div className="flex flex-col gap-2">
-      <span className="text-xs font-medium text-muted-foreground">톤 통일</span>
-      {!settings.enabled ? <Nondefault what="톤 통일 꺼짐" fix="켜기" onFix={() => onChange({ enabled: true }, null)} /> : (
-        <>
-          <Num label={`세기 (${UNIFY_STRENGTH.min}–${UNIFY_STRENGTH.max})`} value={settings.strength} min={UNIFY_STRENGTH.min} max={UNIFY_STRENGTH.max} step={0.05}
-            onChange={(v) => onChange({ strength: Math.min(UNIFY_STRENGTH.max, Math.max(UNIFY_STRENGTH.min, Math.round(v * 100) / 100)) }, 'strength')} />
-          {settings.retain_pose && <Nondefault what="톤 통일이 포즈를 붙잡음" fix="기본으로" onFix={() => onChange({ retain_pose: false }, null)} />}
-          {waiting.length > 0 && (
-            <p className="text-xs font-medium break-words text-foreground">
-              {waiting.map((pid) => label.get(pid)).join(', ')} 대기: {views[waiting[0]].error}
-            </p>
-          )}
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" className="text-sm" disabled={busy || running || !wanted.length} onClick={onRun}>
-              <Blend />톤 통일
-            </Button>
-            {running && (
-              <Button size="icon" variant="ghost" className="size-7" aria-label="톤 통일 취소" title="톤 통일 취소" onClick={() => onCancel(run.id)}><X /></Button>
-            )}
-          </div>
-        </>
-      )}
-      {status && <p role="status" className={`text-xs font-medium tabular-nums break-words ${run?.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{status}</p>}
-    </div>
-  )
-}
-
 /** A panel's unifying pass (phase 18): before and after, what it is, and Use original. */
-function PanelPass({ view, settings, original, mono, busy, onOriginal, onRun }: {
+function PanelPass({ view, settings, original, mono, onOriginal }: {
   view: PanelUnifyView // the saved episode's
   settings: UnifySettings // the draft's
   original: boolean // the draft's Use original
   mono: boolean
-  busy: boolean
   onOriginal: (on: boolean) => void
-  onRun: () => void
 }) {
   const [after, setAfter] = useState(true)
   const r = view.result
@@ -2672,9 +2355,7 @@ function PanelPass({ view, settings, original, mono, busy, onOriginal, onRun }: 
           <input type="checkbox" className="size-4 accent-primary" checked={original} disabled={!settings.enabled} onChange={(e) => onOriginal(e.target.checked)} />
           원래 그림 쓰기
         </label>
-        {settings.enabled && !original && !view.error && !view.current && (
-          <Button size="sm" variant="ghost" className="text-sm" disabled={busy} onClick={onRun}><Blend />이 컷 톤 통일</Button>
-        )}
+
       </div>
     </fieldset>
   )

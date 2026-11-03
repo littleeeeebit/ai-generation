@@ -162,6 +162,25 @@ def test_the_real_environment_wins_and_is_shown(tmp_path, clean_env, fake, monke
     assert row | {"source": "environment", "value": "40", "running": "40", "pending": False} == row
 
 
+def test_snapref_preview_is_explicit_and_uses_its_own_pinned_files(tmp_path, clean_env, fake, monkeypatch):
+    monkeypatch.setenv("STUDIO_ENV_FILE", str(tmp_path / "scratch.env"))
+    monkeypatch.setenv("STUDIO_DATA_DIR", str(tmp_path))
+    assert settings_mod.load().snapref_path == tmp_path / "models/controlnet/snapref-v1a/snapref_v1a.safetensors"
+    monkeypatch.setenv("STUDIO_SNAPREF_VERSION", "v2a-pre2")
+    s = settings_mod.load()
+    assert s.snapref_path == tmp_path / "models/controlnet/snapref-v2a-pre2/snapref_v2a_pre2.safetensors"
+    entry = catalogue.ENTRIES["snapref-v2a-pre2"]
+    assert s.snapref_path.parent == s.models_dir / entry.dir
+    assert entry.sums == "SHA256SUMS" and s.snapref_path.name in entry.files
+    with TestClient(create_app(s, registry(fake), ModelRegistry({})), base_url="http://127.0.0.1") as c:
+        row = next(x for x in c.get("/settings").json() if x["name"] == "STUDIO_SNAPREF_VERSION")
+        assert row["running"] == "v2a-pre2" and row["pending"] is False
+        assert c.patch("/settings", json={"STUDIO_SNAPREF_VERSION": "other"}).status_code == 422
+    monkeypatch.setenv("STUDIO_SNAPREF_VERSION", "../../other")
+    with pytest.raises(ValueError, match="STUDIO_SNAPREF_VERSION"):
+        settings_mod.load().snapref_path
+
+
 def test_a_blank_environment_variable_does_not_hide_the_file(tmp_path, clean_env, fake, monkeypatch):
     """Blank reads as unset everywhere else; python-dotenv would still let it block the file's
     value, and the screen would show that value as the one in force."""

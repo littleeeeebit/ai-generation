@@ -1,0 +1,365 @@
+# Unified hybrid comic workflow — implementation evidence
+
+This records implementation and bounded isolated acceptance. The production editor route uses
+the shared recipe in `comic/hybrid_service.py` and `recipes/hybrid.py`.
+The renderer selector and older generation routes are retired for new work. The earlier
+three-page supervised comparison remains separate evidence in `hybrid-page-trial.md`.
+
+## Isolated editor run, 2026-11-03
+
+The backend readiness response identified instance `a726c4aa-4ff3-4e6a-b74e-a736f920667a`
+and the absolute model directory `artifacts/romcom-approved/data/models`. A separate shared
+dependency check found MOSS Base, its encoder/configs/VAE, CharRef, Anima, SnapRef v2a-pre2,
+SAM, PixAI, face YOLO and RTMW present there. Later backend restarts get new instance IDs.
+No normal-backend destination is inferred from this scratch installation.
+
+The agent prepared a separate one-page episode from its approved first-date script, bound
+the previously approved sheets and exact artist tag `@wagashi \(dagashiya\)`, and operated
+the normal Comics editor: open episode, open Details and This page, select the first panel,
+then Draw. All GPU steps run through the registered queue recipe. No paid provider runs,
+experiment mask/crop/head/balloon coordinates or successful-render mocks are used.
+
+The agent inspected these actual failures and repaired the shared code:
+
+- Job 257 produced three frames for four scripted panels and painted numeric panel labels.
+  The recipe paused before segmentation or correction. The prompt compiler now uses natural
+  positional labels, actor names and readable camera descriptions, without numbered panels or
+  internal cast IDs. The original output remains saved.
+- Job 258 produced four frames, but the detector returned two. Pixel inspection showed the
+  lower gutter contained values 244–247, below the former near-white threshold. The detector
+  now recognizes near-white gutters with neighboring frame ink and tolerates small intrusions.
+  It also recognizes the earlier continuation pages. A synthetic regression includes shaded
+  gutters, an intruding silhouette and white scenery that must not become another frame.
+- The editor resumed job 259 from job 258's saved composition, without another MOSS draw.
+  Segmentation paused on the final panel's faceless boy: a body-centred head estimate landed
+  about seven crop pixels outside his tilted face. Actual RTMW landmarks identified his head;
+  the shared seeding code now uses those landmarks and RTMW's calibrated raw-score threshold.
+  The mask safety check was retained. All crops, masks and failed inputs remain managed artifacts.
+- Job 260 resumed the same composition and cached crops. All six foreground people passed
+  segmentation and assignment, followed by six actual reference-guided Anima corrections,
+  managed composition/cuts and automatic Korean lettering. It took 365.958 seconds and peaked
+  at 7.61 GiB allocated VRAM. No experiment mask or lettering coordinates were imported.
+- Jobs 261 and 262 rechecked those same images without generation steps. Masked final tags
+  supply verified identities for staging, including the faceless lead. Reusing the registry's
+  existing small-model GPU handoff reduced this recheck from 358.577 to 46.192 seconds;
+  peak allocated VRAM was 1.19 GiB in the latter. No artwork changed.
+
+The first automatic page exported through the actual editor as PNG, PDF and CBZ. Readback
+verified 1702 × 2400 PNG, one-page PDF and a CBZ containing the identical PNG and ComicInfo.
+Visual inspection found six fitted Korean lines, visible speaker tails and no protected-head
+intersections. Minor hair/clothing drift and stiff gestures remain; this is no perfect-identity claim.
+
+The approved second page used a separate agent episode. Job 263 produced the correct four
+frames and eight actual Anima corrections in 632.566 seconds, at 7.58 GiB allocated peak.
+Final assignment paused because one incidental `white_shirt` tag competed with four distinguishing
+boy tags. Actual masked-image readback confirmed zero overlapping person-mask pixels and
+clear hoodie/trouser/hair evidence. Assignment now requires a clear evidence lead and still
+refuses ties or weak distinctions. Job 265 reused all saved images, completed in 32.294 seconds
+with zero generation steps, and placed all seven lines. PNG/PDF/CBZ exports are ready and the
+actual PNG was inspected. The background remains a shopping street through the bookshop
+discovery beat; this visible source drift was retained rather than concealed by an art reroll.
+
+A resume bug was also found: changed input hashes could silently start another composition.
+Job 264 was cancelled after one sampling step; it saved no new composition. Resume now finds
+a matching retained attempt or refuses before submission. A newer unrelated attempt cannot
+hide matching checkpoints. Only an explicit Draw action starts a new composition. Fresh runs
+are no longer marked as resumed when collecting timing estimates.
+
+The third page exposed further shared failures. Job 266's actual source contained an extra head;
+face detection found it although body detection counted only two people. The shared workflow
+now refuses excess heads early and its compiler states each character appears once per frame.
+Job 267 tested that compiler change and produced the correct head count. Its next pause came
+from an occluded shoulder: one torso landmark and a detected head were reliable, but the
+former two-torso-landmark requirement refused the figure. Shared seeding now accepts one
+verified torso point plus a verified head, retaining mask coverage and neighbour exclusion.
+Job 268 resumed that same composition, completed seven actual corrections in 378.676 seconds
+at 7.61 GiB allocated peak, and paused on a final balloon reading-order collision. Job 269
+retained the proposed placement and diagnostics without generation steps. Those diagnostics
+showed that a cropped faceless figure's mask fallback protected most of his torso as a head,
+pushing the first balloon too low. Head protection now prefers verified RTMW head landmarks
+before that conservative fallback. Job 270 reused the same artwork and completed automatic
+lettering with zero generation steps. All four panels reached review.
+
+Through the normal editor, Run to end then accepted the current third-page art and lettering,
+skipped the disabled/irrelevant post stages and completed PNG/PDF/CBZ. Its recorded generation
+and provider job list is empty. The retained source is 1024 × 1440, and the exported PNG is
+1702 × 2400; the one-page PDF opens and the CBZ contains the identical PNG plus ComicInfo.
+Independent actual-image readback verified zero changed pixels outside each of seven correction
+masks and outside the page's combined masks. The final six Korean lines were inspected without
+manual placement edits. The three-page automatic reader is visible, with checked full-resolution
+links and right-to-left keyboard navigation. Static poses and minor clothing/shoe drift remain.
+
+Run outputs and the browser controller are under `artifacts/romcom-approved/results/hybrid-production/`
+and `artifacts/romcom-approved/hybrid-production.mjs`, outside Git. The receipt does not yet
+claim automatic parity with every supervised trial or a normal-store comic render. The initial
+Run to end check reuses completed art and manually
+accepted agent-authored script/layout fixtures; it does not exercise paid script/layout providers
+or establish a new multi-page orchestration render run; the later fresh two-page check below
+supplies that separate evidence.
+
+The editor was operated at 1440 and 400 px. Actual MOSS composition and per-character Anima
+prompts, including the exact artist tag, are visible. Retired pose, continuation and unifying
+generation controls are absent, while historical images remain available. Document and scroll
+widths match at both sizes and no browser page error occurred. A panel edit now retires the
+whole page's preview; dialogue edits and retired controls do not change its artwork inputs.
+
+Agent-authored manual script/layout preparation was also exercised. The first-page fixtures
+pass preflight without paid providers and preserve its stored images, masks and head protection.
+The second-page script was refused by existing shot-variety validation; that check was not
+weakened. Third-page preparation passed. One export harness was retired by the concurrent fixture
+revision change; the subsequent Run to end used the current revision and verified all three
+formats. Harness timing/readback bugs did not trigger replacement artwork.
+
+## Focused checks so far
+
+The later fixture migration keeps saved pre-hybrid art, candidates, identity retries, colour
+matches and unifying results as historical records instead of queuing retired generators.
+Existing selection, sheet-copy refresh, staleness, layered rollback and frozen-reader recovery
+checks remain. Obsolete per-panel sampling/expansion tests are retired; current recipe tests
+check that old candidate counts still produce one shared page and that saved candidates can
+be selected with CharRef absent, without queuing a job. A new validation regression refuses
+an unresolved panel before any page work is submitted. Preview uses the same named LoRA-limit
+validation. A hybrid character-name refresh correctly reports its effect on composition.
+
+`python -m pytest backend/tests/test_comic_colour.py backend/tests/test_comic_layouts.py backend/tests/test_comic_script.py backend/tests/test_comic_post.py backend/tests/test_comic_moss.py backend/tests/test_comic_moss_page.py backend/tests/test_cfg_tail.py -q --tb=short --maxfail=3`
+passed 153 cases in 156.32 seconds. The prompt/style/hybrid-API set passed 72 cases in 96.53
+seconds. The export set with its two associated reference/script checks passed 14 cases in
+94.69 seconds. The candidate set passed 21 cases in 38.90 seconds. The identity set passed
+11 cases with two remaining obsolete generation setups; those were rewritten to seed saved
+unchecked candidates, and their focused recovery check then passed both cases in 8.72 seconds.
+Subsequent frame/foreground regressions passed 35 helper cases in 12.15 seconds.
+After those changes, the helper/hybrid-API/identity/history/CFG set passed 63 cases in
+84.81 seconds. Regenerated API types and the frontend build passed; lint exited 0 with the
+same six unrelated warnings. The build retains the existing Vite configuration and chunk warnings.
+
+A new isolated two-page, six-panel bakery-walk episode, with a newly generated and editor-saved
+Anima portrait, exercised fresh Run to end generation. Job 272 saved source 338 and paused on
+background-person counting. The actual distant passer-by was 17% of the main figure's area,
+29% of its width and 60% of its height. Foreground comparison now uses all three measurements;
+cropped and shorter comparable companions still stop the workflow. Job 273 resumed the same
+source and exposed a 12-pixel background face beside a 205-pixel foreground face. Tiny heads
+are filtered at foreground scale; comparable and duplicated heads remain guarded. Job 274
+reused source 338 and completed its corrections and automatic lettering. Job 275 composed page
+two, source 352. Its three frames are correct, but a sloping vertical gutter defeated the
+straight-column parser. Closed-outline extraction now preserves actual polygons and uses the
+existing RTL ordering helper. The actual source and synthetic slanted-gutter regression were
+checked. Job 276 resumed the same second-page source and completed its corrections and
+lettering. The original Run to end then finished all stages and PNG/PDF/CBZ, with no browser
+errors and no paid-provider jobs. Independent download verification found two 1702 × 2400
+PNGs, two PDF pages, and byte-identical PNGs in the CBZ with ComicInfo. Each of the six actual
+corrections and both final composites has zero changed pixels outside its masks. The complete
+run's jobs saved exactly two MOSS compositions: artifacts 338 and 352. All recovery reused
+them. Both exported pages were visually inspected: the new character's bangs, brown eyes and
+black jacket follow the portrait; Korean text is readable, faces are clear and tails point
+toward the speaker. The lower outfit varies because the portrait and saved tags do not define
+it. This is an isolated automatic acceptance fixture, separate from the approved date draft.
+
+That actual multi-page stop also exposed a frontend error: completed page-one candidates hid
+Retry for a failed page two. The editor now asks for candidate selection only while a candidate
+actually remains unselected. Its visible Retry was used to resume the retained page. Failed
+frame and people checks now retain the raw source and detections before validation. All new
+evidence remains in `artifacts/romcom-approved/results/hybrid-production/new-two-page/`.
+
+The hybrid helper/service tests cover image-derived frames, unique assignment, faceless head
+seeding, mask safety, text-cleanup refusal, managed artifact kinds/bounds, unchanged pixels,
+durable placement, resume, obsolete-run ownership and configured model-directory validation.
+The later helper runs passed 30 and 31 cases as regressions were added. The earlier combined helper, SnapRef and selected image
+editing run passed 42 cases; the newly added cases have their separate focused results.
+
+`npm run gen:api` regenerated committed API types against the scratch backend on 8765.
+`npm run build` passed after retiring old controls and adding actual request previews, with the
+existing Vite configuration and chunk-size warnings. `node --test src/comic/doc.test.ts` passed
+43 cases. `npm run lint` exited 0 with six existing warnings outside changed files. The combined
+hybrid/API/cast/dependency set passed 83 cases before subsequent focused additions. The broader
+comic/helper/API pass reached 88 passing cases and one lifecycle-test scheduling race; that test
+now waits for the source pipeline to enter before editing. The subsequent focused command
+`python -m pytest backend/tests/test_comic.py backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_cast.py backend/tests/test_comic_dependencies.py -q --tb=short --maxfail=3`
+passed 140 cases in 145.70 seconds. The dependency browser regressions passed five cases,
+including late episode/backend responses and failed readiness/preflight refreshes.
+The current single-workflow native desktop check also passed on agent-owned episode
+`9f5fc4de-34f1-4f16-b750-5be6c5eda144`. Nonsecret readiness identified backend instance
+`81811a5b-daee-44b5-9800-709ec3ad17ec` on port 17851 and the resolved normal model directory
+`C:\Users\dasdk\PycharmProjects\ai-generation\models`. CharRef was valid there; the pinned
+SnapRef preview was installed into that confirmed directory with the existing fetch tool.
+The open editor's Recheck then reported all twelve dependencies ready on the same instance,
+without an episode edit or backend restart. Through actual native browser controls the agent
+generated two Anima engine-2 portraits at 2:3, selected each candidate and saved both sheets.
+Each save cleared only its corresponding unfinished-slot blocker. Reload retained both sheet
+bindings and first references, and the no-lead blocker was absent. The guarded harness made
+no out-of-scope requests and reported no page errors. Its screenshot was visually inspected.
+This proves normal-backend readiness and cast persistence, not a normal-store comic render.
+The report and screenshot are `artifacts/moss-readiness/results/normal-hybrid-desktop-report.json`
+and `normal-hybrid-desktop-saved.png`, outside Git. `node tools/normal_moss_check.mjs` exited 0:
+`PASS: normal native app readiness refresh and two durable sheet saves verified by agent`.
+
+## Recovery and final focused audit
+
+The real editor rechecked external CharRef removal and restoration on the scratch backend.
+Candidate generation, page redraw, saved-step processing and Run to end were disabled while
+the file was absent. Recheck restored readiness without an episode edit; artwork IDs and
+sheet bindings stayed unchanged. The enabled Draw stage heading is navigation, not a job.
+The speaker inspector's separate redraw now shares the dependency guard. Its reversed-staging
+browser contract used a synthetic read response only; it did not stand in for GPU acceptance.
+
+Cancellation testing found an actual durability gap: the queue had saved a yielded composition,
+but its generator had not returned to write the step checkpoint. Resume sampled again. A step
+intent now records the owning job, output boundary, pipeline and expected count before work.
+Recovery verifies the saved files and refuses ambiguous outputs. Partial deterministic cuts
+can finish again; a saved composition is reused. The runner regression failed before this fix
+and passed after it. Saved hybrid cuts also remain valid sources for the developer pose library.
+
+Actual editor job 277 was cancelled, followed by a backend restart. Job 278 resumed the retained
+work with zero sampling steps in 29.207 seconds. A further repeated-resume check, job 279,
+exposed numerical detector drift: one SAM point changed from approximately (408.84990, 286.51032)
+to (408.84769, 286.51234). Recomputed masks changed request hashes and unintentionally repeated
+90 correction steps. That diagnostic output is retained alongside the earlier output. The
+shared recipe now persists validated, artifact-bound segmentation before correction, rechecks
+mask safety when resuming, and repeats final identity/head/lettering verification. It does not
+recompute validated mask inputs. Successful pre-receipt attempts can recover their validated
+analysis; incomplete analysis is never promoted. This is saved image analysis, not a page-number
+lookup or hand-authored coordinates.
+
+After the repair, actual editor job 280 resumed with zero sampling steps in 23.296 seconds,
+1.18 GiB peak allocated VRAM and identical artwork IDs. Completion appeared in the editor
+without reopening it. The repeated-resume regression makes the detector fail if called again
+and verifies that neither composition nor reference corrections repeat. Missing, extra and
+wrong-pipeline interrupted outputs have separate refusal regressions. Backend transport was
+restarted during this isolated exercise; this receipt does not claim to diagnose every host
+process exit.
+
+The final editor Run to end accepted the retained pages and produced fresh PNG/PDF/CBZ exports
+with no generation jobs. `verify-hybrid-recovery-final.py` checked two 1702 × 2400 PNGs, a
+two-page PDF, byte-identical CBZ pages and ComicInfo, and zero changed pixels outside all six
+correction masks and both composite unions. The only MOSS compositions remain 338 and 352.
+Both final exported pages were inspected: readable Korean, clear heads and recognisable hair,
+eyes and jacket; lower clothing and small pose/prop variations remain. Earlier downloads and
+the approved date draft/comparisons were preserved. Recovery evidence is outside Git under
+`artifacts/romcom-approved/results/hybrid-production/new-two-page/`, including its
+`recovery-final/` subdirectory. The original automatic three-page reader remains independent.
+
+Final focused checks, always through the existing conda environment for Python:
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest backend/tests/test_comic.py backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_pose.py backend/tests/test_comic_continuity.py backend/tests/test_comic_staging.py -q --tb=short --maxfail=3` | 170 passed in 250.61 s before the later segmentation receipt; its affected paths were checked below |
+| `python -m pytest backend/tests/test_comic_runner.py -q --tb=short --maxfail=4` | 26 passed, two outdated fixture assertions failed; no production failure was hidden |
+| `python -m pytest backend/tests/test_comic_runner.py::test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_missing backend/tests/test_comic_runner.py::test_a_balloon_collision_stops_the_run_at_the_balloons_until_it_is_moved -q --tb=short --maxfail=2` | Both repaired assertions passed in 64.45 s; collision now uses the actual protected head |
+| `python -m pytest backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections backend/tests/test_comic_runner.py::test_cancel_after_a_saved_candidate_and_resume_reuses_it backend/tests/test_comic_hybrid_api.py -q --tb=short --maxfail=2` | Cancellation and twelve API cases passed; the new test's helper supplied a forbidden candidate count |
+| `python -m pytest backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections -q --tb=short` | Corrected helper: 1 passed in 35.81 s |
+| `python -m pytest backend/tests/test_comic_pose.py::test_capture_previews_the_extraction_then_saves_the_corrected_pose backend/tests/test_comic_pose.py::test_an_empty_or_thin_extraction_is_never_saved -q --tb=short` | 2 passed in 8.56 s after removing retired generation fixtures |
+| `node --test src/comic/doc.test.ts tests/dependencies.test.mjs` in `frontend/` | 47 passed, zero failed/skipped |
+| `npm run gen:api`, `npm run build`, `npm run lint` in `frontend/` | Passed; same Vite/chunk warnings and six unrelated lint warnings |
+
+The final cleanup audited changed tests and callers, removed tests of retired comic sampling,
+pose-control, continuation, detail, scoring and renderer branches, and folded their still-valid
+storage/selection contracts into synthetic saved-art fixtures. Cancellation, restart, stale
+edits, all review gates, legacy detail/source staleness, frozen-reader compatibility, pose
+capture, dependency security and frontend ownership regressions remain. No test was removed
+to bypass a current failure. No expired skip or xfail remained; the Windows-only stdin skip
+still applies on other platforms. Generated audit inventories stay outside Git.
+
+Repository-wide verification remains pending and server-owned. No paid call, user-data
+migration, push, PR publication, merge or review was performed.
+
+## Review round 1 repairs
+
+F1 removed the one-person identity shortcut. Every detected person now needs positive
+appearance evidence, including a sole scripted character. The shared check has two existing
+recipe callers: initial reference assignment and final corrected-image verification. The
+separate saved-segmentation branch now checks the saved tags and assignment before reusing
+corrections; it cannot preserve an unsupported assignment from an older receipt. The adjacent
+face-to-speaker identification already required positive evidence and was left unchanged.
+
+`test_every_person_requires_positive_identity_evidence` expresses the rule across twelve
+one- and two-person cases. `test_single_person_identity_failure_stops_before_acceptance`
+exercises the actual recipe and queue with synthetic model transports at initial, corrected
+and resumed stages. Rejected initial or final identities never reach page cuts or acceptance;
+rejected saved identity retains the previous artwork and adds no outputs. These are offline
+safety checks, not new GPU quality measurements.
+
+F2 replaced consecutive top-edge grouping with recursive cuts over the complete geometry,
+using the existing layout library's tier/stack rules. Scene labels follow that same traversal.
+The two compiler callers are the editor preview and new page submission; both now report
+unsupported structure or conflicting reading order without an internal error or queued job.
+The downstream frame-outline ordering and page construction were audited separately: tests
+carry mirrored tall panels, a nested stack and ordinary rows through image-derived frames
+and page construction, preserving panel identities and positions. The existing slanted-frame
+test also checks the prompt, using the same border tolerance as detected outline ordering.
+The library's existing recursive reading and structural scoring remain unchanged. This
+follows manga-craft section 2: a right-hand stack reads top to bottom before its tall left
+neighbour; it must not become three full-width rows.
+
+Before production edits, the new identity and composition properties produced nine failures
+and nine passes, demonstrating both defects. After the final code and test cleanup audit:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_style.py backend/tests/test_comic_layouts.py backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections -q --tb=short --maxfail=3
+```
+
+Result: 142 passed in 115.31 seconds. The cleanup audited those five files, including all
+added and changed tests. None was obsolete, superseded or duplicate: the property tables,
+queue-stage refusal, preview/submission and frame round-trip checks cover different failure
+boundaries. No skip or xfail needed removal.
+
+The normal production backend ran against the new isolated store
+`artifacts/hybrid-review-r1/data` on 8765, with an empty agent-owned environment file and the
+model-directory junction resolving to the repository's model directory. This was a scratch
+store, not the user's normal episode store. A visible browser used the production editor on
+an agent-created three-panel page. The agent selected the top-right panel through the object
+list, edited its prompt and opened the whole-page request. The returned and displayed prompt
+retained the right-hand top/bottom stack beside the full-height left panel, and the screenshot
+was inspected. No page errors or out-of-scope requests occurred. Evidence stays outside Git
+in `artifacts/hybrid-review-r1/results/`; the bounded browser driver is beside it. No provider
+or GPU sampling was called. This verifies editor compilation, not the image model's adherence
+to the new prose. Existing GPU evidence above is not relabelled as a new generation run.
+The backend and Vite listeners were stopped by their verified process IDs after the check.
+
+`npm --prefix frontend run gen:api` produced no contract diff. The frontend build passed with
+the existing Vite configuration and chunk-size warnings. The full repository gate remains
+server-owned for this repair commit.
+
+## Review round 2: compiler-version transition
+
+The recursive compiler repair now advances the hybrid workflow version from 3 to 4.
+Old composition receipts no longer match current page inputs. Explicit Resume refuses
+them before submission and retains their saved requests, artifacts and page documents;
+Draw is required to create a new composition. This invalidates all version-3 attempts,
+including ones whose simple row layout happened to be compatible. It does not delete or
+migrate their artwork.
+
+The shared hash has three other consumers beyond explicit Resume: panel staleness,
+run-to-end render planning through candidate resumability, and active worker ownership.
+The transition test checks the planner and the worker's saved-output lookup, progress,
+checkpoint and final commit guards. Snapshot version metadata already uses the same
+constant and requires no separate change.
+
+`test_pre_recursive_compiler_receipts_cannot_resume_or_commit` freezes the pre-repair
+version-3 hash and row-only request for a tall-left/right-stack page, rather than deriving
+the old version from current code. Its six cases cover failed, cancelled and completed
+attempts with either a completed checkpoint or a saved output awaiting its checkpoint.
+The first case failed before the version change because the API returned 202 rather than
+422. All six pass after it; no new job is queued and saved files remain byte-identical.
+
+The affected command, through the existing conda environment, was:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections backend/tests/test_comic_runner.py::test_cancel_after_a_saved_candidate_and_resume_reuses_it backend/tests/test_comic_runner.py::test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_missing -q --tb=short --maxfail=3
+```
+
+Result: 78 passed in 109.00 seconds. Current-version receipts still reuse saved work,
+including repeated Resume, cancellation and restart. The final test cleanup audited
+these three test files and retained every case: the new version-transition property
+does not replace the existing same-version recovery or artifact-ownership regressions.
+No obsolete test, duplicate, skip or xfail needed removal.
+
+A visible browser exercised the real editor against the isolated store at
+`artifacts/hybrid-review-r2/data`, with its own empty environment file and models reached
+through a junction. The agent selected its synthetic saved page and clicked the saved-step
+Resume action. The app displayed the refusal, the API returned 422, no GPU work was queued,
+and the episode revision, page document and saved composition bytes remained unchanged.
+The inspected screenshot and returned values are outside Git under
+`artifacts/hybrid-review-r2/results/`. An initial fixture startup failed because the synthetic
+document omitted its current schema marker; only that agent-owned fixture was corrected.
+No user record was read or changed. Both listeners were stopped by verified process IDs.
+This is recovery-boundary evidence; no new GPU generation or paid provider call was made.
+The full gate remains server-owned. No API contract or frontend source changed.

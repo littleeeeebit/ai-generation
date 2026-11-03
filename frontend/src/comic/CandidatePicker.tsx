@@ -18,13 +18,14 @@ const BY: Record<string, string> = { score: '최고 점수', manual: '직접 고
  * shows how much of its leads' tags the tagger found and what it missed; one under the threshold
  * was dropped before scoring.
  */
-export function CandidatePicker({ group, stage, current, mono, busy, onKeep, onResume, label = '후보' }: {
+export function CandidatePicker({ group, stage, current, mono, busy, generationBlocked = false, onKeep, onResume, label = '후보' }: {
   label?: string
   group: Group
   stage: Stage
   current: boolean // the run's inputs are the panel's (read against the draft)
   mono: boolean
   busy: boolean
+  generationBlocked?: boolean
   onKeep: (index: number) => void
   onResume: () => void
 }) {
@@ -84,7 +85,7 @@ export function CandidatePicker({ group, stage, current, mono, busy, onKeep, onR
       {!current && <p className="text-xs text-muted-foreground">이 컷이 바뀌기 전의 후보: 다시 그려야 새로 고를 수 있음</p>}
       {stage.resume != null && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={onResume}>
+          <Button size="sm" variant="secondary" className="text-sm" disabled={busy || generationBlocked} onClick={onResume}>
             <RotateCcw />{stage.resume.length ? `이어 그리기: ${stage.resume.length}장 더` : '이어서 점수 매기기'}
           </Button>
           <span className="text-xs text-muted-foreground">{group.count}장 중 {made}장 그림</span>

@@ -98,6 +98,7 @@ from studio.comic.models import (
     Frac,
 )
 from studio.engine import tags
+from studio.engine import comic_dependencies
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import ExpandError
 from studio.pipelines import anima_base, upscale_seedvr2
@@ -154,6 +155,10 @@ class ComicRenderRequest(BaseModel):
 
     @model_validator(mode="after")
     def _step(self, info: ValidationInfo):
+        lookup = (info.context or {}).get("episodes")
+        ep = lookup(self.episode_id) if lookup else None
+        if self.renderer == "moss" or (ep is not None and service.moss(service.settings(ep))):
+            comic_dependencies.require(info.context)
         self.image = check_step(info, service.PIPELINE[self.renderer], {**self.image, "batch": 1})
         if self.renderer == "moss" and (self.continuation is not None or self.detail is not None):
             raise ValueError("a MOSS render has no continuation and no face detail: both are Anima's")
@@ -615,6 +620,7 @@ class ComicPageRenderRequest(BaseModel):
 
     @model_validator(mode="after")
     def _step(self, info: ValidationInfo):
+        comic_dependencies.require(info.context)
         self.image = check_step(info, "t2i.moss", {**self.image, "batch": 1})
         return self
 

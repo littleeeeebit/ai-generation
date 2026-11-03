@@ -218,9 +218,7 @@ export interface paths {
         put?: never;
         /**
          * Keep Candidate
-         * @description Keep another of the panel's current candidates as its image (a manual selection). With
-         *     face detail on and that candidate not detailed at the current setting, a run details it
-         *     first (the panel's stage shows it running); keeping the kept one then details it again.
+         * @description Select saved candidate artwork without starting another generation or detail job.
          */
         post: operations["keep_candidate_comics__id__panels__panel_id__keep_post"];
         delete?: never;
@@ -1490,6 +1488,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comic-dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comic Readiness */
+        get: operations["comic_readiness_comic_dependencies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comic-dependencies/charref/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install Charref */
+        post: operations["install_charref_comic_dependencies_charref_install_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models": {
         parameters: {
             query?: never;
@@ -2009,6 +2041,48 @@ export interface components {
             /** Cancelling */
             cancelling: boolean;
         };
+        /** ComicDependencies */
+        ComicDependencies: {
+            /** Instance Id */
+            instance_id: string;
+            /** Models Directory */
+            models_directory: string;
+            /** Ready */
+            ready: boolean;
+            /** Dependencies */
+            dependencies: components["schemas"]["ComicDependency"][];
+            installation: components["schemas"]["ComicInstallation"];
+        };
+        /** ComicDependency */
+        ComicDependency: {
+            /** Name */
+            name: string;
+            /** Ready */
+            ready: boolean;
+            /** Destination */
+            destination: string;
+            /** Installable */
+            installable: boolean;
+        };
+        /** ComicInstallIn */
+        ComicInstallIn: {
+            /** Instance Id */
+            instance_id: string;
+        };
+        /** ComicInstallation */
+        ComicInstallation: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "idle" | "downloading" | "validating" | "ready" | "failed";
+            /** Downloaded */
+            downloaded: number;
+            /** Total */
+            total: number | null;
+            /** Error */
+            error: string | null;
+        };
         /**
          * Comparison
          * @description A layout Choice comparison (studio.comic.choice): Jev and local Mica on the same frozen
@@ -2503,7 +2577,7 @@ export interface components {
              * @default anima
              * @enum {string}
              */
-            renderer: "anima" | "moss" | "moss_page";
+            renderer: "anima" | "moss" | "moss_page" | "hybrid";
             /**
              * Cfg End
              * @default 1
@@ -2841,6 +2915,29 @@ export interface components {
             };
             /** Tag Seconds */
             tag_seconds: number | null;
+        };
+        /** HybridCorrectionPreview */
+        HybridCorrectionPreview: {
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
+            /** Loras */
+            loras: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** HybridPreview */
+        HybridPreview: {
+            /** Prompt */
+            prompt: string;
+            /** Size */
+            size: [
+                number,
+                number
+            ];
+            /** Corrections */
+            corrections: components["schemas"]["HybridCorrectionPreview"][];
         };
         /**
          * Identity
@@ -4637,6 +4734,7 @@ export interface components {
             hint?: string | null;
             /** Hint Note */
             hint_note?: string | null;
+            hybrid?: components["schemas"]["HybridPreview"] | null;
         };
         /** RestoreIn */
         RestoreIn: {
@@ -8221,6 +8319,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    comic_readiness_comic_dependencies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDependencies"];
+                };
+            };
+        };
+    };
+    install_charref_comic_dependencies_charref_install_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComicInstallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDependencies"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

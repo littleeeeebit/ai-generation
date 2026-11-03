@@ -1,0 +1,518 @@
+"""Shared hybrid geometry and mask safeguards, without page-specific production fixtures."""
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+from studio.comic import hybrid
+
+
+def page(size, rows):
+    image = Image.new("RGB", size, "white");draw = ImageDraw.Draw(image)
+    w, h = size;gap = max(4, w // 100);row_h = (h - gap * (len(rows) - 1)) // len(rows)
+    for y, count in enumerate(rows):
+        cell = (w - gap * (count - 1)) // count
+        for x in range(count):
+            box = x * (cell + gap), y * (row_h + gap), (x + 1) * cell + x * gap - 1, min(h - 1, (y + 1) * row_h + y * gap - 1)
+            draw.rectangle(box, fill=(160, 180, 190), outline="black", width=2)
+    return image
+
+
+@pytest.mark.parametrize("size,rows", [((512, 720), [1, 2, 1]), ((1024, 1440), [2, 1, 3]), ((640, 960), [1, 1]), ((512, 720), [1])])
+def test_frames_come_from_rendered_gutters_at_each_size(size, rows):
+    found = hybrid.frames(page(size, rows), sum(rows))
+    assert len(found) == sum(rows)
+    at = 0
+    for count in rows:
+        tier = found[at:at + count]
+        assert all(tier[i][0] > tier[i + 1][0] for i in range(count - 1))
+        assert len({b[1] for b in tier}) == 1
+        at += count
+
+
+def test_frame_count_mismatch_never_invents_missing_frames():
+    with pytest.raises(hybrid.Review, match="readable frames"):
+        hybrid.frames(page((512, 720), [1, 2, 1]), 5)
+
+
+def test_slanted_gutters_keep_the_actual_polygons_and_read_right_to_left():
+    from studio.comic.models import Page, Panel, overlaps
+    from studio.comic import hybrid_service
+    image = Image.new('RGB', (512,720), 'white');draw = ImageDraw.Draw(image)
+    regions = [[(10,10),(235,10),(250,350),(10,350)],[(247,10),(502,10),(502,350),(262,350)],
+               [(10,365),(502,365),(502,710),(10,710)]]
+    for poly in regions:draw.polygon(poly, fill=(150,180,160), outline='black', width=3)
+    found = hybrid.frame_polygons(image,3)
+    assert len(found) == 3 and min(x for x,y in found[0]) > min(x for x,y in found[1])
+    assert len({x for x,y in found[0]}) > 2
+    frames = [(min(x for x,y in p),min(y for x,y in p),max(x for x,y in p),max(y for x,y in p)) for p in found]
+    source = Page(index=0,side='left',panels=[Panel(order=i,polygon=[(x/512,y/720) for x,y in p])
+                                          for i,p in enumerate([regions[1], regions[0], regions[2]])])
+    prompt = hybrid.composition_prompt(source, [{'description': f'scene {i}', 'cast': []} for i in range(3)], {}, '')
+    assert 'TOP RIGHT PANEL: scene 0.' in prompt and 'TOP LEFT PANEL: scene 1.' in prompt
+    rendered = hybrid_service.build_page(source,frames,[1,2,3],[[],[],[]],found)
+    assert overlaps(rendered) is None
+    assert rendered.panels[0].polygon == [(x/1024,y/1440) for x,y in found[0]]
+
+
+def test_frame_gutters_allow_a_small_head_intrusion_but_not_white_scenery():
+    image = page((512, 720), [1, 2, 1]);draw = ImageDraw.Draw(image)
+    draw.rectangle((300, 220, 335, 255), fill='black')
+    draw.rectangle((0, 477, 511, 481), fill=(245, 247, 249))
+    draw.rectangle((25, 70, 490, 90), fill='white')
+    found = hybrid.frames(image, 4)
+    assert len(found) == 4 and found[0][3] < found[1][1] and found[1][0] > found[2][0]
+
+
+def test_composition_preserves_monochrome_and_never_sends_dialogue_to_moss():
+    from studio.comic.models import Page, Panel, Line, Bubble, Box, rect
+
+    line = Line(text='PRIVATE FIXTURE DIALOGUE')
+    doc = Page(index=0, side='left', panels=[Panel(order=0, polygon=rect(0, 0, 1, 1), lines=[line])],
+               bubbles=[Bubble(line_id=line.id, box=Box(x=.1, y=.1, w=.2, h=.1))])
+    prompt = hybrid.composition_prompt(doc, [{'description': 'monochrome, greyscale, empty park', 'cast': []}], {}, 'ink drawing')
+    assert 'black-and-white Japanese manga' in prompt and 'full-colour' not in prompt
+    assert 'PRIVATE FIXTURE DIALOGUE' not in prompt and 'ink drawing' in prompt
+    assert 'numbered' not in prompt and 'PANEL 1' not in prompt
+    assert 'SINGLE FULL-WIDTH PANEL' in prompt
+
+
+@pytest.mark.parametrize('boxes,labels,structure', [
+    ([(.52, 0, 1, .48), (.52, .52, 1, 1), (0, 0, .48, 1)],
+     ['RIGHT TOP PANEL', 'RIGHT BOTTOM PANEL', 'LEFT FULL-HEIGHT PANEL'],
+     'two columns from right to left (right: two rows from top to bottom'),
+    ([(.52, 0, 1, 1), (0, 0, .48, .48), (0, .52, .48, 1)],
+     ['RIGHT FULL-HEIGHT PANEL', 'LEFT TOP PANEL', 'LEFT BOTTOM PANEL'],
+     'left: two rows from top to bottom'),
+    ([(0, 0, 1, .3), (.52, .34, 1, .65), (.52, .69, 1, 1), (0, .34, .48, 1)],
+     ['TOP FULL-WIDTH PANEL', 'BOTTOM RIGHT TOP PANEL', 'BOTTOM RIGHT BOTTOM PANEL', 'BOTTOM LEFT PANEL'],
+     'bottom: two columns from right to left (right: two rows from top to bottom'),
+    ([(.52, 0, 1, .48), (0, 0, .48, .48), (0, .52, 1, 1)],
+     ['TOP RIGHT PANEL', 'TOP LEFT PANEL', 'BOTTOM FULL-WIDTH PANEL'],
+     'two rows from top to bottom (top: two columns from right to left'),
+])
+def test_composition_preserves_recursive_geometry_and_scene_order(boxes, labels, structure):
+    from studio.comic.models import Page, Panel, rect
+    from studio.comic import hybrid_service
+
+    panels = [Panel(order=i, polygon=rect(a, b, c-a, d-b)) for i, (a, b, c, d) in enumerate(boxes)]
+    doc = Page(index=0, side='left', panels=list(reversed(panels)))
+    before = doc.model_dump()
+    scenes = [{'description': f'scene {i}', 'cast': []} for i in range(len(boxes))]
+    prompt = hybrid.composition_prompt(doc, scenes, {}, '')
+    assert structure in prompt
+    for i, label in enumerate(labels):
+        assert f'{label}: scene {i}.' in prompt
+    assert doc.model_dump() == before
+    image = Image.new('RGB', hybrid.CANVAS, 'white')
+    draw = ImageDraw.Draw(image)
+    for a, b, c, d in boxes:
+        draw.rectangle((round(a*1024), round(b*1440), round(c*1024)-1, round(d*1440)-1),
+                       fill=(150, 170, 180), outline='black', width=3)
+    polygons = hybrid.frame_polygons(image, len(boxes))
+    frames = [(min(x for x,y in p), min(y for x,y in p), max(x for x,y in p), max(y for x,y in p))
+              for p in polygons]
+    rendered = hybrid_service.build_page(doc, frames, list(range(1, len(boxes)+1)), [[] for _ in boxes], polygons)
+    assert [p.id for p in rendered.in_order()] == [p.id for p in panels]
+    for p, (a, b, c, d) in zip(rendered.in_order(), boxes, strict=True):
+        assert p.bounds == pytest.approx((a, b, c-a, d-b), abs=.006)
+
+
+@pytest.mark.parametrize('boxes', [
+    [(0, 0, .48, 1), (.52, 0, 1, .48), (.52, .52, 1, 1)],
+    [(0, 0, .65, .3), (.7, 0, 1, .65), (.35, .7, 1, 1), (0, .35, .3, 1)],
+])
+def test_composition_refuses_contradictory_or_unsliceable_reading_paths(boxes):
+    from studio.comic.models import Page, Panel, rect
+
+    doc = Page(index=0, side='left', panels=[Panel(order=i, polygon=rect(a, b, c-a, d-b))
+                                         for i, (a, b, c, d) in enumerate(boxes)])
+    with pytest.raises(hybrid.Review, match='reading|structure'):
+        hybrid.composition_prompt(doc, [{'description': 'scenery', 'cast': []}] * len(boxes), {}, '')
+
+
+def test_correction_preserves_artist_syntax_and_finalises_monochrome_after_identity_tags():
+    actor = {'tags': '1girl, blue eyes, long hair, white shirt'}
+    style = r'@wagashi \(dagashiya\)'
+    colour = hybrid.correction_prompt(style, actor, 'smile', {'lead:1': actor})
+    mono = hybrid.correction_prompt(style, actor, 'monochrome, greyscale, smile', {'lead:1': actor})
+    assert style in colour and 'blue eyes' in colour and 'white shirt' in colour
+    assert style in mono and 'blue eyes' not in mono and 'white shirt' not in mono
+    assert 'monochrome' in mono and 'smile' in mono and 'long hair' in mono
+
+
+def test_one_actor_keeps_each_panels_location_loras_instead_of_the_last_locations():
+    from studio.comic import hybrid_service, prompts
+    from studio.comic.models import EpisodeSettings, Page, Panel, Scene, Script, Sheet, Sheets, rect
+
+    character = Sheet(id=1, name='Synthetic lead', tags='short hair', hash='lead', loras=[{'name': 'lead', 'strength_model': .8}])
+    locations = {i: Sheet(id=i, name=f'Location {i}', tags='street', hash=str(i),
+                          loras=[{'name': f'location-{i}', 'strength_model': .4}]) for i in (2, 3)}
+    scenes = [Scene(location_id=i) for i in locations]
+    page = Page(index=0, side='left', panels=[Panel(order=i, polygon=rect(0, i/2, 1, .5),
+                leads=[1], scene_id=scene.id, prompt='standing') for i, scene in enumerate(scenes)])
+    sc = Script(scenes=scenes, sheets=Sheets(characters={1: character}, locations=locations))
+    actors, panels = hybrid_service.specification(page, sc, EpisodeSettings())
+    assert [r['name'] for r in actors['lead:1']['loras']] == ['lead']
+    assert [[r['name'] for r in prompts.merge(actors['lead:1']['loras'], p['loras'])] for p in panels] == [
+        ['lead', 'location-2'], ['lead', 'location-3']]
+
+
+def test_distant_narrow_bystanders_do_not_count_as_a_second_foreground_lead():
+    lead = ((20, 0, 480, 700), .94)
+    distant = ((500, 180, 630, 580), .9)
+    assert hybrid.foreground([distant, lead], 1, (1000, 750)) == [lead]
+    # A cropped figure or a shorter companion can have little area but remains comparable.
+    for companion in [((500, 350, 800, 550), .9), ((500, 200, 730, 600), .9)]:
+        with pytest.raises(hybrid.Review, match='extra comparable'):
+            hybrid.foreground([lead, companion], 1, (1000, 750))
+
+
+def test_tiny_background_faces_do_not_turn_one_foreground_body_into_two_heads():
+    bodies = [((200, 40, 650, 740), .95)]
+    face = ((350, 90, 550, 300), .93)
+    tiny = ((220, 250, 232, 262), .44)
+    assert hybrid.face_owners(bodies, [face, tiny]) == [[face]]
+    with pytest.raises(hybrid.Review, match='more faces'):
+        hybrid.face_owners(bodies, [face, ((400, 100, 600, 300), .9)])
+    with pytest.raises(hybrid.Review, match='duplicated heads'):
+        hybrid.face_owners([*bodies, ((700, 0, 950, 700), .9)], [face, ((400, 100, 600, 300), .9)])
+
+
+def test_overlapping_person_masks_never_depend_on_correction_order():
+    occupied = Image.new('L', (100, 100));occupied.paste(255, (0, 0, 50, 100))
+    mask = Image.new('L', (100, 100));mask.paste(255, (50, 0, 100, 100))
+    hybrid.validate_separation(mask, occupied)
+    mask.putpixel((49, 50), 255)
+    with pytest.raises(hybrid.Review, match='masks overlap'):
+        hybrid.validate_separation(mask, occupied)
+
+
+def test_recipe_planned_artifacts_keep_their_real_kind():
+    from types import SimpleNamespace
+    from pydantic import BaseModel, ValidationInfo, model_validator
+    from studio.recipes.base import check_step
+    from studio.pipelines.inpaint_anima import InpaintAnimaRequest
+
+    class Recipe(BaseModel):
+        image: dict
+
+        @model_validator(mode='after')
+        def validate_steps(self, info: ValidationInfo):
+            self.image = check_step(info, 'inpaint', self.image, {'source': 'image', 'mask': 'mask'})
+            return self
+
+    context = {'pipelines': {'inpaint': SimpleNamespace(Request=InpaintAnimaRequest)}}
+    checked = Recipe.model_validate({'image': {'prompt': 'synthetic'}}, context=context).image
+    assert checked['prompt'] == 'synthetic' and 'source' not in checked and 'mask' not in checked
+
+
+def test_only_tiny_background_people_are_discarded_and_boxes_are_clipped():
+    found = [((-4, -2, 50, 100), .9), ((60, 10, 100, 100), .8), ((105, 25, 108, 33), .8)]
+    assert [box for box, _ in hybrid.foreground(found, 2, (110, 100))] == [(0, 0, 50, 100), (60, 10, 100, 100)]
+    with pytest.raises(hybrid.Review, match="comparable"):
+        hybrid.foreground(found, 1, (110, 100))
+    with pytest.raises(hybrid.Review, match="found 2"):
+        hybrid.foreground(found, 3, (110, 100))
+
+
+def test_assignment_uses_distinguishing_tags_instead_of_left_right_order():
+    cast = {"lead:1": "black hair, short hair, hoodie", "lead:2": "black hair, long hair, denim jacket"}
+    assert hybrid.assign([{"long_hair", "denim_jacket"}, {"short_hair"}], cast) == ["lead:2", "lead:1"]
+    for found in [[{"black_hair"}, {"short_hair"}], [{"short_hair"}, {"short_hair"}], [{"long_hair", "short_hair"}, {"long_hair"}]]:
+        with pytest.raises(hybrid.Review):
+            hybrid.assign(found, cast)
+
+
+@pytest.mark.parametrize('count', [1, 2])
+@pytest.mark.parametrize('evidence,accepted', [
+    (set(), False), ({'smile', 'standing'}, False), ({'short_hair'}, False),
+    ({'long_hair'}, True), ({'denim_jacket'}, True), ({'long_hair', 'denim_jacket'}, True),
+])
+def test_every_person_requires_positive_identity_evidence(count, evidence, accepted):
+    cast = {'lead:1': 'long_hair, denim_jacket'}
+    found = [evidence]
+    if count == 2:
+        cast['lead:2'] = 'white hair, red eyes'
+        found.append({'white_hair', 'red_eyes'})
+    if accepted:
+        assert hybrid.assign(found, cast) == list(cast)
+    else:
+        with pytest.raises(hybrid.Review, match='uniquely identify'):
+            hybrid.assign(found, cast)
+
+
+def test_incidental_clothing_tag_does_not_erase_clear_identity_but_close_evidence_still_pauses():
+    cast = {'boy': 'short hair, grey hoodie, hoodie, blue pants',
+            'girl': 'long hair, blue eyes, denim jacket, white shirt, green pants'}
+    girl = {'long_hair', 'blue_eyes', 'denim_jacket', 'white_shirt'}
+    boy = {'short_hair', 'grey_hoodie', 'hoodie', 'blue_pants', 'white_shirt'}
+    assert hybrid.assign([boy, girl], cast) == ['boy', 'girl']
+    with pytest.raises(hybrid.Review, match='uniquely identify'):
+        hybrid.assign([{'short_hair', 'hoodie', 'white_shirt'}, girl], cast)
+
+
+def test_crop_contains_associated_head_and_working_size_fits_budget():
+    box = hybrid.crop_box((50, 80, 120, 300), [((62, 38, 108, 92), .9)], (180, 320))
+    assert box[0] < 50 and box[1] < 38 and box[2] > 120 and box[3] > 300
+    w, h = hybrid.working_size(box)
+    assert w % 16 == h % 16 == 0 and w * h <= 1.05 * 1024**2
+
+
+def test_overlapping_body_boxes_do_not_share_the_same_head():
+    bodies = [((0, 0, 100, 200), .9), ((70, 0, 150, 200), .9)]
+    face = ((75, 10, 140, 70), .9)
+    assert hybrid.face_owners(bodies, [face]) == [[], [face]]
+    with pytest.raises(hybrid.Review, match='extra or duplicated heads'):
+        hybrid.face_owners(bodies, [face, ((20, 10, 55, 50), .9), ((85, 60, 125, 100), .8)])
+
+
+def test_faceless_head_protection_comes_from_the_person_mask():
+    mask = Image.new("L", (100, 300));ImageDraw.Draw(mask).rectangle((25, 20, 75, 290), fill=255)
+    box, source = hybrid.head_region(mask, [])
+    assert source == "person_mask" and box[0] == 25 and box[1] == 20 and box[3] > 90
+
+
+def test_verified_head_landmarks_do_not_turn_a_cropped_faceless_torso_into_a_head():
+    mask = Image.new('L', (120, 300));ImageDraw.Draw(mask).rectangle((10, 0, 110, 290), fill=255)
+    pose = np.zeros((133, 2));scores = np.zeros(133)
+    for k, point in enumerate([(60, 20), (50, 8), (70, 8), (40, 12), (80, 12)]):
+        pose[k] = point;scores[k] = 4
+    box, source = hybrid.head_region(mask, [], pose, scores)
+    assert source == 'pose_head' and box[0] < 40 and box[2] > 80 and 45 < box[3] < 90
+    scores[:] = 0
+    assert hybrid.head_region(mask, [], pose, scores)[1] == 'person_mask'
+
+
+def test_faceless_head_seed_tracks_the_pose_instead_of_the_body_centre():
+    points = np.zeros((133, 2));scores = np.zeros(133)
+    for k, xy in {0: (20, 12), 1: (15, 8), 2: (25, 8), 5: (30, 45), 6: (70, 45), 11: (30, 90), 12: (70, 90)}.items():
+        points[k] = xy;scores[k] = 4
+    positive, negative = hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
+    assert positive[1][0] == 20 and positive[1][1] < 12 and not negative
+    scores[:5] = .9
+    with pytest.raises(hybrid.Review, match='reliable head'):
+        hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
+
+
+def test_occluded_shoulders_can_use_one_verified_torso_point_and_a_detected_head():
+    points = np.zeros((133, 2));scores = np.zeros(133)
+    points[12] = (45, 90);scores[12] = 4
+    positive, _ = hybrid.seeds((0, 0, 100, 100), [((30, 5, 65, 35), .9)], points, scores, [], (0, 0, 100, 100))
+    assert positive == [(45, 90), (47.5, 20)]
+    scores[:] = .9
+    with pytest.raises(hybrid.Review, match='torso'):
+        hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
+
+
+def test_staging_uses_verified_masked_people_when_a_faceless_lead_has_no_face_detection():
+    from studio.comic import staging
+    from studio.comic.models import Panel, rect
+
+    panel = Panel(order=0, polygon=rect(0, 0, 1, 1), leads=[1, 2], image_id=1, render_size=(100, 100))
+    rec = {'size': [100, 100], 'faces': [], 'bodies': [], 'errors': {}, 'identified_people': [
+        {'identified': 'lead:1', 'box': [.1, .1, .3, .3]}, {'identified': 'lead:2', 'box': [.7, .1, .9, .3]}]}
+    assert staging.check(panel, ['lead:2', 'lead:1'], rec, [], {})['status'] == 'staged'
+    assert staging.check(panel, ['lead:1', 'lead:2'], rec, [], {})['status'] == 'reversed'
+    rec['identified_people'][1]['identified'] = 'lead:1'
+    assert staging.check(panel, ['lead:2', 'lead:1'], rec, [], {})['status'] == 'unverified'
+
+
+def test_explicit_adapter_version_requires_its_managed_model_file(tmp_path):
+    from pydantic import ValidationError
+    from studio.pipelines.anima_base import SnapRef
+    from studio.pipelines.base import ArtifactRef
+
+    ref = tmp_path / "ref.png";Image.new("RGB", (64, 96)).save(ref)
+    context = {"artifacts": lambda _: ArtifactRef("image", ref, 64, 96), "models_dir": tmp_path / "models"}
+    request = {"images": [1], "version": "v2a-pre2"}
+    with pytest.raises(ValidationError, match="missing"):
+        SnapRef.model_validate(request, context=context)
+    path = context['models_dir'] / 'controlnet/snapref-v2a-pre2/snapref_v2a_pre2.safetensors'
+    path.parent.mkdir(parents=True);path.write_bytes(b"synthetic; engine checksum validation remains required")
+    assert SnapRef.model_validate(request, context=context)._adapter == path
+    with pytest.raises(ValidationError):
+        SnapRef.model_validate({**request, "version": "../../arbitrary"}, context=context)
+
+
+def test_mask_rejects_road_selection_missed_head_and_neighbour():
+    mask = Image.new("L", (100, 100));ImageDraw.Draw(mask).rectangle((30, 10, 70, 95), fill=255)
+    hybrid.validate_mask(mask, [(50, 20), (50, 80)], [(90, 50)])
+    for positive, negative in [([(10, 20)], []), ([(50, 20)], [(40, 60)])]:
+        with pytest.raises(hybrid.Review):hybrid.validate_mask(mask, positive, negative)
+    with pytest.raises(hybrid.Review):hybrid.validate_mask(Image.new("L", (100, 100), 255), [(50, 50)], [])
+
+
+def balloon():
+    image = Image.new("RGB", (400, 500), (160, 180, 190));draw = ImageDraw.Draw(image)
+    draw.ellipse((25, 25, 180, 200), fill="white", outline="black", width=3)
+    for y in (60, 90, 120):
+        for x in (60, 90, 120):draw.rectangle((x, y, x + 10, y + 15), fill="black")
+    draw.rectangle((250, 50, 370, 200), fill="white", outline="black", width=3)
+    return image
+
+
+def test_balloon_cleanup_detects_text_but_preserves_plain_white_window():
+    mask = hybrid.balloon_mask(balloon(), Image.new("L", (400, 500)))
+    assert mask.getpixel((100, 100)) == 255 and mask.getpixel((300, 100)) == 0
+    assert mask.getpixel((25, 100)) == 255
+
+
+def test_white_window_reflections_are_not_black_text_and_person_details_are_preserved():
+    image = balloon();draw = ImageDraw.Draw(image)
+    for y in range(70, 180, 20):draw.rectangle((270, y, 330, y + 5), fill=(210, 215, 220))
+    protected = Image.new("L", image.size);ImageDraw.Draw(protected).rectangle((10, 10, 200, 220), fill=255)
+    assert hybrid.balloon_mask(image, protected).getbbox() is None
+
+
+def test_cleanup_that_would_touch_a_person_requires_review():
+    protected = Image.new("L", (400, 500));ImageDraw.Draw(protected).rectangle((100, 100, 200, 220), fill=255)
+    with pytest.raises(hybrid.Review, match="protected person"):
+        hybrid.balloon_mask(balloon(), protected)
+
+
+def test_resampling_and_feather_stay_inside_original_page_mask():
+    original = Image.new("RGB", (100, 100), "blue");mask = Image.new("L", (64, 80))
+    ImageDraw.Draw(mask).ellipse((10, 10, 45, 65), fill=255)
+    result = hybrid.paste(original, Image.new("RGB", (64, 80), "red"), mask, (20, 15, 70, 85))
+    field = Image.new("L", original.size);field.paste(mask.resize((50, 70), Image.Resampling.NEAREST), (20, 15))
+    off = np.asarray(field) == 0
+    assert np.array_equal(np.asarray(original)[off], np.asarray(result)[off])
+    assert not np.array_equal(np.asarray(original), np.asarray(result))
+
+
+def test_managed_steps_validate_kinds_bounds_and_unchanged_background(tmp_path):
+    from types import SimpleNamespace
+    from pydantic import ValidationError
+    from studio.pipelines.base import ArtifactRef
+    from studio.pipelines.hybrid import CropRequest, MaskRequest, CompositeRequest, HybridCrop, HybridMask, HybridComposite
+
+    refs = {}
+    def keep(id, im, kind='image'):
+        path = tmp_path / f'{id}.png';im.save(path)
+        refs[id] = ArtifactRef(kind, path, *im.size)
+    keep(1, Image.new('RGB', (100, 100), 'blue'))
+    context = {'artifacts': refs.get}
+    crop = CropRequest.model_validate({'source': 1, 'box': [10, 10, 90, 90], 'resize': False}, context=context)
+    keep(2, HybridCrop().run(crop, None)[0].image)
+    mask = MaskRequest.model_validate({'source': 2, 'polygons': [[(20, 20), (60, 20), (60, 60), (20, 60)]]}, context=context)
+    keep(3, HybridMask().run(mask, None)[0].image, 'mask')
+    corrected = Image.new('RGB', (80, 80), 'blue');corrected.paste('red', (20, 20, 61, 61));keep(4, corrected)
+    body = {'source': 1, 'pieces': [{'before': 2, 'corrected': 4, 'mask': 3, 'box': [10, 10, 90, 90]}]}
+    req = CompositeRequest.model_validate(body, context=context)
+    ctx = SimpleNamespace(check_cancel=lambda: None)
+    [out] = HybridComposite().run(req, ctx)
+    assert out.parents == [1, 4, 3] and out.params['outside_masks_changed_pixels'] == 0
+    assert out.image.getpixel((0, 0)) == (0, 0, 255)
+    corrected.putpixel((0, 0), (255, 0, 0));keep(4, corrected)
+    with pytest.raises(hybrid.Review, match='outside its mask'):
+        HybridComposite().run(req, ctx)
+    for body in ({'source': 3, 'box': [0, 0, 20, 20]}, {'source': 1, 'box': [-1, 0, 20, 20]}):
+        with pytest.raises(ValidationError):CropRequest.model_validate(body, context=context)
+    with pytest.raises(ValidationError):
+        MaskRequest.model_validate({'source': 1, 'polygons': [[(0, 0), (100, 0), (0, 20)]]}, context=context)
+
+
+def test_hybrid_receipts_resume_without_replacing_newer_work(tmp_path):
+    import json
+    from studio.comic import hybrid_service as hs, service
+    from studio.comic.models import EpisodeSettings, Page, Panel, Script, rect
+    from studio.jobs.store import Store, Episode, Job, Artifact
+
+    store = Store(tmp_path / 'test.db')
+    try:
+        page = Page(index=0, side='left', panels=[Panel(order=0, polygon=rect(0, 0, 1, 1), prompt='empty street')])
+        ep = store.add(Episode(id='synthetic', title='Synthetic', pages_json=service._dump([page]),
+                               stage_state_json=json.dumps({'renderer': 'hybrid'})))
+        def submit(name, req):
+            return store.add(Job(pipeline=name, request_json=json.dumps(req)))
+        pid = str(page.panels[0].id)
+        ticket = hs.start(store, submit, ep, ep.revision, 'first', pid)
+        ep = store.get(Episode, ep.id)
+        assert hs.start(store, submit, ep, ep.revision, 'first', pid) == ticket
+        st = service.state(ep);rid = st['hybrid_pages'][str(page.id)]
+        assert hs.saved(store, ep.id, rid, 'composition', 'a', tmp_path) == []
+        file = tmp_path / 'raw.png';Image.new('RGB', (1024, 1440)).save(file)
+        art = store.add(Artifact(job_id=ticket['job_id'], pipeline='t2i.moss', path='raw.png', request_json='{}', width=1024, height=1440))
+        assert hs.checkpoint(store, ep.id, rid, 'composition', 'a', [art.id])
+        hs.review(store, ep.id, rid, 'ambiguous person')
+        ep = store.get(Episode, ep.id)
+        assert service.pages(ep)[0].panels[0].image_id is None
+        st = service.state(ep)
+        assert st['runs'][rid]['resumed_from'] is None
+        st['runs']['newer-unrelated'] = {**st['runs'][rid], 'id': 'newer-unrelated', 'input_hash': 'other-inputs'}
+        st['hybrid_pages'][str(page.id)] = 'newer-unrelated'
+        service.put_state(store, ep.id, st)
+        ep = store.get(Episode, ep.id)
+        edited = service.pages(ep);edited[0].panels[0].prompt = 'different composition'
+        draft = ep.model_copy(update={'pages_json': service._dump(edited)})
+        before = len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+        with pytest.raises(service.Invalid, match='no saved hybrid attempt matches'):
+            hs.start(store, submit, draft, draft.revision, 'cannot-resume', pid, resume=True)
+        assert len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
+        retry = hs.start(store, submit, ep, ep.revision, 'retry', pid, resume=True)
+        ep = store.get(Episode, ep.id);st = service.state(ep);next_id = st['hybrid_pages'][str(page.id)]
+        assert retry['job_id'] != ticket['job_id']
+        assert st['runs'][next_id]['resumed_from'] == rid
+        assert hs.saved(store, ep.id, next_id, 'composition', 'a', tmp_path) == [art.id]
+        assert hs.saved(store, ep.id, rid, 'composition', 'a', tmp_path) is None
+        assert not hs.checkpoint(store, ep.id, rid, 'late', 'a', [art.id])
+        frame = [(0, 0, 1024, 1440)]
+        page = hs.build_page(service.pages(ep)[0], frame, [art.id], [[]])
+        detections = {pid: {'size': [1024, 1440], 'faces': [], 'bodies': [], 'errors': {}}}
+        page_ticket = service._hash(service.pages(ep)[0].model_dump(mode='json'))
+        assert hs.finish(store, ep.id, next_id, frame, [art.id], [[]], {'total': 1.2}, page, {}, detections, page_ticket)
+        ep = store.get(Episode, ep.id);st = service.state(ep)
+        ps, sc, es = service.pages(ep), service.script(ep), service.settings(ep)
+        assert service.input_hash(ps[0].panels[0], sc, es, ps) == st['runs'][retry['run_id']]['input_hash']
+        view, _, _ = service.bubbles_view(ps, st, sc, es, {})
+        assert view[str(page.id)]['status'] == 'current'
+        assert not service.page_drawn(st, ps[0].panels[0])
+    finally:
+        store.close()
+
+
+def test_hybrid_requires_the_complete_configured_installation(settings, comic_hybrid_models, tmp_path):
+    from studio.engine.catalogue import ENTRIES
+    from studio.engine.comic_dependencies import hybrid_dependencies, require_hybrid
+    from studio.engine.registry import ANIMA_FOLDER
+
+    assert all(d['ready'] for d in hybrid_dependencies(settings.models_dir))
+    context = {'models_dir': settings.models_dir}
+    require_hybrid(context)
+    adapter = settings.models_dir / ENTRIES['snapref-v2a-pre2'].dir / 'snapref_v2a_pre2.safetensors'
+    valid = adapter.read_bytes();adapter.write_bytes(b'partial')
+    with pytest.raises(ValueError, match='snapref-v2a-pre2'):
+        require_hybrid(context)
+    adapter.write_bytes(valid);require_hybrid(context)
+    config = settings.models_dir / ANIMA_FOLDER / 'tokenizer' / 'config.json'
+    content = config.read_bytes();config.unlink()
+    with pytest.raises(ValueError, match='anima-2.9b'):
+        require_hybrid(context)
+    config.write_bytes(content)
+    charref = settings.models_dir / ENTRIES['moss-charref'].dir / ENTRIES['moss-charref'].files[0]
+    elsewhere = tmp_path / 'wrong-data' / charref.name
+    elsewhere.parent.mkdir();elsewhere.write_bytes(charref.read_bytes());charref.unlink()
+    with pytest.raises(ValueError, match='moss-charref'):
+        require_hybrid(context)
+
+
+@pytest.mark.parametrize('failure', [None, RuntimeError('failed correction')])
+def test_recipe_progress_never_rewinds_and_resources_are_released_on_error(failure):
+    from types import SimpleNamespace
+    from studio.recipes.hybrid import ComicHybrid
+
+    freed, progress = [], []
+    recipe = ComicHybrid(None, SimpleNamespace(_model=None), None, SimpleNamespace(release=lambda: freed.append('sam')), None)
+    req = SimpleNamespace(episode_id='synthetic', run_id='run', model_dump=lambda: {})
+    ctx = SimpleNamespace(with_store=lambda fn: (None, None, {'hybrid': {'request': {}}}), progress=progress.append)
+    original = ctx.progress
+    def draw(*args):
+        for value in (.5, .2, .8):ctx.progress(value)
+        if failure:raise failure
+    recipe._draw = draw
+    if failure:
+        with pytest.raises(RuntimeError):recipe.run(req, ctx)
+    else:
+        assert recipe.run(req, ctx) == []
+    assert progress == [.5, .5, .8] and ctx.progress is original and freed == ['sam']

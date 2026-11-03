@@ -498,6 +498,63 @@ def test_lineage_and_the_composite(editing):
     assert "latents" in e.pipe.calls[0] and e.pipe.calls[0]["width"] == 256
 
 
+@pytest.mark.parametrize("failure", [None, "reference", "sampling", "missing"])
+def test_inpainting_uses_its_reference_and_clears_it_before_the_next_job(editing, monkeypatch, tmp_path, failure):
+    from studio.engine import snapref
+
+    e = editing
+    source = upload(e.client, encoded(Image.new("RGB", (256, 256), (200, 100, 50)))).json()["artifact"]
+    reference = upload(e.client, encoded(Image.new("RGB", (256, 256), "red"))).json()["artifact"]
+    ink = Image.new("L", (256, 256))
+    ink.paste(255, (64, 64, 128, 128))
+    mask = upload(e.client, encoded(ink), kind="mask", parent=str(source["id"])).json()["artifact"]
+    e.pipe.studio_snapref = SimpleNamespace(path=tmp_path / "snapref-v1a/snapref_v1a.safetensors")
+    e.pipe.reference_active = False
+    seen = []
+
+    def apply(pipe, ref, size):
+        assert not e.applied  # the target's LLLite must not contaminate reference capture
+        assert ref.image.getpixel((0, 0)) == (255, 0, 0) and size == (256, 256)
+        pipe.reference_active = True
+        if failure == "reference":
+            raise RuntimeError("reference interrupted")
+
+    def clear(pipe):
+        pipe.reference_active = False
+
+    original = FakePipe.__call__
+
+    def sample(pipe, prompt, **kw):
+        seen.append((pipe.reference_active, pipe.guider._stop))
+        if pipe.reference_active and failure == "sampling":
+            raise RuntimeError("sampling interrupted")
+        return original(pipe, prompt, **kw)
+
+    monkeypatch.setattr(snapref, "available", lambda pipe: failure != "missing")
+    monkeypatch.setattr(snapref, "apply", apply)
+    monkeypatch.setattr(snapref, "clear", clear)
+    monkeypatch.setattr(FakePipe, "__call__", sample)
+    request = dict(source=source["id"], mask=mask["id"], grow=0, feather=0, cfg_end=0.8)
+    invalid = e.client.post("/jobs", json={"pipeline": "inpaint.anima", "request": {
+        "prompt": "x", **request, "snapref": {"images": [mask["id"]]}}})
+    assert invalid.status_code == 422
+    job = run(e, "inpaint.anima", **request, snapref={"images": [reference["id"]], "guidance": 2})
+    assert job["status"] == ("failed" if failure else "done"), job
+    assert not e.pipe.reference_active and e.pipe.guider._stop == 0.8
+    if failure == "missing":
+        assert "snapref-v1a" in job["error"] and not e.applied
+    if failure is None:
+        [art] = e.client.get(f"/jobs/{job['id']}/artifacts").json()
+        assert json.loads(art["parent_ids"]) == [source["id"], mask["id"], reference["id"]]
+        with Image.open(e.settings.data_dir / art["path"]) as im:
+            assert im.getpixel((0, 0)) == (200, 100, 50) and im.getpixel((80, 80)) == (9, 9, 9)
+        assert seen == [(True, 1.0)]
+    if failure in (None, "sampling"):
+        assert e.applied[-1] == "clear"
+    assert run(e, "inpaint.anima", **request)["status"] == "done"
+    assert seen[-1] == (False, 0.8)
+
+
 def test_unknown_source_is_422_and_a_source_removed_while_queued_fails_the_job(editing):
     e = editing
     bad = e.client.post("/jobs", json={"pipeline": "i2i.anima", "request": {"prompt": "x", "source": 99}})

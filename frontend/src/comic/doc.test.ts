@@ -5,10 +5,27 @@ import {
   addLine, addPanel, blankPage, craftLine, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds, unlink, unifyTargets, upscaleTargets, outdatedPlacement, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
+  type StageView, estimateText, seconds, unlink, upscaleTargets, outdatedPlacement, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
+test('hybrid previews retire for edits anywhere on their page but keep dialogue and retired controls out of art inputs', () => {
+  const base = doc('hello', 1)
+  const settings = { ...base.settings, renderer: 'hybrid' as const }
+  const saved = addPanel(base.pages[0], 'second')
+  const panel = saved.panels[0]
+  const inputs = { [panel.id]: renderInputs(panel, [], settings, [], saved) }
+  const preview = { inputs, hashes: { [panel.id]: 'current-page' } }
+  const edited = structuredClone(saved)
+  edited.panels[1].prompt = 'another scene'
+  assert.equal(draftHash(panel, panel, preview, [], [], settings, settings, [], [], edited, saved), '')
+  assert.equal(draftHash(panel, panel, undefined, [], [], settings, settings, [], [], edited, saved), '')
+  const text = structuredClone(saved)
+  text.panels[0].lines[0].text = 'edited dialogue'
+  text.panels[1].pose = { ...DEFAULT_POSE, mode: 'off' }
+  assert.equal(draftHash(panel, panel, preview, [], [], settings, settings, [], [], text, saved), 'current-page')
+})
+
 test('episode style edits invalidate the preview inputs and appear in conflicts', () => {
   const base = doc('hello', 1)
   const panel = base.pages[0].panels[0]
@@ -438,21 +455,6 @@ test('a render estimate multiplies the measured range by the candidates', () => 
   assert.equal(estimateText(2, { low: 20, high: 50, samples: 3 }), 'about 40 s–1 min 40 s (from 3 renders)')
   assert.equal(estimateText(1, { low: 30, high: 30.2, samples: 1 }), 'about 30 s (from 1 render)') // no range when it rounds the same
   assert.equal(seconds(120), '2 min')
-})
-
-test('Unify runs what the draft needs, not what the saved episode needed', () => {
-  const off = { enabled: false, strength: 0.25, steps: 30, retain_pose: false, original: ['b'] }
-  const on = { ...off, enabled: true }
-  const views = { a: { current: false, error: null }, b: { current: false, error: null }, c: { current: true, error: null },
-    d: { current: false, error: 'its scene colour match is not current' } }
-  const ids = ['a', 'b', 'c', 'd', 'x'] // x: no view (no scene)
-  // Saved off, turned on in the draft: the missing passes run; b stays original, c is current.
-  assert.deepEqual(unifyTargets(ids, views, on, off), { wanted: ['a'], waiting: ['d'] })
-  // Use original cleared in the draft: b runs too.
-  assert.deepEqual(unifyTargets(ids, views, { ...on, original: [] }, off).wanted, ['a', 'b'])
-  assert.deepEqual(unifyTargets(ids, views, off, off), { wanted: [], waiting: [] })
-  // A knob edited in the draft reruns current passes as well.
-  assert.deepEqual(unifyTargets(ids, views, { ...on, strength: 0.3 }, on).wanted, ['a', 'c'])
 })
 
 test('Upscale runs the required panels not done, a failed one again, and holds those waiting on a stage', () => {

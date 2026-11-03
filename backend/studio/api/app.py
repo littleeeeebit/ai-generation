@@ -45,6 +45,7 @@ from studio.comic import runner as comic_runner
 from studio.comic import service as comic_service
 from studio.comic import cast_stage
 from studio.engine import attention, catalogue, lora
+from studio.engine import comic_dependencies
 from studio.engine import tagger as tagger_mod
 from studio.engine import tags as tags_mod
 from studio.engine.llm import Expander
@@ -131,6 +132,33 @@ class ModelInfo(BaseModel):
     residency: Literal["gpu", "ram", "disk"] | None  # None: not held by the model registry
     resident: str | None  # the name POST /models/{name}/unload takes
     fetch: str | None  # the command that gets what is missing
+
+
+class ComicDependency(BaseModel):
+    name: str
+    ready: bool
+    destination: str
+    installable: bool
+
+
+class ComicInstallation(BaseModel):
+    status: Literal["idle", "downloading", "validating", "ready", "failed"]
+    downloaded: int
+    total: int | None
+    error: str | None
+
+
+class ComicDependencies(BaseModel):
+    instance_id: str
+    models_directory: str
+    ready: bool
+    dependencies: list[ComicDependency]
+    installation: ComicInstallation
+
+
+class ComicInstallIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instance_id: str
 
 
 class TagSuggestion(BaseModel):
@@ -300,6 +328,7 @@ def create_app(
 ) -> FastAPI:
     expander = expander or Expander(settings)
     tagger = tagger or Tagger(settings.tagger_dir)
+    installer = comic_dependencies.Installer(settings.models_dir)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -307,6 +336,7 @@ def create_app(
         queue = JobQueue(
             store, pipelines, engine, hub, settings.data_dir, settings.loras_dir, tagger
         )
+        queue.context['anima_int8'] = settings.anima_int8
         app.state.gpu = await asyncio.to_thread(gpu_name)
         await queue.start()
         comic_service.recover(store)  # after the queue marked what the last process lost
@@ -317,6 +347,8 @@ def create_app(
         try:
             yield
         finally:
+            if installer.task is not None:
+                await installer.task
             await runner.stop()
             await queue.stop()
             store.close()
@@ -692,6 +724,23 @@ def create_app(
         request.app.state.exit_code = RESTART_EXIT
         background.add_task(request.app.state.shutdown)
         return {"exit_code": RESTART_EXIT}
+
+    def dependency_report():
+        installation = installer.state()
+        deps = comic_dependencies.hybrid_dependencies(settings.models_dir, anima_int8=settings.anima_int8)
+        return {"instance_id": installer.instance_id, "models_directory": str(settings.models_dir.resolve()),
+                "ready": all(d["ready"] for d in deps), "dependencies": deps, "installation": installation}
+
+    @app.get("/comic-dependencies", response_model=ComicDependencies)
+    async def comic_readiness():
+        return await asyncio.to_thread(dependency_report)
+
+    @app.post("/comic-dependencies/charref/install", response_model=ComicDependencies)
+    async def install_charref(body: ComicInstallIn):
+        if body.instance_id != installer.instance_id:
+            raise HTTPException(409, "The backend changed. Recheck dependencies before installing.")
+        installer.start()
+        return await asyncio.to_thread(dependency_report)
 
     @app.get("/models", response_model=list[ModelInfo])
     async def list_models():

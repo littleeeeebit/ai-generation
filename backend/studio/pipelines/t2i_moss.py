@@ -25,6 +25,7 @@ from PIL import Image
 from pydantic import ConfigDict, Field, PrivateAttr, StringConstraints, ValidationInfo, model_validator
 
 from studio.engine import lora, moss
+from studio.engine.catalogue import ENTRIES
 from studio.engine.prompt import unescape
 from studio.pipelines.anima_base import MAX_SIDE, MIN_SIDE, artifact
 from studio.pipelines.base import ArtifactRef, Output, RunContext
@@ -37,7 +38,7 @@ MIN_MP, MAX_MP = 0.25, 2.0
 SPANS = {"encode": (0.0, 0.1), "sample": (0.1, 0.97)}
 # The CharRef v2 LoRA under <data_dir>/models/loras (catalogue entry moss-charref), and the prefix
 # its card's prompts start with.
-CHARREF = "moss_image_charref_v2.safetensors"
+CHARREF = ENTRIES["moss-charref"].files[0]
 CHARREF_FETCH = "python tools/fetch_models.py moss-charref"
 PREFIX = "Same character and art style as Picture 1."
 

@@ -1048,23 +1048,16 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     prompt = r.json()["resolved"][second["id"]]["prompt"]
     for tag in ("wide shot", "1girl, short hair", "1boy, apron", "window light", "afternoon"):
         assert tag in prompt, prompt
-    # The script's continues_from reaches the page (phase 14): the second is drawn from the first's image.
+    # Historical links survive script acceptance; the shared page workflow does not consume i2i links.
     assert second["continues_from"] == first["id"]
-    assert r.json()["resolved"][second["id"]]["source_error"] == "render page 1, panel 1 first: page 1, panel 2 continues from its image"
-
-    def render(p):
-        body = {"expected_revision": get(c, ep)["revision"], "request_id": str(uuid.uuid4()), "stage": "render", "panel_ids": [p["id"]],
-                "candidate_count": 1}  # fmt: skip
-        job = c.post(f"/comics/{ep['id']}/runs", json=body).json()
-        wait_for(c, job["job_id"], "done")
-
-    render(first)
-    render(second)
-    ep = get(c, ep)
+    assert r.json()["resolved"][second["id"]]["source_error"] is None
+    assert r.json()["resolved"][second["id"]]['hybrid'] is not None
+    from test_comic_colour import accepted_import, imported
+    for p in (first, second):
+        ep = imported(c, ep, p['id'], (100, 150, 200))
+        ep = accepted_import(c, ep, p['id'], status='review')
     stage = ep["panels"][second["id"]]
-    assert stage["status"] == "review" and stage["snapshot"]["extras"][0]["name"] == "점원"
-    assert stage["snapshot"]["prompt"] == prompt
-    assert stage["continuation"]["source"] == ep["pages"][0]["panels"][0]["image_id"] == stage["snapshot"]["source_id"]
+    assert stage["status"] == "review"
 
     # A dialogue or sound edit alone leaves the render current; a camera edit makes it stale.
     doc = ep["script"]["panels"]

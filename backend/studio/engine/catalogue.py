@@ -20,6 +20,7 @@ class Entry:
     dir: str  # under <data_dir>/models; settings.py reads it from there
     flat: bool = False  # saved by file name alone, not under its repository subfolder
     sums: str | None = None  # one of `files`: the repository's SHA256SUMS, which every other file must match
+    sha256: str | None = None
 
     def saved(self, f: str) -> str:
         return f.rsplit("/", 1)[-1] if self.flat else f
@@ -87,6 +88,14 @@ ENTRIES = {
         "1771ed53fc2bdc279fca7c5b3c65ceefb825844a",
         ("SHA256SUMS", "snapref_v1a.safetensors", "LICENSE.md", "NOTICE.txt"),
         "controlnet/snapref-v1a",
+        sums="SHA256SUMS",
+    ),
+    # Same BF16 anima_ref_kv/1 format; opt-in preview, under the same non-commercial licence.
+    "snapref-v2a-pre2": Entry(
+        "0ppxnhximxr/snapref-v2a-pre2",
+        "50defbc0454738cdfc5ee104ff9e9649dd64c71e",
+        ("SHA256SUMS", "snapref_v2a_pre2.safetensors", "LICENSE.md", "NOTICE.txt"),
+        "controlnet/snapref-v2a-pre2",
         sums="SHA256SUMS",
     ),
     # Apache-2.0. YOLOX-L person boxes and the 133-keypoint whole-body model, run by onnxruntime.
@@ -206,6 +215,7 @@ ENTRIES = {
         "70db7d88c478bff21c86a3709673d17655f6e162",
         ("moss_image_charref_v2.safetensors",),
         "loras",
+        sha256="1a77e98228242d7ca79dd01df737d751f211f2ae676f16cce664987dbf0bac05",
     ),
     # Apache-2.0. SeedVR2 3B (fp8) and its VAE: the CLI reads both from one folder.
     "seedvr2": Entry(
@@ -280,6 +290,7 @@ ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.an
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
 H3_PIPES = ("i2va.h3", "fl2va.h3", "t2va.h3", "ref2va.h3", "t2v.anima_h3")
 MOSS_PIPES = ("t2i.moss",)
+COMIC_MOSS = ("moss-base-int8", "moss-encoder-int8", "moss-vae", "moss-configs", "moss-charref")
 FAMILIES = ("image", "control", "video", "upscale", "llm")
 TAGGER = "pixai-tagger"  # the registry's name for the tagger, a small model
 
@@ -340,6 +351,7 @@ def specs(s: Settings) -> list[Spec]:
         fetched("lllite-any", "LLLite 선·스케치 제어", "control"),
         # Needed only for a render with a reference picture (a lead's in a comic panel).
         fetched("snapref-v1a", "SnapRef v1a (참고 그림으로 같은 인물)", "control"),
+        fetched("snapref-v2a-pre2", "SnapRef v2a-pre2 (비교용 미리보기)", "control"),
         fetched("dwpose", "DWPose 포즈 추출", "control"),
         # Apache-2.0. The pose extractor comic phase 15 selected; openmmlab zips, not a Hub repo.
         Spec("rtmw", "RTMW 애니메 포즈 추출", "control", tuple(s.rtmw_dir / f for f in preprocess.Rtmw.FILES),
@@ -385,6 +397,10 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
             size = _size(p)
             files.append({"path": str(p), "present": size is not None, "size": size or 0})
         present = all(f["present"] for f in files)
+        if (entry := ENTRIES.get(spec.name)) is not None and entry.sha256:
+            from studio.engine.comic_dependencies import valid
+
+            present = present and all(valid(p, entry.sha256) for p in spec.files)
         out.append({
             "name": spec.name, "title": spec.title, "family": spec.family, "pipelines": list(spec.pipelines),
             "files": files, "present": present, "size": sum(f["size"] for f in files),

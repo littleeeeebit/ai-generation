@@ -98,6 +98,25 @@ def test_the_base_file_goes_on_through_the_block_map(pipe):
     assert w.ref_t == 10 and w.modes == ["cs", "char"] and w.mode_embed.shape == (2, HIDDEN)
 
 
+def test_preview_metadata_key_and_filename_use_the_same_format(tmp_path):
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+
+    original = write_file(tmp_path)
+    with safe_open(original, framework="pt") as f:
+        tensors = {k: f.get_tensor(k) for k in f.keys()}
+        info = json.loads(f.metadata()["anima_ref_kv"])
+    info["version"] = "v2a-pre2"
+    path = tmp_path / "snapref_v2a_pre2.safetensors"
+    save_file(tensors, str(path), metadata={"snapref": json.dumps(info)})
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    (tmp_path / "SHA256SUMS").write_text(f"{sha} *./{path.name}\n", encoding="utf-8")
+    weights = snapref.load(path, BLOCKS, tmp_path / "block_map.json")
+    assert weights.meta["version"] == "v2a-pre2"
+    assert weights.ref_t == 10 and weights.modes == ["cs", "char"]
+    assert len(weights.terms["tgt"]) == BASE_BLOCKS * len(TGT)
+
+
 def test_explicit_rope_positions_equal_the_model_grid():
     tr = transformer()
     cos, sin = tr.rope(torch.zeros(1, 5, 1, 4, 6))
@@ -140,12 +159,36 @@ def test_the_mode_changes_the_recorded_reference(pipe):
     assert not torch.allclose(pipe.studio_snapref.active.cache[0][0], cs)
 
 
+def test_request_adapter_path_is_restored_after_success_failure_and_default_followup(pipe, tmp_path, monkeypatch):
+    configured = pipe.studio_snapref.path
+    folder = tmp_path / "alternate";folder.mkdir()
+    alternate = write_file(folder)
+    snapref.apply(pipe, snapref.Reference(picture()), (64, 64), path=alternate)
+    assert pipe.studio_snapref.path == configured
+    assert pipe.studio_snapref._key[0] == str(alternate)
+    snapref.clear(pipe)
+    snapref.apply(pipe, snapref.Reference(picture()), (64, 64))
+    assert pipe.studio_snapref.path == configured
+    assert pipe.studio_snapref._key[0] == str(configured)
+    snapref.clear(pipe)
+
+    def fail(*args):
+        assert pipe.studio_snapref.path == alternate
+        raise RuntimeError("capture failed")
+
+    monkeypatch.setattr(snapref, "_apply", fail)
+    with pytest.raises(RuntimeError, match="capture failed"):
+        snapref.apply(pipe, snapref.Reference(picture()), (64, 64), path=alternate)
+    assert pipe.studio_snapref.path == configured
+
+
 def test_a_cache_that_would_not_fit_drops_to_half_a_megapixel_with_a_note(pipe, monkeypatch):
     monkeypatch.setattr(snapref, "fits", lambda tr, tokens: False)
     rec = timing.Recorder()
     ran = timing.run(rec, snapref.apply, pipe, snapref.Reference(picture(1024, 1536)), (64, 64))
     assert ran.megapixels == snapref.FALLBACK_MP
-    assert rec.notes == ["참고 그림 1 MP의 K/V가 VRAM에 맞지 않아 0.5 MP로 낮춤"]
+    assert rec.notes == ["SnapRef: snapref_v1a.safetensors, mode cs, strength 0",
+                         "참고 그림 1 MP의 K/V가 VRAM에 맞지 않아 0.5 MP로 낮춤"]
     assert rec.summary(1.0, None)["notes"] == rec.notes
 
 

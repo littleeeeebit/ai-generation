@@ -29,7 +29,8 @@ from test_comic_colour import (
 
 from studio.api.app import create_app
 from studio.comic import render, service
-from studio.comic.models import Crop, Panel, rect
+from studio.comic.models import Crop, Panel, PanelUnify, rect
+from studio.jobs.store import Artifact, Episode, Job
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.base import registry
 from studio.pipelines.upscale_seedvr2 import DIT, VAE, UpscaleSeedVR2
@@ -102,33 +103,32 @@ def unify_settings(c, ep, **values):
     return with_settings(c, ep, unify={**ep["settings"]["unify"], **values})
 
 
-def test_the_default_pass_redraws_what_the_page_shows_at_low_strength(c, i2i, detail):
-    ep, _, [a, b] = setup(c)
-    assert "unifying pass was never run" in export(c, ep).json()["detail"]
-    matched = ep["colour"][b]["result"]["matched_id"]
-    assert ep["unify"][b]["source_id"] == matched and ep["unify"][a]["source_id"] == art(c, ep, 0)  # identity: the art
-    r, ep = run_unify(c, ep, [b, a])  # run in reading order whatever the order named
-    assert r.status_code == 202, r.text
-    sent = i2i.requests
-    assert [q["source"] for q in sent] == [art(c, ep, 0), matched]
-    for q, pid in zip(sent, (a, b)):
-        assert q["strength"] == 0.25 and q["steps"] == 30 and q["batch"] == 1 and q["detail_faces"] is None
-        assert q["seed"] == service.unify_seed(SimpleNamespace(id=uuid.UUID(pid)))
-        assert "sunset" in q["prompt"] and not q.get("controls")  # the scene's light; no pose unless retained
-    assert detail.requests == []  # no face detail inside the pass
-    view = ep["unify"][b]
-    rec = view["result"]
-    assert view["current"] and view["shown_id"] == rec["unified_id"] and rec["pre_unify_id"] == matched
-    made = artifact(c, ep, rec["unified_id"])
-    assert made["pipeline"] == "i2i.anima" and json.loads(made["parent_ids"]) == [matched]
-    assert c.get("/artifacts").json()["items"] == []  # an episode asset, never the gallery's
-    kept = json.loads(c.get(f"/jobs/{r.json()['job_id']}").json()["request_json"])["items"]
-    assert [it["request"]["prompt"] for it in kept] == [q["prompt"] for q in sent]  # the exact prompts, in the job
-    assert ep["unify_run"]["status"] == "review" and ep["unify_run"]["done"] == 2 and ep["unify_estimate"]["samples"] == 2
-    assert export(c, ep).status_code == 202
-    # Nothing changed: nothing to run.
-    r, _ = run_unify(c, ep, [a, b])
-    assert r.status_code == 422 and "nothing to run" in r.json()["detail"]
+def saved_unify(c, ep, panel_ids):
+    """Saved pre-hybrid post images remain readable; no retired generation entry point is invoked."""
+    store = c.app.state.store;row = store.get(Episode, ep['id'])
+    ps, sc, es, st = service.pages(row), service.script(row), service.settings(row), service.state(row)
+    tints = service.colour_view(ps, st, sc, es)[1];rid = str(uuid.uuid4());plans = {}
+    job = store.add(Job(pipeline='comic.unify', request_json=json.dumps({'episode_id': ep['id']}), status='done'))
+    outputs, steps = [], []
+    for pid in panel_ids:
+        p = service.panel(ps, pid);plan = service.unify_plan(ps, st, sc, es, p, tints[pid])
+        assert plan and not plan['error'], plan
+        request = plan['request'];plans[pid] = plan
+        path = f'historical-pass-{uuid.uuid4()}.png';Image.new('RGB', (64, 90), (40, 200, 90)).save(c.app.state.queue.data_dir / path)
+        art = store.add(Artifact(job_id=job.id, pipeline='i2i.anima', path=path, width=64, height=90,
+                                 request_json=json.dumps(request), parent_ids=json.dumps([request['source']]), seed=request['seed']))
+        request_hash = service._hash(request)
+        rec = PanelUnify(status='done', pre_unify_id=request['source'], unified_id=art.id, seed=request['seed'],
+                         request_hash=request_hash, hash=plan['hash'], run_id=rid, seconds=1).model_dump(mode='json')
+        st.setdefault('unify', {})[pid] = {'run_id': rid, 'result': rec}
+        st.setdefault('sizes', {})[str(art.id)] = [64, 90];outputs.append(art.id)
+        steps.append({'target': pid, 'pipeline': 'i2i.anima', 'request_hash': request_hash,
+                      'seed': request['seed'], 'parents': [request['source']], 'outputs': [art.id]})
+    st['runs'][rid] = {'id': rid, 'stage': 'unify', 'targets': panel_ids, 'request_id': rid,
+                      'input_hash': service._hash(plans), 'job_id': job.id, 'status': 'review', 'outputs': outputs,
+                      'error': None, 'attention': None, 'plans': plans, 'steps': steps, 'seconds': dict.fromkeys(panel_ids, 1), 'at': None}
+    st['unify_run'] = rid;service.put_state(store, row.id, st)
+    return get(c, ep)
 
 
 def test_the_seed_is_the_panels_own_and_stable():
@@ -148,16 +148,16 @@ def test_strength_stays_within_the_light_range(c):
 
 def test_a_rerun_draws_from_the_pre_unify_image_never_from_a_pass(c, i2i):
     ep, s, [a, b] = setup(c)
-    _, ep = run_unify(c, ep, [a, b])
+    ep = saved_unify(c, ep, [a, b])
     first = ep["unify"][b]["result"]
     ep = unify_settings(c, ep, strength=0.3)
     view = get(c, ep)["unify"][b]
     assert not view["current"] and view["shown_id"] == first["pre_unify_id"]  # a stale pass is never drawn
     assert "unifying pass is stale" in export(c, ep).json()["detail"]
-    _, ep = run_unify(c, ep, [a, b])
+    ep = saved_unify(c, ep, [a, b])
     second = ep["unify"][b]["result"]
-    assert second["unified_id"] != first["unified_id"] and i2i.requests[-1]["source"] == first["pre_unify_id"]
-    assert i2i.requests[-1]["strength"] == 0.3
+    assert second["unified_id"] != first["unified_id"] and json.loads(artifact(c, ep, second["unified_id"])["request_json"])["source"] == first["pre_unify_id"]
+    assert json.loads(artifact(c, ep, second["unified_id"])["request_json"])["strength"] == 0.3
     # Colour matching again draws from the art, never from the pass.
     ep = pick(c, ep, s, strength=0.8)
     _, ep = run_colour(c, ep, [s])
@@ -167,7 +167,7 @@ def test_a_rerun_draws_from_the_pre_unify_image_never_from_a_pass(c, i2i):
 
 def test_use_original_and_off_keep_both_images_and_run_nothing(c):
     ep, _, [a, b] = setup(c)
-    _, ep = run_unify(c, ep, [a, b])
+    ep = saved_unify(c, ep, [a, b])
     rec, ran = ep["unify"][b]["result"], ep["unify_run"]["id"]
     ep = unify_settings(c, ep, original=[b])
     view = ep["unify"][b]
@@ -179,7 +179,7 @@ def test_use_original_and_off_keep_both_images_and_run_nothing(c):
     ep = unify_settings(c, ep, enabled=False)
     assert all(not ep["unify"][p]["required"] and ep["unify"][p]["shown_id"] == ep["colour"][p]["shown_id"] for p in (a, b))
     r, _ = run_unify(c, ep, [a])
-    assert r.status_code == 422 and "off" in r.json()["detail"]
+    assert r.status_code == 422 and "MOSS" in r.json()["detail"] and "Anima" in r.json()["detail"]
     assert export(c, ep).status_code == 202
     ep = unify_settings(c, ep, enabled=True)
     assert all(ep["unify"][p]["current"] for p in (a, b)) and ep["unify"][b]["shown_id"] == rec["unified_id"]
@@ -190,7 +190,7 @@ def test_use_original_and_off_keep_both_images_and_run_nothing(c):
 
 def test_a_lighting_change_stales_the_pass_not_the_colour_match(c):
     ep, s, [a, b] = setup(c)
-    _, ep = run_unify(c, ep, [a, b])
+    ep = saved_unify(c, ep, [a, b])
     ep = lit(c, ep, "night, moonlight")
     assert ep["colour"][b]["current"]  # the match reads no prompt
     assert not ep["unify"][b]["current"] and not ep["unify"][a]["current"]
@@ -198,15 +198,15 @@ def test_a_lighting_change_stales_the_pass_not_the_colour_match(c):
     ep = pick(c, ep, s, strength=0.7)
     assert ep["unify"][b]["error"].startswith("its scene colour match is not current")
     r, _ = run_unify(c, ep, [b])
-    assert r.status_code == 422 and "colour match" in r.json()["detail"]
+    assert r.status_code == 422 and "MOSS" in r.json()["detail"] and "Anima" in r.json()["detail"]
 
 
 def test_monochrome_is_passed_with_its_mono_prompt_and_drawn_grey(c, i2i):
     ep, _, [a, b] = setup(c, colour=False)
     ep = lit(c, ep, "sunset, blue sky")
     ep = with_settings(c, ep, colour_mode="monochrome")
-    _, ep = run_unify(c, ep, [a, b])
-    q = i2i.requests[-1]
+    ep = saved_unify(c, ep, [a, b])
+    q = json.loads(artifact(c, ep, ep["unify"][b]["result"]["unified_id"])["request_json"])
     assert q["prompt"].startswith("monochrome, greyscale, screentone") and "blue sky" not in q["prompt"]
     assert q["source"] == art(c, ep, 1)  # colour matching skips monochrome
     r = export(c, ep)
@@ -217,22 +217,6 @@ def test_monochrome_is_passed_with_its_mono_prompt_and_drawn_grey(c, i2i):
     assert px[y, x, 0] == px[y, x, 1] == px[y, x, 2]
 
 
-def test_a_cancel_keeps_the_passed_panel_and_a_rerun_passes_only_the_rest(c, i2i):
-    ep, _, [a, b] = setup(c, colour=False)
-    i2i.hold.clear()
-    r, ep = run_unify(c, ep, [a, b], done=False)
-    assert i2i.started.wait(PATIENCE)
-    ep = get(c, ep)
-    assert ep["unify_run"]["at"] == b and ep["unify_run"]["done"] == 1 and ep["unify"][a]["current"]
-    c.post(f"/comics/{ep['id']}/runs/{r.json()['run_id']}/cancel")
-    i2i.hold.set()
-    wait_for(c, r.json()["job_id"], "cancelled")
-    ep = get(c, ep)
-    assert ep["unify_run"]["status"] == "cancelled" and ep["unify"][a]["current"] and not ep["unify"][b]["current"]
-    before = len(i2i.requests)
-    r, ep = run_unify(c, ep, [a, b])
-    assert r.status_code == 202 and len(i2i.requests) == before + 1 and i2i.requests[-1]["source"] == art(c, ep, 1)
-    assert ep["unify"][a]["current"] and ep["unify"][b]["current"]
 
 
 def test_a_deleted_panel_leaves_use_original(c):
@@ -245,10 +229,6 @@ def test_a_deleted_panel_leaves_use_original(c):
     assert r.json()["settings"]["unify"]["original"] == []
 
 
-def test_a_render_run_names_one_panel(c):
-    ep, _, [a, b] = setup(c, colour=False)
-    r = c.post(f"/comics/{ep['id']}/runs", json={"expected_revision": ep["revision"], "request_id": "x", "stage": "render", "panel_ids": [a, b]})
-    assert r.status_code == 422
 
 
 # --- per-panel upscaling (phase 21): SeedVR2's CLI stubbed (fake_seedvr2.py), the real pipeline and comic.upscale
@@ -413,7 +393,7 @@ def test_the_source_is_the_pass_and_a_cancel_keeps_the_upscaled_panel(uc, upscal
     ep, _, [a, b] = setup(uc)  # colour matched
     ep = upscale_settings(uc, ep, enabled=True)
     assert "unifying pass is not current" in ep["upscale"][a]["error"]  # waits for the pass before it
-    _, ep = run_unify(uc, ep, [a, b])
+    ep = saved_unify(uc, ep, [a, b])
     assert [ep["upscale"][p]["source_id"] for p in (a, b)] == [ep["unify"][p]["result"]["unified_id"] for p in (a, b)]
     upscaler.hold.clear()
     r, ep = run_upscale(uc, ep, [b, a], done=None)  # in reading order whatever the order named
@@ -494,7 +474,7 @@ def test_the_target_is_from_the_pass_s_own_pixels_not_the_art_it_was_drawn_from(
                 data={"panel_id": a, "expected_revision": str(ep["revision"])})  # fmt: skip
     assert r.status_code == 200, r.text
     ep = upscale_settings(uc, r.json(), enabled=True, panels={b: False})
-    _, ep = run_unify(uc, ep, [a])
+    ep = saved_unify(uc, ep, [a])
     # The pass (the fake i2i's 64 × 90) is what an upscale enlarges: far short of the frame.
     view = ep["upscale"][a]
     assert view["source_id"] == ep["unify"][a]["result"]["unified_id"] and view["required"] and view["status"] is None

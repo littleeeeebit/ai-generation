@@ -935,6 +935,18 @@ class PreviewIn(BaseModel):
     settings: EpisodeSettings | None = None  # the draft settings (colour mode, expansion); absent: the stored ones
 
 
+class HybridCorrectionPreview(BaseModel):
+    name: str
+    prompt: str
+    loras: list[dict]
+
+
+class HybridPreview(BaseModel):
+    prompt: str
+    size: tuple[int, int]
+    corrections: list[HybridCorrectionPreview]
+
+
 class Resolved(BaseModel):
     """A draft panel's render request as a render would send it (service.resolved)."""
 
@@ -956,6 +968,7 @@ class Resolved(BaseModel):
     # drawing two staged people has none (their hair tags cannot tell them apart).
     hint: str | None = None
     hint_note: str | None = None
+    hybrid: HybridPreview | None = None
 
 
 class RefreshIn(BaseModel):
@@ -1538,8 +1551,7 @@ def router(settings: Settings) -> APIRouter:
             return call(service.start_colour, store(request), submit, episode(request, id), body.expected_revision,
                         body.request_id, body.scene_ids)  # fmt: skip
         if body.stage == "unify":
-            return call(service.start_unify, store(request), submit, episode(request, id), body.expected_revision,
-                        body.request_id, body.panel_ids)  # fmt: skip
+            raise HTTPException(422, '만화는 MOSS 구성과 Anima 인물 보정으로 처리합니다. 별도의 톤 통일은 제공하지 않습니다.')
         if body.stage == "upscale":
             # The preflight (phase 21): SeedVR2's weights, read from the pipeline the queue runs.
             up = request.app.state.queue.pipelines.get("upscale.seedvr2")
@@ -1561,6 +1573,8 @@ def router(settings: Settings) -> APIRouter:
         def draw(pl: dict) -> int:
             return poses.draw(store(request), settings.data_dir, id, pl)
 
+        if 'comic.hybrid' not in request.app.state.queue.pipelines:
+            raise HTTPException(422, 'this server does not run the hybrid comic workflow')
         return call(service.start_render, store(request), submit, episode(request, id), body.expected_revision,
                     body.request_id, body.panel_ids[0], body.candidate_count, bool(body.resume), scoring.missing(settings),
                     None, draw)  # fmt: skip
@@ -1587,9 +1601,7 @@ def router(settings: Settings) -> APIRouter:
 
     @r.post("/{id}/panels/{panel_id}/keep", response_model=EpisodeDoc)
     async def keep_candidate(id: str, panel_id: str, body: KeepIn, request: Request):
-        """Keep another of the panel's current candidates as its image (a manual selection). With
-        face detail on and that candidate not detailed at the current setting, a run details it
-        first (the panel's stage shows it running); keeping the kept one then details it again."""
+        """Select saved candidate artwork without starting another generation or detail job."""
         ep = call(service.keep, store(request), request.app.state.queue.submit, episode(request, id), body.expected_revision,
                   panel_id, body.candidate_index)  # fmt: skip
         return view(request, ep)
@@ -1753,23 +1765,27 @@ def router(settings: Settings) -> APIRouter:
         call(service.bind, store(request), sc, ps)  # every page it reads: a continuation's source hashes its own cast
         st = service.state(ep)
         resolved = {}
+        from studio.comic import hybrid, hybrid_service
+        try:
+            actors, panel_specs = hybrid_service.specification(draft, sc, es)
+            composition = hybrid.composition_prompt(draft, panel_specs, actors, es.style_tags)
+            hybrid_error = None
+        except (service.Invalid, prompts.Unbound, prompts.Syntax, hybrid.Review) as e:
+            actors, panel_specs, composition, hybrid_error = {}, [], '', str(e)
         for p in draft.panels:
-            common = {"colour_mode": prompts.colour_mode(p, es), "expand": es.expand is not None,
-                      "render_size": service.render_size(p), "ratio_clamped": service.clamped(p)}
+            spec = next((item for item in panel_specs if item['id'] == str(p.id)), None)
+            common = {"colour_mode": prompts.colour_mode(p, es), "expand": False,
+                      "render_size": hybrid.CANVAS, "ratio_clamped": False,
+                      'source_id': None, 'source_error': None, 'pose': {'status': 'off'}, 'pose_error': None}
             try:
-                link = service.source(ps, st, sc, es, p)
-                common |= {"source_id": link and link[1], "source_error": None}
-            except service.Invalid as e:
-                common |= {"source_id": None, "source_error": str(e)}
-            pl = poses.plan(store(request), p, service.render_size(p))
-            bodies = [{"body": person["body"]} for person in pl.pop("keypoints", [])]
-            common |= {"pose": {**pl, "keypoints": bodies},
-                       "pose_error": pl["reason"] if pl["status"] == "error" else poses.overflow(pl, p)}
-            try:
-                r, fin = service.resolved(p, sc, es, ps)
-                resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": None, "removed_tags": fin.removed,
-                                       "hint": fin.hint or None, "hint_note": service.render_hint(p, sc, es, ps)[1], **common}  # fmt: skip
-            except service.Invalid as e:
+                r, _ = service.resolved(p, sc, es, ps)
+                fin = prompts.finalise(r.prompt, prompts.colour_mode(p, es), 'render')
+                common['hybrid'] = {'prompt': composition, 'size': hybrid.CANVAS, 'corrections': [
+                    {'name': actors[key]['name'], 'prompt': hybrid.correction_prompt(es.style_tags, actors[key], spec['description'], actors),
+                     'loras': prompts.merge(actors[key]['loras'], spec.get('loras', []))} for key in spec['cast']]} if spec else None
+                resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": hybrid_error, "removed_tags": fin.removed,
+                                       "hint": None, "hint_note": None, **common}  # fmt: skip
+            except (service.Invalid, prompts.Unbound, prompts.Syntax) as e:
                 resolved[str(p.id)] = {"prompt": None, "loras": [], "error": str(e), "removed_tags": [], **common}
         # Drawn as the draft settings show it: a colour match or a pass only while it is current for them.
         drawn = service.showing(draft, service.post_view(ps, st, sc, es)[3], st, es)

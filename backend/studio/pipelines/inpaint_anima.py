@@ -19,6 +19,7 @@ from studio.pipelines.base import ArtifactRef, Output, RunContext
 
 class InpaintAnimaRequest(base.SourceRequest):
     mask: int = Field(title="Mask")
+    snapref: base.SnapRef | None = Field(None, title="SnapRef")
     strength: float = Field(1.0, ge=0.05, le=1.0, title="Strength")  # ComfyUI's denoise
     lllite_strength: float = Field(1.0, ge=0.0, le=2.0, title="LLLite strength")
     grow: int = Field(8, ge=0, le=64, title="Grow")  # px
@@ -123,6 +124,8 @@ class InpaintAnima(base.AnimaPipeline):
         self.lllite_path = lllite_path
 
     def run(self, req: InpaintAnimaRequest, ctx: RunContext) -> list[Output]:
+        from studio.engine import snapref, timing
+
         prompts, origins = self.expand(req, ctx)
         size = req.size()
         source = source_image(req, size)
@@ -132,29 +135,42 @@ class InpaintAnima(base.AnimaPipeline):
         outputs = []
         for b in range(req.batch):
             seed = (req.seed + b) % 2**32
-            image = repaint(
-                self,
-                pipe,
-                req,
-                ctx,
-                source=source,
-                mask=mask,
-                prompt=prompts[b],
-                seed=seed,
-                steps=req.steps,
-                strength=req.strength,
-                lllite_path=self.lllite_path,
-                lllite_strength=req.lllite_strength,
-                feather=req.feather,
-                span=(b / req.batch, (b + 1) / req.batch),
-                controls=controls,
-            )
+            stop = pipe.guider._stop
+            try:
+                if req.snapref is not None:
+                    # Capture the reference before repaint installs the target's inpainting control.
+                    req.snapref.apply(pipe, size)
+                    if req.snapref.guidance is not None:
+                        pipe.guider._stop = 1.0
+                        timing.note("Reference guidance: inpainting uses CFG on every step; step cache is off")
+                image = repaint(
+                    self,
+                    pipe,
+                    req,
+                    ctx,
+                    source=source,
+                    mask=mask,
+                    prompt=prompts[b],
+                    seed=seed,
+                    steps=req.steps,
+                    strength=req.strength,
+                    lllite_path=self.lllite_path,
+                    lllite_strength=req.lllite_strength,
+                    feather=req.feather,
+                    span=(b / req.batch, (b + 1) / req.batch),
+                    controls=controls,
+                )
+            finally:
+                if req.snapref is not None:
+                    snapref.clear(pipe)
+                    pipe.guider._stop = stop
             outputs.append(
                 Output(
                     image=image,
                     seed=seed,
                     params=params(req, seed, prompts[b], origins[b]),
-                    parents=[req.source, req.mask, *(c.map for c in req.controls)],
+                    parents=[req.source, req.mask, *(c.map for c in req.controls),
+                             *(req.snapref.images if req.snapref else [])],
                 )
             )
         return outputs

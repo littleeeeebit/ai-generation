@@ -14,8 +14,9 @@ const check = (r: { data?: unknown; error?: unknown }): Episode => {
 
 /** Requests belong to this local episode, captured at mount. Retired screens never enqueue a
  * write or adopt a late response; accepted server jobs keep their stored results independently. */
-export function CastPanel({ episode, onServer, onReload, beforeAction }: {
+export function CastPanel({ episode, onServer, onReload, beforeAction, generationBlocked = false }: {
   episode: Episode; onServer: (e: Episode) => void; onReload: () => Promise<void>; beforeAction: (revision: number) => Promise<number | null>
+  generationBlocked?: boolean
 }) {
   const qc = useQueryClient()
   const latest = useRef(episode)
@@ -135,7 +136,7 @@ export function CastPanel({ episode, onServer, onReload, beforeAction }: {
       <span className="text-xs text-muted-foreground">최대 8명</span>
     </div>
     {slots.length === 0 && <p className="text-sm text-muted-foreground">인원수를 정하고 후보를 골라 인물 시트로 저장하세요.</p>}
-    {slots.map((slot, i) => <SlotCard key={slot.id} slot={slot} index={i} locked={locked} busy={busy} nameError={nameErrors[slot.id]} onEdit={edit} onPick={pick} onSave={saveSheet}
+    {slots.map((slot, i) => <SlotCard key={slot.id} slot={slot} index={i} locked={locked} generationBlocked={generationBlocked} busy={busy} nameError={nameErrors[slot.id]} onEdit={edit} onPick={pick} onSave={saveSheet}
       onGenerate={(name, count) => enqueue(async (e, current) => {
         e = await persist(e, slot, name, count)
         if (!current()) return e
@@ -156,8 +157,9 @@ export function CastPanel({ episode, onServer, onReload, beforeAction }: {
   </section>
 }
 
-function SlotCard({ slot, index, locked, busy, nameError, onEdit, onPick, onSave, onGenerate, onRedraw, onRemove }: {
+function SlotCard({ slot, index, locked, generationBlocked, busy, nameError, onEdit, onPick, onSave, onGenerate, onRedraw, onRemove }: {
   slot: CastSlot; index: number; locked: boolean; busy: boolean; nameError?: string
+  generationBlocked: boolean
   onEdit: (s: CastSlot, name: string, count: number) => Promise<void>; onPick: (s: CastSlot, id: string) => Promise<void>
   onSave: (s: CastSlot, name: string, count: number) => Promise<void>; onGenerate: (name: string, count: number) => Promise<void>; onRedraw: (groups: CastGroups) => Promise<void>; onRemove: () => Promise<void>
 }) {
@@ -194,7 +196,7 @@ function SlotCard({ slot, index, locked, busy, nameError, onEdit, onPick, onSave
           onChange={(e) => { if (e.target.validity.valid && e.target.value !== '') setCount(Number(e.target.value)) }}
           onBlur={() => { if (count !== slot.candidate_count) void onEdit(slot, name, count) }} />
       </label>
-      <Button size="sm" variant="secondary" className="text-sm" disabled={disabled || busy} onClick={() => void onGenerate(name, count)}>후보 뽑기</Button>
+      <Button size="sm" variant="secondary" className="text-sm" disabled={disabled || busy || generationBlocked} onClick={() => void onGenerate(name, count)}>후보 뽑기</Button>
       <Button size="sm" variant="ghost" className="text-sm" disabled={locked || busy} onClick={() => void onRemove()}>삭제</Button>
     </div>
     {slot.candidates && slot.candidates.length > 0 && <div aria-label="후보 목록" className="flex flex-wrap gap-2">
@@ -213,7 +215,7 @@ function SlotCard({ slot, index, locked, busy, nameError, onEdit, onPick, onSave
             onChange={(e) => setGroups({ ...groups, [key]: e.target.value })} />
         </label>)}
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" className="text-sm" disabled={disabled || busy || needsRetag || redrawCount >= 4 || JSON.stringify(groups) === shownGroups} onClick={() => void onRedraw(groups)}>같은 시드로 다시 그리기</Button>
+          <Button size="sm" variant="secondary" className="text-sm" disabled={disabled || busy || generationBlocked || needsRetag || redrawCount >= 4 || JSON.stringify(groups) === shownGroups} onClick={() => void onRedraw(groups)}>같은 시드로 다시 그리기</Button>
           <span className="text-xs text-muted-foreground tabular-nums">다시 그리기 {redrawCount}/4</span>
           <Button size="sm" variant="secondary" className="text-sm" disabled={disabled || busy || needsRetag || !name.trim() || JSON.stringify(groups) !== shownGroups} onClick={() => void onSave(slot, name, count)}>시트로 저장</Button>
         </div>

@@ -335,7 +335,7 @@
   },
   "SnapRef": {
    "additionalProperties": false,
-   "description": "Comic plan 24: one picture of the character(s) to draw, through SnapRef v1a (engine.snapref).\nTwo pictures are stitched side by side, left to right as listed: two people, each drawn from\ntheir half, the prompt saying who stands where.",
+   "description": "Comic plan 24: the character picture(s), through the selected SnapRef adapter (engine.snapref).\nTwo pictures are stitched side by side, left to right as listed: two people, each drawn from\ntheir half, the prompt saying who stands where.",
    "properties": {
     "images": {
      "items": {
@@ -387,6 +387,22 @@
      "default": false,
      "title": "In Uncond",
      "type": "boolean"
+    },
+    "version": {
+     "anyOf": [
+      {
+       "enum": [
+        "v1a",
+        "v2a-pre2"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Version"
     }
    },
    "required": [

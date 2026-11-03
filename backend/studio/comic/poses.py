@@ -144,9 +144,8 @@ def store_map(store: Store, data_dir: Path, job_request: dict, pipeline: str, pa
     return store.add_artifact(row, lambda id: storage.write_png(data_dir, id, data)).id
 
 
-# The steps of comic.render that draw a panel's artwork. Not comic.import, and not comic.crop: a
-# continuation's crop only rescales its source, which may be an import.
-RENDERED = ("t2i.anima", "i2i.anima", "detail.face")
+# Hybrid cuts and historical render steps; imports and plain source crops are not captures.
+RENDERED = ("t2i.anima", "i2i.anima", "detail.face", "comic.page_cut")
 
 
 def source_of(store: Store, episode_id: str, artifact_id: int) -> Artifact:

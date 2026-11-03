@@ -222,7 +222,7 @@ class EpisodeSettings(Doc):
     scene_colour: dict[uuid.UUID, SceneColour] = Field({}, max_length=MAX_SCENES)
     unify: UnifySettings = UnifySettings()
     upscale: UpscaleSettings = UpscaleSettings()
-    renderer: Literal["anima", "moss", "moss_page"] = "anima"
+    renderer: Literal["anima", "moss", "moss_page", "hybrid"] = "anima"
     cfg_end: float = Field(1.0, ge=0.5, le=1.0)
 
     def colour_of(self, scene_id: uuid.UUID) -> SceneColour:

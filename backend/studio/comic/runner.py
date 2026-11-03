@@ -60,7 +60,6 @@ from studio.comic.script import NO_LEAD, BeatsInput, PagesInput, PanelsInput
 from studio.engine import llm
 from studio.engine.registry import ANIMA, ANIMA_FOLDER
 from studio.jobs.store import Episode, Job, Store, now
-from studio.pipelines import t2i_moss
 from studio.pipelines.upscale_seedvr2 import missing as seedvr2_missing
 from studio.settings import Settings
 
@@ -79,7 +78,7 @@ PASSES = 3  # a stage is planned at most this often in one drive (an edit made m
 # revision the episode still has (each stage then found its work current), and kept only when the
 # episode still has it once they are written; an edit landing meanwhile takes another sweep.
 SWEEPS = 6
-PLACEMENT_STOPS = ("collision", "overflow")  # placement flags that stop a run at the balloons
+PLACEMENT_STOPS = ("collision", "overflow", "unknown_speaker", "uncertain_detection")
 KEPT_RUNS = 10  # finished run records kept per episode, newest
 PANELS_PER_PAGE = (3, 6)  # the stated range an estimate uses before the panel script says how many
 # Measured on this machine (RTX 3080 10 GB), seconds, until the episode has its own timings: a
@@ -93,6 +92,7 @@ PRIOR = {
     # MOSS 4: a page at 1024×1440, 45 of 50 steps from its scaffold: 251 s cold (40 s of it the load) on
     # the RTX 3080 (docs/plans/moss/4-page-layout.md), the high end with a SeedVR2 upscale
     "moss_page": (200, 320),
+    "hybrid_page": (300, 720),
 }  # fmt: skip
 PAGE_BYTES = 6 * 1024**2  # about what one page weighs in a PNG, PDF or CBZ export, generously
 
@@ -323,7 +323,12 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     and the disk an export takes. Counts, the defaults it runs with and a time range from this
     episode's own timings (PRIOR before any). Nothing is changed, nothing is read into it that is
     secret, and no provider stands in for another."""
+    from studio.comic.hybrid_service import adopt
+
+    ep = adopt(ep)
     ps, st, sc, es = service.pages(ep), service.state(ep), service.script(ep), service.settings(ep)
+    candidates = 1
+    colour_match = False
     blocking, info = [], []
     cast_problem = cast_stage.unfinished(ep)
     if cast_problem:
@@ -374,25 +379,17 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     if paged:  # MOSS 4: a render is a page
         renders = len({service.page_with(ps, service.panel(ps, pid)).id for pid, _ in render_todo(ep)}) \
             if todo_script["panels"] == "accepted" else pages_n  # fmt: skip
-    for name in ("comic.render", service.PIPELINE[es.renderer], *(("detail.face",) if service.detailing(es) else ()),
-                 *(service.PAGE_STEPS if paged else ())):  # fmt: skip
+    for name in ('comic.hybrid', 't2i.moss', 'inpaint.anima', 'sam.mask', 'comic.hybrid_crop', 'comic.hybrid_mask',
+                 'comic.hybrid_composite', 'comic.page_cut'):
         if renders and name not in pipelines:
             blocking.append(f"this server does not run {name}")
-    if paged and renders:
-        up = pipelines.get("upscale.seedvr2")
-        why = seedvr2_missing(up.weights_dir) if up is not None else "upscale.seedvr2 is not installed on this server"
-        if why:
-            info.append(f"SeedVR2 cannot run ({why}): each page is resized to 2400 px tall instead of upscaled")
     if renders and not service.moss(es) and engine is not None and engine.has(ANIMA) \
             and not (settings.models_dir / ANIMA_FOLDER / "modular_model_index.json").is_file():
         blocking.append(f"Anima is not converted at {ANIMA_FOLDER}: run `python tools/convert_anima29b.py`")
-    if renders and service.moss(es) and not (settings.loras_dir / t2i_moss.CHARREF).is_file():
-        blocking.append(f"MOSS panels draw their character through CharRef, which is missing: {t2i_moss.CHARREF_FETCH}")
-    if paged:
-        info.append("renderer: MOSS page (each page drawn at once from its layout, its sound effects by the model, its balloons "
-                    "vector; pose controls, face detail, continuation, the unifying pass and colour matching are skipped)")  # fmt: skip
-    elif service.moss(es):
-        info.append("renderer: MOSS Base + CharRef (pose controls, face detail, continuation and the unifying pass are skipped)")
+    from studio.engine.comic_dependencies import hybrid_dependencies
+    blocking.extend(f"{d['name']} is missing or invalid at {d['destination']}"
+                    for d in hybrid_dependencies(settings.models_dir, anima_int8=settings.anima_int8) if not d['ready'])
+    info.append('workflow: natural-language MOSS page, detected frames and people, reference-guided Anima corrections, vector dialogue')
     if renders and es.candidates > 1 and not paged and (why := scoring.missing(settings)):
         blocking.append(f"{es.candidates} candidates need the scorer: {why}")
     # Post stages.
@@ -403,7 +400,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         why = seedvr2_missing(up.weights_dir) if up is not None else "upscale.seedvr2 is not installed on this server"
         if why and (upscaling or es.upscale.enabled):
             blocking.append(f"upscaling is on, and SeedVR2 cannot run: {why}")
-    for name, on in (("comic.colour", es.colour_match), ("comic.unify", service.unifying(es)), ("comic.bubbles", True)):
+    for name, on in (("comic.colour", colour_match), ("comic.unify", service.unifying(es)), ("comic.bubbles", True)):
         if on and name not in pipelines:
             blocking.append(f"this server does not run {name}")
     generated = [b for p in ps for b in p.bubbles if b.mode == "generated"]
@@ -431,7 +428,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     per_render = [es.candidates * c + (PRIOR["score"][k] if es.candidates > 1 else 0) + (PRIOR["detail"][k] if service.detailing(es) else 0)
                   for k, c in enumerate(cand)]  # fmt: skip
     if paged:  # a page each: its render, upscale and cut
-        per_render = list(own(service.page_estimate(st), PRIOR["moss_page"]))
+        per_render = list(own(service.page_estimate(st), PRIOR['hybrid_page']))
     fewest = renders if todo_script["panels"] == "accepted" or paged else low  # renders at the low end
     if todo_script["panels"] == "accepted":
         passes = service.post_view(ps, st, sc, es)[2]
@@ -443,7 +440,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         "script": lo_hi(len(generates), PRIOR["script"]),
         "layout": lo_hi(pages_n if asks else 0, PRIOR["layout"]),
         "render": [fewest * per_render[0], renders * per_render[1]],
-        "colour": lo_hi(len(sc.scenes) or 1, PRIOR["colour"]) if es.colour_match else [0, 0],
+        "colour": lo_hi(len(sc.scenes) or 1, PRIOR["colour"]) if colour_match else [0, 0],
         "unify": lo_hi(unifies, own(service.unify_estimate(st), PRIOR["unify"])),
         "upscale": lo_hi(upscaling, own(service.upscale_estimate(st), PRIOR["upscale"])),
         "bubbles": lo_hi(high, PRIOR["detect"]),
@@ -454,9 +451,9 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     return {
         "blocking": blocking,
         "notices": info + flags,
-        "counts": {"pages": pages_n, "panels_low": low, "panels_high": high, "candidates": es.candidates, "renders": renders,
+        "counts": {"pages": pages_n, "panels_low": low, "panels_high": high, "candidates": candidates, "renders": renders,
                    "unify": unifies, "upscale": upscaling, "generated_balloons": len(generated), "formats": len(formats)},
-        "defaults": {"candidates": es.candidates, "detail_faces": service.detailing(es), "colour_match": es.colour_match,
+        "defaults": {"candidates": candidates, "detail_faces": service.detailing(es), "colour_match": colour_match,
                      "unify": service.unifying(es), "upscale": es.upscale.enabled, "colour_mode": es.colour_mode,
                      "renderer": es.renderer},
         "providers": {"script": provider, "layout": named},
@@ -536,6 +533,7 @@ class Runner:
         for old in sorted(ended, key=lambda r: r["created_at"])[: max(0, len(ended) - KEPT_RUNS + 1)]:
             del held[old["id"]]
         held[run["id"]], st["orchestration"] = run, run["id"]
+        st['renderer'] = 'hybrid'
         service.put_state(self.store, ep.id, st)
         self._launch(ep.id, run["id"])
         return run
@@ -556,6 +554,12 @@ class Runner:
             raise service.Conflict(f"the episode changed since revision {revision}; reload it")
         if (cur := _active(st, run_id)) is not None:
             raise service.Conflict(f"another run of this episode is {cur['status']}: continue or cancel it first")
+        from studio.engine.comic_dependencies import require_hybrid
+        try:
+            require_hybrid({'models_dir': self.settings.models_dir, 'anima_int8': self.settings.anima_int8})
+        except ValueError as e:
+            raise service.Invalid(str(e)) from e
+        st['renderer'] = 'hybrid'
         run["continue"] = run["current_stage"] if run["status"] == "paused" else None
         run.update(status="running", error=None, cancel_requested=False, finished_at=None, resumed_revision=ep.revision)
         run["attention"] = [a for a in run["attention"] if not a["blocking"]]
@@ -1097,7 +1101,9 @@ class Runner:
                 return "cancelled", None, None
             if ended is None or ended["status"] not in ("review", "accepted"):
                 why = (ended or {}).get("attention") or (ended or {}).get("error") or "it did not finish"
-                return "stopped", f"{where} failed: {why}. Retry renders it again", pid
+                recovery = ("Saved page work is retained. Retry resumes it; Draw starts a new composition."
+                            if ((ended or {}).get('snapshot') or {}).get('renderer') == 'hybrid' else 'Retry renders it again')
+                return "stopped", f"{where} failed: {why}. {recovery}", pid
         found = [n for n in notices(self._ep(episode_id)) if n["stage"] == "render"]
         self._attend(episode_id, run_id, "render", found)
         moss = sum("skipped on MOSS" in n["message"] for n in found)
@@ -1125,6 +1131,8 @@ class Runner:
 
     async def _colour(self, episode_id: str, run_id: str):
         ep = self._ep(episode_id)
+        if service.paged(service.settings(ep)):
+            return 'skipped', 'the hybrid page keeps its shared background palette', None
         if not service.settings(ep).colour_match:
             return "skipped", "colour matching is off", None
         for _ in range(PASSES):

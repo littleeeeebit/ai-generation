@@ -1,0 +1,288 @@
+"""The normal comic API uses one shared recipe; GPU output is synthetic only in these offline tests."""
+
+import uuid
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from conftest import wait_for
+from test_comic import FakeMoss, new_episode, save, render_panel, get
+from test_characters import upload
+from test_comic_moss import character
+
+from studio.api.app import create_app
+from studio.engine.catalogue import ENTRIES
+from studio.engine.registry import ModelRegistry
+from studio.pipelines.base import Output, registry
+from studio.pipelines.hybrid import HybridCrop, HybridMask, HybridComposite
+from studio.pipelines.inpaint_anima import InpaintAnima
+from studio.pipelines.sam_mask import SamMask
+from studio.recipes.comic import ComicPageCut
+from studio.recipes.hybrid import ComicHybrid
+
+
+class Scenery(FakeMoss):
+    def run(self, req, ctx):
+        self.requests.append(req.model_dump())
+        return [Output(image=Image.new('RGB', (1024, 1440), (140, 160, 180)), seed=req.seed, params=req.model_dump())]
+
+
+@pytest.fixture
+def world(settings, comic_hybrid_models):
+    moss = Scenery();sam = SimpleNamespace(release=lambda: None)
+    recipe = ComicHybrid(settings, SimpleNamespace(detect=lambda im: []), SimpleNamespace(persons=lambda im: []), sam, None)
+    pipelines = registry(moss, recipe, HybridCrop(), HybridMask(), HybridComposite(), SamMask(sam),
+                         InpaintAnima(lllite_path=settings.lllite_inpaint_path), ComicPageCut())
+    with TestClient(create_app(settings, pipelines, ModelRegistry({})), base_url='http://127.0.0.1') as c:
+        yield SimpleNamespace(c=c, moss=moss, settings=settings)
+
+
+def scenery_episode(c, renderer=None):
+    ep = new_episode(c, page_count=1)
+    ep['pages'][0]['panels'][0]['prompt'] = 'empty street, sunlight'
+    patch = {'settings': {**ep['settings'], 'renderer': renderer}} if renderer else {}
+    response = save(c, ep, **patch)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.parametrize('historical_renderer', [None, 'anima', 'moss', 'moss_page'])
+def test_new_draws_use_hybrid_even_when_a_legacy_document_names_another_renderer(world, historical_renderer):
+    c = world.c;ep = scenery_episode(c, historical_renderer)
+    if historical_renderer is None:assert ep['settings']['renderer'] == 'hybrid'
+    r = render_panel(c, ep)
+    assert r.status_code == 202, r.text
+    job = wait_for(c, r.json()['job_id'], 'done', 'failed')
+    assert job['status'] == 'done', job['error']
+    assert job['pipeline'] == 'comic.hybrid'
+    doc = get(c, ep);panel = doc['pages'][0]['panels'][0]
+    assert doc['settings']['renderer'] == 'hybrid'
+    assert doc['panels'][panel['id']]['status'] == 'review'
+    assert doc['bubbles'][doc['pages'][0]['id']]['status'] == 'current'
+    assert c.get(f"/artifacts/{panel['image_id']}").json()['pipeline'] == 'comic.page_cut'
+    assert len(world.moss.requests) == 1 and world.moss.requests[0]['init'] is None
+    for pipeline in ('comic.render', 'comic.page_render', 'comic.unify'):
+        assert pipeline not in c.app.state.queue.pipelines
+        assert c.post('/jobs', json={'pipeline': pipeline, 'request': {}}).status_code == 404
+
+
+@pytest.mark.parametrize('dependency', ['moss-charref', 'sam2.1-hiera-large', 'snapref-v2a-pre2'])
+def test_readiness_render_and_direct_job_refuse_the_same_missing_file_without_queueing(world, dependency):
+    c = world.c;ep = scenery_episode(c, 'anima')
+    entry = ENTRIES[dependency]
+    file = next(f for f in entry.files if f.endswith(('.safetensors', '.pt')))
+    (world.settings.models_dir / entry.dir / entry.saved(file)).unlink()
+    readiness = c.get('/comic-dependencies').json()
+    assert not readiness['ready'] and not next(d for d in readiness['dependencies'] if d['name'] == dependency)['ready']
+    before = len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    r = render_panel(c, ep)
+    assert r.status_code == 422 and dependency in r.text
+    request = {'episode_id': ep['id'], 'run_id': str(uuid.uuid4()), 'image': {'prompt': 'empty park'},
+               'actors': {}, 'panels': [{'id': 'panel', 'description': 'empty park', 'cast': []}]}
+    r = c.post('/jobs', json={'pipeline': 'comic.hybrid', 'request': request})
+    assert r.status_code == 422 and dependency in r.text
+    assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
+    assert get(c, ep)['settings']['renderer'] == 'anima'
+
+
+def test_preview_describes_the_shared_page_request_and_refuses_invalid_monochrome_syntax(world):
+    c = world.c;ep = scenery_episode(c, 'anima')
+    settings = {**ep['settings'], 'colour_mode': 'monochrome', 'style_tags': r'@wagashi \(dagashiya\)'}
+    response = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0], 'settings': settings})
+    assert response.status_code == 200, response.text
+    resolved = response.json()['resolved'][ep['pages'][0]['panels'][0]['id']]
+    assert resolved['error'] is None
+    assert resolved['hybrid']['size'] == [1024, 1440]
+    assert 'black-and-white Japanese manga' in resolved['hybrid']['prompt']
+    assert settings['style_tags'] in resolved['hybrid']['prompt']
+    assert resolved['source_id'] is None and resolved['pose']['status'] == 'off' and not resolved['expand']
+    assert get(c, ep)['settings']['renderer'] == 'anima'
+    settings['style_tags'] = '(broken'
+    response = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0], 'settings': settings})
+    assert response.status_code == 200, response.text
+    assert response.json()['resolved'][ep['pages'][0]['panels'][0]['id']]['error']
+
+
+def test_an_unresolved_panel_refuses_the_whole_page_before_queueing(world):
+    c = world.c;ep = new_episode(c, page_count=1)
+    before = len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    r = render_panel(c, ep)
+    assert r.status_code == 422 and 'no prompt' in r.text
+    assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
+    assert world.moss.requests == []
+
+
+def test_layout_preview_and_queue_preserve_stacks_and_refuse_conflicting_order(world):
+    import copy
+    from studio.comic.models import rect
+
+    c = world.c;ep = scenery_episode(c)
+    first = ep['pages'][0]['panels'][0]
+    boxes = [(.52, 0, .48, .48), (.52, .52, .48, .48), (0, 0, .48, 1)]
+    panels = [{**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': i,
+               'polygon': rect(*box), 'prompt': f'empty scenery {i}', 'lines': []} for i, box in enumerate(boxes)]
+    ep['pages'][0]['panels'] = panels
+    ep['pages'][0]['bubbles'] = []
+    response = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0]})
+    assert response.status_code == 200, response.text
+    previews = response.json()['resolved']
+    assert all(p['error'] is None for p in previews.values())
+    prompt = previews[panels[0]['id']]['hybrid']['prompt']
+    assert 'right: two rows from top to bottom' in prompt
+    assert 'RIGHT BOTTOM PANEL: empty scenery 1.' in prompt
+    panels[0]['order'], panels[2]['order'] = 2, 0
+    response = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0]})
+    assert response.status_code == 200, response.text
+    assert all('reading path' in p['error'] for p in response.json()['resolved'].values())
+    saved = save(c, ep)
+    assert saved.status_code == 200, saved.text
+    ep = saved.json()
+    before = len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    response = render_panel(c, ep)
+    assert response.status_code == 422 and 'reading path' in response.text
+    assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
+
+
+@pytest.mark.parametrize('status', ['failed', 'cancelled', 'done'])
+@pytest.mark.parametrize('receipt', ['checkpoint', 'pending'])
+def test_pre_recursive_compiler_receipts_cannot_resume_or_commit(world, status, receipt):
+    import copy
+    import json
+    from studio.comic import hybrid, hybrid_service as hs, runner, service
+    from studio.comic.models import rect
+    from studio.jobs.store import Artifact, Episode, Job
+
+    c = world.c;ep = scenery_episode(c)
+    template = ep['pages'][0]['panels'][0]
+    boxes = [(.52, 0, .48, .48), (.52, .52, .48, .48), (0, 0, .48, 1)]
+    ep['pages'][0]['panels'] = [{**copy.deepcopy(template), 'id': str(uuid.uuid4()), 'order': i,
+                               'polygon': rect(*box), 'prompt': f'empty scenery {i}', 'lines': []}
+                              for i, box in enumerate(boxes)]
+    ep['pages'][0]['bubbles'] = []
+    response = save(c, ep)
+    assert response.status_code == 200, response.text
+    ep = response.json();store = c.app.state.store
+    row = store.get(Episode, ep['id'])
+    def submit(name, request):
+        return store.add(Job(pipeline=name, request_json=json.dumps(request), status='cancelled'))
+    ticket = hs.start(store, submit, row, row.revision, 'saved-attempt', ep['pages'][0]['panels'][0]['id'])
+    row = store.get(Episode, ep['id']);state = service.state(row)
+    page = service.pages(row)[0];sc = service.script(row);es = service.settings(row)
+    actors, panels = hs.specification(page, sc, es)
+    # Frozen be88caa contract: do not derive an old hash from the running compiler's version.
+    legacy_hash = service._hash({'version': 3, 'pipeline': 'comic.hybrid', 'actors': actors, 'panels': panels,
+                                'geometry': [p.polygon for p in page.in_order()], 'style': es.style_tags,
+                                'correction': hybrid.CORRECTION, 'canvas': hybrid.CANVAS, 'adapter': 'v2a-pre2'})
+    rid = state['hybrid_pages'][str(page.id)];run = state['runs'][rid]
+    run.update(status=status, input_hash=legacy_hash)
+    run['hybrid']['request']['image']['prompt'] = (
+        'A full-colour Japanese manga page. Exactly THREE panels: one panel in the top row, '
+        'then one panel in the middle row, then one panel in the bottom row.')
+    for pr in run['panel_runs'].values():
+        state['runs'][pr].update(status='review' if status == 'done' else status, input_hash=legacy_hash)
+        state['runs'][pr]['snapshot']['hybrid_version'] = 3
+    source = world.settings.data_dir / 'saved-composition.png'
+    Image.new('RGB', hybrid.CANVAS, (140, 160, 180)).save(source)
+    art = store.add(Artifact(job_id=ticket['job_id'], pipeline='t2i.moss', request_json='{}',
+                             path=source.name, width=1024, height=1440))
+    request_hash = service._hash({'pipeline': 't2i.moss', 'request': run['hybrid']['request']['image']})
+    if receipt == 'checkpoint':
+        run['hybrid']['checkpoints'] = {'composition': [{'hash': request_hash, 'outputs': [art.id]}]}
+    else:
+        run['hybrid']['pending'] = {'composition': {'hash': request_hash, 'pipeline': 't2i.moss',
+                                                   'count': 1, 'job_id': ticket['job_id'], 'after': 0}}
+    service.put_state(store, row.id, state)
+    before = store.get(Episode, row.id).model_dump()
+    before_bytes = source.read_bytes()
+    jobs = len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    ep = get(c, ep)
+    response = render_panel(c, ep, resume=True, count=None)
+    assert response.status_code == 422 and 'use Draw to start a fresh composition' in response.text
+    assert len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == jobs
+    assert store.get(Episode, row.id).model_dump() == before
+    assert source.read_bytes() == before_bytes and store.get(Artifact, art.id) is not None
+    assert world.moss.requests == []
+    assert {action for _, action in runner.render_todo(store.get(Episode, row.id))} == {'render'}
+    # An old in-flight worker must also lose write ownership, not only explicit Resume.
+    run['status'] = 'running';service.put_state(store, row.id, state)
+    assert hs.active(store, row.id, rid) is None
+    assert hs.saved(store, row.id, rid, 'composition', request_hash, world.settings.data_dir) is None
+    assert not hs.progress(store, row.id, rid, 'correct')
+    assert not hs.checkpoint(store, row.id, rid, 'late', request_hash, [art.id])
+    assert not hs.finish(store, row.id, rid, [], [], [], {}, None, {}, {}, 'old-page-ticket')
+
+
+@pytest.mark.parametrize('phase', ['initial', 'corrected', 'resumed'])
+def test_single_person_identity_failure_stops_before_acceptance(settings, comic_hybrid_models, phase):
+    from conftest import person_hybrid_pipelines
+    from studio.comic import service
+    from studio.engine.tagger import Tag
+    from studio.jobs.store import Episode
+
+    source = Scenery()
+    pipelines = person_hybrid_pipelines(settings, source)
+    recipe = next(p for p in pipelines if p.name == 'comic.hybrid')
+    tagged = []
+    def tag(image):
+        tagged.append(image.size)
+        valid = phase == 'resumed' or (phase == 'corrected' and len(tagged) == 1)
+        return [Tag('short_hair' if valid else 'smile', 0, .9)]
+    recipe.tagger.tag = tag
+    with TestClient(create_app(settings, registry(*pipelines), ModelRegistry({})), base_url='http://127.0.0.1') as c:
+        lead = character(c, 'Synthetic lead', 'short hair', [upload(c)])
+        ep = new_episode(c, page_count=1)
+        ep['pages'][0]['panels'][0].update(prompt='standing, park', leads=[lead])
+        saved = save(c, ep)
+        assert saved.status_code == 200, saved.text
+        ep = saved.json();ticket = render_panel(c, ep)
+        assert ticket.status_code == 202, ticket.text
+        job = wait_for(c, ticket.json()['job_id'], 'done', 'failed')
+        assert job['status'] == 'done', job['error']
+        store = c.app.state.store;ep = get(c, ep)
+        if phase == 'resumed':
+            row = store.get(Episode, ep['id']);state = service.state(row)
+            rid = state['hybrid_pages'][ep['pages'][0]['id']]
+            state['runs'][rid]['hybrid']['segmentation']['analysis']['panels'][0]['people'][0]['tags'] = []
+            service.put_state(store, row.id, state)
+            def no_tag(image):raise AssertionError('unsafe saved identity must pause before correction or retagging')
+            recipe.tagger.tag = no_tag
+            ticket = render_panel(c, ep, resume=True, count=None)
+            assert ticket.status_code == 202, ticket.text
+            job = wait_for(c, ticket.json()['job_id'], 'done', 'failed')
+            assert job['status'] == 'done', job['error']
+        row = store.get(Episode, ep['id']);state = service.state(row)
+        run = state['runs'][state['hybrid_pages'][ep['pages'][0]['id']]]
+        assert run['hybrid']['phase'] == 'review' and 'uniquely identify' in run['hybrid']['review']
+        assert run['status'] == 'failed'
+        artifacts = store.job_artifacts(ticket.json()['job_id'])
+        if phase != 'resumed':
+            assert sum(a.pipeline == 'inpaint.anima' for a in artifacts) == (phase == 'corrected')
+            assert not any(a.pipeline == 'comic.page_cut' for a in artifacts)
+            assert get(c, ep)['pages'][0]['panels'][0]['image_id'] is None
+        else:
+            assert artifacts == []
+            assert get(c, ep)['pages'][0]['panels'][0]['image_id'] == ep['pages'][0]['panels'][0]['image_id']
+
+
+@pytest.mark.parametrize('failure', ['missing_file', 'wrong_pipeline', 'extra_output'])
+def test_unfinished_step_recovery_refuses_missing_or_ambiguous_saved_outputs(world, monkeypatch, failure):
+    from studio.comic import hybrid, hybrid_service as hs, service
+    from studio.jobs.store import Artifact, Job
+
+    store = world.c.app.state.store
+    job = store.add(Job(pipeline='comic.hybrid', request_json='{}', status='cancelled'))
+    run = {'job_id': job.id, 'hybrid': {}}
+    ep = SimpleNamespace(id='synthetic-recovery')
+    monkeypatch.setattr(hs, 'active', lambda *args: (ep, {}, run, None))
+    monkeypatch.setattr(service, 'put_state', lambda *args: None)
+    assert hs.begin_step(store, ep.id, 'run', 'composition', 'request-hash', 't2i.moss', 1)
+    count = 2 if failure == 'extra_output' else 1
+    for i in range(count):
+        path = world.settings.data_dir / f'recovered-{i}.png'
+        if failure != 'missing_file':Image.new('RGB', (16,16)).save(path)
+        store.add(Artifact(job_id=job.id, pipeline='inpaint.anima' if failure == 'wrong_pipeline' else 't2i.moss',
+                           request_json='{}', path=path.name, width=16, height=16))
+    with pytest.raises(hybrid.Review, match='missing artifact|ambiguous outputs'):
+        hs.saved(store, ep.id, 'run', 'composition', 'request-hash', world.settings.data_dir)
+    assert run['hybrid'].get('checkpoints', {}) == {}

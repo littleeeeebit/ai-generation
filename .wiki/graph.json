@@ -424,6 +424,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/plans/moss/5-hybrid.md",
+   "b": "DESIGN.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/plans/studio/0-overview.md",
    "b": "docs/plans/studio/1-t2i-slice.md",
    "kind": "link"
@@ -574,6 +579,26 @@
    "kind": "link"
   },
   {
+   "a": "docs/verification/hybrid-page-trial.md",
+   "b": "docs/verification/moss-readiness.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/hybrid-page-trial.md",
+   "b": "docs/verification/romcom-snapref-comparison.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/hybrid-production.md",
+   "b": "docs/verification/hybrid-page-trial.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/romcom-snapref-comparison.md",
+   "b": "docs/verification/moss-readiness.md",
+   "kind": "link"
+  },
+  {
    "a": ".wiki/env-secrets",
    "b": "docs/plans/comic/11-jev-choice.md",
    "kind": "reads",
@@ -637,6 +662,7 @@
  "orphans": [
   "docs/plans/moss/2-charref.md",
   "docs/plans/moss/4-page-layout.md",
+  "docs/plans/moss/5-hybrid.md",
   "docs/plans/speed/1-profile-cache-fewstep.md",
   "docs/plans/speed/2-cfg-tail.md",
   "docs/plans/speed/3-anima-int8.md",
@@ -649,15 +675,16 @@
   "docs/research/review-tag-adherence-f1-1.md",
   "docs/research/review-tag-expansion-repair-f3-1.md",
   "docs/verification/delete-episode.md",
-  "docs/verification/episode-style-layer.md"
+  "docs/verification/episode-style-layer.md",
+  "docs/verification/hybrid-production.md"
  ],
  "counts": {
-  "docs": 58,
-  "linked": 35,
+  "docs": 63,
+  "linked": 38,
   "read": 8,
-  "orphans": 15,
+  "orphans": 17,
   "pages": 12,
-  "decisions": 70,
-  "injectable_decisions": 10
+  "decisions": 71,
+  "injectable_decisions": 11
  }
 }

@@ -1,0 +1,391 @@
+"""Image-derived geometry and safety checks for the shared MOSS/Anima comic recipe."""
+
+import math
+
+import cv2
+import numpy as np
+from PIL import Image, ImageChops, ImageFilter
+
+from studio.comic import identity, staging, prompts
+from studio.engine.preprocess import RTMW_THRESHOLD
+
+VERSION = 4  # Recursive tier/stack composition must not reuse the former row-only receipts.
+CANVAS = (1024, 1440)
+CROP_PIXELS = .8 * 1024**2
+CORRECTION = {"strength": .55, "steps": 30, "cfg": 4.5, "cfg_end": 1, "engine": 2,
+              "batch": 1, "grow": 0, "feather": 8}
+NEGATIVE = "worst quality, low quality, blurry, bad anatomy, extra people, multiple views, chibi, text, speech bubble, comic, border"
+
+
+class Review(ValueError):
+    """The saved work needs an explicit correction before this recipe can continue."""
+
+
+def _bands(values):
+    edges = np.flatnonzero(np.diff(np.r_[False, values, False]))
+    return [(int(a), int(b)) for a, b in edges.reshape(-1, 2)]
+
+
+def _gutters(white, ink, gap):
+    """Allow small art intrusions, but require frame ink beside an interior gutter."""
+    found = []
+    reach = max(6, gap * 3)
+    for a, b in _bands(white > .88):
+        if b - a < gap:
+            continue
+        before = a == 0 or np.any(ink[max(0, a-reach):a] > .65)
+        after = b == len(white) or np.any(ink[b:min(len(ink), b+reach)] > .65)
+        if before and after:
+            found.append((a, b))
+    return found
+
+
+def frames(image: Image.Image, count: int) -> list[tuple[int, int, int, int]]:
+    """Find white-gutter tiers, then their panels in RTL order, at the image's own size."""
+    if not 1 <= count <= 8:
+        raise Review("a comic page needs between one and eight panels")
+    w, h = image.size
+    pixels = np.asarray(image.convert("RGB"))
+    white = pixels.min(axis=2) >= 244
+    ink = pixels.max(axis=2) < 90
+    gap = max(2, round(min(w, h) * .003))
+    rows = _gutters(white.mean(axis=1), ink.mean(axis=1), gap)
+    tiers, start = [], 0
+    for a, b in [*rows, (h, h)]:
+        if a - start >= h * .08:
+            tiers.append((start, a))
+        start = b
+    found = []
+    for top, bottom in tiers:
+        columns = _gutters(white[top:bottom].mean(axis=0), ink[top:bottom].mean(axis=0), gap)
+        row, start = [], 0
+        for a, b in [*columns, (w, w)]:
+            if a - start >= w * .12:
+                row.append((start, top, a, bottom))
+            start = b
+        found.extend(reversed(row))
+    if len(found) != count:
+        raise Review(f"found {len(found)} readable frames for {count} scripted panels; inspect the page borders")
+    return found
+
+
+def foreground(found: list, count: int, size: tuple[int, int]) -> list[tuple]:
+    """Discard only clearly tiny background figures; never choose between comparable people."""
+    w, h = size
+    valid = []
+    for box, score in found:
+        x0, y0, x1, y1 = box
+        box = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+        if score >= .5 and box[2] > box[0] and box[3] > box[1]:
+            valid.append((box, float(score)))
+    area = lambda item: (item[0][2] - item[0][0]) * (item[0][3] - item[0][1])
+    valid.sort(key=area, reverse=True)
+    if valid:
+        largest = area(valid[0])
+        valid = [item for item in valid if area(item) >= largest * .025]
+    if not count:
+        if valid and area(valid[0]) > w * h * .08:
+            raise Review("a foreground person was drawn in a panel scripted without people")
+        return []
+    if len(valid) < count:
+        raise Review(f"found {len(valid)} foreground people for {count} scripted people")
+    if len(valid) > count:
+        last = valid[count - 1][0]
+        for item in valid[count:]:
+            b = item[0]
+            clearly_smaller = (area(item) < area(valid[count - 1]) * .2 and
+                               b[2] - b[0] < (last[2] - last[0]) * .35 and
+                               b[3] - b[1] < (last[3] - last[1]) * .7)
+            if not clearly_smaller:
+                raise Review("extra comparable foreground people were detected; character assignment is unsafe")
+    return sorted(valid[:count], key=lambda item: (item[0][0] + item[0][2]) / 2)
+
+
+def frame_polygons(image: Image.Image, count: int) -> list[list[tuple[int, int]]]:
+    """Keep slanted closed frame outlines when no straight gutter separates their columns."""
+    if not 1 <= count <= 8:raise Review('a comic page needs between one and eight panels')
+    try:
+        return [[(a,b),(c,b),(c,d),(a,d)] for a,b,c,d in frames(image,count)]
+    except Review as original:
+        from studio.comic import layouts
+
+        ink = (np.asarray(image.convert('RGB')).max(axis=2) < 90).astype(np.uint8)
+        contours, _ = cv2.findContours(ink, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        polygons = []
+        for contour in contours:
+            if cv2.contourArea(contour) < image.width * image.height * .03:
+                continue
+            polygon = cv2.approxPolyDP(contour, .005 * cv2.arcLength(contour, True), True)
+            if not 3 <= len(polygon) <= 8 or not cv2.isContourConvex(polygon):
+                raise original
+            if cv2.contourArea(polygon, oriented=True) < 0:polygon = polygon[::-1]
+            polygons.append([tuple(map(int, point)) for point in polygon.reshape(-1,2)])
+        if len(polygons) != count:raise original
+        boxes = []
+        for polygon in polygons:
+            xs, ys = zip(*polygon);a,b,c,d = min(xs),min(ys),max(xs),max(ys)
+            dx,dy = (c-a)*.02,(d-b)*.02
+            boxes.append([a+dx,b+dy,c-dx,d-dy])
+        order = layouts.reading(boxes)
+        if order is None:raise Review('the detected frame outlines have no unambiguous right-to-left order')
+        return [polygons[i] for i in order]
+
+
+def face_owners(bodies, faces):
+    """Ignore tiny background heads, then associate each foreground head once."""
+    if bodies:
+        min_width = min(b[2] - b[0] for b, _ in bodies)
+        min_height = min(b[3] - b[1] for b, _ in bodies)
+        faces = [(b, score) for b, score in faces
+                 if b[2] - b[0] >= min_width * .08 or b[3] - b[1] >= min_height * .08]
+    if len(faces) > len(bodies):
+        raise Review('more faces than foreground people were detected; inspect extra or duplicated heads')
+    owned = [[] for _ in bodies]
+    for face, confidence in faces:
+        fx, fy = (face[0] + face[2]) / 2, (face[1] + face[3]) / 2
+        candidates = [(abs(fx - (b[0] + b[2]) / 2) / max(1, b[2] - b[0]), i)
+                      for i, (b, _) in enumerate(bodies)
+                      if b[0] <= fx <= b[2] and face[1] < b[1] + (b[3] - b[1]) * .5 and fy <= b[3]]
+        if candidates:
+            owned[min(candidates)[1]].append((face, confidence))
+    if any(len(heads) > 1 for heads in owned):
+        raise Review('extra or duplicated heads were detected on one foreground person')
+    return owned
+
+
+def seeds(body, faces, keypoints, scores, neighbours, crop):
+    """Verified torso landmarks plus a head seed; neighbours are explicit negative points."""
+    x0, y0, x1, y1 = body
+    inside = lambda p: x0 <= p[0] < x1 and y0 <= p[1] < y1
+    torso = [keypoints[k] for k in (5, 6, 11, 12) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
+    if not torso:
+        raise Review("pose detection found no reliable torso landmark")
+    positive = [tuple(float(v) for v in np.mean(torso, axis=0))]
+    if faces:
+        b, _ = max(faces, key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
+        positive.append(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2))
+    else:
+        head = [keypoints[k] for k in range(5) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
+        if len(head) < 2:
+            raise Review('pose detection found fewer than two reliable head landmarks for a faceless person')
+        positive.append(tuple(float(v) for v in np.mean(head, axis=0)))
+    hips = [keypoints[k] for k in (11, 12) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
+    if len(hips) == 2:
+        positive.append(tuple(float(v) for v in np.mean(hips, axis=0)))
+    cx0, cy0, cx1, cy1 = crop
+    negative = [((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * .4) for b in neighbours]
+    negative = [p for p in negative if cx0 <= p[0] < cx1 and cy0 <= p[1] < cy1]
+    return positive, negative
+
+
+def head_region(mask: Image.Image, faces, pose=None, scores=None):
+    """Protect a detected face or the conservative upper silhouette of a faceless figure."""
+    if faces:
+        b, _ = max(faces, key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
+        return tuple(float(v) for v in b), "face"
+    box = mask.getbbox()
+    if box is None:
+        raise Review("an empty person mask cannot supply head protection")
+    if pose is not None and scores is not None:
+        points = np.asarray([pose[k] for k in range(5) if scores[k] >= RTMW_THRESHOLD
+                             and 0 <= pose[k][0] < mask.width and 0 <= pose[k][1] < mask.height])
+        if len(points) >= 3:
+            a, b = points.min(axis=0);c, d = points.max(axis=0)
+            span = max(c-a, 2*(d-b))
+            if span >= (box[2]-box[0])*.08:
+                cx = (a+c)/2
+                return (max(0, cx-.8*span), max(0, b-.55*span),
+                        min(mask.width, cx+.8*span), min(mask.height, d+.75*span)), 'pose_head'
+    x0, y0, x1, y1 = box
+    fraction = .28 if (y1 - y0) / max(1, x1 - x0) > 2.3 else .55
+    return (x0, y0, x1, y0 + (y1 - y0) * fraction), "person_mask"
+
+
+def crop_box(body, faces, size):
+    """Add context and the associated head; full-body detectors can start below the hair."""
+    w, h = size
+    x0, y0, x1, y1 = body
+    related = [b for b, score in faces if score >= .4 and x0 <= (b[0] + b[2]) / 2 <= x1
+               and b[1] < y0 + (y1 - y0) * .5]
+    for a, b, c, d in related:
+        fw, fh = c - a, d - b
+        x0, y0, x1, y1 = min(x0, a - fw * .35), min(y0, b - fh * .4), max(x1, c + fw * .35), max(y1, d)
+    dx, dy = (x1 - x0) * .12, (y1 - y0) * .08
+    return max(0, math.floor(x0 - dx)), max(0, math.floor(y0 - dy)), min(w, math.ceil(x1 + dx)), min(h, math.ceil(y1 + dy))
+
+
+def working_size(box):
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    if min(w, h) <= 0:
+        raise ValueError("an empty crop cannot be corrected")
+    scale = min(math.sqrt(CROP_PIXELS / (w * h)), 2048 / max(w, h))
+    size = tuple(max(256, min(2048, round(side * scale / 16) * 16)) for side in (w, h))
+    if size[0] * size[1] > 1.05 * 1024**2:
+        raise Review("this extreme crop ratio exceeds the correction memory budget")
+    return size
+
+
+def assign(found: list[set[str]], cast: dict[str, str]) -> list[str]:
+    """Require unique, distinguishing appearance evidence, never a positional fallback."""
+    if len(found) != len(cast):
+        raise Review("detected person count differs from the panel's cast")
+    marks = {key: {t for t in identity.pieces(value) if identity._kept(t)} | staging.marks(value, False)
+             for key, value in cast.items()}
+    unique = {key: values - set().union(*(v for k, v in marks.items() if k != key)) for key, values in marks.items()}
+    result = []
+    for tags in found:
+        evidence = sorted(((len(tags & unique[key]), key) for key in cast), reverse=True)
+        best, key = evidence[0]
+        second = evidence[1][0] if len(evidence) > 1 else 0
+        # One incidental clothing tag must not outweigh several distinguishing appearance tags.
+        if not best or (second and best - second < 2):
+            raise Review("the masked person's tags do not uniquely identify one scripted character")
+        result.append(key)
+    if len(set(result)) != len(cast):
+        raise Review("two detected people identify as the same character")
+    return result
+
+
+def validate_mask(mask: Image.Image, positive: list[tuple[float, float]], negative: list[tuple[float, float]]):
+    a = np.asarray(mask.convert("L")) >= 128
+    fraction = float(a.mean())
+    if not .025 <= fraction <= .85:
+        raise Review(f"person mask covers {fraction:.1%} of its context crop; inspect its segmentation")
+    w, h = mask.size
+    sample = lambda p: bool(a[min(h - 1, max(0, round(p[1]))), min(w - 1, max(0, round(p[0])))])
+    if not positive or not all(map(sample, positive)):
+        raise Review("person mask misses a verified foreground point")
+    if any(map(sample, negative)):
+        raise Review("person mask includes a neighbouring person or verified background point")
+
+
+def masked_person(image: Image.Image, mask: Image.Image) -> Image.Image:
+    return Image.composite(image.convert("RGB"), Image.new("RGB", image.size, (127, 127, 127)), mask.convert("L"))
+
+
+def validate_separation(mask: Image.Image, occupied: Image.Image):
+    """Separate corrections must never repaint pixels assigned to another person."""
+    if np.any((np.asarray(mask) >= 128) & (np.asarray(occupied) >= 128)):
+        raise Review("person masks overlap; separate their shared region before reference correction")
+
+
+def balloon_mask(image: Image.Image, protected: Image.Image) -> Image.Image:
+    """Enclosed white text-bearing regions, expanded across their outline, outside people."""
+    a = np.asarray(image.convert("RGB"));h, w = a.shape[:2]
+    white = ((a.min(axis=2) >= 240) & (a.max(axis=2) - a.min(axis=2) <= 12)).astype("uint8") * 255
+    contours, tree = cv2.findContours(white, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    result = np.zeros((h, w), np.uint8)
+    if tree is None:
+        return Image.fromarray(result)
+    ink = a.max(axis=2) < 125
+    for i, contour in enumerate(contours):
+        x, y, cw, ch = cv2.boundingRect(contour);area = cv2.contourArea(contour)
+        if tree[0, i, 3] != -1 or area < w * h * .001 or area > w * h * .3 or min(cw, ch) < min(w, h) * .025:
+            continue
+        holes, child = [], int(tree[0, i, 2])
+        while child != -1:
+            if cv2.contourArea(contours[child]) >= 3:
+                holes.append(child)
+            child = int(tree[0, child, 0])
+        if not holes:
+            continue
+        region = np.zeros_like(result);cv2.drawContours(region, contours, i, 255, cv2.FILLED)
+        ring = (cv2.dilate(region, np.ones((5, 5), np.uint8)) > 0) & (region == 0)
+        if float(ink[region > 0].mean()) < .02 or not ring.any() or float(ink[ring].mean()) < .15:
+            continue
+        expanded = cv2.dilate(region, np.ones((11, 11), np.uint8))
+        on = expanded > 0
+        overlap = float((np.asarray(protected.convert("L"))[on] > 0).mean())
+        if overlap > .8:
+            continue
+        if overlap > .005:
+            raise Review("an unwanted text region overlaps a protected person; inspect its cleanup mask")
+        result |= expanded
+    return Image.fromarray(result)
+
+
+def paste(page: Image.Image, corrected: Image.Image, mask: Image.Image, box, feather=3):
+    """Resample only a crop and composite with a falloff contained inside its original mask."""
+    x0, y0, x1, y1 = box;size = x1 - x0, y1 - y0
+    m = mask.convert("L").resize(size, Image.Resampling.NEAREST)
+    alpha = ImageChops.multiply(m.filter(ImageFilter.GaussianBlur(feather / 2)), m)
+    out = page.copy()
+    out.paste(Image.composite(corrected.resize(size, Image.Resampling.LANCZOS), page.crop(box), alpha), (x0, y0))
+    return out
+
+
+def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style: str) -> str:
+    """Compile the ordinary script into natural language; dialogue is never model lettering."""
+    from studio.comic import layouts
+
+    # Match frame-outline ordering's border tolerance for slanted neighbouring frames.
+    boxes = [(x+w*.02, y+h*.02, x+w*.98, y+h*.98) for x, y, w, h in (p.bounds for p in page.in_order())]
+    words = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight')
+    positions = ('first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth')
+    labels = {}
+    traversal = []
+
+    def describe(ids, axis=1, path=()):
+        if len(ids) == 1:
+            location = ' '.join(path) if path else 'single full-width'
+            if len(path) == 1:
+                location += ' full-width' if axis == 0 else ' full-height'
+            labels[ids[0]] = f'{location} panel'.upper()
+            traversal.extend(ids)
+            return 'one panel'
+        groups = layouts._cuts(ids, boxes, axis)
+        if len(groups) == 1:
+            axis = 1 - axis
+            groups = layouts._cuts(ids, boxes, axis)
+        if len(groups) == 1:
+            raise Review('the accepted layout has no unambiguous recursive row/column structure')
+        if axis == 0:
+            groups.reverse()
+        names = ({2: ('top', 'bottom'), 3: ('top', 'middle', 'bottom'),
+                  4: ('top', 'upper middle', 'lower middle', 'bottom')}.get(len(groups), positions)
+                 if axis else {2: ('right', 'left'), 3: ('right', 'centre', 'left')}.get(
+                     len(groups), tuple(f'{p} from right' for p in positions)))
+        children = [f'{name}: {describe(group, 1-axis, (*path, name))}' for name, group in zip(names, groups)]
+        direction = 'rows from top to bottom' if axis else 'columns from right to left'
+        return f"{words[len(groups)]} {direction} ({'; '.join(children)})"
+
+    structure = describe(list(range(len(boxes))))
+    if traversal != list(range(len(boxes))):
+        raise Review('the accepted panel order contradicts its geometric reading path')
+    people = "\n".join(f"{actor['name']}: {actor['tags']}." for actor in actors.values())
+    scenes = []
+    camera = {'wide': 'wide establishing view', 'full_body': 'full-body view', 'cowboy': 'thigh-up view',
+              'bust': 'waist-up view', 'close_up': 'close-up view', 'eye_level': 'eye-level camera',
+              'above': 'camera from above', 'below': 'camera from below', 'dutch': 'tilted camera'}
+    for label, panel in zip((labels[i] for i in range(len(boxes))), panels, strict=True):
+        parts = [camera.get(t.strip(), t.strip().replace('_', ' ')) for t in panel['description'].split(',')
+                 if t.strip() and t.strip() not in {'1boy', '1girl', '2boys', '2girls', 'solo', 'couple', 'male focus', 'female focus'}]
+        cast = ', '.join(actors[key]['name'] for key in panel['cast'])
+        foreground = (f"Exactly {words[len(panel['cast'])]} foreground people: {cast}. Each appears once, with one head and one body"
+                  if cast else 'Show only the scenery, without foreground people')
+        scenes.append(f"{label}: {', '.join(parts)}. {foreground}.")
+    scenes = '\n'.join(scenes)
+    monochrome = all(p['description'].startswith('monochrome, greyscale, ') for p in panels)
+    colour = 'black-and-white' if monochrome else 'full-colour'
+    return (
+        f"A {colour} Japanese manga page. Read right to left, then down. Exactly {words[len(panels)].upper()} panels: {structure}. "
+        "Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical gutters. "
+        "One scene per frame, no inner borders or additional panels. No duplicated people, extra heads or background bystanders. "
+        "Detailed hand-drawn anime illustration. "
+        f"Follow Picture 1's art style when present. Episode style: {style}.\n"
+        f"The same characters appear throughout, preserving their distinct hair, clothing and relative heights:\n{people}\n"
+        f"Natural proportions, perspective, cast shadows, expressive relaxed gestures and believable weight.\n{scenes}\n"
+        "Artwork only. No speech balloons, thought bubbles, captions, sound-effect lettering, written dialogue or text. "
+        "Keep clear background space near the speakers for later lettering."
+    )
+
+
+def correction_prompt(style: str, actor: dict, description: str, cast: dict[str, dict]) -> str:
+    """Keep the actor's appearance and shared actions without repeating another lead's identity."""
+    other = set().union(*(identity.pieces(a['tags']) for a in cast.values()))
+    actions = [part.strip() for part in description.split(',')
+               if part.strip() and not identity.pieces(part) & other
+               and not any(word in part.lower() for word in ('1boy', '1girl', '2boys', '2girls', 'solo', 'male focus', 'female focus'))]
+    text = ", ".join(part for part in (style, "solo", actor['tags'], ", ".join(actions)) if part)
+    return prompts.finalise(text, 'monochrome' if description.startswith('monochrome, greyscale, ') else 'colour', 'render').positive

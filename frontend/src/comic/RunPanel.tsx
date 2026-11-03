@@ -56,7 +56,7 @@ export function RunControl({ r, asked = false, shown = [], onScript, onTarget }:
             <span className="text-xs font-medium text-muted-foreground tabular-nums">{finished}/{counted.length}단계</span>
             {scriptGate && <>
               <Button size="sm" variant="secondary" className="text-sm" onClick={onScript}>대본 열기</Button>
-              <Button size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={() => void r.resume()}><Play />계속</Button>
+              <Button size="sm" variant="secondary" className="text-sm" disabled={busy || r.dependencyBlocked} onClick={() => void r.resume()}><Play />계속</Button>
             </>}
             <Button size="sm" variant="ghost" className="ml-auto text-sm" disabled={busy || run.cancelling} onClick={() => void r.cancel()}><Ban />취소</Button>
           </>
@@ -84,7 +84,7 @@ export function RunControl({ r, asked = false, shown = [], onScript, onTarget }:
           </p>
           {stop?.target && <Button size="sm" variant="ghost" className="text-sm" onClick={() => onTarget(stop.target!)}>보기</Button>}
           {asked ? <span className="text-xs font-medium text-muted-foreground">아래 쪽에서 후보를 고른 뒤 계속</span>
-            : <Button size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={() => void r.resume()}><RotateCcw />다시 시도</Button>}
+            : <Button size="sm" variant="secondary" className="text-sm" disabled={busy || r.dependencyBlocked} onClick={() => void r.resume()}><RotateCcw />다시 시도</Button>}
         </div>
       )}
       {!active && pre && pre.blocking.filter((b) => !shown.includes(b)).map((b) => <p key={b} role="alert" className="text-xs font-medium break-words text-destructive">{b}</p>)}

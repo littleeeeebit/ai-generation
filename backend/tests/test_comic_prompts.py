@@ -8,7 +8,7 @@ from typing import get_args
 
 import numpy as np
 import pytest
-from conftest import wait_for
+from conftest import wait_for, scenery_hybrid_pipelines
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
@@ -18,8 +18,9 @@ from test_expand import variant
 from test_lora import kohya, write
 
 from studio.api.app import create_app
-from studio.comic import prompts, render
-from studio.comic.models import Panel, Scene, Script, Sheet, rect
+from studio.comic import prompts, render, service
+from studio.comic.models import Panel, PanelCandidate, PanelCandidates, Scene, Script, Sheet, rect
+from studio.jobs.store import Episode
 from studio.engine.prompt import parse
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.anima_base import LoraRef
@@ -47,10 +48,10 @@ def t2i():
 
 
 @pytest.fixture
-def c(settings, t2i, fake):
+def c(settings, t2i, fake, comic_hybrid_models):
     for n in "abcdefghi":
         write(settings.loras_dir / f"{n}.safetensors", kohya(40))
-    with TestClient(create_app(settings, registry(ComicRender(), t2i, fake, FakeDetail()), ModelRegistry({})), base_url="http://127.0.0.1") as client:
+    with TestClient(create_app(settings, registry(*scenery_hybrid_pipelines(settings, t2i), t2i, fake), ModelRegistry({})), base_url="http://127.0.0.1") as client:
         yield client
 
 
@@ -81,10 +82,20 @@ def bound(c, ep, leads=(), loc=None, lighting="window light", time="afternoon", 
 
 
 def rendered(c, t2i, ep):
-    r = render_panel(c, ep)
-    assert r.status_code == 202, r.text
-    assert wait_for(c, r.json()["job_id"], "done", "failed")["status"] == "done"
-    return get(c, ep), t2i.requests[-1]
+    """A synthetic saved snapshot for copy/refresh/readback tests; never queues a retired renderer."""
+    from test_comic_colour import accepted_import, imported
+    pid = ep['pages'][0]['panels'][0]['id']
+    ep = imported(c, ep, pid, (30, 90, 220))
+    ep = accepted_import(c, ep, pid, status='review')
+    store = c.app.state.store;row = store.get(Episode, ep['id'])
+    ps, sc, es, st = service.pages(row), service.script(row), service.settings(row), service.state(row)
+    p = service.panel(ps, pid);resolved, fin = service.resolved(p, sc, es, ps)
+    request = {'prompt': fin.positive, 'loras': resolved.loras, 'seed': 7, 'characters': []}
+    group = PanelCandidates(count=1, base_seed=7, items=[PanelCandidate(index=0, seed=7)])
+    run = service._current_run(st, pid)
+    run['snapshot'] = service._snapshot(resolved, fin, request, None, p, group, None, None, None)
+    service.put_state(store, row.id, st)
+    return get(c, ep), request
 
 
 # --- the resolver ----------------------------------------------------------------------------------
@@ -144,7 +155,7 @@ def test_location_crud_names_references_and_warnings(c, settings):
 # --- binding, rendering, refreshing ----------------------------------------------------------------
 
 
-def test_the_render_request_is_resolved_once_with_no_characters_and_no_reference(c, t2i):
+def test_a_saved_snapshot_retains_resolved_sheets_and_excludes_location_references(c, t2i):
     ref = upload(c)
     aoi = character(c, "Aoi", "aoi, blue hair, sitting", [lora("a", 0.7)])
     loc = location(c, anima=[lora("a", 0.2), lora("b")], references=[ref])["id"]
@@ -168,13 +179,13 @@ def test_a_sheet_edit_waits_for_an_explicit_refresh(c, t2i):
     pid = ep["pages"][0]["panels"][0]["id"]
     doc, first = rendered(c, t2i, ep)
     c.patch(f"/locations/{loc}", json={"tags": "cafe, rain, neon"})
-    c.patch(f"/characters/{aoi}", json={"name": "Aoi Sora"})  # a name only: no render reads it
+    c.patch(f"/characters/{aoi}", json={"name": "Aoi Sora"})
     doc = get(c, ep)
     assert doc["panels"][pid]["status"] == "review"  # the episode still holds its copies
     assert {s["kind"]: s["live"] for s in doc["sheets"]} == {"character": "changed", "location": "changed"}
     body = {"expected_revision": doc["revision"]}
     preview = c.post(f"/comics/{ep['id']}/refresh-sheets", json=body).json()
-    assert {(x["kind"], x["renders"]) for x in preview["changes"]} == {("character", False), ("location", True)}
+    assert {(x["kind"], x["renders"]) for x in preview["changes"]} == {("character", True), ("location", True)}
     assert [a["panel_id"] for a in preview["affected"]] == [pid] and preview["revision"] == doc["revision"]
     assert get(c, ep)["revision"] == doc["revision"]  # a preview writes nothing
     reviewed = {**body, "apply": True, "review": preview["review"]}
@@ -254,6 +265,7 @@ def test_merged_loras_past_eight_are_refused_before_the_queue(c):
 
 def test_a_sheet_without_anima_loras_brings_none_and_a_removed_file_is_named(c, settings):
     aoi = character(c, "Aoi", "aoi", [lora("a")])
+    c.patch(f'/characters/{aoi}', json={'references': [upload(c)]})
     loc = location(c, anima=[lora("b")])["id"]
     ep = bound(c, new_episode(c), leads=[aoi], loc=loc)
     (settings.loras_dir / "b.safetensors").unlink()
@@ -477,17 +489,17 @@ def test_switching_the_mode_stales_only_the_panels_it_changes(c, t2i):
     ep["pages"][0]["panels"][0]["polygon"] = [[0.5, 0.5], [0.9, 0.5], [0.9, 0.9], [0.5, 0.9]]
     ep = save(c, ep).json()
     one, two = (p["id"] for p in ep["pages"][0]["panels"])
+    from test_comic_colour import accepted_import, imported
     for pid in (one, two):
-        r = render_panel(c, ep, panel=pid)
-        wait_for(c, r.json()["job_id"], "done")
-        ep = get(c, ep)
+        ep = imported(c, ep, pid, (30, 90, 220))
+        ep = accepted_import(c, ep, pid, status='review')
     before = export_page(c, ep)
     assert before.status_code == 202, before.text
     # the second panel keeps colour by an explicit override; the episode turns monochrome
     ep["pages"][0]["panels"][1]["colour_mode"] = "colour"
     colour_hashes = {pid: get(c, ep)["panels"][pid]["input_hash"] for pid in (one, two)}
     ep = save(c, ep, settings={**ep["settings"], "colour_mode": "monochrome"}).json()
-    assert ep["panels"][one]["status"] == "stale" and ep["panels"][two]["status"] == "review"
+    assert ep["panels"][one]["status"] == "stale" and ep["panels"][two]["status"] == "stale"
     assert ep["pages"][0]["panels"][0]["image_id"] is not None  # the old image stays until a rerender
     assert ep["exports"][0]["stale"]
     # back to colour: the renders read current again, as they were made
@@ -527,9 +539,8 @@ def test_a_monochrome_page_exports_grey_pixels_only(c, t2i):
     ep = new_episode(c, page_count=1)
     ep["pages"][0]["panels"][0]["prompt"] = "1girl, cafe"
     ep = save(c, ep, settings={"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "monochrome"}).json()
-    run = render_panel(c, ep).json()
-    wait_for(c, run["job_id"], "done")
-    ep = get(c, ep)
+    from test_comic_colour import imported
+    ep = imported(c, ep, ep['pages'][0]['panels'][0]['id'], (30, 90, 220))
 
     def export():
         return np.asarray(Image.open(io.BytesIO(export_file(c, ep, export_page(c, ep)))).convert("RGB")).astype(int)
@@ -556,35 +567,3 @@ class ColourExpander:
     def expand(self, locked, idea, n, provider, model, sheets=()):
         self.locked.append((locked, idea))
         return [variant("1girl", "red eyes", "smile", "blue sky", caption="A girl with red eyes smiles, under a clear sky.")] * n
-
-
-@pytest.fixture
-def cx(settings, t2i, fake, tmp_path):
-    csv = tmp_path / "tags.csv"
-    csv.write_text("name,type,count\n1girl,0,9\nred_eyes,0,9\nsmile,0,9\nblue_sky,0,9\n", encoding="utf-8")
-    expander = ColourExpander()
-    app = create_app(settings, registry(ComicRender(expander, csv), t2i, fake, FakeDetail()), ModelRegistry({}))
-    with TestClient(app, base_url="http://127.0.0.1") as client:
-        client.expander = expander
-        yield client
-
-
-def test_an_expanded_render_is_expanded_once_then_filtered_again(cx, t2i):
-    aoi = character(cx, "Aoi", "aoi, blue hair")
-    ep = new_episode(cx)
-    ep["pages"][0]["panels"][0].update(prompt="holding cup", leads=[aoi])
-    settings = {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "monochrome", "expand": {"provider": "gemini", "model": None}}
-    ep = save(cx, ep, settings=settings).json()
-    doc, req = rendered(cx, t2i, ep)
-    [(locked, idea)] = cx.expander.locked
-    assert locked == f"{MONO}, holding cup, aoi" and idea == "holding cup"  # locked tags already filtered
-    assert req["prompt"] == f"{MONO}, holding cup, aoi, safe, 1girl, smile. under a clear sky." and req.get("expand") is None
-    assert req["origin"]["provider"] == "gemini" and req["characters"] == []
-    assert req["origin"]["requested"] == ["1girl", "smile"]  # monochrome took the colour tags out of the request too
-    snap = doc["panels"][ep["pages"][0]["panels"][0]["id"]]["snapshot"]
-    assert snap["expanded"] and snap["prompt"] == req["prompt"] and snap["expand"]["idea"] == "holding cup"
-    assert snap["mono"]["removed_tags"] == ["blue hair", "red eyes", "blue sky", "A girl with red eyes smiles"]
-    # expansion is part of what a render depends on
-    assert doc["panels"][ep["pages"][0]["panels"][0]["id"]]["status"] == "review"
-    settings["expand"] = None
-    assert save(cx, doc, settings=settings).json()["panels"][ep["pages"][0]["panels"][0]["id"]]["status"] == "stale"

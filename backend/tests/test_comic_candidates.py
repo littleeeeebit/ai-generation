@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import torch
-from conftest import wait_for
+from conftest import wait_for, scenery_hybrid_pipelines
 from fastapi.testclient import TestClient
 from test_comic import (
     FakeDetail,
@@ -22,11 +22,11 @@ from test_comic import (
     wait_for_asset,
     with_prompt,
 )
-from test_comic_prompts import ColourExpander
 
 from studio.api.app import create_app
-from studio.comic import scoring
-from studio.comic.models import Score, seeds
+from studio.comic import scoring, service
+from studio.comic.models import Score, seeds, PanelCandidate, PanelCandidates, Selection
+from studio.jobs.store import Episode
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.base import registry
 from studio.recipes.comic import ComicRender
@@ -77,22 +77,22 @@ def scorer():
     return Scorer()
 
 
-def app_client(settings, t2i, fake, scorer, expander=None, tags=None):
-    app = create_app(settings, registry(ComicRender(expander, tags, settings, scorer), t2i, fake, FakeDetail()), ModelRegistry({}))
+def app_client(settings, t2i, fake):
+    app = create_app(settings, registry(*scenery_hybrid_pipelines(settings, t2i), t2i, fake), ModelRegistry({}))
     return TestClient(app, base_url="http://127.0.0.1")
 
 
 @pytest.fixture
-def c(settings, t2i, fake, scorer):
+def c(settings, t2i, fake, scorer, comic_hybrid_models):
     install_scorer(settings)
-    with app_client(settings, t2i, fake, scorer) as client:
+    with app_client(settings, t2i, fake) as client:
         yield client
 
 
 @pytest.fixture
-def bare(settings, t2i, fake, scorer):
+def bare(settings, t2i, fake, scorer, comic_hybrid_models):
     """No scorer installed."""
-    with app_client(settings, t2i, fake, scorer) as client:
+    with app_client(settings, t2i, fake) as client:
         yield client
 
 
@@ -121,6 +121,27 @@ def keep(client, doc, panel_id, index, revision=None):
     return after
 
 
+def saved_candidates(c, *, selected=0, error=None):
+    """Two historical images, readable without starting a retired sampling/scoring recipe."""
+    from test_comic_colour import accepted_import, imported
+    ep = with_prompt(c, new_episode(c, page_count=1))
+    ep = save(c, ep, settings={**ep['settings'], 'renderer': 'anima'}).json()
+    pid = ep['pages'][0]['panels'][0]['id'];arts = []
+    for colour in [(30, 90, 220), (220, 40, 40)]:
+        ep = imported(c, ep, pid, colour);arts.append(ep['pages'][0]['panels'][0]['image_id'])
+    ep = accepted_import(c, ep, pid, status='review')
+    store = c.app.state.store;row = store.get(Episode, ep['id']);st = service.state(row);ps = service.pages(row)
+    run = service._current_run(st, pid)
+    group = PanelCandidates(count=2, base_seed=7, selected_index=selected, selected_by='score' if selected is not None else None,
+        items=[PanelCandidate(index=i, seed=7+i, raw_artifact_id=art, status='rendered' if error else 'scored',
+                              score=None if error else Score(value=.9-.8*i, scorer=scoring.SCORER, version=scoring.REVISION, preprocess='synthetic')) for i,art in enumerate(arts)],
+        score_error=error, selections=[] if selected is None else [Selection(index=selected, by='score', at='2026-11-03T00:00:00Z')])
+    service.put_group(run, group);run['outputs'] = arts
+    ps[0].panels[0].image_id = arts[selected] if selected is not None else None
+    service._write(store, row, row.revision, pages_json=service._dump(ps), stage_state_json=json.dumps(st))
+    return get(c, ep)
+
+
 def test_one_candidate_never_loads_the_scorer(bare, t2i, scorer):
     ep = with_prompt(bare, new_episode(bare))
     job, doc, stage, panel = rendered(bare, ep, count=1)
@@ -131,58 +152,22 @@ def test_one_candidate_never_loads_the_scorer(bare, t2i, scorer):
     assert doc["scorer_missing"] and "fetch_comic_scorer.py" in doc["scorer_missing"]
 
 
-def test_more_than_one_needs_the_scorer_before_any_render(bare, t2i, settings):
-    ep = with_prompt(bare, new_episode(bare))
-    r = render_panel(bare, ep, count=None)  # the episode's default, 2
-    assert r.status_code == 422 and "fetch_comic_scorer.py" in r.text and "Models screen" in r.text
-    assert t2i.requests == []
-    # Files gone between submit and run: the run fails with the reason, nothing rendered.
-    install_scorer(settings)
-    t2i.gate.clear()
-    r = render_panel(bare, ep, count=2)
-    assert r.status_code == 202, r.text
-    (scoring.model_dir(settings) / scoring.MANIFEST).unlink()
-    t2i.gate.set()
-    wait_for(bare, r.json()["job_id"], "failed")
-    _, stage, _ = stage_of(bare, ep)
-    assert stage["status"] == "failed" and "provisional scorer" in stage["error"] and t2i.requests == []
-
-
-def test_default_two_candidates_are_seeded_saved_scored_and_the_best_kept(c, t2i, scorer):
-    scorer.values = [0.2, 0.9]
-    ep = with_prompt(c, new_episode(c))
-    assert ep["settings"]["candidates"] == 2
-    job, doc, stage, panel = rendered(c, ep)
-    assert job["status"] == "done"
-    group = stage["candidates"]
-    base = group["base_seed"]
-    assert [q["seed"] for q in t2i.requests] == [c_["seed"] for c_ in group["items"]] == seeds(base, 2) == [base, (base + 1) % 2**32]
-    assert all(q["batch"] == 1 for q in t2i.requests) and stage["snapshot"]["candidates"]["seeds"] == seeds(base, 2)
-    assert [i["status"] for i in group["items"]] == ["scored", "scored"]
-    assert [i["score"]["value"] for i in group["items"]] == [0.2, 0.9] and group["items"][1]["score"]["version"] == scoring.REVISION
-    assert group["selected_index"] == 1 and group["selected_by"] == "score"
-    assert panel["image_id"] == group["items"][1]["raw_artifact_id"] and panel["seed"] == base + 1
-    assert len(scorer.calls) == 1 and len(scorer.calls[0]) == 2  # scored once, both raw images
-    assert set(stage["outputs"]) == {i["raw_artifact_id"] for i in group["items"]}
-    assert {"render", "score", "total"} <= group["timing"].keys()
-    assert doc["render_estimate"]["samples"] == 2 and doc["render_estimate"]["low"] <= doc["render_estimate"]["high"]
-
-
-def test_a_tie_keeps_the_lower_index(c, scorer):
-    scorer.values = [0.5, 0.5, 0.5]
-    ep = with_prompt(c, new_episode(c))
-    _, _, stage, _ = rendered(c, ep, count=3)
-    assert stage["candidates"]["selected_index"] == 0
+@pytest.mark.parametrize('legacy_count', [None, 2, 8])
+def test_a_legacy_candidate_count_still_queues_only_one_shared_page(bare, t2i, scorer, legacy_count):
+    ep = with_prompt(bare, new_episode(bare, page_count=1))
+    job, doc, stage, panel = rendered(bare, ep, count=legacy_count)
+    assert job['status'] == 'done' and job['pipeline'] == 'comic.hybrid'
+    assert len(t2i.requests) == 1 and scorer.calls == []
+    assert stage['candidates']['count'] == 1 and len(stage['candidates']['items']) == 1
 
 
 @pytest.mark.parametrize("fail", [scoring.ScoreError("the scorer gave [[nan, 0.1]], not 2 finite logits"),
                                   scoring.ScoreError("the scorer does not load as pinned: size mismatch")])
 def test_a_failed_score_invents_nothing_and_the_user_keeps_one(c, scorer, fail):
-    scorer.fail = fail
-    ep = with_prompt(c, new_episode(c))
-    job, doc, stage, panel = rendered(c, ep)
+    ep = saved_candidates(c, selected=None, error=str(fail))
+    doc, stage, panel = stage_of(c, ep)
     group = stage["candidates"]
-    assert job["status"] == "done" and stage["status"] == "review"
+    assert stage["status"] == "review"
     assert group["selected_index"] is None and group["score_error"] == str(fail)
     assert all(i["score"] is None and i["status"] == "rendered" for i in group["items"])
     assert panel["image_id"] is None  # nothing chosen for it
@@ -197,10 +182,9 @@ def test_a_failed_score_invents_nothing_and_the_user_keeps_one(c, scorer, fail):
     assert c.post(f"/comics/{doc['id']}/stages/render/accept", json=accept).status_code == 200
 
 
-def test_keeping_another_candidate_keeps_every_image(c, scorer):
-    scorer.values = [0.9, 0.1]
-    ep = with_prompt(c, new_episode(c))
-    _, doc, stage, panel = rendered(c, ep)
+def test_keeping_another_candidate_keeps_every_image_without_models_or_new_jobs(c, scorer, settings):
+    ep = saved_candidates(c)
+    doc, stage, panel = stage_of(c, ep)
     first, second = (i["raw_artifact_id"] for i in stage["candidates"]["items"])
     assert panel["image_id"] == first
     accept = {"expected_revision": doc["revision"], "run_id": stage["run_id"], "input_hash": stage["input_hash"]}
@@ -208,7 +192,12 @@ def test_keeping_another_candidate_keeps_every_image(c, scorer):
     export = export_page(c, doc)
     assert export.status_code == 202, export.text
     assert not get(c, doc)["exports"][0]["stale"]
+    from studio.engine.catalogue import ENTRIES
+    entry = ENTRIES['moss-charref']
+    (settings.models_dir / entry.dir / entry.saved(entry.files[0])).unlink()
+    jobs = len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
     doc = keep(c, doc, panel["id"], 1)
+    assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == jobs
     stage = doc["panels"][panel["id"]]
     assert doc["pages"][0]["panels"][0]["image_id"] == second and doc["pages"][0]["panels"][0]["seed"] == stage["candidates"]["items"][1]["seed"]
     assert stage["run_status"] == "review"  # another image than the accepted one: to review again
@@ -229,75 +218,10 @@ def test_keeping_another_candidate_keeps_every_image(c, scorer):
     assert r.status_code == 409
 
 
-def test_an_interrupted_group_resumes_only_its_missing_candidates(c, t2i, scorer):
-    scorer.values = [0.3, 0.8, 0.1]
-    ep = with_prompt(c, new_episode(c))
-    t2i.after.clear()  # the first candidate's image is saved; its step is not done
-    run = render_panel(c, ep, count=3).json()
-    [first] = wait_for_asset(c, ep)
-    c.delete(f"/jobs/{run['job_id']}")
-    t2i.after.set()
-    wait_for(c, run["job_id"], "cancelled")
-    doc, stage, panel = stage_of(c, ep)
-    group = stage["candidates"]
-    assert stage["status"] == "cancelled" and panel["image_id"] is None
-    assert [i["status"] for i in group["items"]] == ["rendered", "pending", "pending"]
-    assert group["items"][0]["raw_artifact_id"] == first["id"] and stage["resume"] == [1, 2]
-    assert len(t2i.requests) == 1
-    r = render_panel(c, doc, count=None, resume=True)
-    assert r.status_code == 202, r.text
-    wait_for(c, r.json()["job_id"], "done")
-    doc, stage, panel = stage_of(c, ep)
-    group2 = stage["candidates"]
-    assert [q["seed"] for q in t2i.requests[1:]] == [i["seed"] for i in group["items"][1:]]  # only the missing two
-    assert group2["base_seed"] == group["base_seed"] and group2["items"][0]["raw_artifact_id"] == first["id"]
-    assert len(scorer.calls[-1]) == 3 and group2["selected_index"] == 1 and stage["resume"] is None
-    assert panel["image_id"] == group2["items"][1]["raw_artifact_id"]
-    assert len(c.get(f"/comics/{doc['id']}/assets").json()) == 3
-    # Nothing left to resume, and a resume request says so.
-    assert render_panel(c, doc, count=None, resume=True).status_code == 422
-    assert render_panel(c, doc, count=2, resume=True).status_code == 422  # never both
 
 
-def test_a_resume_after_every_render_only_scores(c, t2i, scorer):
-    scorer.values = [0.1, 0.7]
-    ep = with_prompt(c, new_episode(c))
-    scorer.fail = RuntimeError("the process died while scoring")  # not a ScoreError: the job fails unscored
-    r = render_panel(c, ep, count=2).json()
-    wait_for(c, r["job_id"], "failed")
-    doc, stage, _ = stage_of(c, ep)
-    assert stage["status"] == "failed" and stage["resume"] == []
-    scorer.fail = None
-    n = len(t2i.requests)
-    r = render_panel(c, doc, count=None, resume=True)
-    wait_for(c, r.json()["job_id"], "done")
-    _, stage, panel = stage_of(c, ep)
-    assert len(t2i.requests) == n and stage["candidates"]["selected_index"] == 1 and panel["image_id"] is not None
 
 
-def test_a_resume_keeps_the_expansion_its_candidates_share(settings, t2i, fake, scorer, tmp_path):
-    install_scorer(settings)
-    tags = tmp_path / "tags.csv"
-    tags.write_text("name,type,count\n1girl,0,9\nred_eyes,0,9\nsmile,0,9\nblue_sky,0,9\n", encoding="utf-8")
-    expander = ColourExpander()
-    scorer.values = [0.4, 0.6]
-    with app_client(settings, t2i, fake, scorer, expander, tags) as c:
-        ep = new_episode(c)
-        ep["pages"][0]["panels"][0]["prompt"] = "holding cup"
-        ep = save(c, ep, settings={**ep["settings"], "expand": {"provider": "gemini", "model": None}}).json()
-        t2i.after.clear()
-        run = render_panel(c, ep, count=2).json()
-        wait_for_asset(c, ep)
-        c.delete(f"/jobs/{run['job_id']}")
-        t2i.after.set()
-        wait_for(c, run["job_id"], "cancelled")
-        doc, stage, _ = stage_of(c, ep)
-        r = render_panel(c, doc, count=None, resume=True)
-        wait_for(c, r.json()["job_id"], "done")
-        _, stage2, _ = stage_of(c, ep)
-    assert len(expander.locked) == 1  # expanded once for the whole group
-    assert t2i.requests[0]["prompt"] == t2i.requests[1]["prompt"] == stage2["snapshot"]["prompt"]
-    assert stage2["snapshot"]["expanded"] and stage2["snapshot"]["expand"] == stage["snapshot"]["expand"]
 
 
 def test_the_label_mapping_is_rebuilt_from_id2label():

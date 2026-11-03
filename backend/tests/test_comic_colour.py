@@ -14,7 +14,8 @@ from PIL import Image
 from test_comic import FakeDetail, FakeT2I, accept, export_page, get, new_episode, render_panel, save
 
 from studio.api.app import create_app
-from studio.comic import colour, models
+from studio.comic import colour, models, service
+from studio.jobs.store import Episode, Job
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.base import registry
 from studio.recipes.comic import ComicColour, ComicColourMatch, ComicRender
@@ -150,13 +151,31 @@ def episode(c, scenes=1, per_scene=2, colours=((200, 120, 60), (60, 120, 200), (
     page["panels"] = [{"id": str(uuid.uuid4()), "order": i, "polygon": models.rect(0.05, 0.05 + i * 0.9 / n, 0.9, 0.9 / n - 0.02),
                        "prompt": f"panel {i}", "scene_id": ss[i // per_scene]["id"]} for i in range(n)]  # fmt: skip
     page["bubbles"] = []
-    r = save(c, ep, scenes=ss, settings={**ep["settings"], "unify": {**ep["settings"]["unify"], "enabled": unify}})
+    r = save(c, ep, scenes=ss, settings={**ep["settings"], "renderer": "anima", "colour_match": True,
+                                      "unify": {**ep["settings"]["unify"], "enabled": unify}})
     assert r.status_code == 200, r.text
     ep = r.json()
     ids = [p["id"] for p in ep["pages"][0]["panels"]]
     for i, pid in enumerate(ids):
         ep = imported(c, ep, pid, colours[i % len(colours)])
     return ep, [s["id"] for s in ss], ids
+
+
+def accepted_import(c, ep, pid, status='accepted'):
+    """Seed a saved legacy render for historical post-stage/export checks, without a retired route."""
+    store = c.app.state.store;row = store.get(Episode, ep['id'])
+    ps, sc, es, st = service.pages(row), service.script(row), service.settings(row), service.state(row)
+    p = service.panel(ps, pid);rid = str(uuid.uuid4())
+    job = store.add(Job(pipeline='comic.render', status='done', request_json=json.dumps({'episode_id': ep['id']})))
+    st['runs'][rid] = {'id': rid, 'stage': 'render', 'targets': [pid], 'request_id': rid, 'job_id': job.id,
+                      'input_hash': service.input_hash(p, sc, es, ps), 'status': status, 'outputs': [p.image_id],
+                      'error': None, 'attention': None, 'snapshot': {}, 'steps': [], 'keep': None,
+                      'detail_hash': service.detail_hash(es)}
+    st['panels'][pid] = {'run_id': rid}
+    if status == 'accepted':
+        st['panels'][pid]['accepted'] = {'run_id': rid, 'image_id': p.image_id, 'revision': row.revision}
+    service.put_state(store, row.id, st)
+    return get(c, ep)
 
 
 def with_settings(c, ep, **values):
@@ -336,13 +355,8 @@ def test_a_reference_change_stales_only_that_scene(c):
 
 def test_the_default_reference_is_the_first_accepted_panel(c):
     ep, [s], [a, b] = episode(c)
-    run = render_panel(c, ep, panel=b).json()  # b is rendered, a stays imported
-    wait_for(c, run["job_id"], "done")
-    ep = get(c, ep)
     assert get(c, ep)["colour_scenes"][s]["reference_panel_id"] is None
-    stage = ep["panels"][b]
-    assert accept(c, ep, stage["run_id"], stage["input_hash"]).status_code == 200
-    ep = get(c, ep)
+    ep = accepted_import(c, ep, b)
     view = ep["colour_scenes"][s]
     assert view["reference_panel_id"] == b and view["reference_by"] == "accepted" and view["reference_artifact_id"] == art(c, ep, 1)
     assert ep["colour"][a]["planned"] == "done"

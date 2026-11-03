@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, errorText } from '../api'
+import { api, baseUrl, errorText } from '../api'
 import type { components } from '../api/schema'
 import type { Episode } from './EpisodeEditor'
 import { FORMATS, type Format } from './exports'
@@ -27,13 +27,15 @@ const POLL_MS = 1500 // ponytail: a running run is re-read on a timer; a run eve
  *  for the episode as it stands, and start, continue, cancel, reopen and reset. `beatsDraft`: the
  *  situation as typed, sent (else the last beats run's input) when it holds one; `save` saves the
  *  page draft first and gives the revision to start against. */
-export function useRunner({ episode, beatsDraft, save, onServer, onReload, onSent }: {
+export function useRunner({ episode, beatsDraft, save, onServer, onReload, onSent, readinessVersion = 0, dependencyBlocked = false }: {
   episode: Episode
   beatsDraft: BeatsInput | null
   save: () => Promise<number | null>
   onServer: (e: Episode) => void
   onReload: () => Promise<void>
   onSent: (input: BeatsInput) => void
+  readinessVersion?: number
+  dependencyBlocked?: boolean
 }) {
   const id = episode.id
   const run = episode.run
@@ -45,18 +47,20 @@ export function useRunner({ episode, beatsDraft, save, onServer, onReload, onSen
   const [error, setError] = useState<string | null>(null)
   const input = beatsForm(episode, beatsDraft)
   const sent = input?.situation.trim() ? input : null
-  const key = JSON.stringify([id, episode.revision, formats, sent])
+  const key = JSON.stringify([id, episode.revision, formats, sent, readinessVersion, baseUrl])
+  const client = api
 
   useEffect(() => { // what a run would do now, re-read as the episode, the formats or the situation change
     // read back from the key: `sent` is a new object on every poll of a running run
     const [, , f, s] = JSON.parse(key) as [string, number, Format[], BeatsInput | null]
     let current = true
     const t = setTimeout(() => {
-      void api.POST('/comics/{id}/run-to-end/preflight', { params: { path: { id } }, body: { formats: f, input: s } })
-        .then(({ data }) => { if (current && data) setPre({ key, data }) })
+      void client.POST('/comics/{id}/run-to-end/preflight', { params: { path: { id } }, body: { formats: f, input: s } })
+        .then(({ data }) => { if (current && api === client) setPre(data ? { key, data } : null) })
+        .catch(() => { if (current && api === client) setPre(null) })
     }, 300)
     return () => { current = false; clearTimeout(t) }
-  }, [id, key])
+  }, [id, key, client])
 
   const running = run?.status === 'running'
   useEffect(() => {
@@ -101,7 +105,7 @@ export function useRunner({ episode, beatsDraft, save, onServer, onReload, onSen
     params: { path: { id, run_id: run!.id, stage } }, body: { expected_revision: episode.revision },
   }))
 
-  const shown = pre?.key === key ? pre.data : null
-  return { episode, run, mode, setMode, formats, setFormats, pre: shown, situation: !!sent, busy, error, start, resume, cancel, reopen, reset }
+  const shown = !dependencyBlocked && pre?.key === key ? pre.data : null
+  return { episode, run, mode, setMode, formats, setFormats, pre: shown, dependencyBlocked, situation: !!sent, busy, error, start, resume, cancel, reopen, reset }
 }
 export type Runner = ReturnType<typeof useRunner>

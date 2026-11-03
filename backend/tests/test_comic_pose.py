@@ -5,7 +5,6 @@ control.extract drawing, a fake RTMW, and fake t2i and i2i that check requests a
 import io
 import json
 import threading
-import uuid
 from typing import ClassVar
 
 import pytest
@@ -13,12 +12,9 @@ from conftest import wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from test_comic import (
-    FakeDetail,
-    FakeI2I,
     FakeT2I,
     get,
     new_episode,
-    render_panel,
     save,
 )
 
@@ -27,17 +23,13 @@ from studio.api.app import create_app
 from studio.comic import models, poses, service
 from studio.comic import pose_benchmark as pb
 from studio.engine.registry import ModelRegistry
-from studio.jobs.store import Artifact, Job, PoseEntry, PoseRun
+from studio.jobs.store import Artifact, Episode, Job, PoseEntry, PoseRun
 from studio.pipelines.base import registry
 from studio.pipelines.control_extract import ControlExtract
-from studio.pipelines.i2i_anima import I2IAnimaRequest
-from studio.pipelines.t2i_anima import T2IAnimaRequest
 from studio.recipes.comic import (
-    ComicCrop,
     ComicPoseBench,
     ComicPoseCapture,
     ComicPoseSamples,
-    ComicRender,
 )
 
 SIZE = (200, 100)  # wide on purpose: PCK's limit is in pixels of the box's longer side
@@ -488,42 +480,33 @@ class FakeRtmw:
         return json.loads(json.dumps(self.found))
 
 
-class AnimaT2I(FakeT2I):
-    """The fake t2i with the real request model: controls are checked as Anima checks them."""
-
-    Request = T2IAnimaRequest
-
-
-class AnimaI2I(FakeI2I):
-    Request = I2IAnimaRequest
-
-
 @pytest.fixture
 def lib_app(settings, fake):
     class World:
-        t2i, i2i, rtmw = AnimaT2I(), AnimaI2I(), FakeRtmw()
+        rtmw = FakeRtmw()
 
     w = World()
-    pipelines = registry(ComicRender(None, None, settings), w.t2i, w.i2i, FakeDetail(), ComicCrop(), ComicPoseCapture(),
-                         ControlExtract(None, None, w.rtmw), fake)  # fmt: skip
+    pipelines = registry(ComicPoseCapture(), ControlExtract(None, None, w.rtmw), fake)
     with TestClient(create_app(settings, pipelines, ModelRegistry({})), base_url="http://127.0.0.1") as c:
         w.c = c
         yield w
 
 
 def rendered_panel(c, prompt="1girl, running, park", shot="full_body", **panel):
-    """A one-page episode whose panel is rendered (one candidate, no face): (episode, panel id, image id)."""
+    """A synthetic saved hybrid cut, for capture/library contracts without GPU work."""
     ep = new_episode(c, page_count=1)
     ep["pages"][0]["panels"][0].update(prompt=prompt, shot=shot, **panel)
     r = save(c, ep)
     assert r.status_code == 200, r.text
     ep = r.json()
     pid = ep["pages"][0]["panels"][0]["id"]
-    r = render_panel(c, ep)
-    assert r.status_code == 202, r.text
-    assert wait_for(c, r.json()["job_id"], "done", "failed")["status"] == "done"
-    ep = get(c, ep)
-    return ep, pid, ep["pages"][0]["panels"][0]["image_id"]
+    store = c.app.state.store
+    job = store.add(Job(pipeline='comic.hybrid',request_json=json.dumps({'episode_id':ep['id']}),status='done'))
+    data = storage.encode_png(Image.new('RGB',(200,280),(100,140,180)),{})
+    art = store.add_artifact(Artifact(job_id=job.id,pipeline='comic.page_cut',request_json='{}',width=200,height=280),
+                             lambda id:storage.write_png(c.app.state.queue.data_dir,id,data))
+    service.set_image(store,store.get(Episode,ep['id']),ep['revision'],pid,art.id)
+    return get(c,ep),pid,art.id
 
 
 def extracted(c, ep, image, panel=None):
@@ -557,7 +540,7 @@ def test_capture_previews_the_extraction_then_saves_the_corrected_pose(lib_app):
     assert (e["revision"], e["head_count"], e["shot"], e["action_tags"], e["corrected"]) == (1, 1, "full_body", ["running"], True)
     assert e["extractor"]["id"] == "rtmw" and e["extractor"]["extraction_id"] == art["id"] and e["keypoints"][0]["body"][0][0] == 0.3
     m = c.get(f"/artifacts/{e['control_artifact_id']}").json()
-    assert (m["kind"], m["pipeline"], json.loads(m["parent_ids"]), m["width"], m["height"]) == ("control", "control.extract", [image], 64, 90)
+    assert (m["kind"], m["pipeline"], json.loads(m["parent_ids"]), m["width"], m["height"]) == ("control", "control.extract", [image], 200, 280)
     assert json.loads(m["request_json"])["keypoints"] == e["keypoints"]  # the map redraws exactly the saved points
     assert e["control_artifact_id"] in [a["id"] for a in c.get(f"/comics/{ep['id']}/assets").json()]  # an episode asset
     assert all(a["id"] != e["control_artifact_id"] for a in c.get("/artifacts").json()["items"])  # never the gallery
@@ -624,95 +607,6 @@ def saved_pose(c, ep, image, **kw):
     return r.json()
 
 
-def test_an_auto_render_takes_the_matching_pose_as_an_anima_control(lib_app):
-    c, t2i = lib_app.c, lib_app.t2i
-    ep, _, image = rendered_panel(c)
-    e = saved_pose(c, ep, image)
-    saved_pose(c, ep, image, keypoints=[pose_person(), pose_person(x=0.2)], count=2, action=())  # a two-person pose: not this panel's
-    ep2, pid2, _ = rendered_panel(c, prompt="1girl, running, beach")
-    sent = t2i.requests[-1]
-    stage = ep2["panels"][pid2]
-    pose = stage["snapshot"]["pose"]
-    assert pose["status"] == "applied" and pose["entry_id"] == e["id"] and pose["revision"] == 1 and "keypoints" not in pose
-    assert pose["reason"].startswith("Auto: 1 of its 1 action tags (running)") and pose["transform"]["fit"] == "contain"
-    # The exact map, in the request Anima validated, with the phase's defaults.
-    assert sent["controls"] == [{"type": "pose", "map": pose["control_artifact_id"], "strength": 0.7, "start": 0.0, "end": 0.8}]
-    assert stage["snapshot"]["controls"] == sent["controls"] and stage["pose"] == pose
-    m = c.get(f"/artifacts/{pose['control_artifact_id']}").json()
-    assert (m["kind"], m["pipeline"], json.loads(m["parent_ids"])) == ("control", "comic.pose_map", [e["control_artifact_id"]])
-    assert [m["width"], m["height"]] == stage["snapshot"]["geometry"]["render_size"] == pose["transform"]["size"]
-    assert pose["control_artifact_id"] in [a["id"] for a in c.get(f"/comics/{ep2['id']}/assets").json()]
-    # The preview says the same before a render.
-    [res] = c.post(f"/comics/{ep2['id']}/preview", json={"page": ep2["pages"][0]}).json()["resolved"].values()
-    assert res["pose"]["entry_id"] == e["id"] and res["pose_error"] is None and len(res["pose"]["keypoints"][0]["body"]) == 18
-
-
-def test_no_match_renders_without_a_pose_and_says_why(lib_app):
-    c, t2i = lib_app.c, lib_app.t2i
-    ep, _, image = rendered_panel(c)
-    saved_pose(c, ep, image)
-    ep2, pid2, _ = rendered_panel(c, prompt="2girls, talking, cafe")
-    pose = ep2["panels"][pid2]["snapshot"]["pose"]
-    assert pose["status"] == "no_match" and "No library pose shows 2 people at a shot near full body" in pose["reason"]
-    assert t2i.requests[-1]["controls"] == [] and ep2["panels"][pid2]["status"] == "review"
-    ep3, pid3, _ = rendered_panel(c, prompt="scenery, street", shot=None)
-    assert "names no one" in ep3["panels"][pid3]["snapshot"]["pose"]["reason"]
-
-
-def test_pin_and_off_override_auto(lib_app):
-    c, t2i = lib_app.c, lib_app.t2i
-    ep, _, image = rendered_panel(c)
-    saved_pose(c, ep, image)
-    b = saved_pose(c, ep, image, shot="close_up", action=("waving",))  # auto never takes it for a full-body panel
-    ep2, pid2, _ = rendered_panel(c, pose={"mode": "pinned", "pose_id": b["id"], "pose_revision": 1, "strength": 1.1, "fit": "cover"})
-    snap = ep2["panels"][pid2]["snapshot"]
-    assert snap["pose"]["entry_id"] == b["id"] and snap["pose"]["reason"].startswith("Pinned") and snap["pose"]["transform"]["fit"] == "cover"
-    assert t2i.requests[-1]["controls"][0]["strength"] == 1.1
-    ep3, pid3, _ = rendered_panel(c, pose={"mode": "off"})
-    assert ep3["panels"][pid3]["snapshot"]["pose"]["status"] == "off" and t2i.requests[-1]["controls"] == []
-    # A pinned pose names its revision, and only a pinned one does.
-    bad = new_episode(c, page_count=1)
-    bad["pages"][0]["panels"][0]["pose"] = {"mode": "pinned", "pose_id": b["id"]}
-    assert save(c, bad).status_code == 422
-
-
-def test_a_changed_library_revision_keeps_old_renders_and_stops_a_stale_pin(lib_app):
-    c = lib_app.c
-    ep, _, image = rendered_panel(c)
-    e = saved_pose(c, ep, image)
-    ep2, pid2, _ = rendered_panel(c, pose={"mode": "pinned", "pose_id": e["id"], "pose_revision": 1})
-    old_map = ep2["panels"][pid2]["snapshot"]["pose"]["control_artifact_id"]
-    moved = json.loads(json.dumps(e["keypoints"]))
-    moved[0]["body"][4][1] = 0.9
-    assert c.put(f"/comic-poses/{e['id']}", json={"expected_revision": 2, "keypoints": moved}).status_code == 409
-    r = c.put(f"/comic-poses/{e['id']}", json={"expected_revision": 1, "keypoints": moved})
-    assert r.status_code == 200, r.text
-    e2 = r.json()
-    assert e2["revision"] == 2 and e2["corrected"] and e2["control_artifact_id"] != e["control_artifact_id"]
-    assert c.get(f"/artifacts/{e['control_artifact_id']}").status_code == 200  # the old map stays
-    # The earlier render keeps the map it was drawn with, and is not stale for it.
-    ep2 = get(c, ep2)
-    assert ep2["panels"][pid2]["snapshot"]["pose"]["control_artifact_id"] == old_map and ep2["panels"][pid2]["status"] == "review"
-    # Rendering the pinned panel again is refused until it is pinned to the new revision.
-    r = render_panel(c, ep2, panel=pid2)
-    assert r.status_code == 422 and "changed since it was pinned (revision 1 → 2)" in r.json()["detail"]
-    [res] = c.post(f"/comics/{ep2['id']}/preview", json={"page": ep2["pages"][0]}).json()["resolved"].values()
-    assert "pin it again" in res["pose_error"]
-    ep2["pages"][0]["panels"][0]["pose"]["pose_revision"] = 2
-    ep2 = save(c, ep2).json()
-    assert ep2["panels"][pid2]["status"] == "stale"  # the pin is a render input
-    r = render_panel(c, ep2, panel=pid2)
-    assert r.status_code == 202 and wait_for(c, r.json()["job_id"], "done")["status"] == "done"
-    new = get(c, ep2)["panels"][pid2]["snapshot"]["pose"]
-    assert new["revision"] == 2 and new["control_artifact_id"] not in (old_map, None)
-    # Deleting the entry keeps every map; a pinned panel then says so.
-    assert c.delete(f"/comic-poses/{e['id']}", params={"expected_revision": 1}).status_code == 409
-    assert c.delete(f"/comic-poses/{e['id']}", params={"expected_revision": 2}).status_code == 204
-    assert all(c.get(f"/artifacts/{i}").status_code == 200 for i in (old_map, new["control_artifact_id"], e2["control_artifact_id"]))
-    r = render_panel(c, get(c, ep2), panel=pid2)
-    assert r.status_code == 422 and "deleted" in r.json()["detail"]
-
-
 def test_tags_change_as_a_revision_and_filter_the_library(lib_app):
     c = lib_app.c
     ep, _, image = rendered_panel(c)
@@ -725,48 +619,6 @@ def test_tags_change_as_a_revision_and_filter_the_library(lib_app):
     assert r.json()["control_artifact_id"] == e["control_artifact_id"]  # the points did not change: nor does the map
     r = c.put(f"/comic-poses/{e['id']}", json={"expected_revision": 2, "tags": {"shot": "bust", "head_count": 2}})
     assert r.status_code == 422 and "its tag says 2" in r.json()["detail"]
-
-
-def test_controls_merge_up_to_three_and_overflow_is_refused_before_queueing(lib_app):
-    c, t2i = lib_app.c, lib_app.t2i
-    ep, _, image = rendered_panel(c)
-    saved_pose(c, ep, image)
-    job = c.post("/jobs", json={"pipeline": "control.extract", "request": {"source": image, "type": "pose", "keypoints": []}}).json()
-    wait_for(c, job["id"], "done")
-    [m] = c.get(f"/jobs/{job['id']}/artifacts").json()
-    two = [{"type": "depth", "map": m["id"]}, {"type": "any", "map": m["id"], "strength": 0.5}]
-    ep2, pid2, _ = rendered_panel(c, controls=two)
-    sent = t2i.requests[-1]["controls"]
-    assert [x["type"] for x in sent] == ["pose", "depth", "any"] and sent[2]["strength"] == 0.5
-    jobs = len(c.get("/jobs").json())
-    ep2["pages"][0]["panels"][0]["controls"] = [*two, {"type": "depth", "map": m["id"]}]
-    ep2 = save(c, ep2).json()
-    r = render_panel(c, ep2, panel=pid2)
-    assert r.status_code == 422 and "make 4 controls" in r.json()["detail"] and len(c.get("/jobs").json()) == jobs
-    [res] = c.post(f"/comics/{ep2['id']}/preview", json={"page": ep2["pages"][0]}).json()["resolved"].values()
-    assert "make 4 controls" in res["pose_error"]
-    ep2["pages"][0]["panels"][0]["pose"] = {"mode": "off"}
-    assert render_panel(c, save(c, ep2).json(), panel=pid2).status_code == 202  # three maps, no pose
-
-
-def test_a_continuation_takes_the_pose_too(lib_app):
-    c, i2i = lib_app.c, lib_app.i2i
-    ep, _, image = rendered_panel(c)
-    saved_pose(c, ep, image)
-    ep = new_episode(c, page_count=1)
-    page = ep["pages"][0]
-    first = page["panels"][0]
-    first.update(prompt="1girl, running", polygon=models.rect(0.05, 0.05, 0.9, 0.4), shot="full_body")
-    second = {"id": str(uuid.uuid4()), "order": 1, "polygon": models.rect(0.05, 0.5, 0.9, 0.4), "prompt": "1girl, running, smile",
-              "shot": "full_body", "continues_from": first["id"]}  # fmt: skip
-    page["panels"].append(second)
-    ep = save(c, ep).json()
-    for pid in (first["id"], second["id"]):
-        r = render_panel(c, get(c, ep), panel=pid)
-        assert r.status_code == 202, r.text
-        assert wait_for(c, r.json()["job_id"], "done")["status"] == "done"
-    pose = get(c, ep)["panels"][second["id"]]["snapshot"]["pose"]
-    assert i2i.requests[-1]["controls"][0] == {"type": "pose", "map": pose["control_artifact_id"], "strength": 0.7, "start": 0.0, "end": 0.8}
 
 
 def test_the_default_pose_keeps_older_hashes_and_a_pose_edit_stales():
