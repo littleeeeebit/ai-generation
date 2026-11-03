@@ -208,3 +208,117 @@ The original dependency-recovery and normal-desktop acceptance conditions remain
 by their existing receipts. The complete Anima draft remains delivered as requested, with its
 documented defects. Focused verification is recorded above and in the linked receipts;
 the repository-wide gate and final verification remain pending and server-owned.
+
+## Requested continuation to three pages
+
+After accepting the refined first page, the person requested the same hybrid method through
+pages 2–3. This extends the supervised comparison to three pages, retaining the approved
+storyboard, references, casual clothes, height difference and exact artist tag. Page 1 remains
+unchanged. Pages 2 and 3 continue the awkward street conversation and the shared-book scene.
+The budget is two sequential 1.40625 MP MOSS renders and approximately fifteen sub-1 MP
+Anima person corrections, plus locally required balloon/hand repairs, on the same 10 GB card.
+No paid provider, new model download, automatic renderer or fifteen-page hybrid replacement
+is authorized by this continuation. Execution and inspection results will be recorded below.
+
+### Actual continuation results
+
+Both pages were generated through actual production-form clicks against the same isolated
+`romcom-approved/data` store, with the empty provider environment and existing weights.
+MOSS jobs 157 and 158 produced artifacts 140 and 141 in 236.605 and 200.921 seconds,
+respectively, each with 6.43 GiB peak allocated VRAM. Both use the same Base/CharRef settings
+as page 1, reference 10, exact artist tag and natural-language four-panel descriptions.
+There was one MOSS render per page, no JSON scaffold and no hidden page reroll.
+
+Page 2 retains the awkward street conversation; page 3 establishes the bookshop, the shared
+blue book and a closer final two-shot. The agent inspected both raw pages before choosing
+eight and seven character crops respectively. The actual SAM editor created the masks.
+One initial page-2 girl mask selected pavement because a point missed the trousers; positive
+and negative points corrected it before Anima ran. Its original mask and artifact IDs are
+retained. The mask-driver's initial console counter still said six; the saved region lists
+contain all eight/seven masks, and the counter was corrected for subsequent execution.
+
+After all masks were inspected, scratch backend PID 56064 was stopped and restarted to
+release SAM before Anima. The replacement instance is
+`1adc8453-9f42-4530-aef5-44f7ba34512d`; nonsecret readiness again confirms the absolute
+`artifacts/romcom-approved/data/models` destination. All fifteen character corrections
+use their actual single reference (boy 8, girl 10), SnapRef v2a-pre2 `cs`, strength 0,
+reference budget 1 MP, inpaint strength 0.55, 30 steps, CFG 4.5, CFG end 1, grow 0 and
+feather 8. The crop budget is approximately 0.8 MP. Actual requests retain the artist tag,
+and timing notes/output parents identify the adapter and references.
+
+| Page / operation | Jobs | Artifacts | Reported seconds |
+| --- | --- | --- | --- |
+| 2: initial unwanted-balloon removal | 235 | 218 | 75.054 |
+| 2: eight character corrections | 236–243 | 219–226 | 304.453 |
+| 2: remaining white-outline repair | 246 | 229 | 48.493 |
+| 3: stray hair outside the close-up's frame | 249 | 232 | 51.963 |
+| 3: seven character corrections | 250–256 | 233–239 | 262.466 |
+
+The background passes have no SnapRef. Page 2's initial removal left narrow white shapes;
+a second bounded mask repaired those remnants, explicitly subtracting all person masks.
+Both attempts remain available. Page 3 drew no speech balloons; its cleanup removes only
+a small hair spill from the neighbouring frame. No character was rerolled, and no additional
+joint-hand repair was needed on these two pages. Peak allocated VRAM was 7.49 GiB for
+character work and 6.26 GiB or less for background work. MOSS and inpainting reported
+1,179.955 seconds total, excluding mask preparation, browser and editorial time.
+
+Exact comparisons report zero changed pixels outside each inpainting mask and outside
+each page's combined correction masks, before editorial display transforms. Page 2's
+final panel drew the girl on the left; that panel alone is mirrored for display/lettering
+to restore the preceding panels' screen direction and avoid crossed dialogue tails.
+The unmirrored hybrid is retained. This mirror intentionally changes the displayed
+background orientation; the pixel-invariance claim does not apply across that transform.
+Page 1 is referenced directly, unchanged: its accepted lettered PNG SHA256 is
+`3076de96bd324afff88a71aa9195dfb7aadd3a200505752a115c81089397c1fd`.
+
+The approved page-2/page-3 fixture supplies all seven/six Korean lines, unchanged. Inspected
+speaker anchors and protected heads replace provisional coordinates. Existing placement,
+letter fitting and SVG/PNG rendering produce 1702 × 2400 pages. The first page-2 placement
+intersected one protected head; a narrower side balloon corrected it. One page-3 tail
+endpoint was hidden inside its balloon; the agent set a visible endpoint toward the boy.
+Final checks run after those edits: 13 text objects fit, no protected-head intersections,
+and no hidden tail endpoints. Editorial placement is still supervised. The two page-3
+exchanges put the boy's first line higher on the left and the girl's reply lower on the
+right for speaker clarity; this deviates from the preferred upper-right-first arrangement
+in manga-craft §6 (editorial/measured guidance), and needs the person's reading judgment.
+
+Visual inspection confirms the warm street/bookshop perspective, recognisable reference
+hair/eyes and faceless boy, varied views and coherent book prop. Remaining limits include
+static paired poses, small changes in hair volume, a smaller height gap in some long shots,
+the girl's dark lower clothing in page 2's last frame, and exaggerated face shadows already
+present in the approved male reference. Those are preserved for judgment rather than
+concealed with extra character rerolls. The method has not established a reliable automatic
+comic renderer or solved every anatomy, style or reading-order problem.
+
+The final visible reader offers pages 1, 2 and 3, each full-resolution PNG, the original
+MOSS comparison, and right-to-left keyboard navigation. All controls were exercised with
+no browser page errors. Both inpainting browser reports also record zero page errors and
+failed requests. Actual screenshots of pages 2 and 3 were inspected after final lettering.
+Generated evidence and assert-based helpers remain outside Git under
+`artifacts/romcom-approved/results/hybrid-continuation/` and its parent; `summary.json`
+records each job, artifact, timing, backend instance and page-1 digest. The person's visual
+acceptance of pages 2–3 is pending. No later pages were generated or existing episodes changed.
+
+Focused commands after final preparation:
+
+- `node artifacts/romcom-approved/hybrid-continue-moss.mjs`: both actual MOSS forms completed.
+- `node artifacts/romcom-approved/hybrid-continue-masks.mjs 2` and `3`: actual SAM masks saved;
+  page 2's one corrected mask was rerun and inspected.
+- `node artifacts/romcom-approved/hybrid-continue-inpaint.mjs 2` and `3`: all 18 actual Anima
+  jobs completed; page 2's second invocation runs only its added outline-repair task.
+- `python artifacts/romcom-approved/hybrid-continue-composite.py 2` and `3`: PASS, zero pixels
+  changed outside correction masks, across 10 and 8 real outputs respectively.
+- `python artifacts/romcom-approved/hybrid-continue-letter.py 2 --check` and `3 --check`:
+  PASS, seven/six fitted lines, no protected-head intersections or hidden tail endpoints.
+- `node artifacts/romcom-approved/show-three-hybrid.mjs`: PASS, visible three-page hybrid
+  reader, original comparison and RTL keyboard navigation verified; window remains open.
+- `node --check` on all four continuation/browser drivers: passed.
+
+Every Python command ran through `conda run --no-capture-output -n ai-generation python`.
+No production source, request contracts or committed tests changed. Existing focused
+regression evidence remains applicable; the final gate remains server-owned and pending.
+
+After final visual inspection and backend/destination verification, scratch backend PID
+80336 and Vite PID 82572 were stopped after checking their command lines. No listener
+remains on 8765 or 5173. The file-based three-page reader remains open. No paid calls,
+model downloads, PDF/CBZ regeneration, push, PR or review were started for this continuation.
