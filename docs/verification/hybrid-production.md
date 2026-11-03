@@ -1,6 +1,6 @@
 # Unified hybrid comic workflow — implementation evidence
 
-This is an implementation receipt, not completed acceptance. The production editor route uses
+This records implementation and bounded isolated acceptance. The production editor route uses
 the shared recipe in `comic/hybrid_service.py` and `recipes/hybrid.py`.
 The renderer selector and older generation routes are retired for new work. The earlier
 three-page supervised comparison remains separate evidence in `hybrid-page-trial.md`.
@@ -192,5 +192,71 @@ The report and screenshot are `artifacts/moss-readiness/results/normal-hybrid-de
 and `normal-hybrid-desktop-saved.png`, outside Git. `node tools/normal_moss_check.mjs` exited 0:
 `PASS: normal native app readiness refresh and two durable sheet saves verified by agent`.
 
-Final code, remaining affected fixtures, checks and test cleanup remain pending.
-Repository-wide verification is server-owned.
+## Recovery and final focused audit
+
+The real editor rechecked external CharRef removal and restoration on the scratch backend.
+Candidate generation, page redraw, saved-step processing and Run to end were disabled while
+the file was absent. Recheck restored readiness without an episode edit; artwork IDs and
+sheet bindings stayed unchanged. The enabled Draw stage heading is navigation, not a job.
+The speaker inspector's separate redraw now shares the dependency guard. Its reversed-staging
+browser contract used a synthetic read response only; it did not stand in for GPU acceptance.
+
+Cancellation testing found an actual durability gap: the queue had saved a yielded composition,
+but its generator had not returned to write the step checkpoint. Resume sampled again. A step
+intent now records the owning job, output boundary, pipeline and expected count before work.
+Recovery verifies the saved files and refuses ambiguous outputs. Partial deterministic cuts
+can finish again; a saved composition is reused. The runner regression failed before this fix
+and passed after it. Saved hybrid cuts also remain valid sources for the developer pose library.
+
+Actual editor job 277 was cancelled, followed by a backend restart. Job 278 resumed the retained
+work with zero sampling steps in 29.207 seconds. A further repeated-resume check, job 279,
+exposed numerical detector drift: one SAM point changed from approximately (408.84990, 286.51032)
+to (408.84769, 286.51234). Recomputed masks changed request hashes and unintentionally repeated
+90 correction steps. That diagnostic output is retained alongside the earlier output. The
+shared recipe now persists validated, artifact-bound segmentation before correction, rechecks
+mask safety when resuming, and repeats final identity/head/lettering verification. It does not
+recompute validated mask inputs. Successful pre-receipt attempts can recover their validated
+analysis; incomplete analysis is never promoted. This is saved image analysis, not a page-number
+lookup or hand-authored coordinates.
+
+After the repair, actual editor job 280 resumed with zero sampling steps in 23.296 seconds,
+1.18 GiB peak allocated VRAM and identical artwork IDs. Completion appeared in the editor
+without reopening it. The repeated-resume regression makes the detector fail if called again
+and verifies that neither composition nor reference corrections repeat. Missing, extra and
+wrong-pipeline interrupted outputs have separate refusal regressions. Backend transport was
+restarted during this isolated exercise; this receipt does not claim to diagnose every host
+process exit.
+
+The final editor Run to end accepted the retained pages and produced fresh PNG/PDF/CBZ exports
+with no generation jobs. `verify-hybrid-recovery-final.py` checked two 1702 × 2400 PNGs, a
+two-page PDF, byte-identical CBZ pages and ComicInfo, and zero changed pixels outside all six
+correction masks and both composite unions. The only MOSS compositions remain 338 and 352.
+Both final exported pages were inspected: readable Korean, clear heads and recognisable hair,
+eyes and jacket; lower clothing and small pose/prop variations remain. Earlier downloads and
+the approved date draft/comparisons were preserved. Recovery evidence is outside Git under
+`artifacts/romcom-approved/results/hybrid-production/new-two-page/`, including its
+`recovery-final/` subdirectory. The original automatic three-page reader remains independent.
+
+Final focused checks, always through the existing conda environment for Python:
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest backend/tests/test_comic.py backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_pose.py backend/tests/test_comic_continuity.py backend/tests/test_comic_staging.py -q --tb=short --maxfail=3` | 170 passed in 250.61 s before the later segmentation receipt; its affected paths were checked below |
+| `python -m pytest backend/tests/test_comic_runner.py -q --tb=short --maxfail=4` | 26 passed, two outdated fixture assertions failed; no production failure was hidden |
+| `python -m pytest backend/tests/test_comic_runner.py::test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_missing backend/tests/test_comic_runner.py::test_a_balloon_collision_stops_the_run_at_the_balloons_until_it_is_moved -q --tb=short --maxfail=2` | Both repaired assertions passed in 64.45 s; collision now uses the actual protected head |
+| `python -m pytest backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections backend/tests/test_comic_runner.py::test_cancel_after_a_saved_candidate_and_resume_reuses_it backend/tests/test_comic_hybrid_api.py -q --tb=short --maxfail=2` | Cancellation and twelve API cases passed; the new test's helper supplied a forbidden candidate count |
+| `python -m pytest backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections -q --tb=short` | Corrected helper: 1 passed in 35.81 s |
+| `python -m pytest backend/tests/test_comic_pose.py::test_capture_previews_the_extraction_then_saves_the_corrected_pose backend/tests/test_comic_pose.py::test_an_empty_or_thin_extraction_is_never_saved -q --tb=short` | 2 passed in 8.56 s after removing retired generation fixtures |
+| `node --test src/comic/doc.test.ts tests/dependencies.test.mjs` in `frontend/` | 47 passed, zero failed/skipped |
+| `npm run gen:api`, `npm run build`, `npm run lint` in `frontend/` | Passed; same Vite/chunk warnings and six unrelated lint warnings |
+
+The final cleanup audited changed tests and callers, removed tests of retired comic sampling,
+pose-control, continuation, detail, scoring and renderer branches, and folded their still-valid
+storage/selection contracts into synthetic saved-art fixtures. Cancellation, restart, stale
+edits, all review gates, legacy detail/source staleness, frozen-reader compatibility, pose
+capture, dependency security and frontend ownership regressions remain. No test was removed
+to bypass a current failure. No expired skip or xfail remained; the Windows-only stdin skip
+still applies on other platforms. Generated audit inventories stay outside Git.
+
+Repository-wide verification remains pending and server-owned. No paid call, user-data
+migration, push, PR publication, merge or review was performed.

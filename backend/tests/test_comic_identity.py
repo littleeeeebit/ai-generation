@@ -83,12 +83,6 @@ def stage(w, ep):
 # --- the references -------------------------------------------------------------------------------------
 
 
-
-
-
-
-
-
 # --- the identity check ---------------------------------------------------------------------------------
 
 
@@ -99,10 +93,6 @@ def test_the_identity_tags_are_hair_eyes_and_outfit_the_prompt_asks_for():
     assert identity.tags_of([sheet], prompt, d) == ["short_hair", "black_hair", "bob_cut", "school_uniform", "red_ribbon"]
     # Monochrome asks for no colour; an outfit the prompt dropped is not asked of the picture.
     assert identity.tags_of([sheet], prompt.replace(", school uniform", ""), d, monochrome=True) == ["short_hair", "bob_cut"]
-
-
-
-
 
 
 # Forms of a group none of whose candidates ever agrees: (count, references kept, tagger answers).
@@ -138,8 +128,6 @@ AFTER_RETRY = {
     "tagging the retry": ([[], [], Died("tagger")], None),
     "scoring the retry": ([[], []], Died("scorer")),
 }
-
-
 
 
 PR_BASE = "962d721d39226bf163f15075fc9bf0844b195631"  # the reader this branch must roll back to

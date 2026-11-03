@@ -1,5 +1,6 @@
 """The resumable production MOSS-page → masked Anima → Korean lettering recipe."""
 
+import copy
 import time
 
 import cv2
@@ -91,6 +92,9 @@ class ComicHybrid:
             ctx.progress(span[1])
             return saved
         self._progress(req,ctx,key)
+        count=len(request['boxes']) if name=='comic.page_cut' else 1
+        if not ctx.with_store(lambda store:hybrid_service.begin_step(store,req.episode_id,req.run_id,key,h,name,count)):
+            raise Cancelled
         ids=ctx.step(name,request,span)
         if not ctx.with_store(lambda store:hybrid_service.checkpoint(store,req.episode_id,req.run_id,key,h,ids)):
             raise Cancelled
@@ -130,50 +134,68 @@ class ComicHybrid:
 
         [raw]=self._step(req,ctx,'composition','t2i.moss',req.image,(0,.25))
         image=self._image(ctx,raw)
-        analysis={'raw':raw,'frames':[],'panels':[]}
-        self._progress(req,ctx,'validate-frames',analysis=analysis)
-        if image.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
-        polygons=hybrid.frame_polygons(image,len(req.panels))
-        frames=[(min(x for x,y in poly),min(y for x,y in poly),max(x for x,y in poly),max(y for x,y in poly)) for poly in polygons]
-        ctx.engine.lend_if_cheap()
-        analysis.update(frames=frames,frame_polygons=polygons);protected=Image.new('L',image.size)
-        for pi,(frame,panel) in enumerate(zip(frames,req.panels,strict=True)):
-            self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
-            cut=image.crop(frame);expected=len(panel.cast)
-            detected=self.bodies.persons(cut);faces=self.faces.detect(cut)
-            found=[];record={'id':panel.id,'people':found,'detected_bodies':detected,'detected_faces':faces};analysis['panels'].append(record)
-            self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
-            bodies=hybrid.foreground(detected,expected,cut.size)
-            owned=hybrid.face_owners(bodies,faces)
-            if bodies:
-                norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
-                keypoints,scores,_=self.bodies.raw(cut,boxes=norm)
-            for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
-                crop=hybrid.crop_box(body,heads,cut.size)
-                source_box=[crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]]
-                [source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':raw,'box':source_box},(.25,.27))
-                context=self._image(ctx,source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
-                person={'source':source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
-                        'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
-                found.append(person)
+        cached=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
+        if cached is None:raise Cancelled
+        receipt=cached[2]['hybrid'].get('segmentation')
+        if receipt and receipt['v']==1 and receipt['analysis']['raw']==raw:
+            analysis=copy.deepcopy(receipt['analysis'])
+            frames,polygons=analysis['frames'],analysis['frame_polygons']
+            protected=Image.new('L',image.size)
+            for record in analysis['panels']:
+                for person in record['people']:
+                    mask=self._image(ctx,person['mask'],'L');points=person['points']
+                    hybrid.validate_mask(mask,[(p['x'],p['y']) for p in points if p['positive']],
+                                         [(p['x'],p['y']) for p in points if not p['positive']])
+                    a,b,c,d=person['box'];full=Image.new('L',image.size)
+                    full.paste(mask.resize((c-a,d-b),Image.Resampling.NEAREST),(a,b))
+                    hybrid.validate_separation(full,protected);protected=ImageChops.lighter(protected,full)
+        else:
+            analysis={'raw':raw,'frames':[],'panels':[]}
+            self._progress(req,ctx,'validate-frames',analysis=analysis)
+            if image.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
+            polygons=hybrid.frame_polygons(image,len(req.panels))
+            frames=[(min(x for x,y in poly),min(y for x,y in poly),max(x for x,y in poly),max(y for x,y in poly)) for poly in polygons]
+            ctx.engine.lend_if_cheap()
+            analysis.update(frames=frames,frame_polygons=polygons);protected=Image.new('L',image.size)
+            for pi,(frame,panel) in enumerate(zip(frames,req.panels,strict=True)):
                 self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
-                positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],crop)
-                local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
-                pos,neg=list(map(local,positive)),list(map(local,negative))
-                points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
-                person['points']=points
-                [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':source,'points':points},(.27,.35))
-                person['mask']=mask_id
-                self._progress(req,ctx,f'validate-mask:{pi+1}',analysis=analysis)
-                mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
-                tags={t.name for t in self.tagger.tag(hybrid.masked_person(context,mask)) if t.category==GENERAL}
-                person['tags']=sorted(tags)
-                full=Image.new('L',image.size);full.paste(mask.resize((source_box[2]-source_box[0],source_box[3]-source_box[1]),Image.Resampling.NEAREST),source_box[:2])
-                hybrid.validate_separation(full, protected)
-                protected=ImageChops.lighter(protected,full)
-                self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
-            assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].tags for key in panel.cast})
-            for person,key in zip(found,assigned,strict=True):person['cast']=key
+                cut=image.crop(frame);expected=len(panel.cast)
+                detected=self.bodies.persons(cut);faces=self.faces.detect(cut)
+                found=[];record={'id':panel.id,'people':found,'detected_bodies':detected,'detected_faces':faces};analysis['panels'].append(record)
+                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+                bodies=hybrid.foreground(detected,expected,cut.size)
+                owned=hybrid.face_owners(bodies,faces)
+                if bodies:
+                    norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
+                    keypoints,scores,_=self.bodies.raw(cut,boxes=norm)
+                for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
+                    crop=hybrid.crop_box(body,heads,cut.size)
+                    source_box=[crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]]
+                    [source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':raw,'box':source_box},(.25,.27))
+                    context=self._image(ctx,source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
+                    person={'source':source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
+                            'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
+                    found.append(person)
+                    self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
+                    positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],crop)
+                    local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
+                    pos,neg=list(map(local,positive)),list(map(local,negative))
+                    points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
+                    person['points']=points
+                    [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':source,'points':points},(.27,.35))
+                    person['mask']=mask_id
+                    self._progress(req,ctx,f'validate-mask:{pi+1}',analysis=analysis)
+                    mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
+                    tags={t.name for t in self.tagger.tag(hybrid.masked_person(context,mask)) if t.category==GENERAL}
+                    person['tags']=sorted(tags)
+                    full=Image.new('L',image.size);full.paste(mask.resize((source_box[2]-source_box[0],source_box[3]-source_box[1]),Image.Resampling.NEAREST),source_box[:2])
+                    hybrid.validate_separation(full, protected)
+                    protected=ImageChops.lighter(protected,full)
+                    self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
+                assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].tags for key in panel.cast})
+                for person,key in zip(found,assigned,strict=True):person['cast']=key
+            self._progress(req,ctx,'segmented',analysis=analysis,
+                           segmentation={'v':1,'analysis':copy.deepcopy(analysis)})
         self._progress(req,ctx,'cleanup',analysis=analysis)
         self.sam.release()
         model=getattr(self.faces,'_model',None)

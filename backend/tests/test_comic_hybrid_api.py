@@ -109,3 +109,26 @@ def test_an_unresolved_panel_refuses_the_whole_page_before_queueing(world):
     assert r.status_code == 422 and 'no prompt' in r.text
     assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
     assert world.moss.requests == []
+
+
+@pytest.mark.parametrize('failure', ['missing_file', 'wrong_pipeline', 'extra_output'])
+def test_unfinished_step_recovery_refuses_missing_or_ambiguous_saved_outputs(world, monkeypatch, failure):
+    from studio.comic import hybrid, hybrid_service as hs, service
+    from studio.jobs.store import Artifact, Job
+
+    store = world.c.app.state.store
+    job = store.add(Job(pipeline='comic.hybrid', request_json='{}', status='cancelled'))
+    run = {'job_id': job.id, 'hybrid': {}}
+    ep = SimpleNamespace(id='synthetic-recovery')
+    monkeypatch.setattr(hs, 'active', lambda *args: (ep, {}, run, None))
+    monkeypatch.setattr(service, 'put_state', lambda *args: None)
+    assert hs.begin_step(store, ep.id, 'run', 'composition', 'request-hash', 't2i.moss', 1)
+    count = 2 if failure == 'extra_output' else 1
+    for i in range(count):
+        path = world.settings.data_dir / f'recovered-{i}.png'
+        if failure != 'missing_file':Image.new('RGB', (16,16)).save(path)
+        store.add(Artifact(job_id=job.id, pipeline='inpaint.anima' if failure == 'wrong_pipeline' else 't2i.moss',
+                           request_json='{}', path=path.name, width=16, height=16))
+    with pytest.raises(hybrid.Review, match='missing artifact|ambiguous outputs'):
+        hs.saved(store, ep.id, 'run', 'composition', 'request-hash', world.settings.data_dir)
+    assert run['hybrid'].get('checkpoints', {}) == {}

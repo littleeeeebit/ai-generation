@@ -161,12 +161,6 @@ def test_a_legacy_candidate_count_still_queues_only_one_shared_page(bare, t2i, s
     assert stage['candidates']['count'] == 1 and len(stage['candidates']['items']) == 1
 
 
-
-
-
-
-
-
 @pytest.mark.parametrize("fail", [scoring.ScoreError("the scorer gave [[nan, 0.1]], not 2 finite logits"),
                                   scoring.ScoreError("the scorer does not load as pinned: size mismatch")])
 def test_a_failed_score_invents_nothing_and_the_user_keeps_one(c, scorer, fail):

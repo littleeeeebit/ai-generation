@@ -131,8 +131,6 @@ def saved_unify(c, ep, panel_ids):
     return get(c, ep)
 
 
-
-
 def test_the_seed_is_the_panels_own_and_stable():
     p, q = SimpleNamespace(id=uuid.uuid4()), SimpleNamespace(id=uuid.uuid4())  # unify_seed reads only the id
     assert service.unify_seed(p) == service.unify_seed(p) != service.unify_seed(q)

@@ -1,8 +1,5 @@
-"""Phase 23: Run to end. The real app's stages driven by the runner over fake transports (Gemini,
-Jev) and fake pipelines (t2i, i2i, face detail, scorer, detectors): the whole finite sequence, review
-pauses against to_end, defaults and disabled optional stages, NONE fallback, score and mono skips,
-stale edits, restart, cancellation, one failed step and its resume, no repeated GPU work for current
-hashes, no nested queue submission, and 1/4/16-page exports with synthetic art."""
+"""Run to end over the real hybrid recipe and synthetic model/provider transports: gates,
+stale edits, cancellation, restart, step recovery and 1/4/16-page exports."""
 
 import asyncio
 import io
@@ -11,14 +8,15 @@ import threading
 import time
 import uuid
 import zipfile
+from types import SimpleNamespace
 
 import pytest
-from conftest import PATIENCE, deadline
+from conftest import PATIENCE, deadline, person_hybrid_pipelines, wait_for
 from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfReader
 from test_characters import upload
-from test_comic import FakeDetail, FakeI2I, FakeMoss, FakeT2I, get, new_episode, save
+from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode, render_panel, save
 from test_comic_bubbles import BalloonInpaint, Bodies, Faces
 from test_comic_candidates import Scorer, install_scorer
 from test_comic_choice import KEY, Jev, reply
@@ -28,13 +26,13 @@ from test_comic_script import page as split_page
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
-from studio.comic import choice, export, runner, scoring, service
+from studio.comic import choice, export, runner, scoring
 from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
-from studio.jobs.store import Episode, Job
-from studio.pipelines.base import registry
+from studio.jobs.store import Job
+from studio.pipelines.base import Output, registry
 from studio.recipes.comic import (
     ComicBalloonArt,
     ComicBalloonComposite,
@@ -43,17 +41,12 @@ from studio.recipes.comic import (
     ComicBubbles,
     ComicColour,
     ComicColourMatch,
-    ComicCrop,
     ComicLayout,
-    ComicPageCut,
-    ComicPageRender,
-    ComicPageScaffold,
     ComicPages,
     ComicPanels,
-    ComicRender,
     ComicUnify,
 )
-from studio.settings import GEMINI_MODELS, Settings
+from studio.settings import GEMINI_MODELS
 
 GEMINI_KEY = "sk-test-secret-123"
 ALL = ["png", "layered", "pdf", "cbz"]
@@ -105,8 +98,22 @@ class AnyJev(Jev):
         return super().handle(request)
 
 
+class HybridPaint(BalloonInpaint):
+    def __init__(self):
+        super().__init__()
+        self.reference_requests = []
+
+    def run(self, req, ctx):
+        if req.snapref is not None:
+            self.reference_requests.append(req.model_dump())
+            ctx.check_cancel()
+            with Image.open(req._source.path) as im:image=im.convert('RGB')
+            return [Output(image=image,seed=req.seed,params=req.model_dump(),parents=[req.source,req.mask])]
+        return super().run(req,ctx)
+
+
 @pytest.fixture
-def world(tmp_path, monkeypatch):
+def world(tmp_path, monkeypatch, settings, comic_hybrid_models):
     monkeypatch.setenv("GEMINI_API_KEY", GEMINI_KEY)
     monkeypatch.setenv(choice.KEY, KEY)
     monkeypatch.setattr(scoring, "SIZES", dict.fromkeys(scoring.SIZES, 0))  # install_scorer's files are empty
@@ -122,19 +129,20 @@ def world(tmp_path, monkeypatch):
         return 200, completion(w.answers.pop(0))
 
     w.gemini = FakeServer(gemini)
-    w.jev, w.t2i, w.i2i, w.detail, w.scorer, w.paint = AnyJev(), T2I(), FakeI2I(), FakeDetail(), Scorer(), BalloonInpaint()
-    w.moss = FakeMoss()
-    w.scorer.values = [0.3, 0.8]  # the second candidate is kept
-    w.settings = Settings(data_dir=tmp_path / "data")
+    w.jev, w.t2i, w.i2i, w.detail, w.scorer, w.paint = AnyJev(), T2I(), FakeI2I(), FakeDetail(), Scorer(), HybridPaint()
+    w.settings = settings
     install_scorer(w.settings)
     expander = Expander(w.settings, gemini_url=w.gemini.url + "/")
     faces, bodies = HeldFaces([((0.62, 0.3, 0.78, 0.55), 0.9)]), Bodies([((0.55, 0.25, 0.85, 1.0), 0.9)])
     w.faces = faces
+    hybrid_pipelines = person_hybrid_pipelines(w.settings,w.t2i)
+    w.hybrid_faces = HeldFaces([((.56,.1,.72,.27),.95)])
+    next(p for p in hybrid_pipelines if p.name=='comic.hybrid').faces = w.hybrid_faces
     w.app = lambda: create_app(w.settings, registry(
         ComicBeats(expander), ComicPages(expander), ComicPanels(expander), ComicLayout(w.jev.transport),
-        ComicRender(None, None, w.settings, w.scorer), ComicCrop(), w.t2i, w.moss, w.i2i, w.detail, ComicColour(), ComicColourMatch(),
+        *(p for p in hybrid_pipelines if p.name!='inpaint.anima'), w.i2i, w.detail, ComicColour(), ComicColourMatch(),
         ComicUnify(), ComicBubbles(faces, bodies), ComicBalloonArt(w.settings.data_dir), ComicBalloonCrop(), ComicBalloonComposite(),
-        ComicPageRender(), ComicPageCut(), ComicPageScaffold(), w.paint), ModelRegistry({}), expander)  # fmt: skip
+        w.paint), ModelRegistry({}), expander, tagger=SimpleNamespace(available=False))  # fmt: skip
     try:
         with TestClient(w.app(), base_url="http://127.0.0.1") as c:
             w.c = c
@@ -167,6 +175,7 @@ def script_answers(pages: int, per_page: int = 2) -> list[str]:
 def episode(w, pages=1, per_page=2, **settings):
     """A new episode of `pages` pages (one lead), Gemini's answers for it queued, `settings` set."""
     lead = character(w.c, "수아", "1girl, short hair")
+    w.c.patch(f'/characters/{lead}',json={'references':[upload(w.c)]})
     ep = new_episode(w.c, page_count=pages)
     if settings:
         ep = save(w.c, ep, settings={**ep["settings"], **settings}).json()
@@ -211,7 +220,7 @@ def statuses(ep) -> dict:
 
 
 def jobs(w) -> list[Job]:
-    return w.c.app.state.store.jobs("queued", "running", "done", "failed", "cancelled")
+    return [j for j in w.c.app.state.store.jobs("queued", "running", "done", "failed", "cancelled") if j.pipeline.startswith('comic.')]
 
 
 def export_of(w, ep, fmt) -> dict:
@@ -241,8 +250,8 @@ def test_run_to_end_goes_from_the_situation_through_every_export(world, pages):
     ep = run_to(w, ep, formats=ALL)
     run = ep["run"]
     assert run["status"] == "done", run
-    assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"), "upscale": "skipped", "balloon_art": "skipped",
-                            **({"unify": "skipped"} if pages == 16 else {})}  # fmt: skip
+    assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"),
+                            **dict.fromkeys(('colour','unify','upscale','balloon_art'),'skipped')}
     if pages == 16:  # a one-panel page has nothing to ask: it takes the generated layout, flagged, through the layout gate
         assert run["passed"] == ["beats", "pages", "panels", "layout", "render", "bubbles"]
         flags = [a for a in run["attention"] if a["stage"] == "layout"]
@@ -256,12 +265,10 @@ def test_run_to_end_goes_from_the_situation_through_every_export(world, pages):
     # from the GPU worker (no nested submission that would wait on itself).
     assert submitted and not set(submitted) & w.t2i.threads
     asked = () if pages == 16 else ("comic.layout",)
-    assert {j.pipeline for j in jobs(w)} >= {"comic.beats", "comic.pages", "comic.panels", *asked, "comic.render", "comic.bubbles"}
+    assert {j.pipeline for j in jobs(w)} >= {"comic.beats", "comic.pages", "comic.panels", *asked, "comic.hybrid"}
     assert all(j.status == "done" for j in jobs(w))
     renders = len(w.t2i.requests)
-    assert renders == pages * (1 if pages == 16 else 2) * (1 if pages == 16 else 2)
-    if pages != 16:
-        assert len(w.scorer.calls) == pages * 2  # every two-candidate render scored once
+    assert renders == pages and w.scorer.calls == []
     # The exports: every page, in the reading order, each format.
     ids = [p["id"] for p in ep["pages"]]
     png = export_of(w, ep, "png")
@@ -325,15 +332,15 @@ def test_preflight_shows_defaults_and_counts_and_refuses_without_reading_secrets
     assert r.status_code == 200, r.text
     pf = r.json()
     assert pf["blocking"] == [] and GEMINI_KEY not in r.text and KEY not in r.text
-    assert pf["defaults"] | {} == {"candidates": 2, "detail_faces": True, "colour_match": True, "unify": True, "upscale": False,
-                                   "colour_mode": "colour", "renderer": "anima"}  # fmt: skip
+    assert pf["defaults"] | {} == {"candidates": 1, "detail_faces": False, "colour_match": False, "unify": False, "upscale": False,
+                                   "colour_mode": "colour", "renderer": "hybrid"}  # fmt: skip
     # Before the panel script, the stated range per page; the estimate covers both ends.
     assert (pf["counts"]["pages"], pf["counts"]["panels_low"], pf["counts"]["panels_high"]) == (4, 12, 24)
     assert 0 < pf["estimate"]["low"] < pf["estimate"]["high"] and pf["providers"] == {"script": "gemini", "layout": "jev"}
     # Mica named: refused as it stands, never answered by Jev in its place.
     r = w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": w.input, "layout_provider": "mica"})
     assert r.json()["providers"]["layout"] == "mica" and any("Mica" in b for b in r.json()["blocking"])
-    # A known-not-fit configuration never starts: no key, two candidates and no scorer, no input.
+    # Missing provider credentials and missing input never queue work.
     monkeypatch.delenv("GEMINI_API_KEY")
     r = start(w, ep)
     assert r.status_code == 422 and "GEMINI_API_KEY is not set" in r.json()["detail"]
@@ -344,7 +351,7 @@ def test_preflight_shows_defaults_and_counts_and_refuses_without_reading_secrets
     assert r.json()["providers"]["script"] == "deepseek"
     assert any("DEEPSEEK_API_KEY is not set: the script stages ask DeepSeek" in b for b in r.json()["blocking"])
     (scoring.model_dir(w.settings) / scoring.MANIFEST).unlink()
-    assert "2 candidates need the scorer" in start(w, ep).json()["detail"]
+    assert w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": w.input}).json()['blocking'] == []
     assert "nothing to run from" in start(w, ep, given=False).json()["detail"]
     assert get(w.c, ep)["run"] is None and jobs(w) == []
 
@@ -382,8 +389,8 @@ def test_a_one_page_mono_run_skips_scoring_and_colour(world):
     ep = run_to(w, episode(w, candidates=1, colour_mode="monochrome"))
     assert ep["run"]["status"] == "done", ep["run"]
     colour = next(s for s in ep["run"]["stage_runs"] if s["stage"] == "colour")
-    assert colour["status"] == "done" and colour["note"] == "2 monochrome panels left as drawn" and colour["job_ids"] == []
-    assert w.scorer.calls == [] and len(w.t2i.requests) == 2
+    assert colour["status"] == "skipped" and 'shared background palette' in colour['note'] and colour["job_ids"] == []
+    assert w.scorer.calls == [] and len(w.t2i.requests) == 1
     assert "comic.colour_match" not in {j.pipeline for j in jobs(w)}
 
 
@@ -395,60 +402,11 @@ def test_optional_stages_off_are_skipped(world):
     assert w.i2i.requests == [] and not {"comic.colour_match", "comic.unify"} & {j.pipeline for j in jobs(w)}
 
 
-def test_a_moss_run_renders_every_panel_on_moss_and_reports_the_anima_only_steps_skipped(world, comic_moss_models):
-    w = world
-    ep = episode(w, renderer="moss")
-    [lead] = w.input["lead_ids"]
-    ref = upload(w.c)
-    assert w.c.patch(f"/characters/{lead}", json={"references": [ref]}).status_code == 200
-    ep = run_to(w, get(w.c, ep), formats=["png", "pdf", "cbz"])
-    run = ep["run"]
-    assert run["status"] == "done", run
-    assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"), "unify": "skipped", "upscale": "skipped", "balloon_art": "skipped"}
-    stage = {s["stage"]: s for s in run["stage_runs"]}
-    assert stage["unify"]["note"] == f"MOSS: {service.ANIMA_ONLY['unify']}"
-    assert stage["render"]["note"] == "MOSS: 2 panels skipped Anima-only steps (listed below)"
-    # Two panels, two candidates each, all on MOSS with the lead's reference; nothing on Anima.
-    assert len(w.moss.requests) == 4 and {r["reference"] for r in w.moss.requests} == {ref}
-    assert w.t2i.requests == w.i2i.requests == w.detail.requests == [] and len(w.scorer.calls) == 2
-    skipped = [a for a in run["attention"] if "skipped on MOSS" in a["message"]]
-    assert len(skipped) == 2 and not any(a["blocking"] for a in skipped)
-    assert all(service.ANIMA_ONLY["detail"] in a["message"] and service.ANIMA_ONLY["unify"] in a["message"] for a in skipped)
-    assert {export_of(w, ep, f)["status"] for f in ("png", "pdf", "cbz")} == {"ready"}
-
-
-def test_a_moss_page_run_draws_each_page_at_once_and_runs_to_every_export(world, comic_moss_models):
-    w = world
-    ep = episode(w, pages=2, renderer="moss_page")
-    [lead] = w.input["lead_ids"]
-    ref = upload(w.c)
-    assert w.c.patch(f"/characters/{lead}", json={"references": [ref]}).status_code == 200
-    pre = w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": w.input, "formats": ["png"]}).json()
-    assert pre["blocking"] == [] and pre["counts"]["renders"] == 2
-    assert pre["estimate"]["parts"]["render"] == [2 * runner.PRIOR["moss_page"][0], 2 * runner.PRIOR["moss_page"][1]]
-    assert any("MOSS page" in n for n in pre["notices"]) and any("SeedVR2 cannot run" in n for n in pre["notices"])
-    ep = run_to(w, get(w.c, ep), formats=["png", "pdf"])
-    run = ep["run"]
-    assert run["status"] == "done", run
-    assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"), "unify": "skipped", "upscale": "skipped", "balloon_art": "skipped"}
-    # One page render each, every request at the page canvas from its scaffold with the lead's reference.
-    page_jobs = [j for j in jobs(w) if j.pipeline == "comic.page_render"]
-    assert len(page_jobs) == 2 and len(w.moss.requests) == 2 and not [j for j in jobs(w) if j.pipeline == "comic.render"]
-    assert {tuple(r["ratios"]) for r in w.moss.requests} == {("1024:1440",)} and {r["reference"] for r in w.moss.requests} == {ref}
-    assert all(r["init"] is not None and r["strength"] == 0.9 for r in w.moss.requests)
-    assert w.t2i.requests == w.i2i.requests == w.detail.requests == w.paint.requests == []
-    # The balloons are vector, placed on the cuts by the bubble stage; each page says it was resized.
-    assert all(b["mode"] == "vector" for p in ep["pages"] for b in p["bubbles"])
-    messages = [a["message"] for a in run["attention"]]
-    assert sum("SeedVR2 cannot run" in m for m in messages) == 2 and any("colour matching leaves them as drawn" in m for m in messages)
-    assert {export_of(w, ep, f)["status"] for f in ("png", "pdf")} == {"ready"}
-    # The next preflight times a page from this episode's own renders.
-    assert service.page_estimate(service.state(w.c.app.state.store.get(Episode, ep["id"])))["samples"] == 2
-
-
 def test_preflight_refuses_a_moss_run_without_charref(world):
+    from studio.engine.catalogue import ENTRIES
     w = world
     ep = episode(w, renderer="moss")
+    (w.settings.loras_dir / ENTRIES['moss-charref'].files[0]).unlink()
     r = w.c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={"input": w.input, "formats": ["png"]})
     assert r.status_code == 200, r.text
     assert any("moss-charref" in b and str(w.settings.loras_dir) in b for b in r.json()["blocking"])
@@ -479,19 +437,19 @@ def test_none_takes_the_generated_layout(world):
 # --- failures, cancel, restart
 
 
-def test_a_failed_render_stops_at_its_panel_and_resume_renders_only_it(world):
+def test_a_failed_composition_stops_at_its_page_and_resume_renders_only_it(world):
     w = world
-    w.t2i.fail_at = 2  # the second panel's first candidate: CUDA OOM
-    ep = run_to(w, episode(w))
+    w.t2i.fail_at = 1  # the second page's composition: CUDA OOM
+    ep = run_to(w, episode(w, pages=2))
     run = ep["run"]
-    second = sorted(ep["pages"][0]["panels"], key=lambda p: p["order"])[1]["id"]
+    second = min(ep["pages"][1]["panels"], key=lambda p: p["order"])["id"]
     assert run["status"] == "stopped" and run["current_stage"] == "render"
     [stop] = [a for a in run["attention"] if a["blocking"]]
-    assert stop["target"] == second and "page 1, panel 2 failed" in stop["message"] and "out of memory" in stop["message"]
-    assert len(w.t2i.requests) == 3  # never tried again on its own
+    assert stop["target"] == second and "page 2, panel 1 failed" in stop["message"] and "out of memory" in stop["message"]
+    assert len(w.t2i.requests) == 2  # never tried again on its own
     ep = resume(w, ep)
     assert ep["run"]["status"] == "done", ep["run"]
-    assert len(w.t2i.requests) == 5 and ep["run"]["attention"] == [a for a in ep["run"]["attention"] if not a["blocking"]]
+    assert len(w.t2i.requests) == 3 and ep["run"]["attention"] == [a for a in ep["run"]["attention"] if not a["blocking"]]
 
 
 def test_a_provider_failure_stops_at_its_stage_within_the_clients_retries(world):
@@ -524,16 +482,38 @@ def test_cancel_after_a_saved_candidate_and_resume_reuses_it(world):
     assert len(w.t2i.requests) == 1
     ep = resume(w, ep)
     assert ep["run"]["status"] == "done", ep["run"]
-    assert len(w.t2i.requests) == 4  # the saved candidate reused: one more for its panel, two for the next
+    assert len(w.t2i.requests) == 1  # the saved composition is reused for both panels
+
+
+def test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections(world, monkeypatch):
+    w = world
+    ep = run_to(w, episode(w))
+    assert ep['run']['status'] == 'done', ep['run']
+    images = [p['image_id'] for p in ep['pages'][0]['panels']]
+    requests = len(w.paint.reference_requests)
+    assert requests == 2
+    recipe = w.c.app.state.queue.pipelines['comic.hybrid']
+    def unstable_detection(*args, **kwargs):
+        raise AssertionError('validated segmentation must survive numerical drift on a repeated detector call')
+    monkeypatch.setattr(recipe.bodies, 'persons', unstable_detection)
+    monkeypatch.setattr(recipe.bodies, 'raw', unstable_detection)
+    for _ in range(2):
+        r = render_panel(w.c, ep, count=None, resume=True)
+        assert r.status_code == 202, r.text
+        job = wait_for(w.c, r.json()['job_id'], 'done', 'failed', 'cancelled')
+        assert job['status'] == 'done', job['error']
+        ep = get(w.c, ep)
+        assert [p['image_id'] for p in ep['pages'][0]['panels']] == images
+    assert len(w.t2i.requests) == 1 and len(w.paint.reference_requests) == requests
 
 
 def test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_missing(world):
     w = world
-    w.t2i.hold_at = 2  # the second panel's first candidate waits
-    ep = episode(w)
+    w.t2i.hold_at = 1  # the second page's composition waits
+    ep = episode(w, pages=2)
     assert start(w, ep).status_code == 202
     end = deadline()
-    while len(w.t2i.requests) < 3:
+    while len(w.t2i.requests) < 2:
         assert time.monotonic() < end
         time.sleep(0.05)
     threading.Timer(0.5, w.t2i.held.set).start()
@@ -543,11 +523,11 @@ def test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_mis
         ep = get(c, ep)
         assert ep["run"]["status"] == "interrupted" and statuses(ep)["render"] == "interrupted"
         first = min(ep["pages"][0]["panels"], key=lambda p: p["order"])["id"]
-        assert ep["panels"][first]["status"] == "review"  # the completed panel stays
+        assert ep["panels"][first]["status"] == "review"  # the completed page stays until the render gate
         w.t2i.hold_at = None
         ep = resume(w, ep)
         assert ep["run"]["status"] == "done", ep["run"]
-        assert len(w.t2i.requests) == 5  # only the second panel's two candidates again
+        assert len(w.t2i.requests) == 3  # only the second page's interrupted composition again
 
 
 # --- edits between runs
@@ -566,7 +546,7 @@ def test_an_edit_reruns_only_what_it_staled_and_a_line_edit_reexports_with_no_jo
     assert ep["run"]["status"] == "done", ep["run"]
     assert [j.pipeline for j in jobs(w)[before:]] == [] and len(w.t2i.requests) == renders
     assert ep["run"]["actual_metrics"]["jobs"] == []
-    # A panel's prompt edited: only that panel renders again.
+    # A panel's prompt edited: its whole page renders again.
     panel = next(p for p in ep["pages"][0]["panels"] if p["id"] == panel["id"])
     panel["prompt"] += ", umbrella"
     ep = save(w.c, ep).json()
@@ -603,20 +583,22 @@ def second_panel(ep) -> dict:
     return sorted(ep["pages"][0]["panels"], key=lambda p: p["order"])[1]
 
 
-def test_an_edit_while_balloons_are_placed_renders_again_before_exporting(world):
+def test_an_edit_during_page_analysis_never_exports_the_stale_result(world):
     w = world
-    w.faces.gate.clear()  # balloon placement waits in its detection
+    w.hybrid_faces.gate.clear()
     ep = episode(w, candidates=1, colour_match=False, unify={"enabled": False})
     assert start(w, ep).status_code == 202
-    assert w.faces.entered.wait(PATIENCE)
+    assert w.hybrid_faces.entered.wait(PATIENCE)
     ep = get(w.c, ep)
     second_panel(ep)["prompt"] += ", umbrella"
     ep = save(w.c, ep).json()
-    w.faces.gate.set()
+    w.hybrid_faces.gate.set()
     ep = settle(w, ep)
+    assert ep['run']['status'] == 'cancelled', ep['run']
+    assert len(w.t2i.requests) == 1 and statuses(ep)['export'] == 'pending'
+    ep = resume(w, ep)
     assert ep["run"]["status"] == "done", ep["run"]
-    # The stale panel rendered again before anything was exported, and the export is of the episode as it ended.
-    assert len(w.t2i.requests) == 3 and "umbrella" in w.t2i.requests[-1]["prompt"]
+    assert len(w.t2i.requests) == 2 and "umbrella" in w.t2i.requests[-1]["prompt"]
     assert all(v["status"] == "accepted" for v in ep["panels"].values())
     assert not export_of(w, ep, "png")["stale"]
 
@@ -651,7 +633,13 @@ def test_a_balloon_collision_stops_the_run_at_the_balloons_until_it_is_moved(wor
     while ep["run"]["current_stage"] != "bubbles":
         ep = resume(w, ep)
     b = ep["pages"][0]["bubbles"][0]
-    b.update(box={**b["box"], "x": 0.3, "y": 0.0, "w": 0.2, "h": 0.04}, position_locked=True)  # above its frame, kept there
+    p = ep['pages'][0]['panels'][0]
+    head = p['protected'][0]
+    x0, y0 = p['polygon'][0]
+    width = max(x for x,y in p['polygon']) - x0
+    height = max(y for x,y in p['polygon']) - y0
+    b.update(box={'x':x0+head['x']*width, 'y':y0+head['y']*height,
+                  'w':head['w']*width, 'h':head['h']*height}, position_locked=True)
     ep = resume(w, save(w.c, ep).json())
     assert ep["run"]["status"] == "stopped" and ep["run"]["current_stage"] == "bubbles", ep["run"]
     [stop] = [a for a in ep["run"]["attention"] if a["blocking"]]

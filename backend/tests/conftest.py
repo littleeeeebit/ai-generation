@@ -151,6 +151,53 @@ def scenery_hybrid_pipelines(settings, source):
             InpaintAnima(lllite_path=settings.lllite_inpaint_path), ComicPageCut()]
 
 
+def person_hybrid_pipelines(settings, source):
+    """The real recipe over synthetic person detections, segmentation and bounded inpainting."""
+    from types import SimpleNamespace
+    import numpy as np
+    from PIL import ImageDraw
+    from studio.engine.tagger import Tag
+    from studio.pipelines.inpaint_anima import InpaintAnimaRequest
+    from studio.pipelines.sam_mask import SamMask
+    from studio.recipes.hybrid import ComicHybrid
+
+    class Bodies:
+        def persons(self, im):
+            return [((im.width*.45, im.height*.08, im.width*.8, im.height*.96), .95)]
+
+        def raw(self, im, boxes):
+            points=np.zeros((1,133,2));scores=np.zeros((1,133))
+            for k,(x,y) in {0:(.63,.18),1:(.59,.16),2:(.67,.16),5:(.52,.35),6:(.73,.35),11:(.53,.7),12:(.72,.7)}.items():
+                points[0,k]=[im.width*x,im.height*y];scores[0,k]=4
+            return points,scores,np.array(boxes)
+
+    class Sam:
+        def release(self):pass
+
+        def mask(self, im, points, key):
+            positive=[p for p in points if p.positive]
+            xs=[p.x for p in positive];ys=[p.y for p in positive]
+            mask=Image.new('L', im.size);draw=ImageDraw.Draw(mask)
+            draw.rectangle((max(0,min(xs)-im.width*.12),max(0,min(ys)-im.height*.08),
+                            min(im.width-1,max(xs)+im.width*.12),min(im.height-1,max(ys)+im.height*.08)),fill=255)
+            return mask
+
+    class Inpaint:
+        name='inpaint.anima';Request=InpaintAnimaRequest
+
+        def run(self, req, ctx):
+            ctx.check_cancel()
+            with Image.open(req._source.path) as im:out=im.convert('RGB')
+            return [Output(image=out,seed=req.seed,params=req.model_dump(),parents=[req.source,req.mask])]
+
+    sampler=Sam();bodies=Bodies()
+    faces=SimpleNamespace(detect=lambda im:[((im.width*.56,im.height*.1,im.width*.72,im.height*.27),.95)])
+    tagger=SimpleNamespace(available=True,tag=lambda im:[Tag('short_hair',0,.9)],vocabulary=lambda:frozenset({'short_hair'}))
+    pipelines=scenery_hybrid_pipelines(settings,source)
+    pipelines=[p for p in pipelines if p.name not in {'comic.hybrid','sam.mask','inpaint.anima'}]
+    return [*pipelines,ComicHybrid(settings,faces,bodies,sampler,tagger),SamMask(sampler),Inpaint()]
+
+
 def wait_for(client, job_id, *statuses):
     end = deadline()
     while True:

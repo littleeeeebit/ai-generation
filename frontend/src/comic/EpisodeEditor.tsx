@@ -1149,6 +1149,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 onChange={(fn, key) => editPanel(chosen.id, fn, key)}
                 staging={base.staging[chosen.id]}
                 busy={busy}
+                generationBlocked={dependencies.blocked}
                 onMirror={() => void mirrorPanel(chosen.id, !(chosen as Panel).mirror)}
                 onRender={() => void renderPanel(chosen.id)}
               />
@@ -2206,7 +2207,7 @@ function BalloonControls({ page, placement, occupancy, staging, run, job, unsave
 
 /** The panel's speakers (phase 19): where each is in the art, proposed or confirmed, and the areas
  *  balloons stay off beside what was detected. Anchors and areas are fractions of the art. */
-function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, busy, onMirror, onRender }: {
+function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, busy, generationBlocked, onMirror, onRender }: {
   panel: Panel
   view?: PanelOccupancy
   who: (ref: string) => string
@@ -2215,6 +2216,7 @@ function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, 
   onChange: (fn: (q: Panel) => Panel, key: string | null) => void
   staging?: PanelStaging // phase 19.5: the saved panel's check against its scene's staging
   busy: boolean
+  generationBlocked: boolean
   onMirror: () => void // saves, then mirrors the panel (or shows it as drawn again)
   onRender: () => void
 }) {
@@ -2249,7 +2251,7 @@ function PanelSpeakers({ panel, view, who, placing, onPlace, onChange, staging, 
       {staging?.status === 'reversed' && (
         <div className="flex flex-wrap gap-1">
           {!kept && <Button size="sm" variant="secondary" className="h-7 text-xs" disabled={busy} onClick={onMirror}><FlipHorizontal2 />{panel.mirror ? '그린 대로 보이기' : '좌우 반전'}</Button>}
-          {!kept && <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} onClick={onRender}><RefreshCw />다시 그리기</Button>}
+          {!kept && <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy || generationBlocked} onClick={onRender}><RefreshCw />다시 그리기</Button>}
           <Button size="sm" variant="ghost" className="h-7 text-xs" aria-pressed={kept}
             onClick={() => onChange((q) => ({ ...q, staging_kept: kept ? null : q.image_id }), null)}>{kept ? '그린 대로 두지 않기' : '그린 대로 두기'}</Button>
         </div>

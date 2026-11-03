@@ -218,9 +218,7 @@ export interface paths {
         put?: never;
         /**
          * Keep Candidate
-         * @description Keep another of the panel's current candidates as its image (a manual selection). With
-         *     face detail on and that candidate not detailed at the current setting, a run details it
-         *     first (the panel's stage shows it running); keeping the kept one then details it again.
+         * @description Select saved candidate artwork without starting another generation or detail job.
          */
         post: operations["keep_candidate_comics__id__panels__panel_id__keep_post"];
         delete?: never;

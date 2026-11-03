@@ -72,6 +72,8 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
     resumed_from = old.get('id') if carry else None
     if carry:
         request = copy.deepcopy(carry['request'])
+        if 'segmentation' not in carry and old['status'] == 'done' and carry.get('analysis'):
+            carry['segmentation'] = {'v': 1, 'analysis': copy.deepcopy(carry['analysis'])}
     else:
         actors, panels = specification(page, sc, es)
         for key, actor in actors.items():
@@ -146,16 +148,41 @@ def checkpoint(store, episode_id, run_id, key, request_hash, outputs):
     return True
 
 
+def begin_step(store, episode_id, run_id, key, request_hash, pipeline, count):
+    got = active(store, episode_id, run_id)
+    if got is None:return False
+    ep, st, run, _ = got
+    made = store.job_artifacts(run['job_id'])
+    run['hybrid'].setdefault('pending', {})[key] = {
+        'hash': request_hash, 'pipeline': pipeline, 'count': count,
+        'job_id': run['job_id'], 'after': max((a.id for a in made), default=0)}
+    service.put_state(store, ep.id, st)
+    return True
+
+
 def saved(store, episode_id, run_id, key, request_hash, data_dir):
     got = active(store, episode_id, run_id)
     if got is None:return None
     checkpoints = got[2]['hybrid'].get('checkpoints', {}).get(key, [])
     match = next((c for c in reversed(checkpoints) if c['hash'] == request_hash), None)
-    if match is None:return []
+    if match is None:
+        # The queue saves each yielded image before a generator can finish or be cancelled.
+        pending = got[2]['hybrid'].get('pending', {}).get(key)
+        if pending is None or pending['hash'] != request_hash:return []
+        made = [a for a in store.job_artifacts(pending['job_id']) if a.id > pending['after']]
+        if not made:return []
+        if any(a.pipeline != pending['pipeline'] for a in made) or len(made) > pending['count']:
+            raise hybrid.Review(f'saved hybrid step {key} has ambiguous outputs; inspect it before restarting')
+        if len(made) < pending['count']:
+            if pending['pipeline'] == 'comic.page_cut':return []  # deterministic cuts can safely finish again
+            raise hybrid.Review(f'saved hybrid step {key} is incomplete; inspect it before restarting')
+        match = {'hash': request_hash, 'outputs': [a.id for a in made]}
     for id in match['outputs']:
         art = store.get(Artifact, id)
         if art is None or not (data_dir / art.path).is_file():
             raise hybrid.Review(f"saved hybrid step {key} has a missing artifact; inspect it before restarting")
+    if not any(c == match for c in checkpoints):
+        checkpoint(store, episode_id, run_id, key, request_hash, match['outputs'])
     return match['outputs']
 
 

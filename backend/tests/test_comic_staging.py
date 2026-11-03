@@ -16,7 +16,6 @@ from PIL import Image
 from pydantic import ValidationError
 from test_comic import get, new_episode, save
 from test_comic_bubbles import FRAME, SIZE, Bodies, Faces, page_of, placed_ep, rec, say
-from test_comic_prompts import character
 from test_comic_script import (  # noqa: F401 - servers and world are fixtures
     SCENES,
     TWO,
@@ -655,7 +654,7 @@ def test_the_hint_is_a_render_input_only_for_a_panel_drawing_two_staged_people()
     assert service.render_hint(alone, sc, es, one) == (None, None)
 
 
-def test_the_preview_hashes_a_derived_staging_from_every_draft_page(app):
+def test_hybrid_preview_does_not_invent_legacy_positions_from_draft_dialogue(app):
     c = app
     mina = c.post("/characters", json={"name": "Mina", "tags": MINA}).json()["id"]
     hana = c.post("/characters", json={"name": "Hana", "tags": HANA}).json()["id"]
@@ -678,11 +677,11 @@ def test_the_preview_hashes_a_derived_staging_from_every_draft_page(app):
         return r.json()["resolved"][pid]["hint"], r.json()["input_hashes"][pid]
 
     stored = preview()
-    assert stored[0].startswith("The girl with long blonde hair stands on the right") and preview(ep["pages"]) == stored
+    assert stored[0] is None and preview(ep["pages"]) == stored
     draft = json.loads(json.dumps(ep["pages"]))
     draft[0]["panels"][0]["lines"][0]["speaker_ref"] = f"lead:{hana}"  # unsaved: Hana speaks first on page 1
     hint, hashed = preview(draft)
-    assert hint.startswith("The girl with short black hair stands on the right") and hashed != stored[1]
+    assert hint is None and hashed == stored[1]  # actual generated positions drive anchors, dialogue does not redraw art
 
 
 def test_the_preview_binds_the_cast_of_every_draft_page_it_reads(app):
@@ -707,8 +706,6 @@ def test_the_preview_binds_the_cast_of_every_draft_page_it_reads(app):
     assert r.status_code == 200, r.text
     sheets = json.dumps(get(c, ep)["sheets"], ensure_ascii=False)
     assert "Mina" in sheets and "Hana" not in sheets, "a preview stores nothing"
-
-
 
 
 def test_extras_are_identified_by_their_own_tags():
