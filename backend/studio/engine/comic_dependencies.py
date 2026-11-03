@@ -50,6 +50,48 @@ def require(context: dict | None) -> None:
         raise ValueError("; ".join(reasons) + "; install CharRef or recheck dependencies in the comic editor")
 
 
+def hybrid_dependencies(models: Path, *, anima_int8: bool = True) -> list[dict]:
+    """The complete shared comic workflow, independent of the standalone adapter default."""
+    from studio.engine.registry import ANIMA_FOLDER, ANIMA_INT8, BLOCK_MAP
+    from studio.engine.catalogue import _size
+    from studio.engine.snapref import read_sums
+    from studio.settings import Settings
+
+    s = Settings(data_dir=models.parent)
+    out = dependencies(models)
+    for name in ("sam2.1-hiera-large", "pixai-tagger-v1.0", "lllite-inpainting", "face-yolo", "snapref-v2a-pre2"):
+        entry = ENTRIES[name];files = [models / entry.dir / entry.saved(f) for f in entry.files]
+        ready = all(p.is_file() and p.stat().st_size > 0 for p in files)
+        if ready and entry.sums:
+            try:
+                sums = read_sums(models / entry.dir / entry.sums)
+                ready = all(p.name in sums and valid(p, sums[p.name]) for p in files if p.name != entry.sums)
+            except (OSError, ValueError):
+                ready = False
+        out.append({"name": name, "ready": ready, "destination": str(files[0].resolve()), "installable": False})
+    folder = models / ANIMA_FOLDER
+    files = [folder / "modular_model_index.json", folder / BLOCK_MAP,
+             *(folder / d for d in ("transformer", "text_conditioner", "text_encoder", "vae", "tokenizer", "t5_tokenizer", "scheduler"))]
+    if anima_int8:
+        files.append(folder / ANIMA_INT8)
+    out.append({"name": "anima-2.9b", "ready": all((_size(p) or 0) > 0 for p in files),
+                "destination": str(folder.resolve()), "installable": False})
+    out.append({"name": "rtmw", "ready": all((s.rtmw_dir / f).is_file() and (s.rtmw_dir / f).stat().st_size > 0
+                                             for f in ("yolox_m_humanart.onnx", "rtmw-dw-x-l_384x288.onnx")),
+                "destination": str(s.rtmw_dir.resolve()), "installable": False})
+    return out
+
+
+def require_hybrid(context: dict | None) -> None:
+    context = context or {};models = context.get("models_dir")
+    if models is None:
+        raise ValueError("hybrid comic dependencies cannot be checked without models_dir")
+    gone = [f"{d['name']} is missing or invalid at {d['destination']}"
+            for d in hybrid_dependencies(Path(models), anima_int8=context.get("anima_int8", True)) if not d['ready']]
+    if gone:
+        raise ValueError("; ".join(gone))
+
+
 class Installer:
     def __init__(self, models: Path):
         self.models = models

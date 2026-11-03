@@ -159,6 +159,29 @@ def test_the_mode_changes_the_recorded_reference(pipe):
     assert not torch.allclose(pipe.studio_snapref.active.cache[0][0], cs)
 
 
+def test_request_adapter_path_is_restored_after_success_failure_and_default_followup(pipe, tmp_path, monkeypatch):
+    configured = pipe.studio_snapref.path
+    folder = tmp_path / "alternate";folder.mkdir()
+    alternate = write_file(folder)
+    snapref.apply(pipe, snapref.Reference(picture()), (64, 64), path=alternate)
+    assert pipe.studio_snapref.path == configured
+    assert pipe.studio_snapref._key[0] == str(alternate)
+    snapref.clear(pipe)
+    snapref.apply(pipe, snapref.Reference(picture()), (64, 64))
+    assert pipe.studio_snapref.path == configured
+    assert pipe.studio_snapref._key[0] == str(configured)
+    snapref.clear(pipe)
+
+    def fail(*args):
+        assert pipe.studio_snapref.path == alternate
+        raise RuntimeError("capture failed")
+
+    monkeypatch.setattr(snapref, "_apply", fail)
+    with pytest.raises(RuntimeError, match="capture failed"):
+        snapref.apply(pipe, snapref.Reference(picture()), (64, 64), path=alternate)
+    assert pipe.studio_snapref.path == configured
+
+
 def test_a_cache_that_would_not_fit_drops_to_half_a_megapixel_with_a_note(pipe, monkeypatch):
     monkeypatch.setattr(snapref, "fits", lambda tr, tokens: False)
     rec = timing.Recorder()

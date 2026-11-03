@@ -127,10 +127,8 @@ def active(store, slot: Slot) -> bool:
 def image_request(es: EpisodeSettings, gender: str, tags: str, seed: int) -> tuple[str, dict]:
     prompt = prompts.join(es.style_tags, GENDER[gender], PORTRAIT, tags)
     image = {"prompt": prompt, "seed": seed, "batch": 1, "ratios": ["2:3"], "megapixels": 1.0}
-    if es.renderer == "anima":
-        return "t2i.anima", {**image, "engine": 2, "steps": 30, "cfg_end": es.cfg_end,
-                             "loras": [r.model_dump() for r in es.style_loras]}
-    return "t2i.moss", {**image, "variant": "base", "steps": 50, "cfg": 3.0, "shift": 5.0}
+    return "t2i.anima", {**image, "engine": 2, "steps": 30, "cfg_end": es.cfg_end,
+                         "loras": [r.model_dump() for r in es.style_loras]}
 
 
 def state_values(ep: Episode, slots: list[Slot]) -> dict:
@@ -223,13 +221,11 @@ def generate(store, queue, ep: Episode, revision: int, slot_id: str, request_id:
     if groups is not None and (slot.chosen_id is None or len(slot.redraws) >= MAX_REDRAWS):
         raise service.Invalid("후보를 먼저 고르세요. 다시 그리기는 인물당 4회까지입니다.")
     es = service.settings(ep)
-    if service.moss(es):
-        from studio.engine.comic_dependencies import require
-
-        try:
-            require(queue.context)
-        except ValueError as e:
-            raise service.Invalid(str(e)) from e
+    from studio.engine.comic_dependencies import require_hybrid
+    try:
+        require_hybrid(queue.context)
+    except ValueError as e:
+        raise service.Invalid(str(e)) from e
     planned = []
     for _ in range(1 if groups is not None else slot.candidate_count):
         tags = groups.tags() if groups is not None else ", ".join(random.choice(words) for words in WORDS)

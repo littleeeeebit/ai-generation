@@ -103,12 +103,32 @@ class SnapRef(BaseModel):
     megapixels: float = Field(1.0, ge=0.25, le=1.0, title="Megapixels")  # trained at <= 1 MP
     guidance: float | None = Field(None, ge=1.0, le=15.0)  # ref guidance (one extra pass a step); None: off
     in_uncond: bool = False  # the negative pass reads it too: weaker, closer to the prompt
+    version: Literal["v1a", "v2a-pre2"] | None = None
     _images: list[ArtifactRef] = PrivateAttr()
+    _adapter: Path | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _pictures(self, info: ValidationInfo):
         self._images = [artifact(info, i, "image", "snapref") for i in self.images]
+        if self.version is not None:
+            models = (info.context or {}).get("models_dir")
+            if models is None:
+                raise ValueError("an explicit SnapRef version needs models_dir")
+            self._adapter = Path(models) / "controlnet" / f"snapref-{self.version}" / f"snapref_{self.version.replace('-', '_')}.safetensors"
+            if not self._adapter.is_file():
+                raise ValueError(f"SnapRef {self.version} is missing at {self._adapter}")
         return self
+
+    def apply(self, pipe, size):
+        """Select a pinned adapter for this request without changing the backend's default."""
+        from studio.engine import snapref
+
+        path = self._adapter or pipe.studio_snapref.path
+        if (self._adapter is None and not snapref.available(pipe)) or (self._adapter is not None and not path.is_file()):
+            raise FileNotFoundError(f"{path} not found; run `python tools/fetch_models.py {path.parent.name}`")
+        if self._adapter is None:
+            return snapref.apply(pipe, self.reference(), size)
+        return snapref.apply(pipe, self.reference(), size, path=self._adapter)
 
     def reference(self):
         """The engine's Reference, its pictures read now; one removed since validation fails the job."""
@@ -485,10 +505,7 @@ class AnimaPipeline:
         stop = pipe.guider._stop if reference is not None else None
         try:
             if reference is not None:
-                if not snapref.available(pipe):
-                    path = pipe.studio_snapref.path
-                    raise FileNotFoundError(f"{path} not found; run `python tools/fetch_models.py {path.parent.name}`")
-                snapref.apply(pipe, reference.reference(), size)
+                reference.apply(pipe, size)
                 if reference.guidance is not None:
                     if cached:
                         timing.note("참고 유도: 스텝 캐시 끔")

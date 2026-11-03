@@ -2579,7 +2579,7 @@ export interface components {
              * @default anima
              * @enum {string}
              */
-            renderer: "anima" | "moss" | "moss_page";
+            renderer: "anima" | "moss" | "moss_page" | "hybrid";
             /**
              * Cfg End
              * @default 1
@@ -2917,6 +2917,29 @@ export interface components {
             };
             /** Tag Seconds */
             tag_seconds: number | null;
+        };
+        /** HybridCorrectionPreview */
+        HybridCorrectionPreview: {
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
+            /** Loras */
+            loras: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** HybridPreview */
+        HybridPreview: {
+            /** Prompt */
+            prompt: string;
+            /** Size */
+            size: [
+                number,
+                number
+            ];
+            /** Corrections */
+            corrections: components["schemas"]["HybridCorrectionPreview"][];
         };
         /**
          * Identity
@@ -4713,6 +4736,7 @@ export interface components {
             hint?: string | null;
             /** Hint Note */
             hint_note?: string | null;
+            hybrid?: components["schemas"]["HybridPreview"] | null;
         };
         /** RestoreIn */
         RestoreIn: {

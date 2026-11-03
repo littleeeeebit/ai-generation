@@ -32,6 +32,8 @@ from studio.pipelines.i2i_anima import I2IAnima
 from studio.pipelines.i2v_wan22 import I2VWan22
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
+from studio.pipelines.hybrid import HybridCrop, HybridMask, HybridComposite
+from studio.recipes.hybrid import ComicHybrid
 from studio.pipelines.t2i_anima import T2IAnima
 from studio.pipelines.t2i_moss import T2IMoss
 from studio.pipelines.tag_backfill import TagBackfill
@@ -50,15 +52,12 @@ from studio.recipes.comic import (
     ComicCrop,
     ComicLayout,
     ComicPageCut,
-    ComicPageRender,
     ComicPageScaffold,
     ComicPages,
     ComicPanels,
     ComicPoseBench,
     ComicPoseCapture,
     ComicPoseSamples,
-    ComicRender,
-    ComicUnify,
     ComicUpscale,
 )
 from studio.recipes.t2v_anima_h3 import T2VAnimaH3
@@ -116,6 +115,7 @@ def main() -> None:
     detailer = FaceDetailer(FaceDetector(settings.face_detector_path), settings.lllite_inpaint_path)
     anima = {"expander": expander, "tags_path": settings.tags_path, "control_weights": settings.control_weights}
     rtmw = Rtmw(settings.rtmw_dir)  # the pose extractor's, and comic.bubbles' body boxes
+    sam = Sam(settings.sam_dir)
     app = create_app(
         settings,
         registry(
@@ -124,7 +124,9 @@ def main() -> None:
             I2IAnima(**anima, detailer=detailer),
             InpaintAnima(**anima, lllite_path=settings.lllite_inpaint_path),
             DetailFace(**anima, detailer=detailer, tagger=tagger),
-            SamMask(Sam(settings.sam_dir)),
+            SamMask(sam),
+            HybridCrop(), HybridMask(), HybridComposite(),
+            ComicHybrid(settings, detailer.detector, rtmw, sam, tagger),
             ControlExtract(DWPose(settings.dwpose_dir), Depth(settings.depth_dir), rtmw),
             UpscaleSeedVR2(cli_command(settings.seedvr2_code_dir), settings.seedvr2_weights_dir, settings.sage),
             I2VWan22(expander, tagger),
@@ -135,15 +137,12 @@ def main() -> None:
             T2VAH3(expander),
             Ref2VAH3(expander),
             T2VAnimaH3(),
-            ComicRender(expander, settings.tags_path, settings, tagger=tagger),
             CharacterReference(),
             ComicCrop(detailer.detector),
-            ComicPageRender(settings.seedvr2_weights_dir),
             ComicPageCut(),
             ComicPageScaffold(),
             ComicColour(),
             ComicColourMatch(),
-            ComicUnify(),
             ComicUpscale(),
             ComicBalloonArt(settings.data_dir, detailer.detector, rtmw),
             ComicBalloonCrop(),

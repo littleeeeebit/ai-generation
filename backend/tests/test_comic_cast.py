@@ -46,7 +46,7 @@ class BeatsJob:
 
 
 @pytest.fixture
-def c(settings):
+def c(settings, comic_hybrid_models):
     app = create_app(settings, registry(Images(), FakeMoss(), BeatsJob()), ModelRegistry({}), tagger=Tags())
     with TestClient(app, base_url="http://127.0.0.1") as client:
         yield client
@@ -168,8 +168,8 @@ def test_slots_persist_and_validate_without_changing_legacy_episodes(c):
     assert save(c, ep).json()["cast"] == ep["cast"]
 
 
-@pytest.mark.parametrize("renderer", ["anima", "moss", "moss_page"])
-def test_requests_use_episode_renderer_style_and_seeds(c, settings, renderer, comic_moss_models):
+@pytest.mark.parametrize("renderer", ["anima", "moss", "moss_page", "hybrid"])
+def test_portraits_always_use_anima_with_style_and_portrait_ratio_including_legacy_documents(c, settings, renderer):
     write(settings.loras_dir / "style.safetensors", kohya(40))
     ep = counts(c, new_episode(c, page_count=1), 0, 1)
     ep = save(c, ep, settings={**ep["settings"], "renderer": renderer, "style_tags": "watercolor, ink", "style_loras": [{"name": "style.safetensors", "strength_model": 0.6, "strength_te": 0.8}]}).json()
@@ -182,14 +182,11 @@ def test_requests_use_episode_renderer_style_and_seeds(c, settings, renderer, co
     for item in ep["cast"][0]["candidates"]:
         job = c.get(f"/jobs/{item['job_id']}").json()
         r = json.loads(job["request_json"])
-        assert job["pipeline"] == ("t2i.anima" if renderer == "anima" else "t2i.moss")
+        assert job["pipeline"] == "t2i.anima"
         assert r["prompt"].startswith("watercolor, ink, 1girl") and cast.PORTRAIT in r["prompt"]
         assert item["tags"] in r["prompt"] and item["seed"] == r["seed"]
         assert r["ratios"] == ["2:3"] and r["batch"] == 1 and r["megapixels"] == 1
-        if renderer == "anima":
-            assert r["loras"] == [{"name": "style.safetensors", "strength_model": 0.6, "strength_te": 0.8}]
-        else:
-            assert "loras" not in r and r["reference"] is None and r["variant"] == "base"
+        assert r["loras"] == [{"name": "style.safetensors", "strength_model": 0.6, "strength_te": 0.8}]
     ep = picked(c, ep)
     ep = saved_sheet(c, ep)
     sheet = c.get("/characters").json()[0]

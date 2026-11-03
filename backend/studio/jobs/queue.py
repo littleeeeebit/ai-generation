@@ -220,7 +220,7 @@ class JobQueue:
                 out.parents = [saved[out.derived_from].id, *out.parents]
             saved.append(asyncio.run_coroutine_threadsafe(self._save(job, out, name), loop).result())
             # Balloon crops and masks are intermediate comic layers; tagging them competes for VRAM.
-            if job.pipeline != "comic.balloon_art":
+            if job.pipeline not in ("comic.balloon_art", "comic.hybrid"):
                 self._saved.setdefault(job.id, []).append(saved[-1])
         return [a.id for a in saved]
 

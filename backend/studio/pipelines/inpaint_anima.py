@@ -138,11 +138,8 @@ class InpaintAnima(base.AnimaPipeline):
             stop = pipe.guider._stop
             try:
                 if req.snapref is not None:
-                    if not snapref.available(pipe):
-                        path = pipe.studio_snapref.path
-                        raise FileNotFoundError(f"{path} not found; run `python tools/fetch_models.py {path.parent.name}`")
                     # Capture the reference before repaint installs the target's inpainting control.
-                    snapref.apply(pipe, req.snapref.reference(), size)
+                    req.snapref.apply(pipe, size)
                     if req.snapref.guidance is not None:
                         pipe.guider._stop = 1.0
                         timing.note("Reference guidance: inpainting uses CFG on every step; step cache is off")

@@ -427,7 +427,19 @@ def encode(pipe, w: Weights, latent: torch.Tensor, context: torch.Tensor, target
     return record
 
 
-def apply(pipe, ref: Reference, size: tuple[int, int]) -> Reference:
+def apply(pipe, ref: Reference, size: tuple[int, int], *, path: Path | None = None) -> Reference:
+    """Apply one request's pinned adapter, restoring the configured path even on failure."""
+    state: State = pipe.studio_snapref
+    configured = state.path
+    try:
+        if path is not None:
+            state.path = path
+        return _apply(pipe, ref, size)
+    finally:
+        state.path = configured
+
+
+def _apply(pipe, ref: Reference, size: tuple[int, int]) -> Reference:
     """Load (once per file), encode the reference for a target of `size` pixels, and switch the
     target stream on. Returns the reference as it ran: at FALLBACK_MP, with a timing note, when
     the cache at the asked size would not fit on the card."""

@@ -140,7 +140,7 @@ export type Settings = {
 /** The panel renderer: Anima, or MOSS Base with CharRef, which skips Anima's pose, face detail,
  *  continuation and unifying pass (service.ANIMA_ONLY), per panel or (MOSS 4, `moss_page`) a whole
  *  page at once from its layout. */
-export type Renderer = 'anima' | 'moss' | 'moss_page'
+export type Renderer = 'anima' | 'moss' | 'moss_page' | 'hybrid'
 /** Per-panel SeedVR2 (models.UpscaleSettings): the episode's default, each panel's override and the
  *  panels shown as their source. */
 export type UpscaleSettings = { enabled: boolean; panels: Record<string, boolean>; original: string[] }
@@ -167,20 +167,6 @@ export function outdatedPlacement(episode: { id: string; bubbles: Record<string,
 /** The unifying pass (models.UnifySettings): a light i2i per scene panel, strength 0.2–0.35;
  *  `original`: panels shown as before the pass. */
 export type UnifySettings = { enabled: boolean; strength: number; steps: number; retain_pose: boolean; original: string[] }
-export const UNIFY_STRENGTH = { min: 0.2, max: 0.35 } as const
-
-/** Which panels Unify runs, and which wait on an error, from the draft's settings (Unify saves them
- *  first) and each panel's saved view. `current` is under the saved knobs, so a knob edited in the
- *  draft reruns every panel it may pass. `ids` in reading order. */
-export function unifyTargets(ids: string[], views: Record<string, { current: boolean; error: string | null }>,
-  draft: UnifySettings, saved: UnifySettings): { wanted: string[]; waiting: string[] } {
-  const edited = (['strength', 'steps', 'retain_pose'] as const).some((k) => draft[k] !== saved[k])
-  const needed = ids.filter((pid) => views[pid] && draft.enabled && !draft.original.includes(pid))
-  return {
-    wanted: needed.filter((pid) => !views[pid].error && (edited || !views[pid].current)),
-    waiting: needed.filter((pid) => !views[pid].current && views[pid].error),
-  }
-}
 /** A scene's colour match (models.SceneColour): the reference (null: the first accepted panel), the
  *  blend, and the panels left as rendered. */
 export type SceneColour = { reference_panel_id: string | null; strength: number; excluded: string[] }
@@ -661,8 +647,17 @@ export type PanelState = { status: string; imageStale: boolean }
  *  `settings` has them with its style, renderer and CFG end, and the panel it continues from with the strength. The backend hashes
  *  these with the episode's sheet copies (and the source panel's image); this only says whether
  *  they changed. */
-export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings, order: string[] = []) =>
-  renderOf(p, scenes.map((s) => ({ ...s, staging: undefined })), settings, order) // the staging counts only through `order`; stringify drops it
+export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings, order: string[] = [], page?: Page) => {
+  if (settings?.renderer === 'hybrid' && page) return JSON.stringify([
+    inOrder(page.panels).map(q => {
+      const scene = scenes.find(s => s.id === q.scene_id)
+      return [q.id, q.prompt, q.polygon, q.leads, q.extras, q.shot, q.angle,
+        colourMode(q, settings), scene && [scene.location_id, scene.lighting_tags, scene.time_tags]]
+    }),
+    settings.style_tags, settings.style_loras,
+  ])
+  return renderOf(p, scenes.map((s) => ({ ...s, staging: undefined })), settings, order)
+}
 const renderOf = (p: Panel, scenes: Scene[], settings: Settings | undefined, order: string[]) =>
   JSON.stringify([p.prompt, p.polygon, p.leads, scenes.find((s) => s.id === p.scene_id) ?? null, p.shot, p.angle, p.extras,
     colourMode(p, settings), settings?.expand ?? null, p.continues_from ?? null, p.continuation_strength ?? 0.45, p.continuation_focus ?? null,
@@ -689,10 +684,11 @@ export function hinted(p: Panel, scenes: Scene[], panels: Panel[]): string[] {
 export function draftHash(
   panel: Panel, saved: Panel | undefined, preview: { inputs: Record<string, string>; hashes: Record<string, string> } | undefined,
   scenes: Scene[] = [], savedScenes: Scene[] = [], settings?: Settings, savedSettings?: Settings, order: string[] = [], savedOrder: string[] = [],
+  page?: Page, savedPage?: Page,
 ): string | undefined {
-  const now = renderInputs(panel, scenes, settings, order)
+  const now = renderInputs(panel, scenes, settings, order, page)
   if (preview && preview.inputs[panel.id] === now) return preview.hashes[panel.id]
-  return saved && renderInputs(saved, savedScenes, savedSettings, savedOrder) === now ? undefined : ''
+  return saved && renderInputs(saved, savedScenes, savedSettings, savedOrder, savedPage) === now ? undefined : ''
 }
 
 /**

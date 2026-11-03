@@ -336,6 +336,7 @@ def create_app(
         queue = JobQueue(
             store, pipelines, engine, hub, settings.data_dir, settings.loras_dir, tagger
         )
+        queue.context['anima_int8'] = settings.anima_int8
         app.state.gpu = await asyncio.to_thread(gpu_name)
         await queue.start()
         comic_service.recover(store)  # after the queue marked what the last process lost
@@ -725,9 +726,10 @@ def create_app(
         return {"exit_code": RESTART_EXIT}
 
     def dependency_report():
-        deps = comic_dependencies.dependencies(settings.models_dir)
+        installation = installer.state()
+        deps = comic_dependencies.hybrid_dependencies(settings.models_dir, anima_int8=settings.anima_int8)
         return {"instance_id": installer.instance_id, "models_directory": str(settings.models_dir.resolve()),
-                "ready": all(d["ready"] for d in deps), "dependencies": deps, "installation": installer.state()}
+                "ready": all(d["ready"] for d in deps), "dependencies": deps, "installation": installation}
 
     @app.get("/comic-dependencies", response_model=ComicDependencies)
     async def comic_readiness():

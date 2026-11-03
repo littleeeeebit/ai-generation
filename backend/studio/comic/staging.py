@@ -174,10 +174,19 @@ def check(p: Panel, staging: list[str], rec: dict | None, ids: list[dict], who: 
     if rec is None:
         return out | {"status": "unverified", "reason": "not detected on the image the page shows: Place balloons detects it"}
     faces = sorted((x for x in zip(rec["faces"], ids) if x[1]["shown"]), key=lambda x: x[0]["box"][0] + x[0]["box"][2])
+    if (verified := rec.get('identified_people')) is not None:
+        shown = bubbles.shown_faces(p, {**rec, 'faces': verified})
+        faces = sorted(((person, {'identified': person['identified'] if person['identified'] in p.cast() else None,
+                                  'why': 'the verified person is outside this panel cast', 'shown': on})
+                        for person, on in zip(verified, shown, strict=True) if on),
+                       key=lambda x: x[0]['box'][0] + x[0]['box'][2])
     order = out["order"] = [i["identified"] for _, i in faces]
     people = len(p.cast())
     if len(faces) < people:
         return out | {"status": "unverified", "reason": f"{len(faces)} face{'s' if len(faces) != 1 else ''} found for {people} people"}
+    known = [person for person in order if person is not None]
+    if len(set(known)) != len(known):
+        return out | {'status': 'unverified', 'reason': 'multiple detected people identify as the same character'}
     if None in order:
         k = order.index(None)
         return out | {"status": "unverified", "reason": f"the {_nth(k)} face from the left is no one's: {faces[k][1]['why']}"}

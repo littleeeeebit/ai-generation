@@ -13,7 +13,6 @@ from studio.engine import comic_dependencies as deps
 from studio.engine.catalogue import ENTRIES, report
 from studio.jobs.store import Episode
 from studio.comic import cast_stage
-from studio.recipes.comic import ComicPageRenderRequest, ComicRenderRequest
 
 
 def terminal(c):
@@ -36,6 +35,28 @@ def test_only_pinned_entry_and_current_backend_are_accepted(c):
         assert install(c, **{field: value}).status_code == 422
     assert install(c, instance='old-backend').status_code == 409
     assert c.get('/comic-dependencies').json()['installation']['status'] == 'idle'
+
+
+def test_download_finishing_during_readiness_scan_does_not_stop_polling_with_an_old_missing_result(c, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    scanning, completed = threading.Event(), threading.Event()
+    def scan(*args, **kwargs):
+        ready = completed.is_set()
+        scanning.set();assert completed.wait(10)
+        return [{'name': 'moss-charref', 'ready': ready, 'destination': 'synthetic', 'installable': True}]
+    monkeypatch.setattr(deps, 'hybrid_dependencies', scan)
+    monkeypatch.setattr(deps.Installer, 'state', lambda self: {
+        'status': 'ready' if completed.is_set() else 'downloading', 'downloaded': 0, 'total': None, 'error': None})
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(c.get, '/comic-dependencies')
+        try:
+            assert scanning.wait(10)
+        finally:
+            completed.set()
+        first = pending.result().json()
+    assert not first['ready'] and first['installation']['status'] == 'downloading'
+    assert c.get('/comic-dependencies').json()['ready']
 
 
 def test_partial_failure_duplicate_clicks_and_retry_preserve_valid_files(c, settings, comic_moss_models, monkeypatch, tmp_path):
@@ -111,8 +132,8 @@ def test_completed_download_is_verified_and_reports_progress_even_without_a_term
     assert {'downloaded': 3, 'total': 10} in observed and {'downloaded': 10, 'total': 10} in observed
 
 
-@pytest.mark.parametrize('renderer', ['moss', 'moss_page'])
-def test_both_modes_gate_all_generation_but_allow_existing_cast_selection_and_saving(c, settings, comic_moss_models, renderer):
+@pytest.mark.parametrize('renderer', ['anima', 'moss', 'moss_page', 'hybrid'])
+def test_missing_models_gate_generation_but_keep_cast_selection_and_saving_for_every_stored_renderer(c, settings, renderer):
     ep = edit(c, counts(c, new_episode(c, page_count=1), 1, 1))
     # Existing candidates are ordinary reference-free t2i work, made before the dependency is removed.
     for index in range(2):
@@ -145,47 +166,8 @@ def test_both_modes_gate_all_generation_but_allow_existing_cast_selection_and_sa
     assert cast_stage.unfinished(c.app.state.store.get(Episode, ep['id'])) is not None
 
 
-@pytest.mark.parametrize('pipeline,body', [
-    ('comic.render', {'episode_id': 'e', 'panel_id': 'p', 'run_id': 'r', 'input_hash': 'h',
-                      'renderer': 'moss', 'image': {'prompt': 'adult'}, 'candidates': []}),
-    ('comic.page_render', {'episode_id': 'e', 'run_id': 'r', 'image': {'prompt': 'adult'},
-                           'cuts': {'p': [0, 0, 100, 100]}, 'frames': [[[0, 0], [1, 0], [1, 1]]], 'scaled': [100, 100], 'upscale': {}}),
-])
-def test_direct_job_api_cannot_bypass_required_models(c, pipeline, body):
-    model = ComicRenderRequest if pipeline == 'comic.render' else ComicPageRenderRequest
-    c.app.state.queue.pipelines[pipeline] = type('Pipeline', (), {'Request': model})()
-    before = len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
-    r = c.post('/jobs', json={'pipeline': pipeline, 'request': body})
-    assert r.status_code == 422 and 'moss-charref' in r.text
-    assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
-
-
-@pytest.mark.parametrize('renderer', ['moss', 'moss_page'])
-def test_render_entry_refuses_missing_dependencies_without_a_reference(c, renderer):
-    ep = new_episode(c, page_count=1)
-    ep['pages'][0]['panels'][0]['prompt'] = 'adult woman at a park'
-    ep = save(c, ep, settings={**ep['settings'], 'renderer': renderer}).json()
-    model = ComicRenderRequest if renderer == 'moss' else ComicPageRenderRequest
-    pipeline = 'comic.render' if renderer == 'moss' else 'comic.page_render'
-    c.app.state.queue.pipelines[pipeline] = type('Pipeline', (), {'Request': model})()
-    r = c.post(f"/comics/{ep['id']}/runs", json={'stage': 'render', 'expected_revision': ep['revision'],
-        'request_id': str(uuid.uuid4()), 'panel_ids': [ep['pages'][0]['panels'][0]['id']], 'candidate_count': 1})
-    assert r.status_code == 422 and 'moss-charref' in r.text
-    assert c.app.state.store.jobs('queued', 'running') == []
-
-
-def test_reference_free_moss_stays_usable_without_comic_dependencies(c):
+def test_reference_free_moss_stays_usable_without_comic_dependencies(c, settings):
+    (settings.loras_dir / ENTRIES['moss-charref'].files[0]).unlink()
+    assert not c.get('/comic-dependencies').json()['ready']
     r = c.post('/jobs', json={'pipeline': 't2i.moss', 'request': {'prompt': 'adult portrait'}})
     assert r.status_code == 200, r.text
-
-
-@pytest.mark.parametrize('renderer', ['moss', 'moss_page'])
-def test_raw_comic_job_cannot_hide_a_moss_episodes_renderer(c, renderer):
-    ep = new_episode(c, page_count=1)
-    ep = save(c, ep, settings={**ep['settings'], 'renderer': renderer}).json()
-    c.app.state.queue.pipelines['comic.render'] = type('Pipeline', (), {'Request': ComicRenderRequest})()
-    r = c.post('/jobs', json={'pipeline': 'comic.render', 'request': {
-        'episode_id': ep['id'], 'panel_id': ep['pages'][0]['panels'][0]['id'], 'run_id': 'r',
-        'input_hash': 'h', 'renderer': 'anima', 'image': {'prompt': 'adult'}, 'candidates': []}})
-    assert r.status_code == 422 and 'moss-charref' in r.text
-    assert c.app.state.store.jobs('queued', 'running') == []

@@ -1,0 +1,272 @@
+"""The resumable production MOSS-page → masked Anima → Korean lettering recipe."""
+
+import time
+
+import cv2
+import numpy as np
+from PIL import Image, ImageChops
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
+
+from studio.comic import bubbles, hybrid, hybrid_service, lettering, prompts, service
+from studio.engine.comic_dependencies import require_hybrid
+from studio.jobs.store import Artifact
+from studio.pipelines.base import Cancelled
+from studio.recipes.base import check_step
+
+
+class Actor(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: str = Field(max_length=100)
+    tags: str = Field(max_length=2000)
+    reference: int | None = None
+    loras: list[dict] = Field(default_factory=list, max_length=8)
+
+
+class Panel(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: str
+    description: str = Field(max_length=4000)
+    cast: list[str] = Field(max_length=12)
+    loras: list[dict] = Field(default_factory=list, max_length=8)
+
+
+class HybridRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    episode_id: str
+    run_id: str
+    image: dict
+    actors: dict[str, Actor] = Field(max_length=32)
+    panels: list[Panel] = Field(min_length=1,max_length=8)
+    style: str = Field('',max_length=2000)
+
+    @model_validator(mode='after')
+    def _steps(self,info:ValidationInfo):
+        require_hybrid(info.context)
+        if len({p.id for p in self.panels}) != len(self.panels):raise ValueError('duplicate hybrid panel IDs')
+        if any(len(set(p.cast))!=len(p.cast) or set(p.cast)-self.actors.keys() for p in self.panels):
+            raise ValueError('hybrid panel cast is not uniquely bound')
+        self.image=check_step(info,'t2i.moss',{**self.image,'variant':'base','batch':1})
+        cast={key:a.model_dump() for key,a in self.actors.items()}
+        for p in self.panels:
+            for key in p.cast:
+                a=self.actors[key]
+                if key.startswith('lead:') and a.reference is None:raise ValueError(f'{a.name} needs a reference')
+                if a.reference is None:continue
+                check_step(info,'inpaint.anima',{**hybrid.CORRECTION,'prompt':hybrid.correction_prompt(self.style,cast[key],p.description,cast),
+                    'negative_prompt':hybrid.NEGATIVE,'loras':prompts.merge(a.loras,p.loras),
+                    'snapref':{'images':[a.reference],'mode':'cs','strength':0,'megapixels':1,'version':'v2a-pre2'}},
+                    {'source':'image','mask':'mask'})
+        for name in ('comic.hybrid_crop','comic.hybrid_mask','comic.hybrid_composite','sam.mask','comic.page_cut'):
+            if name not in (info.context or {}).get('pipelines',{}):raise ValueError(f'the hybrid workflow needs {name}')
+        return self
+
+
+class ComicHybrid:
+    name='comic.hybrid'
+    Request=HybridRequest
+
+    def __init__(self,settings,faces,bodies,sam,tagger):
+        self.settings,self.faces,self.bodies,self.sam,self.tagger=settings,faces,bodies,sam,tagger
+
+    def _image(self,ctx,id,mode='RGB'):
+        def locate(store):
+            art = store.get(Artifact, id)
+            if art is None:
+                raise hybrid.Review(f'hybrid artifact #{id} is missing')
+            return self.settings.data_dir / art.path
+        path=ctx.with_store(locate)
+        with Image.open(path) as im:return im.convert(mode)
+
+    def _progress(self,req,ctx,phase,**values):
+        ctx.check_cancel()
+        if not ctx.with_store(lambda store:hybrid_service.progress(store,req.episode_id,req.run_id,phase,**values)):
+            raise Cancelled
+        ctx.progress(0)
+
+    def _step(self,req,ctx,key,name,request,span=(0,1)):
+        h=service._hash({'pipeline':name,'request':request})
+        saved=ctx.with_store(lambda store:hybrid_service.saved(store,req.episode_id,req.run_id,key,h,self.settings.data_dir))
+        if saved is None:raise Cancelled
+        if saved:
+            ctx.progress(span[1])
+            return saved
+        self._progress(req,ctx,key)
+        ids=ctx.step(name,request,span)
+        if not ctx.with_store(lambda store:hybrid_service.checkpoint(store,req.episode_id,req.run_id,key,h,ids)):
+            raise Cancelled
+        return ids
+
+    def run(self,req,ctx):
+        ticket=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
+        if ticket is None or service._hash(ticket[2]['hybrid']['request']) != service._hash(req.model_dump()):
+            raise Cancelled
+        started=time.monotonic()
+        report = ctx.progress
+        completed = 0.0
+        def advance(value):
+            nonlocal completed
+            completed = max(completed, value)
+            report(completed)
+        ctx.progress = advance
+        try:
+            self._draw(req,ctx,started)
+        except hybrid.Review as e:
+            ctx.with_store(lambda store:hybrid_service.review(store,req.episode_id,req.run_id,str(e)))
+        except Cancelled:
+            raise
+        except Exception as e:
+            ctx.with_store(lambda store:hybrid_service.review(store,req.episode_id,req.run_id,str(e) or type(e).__name__))
+            raise
+        finally:
+            ctx.progress = report
+            self.sam.release()
+            model = getattr(self.faces, '_model', None)
+            if model is not None:
+                model.to('cpu')
+        return []
+
+    def _draw(self,req,ctx,started):
+        from studio.engine.tags import GENERAL
+
+        [raw]=self._step(req,ctx,'composition','t2i.moss',req.image,(0,.25))
+        image=self._image(ctx,raw)
+        if image.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
+        frames=hybrid.frames(image,len(req.panels))
+        ctx.engine.lend_if_cheap()
+        analysis={'raw':raw,'frames':frames,'panels':[]};protected=Image.new('L',image.size)
+        for pi,(frame,panel) in enumerate(zip(frames,req.panels,strict=True)):
+            self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
+            cut=image.crop(frame);expected=len(panel.cast)
+            bodies=hybrid.foreground(self.bodies.persons(cut),expected,cut.size)
+            faces=self.faces.detect(cut);owned=hybrid.face_owners(bodies,faces)
+            found=[];record={'id':panel.id,'people':found};analysis['panels'].append(record)
+            if bodies:
+                norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
+                keypoints,scores,_=self.bodies.raw(cut,boxes=norm)
+            for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
+                crop=hybrid.crop_box(body,heads,cut.size)
+                source_box=[crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]]
+                [source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':raw,'box':source_box},(.25,.27))
+                context=self._image(ctx,source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
+                person={'source':source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
+                        'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
+                found.append(person)
+                self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
+                positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],crop)
+                local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
+                pos,neg=list(map(local,positive)),list(map(local,negative))
+                points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
+                person['points']=points
+                [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':source,'points':points},(.27,.35))
+                person['mask']=mask_id
+                self._progress(req,ctx,f'validate-mask:{pi+1}',analysis=analysis)
+                mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
+                tags={t.name for t in self.tagger.tag(hybrid.masked_person(context,mask)) if t.category==GENERAL}
+                person['tags']=sorted(tags)
+                full=Image.new('L',image.size);full.paste(mask.resize((source_box[2]-source_box[0],source_box[3]-source_box[1]),Image.Resampling.NEAREST),source_box[:2])
+                hybrid.validate_separation(full, protected)
+                protected=ImageChops.lighter(protected,full)
+                self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
+            assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].tags for key in panel.cast})
+            for person,key in zip(found,assigned,strict=True):person['cast']=key
+        self._progress(req,ctx,'cleanup',analysis=analysis)
+        self.sam.release()
+        model=getattr(self.faces,'_model',None)
+        if model is not None:model.to('cpu')
+        pieces=[]
+        cleanup=hybrid.balloon_mask(image,protected)
+        if cleanup.getbbox():
+            contours,_=cv2.findContours(np.asarray(cleanup),cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+            polygons=[cv2.approxPolyDP(c,1,True).reshape(-1,2).tolist() for c in contours if cv2.contourArea(c)>0]
+            [mask_id]=self._step(req,ctx,'cleanup-mask','comic.hybrid_mask',{'source':raw,'polygons':polygons})
+            prompt='architecture, building, wall, window, perspective, detailed background, no humans, no text'
+            [clean]=self._step(req,ctx,'cleanup-paint','inpaint.anima',{**hybrid.CORRECTION,'source':raw,'mask':mask_id,
+                'prompt':prompt,'negative_prompt':hybrid.NEGATIVE,'strength':1,'seed':req.image['seed']},(.35,.42))
+            pieces.append({'before':raw,'corrected':clean,'mask':mask_id,'box':[0,0,image.width,image.height]})
+        cast={key:a.model_dump() for key,a in req.actors.items()}
+        total=max(1,sum(len(p['people']) for p in analysis['panels']));at=0
+        for pi,(panel,record) in enumerate(zip(req.panels,analysis['panels'],strict=True)):
+            for bi,person in enumerate(record['people']):
+                actor=req.actors[person['cast']]
+                if actor.reference is None:continue
+                self._progress(req,ctx,f'correct:{pi+1}:{actor.name}',analysis=analysis)
+                request={**hybrid.CORRECTION,'source':person['source'],'mask':person['mask'],
+                    'prompt':hybrid.correction_prompt(req.style,cast[person['cast']],panel.description,cast),
+                    'negative_prompt':hybrid.NEGATIVE,'loras':prompts.merge(actor.loras,panel.loras),'seed':(req.image['seed']+at+1)%2**32,
+                    'snapref':{'images':[actor.reference],'mode':'cs','strength':0,'megapixels':1,'version':'v2a-pre2'}}
+                [corrected]=self._step(req,ctx,f'correct:{pi}:{bi}','inpaint.anima',request,(.42+.4*at/total,.42+.4*(at+1)/total));at+=1
+                person['corrected']=corrected
+                pieces.append({'before':person['source'],'corrected':corrected,'mask':person['mask'],'box':person['box']})
+        [composite]=self._step(req,ctx,'composite','comic.hybrid_composite',{'source':raw,'pieces':pieces},(.82,.86))
+        corrected=self._image(ctx,composite)
+        ctx.engine.lend_if_cheap()
+        for panel, record, frame in zip(req.panels, analysis['panels'], frames, strict=True):
+            final_tags = []
+            for person in record['people']:
+                self._progress(req,ctx,f'verify:{panel.id}:{person["cast"]}',analysis=analysis,composite=composite)
+                mask = self._image(ctx, person['mask'], 'L')
+                crop = corrected.crop(person['box']).resize(mask.size, Image.Resampling.LANCZOS)
+                found = {t.name for t in self.tagger.tag(hybrid.masked_person(crop, mask)) if t.category == GENERAL}
+                person['final_tags'] = sorted(found);final_tags.append(found)
+                self._progress(req,ctx,f'verify:{panel.id}:{person["cast"]}',analysis=analysis,composite=composite)
+            try:
+                final_ids = hybrid.assign(final_tags, {key: req.actors[key].tags for key in panel.cast})
+            except hybrid.Review as e:
+                raise hybrid.Review(f'panel {req.panels.index(panel)+1}: {e}') from e
+            if final_ids != [p['cast'] for p in record['people']]:
+                raise hybrid.Review('corrected people no longer match their assigned character references')
+        self._progress(req,ctx,'verify-identities',analysis=analysis,composite=composite)
+        boxes=[[round(a*1702/1024),round(b*2400/1440),round(c*1702/1024),round(d*2400/1440)] for a,b,c,d in frames]
+        cuts=self._step(req,ctx,'cuts','comic.page_cut',{'source':composite,'size':[1702,2400],'boxes':boxes},(.86,.9))
+        annotations=[];detections={}
+        for frame,panel,record in zip(frames,req.panels,analysis['panels'],strict=True):
+            cut=corrected.crop(frame);people=record['people']
+            owned=hybrid.face_owners([(p['body'],p['confidence']) for p in people],self.faces.detect(cut))
+            heads=[];bodies=[];det_faces=[];identified=[]
+            for person,faces in zip(people,owned,strict=True):
+                mask=self._image(ctx,person['mask'],'L');a,b,c,d=person['crop']
+                field=Image.new('L',cut.size);field.paste(mask.resize((c-a,d-b),Image.Resampling.NEAREST),(a,b))
+                head,source=hybrid.head_region(field,faces,person['pose'],person['pose_scores']);a,b,c,d=head
+                dx,dy=(c-a)*.12,(d-b)*.12
+                head=[max(0,a-dx),max(0,b-dy),min(cut.width,c+dx),min(cut.height,d+dy)]
+                heads.append({'cast':person['cast'],'head':head,'source':source})
+                identified.append({'identified':person['cast'],
+                                   'box':[v/s for v,s in zip(head,(cut.width,cut.height,cut.width,cut.height))],
+                                   'tags':person['final_tags'],'source':'masked_tags'})
+                bounds=field.getbbox();bodies.append({'box':[v/s for v,s in zip(bounds,(cut.width,cut.height,cut.width,cut.height))],'score':person['confidence']})
+                det_faces.extend({'box':[v/s for v,s in zip(box,(cut.width,cut.height,cut.width,cut.height))],'score':score} for box,score in faces if score>=.5)
+            annotations.append(heads);detections[panel.id]={'size':list(cut.size),'faces':det_faces,'bodies':bodies,'errors':{},
+                                                           'identified_people':identified}
+        self._progress(req,ctx,'lettering',analysis=analysis,composite=composite)
+        got=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
+        if got is None:raise Cancelled
+        original_page=got[3];page_ticket=service._hash(original_page.model_dump(mode='json'))
+        page=hybrid_service.build_page(original_page,frames,cuts,annotations)
+        placed,records=bubbles.place(page,detections,{})
+        self._progress(req,ctx,'lettering',analysis=analysis,composite=composite,
+                       proposed_page=placed.model_dump(mode='json'),placements=records,detections=detections)
+        self._validate_lettering(placed,detections,records)
+        timing={'total':round(time.monotonic()-started,3)}
+        accepted=ctx.with_store(lambda store:hybrid_service.finish(store,req.episode_id,req.run_id,frames,cuts,annotations,timing,
+                                                                placed,records,detections,page_ticket))
+        if not accepted:raise Cancelled
+        ctx.progress(1)
+
+    @staticmethod
+    def _validate_lettering(page,detections,records):
+        layouts=lettering.page(page);owners=page.owners()
+        for b in page.bubbles:
+            if str(b.id) not in layouts:continue
+            owner,line=owners[b.line_id];lay=layouts[str(b.id)]
+            if lay.overflow:raise hybrid.Review(f'panel {owner.order+1}: dialogue does not fit')
+            flags=records[str(b.id)].get('attention',[])
+            if flags:raise hybrid.Review(f"panel {owner.order+1}: balloon placement needs review ({', '.join(flags)})")
+            x,y,w,h=lay.box
+            occ=bubbles.occupancy(owner,detections.get(str(owner.id)))
+            if any(max(0,min(x+w,c)-max(x,a))*max(0,min(y+h,d)-max(y,bb))>1 for a,bb,c,d in occ.faces):
+                raise hybrid.Review(f'panel {owner.order+1}: the fitted dialogue overlaps a protected head')
+            if line.speaker_ref and line.emotion!='narration':
+                if b.tail is None:raise hybrid.Review(f'panel {owner.order+1}: the speaker has no visible balloon tail')
+                tip=(b.tail[0]*1702,b.tail[1]*2400)
+                if lay.shape is not None and cv2.pointPolygonTest(np.asarray(lay.shape.body,np.float32),tip,False)>=0:
+                    raise hybrid.Review(f'panel {owner.order+1}: the fitted balloon hides its tail')

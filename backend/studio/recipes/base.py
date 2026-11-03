@@ -7,6 +7,7 @@ returns their artifact ids. Each step's request names the previous step's ids, s
 by themselves. A cancel stops the running step; what earlier steps saved stays.
 """
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationInfo
@@ -17,16 +18,18 @@ from studio.pipelines.base import ArtifactRef
 PLANNED = -1
 
 
-def check_step(info: ValidationInfo, pipeline: str, request: dict, planned: tuple[str, ...] = ()) -> dict:
+def check_step(info: ValidationInfo, pipeline: str, request: dict, planned: tuple[str, ...] | Mapping[str, str] = ()) -> dict:
     """`request` validated against the named pipeline at submit, with every field in `planned`
-    (ids that earlier steps will produce) standing in as an image; returned as that pipeline
+    (ids that earlier steps will produce) standing in with its declared kind, defaulting to image; returned as that pipeline
     stores it, defaults and a drawn seed filled in, the planned fields left out."""
     context = dict(info.context or {})
     pipelines = context.get("pipelines")
     if pipelines is None or pipeline not in pipelines:
         raise ValueError(f"the recipe needs pipeline {pipeline!r}, which this server does not run")
     lookup = context.get("artifacts")
-    stub = ArtifactRef("image", Path(), 1024, 1024)
-    context["artifacts"] = lambda id: stub if id == PLANNED else (lookup(id) if lookup else None)
-    req: BaseModel = pipelines[pipeline].Request.model_validate({**request, **dict.fromkeys(planned, PLANNED)}, context=context)
+    values = {key: PLANNED - i for i, key in enumerate(planned)}
+    stubs = {id: ArtifactRef(planned[key] if isinstance(planned, Mapping) else "image", Path(), 1024, 1024)
+             for key, id in values.items()}
+    context["artifacts"] = lambda id: stubs[id] if id in stubs else (lookup(id) if lookup else None)
+    req: BaseModel = pipelines[pipeline].Request.model_validate({**request, **values}, context=context)
     return req.model_dump(exclude=set(planned))

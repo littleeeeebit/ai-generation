@@ -240,7 +240,7 @@ PICTURES = 2
 # MOSS 3: a panel on MOSS Base, the card's sampling (t2i.moss's defaults) at the render's megapixels,
 # CharRef drawing its first staged character from that character's first reference.
 MOSS_RENDER = {"variant": "base", "megapixels": RENDER["megapixels"], "batch": 1}
-PIPELINE = {"anima": "t2i.anima", "moss": "t2i.moss", "moss_page": "t2i.moss"}
+PIPELINE = {"anima": "t2i.anima", "moss": "t2i.moss", "moss_page": "t2i.moss", "hybrid": "t2i.moss"}
 # MOSS 4: a page on MOSS Base at its layout's canvas (pagelayout.CAP), the card's sampling, started
 # from the layout's scaffold (comic.page_scaffold: white gutters, the frames outlined) at this
 # strength: from noise the model draws its own grid, not the layout's. Measured on one page
@@ -261,12 +261,12 @@ PAGE_SKIPS = {"colour": "the page is one render: its panels already share its pa
 
 def moss(es: EpisodeSettings) -> bool:
     """Either MOSS renderer: every Anima-only stage is skipped (ANIMA_ONLY)."""
-    return es.renderer in ("moss", "moss_page")
+    return es.renderer in ("moss", "moss_page", "hybrid")
 
 
 def paged(es: EpisodeSettings) -> bool:
     """MOSS 4: each page drawn at once by MOSS from its layout."""
-    return es.renderer == "moss_page"
+    return es.renderer in ("moss_page", "hybrid")
 
 
 def detailing(es: EpisodeSettings) -> bool:
@@ -519,9 +519,12 @@ def panel(ps: list[Page], panel_id: str) -> Panel | None:
 def create(store: Store, title: str, page_count: int) -> Episode:
     ps = [blank_page(i) for i in range(page_count)]
     Pages(pages=ps)  # the same checks a save gets
-    st = {"cfg_end": CFG_END}  # a new episode renders at the image default; an older one has none: 1
+    st = {"cfg_end": CFG_END, "renderer": "hybrid"}
+    values = _settings_storage(EpisodeSettings(renderer='hybrid', cfg_end=CFG_END, candidates=1, detail_faces=False,
+                               colour_match=False, unify={'enabled': False}).model_dump(mode='json'), st)
+    values.update(_sfx_storage(_page_storage(json.loads(_dump(ps)), st)))
     return store.add(Episode(id=str(uuid.uuid4()), title=title, schema_version=SCHEMA_VERSION,
-                             **_sfx_storage(_page_storage(json.loads(_dump(ps)), st))))
+                             **values))
 
 
 def bind(store: Store, sc: Script, ps: list[Page]) -> None:
@@ -681,6 +684,10 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     panel it continues from); an Anima panel hashes as before. Speed 2: an Anima panel's CFG end,
     when it is not 1. Episode style settings count even when deduped or skipped, so an edit
     stales every panel and its recorded skip information; empty styles preserve old hashes."""
+    if es.renderer == "hybrid":
+        from studio.comic.hybrid_service import input_hash as hybrid_hash
+
+        return hybrid_hash(page_with(ps, p), sc, es)
     if paged(es):
         return page_input_hash(page_with(ps, p), sc, es, ps)
     r = prompts.resolve(p, sc, es)
@@ -1245,161 +1252,12 @@ def candidate_step(image: dict, cont: dict | None, source: int | None, seed: int
 def start_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
                  panel_id: str, count: int | None = None, resume: bool = False, scorer_missing: str | None = None,
                  keep: int | None = None, draw: Callable[[dict], int] | None = None) -> dict:
-    """Queue comic.render for one panel: `count` candidates (None: the episode's setting) from a
-    new base seed, or with `resume` the panel's interrupted group, only its missing candidates
-    rendered, or with `keep` (phase 14, from keep) the current group with that candidate kept,
-    nothing rendered, only its face detail. More than one needs the scorer (`scorer_missing`:
-    scoring.missing, why it cannot score; Invalid before anything is queued) unless nothing is to
-    be scored. A panel that continues from another renders by i2i from that panel's image (source;
-    Invalid when it cannot), cropped first when the sizes differ. Phase 16: the pose (poses.plan)
-    is drawn at the render size by `draw` (poses.draw) and sent as a control with the panel's picked
-    maps, to t2i and a continuation's i2i alike; a pinned pose gone or changed, or more controls than
-    a render takes, is Invalid before anything is drawn or queued. A resumed or kept group keeps the
-    controls its candidates were drawn with. `submit` is the queue's
-    (pydantic.ValidationError for a request a step refuses, a removed LoRA among them). The request
-    is resolved here, once, from the episode's sheet copies, and sent with no `characters`. Submit
-    and the stage write happen with no await between them, so the run and its planned steps are
-    stored before the worker can start the job. MOSS 3: on MOSS the candidates are t2i.moss with the
-    picture_lead's first reference, and the snapshot records the picture and what the panel skips
-    (`skipped`: ANIMA_ONLY's stages that would have run on Anima, each with its reason)."""
-    st = state(ep)
-    if request_id in st["requests"]:
-        run = st["runs"][st["requests"][request_id]]
-        return {"run_id": run["id"], "job_id": run["job_id"], "revision": ep.revision}
-    if ep.revision != revision:
-        raise Conflict(f"the episode changed since revision {revision}; reload it")
-    ps, sc, es = pages(ep), script(ep), settings(ep)
-    if paged(es):  # MOSS 4: the panel's whole page, at once
-        return start_page_render(store, submit, ep, revision, request_id, panel_id)
-    p = panel(ps, panel_id)
-    if p is None:
-        raise Invalid(f"no panel {panel_id} in this episode")
-    r, fin = resolved(p, sc, es, ps)
-    link = source(ps, st, sc, es, p)
-    run_id, h = str(uuid.uuid4()), input_hash(p, sc, es, ps)
-    # An expansion expands the prompt without its render hint, which the job appends after it.
-    prompt = fin.locked if es.expand else fin.positive
-    image = {**RENDER, "prompt": prompt, "loras": r.loras, "ratios": [_ratio(p)], "cfg_end": es.cfg_end}
-    if moss(es):  # t2i.moss adds CharRef's prefix once when there is a picture
-        image = {**MOSS_RENDER, "prompt": prompt, "ratios": [_ratio(p)]}
-    expand = {**es.expand.model_dump(), "idea": _idea(p, r)} if es.expand else None
-    prev = None
-    if resume or keep is not None:
-        if keep is not None:  # keep checked the run and the candidate
-            prev = _current_run(st, panel_id)
-            group = group_of(prev).model_copy(update={"timing": {}})
-            if group.selected_index != keep:
-                group.selected_index, group.selected_by = keep, "manual"
-                group.selections.append(Selection(index=keep, by="manual", at=now().isoformat()))
-        else:
-            found = resumable(st, panel_id, h)
-            if found is None:
-                raise Invalid("this panel has no interrupted candidates to resume, or it changed since they were made; render it")
-            prev, group = found
-            group = group.model_copy(update={"score_error": None, "timing": {}})
-        if prev["snapshot"].get("expanded"):  # the candidates it rendered share one expansion: so do the rest
-            image["prompt"], expand = prev["snapshot"]["prompt"], None
-    else:
-        n = count or es.candidates
-        base = secrets.randbelow(2**32)
-        group = PanelCandidates(count=n, base_seed=base, items=[PanelCandidate(index=i, seed=s) for i, s in enumerate(seeds(base, n))])
-    if group.count > 1 and scorer_missing and keep is None:
-        raise Invalid(scorer_missing)
-    skipped, shown = [], None  # MOSS: what it skips (ANIMA_ONLY) and its Picture 1
-    if moss(es):
-        lead = picture_lead(p, sc, ps)
-        drew = (prev or {}).get("snapshot", {}).get("picture")  # carried candidates keep the picture they were drawn from
-        ref = drew["artifact_id"] if drew and drew["lead"] == lead else picture(store, lead)
-        if ref is not None:
-            image["reference"] = ref
-        shown = {"lead": lead, "artifact_id": ref}
-        skipped = _skips(store, p, r, es)
-        pose, controls = None, []
-    elif prev is not None:
-        pose, controls = prev["snapshot"].get("pose"), prev["snapshot"].get("controls", [])
-    else:
-        pose = poses.plan(store, p, render_size(p))
-        if pose["status"] == "error":
-            raise Invalid(f"panel {p.order + 1}: {pose['reason']}")
-        if why := poses.overflow(pose, p):
-            raise Invalid(f"panel {p.order + 1}: {why}")
-        if pose["status"] == "applied":
-            pose["control_artifact_id"] = draw(pose)
-        controls = poses.controls(pose, p)
-        pose = {k: v for k, v in pose.items() if k != "keypoints"}
-    image.pop("controls", None)
-    if controls:  # none: the request is as it was before poses
-        image["controls"] = controls
-    shown_refs = []  # plan 24: an Anima panel's staged leads and their references; a continuation keeps its source's people
-    if not moss(es) and link is None:
-        shown_refs = prev["snapshot"].get("pictures", []) if prev is not None else pictures(store, p, sc, ps)
-        if images := snapref_images(shown_refs):
-            image["snapref"] = {"images": images}
-    cont = None
-    if link is not None:
-        t, src = link
-        art = store.get(Artifact, src)
-        if art is None:
-            raise Invalid(f"the image #{src} this panel continues from is gone: render the panel it continues from again")
-        size = render_size(p)
-        # The crop is placed by its step (comic.crop runs the face detector); record_crop adds the box.
-        focus = p.continuation_focus and list(p.continuation_focus)
-        crop = None if (art.width, art.height) == size else {"size": list(size), "focus": focus}
-        cont = {"panel_id": str(t.id), "source": src, "crop": crop, "crop_artifact_id": None, "strength": p.continuation_strength}
-        held = (prev or {}).get("snapshot", {}).get("continuation")
-        if crop and held and held["source"] == src and held["crop"] and held["crop_artifact_id"] is not None \
-                and {k: held["crop"].get(k) for k in crop} == crop:  # the crop the carried candidates were drawn from
-            cont["crop"], cont["crop_artifact_id"] = held["crop"], held["crop_artifact_id"]
-    todo = group.missing() if keep is None else []
-    job = submit("comic.render", {
-        "episode_id": ep.id, "panel_id": panel_id, "run_id": run_id, "input_hash": h,
-        "image": {**image, "seed": group.base_seed}, "expand": expand, "colour_mode": fin.mode, "hint": fin.hint or None,
-        "count": group.count, "candidates": [_to_render(c) for c in todo],
-        "continuation": cont, "detail": _detail(p, r, fin.mode, es), "keep": keep, "renderer": es.renderer,
-        "identity": None if moss(es) else [s.tags for s in r.leads],
-    })  # fmt: skip
-    sent = json.loads(job.request_json)
-    concrete = sent["image"]  # as t2i stores it, with its defaults
-    drawn = cont and (cont["source"] if not cont["crop"] else cont["crop_artifact_id"])  # None: the crop is still to make
-    steps = []
-    parent = drawn or concrete.get("reference")  # i2i's source, or MOSS's Picture 1
-    for c in todo:
-        name, request = candidate_step(strengthened(concrete, c.strength), cont, drawn, c.seed, PIPELINE[es.renderer])
-        steps.append({"target": panel_id, "pipeline": name, "request_hash": _hash(request), "seed": c.seed,
-                      "parents": [parent] if parent else [], "outputs": None, "candidate": c.index})  # fmt: skip
-    snap = _snapshot(r, fin, concrete, expand, p, group, sent["detail"], cont, pose)
-    if moss(es):
-        snap = {k: v for k, v in snap.items() if k != "hash"} | {"renderer": "moss", "picture": shown, "skipped": skipped}
-        snap["hash"] = _hash(snap)
-    elif shown_refs:
-        snap = {k: v for k, v in snap.items() if k != "hash"} | {"pictures": shown_refs}
-        snap["hash"] = _hash(snap)
-    if prev is not None and expand is None and es.expand:  # the carried expansion, as the run it resumes recorded it
-        snap = {k: v for k, v in snap.items() if k != "hash"} | {k: prev["snapshot"][k] for k in ("expand", "expanded", "mono")}
-        snap["hash"] = _hash(snap)
-    st["runs"][run_id] = {
-        "id": run_id, "stage": "render", "targets": [panel_id], "request_id": request_id, "input_hash": h,
-        "job_id": job.id, "status": "running", "outputs": [], "error": None, "steps": steps, "attention": None,
-        "snapshot": snap, "resumed_from": prev and prev["id"],
-        "keep": keep, "detail_hash": detail_hash(es), "phase": "rendering" if keep is None else "detailing",
-        "checks_identity": bool(sent["identity"]),  # plan 24: its candidates are checked before any is chosen
-    }  # fmt: skip
-    put_group(st["runs"][run_id], group)  # a carried group keeps its identity checks and retry
-    st["requests"][request_id] = run_id
-    st["panels"][panel_id] = {**st["panels"].get(panel_id, {}), "run_id": run_id}
-    ep = _write(store, ep, revision, stage_state_json=json.dumps(st))
-    return {"run_id": run_id, "job_id": job.id, "revision": ep.revision}
+    """Queue the single resumable comic page workflow; legacy renderer settings are history."""
+    from studio.comic.hybrid_service import start
 
-
-def _skips(store: Store, p: Panel, r: prompts.Resolved, es: EpisodeSettings) -> list[dict]:
-    """What a MOSS panel skips that would have run on Anima, each with its reason (ANIMA_ONLY)."""
-    posed = poses.plan(store, p, render_size(p))["status"] in ("applied", "error") or bool(p.controls)
-    would = {"loras": bool(r.loras), "pose": posed, "continuation": p.continues_from is not None,
-             "detail": es.detail_faces, "unify": es.unify.enabled and p.scene_id is not None}
-    return [{"stage": k, "reason": ANIMA_ONLY[k]} for k, on in would.items() if on]
-
-
-# --- MOSS 4: a page at once -----------------------------------------------------------------------
+    if keep is not None:
+        raise Invalid("face-detail jobs are retired; keep a saved candidate or render the hybrid page")
+    return start(store, submit, ep, revision, request_id, panel_id, resume)
 
 
 def start_page_render(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision: int, request_id: str,
@@ -1531,7 +1389,7 @@ def page_failed(store: Store, episode_id: str, run_id: str, error: str) -> None:
 def page_estimate(st: dict) -> dict | None:
     """What one page's render has taken in this episode (MOSS 4), as render_estimate does for candidates."""
     times = [r["timing"]["total"] for r in st["runs"].values()
-             if r["stage"] == "page" and r["status"] == "done" and r["timing"].get("total")]  # fmt: skip
+             if r["stage"] == "page" and r["status"] == "done" and not r.get('resumed_from') and r["timing"].get("total")]  # fmt: skip
     recent = times[-ESTIMATE_SAMPLES:]
     return {"low": min(recent), "high": max(recent), "samples": len(recent)} if recent else None
 
@@ -1947,10 +1805,7 @@ def keep(store: Store, submit: Callable[[str, dict], Job], ep: Episode, revision
         return ep
     if ep.revision != revision:
         raise Conflict(f"the episode changed since revision {revision}; reload it")
-    if detailing(es) and not current:
-        start_render(store, submit, ep, revision, str(uuid.uuid4()), panel_id, keep=index)
-        return store.get(Episode, ep.id)
-    if not current:  # detail is off
+    if item.detail is None:
         item.detail = Detail(status="disabled", hash=detail_hash(es))
     if group.selected_index != index:
         group.selected_index, group.selected_by = index, "manual"
@@ -2104,7 +1959,7 @@ def showing(page: Page, panels_: dict, st: dict, es: EpisodeSettings | None = No
 def page_drawn(st: dict, p: Panel) -> bool:
     """Whether the image p holds is a page render's cut (MOSS 4), whatever its latest run: a page
     render queued, failed or cancelled over an Anima image leaves that image, and its sounds, vector."""
-    return p.image_id is not None and any(r["stage"] == "page" and p.image_id in r["outputs"] for r in st["runs"].values())
+    return p.image_id is not None and any(r["stage"] == "page" and not r.get('hybrid') and p.image_id in r["outputs"] for r in st["runs"].values())
 
 
 def colour_unfinished(page: Page, panels_: dict, sc: Script) -> str | None:

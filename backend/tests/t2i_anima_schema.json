@@ -387,6 +387,22 @@
      "default": false,
      "title": "In Uncond",
      "type": "boolean"
+    },
+    "version": {
+     "anyOf": [
+      {
+       "enum": [
+        "v1a",
+        "v2a-pre2"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Version"
     }
    },
    "required": [

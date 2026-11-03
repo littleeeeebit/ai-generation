@@ -57,3 +57,14 @@ class Sam:
         masks = self._processor.post_process_masks(out.pred_masks.float().cpu(), inputs["original_sizes"])
         m = masks[0][0, 0].numpy()  # image 0, object 0, the one mask
         return Image.fromarray((m > 0).astype("uint8") * 255)  # 2-D uint8: mode L
+
+    def release(self) -> None:
+        """Drop the segmentation model and its cached embedding before comic inpainting."""
+        import gc
+
+        import torch
+
+        self._cached = self._model = self._processor = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
