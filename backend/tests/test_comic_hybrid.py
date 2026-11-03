@@ -46,7 +46,10 @@ def test_slanted_gutters_keep_the_actual_polygons_and_read_right_to_left():
     assert len(found) == 3 and min(x for x,y in found[0]) > min(x for x,y in found[1])
     assert len({x for x,y in found[0]}) > 2
     frames = [(min(x for x,y in p),min(y for x,y in p),max(x for x,y in p),max(y for x,y in p)) for p in found]
-    source = Page(index=0,side='left',panels=[Panel(order=i,polygon=[(x/512,y/720) for x,y in p]) for i,p in enumerate(regions)])
+    source = Page(index=0,side='left',panels=[Panel(order=i,polygon=[(x/512,y/720) for x,y in p])
+                                          for i,p in enumerate([regions[1], regions[0], regions[2]])])
+    prompt = hybrid.composition_prompt(source, [{'description': f'scene {i}', 'cast': []} for i in range(3)], {}, '')
+    assert 'TOP RIGHT PANEL: scene 0.' in prompt and 'TOP LEFT PANEL: scene 1.' in prompt
     rendered = hybrid_service.build_page(source,frames,[1,2,3],[[],[],[]],found)
     assert overlaps(rendered) is None
     assert rendered.panels[0].polygon == [(x/1024,y/1440) for x,y in found[0]]
@@ -72,6 +75,60 @@ def test_composition_preserves_monochrome_and_never_sends_dialogue_to_moss():
     assert 'PRIVATE FIXTURE DIALOGUE' not in prompt and 'ink drawing' in prompt
     assert 'numbered' not in prompt and 'PANEL 1' not in prompt
     assert 'SINGLE FULL-WIDTH PANEL' in prompt
+
+
+@pytest.mark.parametrize('boxes,labels,structure', [
+    ([(.52, 0, 1, .48), (.52, .52, 1, 1), (0, 0, .48, 1)],
+     ['RIGHT TOP PANEL', 'RIGHT BOTTOM PANEL', 'LEFT FULL-HEIGHT PANEL'],
+     'two columns from right to left (right: two rows from top to bottom'),
+    ([(.52, 0, 1, 1), (0, 0, .48, .48), (0, .52, .48, 1)],
+     ['RIGHT FULL-HEIGHT PANEL', 'LEFT TOP PANEL', 'LEFT BOTTOM PANEL'],
+     'left: two rows from top to bottom'),
+    ([(0, 0, 1, .3), (.52, .34, 1, .65), (.52, .69, 1, 1), (0, .34, .48, 1)],
+     ['TOP FULL-WIDTH PANEL', 'BOTTOM RIGHT TOP PANEL', 'BOTTOM RIGHT BOTTOM PANEL', 'BOTTOM LEFT PANEL'],
+     'bottom: two columns from right to left (right: two rows from top to bottom'),
+    ([(.52, 0, 1, .48), (0, 0, .48, .48), (0, .52, 1, 1)],
+     ['TOP RIGHT PANEL', 'TOP LEFT PANEL', 'BOTTOM FULL-WIDTH PANEL'],
+     'two rows from top to bottom (top: two columns from right to left'),
+])
+def test_composition_preserves_recursive_geometry_and_scene_order(boxes, labels, structure):
+    from studio.comic.models import Page, Panel, rect
+    from studio.comic import hybrid_service
+
+    panels = [Panel(order=i, polygon=rect(a, b, c-a, d-b)) for i, (a, b, c, d) in enumerate(boxes)]
+    doc = Page(index=0, side='left', panels=list(reversed(panels)))
+    before = doc.model_dump()
+    scenes = [{'description': f'scene {i}', 'cast': []} for i in range(len(boxes))]
+    prompt = hybrid.composition_prompt(doc, scenes, {}, '')
+    assert structure in prompt
+    for i, label in enumerate(labels):
+        assert f'{label}: scene {i}.' in prompt
+    assert doc.model_dump() == before
+    image = Image.new('RGB', hybrid.CANVAS, 'white')
+    draw = ImageDraw.Draw(image)
+    for a, b, c, d in boxes:
+        draw.rectangle((round(a*1024), round(b*1440), round(c*1024)-1, round(d*1440)-1),
+                       fill=(150, 170, 180), outline='black', width=3)
+    polygons = hybrid.frame_polygons(image, len(boxes))
+    frames = [(min(x for x,y in p), min(y for x,y in p), max(x for x,y in p), max(y for x,y in p))
+              for p in polygons]
+    rendered = hybrid_service.build_page(doc, frames, list(range(1, len(boxes)+1)), [[] for _ in boxes], polygons)
+    assert [p.id for p in rendered.in_order()] == [p.id for p in panels]
+    for p, (a, b, c, d) in zip(rendered.in_order(), boxes, strict=True):
+        assert p.bounds == pytest.approx((a, b, c-a, d-b), abs=.006)
+
+
+@pytest.mark.parametrize('boxes', [
+    [(0, 0, .48, 1), (.52, 0, 1, .48), (.52, .52, 1, 1)],
+    [(0, 0, .65, .3), (.7, 0, 1, .65), (.35, .7, 1, 1), (0, .35, .3, 1)],
+])
+def test_composition_refuses_contradictory_or_unsliceable_reading_paths(boxes):
+    from studio.comic.models import Page, Panel, rect
+
+    doc = Page(index=0, side='left', panels=[Panel(order=i, polygon=rect(a, b, c-a, d-b))
+                                         for i, (a, b, c, d) in enumerate(boxes)])
+    with pytest.raises(hybrid.Review, match='reading|structure'):
+        hybrid.composition_prompt(doc, [{'description': 'scenery', 'cast': []}] * len(boxes), {}, '')
 
 
 def test_correction_preserves_artist_syntax_and_finalises_monochrome_after_identity_tags():
@@ -164,6 +221,24 @@ def test_assignment_uses_distinguishing_tags_instead_of_left_right_order():
     assert hybrid.assign([{"long_hair", "denim_jacket"}, {"short_hair"}], cast) == ["lead:2", "lead:1"]
     for found in [[{"black_hair"}, {"short_hair"}], [{"short_hair"}, {"short_hair"}], [{"long_hair", "short_hair"}, {"long_hair"}]]:
         with pytest.raises(hybrid.Review):
+            hybrid.assign(found, cast)
+
+
+@pytest.mark.parametrize('count', [1, 2])
+@pytest.mark.parametrize('evidence,accepted', [
+    (set(), False), ({'smile', 'standing'}, False), ({'short_hair'}, False),
+    ({'long_hair'}, True), ({'denim_jacket'}, True), ({'long_hair', 'denim_jacket'}, True),
+])
+def test_every_person_requires_positive_identity_evidence(count, evidence, accepted):
+    cast = {'lead:1': 'long_hair, denim_jacket'}
+    found = [evidence]
+    if count == 2:
+        cast['lead:2'] = 'white hair, red eyes'
+        found.append({'white_hair', 'red_eyes'})
+    if accepted:
+        assert hybrid.assign(found, cast) == list(cast)
+    else:
+        with pytest.raises(hybrid.Review, match='uniquely identify'):
             hybrid.assign(found, cast)
 
 

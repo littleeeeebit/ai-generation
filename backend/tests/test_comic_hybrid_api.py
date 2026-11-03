@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from conftest import wait_for
 from test_comic import FakeMoss, new_episode, save, render_panel, get
+from test_characters import upload
+from test_comic_moss import character
 
 from studio.api.app import create_app
 from studio.engine.catalogue import ENTRIES
@@ -109,6 +111,89 @@ def test_an_unresolved_panel_refuses_the_whole_page_before_queueing(world):
     assert r.status_code == 422 and 'no prompt' in r.text
     assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
     assert world.moss.requests == []
+
+
+def test_layout_preview_and_queue_preserve_stacks_and_refuse_conflicting_order(world):
+    import copy
+    from studio.comic.models import rect
+
+    c = world.c;ep = scenery_episode(c)
+    first = ep['pages'][0]['panels'][0]
+    boxes = [(.52, 0, .48, .48), (.52, .52, .48, .48), (0, 0, .48, 1)]
+    panels = [{**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': i,
+               'polygon': rect(*box), 'prompt': f'empty scenery {i}', 'lines': []} for i, box in enumerate(boxes)]
+    ep['pages'][0]['panels'] = panels
+    ep['pages'][0]['bubbles'] = []
+    response = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0]})
+    assert response.status_code == 200, response.text
+    previews = response.json()['resolved']
+    assert all(p['error'] is None for p in previews.values())
+    prompt = previews[panels[0]['id']]['hybrid']['prompt']
+    assert 'right: two rows from top to bottom' in prompt
+    assert 'RIGHT BOTTOM PANEL: empty scenery 1.' in prompt
+    panels[0]['order'], panels[2]['order'] = 2, 0
+    response = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0]})
+    assert response.status_code == 200, response.text
+    assert all('reading path' in p['error'] for p in response.json()['resolved'].values())
+    saved = save(c, ep)
+    assert saved.status_code == 200, saved.text
+    ep = saved.json()
+    before = len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    response = render_panel(c, ep)
+    assert response.status_code == 422 and 'reading path' in response.text
+    assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
+
+
+@pytest.mark.parametrize('phase', ['initial', 'corrected', 'resumed'])
+def test_single_person_identity_failure_stops_before_acceptance(settings, comic_hybrid_models, phase):
+    from conftest import person_hybrid_pipelines
+    from studio.comic import service
+    from studio.engine.tagger import Tag
+    from studio.jobs.store import Episode
+
+    source = Scenery()
+    pipelines = person_hybrid_pipelines(settings, source)
+    recipe = next(p for p in pipelines if p.name == 'comic.hybrid')
+    tagged = []
+    def tag(image):
+        tagged.append(image.size)
+        valid = phase == 'resumed' or (phase == 'corrected' and len(tagged) == 1)
+        return [Tag('short_hair' if valid else 'smile', 0, .9)]
+    recipe.tagger.tag = tag
+    with TestClient(create_app(settings, registry(*pipelines), ModelRegistry({})), base_url='http://127.0.0.1') as c:
+        lead = character(c, 'Synthetic lead', 'short hair', [upload(c)])
+        ep = new_episode(c, page_count=1)
+        ep['pages'][0]['panels'][0].update(prompt='standing, park', leads=[lead])
+        saved = save(c, ep)
+        assert saved.status_code == 200, saved.text
+        ep = saved.json();ticket = render_panel(c, ep)
+        assert ticket.status_code == 202, ticket.text
+        job = wait_for(c, ticket.json()['job_id'], 'done', 'failed')
+        assert job['status'] == 'done', job['error']
+        store = c.app.state.store;ep = get(c, ep)
+        if phase == 'resumed':
+            row = store.get(Episode, ep['id']);state = service.state(row)
+            rid = state['hybrid_pages'][ep['pages'][0]['id']]
+            state['runs'][rid]['hybrid']['segmentation']['analysis']['panels'][0]['people'][0]['tags'] = []
+            service.put_state(store, row.id, state)
+            def no_tag(image):raise AssertionError('unsafe saved identity must pause before correction or retagging')
+            recipe.tagger.tag = no_tag
+            ticket = render_panel(c, ep, resume=True, count=None)
+            assert ticket.status_code == 202, ticket.text
+            job = wait_for(c, ticket.json()['job_id'], 'done', 'failed')
+            assert job['status'] == 'done', job['error']
+        row = store.get(Episode, ep['id']);state = service.state(row)
+        run = state['runs'][state['hybrid_pages'][ep['pages'][0]['id']]]
+        assert run['hybrid']['phase'] == 'review' and 'uniquely identify' in run['hybrid']['review']
+        assert run['status'] == 'failed'
+        artifacts = store.job_artifacts(ticket.json()['job_id'])
+        if phase != 'resumed':
+            assert sum(a.pipeline == 'inpaint.anima' for a in artifacts) == (phase == 'corrected')
+            assert not any(a.pipeline == 'comic.page_cut' for a in artifacts)
+            assert get(c, ep)['pages'][0]['panels'][0]['image_id'] is None
+        else:
+            assert artifacts == []
+            assert get(c, ep)['pages'][0]['panels'][0]['image_id'] == ep['pages'][0]['panels'][0]['image_id']
 
 
 @pytest.mark.parametrize('failure', ['missing_file', 'wrong_pipeline', 'extra_output'])

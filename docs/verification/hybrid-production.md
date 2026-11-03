@@ -260,3 +260,60 @@ still applies on other platforms. Generated audit inventories stay outside Git.
 
 Repository-wide verification remains pending and server-owned. No paid call, user-data
 migration, push, PR publication, merge or review was performed.
+
+## Review round 1 repairs
+
+F1 removed the one-person identity shortcut. Every detected person now needs positive
+appearance evidence, including a sole scripted character. The shared check has two existing
+recipe callers: initial reference assignment and final corrected-image verification. The
+separate saved-segmentation branch now checks the saved tags and assignment before reusing
+corrections; it cannot preserve an unsupported assignment from an older receipt. The adjacent
+face-to-speaker identification already required positive evidence and was left unchanged.
+
+`test_every_person_requires_positive_identity_evidence` expresses the rule across twelve
+one- and two-person cases. `test_single_person_identity_failure_stops_before_acceptance`
+exercises the actual recipe and queue with synthetic model transports at initial, corrected
+and resumed stages. Rejected initial or final identities never reach page cuts or acceptance;
+rejected saved identity retains the previous artwork and adds no outputs. These are offline
+safety checks, not new GPU quality measurements.
+
+F2 replaced consecutive top-edge grouping with recursive cuts over the complete geometry,
+using the existing layout library's tier/stack rules. Scene labels follow that same traversal.
+The two compiler callers are the editor preview and new page submission; both now report
+unsupported structure or conflicting reading order without an internal error or queued job.
+The downstream frame-outline ordering and page construction were audited separately: tests
+carry mirrored tall panels, a nested stack and ordinary rows through image-derived frames
+and page construction, preserving panel identities and positions. The existing slanted-frame
+test also checks the prompt, using the same border tolerance as detected outline ordering.
+The library's existing recursive reading and structural scoring remain unchanged. This
+follows manga-craft section 2: a right-hand stack reads top to bottom before its tall left
+neighbour; it must not become three full-width rows.
+
+Before production edits, the new identity and composition properties produced nine failures
+and nine passes, demonstrating both defects. After the final code and test cleanup audit:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_style.py backend/tests/test_comic_layouts.py backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections -q --tb=short --maxfail=3
+```
+
+Result: 142 passed in 115.31 seconds. The cleanup audited those five files, including all
+added and changed tests. None was obsolete, superseded or duplicate: the property tables,
+queue-stage refusal, preview/submission and frame round-trip checks cover different failure
+boundaries. No skip or xfail needed removal.
+
+The normal production backend ran against the new isolated store
+`artifacts/hybrid-review-r1/data` on 8765, with an empty agent-owned environment file and the
+model-directory junction resolving to the repository's model directory. This was a scratch
+store, not the user's normal episode store. A visible browser used the production editor on
+an agent-created three-panel page. The agent selected the top-right panel through the object
+list, edited its prompt and opened the whole-page request. The returned and displayed prompt
+retained the right-hand top/bottom stack beside the full-height left panel, and the screenshot
+was inspected. No page errors or out-of-scope requests occurred. Evidence stays outside Git
+in `artifacts/hybrid-review-r1/results/`; the bounded browser driver is beside it. No provider
+or GPU sampling was called. This verifies editor compilation, not the image model's adherence
+to the new prose. Existing GPU evidence above is not relabelled as a new generation run.
+The backend and Vite listeners were stopped by their verified process IDs after the check.
+
+`npm --prefix frontend run gen:api` produced no contract diff. The frontend build passed with
+the existing Vite configuration and chunk-size warnings. The full repository gate remains
+server-owned for this repair commit.

@@ -1770,7 +1770,7 @@ def router(settings: Settings) -> APIRouter:
             actors, panel_specs = hybrid_service.specification(draft, sc, es)
             composition = hybrid.composition_prompt(draft, panel_specs, actors, es.style_tags)
             hybrid_error = None
-        except (service.Invalid, prompts.Unbound, prompts.Syntax) as e:
+        except (service.Invalid, prompts.Unbound, prompts.Syntax, hybrid.Review) as e:
             actors, panel_specs, composition, hybrid_error = {}, [], '', str(e)
         for p in draft.panels:
             spec = next((item for item in panel_specs if item['id'] == str(p.id)), None)

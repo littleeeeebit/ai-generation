@@ -141,7 +141,7 @@ class ComicHybrid:
             analysis=copy.deepcopy(receipt['analysis'])
             frames,polygons=analysis['frames'],analysis['frame_polygons']
             protected=Image.new('L',image.size)
-            for record in analysis['panels']:
+            for panel, record in zip(req.panels, analysis['panels'], strict=True):
                 for person in record['people']:
                     mask=self._image(ctx,person['mask'],'L');points=person['points']
                     hybrid.validate_mask(mask,[(p['x'],p['y']) for p in points if p['positive']],
@@ -149,6 +149,10 @@ class ComicHybrid:
                     a,b,c,d=person['box'];full=Image.new('L',image.size)
                     full.paste(mask.resize((c-a,d-b),Image.Resampling.NEAREST),(a,b))
                     hybrid.validate_separation(full,protected);protected=ImageChops.lighter(protected,full)
+                assigned = hybrid.assign([set(p['tags']) for p in record['people']],
+                                         {key: req.actors[key].tags for key in panel.cast})
+                if assigned != [p['cast'] for p in record['people']]:
+                    raise hybrid.Review('saved people no longer match their assigned character references')
         else:
             analysis={'raw':raw,'frames':[],'panels':[]}
             self._progress(req,ctx,'validate-frames',analysis=analysis)

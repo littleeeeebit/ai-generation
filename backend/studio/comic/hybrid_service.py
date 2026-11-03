@@ -84,7 +84,11 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
         candidates = [key for key, actor in actors.items() if actor['reference'] is not None]
         lead = max(candidates, key=lambda key: ('faceless' not in actors[key]['tags'], sum(key in p['cast'] for p in panels))) if candidates else None
         seed = secrets.randbelow(2**32)
-        image = {"prompt": hybrid.composition_prompt(page, panels, actors, es.style_tags), "negative_prompt": "",
+        try:
+            composition = hybrid.composition_prompt(page, panels, actors, es.style_tags)
+        except hybrid.Review as e:
+            raise service.Invalid(str(e)) from e
+        image = {"prompt": composition, "negative_prompt": "",
                  "variant": "base", "reference_strength": 1, "ratios": ["1024:1440"], "megapixels": 1.40625,
                  "steps": 50, "cfg": 3, "shift": 5, "uncond_skip_layer": 22, "seed": seed, "batch": 1}
         if lead is not None:image['reference'] = actors[lead]['reference']
