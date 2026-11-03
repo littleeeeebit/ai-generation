@@ -135,7 +135,67 @@ CharRef was missing, at `models/loras/moss_image_charref_v2.safetensors`.
 
 Installation was requested through that backend's constrained CharRef API, with its
 instance UUID. It completed with `ready: true`, status `ready`, and 148,697,656 verified
-bytes. The person's normal-app readiness refresh and required sheet-save confirmation
-remain pending. No private gallery, episode, logs, secrets or user LoRA metadata were
-inspected. Both scratch backends have been stopped; the normal desktop app and Vite remain
-available for the person. Scratch success alone does not complete the task.
+bytes. The person then explicitly required the agent to verify readiness refresh and
+required sheet saves instead of handing that check to them. The revised acceptance is
+an agent-operated check of an agent-created episode in the real normal desktop/backend,
+with the same privacy exclusions and all other completion conditions preserved.
+No private gallery, episode, logs, secrets or user LoRA metadata were inspected.
+Scratch success alone did not complete the task.
+
+The native accessibility helper's pipe was unavailable after its documented retry/reset.
+The normal app was relaunched with its WebView's local CDP debugging connection; its
+successful backend is on port 49123, instance `b751d87f-2de9-477e-9618-b7d653529ff8`, with the
+same resolved model directory and verified CharRef. This is the real Tauri window and
+normal backend, not a separate browser over a scratch installation.
+
+`frontend/tests/normal-moss.html` mounts the production episode editor for only the new
+agent-owned UUID. Global private catalogues are disabled in that verification view;
+its fetch guard permits that episode, its generated jobs/artifacts, new sheet creation
+and nonsecret readiness/configuration only. It returns no fake successful response.
+`tools/normal_moss_check.mjs` operates the native WebView through CDP and asserts the
+Tauri runtime, backend instance and model destination before operating the editor.
+
+The first cold normal-app candidate stalled before model loading. A code-stack-only
+attachment (without locals) located the worker in SciPy's OpenBLAS DLL initialization.
+An isolated windowless subprocess reproduced the hang with the desktop's active stdin
+reader; the same import without that reader, or with SciPy initialized before it, finished.
+The server now initializes `scipy.linalg` before starting its Windows lifetime-pipe
+reader. It retains EOF shutdown and changes no sampling/model code. The interrupted
+agent-owned job 35 was recovered as failed on restart; no user work was inspected.
+
+`conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_server_stdin.py -q`
+passed: **1 passed in 23.01 s** after the final test cleanup. The test starts an actual
+windowless subprocess, imports MOSS on a worker while the lifetime reader is active, then
+closes stdin and verifies shutdown. Its non-Windows skip remains valid because the
+reproduced DLL/pipe interaction is Windows-specific.
+
+The normal desktop check then passed through actual editor clicks. It created one male
+and one female slot in episode `630beb35-eaee-4605-88e4-4d3e914fb114`, named explicitly as
+agent verification. It rechecked the real destination, generated a MOSS candidate in
+each renderer mode, selected each candidate and clicked Save sheet. After saving the
+first, only the second slot remained blocked; after the second, no slot blocker or
+missing-lead blocker remained. Reopening the editor retained both sheet bindings and
+references, and preflight returned an empty blocking list. No paid provider was invoked.
+
+Jobs 36 and 37 took 140.09 and 92.355 seconds, with 6.00 and 6.01 GiB peak allocated VRAM.
+The two agent-generated 832 × 1248 portraits were inspected: a silver-haired man in a
+white shirt and a brown-haired woman with purple eyes in a dark hoodie, both on white.
+The new sheets are 1 and 2, referencing only those generated artifacts 34 and 35.
+`normal-desktop-report.json` records no page errors and no blocked/out-of-scope requests;
+its final result is `PASS: normal native app readiness refresh and two durable sheet saves verified by agent`.
+The screenshot, portraits, request receipt and diagnostic fixtures remain outside Git
+under `artifacts/moss-readiness/results/`. The normal store retains the clearly named
+agent episode/sheets and the verified CharRef installation; existing user records were
+not removed or migrated.
+
+After the check, the session's desktop process 67832, backend 76916 and Vite 73996 were
+stopped after command-line verification. No listener remains on 5173, 8765, 49123 or
+the temporary WebView debugging port 9222. Normal `main.tsx` is unchanged; the debug
+argument applied only to this session's desktop process.
+
+The final cleanup audit also retained `test_server_stdin.py` and the assert-based
+normal-app browser check: they cover the reproduced desktop cold-start regression and
+the required real normal-backend persistence flow, respectively. No test was removed.
+`npm run lint` passed again with the same six existing warnings, and
+`node --check tools/normal_moss_check.mjs` passed. The earlier build evidence applies
+to the unchanged production frontend; the verification view ran successfully in Vite.

@@ -65,6 +65,18 @@ from studio.recipes.t2v_anima_h3 import T2VAnimaH3
 from studio.recipes.t2v_anima_wan import T2VAnimaWan
 
 
+def watch_stdin_shutdown(on_eof) -> None:
+    if sys.platform == "win32":
+        # OpenBLAS DLL initialization can deadlock behind an active stdin read on Windows.
+        import scipy.linalg  # noqa: F401
+
+    def watch():
+        sys.stdin.read()
+        on_eof()
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 async def serve(app, port: int, exit_on_stdin_eof: bool) -> None:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", port))
@@ -78,11 +90,7 @@ async def serve(app, port: int, exit_on_stdin_eof: bool) -> None:
     print(f"STUDIO_READY port={sock.getsockname()[1]}", flush=True)
     if exit_on_stdin_eof:
         # The launcher holds our stdin; if it dies without killing us, EOF arrives and we exit.
-        def watch():
-            sys.stdin.read()
-            server.should_exit = True
-
-        threading.Thread(target=watch, daemon=True).start()
+        watch_stdin_shutdown(lambda: setattr(server, "should_exit", True))
     await task
 
 
