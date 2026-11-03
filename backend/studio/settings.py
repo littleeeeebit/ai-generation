@@ -69,6 +69,8 @@ class Settings:
     # strength 1 drifts 7.44 mean abs pixel from bf16 (phase-4 bar 6.7; bf16 against itself 6.21).
     # STUDIO_ANIMA_INT8.
     anima_int8: bool = True
+    # Preview adapters are opt-in; existing installations keep v1a.
+    snapref_version: str = "v1a"
     # Prompt expansion defaults, the phase 3 bake-off winners (2026-09-25). Gemini: character +
     # series 62.5 % vs 50 % for 3.1. Local: the highest character + series accuracy among the
     # uncensored builds at 100 % schema validity (1.6 M downloads). The local model is one of
@@ -142,8 +144,10 @@ class Settings:
 
     @property
     def snapref_path(self) -> Path:
-        """SnapRef v1a, the reference adapter (comic plan 24), with its SHA256SUMS beside it."""
-        return self.models_dir / "controlnet" / "snapref-v1a" / "snapref_v1a.safetensors"
+        """The selected pinned adapter, with its SHA256SUMS beside it."""
+        if self.snapref_version not in ("v1a", "v2a-pre2"):
+            raise ValueError(f"unknown SnapRef version: {self.snapref_version}")
+        return self.models_dir / "controlnet" / f"snapref-{self.snapref_version}" / f"snapref_{self.snapref_version.replace('-', '_')}.safetensors"
 
     @property
     def dwpose_dir(self) -> Path:
@@ -227,6 +231,7 @@ def load() -> Settings:
         sage=os.environ.get("STUDIO_SAGE") != "0",
         step_cache=float(os.environ.get("STUDIO_STEP_CACHE") or Settings.step_cache),
         anima_int8=_flag("STUDIO_ANIMA_INT8", Settings.anima_int8),
+        snapref_version=check("STUDIO_SNAPREF_VERSION", os.environ.get("STUDIO_SNAPREF_VERSION")) or Settings.snapref_version,
         gemini_model=os.environ.get("STUDIO_GEMINI_MODEL") or Settings.gemini_model,
         local_model=os.environ.get("STUDIO_LOCAL_MODEL") or Settings.local_model,
         local_llm_url=os.environ.get("STUDIO_LOCAL_LLM_URL") or Settings.local_llm_url,
@@ -273,6 +278,7 @@ KNOWN = {
         Var("STUDIO_SAGE", "bool", "SageAttention 사용. 끄면 PyTorch SDPA로, ComfyUI 그림에 더 가깝고 느림", _on(Settings.sage)),
         Var("STUDIO_STEP_CACHE", "threshold", "Anima 텍스트→그림의 단계 캐시(MagCache): 오차가 이 값보다 작은 동안 단계를 건너뜀 (0은 끔, 클수록 많이 건너뜀)", str(Settings.step_cache)),
         Var("STUDIO_ANIMA_INT8", "bool", "Anima 트랜스포머를 INT8(ConvRot, comfy-kitchen)로: 단계가 빠르고 VRAM을 덜 씀. tools/quantize_anima.py를 한 번 돌려야 함", _on(Settings.anima_int8)),
+        Var("STUDIO_SNAPREF_VERSION", "choice", "Anima 참고 어댑터: v1a는 기본, v2a-pre2는 비교용 미리보기 (재시작 필요)", Settings.snapref_version, ("v1a", "v2a-pre2")),
         Var("STUDIO_RAM_BUDGET_GB", "float", "작업 사이에 모델이 머물 수 있는 시스템 RAM (GiB)", str(Settings.ram_budget_gb)),
         Var("STUDIO_H3_MEMTRACE", "file", "진단용: H3 작업마다 CUDA 메모리 스냅숏을 이 파일에 씀"),
         Var("GEMINI_API_KEY", "secret", "Gemini 열쇠. 확장, 만화 대본, 영상 프롬프트, 한국어 아이디어 번역에 씀"),

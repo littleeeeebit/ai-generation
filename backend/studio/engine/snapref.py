@@ -1,4 +1,4 @@
-"""SnapRef v1a on Anima: one reference picture keeps a character the same (comic plan 24).
+"""SnapRef on Anima: one reference picture keeps a character the same (comic plan 24).
 
 A port of the SnapRef ComfyUI node (github.com/0ppxnhximxr/snapref, Apache-2.0 code; the weights
 are CircleStone Labs Non-Commercial v1.2) onto the diffusers transformer. The mechanism, as the node:
@@ -81,14 +81,14 @@ def verify(path: Path) -> None:
         return
     sums_path = path.parent / "SHA256SUMS"
     if not sums_path.is_file():
-        raise SnapRefError(f"{sums_path} is missing; run `python tools/fetch_models.py snapref-v1a`")
+        raise SnapRefError(f"{sums_path} is missing; run `python tools/fetch_models.py {path.parent.name}`")
     want = read_sums(sums_path).get(path.name)
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 22), b""):
             h.update(chunk)
     if want != h.hexdigest():
-        raise SnapRefError(f"{path.name} does not match SHA256SUMS; run `python tools/fetch_models.py snapref-v1a`")
+        raise SnapRefError(f"{path.name} does not match SHA256SUMS; run `python tools/fetch_models.py {path.parent.name}`")
     _verified[key] = True
 
 
@@ -438,6 +438,7 @@ def apply(pipe, ref: Reference, size: tuple[int, int]) -> Reference:
     tr = pipe.transformer
     clear(pipe)
     w = _weights(state, len(tr.transformer_blocks))
+    timing.note(f"SnapRef: {state.path.name}, mode {ref.mode}, strength {ref.strength:g}")
     if ref.mode not in w.modes:
         raise SnapRefError(f"mode {ref.mode!r}; the file has {w.modes}")
     if ref.megapixels > FALLBACK_MP and not fits(tr, tokens_at(ref.image, ref.megapixels)):

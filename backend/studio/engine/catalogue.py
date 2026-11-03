@@ -90,6 +90,14 @@ ENTRIES = {
         "controlnet/snapref-v1a",
         sums="SHA256SUMS",
     ),
+    # Same BF16 anima_ref_kv/1 format; opt-in preview, under the same non-commercial licence.
+    "snapref-v2a-pre2": Entry(
+        "0ppxnhximxr/snapref-v2a-pre2",
+        "50defbc0454738cdfc5ee104ff9e9649dd64c71e",
+        ("SHA256SUMS", "snapref_v2a_pre2.safetensors", "LICENSE.md", "NOTICE.txt"),
+        "controlnet/snapref-v2a-pre2",
+        sums="SHA256SUMS",
+    ),
     # Apache-2.0. YOLOX-L person boxes and the 133-keypoint whole-body model, run by onnxruntime.
     "dwpose": Entry(
         "yzd-v/DWPose",
@@ -343,6 +351,7 @@ def specs(s: Settings) -> list[Spec]:
         fetched("lllite-any", "LLLite 선·스케치 제어", "control"),
         # Needed only for a render with a reference picture (a lead's in a comic panel).
         fetched("snapref-v1a", "SnapRef v1a (참고 그림으로 같은 인물)", "control"),
+        fetched("snapref-v2a-pre2", "SnapRef v2a-pre2 (비교용 미리보기)", "control"),
         fetched("dwpose", "DWPose 포즈 추출", "control"),
         # Apache-2.0. The pose extractor comic phase 15 selected; openmmlab zips, not a Hub repo.
         Spec("rtmw", "RTMW 애니메 포즈 추출", "control", tuple(s.rtmw_dir / f for f in preprocess.Rtmw.FILES),

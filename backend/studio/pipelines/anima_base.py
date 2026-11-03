@@ -91,7 +91,7 @@ def artifact(info: ValidationInfo, id: int, kind: str | tuple[str, ...], field: 
 
 
 class SnapRef(BaseModel):
-    """Comic plan 24: one picture of the character(s) to draw, through SnapRef v1a (engine.snapref).
+    """Comic plan 24: the character picture(s), through the selected SnapRef adapter (engine.snapref).
     Two pictures are stitched side by side, left to right as listed: two people, each drawn from
     their half, the prompt saying who stands where."""
 
@@ -486,7 +486,8 @@ class AnimaPipeline:
         try:
             if reference is not None:
                 if not snapref.available(pipe):
-                    raise FileNotFoundError("SnapRef v1a not found; run `python tools/fetch_models.py snapref-v1a`")
+                    path = pipe.studio_snapref.path
+                    raise FileNotFoundError(f"{path} not found; run `python tools/fetch_models.py {path.parent.name}`")
                 snapref.apply(pipe, reference.reference(), size)
                 if reference.guidance is not None:
                     if cached:
