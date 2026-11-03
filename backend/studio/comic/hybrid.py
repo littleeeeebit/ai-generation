@@ -9,7 +9,7 @@ from PIL import Image, ImageChops, ImageFilter
 from studio.comic import identity, staging, prompts
 from studio.engine.preprocess import RTMW_THRESHOLD
 
-VERSION = 3
+VERSION = 4  # Recursive tier/stack composition must not reuse the former row-only receipts.
 CANVAS = (1024, 1440)
 CROP_PIXELS = .8 * 1024**2
 CORRECTION = {"strength": .55, "steps": 30, "cfg": 4.5, "cfg_end": 1, "engine": 2,

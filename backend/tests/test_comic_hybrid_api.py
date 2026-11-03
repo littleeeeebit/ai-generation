@@ -144,6 +144,75 @@ def test_layout_preview_and_queue_preserve_stacks_and_refuse_conflicting_order(w
     assert len(c.app.state.store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before
 
 
+@pytest.mark.parametrize('status', ['failed', 'cancelled', 'done'])
+@pytest.mark.parametrize('receipt', ['checkpoint', 'pending'])
+def test_pre_recursive_compiler_receipts_cannot_resume_or_commit(world, status, receipt):
+    import copy
+    import json
+    from studio.comic import hybrid, hybrid_service as hs, runner, service
+    from studio.comic.models import rect
+    from studio.jobs.store import Artifact, Episode, Job
+
+    c = world.c;ep = scenery_episode(c)
+    template = ep['pages'][0]['panels'][0]
+    boxes = [(.52, 0, .48, .48), (.52, .52, .48, .48), (0, 0, .48, 1)]
+    ep['pages'][0]['panels'] = [{**copy.deepcopy(template), 'id': str(uuid.uuid4()), 'order': i,
+                               'polygon': rect(*box), 'prompt': f'empty scenery {i}', 'lines': []}
+                              for i, box in enumerate(boxes)]
+    ep['pages'][0]['bubbles'] = []
+    response = save(c, ep)
+    assert response.status_code == 200, response.text
+    ep = response.json();store = c.app.state.store
+    row = store.get(Episode, ep['id'])
+    def submit(name, request):
+        return store.add(Job(pipeline=name, request_json=json.dumps(request), status='cancelled'))
+    ticket = hs.start(store, submit, row, row.revision, 'saved-attempt', ep['pages'][0]['panels'][0]['id'])
+    row = store.get(Episode, ep['id']);state = service.state(row)
+    page = service.pages(row)[0];sc = service.script(row);es = service.settings(row)
+    actors, panels = hs.specification(page, sc, es)
+    # Frozen be88caa contract: do not derive an old hash from the running compiler's version.
+    legacy_hash = service._hash({'version': 3, 'pipeline': 'comic.hybrid', 'actors': actors, 'panels': panels,
+                                'geometry': [p.polygon for p in page.in_order()], 'style': es.style_tags,
+                                'correction': hybrid.CORRECTION, 'canvas': hybrid.CANVAS, 'adapter': 'v2a-pre2'})
+    rid = state['hybrid_pages'][str(page.id)];run = state['runs'][rid]
+    run.update(status=status, input_hash=legacy_hash)
+    run['hybrid']['request']['image']['prompt'] = (
+        'A full-colour Japanese manga page. Exactly THREE panels: one panel in the top row, '
+        'then one panel in the middle row, then one panel in the bottom row.')
+    for pr in run['panel_runs'].values():
+        state['runs'][pr].update(status='review' if status == 'done' else status, input_hash=legacy_hash)
+        state['runs'][pr]['snapshot']['hybrid_version'] = 3
+    source = world.settings.data_dir / 'saved-composition.png'
+    Image.new('RGB', hybrid.CANVAS, (140, 160, 180)).save(source)
+    art = store.add(Artifact(job_id=ticket['job_id'], pipeline='t2i.moss', request_json='{}',
+                             path=source.name, width=1024, height=1440))
+    request_hash = service._hash({'pipeline': 't2i.moss', 'request': run['hybrid']['request']['image']})
+    if receipt == 'checkpoint':
+        run['hybrid']['checkpoints'] = {'composition': [{'hash': request_hash, 'outputs': [art.id]}]}
+    else:
+        run['hybrid']['pending'] = {'composition': {'hash': request_hash, 'pipeline': 't2i.moss',
+                                                   'count': 1, 'job_id': ticket['job_id'], 'after': 0}}
+    service.put_state(store, row.id, state)
+    before = store.get(Episode, row.id).model_dump()
+    before_bytes = source.read_bytes()
+    jobs = len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    ep = get(c, ep)
+    response = render_panel(c, ep, resume=True, count=None)
+    assert response.status_code == 422 and 'use Draw to start a fresh composition' in response.text
+    assert len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == jobs
+    assert store.get(Episode, row.id).model_dump() == before
+    assert source.read_bytes() == before_bytes and store.get(Artifact, art.id) is not None
+    assert world.moss.requests == []
+    assert {action for _, action in runner.render_todo(store.get(Episode, row.id))} == {'render'}
+    # An old in-flight worker must also lose write ownership, not only explicit Resume.
+    run['status'] = 'running';service.put_state(store, row.id, state)
+    assert hs.active(store, row.id, rid) is None
+    assert hs.saved(store, row.id, rid, 'composition', request_hash, world.settings.data_dir) is None
+    assert not hs.progress(store, row.id, rid, 'correct')
+    assert not hs.checkpoint(store, row.id, rid, 'late', request_hash, [art.id])
+    assert not hs.finish(store, row.id, rid, [], [], [], {}, None, {}, {}, 'old-page-ticket')
+
+
 @pytest.mark.parametrize('phase', ['initial', 'corrected', 'resumed'])
 def test_single_person_identity_failure_stops_before_acceptance(settings, comic_hybrid_models, phase):
     from conftest import person_hybrid_pipelines

@@ -317,3 +317,49 @@ The backend and Vite listeners were stopped by their verified process IDs after 
 `npm --prefix frontend run gen:api` produced no contract diff. The frontend build passed with
 the existing Vite configuration and chunk-size warnings. The full repository gate remains
 server-owned for this repair commit.
+
+## Review round 2: compiler-version transition
+
+The recursive compiler repair now advances the hybrid workflow version from 3 to 4.
+Old composition receipts no longer match current page inputs. Explicit Resume refuses
+them before submission and retains their saved requests, artifacts and page documents;
+Draw is required to create a new composition. This invalidates all version-3 attempts,
+including ones whose simple row layout happened to be compatible. It does not delete or
+migrate their artwork.
+
+The shared hash has three other consumers beyond explicit Resume: panel staleness,
+run-to-end render planning through candidate resumability, and active worker ownership.
+The transition test checks the planner and the worker's saved-output lookup, progress,
+checkpoint and final commit guards. Snapshot version metadata already uses the same
+constant and requires no separate change.
+
+`test_pre_recursive_compiler_receipts_cannot_resume_or_commit` freezes the pre-repair
+version-3 hash and row-only request for a tall-left/right-stack page, rather than deriving
+the old version from current code. Its six cases cover failed, cancelled and completed
+attempts with either a completed checkpoint or a saved output awaiting its checkpoint.
+The first case failed before the version change because the API returned 202 rather than
+422. All six pass after it; no new job is queued and saved files remain byte-identical.
+
+The affected command, through the existing conda environment, was:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections backend/tests/test_comic_runner.py::test_cancel_after_a_saved_candidate_and_resume_reuses_it backend/tests/test_comic_runner.py::test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_missing -q --tb=short --maxfail=3
+```
+
+Result: 78 passed in 109.00 seconds. Current-version receipts still reuse saved work,
+including repeated Resume, cancellation and restart. The final test cleanup audited
+these three test files and retained every case: the new version-transition property
+does not replace the existing same-version recovery or artifact-ownership regressions.
+No obsolete test, duplicate, skip or xfail needed removal.
+
+A visible browser exercised the real editor against the isolated store at
+`artifacts/hybrid-review-r2/data`, with its own empty environment file and models reached
+through a junction. The agent selected its synthetic saved page and clicked the saved-step
+Resume action. The app displayed the refusal, the API returned 422, no GPU work was queued,
+and the episode revision, page document and saved composition bytes remained unchanged.
+The inspected screenshot and returned values are outside Git under
+`artifacts/hybrid-review-r2/results/`. An initial fixture startup failed because the synthetic
+document omitted its current schema marker; only that agent-owned fixture was corrected.
+No user record was read or changed. Both listeners were stopped by verified process IDs.
+This is recovery-boundary evidence; no new GPU generation or paid provider call was made.
+The full gate remains server-owned. No API contract or frontend source changed.
