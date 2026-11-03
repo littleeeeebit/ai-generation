@@ -17,7 +17,8 @@ an actual romantic comedy with approval checkpoints. Their subsequent choices ar
   [SnapRef v2a-pre2 release](https://huggingface.co/0ppxnhximxr/snapref-v2a-pre2), for comparison.
 
 This does not authorize paid script/layout calls or imply approval of the resulting page.
-The remaining fourteen pages and final exports are unfinished at this checkpoint.
+The remaining fourteen pages and final exports were unfinished at that checkpoint; the
+complete-run receipt below supersedes that status.
 
 ## Exact adapter and configuration
 
@@ -201,3 +202,112 @@ the controlled diagnostic request/result, intermediate originals, staged origina
 `report.json`, `report-staged.json`, `browser-review.json`, canonical page SVG/PNG and
 `review.html`/`review-screen.png`. The trial patch is retained there for audit. No paid
 provider, private gallery, ComfyUI execution or user model modification was involved.
+
+## Approved full-episode run
+
+The person accepted the height difference, noted stiff acting, and explicitly requested
+all fifteen pages with the current setup before judging further changes. This replaces
+the first-page approval gate with generation of the complete draft. It does not approve
+the image quality or authorize paid providers. The canonical Anima episode is
+`68336f98-508a-483a-b42e-276483442761`, expanded from the refinement fixture to the
+approved 15-page, 61-panel storyboard. The original MOSS episode and comparison remain.
+
+All 61 selected panel images completed through actual visible editor Draw and Confirm
+actions. The first four selected images remain artifacts 23, 24, 27 and 28. Pages 2–15
+use jobs 33–90, including one identity-only recovery. Every submitted request uses
+Anima engine 2, one requested candidate, the exact artist tag, and the approved sheets.
+SnapRef uses the pinned v2a-pre2 BF16 adapter, existing two-reference staging and `cs`
+mode. No face detail, colour match, unifying pass, upscale or paid provider ran.
+
+There are 63 raw candidate images for 61 selected panels. The existing automatic identity
+retry ran on page 12 panel 1 (job 75, selected artifact 71) and page 14 panel 2 (job 85,
+selected artifact 82). Both requested one candidate; the extra images are automatic
+identity recovery, not manually requested alternatives or concealed rerolls. The selected
+images and both failed identity attempts remain available.
+
+The scratch backend unexpectedly exited with code 1 during job 57. Its cause is unresolved;
+no console logs were inspected. The already saved raw artifact 53 survived. After verifying
+the process and listener had exited, the agent restarted only the scratch backend and
+clicked Resume in the actual editor (job 58). The existing raw image was scored and kept
+without another sampling pass. A saved scratch launcher reapplies the experimental negative
+prompt on restart; production render defaults remain unchanged. The replacement backend
+instance is `1d7d591d-476e-4741-b988-c396a65b640e`, resolving models below
+`artifacts/romcom-approved/data/models`.
+
+Intermittent editor refresh failures also interrupted browser automation. Helpers resumed
+from persisted panel/job IDs and retained finished art, rather than starting duplicate
+renders. The original failure receipts remain in the evidence. This run does not establish
+that the backend exit or intermittent frontend fetch failures have been fixed.
+
+Every raw panel was inspected in numbered contact sheets. Some panels duplicate the leads,
+lose actions or props, swap clothes or render static compositions. Page 12 panel 4 also
+contains model-drawn garbled balloons; page 15 panel 4 duplicates both leads. These defects
+are deliberately preserved under the request to finish as-is. Tagger agreement cannot
+substitute for visual judgment, and no general quality or conditioning fix is claimed.
+
+The selected panel jobs total 1,795.662 seconds of reported job time (median 26.704,
+range 8.994–82.035 seconds), excluding idle browser/recovery time and the interrupted
+job 57. The 8.994-second minimum is identity-only resume, not a fresh render. Peak allocated
+VRAM was 7.46 GiB; sampled whole-card use was about 8.4 GB including the desktop.
+The initial budget was serialized 1 MP panels on the RTX 3080 10 GB, two stitched
+references, 64 GB RAM and eight CPU cores. The scratch disk had about 146 GB free.
+No concurrent GPU work or oversized render was started.
+
+The agent inspected the visible heads of all 61 panels, retained the four approved page-1
+anchors, and added confirmed speaker anchors and protected head regions for pages 2–15.
+The actual editor's Place balloons action ran on every page. Page 1 reused its current
+placement; pages 2–15 ran jobs 91–104. The final
+preview check measured all 83 text objects after fitting: no text overflow and no
+intersection between a bubble's final text-fit bounding box and any marked head rectangle.
+This checks those explicit regions, not perfect automatic detection or artistic reading
+order. Model-drawn marks inside the raw art are outside this vector-lettering check.
+
+The actual export controls produced all fifteen PNG pages (49,279,422 bytes), a 15-page
+PDF (43,786,512 bytes), and a CBZ (49,281,251 bytes). Each format records the same
+20 attention flags, with no blocking preflight errors. The flags include uncertain
+people detection and editorial placement concerns; they are retained, not deleted.
+The browser stalled before its first PDF submission; a fresh editor resumed exports
+from the saved episode, preserving the PNG and every placed balloon. No art or lettering
+was rerun for that recovery. The successful export pass records no page errors and
+retains aborted superseded preview requests in its receipt.
+
+### Export inspection and final receipt
+
+Read-only verification checked SHA256 for every downloaded managed export, all 15 PNG
+dimensions (1702 × 2400), CBZ CRC and exactly numbered PNGs plus right-to-left ComicInfo,
+and all PDF page sizes and right-to-left viewer preferences. Every PDF embedded page image
+and every CBZ page exactly matches the corresponding exported PNG pixels. PDFium rasterized
+all 15 PDF pages; the full-page overview and representative PDF rasters 1, 8 and 15 were
+visually inspected. Korean glyphs and page edges render. The overview preserves clear tiers
+and wider tier gutters, but repeated static staging, duplicated people and missing action
+remain failures of the manga-craft shot/action guidance, not export-format failures.
+
+The visible reader opened pages 1, 8 and 15, returned to 14 with the right arrow and then
+to 1, with no browser page errors. It remains open with all fifteen page buttons, raw panels,
+the approved references and local PDF/CBZ/PNG ZIP links. The reader is a file-based inspection
+artifact, not a production frontend feature. Only the owned progress browsers were closed.
+The scratch backend PID 53524 and Vite PID 61036 were stopped after command-line verification;
+no listener remains on 8765 or 5173. The final reader stays open independently.
+
+| Command | Actual final result |
+| --- | --- |
+| `node artifacts/romcom-approved/summarize-full-anima.mjs` | PASS: all 61 selected Anima panel images accepted, exact style and single requested candidate verified |
+| `node artifacts/romcom-approved/finish-full-anima.mjs` | PASS: actual UI lettering and PNG/PDF/CBZ exports complete for all fifteen pages |
+| `node artifacts/romcom-approved/check-full-lettering.mjs` | PASS: all final preview text fits; conservative head-box intersections recorded (zero intersections) |
+| `conda run --no-capture-output -n ai-generation python artifacts/romcom-approved/verify-full-exports.py` | PASS: 15 PNG pages, 15-page RTL PDF rasterized, CBZ CRC/ComicInfo and exact page pixels verified |
+| `node artifacts/romcom-approved/show-full-episode.mjs` | PASS: visible fifteen-page comic reader and PDF/CBZ/PNG links ready; navigation verified; window remains open |
+
+All generated evidence is outside Git in `artifacts/romcom-approved/results/full-anima/`: raw
+images, inspection grids and annotations, immutable request/job receipts, automatic retry
+details, interruption recovery, final episode/lettering reports, exports, PDF rasters,
+overview and visible reader screenshot. No generated image or evidence is committed.
+
+Production source still matches `4a832d2`. The passing focused backend/frontend evidence
+above and in `moss-readiness.md` is reused for that unchanged source. The final test cleanup
+audit retained the dependency, cast, MOSS/MOSS-page, runner, SnapRef, settings, Windows stdin
+and frontend lifecycle regressions. No obsolete committed tests or expired skips/xfails were
+found. The discarded global-negative test described above was the only intermediate removal.
+Only documentary evidence changed in this final phase; `git diff --check` passes. The
+repository-wide gate and final verification remain pending and server-owned. No push, PR,
+merge or review was started. The output is an inspected complete draft, not a visual quality
+approval or proof that the preview adapter is superior.
