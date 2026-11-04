@@ -55,6 +55,32 @@ PNG/PDF/CBZ delivery. Regenerate API types for contract changes, audit affected 
 the code is final, and commit the production implementation and focused evidence. Final
 repository verification remains server-owned.
 
+## Detection and correction rules found by the one-click loop
+
+The 10-page loop in `docs/verification/hybrid-production.md` turned these failures into
+shared rules. None of them looks up a page, frame or coordinate.
+
+- Composition starts from `comic.page_scaffold` of the requested frames at `PAGE_RENDER`
+  strength. Cast references are full-body standing pictures with no age word, so MOSS
+  does not redraw frames as portraits.
+- Frames: when fewer frames are found than requested, a frame is split along a thin,
+  straight ink line. Ink must be clear on both sides, and the line must lie within
+  `BORDER_SNAP` of a requested frame edge. Both parts must be at least `MIN_FRAME`.
+- People: a near figure with no face, no reliable head landmarks and no reliable torso
+  landmark is a fragment, such as hands or feet. It is left as drawn and counted out of
+  assignment. Its visible part is protected, and it anchors the tail of the one
+  unidentified speaker.
+- Seeds: the torso comes from reliable shoulders, or from the hips only when there are
+  no shoulders. A landmark within `EDGE` of its crop's edge is not used: it lies past
+  what the frame shows. A figure whose torso landmarks all lie at the edge is seeded
+  from its head. A far figure with no landmarks is seeded from its body box's centre.
+- Masks: of SAM's candidates, the largest one is taken that holds every positive
+  point, no negative point, and stays within `MASK_COVER`. Only components holding a
+  positive point are kept. A seam overlap under `SEAM` is trimmed off the later mask;
+  a larger overlap is refused.
+- Assignment: a cast-stage lead's identity carries its slot's count tag. A person
+  tagged only with the other count tag is never that character.
+
 ## Editor purpose
 
 Who: the creator generating or correcting an episode.
