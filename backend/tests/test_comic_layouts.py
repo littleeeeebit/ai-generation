@@ -407,6 +407,16 @@ def test_people_in_a_too_narrow_frame_rank_below_a_wide_frame_and_the_fallback_w
                 assert L.order_check(boxes) == "rtl" and models.overlaps(page_of([p["polygon"] for p in t["panels"]])) is None
 
 
+def test_a_template_with_a_frame_too_small_to_find_is_never_shortlisted(tmp_path):
+    # Live: a template's 4.5%-high strip was never drawn as a frame of its own, so the page stopped.
+    lib = small_library(tmp_path, STACK, THIN)
+    assert len(lib.records) == 2
+    found, passed = L.shortlist(lib, want(2))
+    assert [c["layout_id"] for c in found] == [r["id"] for r in lib.records if r["row"] == 0] and passed == 1
+    thin = [p["polygon"] for p in lib.template(next(r for r in lib.records if r["row"] == 1))["panels"]]
+    assert [u["panel"] for u in L.undrawn(page_of(thin))] == [1] and L.undrawn(page_of([p["polygon"] for p in found[0]["template"]["panels"]])) == []
+
+
 def test_structure_reads_tiers_blockage_and_a_lead_panel():
     # Tall on the left beside a stack on the right: the stack is read first, so that order is clean.
     stack_first = [[5100, 500, 9400, 4900], [5100, 5200, 9400, 9500], [600, 500, 4800, 9500]]
@@ -435,6 +445,7 @@ STACK = [(10, 10, 690, 490), (10, 510, 690, 990)]
 NARROW = [(300, 10, 400, 490), (300, 510, 400, 990)]
 COLUMN = [(360, 510, 690, 990), (10, 10, 340, 490)]
 THREE = [(10, 10, 690, 320), (10, 340, 690, 660), (10, 680, 690, 990)]
+THIN = [(10, 10, 690, 890), (10, 910, 690, 990)]  # its lower strip about 7% of the page high
 
 
 def small_library(tmp_path, *frames):
@@ -607,7 +618,8 @@ def comic(settings, fake, comic_hybrid_models):
 
 def test_a_strip_uses_the_whole_page_composition_and_records_the_detected_geometry(comic):
     ep = new_episode(comic, page_count=1)
-    ep["pages"][0]["panels"][0].update(prompt="empty railway", polygon=models.rect(0.06, 0.4, 0.88, 0.03))
+    # A strip still big enough to find once drawn (layouts.DRAWN): a thinner one is refused.
+    ep["pages"][0]["panels"][0].update(prompt="empty railway", polygon=models.rect(0.06, 0.4, 0.88, 0.1))
     ep = save(comic, ep).json()
     run = render_panel(comic, ep)
     assert run.status_code == 202, run.text

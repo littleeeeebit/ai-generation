@@ -234,3 +234,26 @@ the person picks a layout. The prompt compiler's wording and the panel script st
 unchanged. The ratio per person is a heuristic for people standing side by side. A
 shot that stacks people in depth could fit a narrower frame, and the refusal still
 stops it. Change `PEOPLE_RATIO` if that proves too strict.
+
+## Frames the renderer can find (2026-11-05)
+
+Why. In the one-click loop's fresh episode, page 5 was laid out with template
+`mz-57938b3af1ff`, four full-width rows whose middle two are 6.9% and 4.5% of the page
+high. The import keeps frames down to `MIN_FRAME` (4%). The hybrid renderer, though,
+finds a drawn frame between white gutters only at `hybrid.MIN_FRAME` (12% of the page
+wide, 8% high). MOSS drew three frames for four, and the page stopped after its
+composition.
+
+The rule (`layouts.py`). `DRAWN` = (0.12, 0.08) is the least frame the renderer finds, as
+shares of the page's width and height. `hybrid.MIN_FRAME` is `layouts.DRAWN`, so the
+detector and the layout guard cannot drift.
+
+- Rank: `shortlist` skips every template with a box under `DRAWN`. Such a template never
+  reaches the chooser, and it is not counted among the templates that passed.
+- Fallback: unchanged. Its cells are at least `MIN_LEAF` (12%) of the page either way.
+- Draw and Run to end: `layouts.undrawn(page)` lists the page's panels under `DRAWN`.
+  `hybrid_service.cramped` adds one message for each of them to the narrow-frame
+  refusals, so a fresh Draw is refused with a 422 and the preflight blocks Run to end:
+  `Page 1: the bottom full-width panel (panel 2) is 90% of the page wide and 5% high,
+  smaller than the 12% by 8% a drawn frame is found at. Choose another layout in This
+  page › Choose layout, then Draw.` Resume is exempt, as for narrow frames.

@@ -41,11 +41,12 @@ def specification(page, sc, es):
 
 def cramped(page) -> list[str]:
     """Why a fresh composition of the page would be refused: each frame too narrow for its people
-    (layouts.narrow), named as the composition prompt names it. The run's preflight lists the same."""
+    (layouts.narrow) and each frame smaller than the renderer finds (layouts.undrawn), named as the
+    composition prompt names it. The run's preflight lists the same."""
     from studio.comic import layouts
 
-    found = layouts.cramped(page)
-    if not found:
+    found, small = layouts.cramped(page), layouts.undrawn(page)
+    if not found and not small:
         return []
     try:
         labels = [label.lower() for label in hybrid.frame_structure(page)[1]]
@@ -53,7 +54,10 @@ def cramped(page) -> list[str]:
         labels = [f"panel {i + 1}" for i in range(len(page.panels))]
     return [f"Page {page.index + 1}: the {labels[c['panel']]} (panel {c['panel'] + 1}) is {c['ratio']:.2f} wide to tall, "
             f"too narrow for its {c['people']} people side by side, which need at least {c['needs']:.2f}. "
-            "Choose another layout in This page › Choose layout, then Draw." for c in found]  # fmt: skip
+            "Choose another layout in This page › Choose layout, then Draw." for c in found] + [
+        f"Page {page.index + 1}: the {labels[c['panel']]} (panel {c['panel'] + 1}) is {c['width']:.0%} of the page wide "
+        f"and {c['height']:.0%} high, smaller than the {layouts.DRAWN[0]:.0%} by {layouts.DRAWN[1]:.0%} a drawn frame "
+        "is found at. Choose another layout in This page › Choose layout, then Draw." for c in small]  # fmt: skip
 
 
 def input_hash(page, sc, es):

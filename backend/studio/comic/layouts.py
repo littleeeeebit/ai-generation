@@ -58,6 +58,11 @@ SPLIT_SLACK = 0.02  # of the narrower page: how far a box may cross the split an
 OVERLAP = 0.02  # of the smaller box's area: more is a frame drawn over another, not border noise
 SNAP = 0.015  # of the envelope's width (height): same-side edges this close are one line drawn by hand
 MIN_FRAME = 0.04  # of the page's width (height): a thinner frame once placed is rejected
+# The least frame, as shares of the page's width and height, the hybrid renderer detects between
+# gutters (hybrid.MIN_FRAME). Live: a template's 4.5%-high strip was never drawn as a frame of its
+# own, so the page stopped; a template with a thinner frame is never shortlisted, and Draw refuses
+# a page that has one.
+DRAWN = (0.12, 0.08)
 ROW_OVERLAP = 0.5  # of the shorter frame's height: two frames sharing this much are in one row
 DEDUP = 2  # decimals of the page the duplicate check compares
 UNIT = 10_000  # stored coordinates are integers in 1/UNIT of the page: 4 decimals, as the editor rounds
@@ -533,6 +538,13 @@ def cramped(page) -> list[dict]:
     return out
 
 
+def undrawn(page) -> list[dict]:
+    """The page's panels (in reading order) whose frames are under DRAWN: {panel, width, height}
+    as shares of the page."""
+    return [{"panel": i, "width": round(p.bounds[2], 3), "height": round(p.bounds[3], 3)}
+            for i, p in enumerate(page.in_order()) if p.bounds[2] < DRAWN[0] or p.bounds[3] < DRAWN[1]]
+
+
 def _cuts(ids: list[int], boxes, axis: int) -> list[list[int]]:
     """The frames in groups a straight cut across all of them separates along `axis` (1: tiers top
     down, 0: cells left to right), each group's frames in their given order."""
@@ -618,6 +630,8 @@ def shortlist(lib: Library, want: dict) -> tuple[list[dict], int]:
     panel's people (`people` 1) comes after all of those: Draw would refuse it."""
     ranked = []
     for r in lib.select(want["count"], order="rtl"):
+        if any(b[2] - b[0] < DRAWN[0] * UNIT or b[3] - b[1] < DRAWN[1] * UNIT for b in r["boxes"]):
+            continue  # a frame the renderer cannot find
         panels, f = features(r["boxes"])
         s, parts = score(panels, want, r["boxes"])
         ranked.append([s, r["id"], parts, r, (tuple(f["rows"]), f["main"])])

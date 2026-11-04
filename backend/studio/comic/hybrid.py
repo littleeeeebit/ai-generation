@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 
-from studio.comic import identity, staging, prompts
+from studio.comic import identity, layouts, staging, prompts
 from studio.engine.preprocess import RTMW_THRESHOLD
 from studio.engine.tags import render as tag_text
 
@@ -46,7 +46,7 @@ def _gutters(white, ink, gap):
 # wrong pose, four people for two, the two's colours swapped); the person chose four redraws.
 FRAME_REDRAWS = 4
 
-MIN_FRAME = (.12, .08)  # a frame's least width and height as shares of the page's
+MIN_FRAME = layouts.DRAWN  # a frame's least width and height as shares of the page's
 
 
 def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, int, int, int]]:

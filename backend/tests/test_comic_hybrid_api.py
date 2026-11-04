@@ -363,6 +363,36 @@ def test_draw_refuses_people_in_a_too_narrow_frame_and_the_preflight_lists_it(wo
     assert why in pf['blocking']
 
 
+def test_draw_refuses_a_frame_too_small_to_find_and_the_preflight_lists_it(world, monkeypatch):
+    # Live: a template's 4.5%-high strip was never drawn as a frame of its own, after four GPU minutes.
+    import copy
+
+    from studio.comic import runner
+    from studio.comic.models import rect
+
+    c = world.c;ep = new_episode(c, page_count=1)
+    first = ep['pages'][0]['panels'][0]
+    ep['pages'][0]['panels'] = [
+        {**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': 0, 'polygon': rect(.05, .05, .9, .8), 'prompt': 'empty park', 'lines': []},
+        {**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': 1, 'polygon': rect(.05, .88, .9, .05), 'prompt': 'trees', 'lines': []},
+    ]
+    ep['pages'][0]['bubbles'] = []
+    r = save(c, ep)
+    assert r.status_code == 200, r.text
+    ep = r.json();store = c.app.state.store
+    before = len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    r = render_panel(c, ep, count=None)
+    assert r.status_code == 422, r.text
+    why = r.json()['detail']
+    assert ('Page 1: the bottom full-width panel (panel 2) is 90% of the page wide and 5% high, smaller than the '
+            '12% by 8% a drawn frame is found at. Choose another layout in This page › Choose layout') in why
+    assert len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before and world.moss.requests == []
+    monkeypatch.setattr(runner, 'script_todo', lambda ep, stage: 'accepted')
+    monkeypatch.setattr(runner, 'layout_todo', lambda ep: {'ask': [], 'review': [], 'wait': []})
+    pf = c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={'formats': ['png']}).json()
+    assert why in pf['blocking']
+
+
 def test_resume_of_a_retained_attempt_on_a_too_narrow_frame_is_accepted(world, monkeypatch):
     # A page drawn before the guard keeps its saved composition: Resume never redraws it, so it is not refused.
     import json
