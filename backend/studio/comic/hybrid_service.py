@@ -39,6 +39,23 @@ def specification(page, sc, es):
     return actors, panels
 
 
+def cramped(page) -> list[str]:
+    """Why a fresh composition of the page would be refused: each frame too narrow for its people
+    (layouts.narrow), named as the composition prompt names it. The run's preflight lists the same."""
+    from studio.comic import layouts
+
+    found = layouts.cramped(page)
+    if not found:
+        return []
+    try:
+        labels = [label.lower() for label in hybrid.frame_structure(page)[1]]
+    except hybrid.Review:  # the composition refuses this page on its own; name frames by number
+        labels = [f"panel {i + 1}" for i in range(len(page.panels))]
+    return [f"Page {page.index + 1}: the {labels[c['panel']]} (panel {c['panel'] + 1}) is {c['ratio']:.2f} wide to tall, "
+            f"too narrow for its {c['people']} people side by side, which need at least {c['needs']:.2f}. "
+            "Choose another layout in This page › Choose layout, then Draw." for c in found]  # fmt: skip
+
+
 def input_hash(page, sc, es):
     actors, panels = specification(page, sc, es)
     return service._hash({"version": hybrid.VERSION, "pipeline": "comic.hybrid", "actors": actors, "panels": panels,
@@ -64,6 +81,9 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
     h = input_hash(page, sc, es)
     if any((r := service._current_run(st, str(p.id))) and r['status'] == 'running' for p in page.panels):
         raise service.Invalid("this page is already rendering")
+    # A resume keeps the composition already drawn, so only a fresh one is refused.
+    if not resume and (why := cramped(page)):
+        raise service.Invalid(" ".join(why))
     old = next((r for r in reversed(list(st['runs'].values()))
                 if r.get('page_id') == str(page.id) and r.get('hybrid') and r.get('input_hash') == h), {}) if resume else {}
     carry = copy.deepcopy(old.get('hybrid', {}))

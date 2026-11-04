@@ -130,6 +130,26 @@ def test_one_builder_gives_the_same_question_and_jev_is_sent_exactly_it(client, 
     assert res["confidence"] == 0.7 and res["tokens"] == {"input": 900, "output": 3} and res["seconds"] >= 0
 
 
+def test_the_question_names_each_panel_of_people_and_a_layout_too_narrow_for_them(lib):
+    # The chooser read frames as coordinates and descriptions only, and picked a 0.4 column for a
+    # two-person wide shot: the question now says what width each such panel needs.
+    want = {"count": 2, "shots": ["wide", None], "lines": [0, 0], "emphasis": [0.5, 0.5], "people": [2, 0]}
+    intent = {"side": "left", "turn_hook": None, "emphasis_hint": None,
+              "panels": [{"panel": i + 1, "shot": s, "angle": None, "action": "", "line_lengths": [], "emphasis": 0.5, "people": n}
+                         for i, (s, n) in enumerate([("wide", 2), (None, 0)])]}  # fmt: skip
+    found, _ = L.shortlist(lib, want)
+    q = choice.question(intent, found, L.fallback(want), "h")
+    assert q["instructions"].startswith(choice.INSTRUCTIONS)
+    assert q["instructions"].endswith("need a frame at least this wide to tall: panel 1, 2 people, 0.90.")
+    assert q["state"]["page_intent"]["panels"][0]["people"] == 2
+    stack, side = found  # the stacked wide frames first, the two columns after
+    assert stack["parts"]["people"] == 0.0 and side["parts"]["people"] == 1.0
+    assert q["criteria"]["L01"] == stack["template"]["description"]
+    assert q["criteria"]["L02"] == side["template"]["description"] + " Too narrow for panel 1's 2 people."
+    alone = {**intent, "panels": [p | {"people": 1} for p in intent["panels"]]}
+    assert choice.question(alone, found, L.fallback(want), "h")["instructions"] == choice.INSTRUCTIONS
+
+
 def test_nothing_private_enters_the_stored_question(client, jev, settings):
     lead = client.post("/characters", json={"name": "수아", "tags": "1girl, secret_sheet_tag"}).json()["id"]
     ep = two_panels(client)

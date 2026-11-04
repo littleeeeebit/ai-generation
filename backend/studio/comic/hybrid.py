@@ -329,8 +329,10 @@ def scene_prompt(panel: dict, actors: dict[str, dict]) -> str:
     return f"{', '.join(parts)}. {foreground}."
 
 
-def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style: str) -> str:
-    """Compile the ordinary script into natural language; dialogue is never model lettering."""
+def frame_structure(page) -> tuple[str, list[str]]:
+    """The page's frames as the composition prompt reads them: its row/column structure in words
+    and each frame's positional label (`TOP RIGHT PANEL`), in reading order. Review when the
+    frames have no unambiguous recursive structure or it contradicts the panels' order."""
     from studio.comic import layouts
 
     # Match frame-outline ordering's border tolerance for slanted neighbouring frames.
@@ -367,9 +369,16 @@ def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style:
     structure = describe(list(range(len(boxes))))
     if traversal != list(range(len(boxes))):
         raise Review('the accepted panel order contradicts its geometric reading path')
+    return structure, [labels[i] for i in range(len(boxes))]
+
+
+def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style: str) -> str:
+    """Compile the ordinary script into natural language; dialogue is never model lettering."""
+    structure, labels = frame_structure(page)
+    words = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight')
     people = "\n".join(f"{actor['name']}: {actor['tags']}." for actor in actors.values())
     scenes = []
-    for label, panel in zip((labels[i] for i in range(len(boxes))), panels, strict=True):
+    for label, panel in zip(labels, panels, strict=True):
         scenes.append(f"{label}: {scene_prompt(panel, actors)}")
     scenes = '\n'.join(scenes)
     monochrome = all(p['description'].startswith('monochrome, greyscale, ') for p in panels)

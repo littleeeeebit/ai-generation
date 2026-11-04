@@ -1126,7 +1126,7 @@ class CandidatesIn(BaseModel):
 
 class Candidate(BaseModel):
     layout_id: str
-    score: float  # lower is better: 0.45 shot + 0.35 text + 0.20 emphasis (layouts.score)
+    score: float  # lower is better: the parts weighted by layouts.WEIGHTS (layouts.score)
     parts: dict[str, float]  # each mismatch, 0–1
     template: LayoutTemplate
 
@@ -1146,7 +1146,7 @@ class GeneratedLayout(BaseModel):
 class CandidatesOut(BaseModel):
     question_hash: str  # the page intent, the library and the shortlist: what a layout Choice is asked
     manifest_hash: str  # "" when nothing was imported
-    intent: dict[str, Any]  # count, shots, written lines and emphasis per panel, in reading order
+    intent: dict[str, Any]  # count, shots, written lines, emphasis and people per panel, in reading order
     matching: int  # templates passing the filter; the shortlist is the best of them
     candidates: list[Candidate]  # at most layouts.SHORTLIST, by score then id
     fallback: GeneratedLayout

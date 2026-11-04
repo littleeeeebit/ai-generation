@@ -322,8 +322,9 @@ def test_the_shipped_library_is_nonempty_and_matches_its_manifest():
 # --- phase 10: shortlist, generated fallback, polygons, bleed and render sizes ----------------------
 
 
-def want(count, shots=None, lines=None, emphasis=None):
-    return {"count": count, "shots": shots or [None] * count, "lines": lines or [0] * count, "emphasis": emphasis or [0.5] * count}
+def want(count, shots=None, lines=None, emphasis=None, people=None):
+    return {"count": count, "shots": shots or [None] * count, "lines": lines or [0] * count, "emphasis": emphasis or [0.5] * count,
+            "people": people or [0] * count}  # fmt: skip
 
 
 def page_of(polygons, **panel):
@@ -358,14 +359,15 @@ def test_a_fallback_under_the_minimum_becomes_equal_rows(monkeypatch):
     monkeypatch.setattr(L, "MIN_LEAF", 0.2)  # 8 panels with one emphasized need five rows: too thin now
     t = L.fallback(want(8, emphasis=[0.9] + [0.1] * 7))
     assert t["features"]["rows"] == [2, 2, 2, 2] and t["features"]["emphasis_index"] == 0.15  # 3:2 cells
-    assert L.fallback(want(7))["features"]["rows"] == [2, 2, 2, 1]  # an odd last panel across its row
+    t = L.fallback(want(7, emphasis=[0.9] + [0.1] * 6))  # its other rows 0.16 tall: under the minimum
+    assert t["features"]["rows"] == [2, 2, 2, 1]  # an odd last panel across its row
 
 
 def test_the_score_weighs_shot_text_and_emphasis():
     wide = {"ratio": 1.8, "text_capacity": 1, "area": 0.75}
     tall = {"ratio": 0.6, "text_capacity": 1, "area": 0.25}
     tiers = [[600, 500, 9400, 7000], [600, 7300, 9400, 9500]]  # two tiers, the first leads: structure 0
-    clean = {"tiers": 0.0, "order": 0.0, "dominant": 0.0}
+    clean = {"tiers": 0.0, "order": 0.0, "dominant": 0.0, "people": 0.0}
     s, parts = L.score([wide, tall], want(2, ["wide", "full_body"], [3, 1], [1.0, 0.0]), tiers)
     assert parts == {"shot": 0.0, "text": 0.5, "emphasis": 0.0, **clean}  # 2 of 4 balloons have no room
     assert s == 0.25 * 0.5
@@ -373,7 +375,36 @@ def test_the_score_weighs_shot_text_and_emphasis():
     assert parts == {"shot": 1.0, "text": 0.0, "emphasis": 0.25, **clean} and s == 0.30 + 0.10 * 0.25
     one = L.score([wide | {"area": 1.0}], want(1), [[600, 500, 9400, 9500]])
     assert one == (0.0, {"shot": 0.0, "text": 0.0, "emphasis": 0.0, **clean})  # nothing scripted
-    assert sum(L.WEIGHTS.values()) == 1
+    # people weighs as much as every fit part together: a cramped layout scores at least 1.
+    assert sum(v for k, v in L.WEIGHTS.items() if k != "people") == 1 == L.WEIGHTS["people"]
+
+
+def test_people_in_a_too_narrow_frame_rank_below_a_wide_frame_and_the_fallback_widens_them(tmp_path):
+    # A MOSS page drew a two-person wide shot in a 0.4 column and lost one of them past the frame;
+    # the ranking never saw how many people a panel holds.
+    assert L.needs(1) == 0.0 and L.needs(2) == 0.9 and L.needs(3) == 1.35
+    assert L.narrow(0.4, 2) and not L.narrow(0.9, 2) and not L.narrow(0.1, 1) and not L.narrow(0.1, 0)
+    column, wide = {"ratio": 0.4, "text_capacity": 1, "area": 0.5}, {"ratio": 1.8, "text_capacity": 1, "area": 0.5}
+    tiers = [[600, 500, 9400, 7000], [600, 7300, 9400, 9500]]
+    two = want(2, ["wide", None], people=[2, 1])
+    cramped, fits = L.score([column, wide], two, tiers), L.score([wide, column], two, tiers)
+    assert cramped[1]["people"] == 1.0 and fits[1]["people"] == 0.0 and cramped[0] >= 1 > fits[0]
+    # In the shortlist too, where the two columns' family would otherwise lead for full-body shots.
+    lib = small_library(tmp_path, SIDE, STACK)
+    ids = {r["row"]: r["id"] for r in lib.records}
+    assert [c["layout_id"] for c in L.shortlist(lib, want(2, ["full_body"] * 2))[0]] == [ids[0], ids[1]]
+    found = L.shortlist(lib, want(2, ["full_body"] * 2, people=[2, 0]))[0]
+    assert [c["layout_id"] for c in found] == [ids[1], ids[0]] and found[1]["parts"]["people"] == 1.0
+    # The generated layout never squeezes them, whoever else is on the page.
+    t = L.fallback(want(4, ["wide", "close_up", None, None], people=[2, 1, 0, 1]))
+    assert t["panels"][0]["ratio"] >= 0.9 and t["features"]["rows"][0] == 1  # a row of their own
+    for n in range(1, models.MAX_PANELS + 1):
+        for people in ([2] * n, [3, *[1] * (n - 1)], [*[0] * (n - 1), 6], [k % 4 for k in range(n)]):
+            for e in ([0.5] * n, [0.9, *[0.3] * (n - 1)]):
+                t = L.fallback(want(n, emphasis=e, people=people))
+                assert not any(L.narrow(p["ratio"], k) for p, k in zip(t["panels"], people)), (n, people, e)
+                boxes = [[round(v * L.UNIT) for v in (*p["polygon"][0], *p["polygon"][2])] for p in t["panels"]]
+                assert L.order_check(boxes) == "rtl" and models.overlaps(page_of([p["polygon"] for p in t["panels"]])) is None
 
 
 def test_structure_reads_tiers_blockage_and_a_lead_panel():
@@ -464,7 +495,7 @@ def test_the_api_ranks_the_stored_page_and_always_offers_a_fallback(client, tmp_
     ep = scripted(client, new_episode(client, page_count=1), ["wide", "wide"], [1, 0])
     body = {"page_id": ep["pages"][0]["id"], "expected_revision": ep["revision"]}
     out = client.post(f"/comics/{ep['id']}/layout-candidates", json=body).json()
-    assert out["intent"] == {"count": 2, "shots": ["wide", "wide"], "lines": [1, 0], "emphasis": [0.5, 0.5]}
+    assert out["intent"] == {"count": 2, "shots": ["wide", "wide"], "lines": [1, 0], "emphasis": [0.5, 0.5], "people": [0, 0]}
     assert out["matching"] == 2 and len(out["candidates"]) == 2 and out["manifest_hash"] == lib.manifest_hash
     assert out["fallback"]["provenance"] == "generated" and len(out["fallback"]["panels"]) == 2
     assert client.post(f"/comics/{ep['id']}/layout-candidates", json=body).json()["question_hash"] == out["question_hash"]

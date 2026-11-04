@@ -323,7 +323,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     and the disk an export takes. Counts, the defaults it runs with and a time range from this
     episode's own timings (PRIOR before any). Nothing is changed, nothing is read into it that is
     secret, and no provider stands in for another."""
-    from studio.comic.hybrid_service import adopt
+    from studio.comic.hybrid_service import adopt, cramped
 
     ep = adopt(ep)
     ps, st, sc, es = service.pages(ep), service.state(ep), service.script(ep), service.settings(ep)
@@ -390,6 +390,14 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
     blocking.extend(f"{d['name']} is missing or invalid at {d['destination']}"
                     for d in hybrid_dependencies(settings.models_dir, anima_int8=settings.anima_int8) if not d['ready'])
     info.append('workflow: natural-language MOSS page, detected frames and people, reference-guided Anima corrections, vector dialogue')
+    # The frames Draw would refuse (hybrid_service.cramped): on pages the run draws afresh, not
+    # resumes, and whose layout it will not ask for first.
+    if todo_script["panels"] == "accepted":
+        asked = {pid for ids in layout_todo(ep).values() for pid in ids}
+        fresh = {pid for pid, action in render_todo(ep) if action == "render"}
+        for page in ps:
+            if str(page.id) not in asked and any(str(p.id) in fresh for p in page.panels):
+                blocking.extend(cramped(page))
     if renders and es.candidates > 1 and not paged and (why := scoring.missing(settings)):
         blocking.append(f"{es.candidates} candidates need the scorer: {why}")
     # Post stages.

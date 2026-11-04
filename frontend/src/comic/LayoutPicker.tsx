@@ -48,6 +48,7 @@ const PART = {
   tiers: '단 나눔',
   order: '읽는 순서',
   dominant: '주 컷',
+  people: '인물 폭',
 } as Record<string, string>
 
 const JEV_STATUS: Record<NonNullable<LayoutStage['status']>, string> = {

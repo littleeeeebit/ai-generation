@@ -286,3 +286,69 @@ def test_unfinished_step_recovery_refuses_missing_or_ambiguous_saved_outputs(wor
     with pytest.raises(hybrid.Review, match='missing artifact|ambiguous outputs'):
         hs.saved(store, ep.id, 'run', 'composition', 'request-hash', world.settings.data_dir)
     assert run['hybrid'].get('checkpoints', {}) == {}
+
+
+def two_people_in_a_column(c):
+    """Page 1: two full-height columns; the right one (panel 1) draws two leads side by side at
+    0.35 wide to tall, the left one scenery. Both leads have a saved reference picture."""
+    import copy
+    from studio.comic.models import rect
+
+    leads = [character(c, name, tags, [upload(c)]) for name, tags in (('Mina', 'mina, 1girl'), ('Hana', 'hana, 1girl'))]
+    ep = new_episode(c, page_count=1)
+    first = ep['pages'][0]['panels'][0]
+    ep['pages'][0]['panels'] = [
+        {**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': 0, 'polygon': rect(.5, .05, .45, .9),
+         'prompt': '2girls, wide shot, park', 'shot': 'wide', 'leads': leads, 'lines': []},
+        {**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': 1, 'polygon': rect(.05, .05, .43, .9),
+         'prompt': 'empty park, trees', 'lines': []},
+    ]
+    ep['pages'][0]['bubbles'] = []
+    r = save(c, ep)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_draw_refuses_people_in_a_too_narrow_frame_and_the_preflight_lists_it(world, monkeypatch):
+    # A MOSS page put two people in a 0.4 column and drew one out of its frame, after four GPU
+    # minutes. Draw refuses before queueing, naming the frame, and Run to end shows the same reason.
+    from studio.comic import runner
+
+    c = world.c;ep = two_people_in_a_column(c)
+    store = c.app.state.store
+    before = len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    r = render_panel(c, ep, count=None)
+    assert r.status_code == 422, r.text
+    why = r.json()['detail']
+    assert ('Page 1: the right full-height panel (panel 1) is 0.35 wide to tall, too narrow for its 2 people '
+            'side by side, which need at least 0.90. Choose another layout in This page › Choose layout') in why
+    assert len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before and world.moss.requests == []
+    # The preflight, with the panel script accepted and the layout settled (neither is this test's subject).
+    monkeypatch.setattr(runner, 'script_todo', lambda ep, stage: 'accepted')
+    monkeypatch.setattr(runner, 'layout_todo', lambda ep: {'ask': [], 'review': [], 'wait': []})
+    pf = c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={'formats': ['png']}).json()
+    assert why in pf['blocking']
+
+
+def test_resume_of_a_retained_attempt_on_a_too_narrow_frame_is_accepted(world, monkeypatch):
+    # A page drawn before the guard keeps its saved composition: Resume never redraws it, so it is not refused.
+    import json
+    from studio.comic import hybrid_service as hs, service
+    from studio.jobs.store import Episode, Job
+
+    c = world.c;ep = two_people_in_a_column(c)
+    store = c.app.state.store
+    row = store.get(Episode, ep['id'])
+    with monkeypatch.context() as m:
+        m.setattr(hs, 'cramped', lambda page: [])
+        hs.start(store, lambda name, request: store.add(Job(pipeline=name, request_json=json.dumps(request), status='failed')),
+                 row, row.revision, 'before-the-guard', ep['pages'][0]['panels'][0]['id'])
+    row = store.get(Episode, ep['id']);state = service.state(row)
+    for run in state['runs'].values():
+        run['status'] = 'failed'
+    service.put_state(store, row.id, state)
+    ep = get(c, ep)
+    assert render_panel(c, ep, count=None).status_code == 422  # a fresh Draw still is
+    r = render_panel(c, ep, resume=True, count=None)
+    assert r.status_code == 202, r.text
+    wait_for(c, r.json()['job_id'], 'done', 'failed')
