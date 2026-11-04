@@ -139,15 +139,36 @@ def _shared_borders(ink, found, count, requested):
     return [found[i] for i in order]
 
 
-def foreground(found: list, count: int, size: tuple[int, int]) -> list[tuple]:
+# A body box scoring under BODY_SCORE is a person only when, scoring at least FACE_BODY, it alone
+# would hold a detected face no confident body holds (live: a close-up's boy, his body below the
+# frame, scored .46 under a .86 face).
+BODY_SCORE, FACE_BODY = .5, .3
+
+
+def holds(body, face) -> bool:
+    """Whether a face is where this body's head is: centred across it, starting in its upper half."""
+    fx, fy = (face[0] + face[2]) / 2, (face[1] + face[3]) / 2
+    return body[0] <= fx <= body[2] and face[1] < body[1] + (body[3] - body[1]) * .5 and fy <= body[3]
+
+
+def foreground(found: list, count: int, size: tuple[int, int], faces=()) -> list[tuple]:
     """Discard only clearly tiny background figures; never choose between comparable people."""
     w, h = size
-    valid = []
+    valid, weak = [], []
     for box, score in found:
         x0, y0, x1, y1 = box
         box = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
-        if score >= .5 and box[2] > box[0] and box[3] > box[1]:
+        if box[2] <= box[0] or box[3] <= box[1]:
+            continue
+        if score >= BODY_SCORE:
             valid.append((box, float(score)))
+        elif score >= FACE_BODY:
+            weak.append((box, float(score)))
+    for face, _ in faces:
+        if not any(holds(b, face) for b, _ in valid):
+            held = [item for item in weak if holds(item[0], face)]
+            if held:
+                valid.append(max(held, key=lambda item: item[1]));weak.remove(valid[-1])
     area = lambda item: (item[0][2] - item[0][0]) * (item[0][3] - item[0][1])
     valid.sort(key=area, reverse=True)
     if valid:
@@ -213,10 +234,9 @@ def face_owners(bodies, faces):
         raise Review('more faces than foreground people were detected; inspect extra or duplicated heads')
     owned = [[] for _ in bodies]
     for face, confidence in faces:
-        fx, fy = (face[0] + face[2]) / 2, (face[1] + face[3]) / 2
+        fx = (face[0] + face[2]) / 2
         candidates = [(abs(fx - (b[0] + b[2]) / 2) / max(1, b[2] - b[0]), i)
-                      for i, (b, _) in enumerate(bodies)
-                      if b[0] <= fx <= b[2] and face[1] < b[1] + (b[3] - b[1]) * .5 and fy <= b[3]]
+                      for i, (b, _) in enumerate(bodies) if holds(b, face)]
         if candidates:
             owned[min(candidates)[1]].append((face, confidence))
     if any(len(heads) > 1 for heads in owned):
@@ -264,20 +284,22 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
     # The shoulders when they are reliable: hips are what a desk or a held book hides (live: a seated
     # girl's shoulder-and-hip mean fell on the desk edge), so they seed only without shoulders.
     torso = [p for p in reliable((5, 6)) if shown(p)] or [p for p in reliable((11, 12)) if shown(p)]
-    cut_off = not torso and bool(reliable((5, 6, 11, 12)))  # its torso is only where the frame ends
-    if not torso and not far and not cut_off:
-        raise Review("pose detection found no reliable torso landmark")
-    positive = [tuple(float(v) for v in np.mean(torso, axis=0))] if torso \
-        else [] if cut_off and not far else [((x0 + x1) / 2, (y0 + y1) / 2)]
     if faces:
         b, _ = max(faces, key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
-        positive.append(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2))
+        head = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
     else:
-        head = [keypoints[k] for k in range(5) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
-        if len(head) >= 2:
-            positive.append(tuple(float(v) for v in np.mean(head, axis=0)))
-        elif not far:
-            raise Review('pose detection found fewer than two reliable head landmarks for a faceless person')
+        landmarks = [keypoints[k] for k in range(5) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
+        head = tuple(float(v) for v in np.mean(landmarks, axis=0)) if len(landmarks) >= 2 else None
+    # Its torso is only where the frame ends, or below it: a close-up's body reaching the crop's
+    # bottom. Its head is then all there is to seed.
+    cut_off = not torso and head is not None and (bool(reliable((5, 6, 11, 12))) or y1 >= cy1 - my)
+    if not torso and not far and not cut_off:
+        raise Review("pose detection found no reliable torso landmark")
+    positive = [tuple(float(v) for v in np.mean(torso, axis=0))] if torso         else [] if cut_off and not far else [((x0 + x1) / 2, (y0 + y1) / 2)]
+    if head is not None:
+        positive.append(head)
+    elif not far:
+        raise Review('pose detection found fewer than two reliable head landmarks for a faceless person')
     # No separate hip seed: their midpoint often lands on what the person holds at the waist
     # (live: a book), refusing a good mask.
     negative = [((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * .4) for b in neighbours]

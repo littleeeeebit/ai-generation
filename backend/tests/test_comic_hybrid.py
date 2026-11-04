@@ -194,6 +194,18 @@ def test_distant_narrow_bystanders_do_not_count_as_a_second_foreground_lead():
             hybrid.foreground([lead, companion], 1, (1000, 750))
 
 
+def test_a_close_ups_weak_body_counts_when_it_alone_holds_a_detected_face():
+    # Live, page 9: a two-shot whose boy's body lay below the frame scored .46, with a nested .36 box.
+    girl, boy, nested = ((53, 240, 373, 449), .85), ((509, 200, 835, 448), .46), ((526, 222, 751, 322), .36)
+    faces = [((512, 132, 762, 415), .86), ((113, 175, 352, 415), .93)]
+    assert hybrid.foreground([girl, boy, nested], 2, (903, 454), faces) == [girl, boy]
+    assert hybrid.face_owners([girl, boy], faces) == [[faces[1]], [faces[0]]]
+    with pytest.raises(hybrid.Review, match='found 1'):  # without the face it is no person
+        hybrid.foreground([girl, boy, nested], 2, (903, 454))
+    with pytest.raises(hybrid.Review, match='found 1'):  # nor is a weak box whose face a confident body holds
+        hybrid.foreground([girl, ((60, 250, 300, 449), .46)], 2, (903, 454), faces[1:])
+
+
 def test_tiny_background_faces_do_not_turn_one_foreground_body_into_two_heads():
     bodies = [((200, 40, 650, 740), .95)]
     face = ((350, 90, 550, 300), .93)
@@ -351,8 +363,18 @@ def test_a_close_up_cut_off_at_the_frame_edge_is_seeded_from_its_head_only():
     points[5], points[6] = (30, 99), (70, 99);scores[5] = scores[6] = 4
     positive, _ = hybrid.seeds((0, 0, 100, 100), [((30, 20, 70, 60), .9)], points, scores, [], (0, 0, 100, 100))
     assert positive == [(50, 40)]
-    with pytest.raises(hybrid.Review, match='reliable head'):  # with no head to seed it is still refused
+    with pytest.raises(hybrid.Review, match='torso'):  # with no head to seed it is still refused
         hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
+
+
+def test_a_close_up_whose_body_reaches_below_the_frame_is_seeded_from_its_head():
+    # Live, page 9: the boy's face filled a short wide frame, his shoulders below it scored unreliable.
+    points = np.zeros((133, 2));scores = np.zeros(133)
+    face = ((560, 38, 812, 335), .93)
+    positive, _ = hybrid.seeds((550, 40, 900, 452), [face], points, scores, [], (500, 0, 903, 454))
+    assert positive == [(686, 186.5)]
+    with pytest.raises(hybrid.Review, match='torso'):  # a body ending inside the frame still needs one
+        hybrid.seeds((550, 40, 900, 380), [face], points, scores, [], (500, 0, 903, 454))
 
 
 def test_a_distant_figure_without_landmarks_is_seeded_from_its_body_box():

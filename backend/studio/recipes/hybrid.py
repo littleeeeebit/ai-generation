@@ -142,7 +142,8 @@ class ComicHybrid:
             for candidate in reversed(attempts):
                 if not all(key in candidate for key in ('source','detected_bodies','detected_faces')):continue
                 try:
-                    candidate_bodies=hybrid.foreground(candidate['detected_bodies'],len(req.panels[pi].cast),(fw,fh))
+                    candidate_bodies=hybrid.foreground(candidate['detected_bodies'],len(req.panels[pi].cast),(fw,fh),
+                                                       candidate['detected_faces'])
                     hybrid.face_owners(candidate_bodies,candidate['detected_faces'])
                 except hybrid.Review:continue
                 record['init_source']=candidate['source'];break
@@ -189,7 +190,7 @@ class ComicHybrid:
             record.update(source=source,detected_bodies=receipt['detected_bodies'],detected_faces=receipt['detected_faces'])
             self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
             try:
-                bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size)
+                bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size,receipt['detected_faces'])
                 owned=hybrid.face_owners(bodies,receipt['detected_faces'])
                 keypoints=scores=None;keep=[]
                 if bodies:
