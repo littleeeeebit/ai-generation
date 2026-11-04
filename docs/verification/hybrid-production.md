@@ -986,3 +986,46 @@ regressions and this evidence; it needs no frontend build, API regeneration, bac
 restart or new GPU generation. The full pytest/debt gate was not repeated by the
 implementer and remains server-owned. The pre-existing untracked wiki decision file
 is outside this repair and was left untouched.
+
+## Review round 4: count only tracked graph inputs
+
+The graph refresh committed after the gate repair counted a local untracked decision,
+although the reviewed tree contains only records 001–071. The graph's decision count
+is corrected to 71; the unrelated local file is neither published nor removed.
+`test_graph_counts_use_only_tracked_sources` reproduces the mismatch and checks the
+property across decision records, project pages and corpus documents using Git's
+tracked-file list rather than a working-directory glob.
+
+Two other inventory counts are audited separately: project pages and corpus documents.
+The decision subset count for injectable records is also checked against the tracked
+records. The document corpus contains no decision entries, so it does not publish the
+local extra record. No application code, renderer or request contract changes.
+
+The host refresh implementation currently includes untracked files when enumerating
+decisions. It is outside this repository and was not edited in this repair. A tracked
+snapshot is used to verify the committed graph with the existing builder; a refresh
+of the dirty original checkout can reintroduce the local extra record, which the
+new tracked-input contract test rejects.
+
+The focused regression first produced one failure and two passes, with only the
+decision inventory disagreeing. After correcting the graph, the same command passed:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_wiki_graph.py -q --tb=short
+```
+
+Result after the final source-list restriction: `3 passed in 14.91s`. The test-cleanup
+pass audited this new file: its three
+cases cover different inventory sources, and there is no prior graph-count test to
+duplicate, obsolete behavior to retain or expired skip/xfail to remove. No tests were
+deleted. No application test or GPU generation was rerun for this metadata repair.
+
+The assertion-based `test_clean_tracked_snapshot_rebuilds_committed_graph` check
+archives only the indexed Markdown and JSON inputs into an owned temporary repository,
+then calls the existing graph builder there. The local extra record is absent from
+that tracked snapshot. It verifies the entire graph, all edges and all counts, as well
+as the canonical serialized graph bytes. The rebuilt counts are 63 documents, 38 linked,
+8 read, 17 orphans, 12 project pages, 71 decisions and 11 injectable decisions.
+The checker remains under `artifacts/hybrid-frame-redraw/review-round-4/check_graph.py`.
+The corpus update uses the existing document summarizer for this verification document
+only. Full repository verification remains server-owned.
