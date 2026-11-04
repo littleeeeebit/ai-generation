@@ -318,8 +318,12 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
         landmarks = [keypoints[k] for k in range(5) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
         head = tuple(float(v) for v in np.mean(landmarks, axis=0)) if len(landmarks) >= 2 else None
     # Its torso is only where the frame ends, or below it: a close-up's body reaching the crop's
-    # bottom. Its head is then all there is to seed.
-    cut_off = not torso and head is not None and (bool(reliable((5, 6, 11, 12))) or y1 >= cy1 - my)
+    # bottom. Its head is then all there is to seed. A landmark at the edge may lie just past the
+    # body box, which stops where the frame does (live: a two-shot's hips 3 px below it).
+    near = lambda p: x0 - mx <= p[0] < x1 + mx and y0 - my <= p[1] < y1 + my
+    at_edge = [keypoints[k] for k in (5, 6, 11, 12)
+               if scores[k] >= RTMW_THRESHOLD and near(keypoints[k]) and not shown(keypoints[k])]
+    cut_off = not torso and head is not None and (bool(at_edge) or y1 >= cy1 - my)
     if not torso and not far and not cut_off:
         raise Review("pose detection found no reliable torso landmark")
     positive = [tuple(float(v) for v in np.mean(torso, axis=0))] if torso         else [] if cut_off and not far else [((x0 + x1) / 2, (y0 + y1) / 2)]

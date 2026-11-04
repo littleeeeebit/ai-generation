@@ -397,6 +397,19 @@ def test_a_close_up_whose_body_reaches_below_the_frame_is_seeded_from_its_head()
         hybrid.seeds((550, 40, 900, 380), [face], points, scores, [], (500, 0, 903, 454))
 
 
+def test_a_close_up_whose_edge_landmarks_lie_just_past_its_body_box_is_seeded_from_its_head():
+    # Live, fresh page 3: a two-shot girl's shoulders scored just unreliable; her reliable hips lay
+    # on the frame's bottom edge, 3 px below a body box that stopped 8 px short of it.
+    points = np.zeros((133, 2));scores = np.zeros(133)
+    points[11], points[12] = (342, 247), (172, 247);scores[11] = scores[12] = 3.5
+    face = ((152, 2, 357, 178), .93)
+    positive, _ = hybrid.seeds((24, 30, 497, 244), [face], points, scores, [], (0, 0, 554, 252))
+    assert positive == [(254.5, 90)]
+    points[11], points[12] = (342, 200), (172, 200)  # just past the box, but shown: not where the frame ends
+    with pytest.raises(hybrid.Review, match='torso'):
+        hybrid.seeds((24, 30, 497, 198), [face], points, scores, [], (0, 0, 554, 252))
+
+
 def test_a_distant_figure_without_landmarks_is_seeded_from_its_body_box():
     # Live: a wide shot's girl, 73 × 187 px in a 935 px frame, had no reliable landmark or face.
     points, scores = np.zeros((133, 2)), np.zeros(133)

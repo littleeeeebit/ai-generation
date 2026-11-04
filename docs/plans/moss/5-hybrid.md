@@ -76,7 +76,8 @@ shared rules. None of them looks up a page, frame or coordinate.
 - Seeds: the torso comes from reliable shoulders, or from the hips only when there are
   no shoulders. A landmark within `EDGE` of its crop's edge is not used: it lies past
   what the frame shows. A figure is seeded from its head alone when it has a head and
-  either its torso landmarks all lie at the edge or its body reaches the crop's bottom.
+  either a reliable torso landmark lies at the edge (within `EDGE` of its body box, which
+  stops where the frame does) or its body reaches the crop's bottom.
   A far figure with no landmarks is seeded from its body box's centre.
 - Masks: of SAM's candidates, the largest one is taken that holds every positive
   point, no negative point, and stays within `MASK_COVER`. Only components holding a
