@@ -507,22 +507,28 @@ def test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corre
     assert len(w.t2i.requests) == 1 and len(w.paint.reference_requests) == requests
 
 
-@pytest.mark.parametrize('failure', ['missing', 'extra', 'heads'])
+@pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])
 def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monkeypatch, failure):
     from studio.comic import hybrid, service
     from studio.jobs.store import Episode
     from studio.pipelines.t2i_moss import size
+    from studio.engine.preprocess import RTMW_THRESHOLD
 
     w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
     detector=recipe.faces if failure=='heads' else recipe.bodies
-    name='detect' if failure=='heads' else 'persons'
+    name='detect' if failure=='heads' else 'raw' if failure in ('torso','pose_head') else 'persons'
     real=getattr(detector,name);calls=[]
-    def detect(im):
+    if failure=='pose_head':monkeypatch.setattr(recipe.faces,'detect',lambda im:[])
+    def detect(im,*args,**kwargs):
         calls.append(im.size)
         if len(calls)==1:
             if failure=='missing':return []
+            if failure in ('torso','pose_head'):
+                points,scores,boxes=real(im,*args,**kwargs)
+                scores[:,[5,6,11,12] if failure=='torso' else list(range(5))]=RTMW_THRESHOLD-.01
+                return points,scores,boxes
             return real(im)*2
-        return real(im)
+        return real(im,*args,**kwargs)
     monkeypatch.setattr(detector,name,detect)
     ep=run_to(w,episode(w))
     assert ep['run']['status']=='done',ep['run']
@@ -557,15 +563,25 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert json.loads(crop.request_json)['box']==box
 
 
-def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(world,monkeypatch):
+@pytest.mark.parametrize('failure',['count','pose'])
+def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(world,monkeypatch,failure):
     w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
-    monkeypatch.setattr(recipe.bodies,'persons',lambda im:[])
+    if failure=='count':monkeypatch.setattr(recipe.bodies,'persons',lambda im:[])
+    else:
+        real=recipe.bodies.raw
+        def raw(im,boxes):
+            points,scores,found=real(im,boxes);return points,scores*0,found
+        monkeypatch.setattr(recipe.bodies,'raw',raw)
     ep=run_to(w,episode(w))
     assert ep['run']['status']=='stopped',ep['run']
-    assert 'TOP FULL-WIDTH PANEL: found 0 foreground people for 1 scripted people after 2 frame redraws' in ep['run']['error']
+    reason='found 0 foreground people for 1 scripted people' if failure=='count' else 'pose detection found no reliable torso landmark'
+    assert f'TOP FULL-WIDTH PANEL: {reason} after 2 frame redraws' in ep['run']['error']
     assert len(w.t2i.requests)==3
     assert len({r['seed'] for r in w.t2i.requests})==3
     assert not w.paint.reference_requests
+    def repeated(*args,**kwargs):raise AssertionError('saved frame detections and pose must be reused')
+    monkeypatch.setattr(recipe.bodies,'persons',repeated)
+    monkeypatch.setattr(recipe.bodies,'raw',repeated)
     ep=resume(w,ep)
     assert ep['run']['status']=='stopped' and len(w.t2i.requests)==3
 

@@ -605,3 +605,65 @@ After this live check, the same affected hybrid/runner command passed all 62 cas
 in 93.20 seconds, including the expanded seed-boundary parameters. `git diff --check`
 passed. The remaining live blocker is the unmodified pose-evidence gate, not a failed
 focused regression or a new whole-page composition.
+
+## Approved pose-evidence retry
+
+The person approved adding insufficient torso/head pose evidence to the bounded
+frame retry and using the one remaining fresh draw. The shared frame check now runs
+the existing `hybrid.seeds` validation for every detected person before creating any
+person mask. A `Review` for missing reliable torso or faceless-head landmarks advances
+the same two-attempt loop. The calibrated threshold 2.9885, seed selection rules,
+mask checks, Anima correction, SnapRef and assignment are unchanged.
+
+Each attempt records its pose points and scores, tied to its working source artifact.
+Changed sources invalidate cached pose data. Resume reuses the saved pose data as
+well as body/face detections, so a stopped attempt cannot obtain a different result
+from detector drift. The returned pose data is reused by the ordinary correction
+loop; the former second pose inference was removed. Previously validated saved
+segmentation continues to reuse its masks and corrections.
+
+The approved restart returned 202 and exit code 75; the app restarted the backend as
+PID 81476 on port 38172. Visible Chrome over CDP clicked Retry. Job 58 reused artifact
+63, recorded its insufficient torso evidence, and sampled only the remaining seed
+4211868474. That new render is artifact 67, at 336 × 816, from init 49 at strength 0.9.
+It took 51.360 seconds, including pipeline loading, and peaked at a sampled whole-card
+7831 MiB. Its detections contain one body and one face, so the run stopped with
+`TOP RIGHT PANEL: found 1 foreground people for 2 scripted people after 2 frame redraws`.
+Artifact 63's saved time remains 53.250 seconds; it was not sampled again.
+
+The existing inspector shows both attempt reasons: pose evidence on 63 and missing
+people on 67. The remaining approved draw has now been used. The current implementation
+cannot resume this unchanged request into another sample, and page 1 has still not
+reached normal render review. No safety check was bypassed to manufacture acceptance.
+
+All six MOSS draws across the initial check, prompt recheck and fresh-seed pair used
+the original one-person init 49. The two-person output 63 remains retained, but the
+current policy does not use it as the init for a subsequent redraw. This is a recorded
+observation, not evidence that using a different init will guarantee recovery.
+
+Evidence is under `artifacts/hybrid-frame-redraw/results/pose-retry/`. Its combined
+grid includes the original frame, all six redraws and last attempted page 69, marked
+as not accepted. The pixel/retention script printed
+`6 redraw composites: 0 changed pixels outside frame; earlier artifacts unchanged; 0 new whole-page draws`.
+The earlier three render jobs' artifacts match their original receipts unchanged.
+After inspecting the attempt history in Chrome, the Vite listener PID 58136 was
+verified as this frontend's `node.exe` and killed with `taskkill /PID 58136 /F`.
+Port 5173 has no listener; the person's backend remains available.
+
+The pre-live focused checks passed 65 cases in 165.62 seconds. Tests now exercise
+low torso confidence and missing faceless-head landmarks at the real threshold,
+successful continuation after one redraw, and a persistent pose failure stopping
+after two redraws. On repeated Retry, stub detectors and pose inference are changed
+to raise if called, proving reuse of the failed attempts' saved evidence. The cleanup
+retains the separate mask, assignment, crop-boundary, seed and cancellation regressions;
+none was obsolete, superseded, duplicate or an expired skip/xfail.
+
+The post-live affected command was:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_runner.py::test_failed_frame_redraws_once_and_continues_with_its_own_scene backend/tests/test_comic_runner.py::test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples backend/tests/test_comic_runner.py::test_cancel_after_saved_frame_redraw_and_resume_reuses_it backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections -q --tb=short --maxfail=2
+```
+
+Result: 88 passed in 224.38 seconds. `git diff --check` passed. Full repository
+verification is still server-owned; no `done-report` is claimed while the required
+normal render review remains unmet.

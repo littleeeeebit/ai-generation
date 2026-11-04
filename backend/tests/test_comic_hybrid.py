@@ -447,7 +447,12 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     from studio.recipes.hybrid import Actor,ComicHybrid,HybridRequest,Panel
 
     detected=[((25,20,150,280),.9)]
-    recipe=ComicHybrid(None,SimpleNamespace(detect=lambda im:[]),SimpleNamespace(persons=lambda im:detected),
+    points=np.zeros((1,133,2));scores=np.zeros((1,133));pose_calls=[]
+    for k,xy in {0:(75,30),1:(65,25),2:(85,25),5:(50,80),6:(120,80),11:(50,200),12:(120,200)}.items():
+        points[0,k]=xy;scores[0,k]=4
+    def raw(im,boxes):
+        pose_calls.append(im.size);return points,scores,np.asarray(boxes)
+    recipe=ComicHybrid(None,SimpleNamespace(detect=lambda im:[]),SimpleNamespace(persons=lambda im:detected,raw=raw),
                        SimpleNamespace(release=lambda:None),None)
     req=HybridRequest.model_construct(episode_id='synthetic',run_id='new-run',
         image={'prompt':'TOP RIGHT PANEL: classroom. Exactly one foreground person.','seed':page_seed},
@@ -465,7 +470,7 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     monkeypatch.setattr(recipe,'_image',lambda ctx,id:Image.new('RGB',(300,400),'grey'))
     monkeypatch.setattr(recipe,'_progress',lambda *args,**kwargs:None)
     ctx=SimpleNamespace(engine=SimpleNamespace(lend_if_cheap=lambda:None))
-    source,_,bodies,_=recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
+    source,_,bodies,_,_,_=recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
     assert source==6 and len(bodies)==1 and len(record['attempts'])==2
     receipt=record['attempts'][1]
     assert receipt['artifact']==3 and receipt['source']==6 and 0<=receipt['seconds']<10
@@ -477,6 +482,7 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     steps.clear()
     recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
     assert next(body for key,body in steps if key.startswith('redraw:'))==request
+    assert len(pose_calls)==1 and receipt['pose_scores']==scores.tolist()
 
 
 def test_hybrid_receipts_resume_without_replacing_newer_work(tmp_path):

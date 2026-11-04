@@ -151,19 +151,33 @@ class ComicHybrid:
                 ctx.engine.lend_if_cheap()
             cut=self._image(ctx,source).crop(frame)
             if receipt.get('source')!=source or 'detected_faces' not in receipt:
+                receipt.pop('pose',None);receipt.pop('pose_scores',None)
+                if not attempt:receipt['artifact']=source
                 receipt.update(source=source,detected_bodies=self.bodies.persons(cut),detected_faces=self.faces.detect(cut))
             record.update(source=source,detected_bodies=receipt['detected_bodies'],detected_faces=receipt['detected_faces'])
             self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
             try:
                 bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size)
                 owned=hybrid.face_owners(bodies,receipt['detected_faces'])
+                keypoints=scores=None
+                if bodies:
+                    if 'pose' not in receipt:
+                        norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
+                        keypoints,scores,_=self.bodies.raw(cut,boxes=norm)
+                        receipt.update(pose=keypoints.tolist(),pose_scores=scores.tolist())
+                    keypoints,scores=np.asarray(receipt['pose']),np.asarray(receipt['pose_scores'])
+                    for bi,((body,_),heads) in enumerate(zip(bodies,owned,strict=True)):
+                        crop=hybrid.crop_box(body,heads,cut.size)
+                        hybrid.seeds(body,heads,keypoints[bi],scores[bi],
+                                     [b for j,(b,_) in enumerate(bodies) if j!=bi],crop)
             except hybrid.Review as e:
                 receipt['review']=str(e)
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
                 if attempt==2:raise hybrid.Review(f'{label}: {e} after 2 frame redraws') from e
             else:
                 receipt.pop('review',None)
-                return source,cut,bodies,owned
+                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+                return source,cut,bodies,owned,keypoints,scores
 
     def run(self,req,ctx):
         ticket=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
@@ -237,11 +251,8 @@ class ComicHybrid:
                     old=next((p for p in previous.get('panels',[]) if p['id']==panel.id),{})
                     record['attempts']=copy.deepcopy(old.get('attempts',[]))
                 analysis['panels'].append(record)
-                source,cut,bodies,owned=self._frame_people(req,ctx,pi,frame,source,analysis,record)
+                source,cut,bodies,owned,keypoints,scores=self._frame_people(req,ctx,pi,frame,source,analysis,record)
                 image=self._image(ctx,source);analysis['source']=source
-                if bodies:
-                    norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
-                    keypoints,scores,_=self.bodies.raw(cut,boxes=norm)
                 for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
                     crop=hybrid.crop_box(body,heads,cut.size)
                     source_box=[crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]]
