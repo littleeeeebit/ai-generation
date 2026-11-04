@@ -377,6 +377,24 @@ def validate_separation(mask: Image.Image, occupied: Image.Image):
         raise Review("person masks overlap; separate their shared region before reference correction")
 
 
+# Two people drawn touching share a seam of edge pixels (live: 24 px against a 55,229 px mask);
+# more than this share of the later person's mask is a real overlap.
+SEAM = .002
+
+
+def trim_seam(mask: Image.Image, occupied: Image.Image) -> list[list[tuple[int, int]]]:
+    """The later person's mask without a touching seam it shares with people segmented before,
+    as polygons for comic.hybrid_mask, so every pixel still belongs to one person."""
+    m, o = np.asarray(mask) >= 128, np.asarray(occupied) >= 128
+    if (m & o).sum() > SEAM * max(1, m.sum()):
+        raise Review("person masks overlap; separate their shared region before reference correction")
+    contours, _ = cv2.findContours((m & ~o).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    polygons = [[tuple(map(int, p)) for p in c.reshape(-1, 2)] for c in contours if len(c) >= 3]
+    if not 1 <= len(polygons) <= 64:
+        raise Review("person masks overlap; separate their shared region before reference correction")
+    return polygons
+
+
 def balloon_mask(image: Image.Image, protected: Image.Image) -> Image.Image:
     """Enclosed white text-bearing regions, expanded across their outline, outside people."""
     a = np.asarray(image.convert("RGB"));h, w = a.shape[:2]

@@ -1,6 +1,7 @@
 """The resumable production MOSS-page → masked Anima → Korean lettering recipe."""
 
 import copy
+import math
 import time
 
 import cv2
@@ -310,7 +311,16 @@ class ComicHybrid:
                     mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
                     tags={t.name for t in self.tagger.tag(hybrid.masked_person(context,mask)) if t.category==GENERAL}
                     person['tags']=sorted(tags)
-                    full=Image.new('L',image.size);full.paste(mask.resize((source_box[2]-source_box[0],source_box[3]-source_box[1]),Image.Resampling.NEAREST),source_box[:2])
+                    box_size=(source_box[2]-source_box[0],source_box[3]-source_box[1])
+                    local=np.asarray(protected.crop(source_box).resize(mask.size,Image.Resampling.NEAREST))>=128
+                    if np.any(local&(np.asarray(mask)>=128)):
+                        # widened by a scale step, so resizing the trimmed mask back cannot regain the seam
+                        r=math.ceil(max(sx,sy))+1
+                        local=cv2.dilate(local.astype(np.uint8)*255,np.ones((2*r+1,2*r+1),np.uint8))
+                        [mask_id]=self._step(req,ctx,f'mask-seam:{pi}:{bi}','comic.hybrid_mask',
+                            {'source':person_source,'polygons':hybrid.trim_seam(mask,Image.fromarray(local))})
+                        person['mask']=mask_id;mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
+                    full=Image.new('L',image.size);full.paste(mask.resize(box_size,Image.Resampling.NEAREST),source_box[:2])
                     hybrid.validate_separation(full, protected)
                     protected=ImageChops.lighter(protected,full)
                     self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)

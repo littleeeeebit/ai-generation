@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 
@@ -21,9 +22,16 @@ def pick_whole(candidates, scores, points: list[Point], cover: float):
         return bool(m[min(m.shape[0] - 1, max(0, round(p.y))), min(m.shape[1] - 1, max(0, round(p.x)))])
 
     fits = [m for m in candidates if m.mean() <= cover and all(at(m, p) == p.positive for p in points)]
-    if fits:
-        return max(fits, key=lambda m: int(m.sum()))
-    return candidates[max(range(len(candidates)), key=scores.__getitem__)]
+    if not fits:
+        return candidates[max(range(len(candidates)), key=scores.__getitem__)]
+    # Only the pieces holding a positive point are the person: loose specks are dropped (live: a
+    # boy's mask carried 21 specks into the girl beside him).
+    import cv2
+
+    m = max(fits, key=lambda m: int(m.sum()))
+    _, label = cv2.connectedComponents(m.astype("uint8"))
+    kept = {int(label[min(m.shape[0] - 1, max(0, round(p.y))), min(m.shape[1] - 1, max(0, round(p.x)))]) for p in points if p.positive}
+    return np.isin(label, sorted(kept - {0}))
 
 
 class Sam:

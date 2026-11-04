@@ -212,6 +212,12 @@ def test_overlapping_person_masks_never_depend_on_correction_order():
     mask.putpixel((49, 50), 255)
     with pytest.raises(hybrid.Review, match='masks overlap'):
         hybrid.validate_separation(mask, occupied)
+    # A touching seam is trimmed off the later mask, which then overlaps nobody.
+    trimmed = Image.new('L', (100, 100));ImageDraw.Draw(trimmed).polygon(hybrid.trim_seam(mask, occupied)[0], fill=255)
+    hybrid.validate_separation(trimmed, occupied)
+    mask.paste(255, (40, 0, 50, 100))  # a fifth of the mask is no seam
+    with pytest.raises(hybrid.Review, match='masks overlap'):
+        hybrid.trim_seam(mask, occupied)
 
 
 def test_recipe_planned_artifacts_keep_their_real_kind():
@@ -410,7 +416,9 @@ def test_a_whole_figure_mask_is_the_largest_candidate_holding_the_points_within_
     page[95:, :] = False  # background swallowed with the figure, 95% of the image
     points = [Point(50, 20, True), Point(50, 25, True), Point(90, 50, False)]
     # SAM scores the pale face best; the whole figure is the one to keep.
-    assert pick_whole([face, figure, page], [.9, .2, .5], points, hybrid.MASK_COVER[1]) is figure
+    assert (pick_whole([face, figure, page], [.9, .2, .5], points, hybrid.MASK_COVER[1]) == figure).all()
+    speckled = figure.copy();speckled[50:53, 5:8] = True  # a loose speck no seed is in goes
+    assert (pick_whole([face, speckled], [.9, .2], points, hybrid.MASK_COVER[1]) == figure).all()
     # Without a fitting candidate the best-scored one goes to the caller's own checks.
     assert pick_whole([face, page], [.9, .5], [Point(50, 90, True)], hybrid.MASK_COVER[1]) is face
 
