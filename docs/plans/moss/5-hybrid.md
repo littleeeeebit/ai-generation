@@ -80,8 +80,9 @@ shared rules. None of them looks up a page, frame or coordinate.
   A far figure with no landmarks is seeded from its body box's centre.
 - Masks: of SAM's candidates, the largest one is taken that holds every positive
   point, no negative point, and stays within `MASK_COVER`. Only components holding a
-  positive point are kept. A seam overlap under `SEAM` is trimmed off the later mask;
-  a larger overlap is refused.
+  positive point are kept. Where two people's masks overlap, each
+  contested pixel stays with the mask it lies deeper inside. Each mask that gives pixels up is
+  rewritten and must still hold its own seed points.
 - Correction: the prompt carries the facial-expression tags (`EXPRESSIONS`) the tagger
   found on the composed person and that its identity does not name. The acting survives
   the reference this way.
