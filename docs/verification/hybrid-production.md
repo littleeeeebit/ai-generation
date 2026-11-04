@@ -1087,3 +1087,56 @@ This source change does not reload modules in an already-running wiki-agent
 process. Restart wiki-agent before its next maintenance run so it loads the
 repaired enumeration. No host process was restarted here. Application rendering,
 GPU generation and the full server-owned gate are outside this focused recheck.
+
+## Review round 8: restore the committed tracked inventory
+
+F3 reproduced at maintenance commit `e1f877c`: the existing
+`test_graph_counts_use_only_tracked_sources[decisions]` failed with 72 versus 71.
+The focused file reported `1 failed, 2 passed in 11.63s`. That commit changed
+only the decision aggregate in the graph, from 71 back to 72; the tracked
+decision inventory did not change.
+
+The graph was regenerated using the shared builder in a fresh Conda process,
+restoring 71 decisions and retaining 11 injectable decisions. The on-disk shared
+builder still contains the tracked-only enumeration from `2be9e68`, which is an
+ancestor of the current shared checkout. No new shared source repair was needed.
+The existing local untracked record was left untouched and unpublished.
+
+The property remains that an unpublished record cannot change a committed graph,
+whether ignored or ordinarily untracked, with or without injection triggers.
+`test_a_pr_worktree_writes_what_the_original_checkout_writes` checks that table,
+including identical graph bytes in the original checkout and a clean worktree;
+all four cases passed in 2.75 seconds. This is one other affected aggregate,
+`injectable_decisions`, and two separately checked inventory sources, project
+pages and corpus documents. Three publishing entry points use the shared builder:
+merge preparation, startup index refresh and the graph command.
+
+After regeneration, the affected repository command was:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_wiki_graph.py -q --tb=short
+```
+
+Result: `3 passed in 10.08s`. The shared property check used:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest -o addopts= tool/test_repo_graph.py::test_a_pr_worktree_writes_what_the_original_checkout_writes -q --tb=short
+```
+
+It ran from the sibling shared repository. The assertion-based
+`test_repeated_refresh_preserves_tracked_graph` also passed: two refreshes in a
+fresh process preserved every graph byte. The tracked-snapshot check
+`test_clean_tracked_snapshot_rebuilds_committed_graph` reproduced the full graph
+and its canonical bytes from the final staged inputs.
+
+The test-cleanup audit retained the three local inventory cases and the four
+shared worktree cases: they cover distinct sources and local-record states.
+No test code changed, and no duplicate, obsolete case or expired skip was found.
+Only graph metadata, this evidence and its corpus summary changed. No renderer,
+frontend, API, GPU or full-suite check was repeated; the round gate remains
+server-owned.
+
+Fresh-process evidence does not establish the module version held by the running
+host that produced the maintenance commit. No host restart or in-process reload
+was performed in this repair. An older host must load the shared fix before its
+next maintenance publication; changing the committed graph alone cannot reload it.
