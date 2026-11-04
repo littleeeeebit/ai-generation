@@ -537,20 +537,23 @@ def test_partial_segmentation_resume_keeps_the_saved_init_choice(world,monkeypat
     def detect(im):
         detections.append(im.size);return [] if len(detections)==1 else persons(im)
     monkeypatch.setattr(recipe.bodies,'persons',detect)
-    tag=recipe.tagger.tag;tags=[]
-    def identify(im):
-        tags.append(im.size);return [Tag('long_hair',0,.9)] if len(tags)==1 else tag(im)
+    tag=recipe.tagger.tag;failing=[True]
+    def identify(im):return [Tag('long_hair',0,.9)] if failing[0] else tag(im)
     monkeypatch.setattr(recipe.tagger,'tag',identify)
     ep=run_to(w,episode(w))
+    # Every drawing whose people pass but are not identified is redrawn, then the page stops.
     assert ep['run']['status']=='stopped' and 'uniquely identify' in ep['run']['error']
-    assert len(w.t2i.requests)==2 and not w.paint.reference_requests
+    assert len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS and not w.paint.reference_requests
     first=min(ep['pages'][0]['panels'],key=lambda p:p['order'])['id']
     raw=ep['panels'][first]['snapshot']['hybrid']['raw']
     assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
-    seconds=ep['panels'][first]['snapshot']['hybrid']['attempts'][1]['seconds']
+    attempts=ep['panels'][first]['snapshot']['hybrid']['attempts']
+    assert all(a['failed']=='cast' for a in attempts[1:])
+    seconds=attempts[1]['seconds']
+    failing[0]=False
     ep=resume(w,ep)
     assert ep['run']['status']=='done',ep['run']
-    assert len(w.t2i.requests)==2
+    assert len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS
     assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
     assert ep['panels'][first]['snapshot']['hybrid']['attempts'][1]['seconds']==seconds
 
