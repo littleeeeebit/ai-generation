@@ -292,6 +292,13 @@ def test_assignment_uses_distinguishing_tags_instead_of_left_right_order():
         hybrid.assign([{"1girl", "brown_hair", "braid", "grey_shirt", "shirt"}], extra)
     assert hybrid.assign([{"1boy", "black_hair", "shirt"}], extra) == ["extra:1"]
     assert hybrid.assign([{"1boy", "1girl", "black_hair"}], extra) == ["extra:1"]  # a crop holding both
+    # Live: the lead boy drawn girlish in a soft style, tagged 1girl, with three of his own marks.
+    leads = {"lead:1": "1boy, black hair, short hair, green eyes, blue sweater",
+             "lead:2": "1girl, grey hair, short hair, blue eyes, white shirt"}
+    found = [{"1girl", "black_hair", "green_eyes", "blue_sweater", "short_hair"}, {"1girl", "grey_hair", "blue_eyes"}]
+    assert hybrid.assign(found, leads) == ["lead:1", "lead:2"]
+    with pytest.raises(hybrid.Review, match="uniquely"):  # two of his marks are not enough against 1girl
+        hybrid.assign([{"1girl", "black_hair", "green_eyes"}, found[1]], leads)
 
 
 @pytest.mark.parametrize('count', [1, 2])

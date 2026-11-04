@@ -393,6 +393,9 @@ def working_size(box):
 
 
 COUNT_TAGS = frozenset({"1girl", "1boy"})
+# Distinguishing tags one person needs over another, and what being tagged only with another
+# character's count tag (1girl for a 1boy) costs: as much as that margin.
+MARGIN = 2
 
 
 def assign(found: list[set[str]], cast: dict[str, str], fragments: int = 0) -> list[str]:
@@ -407,14 +410,16 @@ def assign(found: list[set[str]], cast: dict[str, str], fragments: int = 0) -> l
     result = []
     for tags in found:
         # Live: a girl the composition put in an extra boy's close-up shared only "shirt" with
-        # him. A person tagged only with the other count tag (1girl for a 1boy) is never them.
+        # him, so a person tagged only with the other count tag needs more evidence to be them.
+        # Never none, though: in a soft style the lead boy, drawn girlish but with his black hair,
+        # green eyes and blue sweater, was tagged 1girl.
         seen = tags & COUNT_TAGS
-        evidence = sorted(((len(tags & unique[key]) if not (seen and counts[key]) or seen & counts[key] else 0, key)
-                           for key in cast), reverse=True)
+        mismatch = lambda key: MARGIN if seen and counts[key] and not seen & counts[key] else 0
+        evidence = sorted(((max(0, len(tags & unique[key]) - mismatch(key)), key) for key in cast), reverse=True)
         best, key = evidence[0]
         second = evidence[1][0] if len(evidence) > 1 else 0
         # One incidental clothing tag must not outweigh several distinguishing appearance tags.
-        if not best or (second and best - second < 2):
+        if not best or (second and best - second < MARGIN):
             raise Review("the masked person's tags do not uniquely identify one scripted character")
         result.append(key)
     if len(set(result)) != len(found):
