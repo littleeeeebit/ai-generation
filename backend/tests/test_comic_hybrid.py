@@ -343,6 +343,19 @@ def test_mask_rejects_road_selection_missed_head_and_neighbour():
     with pytest.raises(hybrid.Review):hybrid.validate_mask(Image.new("L", (100, 100), 255), [(50, 50)], [])
 
 
+def test_a_whole_figure_mask_is_the_largest_candidate_holding_the_points_within_the_cover():
+    from studio.engine.sam import Point, pick_whole
+
+    face, figure, page = (np.zeros((100, 100), bool) for _ in range(3))
+    face[10:30, 40:60] = figure[10:95, 30:70] = page[:, :] = True
+    page[95:, :] = False  # background swallowed with the figure, 95% of the image
+    points = [Point(50, 20, True), Point(50, 25, True), Point(90, 50, False)]
+    # SAM scores the pale face best; the whole figure is the one to keep.
+    assert pick_whole([face, figure, page], [.9, .2, .5], points, hybrid.MASK_COVER[1]) is figure
+    # Without a fitting candidate the best-scored one goes to the caller's own checks.
+    assert pick_whole([face, page], [.9, .5], [Point(50, 90, True)], hybrid.MASK_COVER[1]) is face
+
+
 def balloon():
     image = Image.new("RGB", (400, 500), (160, 180, 190));draw = ImageDraw.Draw(image)
     draw.ellipse((25, 25, 180, 200), fill="white", outline="black", width=3)

@@ -29,6 +29,9 @@ class SamMaskRequest(BaseModel):
 
     source: int
     points: list[SamPoint] = Field(min_length=1, max_length=32)
+    # A whole figure rather than the best-scored part: the largest candidate within this share
+    # of the source that keeps every positive point and drops every negative one.
+    whole: float | None = Field(default=None, gt=0, le=1)
     _source: ArtifactRef = PrivateAttr()
 
     @model_validator(mode="after")
@@ -54,5 +57,5 @@ class SamMask:
         with Image.open(path) as im:
             image = im.convert("RGB")
         points = [Point(p.x, p.y, p.positive) for p in req.points]
-        mask = self.sam.mask(image, points, key=req.source)
+        mask = self.sam.mask(image, points, key=req.source, whole=req.whole)
         return [Output(image=mask, seed=None, params=req.model_dump(), parents=[req.source], kind="mask")]

@@ -180,7 +180,7 @@ def person_hybrid_pipelines(settings, source):
     class Sam:
         def release(self):pass
 
-        def mask(self, im, points, key):
+        def mask(self, im, points, key, whole=None):
             positive=[p for p in points if p.positive]
             xs=[p.x for p in positive];ys=[p.y for p in positive]
             mask=Image.new('L', im.size);draw=ImageDraw.Draw(mask)

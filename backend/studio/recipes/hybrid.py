@@ -280,7 +280,7 @@ class ComicHybrid:
                     pos,neg=list(map(local,positive)),list(map(local,negative))
                     points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
                     person['points']=points
-                    [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':person_source,'points':points},(.27,.35))
+                    [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':person_source,'points':points,'whole':hybrid.MASK_COVER[1]},(.27,.35))
                     person['mask']=mask_id
                     self._progress(req,ctx,f'validate-mask:{pi+1}',analysis=analysis)
                     mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)

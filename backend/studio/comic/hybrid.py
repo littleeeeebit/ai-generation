@@ -247,10 +247,13 @@ def assign(found: list[set[str]], cast: dict[str, str]) -> list[str]:
     return result
 
 
+MASK_COVER = (.025, .85)  # a person mask's share of its context crop: less is a fragment, more is background
+
+
 def validate_mask(mask: Image.Image, positive: list[tuple[float, float]], negative: list[tuple[float, float]]):
     a = np.asarray(mask.convert("L")) >= 128
     fraction = float(a.mean())
-    if not .025 <= fraction <= .85:
+    if not MASK_COVER[0] <= fraction <= MASK_COVER[1]:
         raise Review(f"person mask covers {fraction:.1%} of its context crop; inspect its segmentation")
     w, h = mask.size
     sample = lambda p: bool(a[min(h - 1, max(0, round(p[1]))), min(w - 1, max(0, round(p[0])))])
