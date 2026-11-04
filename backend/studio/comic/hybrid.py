@@ -162,6 +162,19 @@ def distant(body, size) -> bool:
     return body[3] - body[1] < DISTANT * size[1]
 
 
+def fragment(body, faces, keypoints, scores, far: bool = False) -> bool:
+    """A near figure showing no face, fewer than two reliable head landmarks and no reliable torso
+    landmark is a body part a close-up frames on purpose (her feet on tiptoe, a hand on a book):
+    it carries no identity to correct, so it is left as drawn rather than redrawn or refused. A
+    distant figure keeps its own seeding (see seeds)."""
+    if far or faces:
+        return False
+    x0, y0, x1, y1 = body
+    inside = lambda p: x0 <= p[0] < x1 and y0 <= p[1] < y1
+    reliable = lambda ks: sum(scores[k] >= RTMW_THRESHOLD and inside(keypoints[k]) for k in ks)
+    return reliable((5, 6, 11, 12)) == 0 and reliable(range(5)) < 2
+
+
 def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
     """Verified torso landmarks plus a head seed; neighbours are explicit negative points. A
     distant figure (`far`, see distant) with no reliable torso is seeded at its body box's centre
@@ -181,9 +194,8 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
             positive.append(tuple(float(v) for v in np.mean(head, axis=0)))
         elif not far:
             raise Review('pose detection found fewer than two reliable head landmarks for a faceless person')
-    hips = [keypoints[k] for k in (11, 12) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
-    if len(hips) == 2:
-        positive.append(tuple(float(v) for v in np.mean(hips, axis=0)))
+    # No separate hip seed: the torso seed already averages the hips, and their midpoint often
+    # lands on what the person holds at the waist (live: a book), refusing a good mask.
     cx0, cy0, cx1, cy1 = crop
     negative = [((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * .4) for b in neighbours]
     negative = [p for p in negative if cx0 <= p[0] < cx1 and cy0 <= p[1] < cy1]
@@ -238,23 +250,32 @@ def working_size(box):
     return size
 
 
-def assign(found: list[set[str]], cast: dict[str, str]) -> list[str]:
-    """Require unique, distinguishing appearance evidence, never a positional fallback."""
-    if len(found) != len(cast):
+COUNT_TAGS = frozenset({"1girl", "1boy"})
+
+
+def assign(found: list[set[str]], cast: dict[str, str], fragments: int = 0) -> list[str]:
+    """Require unique, distinguishing appearance evidence, never a positional fallback.
+    `fragments`: scripted people drawn only as a body part (see fragment), never identified."""
+    if len(found) + fragments != len(cast):
         raise Review("detected person count differs from the panel's cast")
     marks = {key: {t for t in identity.pieces(value) if identity._kept(t)} | staging.marks(value, False)
              for key, value in cast.items()}
     unique = {key: values - set().union(*(v for k, v in marks.items() if k != key)) for key, values in marks.items()}
+    counts = {key: identity.pieces(value) & COUNT_TAGS for key, value in cast.items()}
     result = []
     for tags in found:
-        evidence = sorted(((len(tags & unique[key]), key) for key in cast), reverse=True)
+        # Live: a girl the composition put in an extra boy's close-up shared only "shirt" with
+        # him. A person tagged only with the other count tag (1girl for a 1boy) is never them.
+        seen = tags & COUNT_TAGS
+        evidence = sorted(((len(tags & unique[key]) if not (seen and counts[key]) or seen & counts[key] else 0, key)
+                           for key in cast), reverse=True)
         best, key = evidence[0]
         second = evidence[1][0] if len(evidence) > 1 else 0
         # One incidental clothing tag must not outweigh several distinguishing appearance tags.
         if not best or (second and best - second < 2):
             raise Review("the masked person's tags do not uniquely identify one scripted character")
         result.append(key)
-    if len(set(result)) != len(cast):
+    if len(set(result)) != len(found):
         raise Review("two detected people identify as the same character")
     return result
 

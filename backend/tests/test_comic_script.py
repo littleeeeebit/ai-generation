@@ -695,7 +695,7 @@ def test_panel_script_rules():
     # Speakers are known and in the panel; the pages hold exactly their panel counts.
     assert "'c2' is not in the panel's cast" in panels_refused(snap, pnl("p1", 1, lines=[line("누구?", "c2")]), *TWO[1:])
     assert "'x1' is not in the panel's cast" in panels_refused(snap, pnl("p1", 1, lines=[line("어서 오세요.", "x1")]), *TWO[1:])
-    assert "'c9' is not a listed character or extra key (c1, x1)" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
+    assert "'c9' is not a listed character or extra key (c1, x1; anyone else drawn is declared under extras with a new x key)" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
     assert "page 2 has 1 panel; its split asks for 2" in panels_refused(snap, *TWO[:3])
     assert "page 1 has 3 panels; its split asks for 2" in panels_refused(snap, *TWO[:2], pnl("p5", 1), *TWO[2:])
     # The camera's closed values are the answer schema's own enums: another one fails the answer itself.
@@ -878,7 +878,7 @@ def test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys():
     assert "no characters are listed, so every person drawn is an extra with an x key" in sys0["content"]
     assert "staging: the keys of the extras of the scene's panels" in sys0["content"]
     assert "c1" not in sys0["content"] and "c1" not in user0["content"] and "Characters: none listed" in user0["content"]
-    assert "character keys (c1, …; at most 3)" in sys1["content"] and "c1: 수아 (1girl)" in user1["content"]
+    assert "the listed character keys only (never a c key the list does not hold)" in sys1["content"] and "c1: 수아 (1girl)" in user1["content"]
     assert sys1["content"] == script.PANEL_INSTRUCTIONS and script.STAGING_RULE in sys0["content"]
 
 

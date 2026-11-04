@@ -531,8 +531,10 @@ def panel_instructions(leads: bool) -> str:
     keys, so the model is never told of character keys (c1, …) the list does not hold."""
     if leads:
         return PANEL_TEMPLATE.format(
-            staged="characters and extras", extras="people who are not listed characters but are drawn (a waiter, a passer-by)",
-            cast=f"character keys (c1, …; at most {MAX_LEADS}) and extra keys (x1, …; at most {MAX_PANEL_EXTRAS})",
+            staged="characters and extras", extras="everyone drawn who is not a listed character, the people the beats name "
+            "included (a classmate, a waiter, a passer-by)",
+            cast=f"the listed character keys only (never a c key the list does not hold) and extra keys (x1, …; "
+            f"at most {MAX_PANEL_EXTRAS})",
             added=": each listed character's tags are added for you")  # fmt: skip
     return PANEL_TEMPLATE.format(
         staged="extras", extras="no characters are listed, so every person drawn is an extra with an x key (a waiter, a passer-by, "
@@ -894,7 +896,9 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
             errors.append(f"extras.{i}.key: {k!r} is already listed; a new extra takes a new key")
     new_ids = {k: str(uuid.uuid4()) for k in new_keys if k not in cast_of}
     cast_of |= {k: f"extra:{v}" for k, v in new_ids.items()}
-    listed = ", ".join(cast_of) or "none listed"
+    # A key the list does not hold is most often a person the beats name who is not a listed
+    # character; the message says where such a person goes, so the repair can put them there.
+    listed = (", ".join(cast_of) or "none listed") + "; anyone else drawn is declared under extras with a new x key"
     if len(fixed) + len(new_keys) > MAX_EXTRAS:
         errors.append(f"extras: {len(new_keys)} new extras; the episode holds at most {MAX_EXTRAS}")
     used = {p.scene.strip() for p in draft.panels}

@@ -183,7 +183,7 @@ class ComicHybrid:
             try:
                 bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size)
                 owned=hybrid.face_owners(bodies,receipt['detected_faces'])
-                keypoints=scores=None
+                keypoints=scores=None;keep=[]
                 if bodies:
                     if 'pose' not in receipt:
                         norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
@@ -191,17 +191,23 @@ class ComicHybrid:
                         receipt.update(pose=keypoints.tolist(),pose_scores=scores.tolist())
                     keypoints,scores=np.asarray(receipt['pose']),np.asarray(receipt['pose_scores'])
                     for bi,((body,_),heads) in enumerate(zip(bodies,owned,strict=True)):
+                        far=hybrid.distant(body,cut.size)
+                        if hybrid.fragment(body,heads,keypoints[bi],scores[bi],far):continue
+                        keep.append(bi)
                         crop=hybrid.crop_box(body,heads,cut.size)
                         hybrid.seeds(body,heads,keypoints[bi],scores[bi],
-                                     [b for j,(b,_) in enumerate(bodies) if j!=bi],crop,hybrid.distant(body,cut.size))
+                                     [b for j,(b,_) in enumerate(bodies) if j!=bi],crop,far)
             except hybrid.Review as e:
                 receipt['review']=str(e)
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
                 if attempt==2:raise hybrid.Review(f'{label}: {e} after 2 frame redraws') from e
             else:
                 receipt.pop('review',None)
+                # Fragments stay as drawn: out of segmentation and correction, counted by assign.
+                record['fragments']=len(bodies)-len(keep)
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
-                return source,cut,bodies,owned,keypoints,scores
+                if keep:keypoints,scores=keypoints[keep],scores[keep]
+                return source,cut,[bodies[i] for i in keep],[owned[i] for i in keep],keypoints,scores
 
     def run(self,req,ctx):
         ticket=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
@@ -259,7 +265,7 @@ class ComicHybrid:
                     full.paste(mask.resize((c-a,d-b),Image.Resampling.NEAREST),(a,b))
                     hybrid.validate_separation(full,protected);protected=ImageChops.lighter(protected,full)
                 assigned = hybrid.assign([set(p['tags']) for p in record['people']],
-                                         {key: req.actors[key].tags for key in panel.cast})
+                                         {key: req.actors[key].tags for key in panel.cast},record.get('fragments',0))
                 if assigned != [p['cast'] for p in record['people']]:
                     raise hybrid.Review('saved people no longer match their assigned character references')
         else:
@@ -307,7 +313,8 @@ class ComicHybrid:
                     hybrid.validate_separation(full, protected)
                     protected=ImageChops.lighter(protected,full)
                     self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
-                assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].tags for key in panel.cast})
+                assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].tags for key in panel.cast},
+                                       record['fragments'])
                 for person,key in zip(found,assigned,strict=True):person['cast']=key
             self._progress(req,ctx,'segmented',analysis=analysis,
                            segmentation={'v':1,'analysis':copy.deepcopy(analysis)})
@@ -352,7 +359,8 @@ class ComicHybrid:
                 person['final_tags'] = sorted(found);final_tags.append(found)
                 self._progress(req,ctx,f'verify:{panel.id}:{person["cast"]}',analysis=analysis,composite=composite)
             try:
-                final_ids = hybrid.assign(final_tags, {key: req.actors[key].tags for key in panel.cast})
+                final_ids = hybrid.assign(final_tags, {key: req.actors[key].tags for key in panel.cast},
+                                          record.get('fragments', 0))
             except hybrid.Review as e:
                 raise hybrid.Review(f'panel {req.panels.index(panel)+1}: {e}') from e
             if final_ids != [p['cast'] for p in record['people']]:

@@ -222,6 +222,12 @@ def test_assignment_uses_distinguishing_tags_instead_of_left_right_order():
     for found in [[{"black_hair"}, {"short_hair"}], [{"short_hair"}, {"short_hair"}], [{"long_hair", "short_hair"}, {"long_hair"}]]:
         with pytest.raises(hybrid.Review):
             hybrid.assign(found, cast)
+    # Live: the heroine drawn into an extra boy's close-up shared only "shirt" with him.
+    extra = {"extra:1": "1boy, black hair, short hair, shirt, casual clothes"}
+    with pytest.raises(hybrid.Review, match="uniquely"):
+        hybrid.assign([{"1girl", "brown_hair", "braid", "grey_shirt", "shirt"}], extra)
+    assert hybrid.assign([{"1boy", "black_hair", "shirt"}], extra) == ["extra:1"]
+    assert hybrid.assign([{"1boy", "1girl", "black_hair"}], extra) == ["extra:1"]  # a crop holding both
 
 
 @pytest.mark.parametrize('count', [1, 2])
@@ -314,6 +320,22 @@ def test_a_distant_figure_without_landmarks_is_seeded_from_its_body_box():
     assert positive == [(501.5, 749.5)]
     with pytest.raises(hybrid.Review, match='torso'):  # the same figure near the camera is still refused
         hybrid.seeds(body, [], points, scores, [], (400, 600, 600, 900))
+
+
+def test_a_near_body_part_close_up_is_a_fragment_left_out_of_assignment():
+    # Live: a close-up of her feet on tiptoe, legs only, no face or torso landmark in the frame.
+    points, scores = np.zeros((133, 2)), np.zeros(133)
+    legs = (200, 0, 470, 330)
+    assert hybrid.fragment(legs, [], points, scores)
+    assert not hybrid.fragment(legs, [], points, scores, far=True)  # a distant figure is seeded instead
+    assert not hybrid.fragment(legs, [((300, 10, 360, 70), .9)], points, scores)
+    points[5], scores[5] = (300, 40), 5  # one reliable shoulder: a torso to seed, not a fragment
+    assert not hybrid.fragment(legs, [], points, scores)
+    cast = {'lead:1': 'brown hair, green eyes', 'lead:2': 'black hair, red eyes'}
+    assert hybrid.assign([], {'lead:1': cast['lead:1']}, fragments=1) == []
+    assert hybrid.assign([{'black_hair', 'red_eyes'}], cast, fragments=1) == ['lead:2']
+    with pytest.raises(hybrid.Review, match='count'):
+        hybrid.assign([], cast, fragments=1)
 
 
 def test_staging_uses_verified_masked_people_when_a_faceless_lead_has_no_face_detection():
