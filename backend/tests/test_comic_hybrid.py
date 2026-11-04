@@ -344,6 +344,17 @@ def test_occluded_shoulders_can_use_one_verified_torso_point_and_a_detected_head
         hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
 
 
+def test_a_close_up_cut_off_at_the_frame_edge_is_seeded_from_its_head_only():
+    # Live: a close-up's shoulders lay below the frame; pose put them on the bottom border line,
+    # and that seed pulled the mask to the border instead of the girl.
+    points = np.zeros((133, 2));scores = np.zeros(133)
+    points[5], points[6] = (30, 99), (70, 99);scores[5] = scores[6] = 4
+    positive, _ = hybrid.seeds((0, 0, 100, 100), [((30, 20, 70, 60), .9)], points, scores, [], (0, 0, 100, 100))
+    assert positive == [(50, 40)]
+    with pytest.raises(hybrid.Review, match='reliable head'):  # with no head to seed it is still refused
+        hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
+
+
 def test_a_distant_figure_without_landmarks_is_seeded_from_its_body_box():
     # Live: a wide shot's girl, 73 × 187 px in a 935 px frame, had no reliable landmark or face.
     points, scores = np.zeros((133, 2)), np.zeros(133)

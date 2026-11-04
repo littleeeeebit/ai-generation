@@ -246,19 +246,29 @@ def fragment(body, faces, keypoints, scores, far: bool = False) -> bool:
     return reliable((5, 6, 11, 12)) == 0 and reliable(range(5)) < 2
 
 
+EDGE = .03  # a landmark this close to its crop's edge (a share of its size) is not shown in it
+
+
 def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
     """Verified torso landmarks plus a head seed; neighbours are explicit negative points. A
     distant figure (`far`, see distant) with no reliable torso is seeded at its body box's centre
     and keeps no unverifiable head seed; a near one is refused for review."""
     x0, y0, x1, y1 = body
+    cx0, cy0, cx1, cy1 = crop
     inside = lambda p: x0 <= p[0] < x1 and y0 <= p[1] < y1
+    # A landmark at the crop's edge was extrapolated past what the frame shows (live: a close-up's
+    # cut-off shoulders put on the frame's bottom border line).
+    mx, my = EDGE * (cx1 - cx0), EDGE * (cy1 - cy0)
+    shown = lambda p: cx0 + mx <= p[0] < cx1 - mx and cy0 + my <= p[1] < cy1 - my
     reliable = lambda ks: [keypoints[k] for k in ks if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
     # The shoulders when they are reliable: hips are what a desk or a held book hides (live: a seated
     # girl's shoulder-and-hip mean fell on the desk edge), so they seed only without shoulders.
-    torso = reliable((5, 6)) or reliable((11, 12))
-    if not torso and not far:
+    torso = [p for p in reliable((5, 6)) if shown(p)] or [p for p in reliable((11, 12)) if shown(p)]
+    cut_off = not torso and bool(reliable((5, 6, 11, 12)))  # its torso is only where the frame ends
+    if not torso and not far and not cut_off:
         raise Review("pose detection found no reliable torso landmark")
-    positive = [tuple(float(v) for v in np.mean(torso, axis=0))] if torso else [((x0 + x1) / 2, (y0 + y1) / 2)]
+    positive = [tuple(float(v) for v in np.mean(torso, axis=0))] if torso \
+        else [] if cut_off and not far else [((x0 + x1) / 2, (y0 + y1) / 2)]
     if faces:
         b, _ = max(faces, key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
         positive.append(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2))
@@ -270,7 +280,6 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
             raise Review('pose detection found fewer than two reliable head landmarks for a faceless person')
     # No separate hip seed: their midpoint often lands on what the person holds at the waist
     # (live: a book), refusing a good mask.
-    cx0, cy0, cx1, cy1 = crop
     negative = [((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * .4) for b in neighbours]
     negative = [p for p in negative if cx0 <= p[0] < cx1 and cy0 <= p[1] < cy1]
     return positive, negative
