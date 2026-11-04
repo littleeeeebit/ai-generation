@@ -1,5 +1,6 @@
 """The normal comic API uses one shared recipe; GPU output is synthetic only in these offline tests."""
 
+import json
 import uuid
 from types import SimpleNamespace
 
@@ -12,13 +13,14 @@ from test_characters import upload
 from test_comic_moss import character
 
 from studio.api.app import create_app
+from studio.comic import service
 from studio.engine.catalogue import ENTRIES
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.base import Output, registry
 from studio.pipelines.hybrid import HybridCrop, HybridMask, HybridComposite
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
-from studio.recipes.comic import ComicPageCut
+from studio.recipes.comic import ComicPageCut, ComicPageScaffold
 from studio.recipes.hybrid import ComicHybrid
 
 
@@ -33,7 +35,7 @@ def world(settings, comic_hybrid_models):
     moss = Scenery();sam = SimpleNamespace(release=lambda: None)
     recipe = ComicHybrid(settings, SimpleNamespace(detect=lambda im: []), SimpleNamespace(persons=lambda im: []), sam, None)
     pipelines = registry(moss, recipe, HybridCrop(), HybridMask(), HybridComposite(), SamMask(sam),
-                         InpaintAnima(lllite_path=settings.lllite_inpaint_path), ComicPageCut())
+                         InpaintAnima(lllite_path=settings.lllite_inpaint_path), ComicPageCut(), ComicPageScaffold())
     with TestClient(create_app(settings, pipelines, ModelRegistry({})), base_url='http://127.0.0.1') as c:
         yield SimpleNamespace(c=c, moss=moss, settings=settings)
 
@@ -61,7 +63,13 @@ def test_new_draws_use_hybrid_even_when_a_legacy_document_names_another_renderer
     assert doc['panels'][panel['id']]['status'] == 'review'
     assert doc['bubbles'][doc['pages'][0]['id']]['status'] == 'current'
     assert c.get(f"/artifacts/{panel['image_id']}").json()['pipeline'] == 'comic.page_cut'
-    assert len(world.moss.requests) == 1 and world.moss.requests[0]['init'] is None
+    # The composition starts from the page's own frames, so MOSS keeps the layout's proportions.
+    [composition] = world.moss.requests
+    assert composition['strength'] == service.PAGE_RENDER['strength']
+    scaffold = c.get(f"/artifacts/{composition['init']}").json()
+    assert scaffold['pipeline'] == 'comic.page_scaffold'
+    laid = ep['pages'][0]['panels'][0]['polygon']  # before the draw stored the detected frame
+    assert json.loads(scaffold['request_json'])['frames'] == [[[x * 1024, y * 1440] for x, y in laid]]
     for pipeline in ('comic.render', 'comic.page_render', 'comic.unify'):
         assert pipeline not in c.app.state.queue.pipelines
         assert c.post('/jobs', json={'pipeline': pipeline, 'request': {}}).status_code == 404

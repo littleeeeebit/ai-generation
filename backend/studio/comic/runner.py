@@ -380,7 +380,7 @@ def preflight(store: Store, settings: Settings, pipelines: dict, engine, ep: Epi
         renders = len({service.page_with(ps, service.panel(ps, pid)).id for pid, _ in render_todo(ep)}) \
             if todo_script["panels"] == "accepted" else pages_n  # fmt: skip
     for name in ('comic.hybrid', 't2i.moss', 'inpaint.anima', 'sam.mask', 'comic.hybrid_crop', 'comic.hybrid_mask',
-                 'comic.hybrid_composite', 'comic.page_cut'):
+                 'comic.hybrid_composite', 'comic.page_cut', 'comic.page_scaffold'):
         if renders and name not in pipelines:
             blocking.append(f"this server does not run {name}")
     if renders and not service.moss(es) and engine is not None and engine.has(ANIMA) \

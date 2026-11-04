@@ -492,7 +492,8 @@ def test_cancel_after_a_saved_candidate_and_resume_reuses_it(world):
     ep = episode(w)
     assert start(w, ep).status_code == 202
     end = deadline()
-    while not w.c.get(f"/comics/{ep['id']}/assets").json():  # the first candidate saved
+    # The composition saved (its scaffold is saved before it)
+    while not any(a["pipeline"] == "t2i.moss" for a in w.c.get(f"/comics/{ep['id']}/assets").json()):
         assert time.monotonic() < end
         time.sleep(0.05)
     ep = get(w.c, ep)
@@ -628,10 +629,12 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert all('detected_bodies' in a and 'detected_faces' in a for a in first['attempts'])
     assert first['attempts'][0]['artifact']==analysis['raw'] and first['attempts'][1]['artifact']!=analysis['raw']
     assert all(p['source']!=analysis['raw'] for p in first['people'])
-    box=analysis['frames'][0]
-    crop=next(a for a in w.c.app.state.store.job_artifacts(run['job_id'])
-              if a.id==redraw['init'])
-    assert json.loads(crop.request_json)['box']==box
+    box=analysis['frames'][0];made={a.id:a for a in w.c.app.state.store.job_artifacts(run['job_id'])}
+    # No saved drawing passed the people check: the redraw starts from the frame's own scaffold, not
+    # the failed drawing, whose crop at the frame's box is what the redraw is composited over.
+    sketch=made[redraw['init']]
+    assert sketch.pipeline=='comic.page_scaffold' and json.loads(sketch.request_json)['size']==[box[2]-box[0],box[3]-box[1]]
+    assert any(a.pipeline=='comic.hybrid_crop' and json.loads(a.request_json).get('box')==box for a in made.values())
 
 
 @pytest.mark.parametrize('failure',['count','pose'])

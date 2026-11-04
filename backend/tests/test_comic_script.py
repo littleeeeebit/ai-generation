@@ -865,9 +865,10 @@ def test_craft_frames_read_the_answer_in_review_else_an_applied_layout():
 
 def test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys():
     # A speaker written as the string null, none or empty is narration, as JSON null is.
+    # Whatever emotion it was given: as speech it would be a tail-less balloon that stops a run.
     for spoken in ("null", "None", " "):
         doc = build_panels(psnap(), pnl("p1", 1, lines=[line("비가 그치지 않는다.", spoken)]), *TWO[1:])
-        assert doc.panels[0].lines[0].speaker_ref is None
+        assert (doc.panels[0].lines[0].speaker_ref, doc.panels[0].lines[0].emotion) == (None, "narration")
 
     # With no lead listed the prompt never names a character key; with one it does.
     none, one = psnap(), psnap()

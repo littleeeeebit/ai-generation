@@ -5,7 +5,7 @@ import json
 import secrets
 import uuid
 
-from studio.comic import hybrid, prompts, service
+from studio.comic import hybrid, pagelayout, prompts, service
 from studio.comic.models import Detail, PanelCandidate, PanelCandidates
 from studio.jobs.store import Artifact
 
@@ -108,11 +108,13 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
             composition = hybrid.composition_prompt(page, panels, actors, es.style_tags)
         except hybrid.Review as e:
             raise service.Invalid(str(e)) from e
-        image = {"prompt": composition, "negative_prompt": "",
+        # MOSS 4's negative: started from the scaffold, MOSS splits a large frame into panels of its own
+        image = {"prompt": composition, "negative_prompt": pagelayout.NEGATIVE,
                  "variant": "base", "reference_strength": 1, "ratios": ["1024:1440"], "megapixels": 1.40625,
                  "steps": 50, "cfg": 3, "shift": 5, "uncond_skip_layer": 22, "seed": seed, "batch": 1}
         if lead is not None:image['reference'] = actors[lead]['reference']
-        request = {"image": image, "actors": actors, "panels": panels, "style": es.style_tags}
+        frames = [[(x * hybrid.CANVAS[0], y * hybrid.CANVAS[1]) for x, y in p.polygon] for p in page.in_order()]
+        request = {"image": image, "actors": actors, "panels": panels, "style": es.style_tags, "frames": frames}
     rid = str(uuid.uuid4());request |= {"episode_id": ep.id, "run_id": rid}
     job = submit('comic.hybrid', request)
     concrete = json.loads(job.request_json)

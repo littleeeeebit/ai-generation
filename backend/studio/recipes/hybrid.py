@@ -39,6 +39,10 @@ class HybridRequest(BaseModel):
     actors: dict[str, Actor] = Field(max_length=32)
     panels: list[Panel] = Field(min_length=1,max_length=8)
     style: str = Field('',max_length=2000)
+    # Each panel's frame on the canvas, in reading order: the composition starts from their
+    # scaffold (comic.page_scaffold), as MOSS 4 found it must to keep a layout's proportions.
+    # Absent on attempts saved before it, whose composition from noise a resume still reuses.
+    frames: list[list[tuple[float,float]]] | None = Field(None,min_length=1,max_length=8)
 
     @model_validator(mode='after')
     def _steps(self,info:ValidationInfo):
@@ -57,7 +61,8 @@ class HybridRequest(BaseModel):
                     'negative_prompt':hybrid.NEGATIVE,'loras':prompts.merge(a.loras,p.loras),
                     'snapref':{'images':[a.reference],'mode':'cs','strength':0,'megapixels':1,'version':'v2a-pre2'}},
                     {'source':'image','mask':'mask'})
-        for name in ('comic.hybrid_crop','comic.hybrid_mask','comic.hybrid_composite','sam.mask','comic.page_cut'):
+        if self.frames is not None and len(self.frames)!=len(self.panels):raise ValueError('one frame per hybrid panel')
+        for name in ('comic.hybrid_crop','comic.hybrid_mask','comic.hybrid_composite','sam.mask','comic.page_cut','comic.page_scaffold'):
             if name not in (info.context or {}).get('pipelines',{}):raise ValueError(f'the hybrid workflow needs {name}')
         return self
 
@@ -141,7 +146,14 @@ class ComicHybrid:
                     {'source':record['init_source'],'box':list(frame),'resize':False})
                 w,h=(max(256,round(side/16)*16) for side in (fw,fh))
                 w,h=size(f'{w}:{h}',min(hybrid.CROP_PIXELS/1024**2,max(.25,w*h/1024**2)))
-                request={**req.image,'prompt':prompt,'negative_prompt':negative,'init':init,'strength':.9,'ratios':[f'{w}:{h}'],
+                # With no saved drawing that passed the people check, the frame as drawn would carry its
+                # wrong figures through a 0.9 redraw (live: two girls again); start from the frame's
+                # scaffold instead, its shape only, as the page itself starts.
+                sketch=init
+                if record['init_source']==original and req.frames is not None:
+                    [sketch]=self._step(req,ctx,f'redraw-scaffold:{pi}','comic.page_scaffold',
+                        {'size':[fw,fh],'frames':[[(0,0),(fw,0),(fw,fh),(0,fh)]]})
+                request={**req.image,'prompt':prompt,'negative_prompt':negative,'init':sketch,'strength':.9,'ratios':[f'{w}:{h}'],
                          'megapixels':w*h/1024**2,'seed':(req.image['seed']+pi*2+stream+attempt)%2**32}
                 assert size(request['ratios'][0],request['megapixels'])==(w,h)
                 self.sam.release()
@@ -223,7 +235,11 @@ class ComicHybrid:
     def _draw(self,req,ctx,started):
         from studio.engine.tags import GENERAL
 
-        [raw]=self._step(req,ctx,'composition','t2i.moss',req.image,(0,.25))
+        image=req.image
+        if req.frames is not None:
+            [scaffold]=self._step(req,ctx,'scaffold','comic.page_scaffold',{'size':list(hybrid.CANVAS),'frames':req.frames})
+            image={**image,'init':scaffold,'strength':service.PAGE_RENDER['strength']}
+        [raw]=self._step(req,ctx,'composition','t2i.moss',image,(0,.25))
         image=self._image(ctx,raw)
         cached=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
         if cached is None:raise Cancelled

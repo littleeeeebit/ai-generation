@@ -44,6 +44,7 @@ from studio.comic.models import (
     MAX_STAGED,
     Angle,
     Beats,
+    Emotion,
     EpisodeSettings,
     PageSplit,
     PanelsScript,
@@ -603,7 +604,7 @@ class DraftExtra(BaseModel):
 
 class DraftLine(BaseModel):
     speaker: Key | None = None
-    emotion: Closed = "normal"
+    emotion: Emotion = "normal"  # the schema's enum, as a panel's shot and angle
     text: str
 
     @field_validator("speaker", mode="before")
@@ -853,6 +854,16 @@ def craft_report(doc: PanelsScript | None, split: PageSplit | None, limits: Epis
     return out
 
 
+def voice(line: DraftLine, cast_of: dict) -> dict:
+    """A line's speaker_ref and emotion (`cast_of`: answer key -> cast ref). A line naming no
+    speaker is narration, as the instructions say, whatever emotion it was given: kept as speech it
+    would be a balloon with no tail, which stops an automatic run at the balloons (live: a model
+    wrote a speakerless `normal` line)."""
+    if line.speaker is not None:
+        return {"speaker_ref": cast_of[line.speaker.strip()], "emotion": line.emotion}
+    return {"speaker_ref": None, "emotion": "narration"}
+
+
 def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: list[str], settle: bool = False) -> PanelsScript:
     """The draft as a stored panel script, or ValueError listing every reason it is refused. Keys
     become ids: panel j of page i takes the id of that page's panel j (`layout[i]`: the episode's
@@ -927,9 +938,8 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
                 "cast_refs": list(dict.fromkeys(cast_of[r.strip()] for r in p.cast)), "shot": p.shot.strip(),
                 "angle": p.angle.strip(), "action_tags": p.action_tags.strip(), "composition": p.composition.strip(),
                 "visual_tags": p.visual_tags.strip(), "emphasis": p.emphasis, "continues_from": p.continues_from,
-                "lines": [{"id": next(line_ids, str(uuid.uuid4())), "emotion": line.emotion.strip(), "text": line.text.strip(),
-                           "speaker_ref": cast_of[line.speaker.strip()] if line.speaker is not None else None}
-                          for line in p.lines],
+                "lines": [{"id": next(line_ids, str(uuid.uuid4())), **voice(line, cast_of),
+                           "text": line.text.strip()} for line in p.lines],
                 "sfx": [{"id": next(sfx_ids, str(uuid.uuid4())), "text": x.text.strip(), "rotation_hint": x.rotation,
                          "size": x.size.strip(), "anchor": None if (a := (x.anchor or "action").strip()) == "action" else cast_of[a]}
                         for x in p.sfx],
@@ -998,7 +1008,7 @@ _K, _NUM = "k" * 12, -0.12345678901234567  # the longest key; a float as long as
 _LONGEST = lambda closed: max(get_args(closed), key=len)
 PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_LONGEST(Shot), angle=_LONGEST(Angle),
                                 emphasis=_NUM, continues_from=_K), 2)  # fmt: skip
-LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_K, text="\r\n" * MAX_BREAKS), 4)  # breaks are not counted characters; CRLF is one
+LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_LONGEST(Emotion), text="\r\n" * MAX_BREAKS), 4)  # breaks are not counted characters; CRLF is one
 SFX_FRAME = _frame(DraftSfx(text="", size=_K, anchor=_K, rotation=_NUM), 4)
 SCENE_FRAME = _frame(DraftScene(key=_K, location=_K, staging=[_K] * MAX_STAGED), 2)
 EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
