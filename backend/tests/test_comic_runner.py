@@ -26,7 +26,7 @@ from test_comic_script import page as split_page
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
-from studio.comic import choice, export, runner, scoring
+from studio.comic import choice, export, hybrid, runner, scoring
 from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
@@ -638,7 +638,7 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
 
 
 @pytest.mark.parametrize('failure',['count','pose'])
-def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(world,monkeypatch,failure):
+def test_people_failures_stop_after_the_frame_redraws_and_retry_never_resamples(world,monkeypatch,failure):
     w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
     if failure=='count':monkeypatch.setattr(recipe.bodies,'persons',lambda im:[])
     else:
@@ -649,15 +649,15 @@ def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(
     ep=run_to(w,episode(w))
     assert ep['run']['status']=='stopped',ep['run']
     reason='found 0 foreground people for 1 scripted people' if failure=='count' else 'pose detection found no reliable torso landmark'
-    assert f'TOP FULL-WIDTH PANEL: {reason} after 2 frame redraws' in ep['run']['error']
-    assert len(w.t2i.requests)==3
-    assert len({r['seed'] for r in w.t2i.requests})==3
+    assert f'TOP FULL-WIDTH PANEL: {reason} after {hybrid.FRAME_REDRAWS} frame redraws' in ep['run']['error']
+    assert len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS
+    assert len({r['seed'] for r in w.t2i.requests})==1+hybrid.FRAME_REDRAWS
     assert not w.paint.reference_requests
     def repeated(*args,**kwargs):raise AssertionError('saved frame detections and pose must be reused')
     monkeypatch.setattr(recipe.bodies,'persons',repeated)
     monkeypatch.setattr(recipe.bodies,'raw',repeated)
     ep=resume(w,ep)
-    assert ep['run']['status']=='stopped' and len(w.t2i.requests)==3
+    assert ep['run']['status']=='stopped' and len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS
 
 
 @pytest.mark.parametrize('saved_state',['pending','checkpoint'])

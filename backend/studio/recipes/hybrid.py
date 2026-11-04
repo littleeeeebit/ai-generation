@@ -168,7 +168,7 @@ class ComicHybrid:
                     hybrid.face_owners(candidate_bodies,candidate['detected_faces'])
                 except hybrid.Review:continue
                 record['init_source']=candidate['source'];break
-        for attempt in range(3):
+        for attempt in range(hybrid.FRAME_REDRAWS+1):
             if attempt>=len(attempts):attempts.append({'attempt':attempt,'artifact':source})
             receipt=attempts[attempt]
             if attempt:
@@ -241,7 +241,7 @@ class ComicHybrid:
                 # tagged 1girl. A frame whose people pass but cannot be identified is redrawn too.
                 if checked:receipt['failed']='cast'
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
-                if attempt==2:raise hybrid.Review(f'{label}: {e} after 2 frame redraws') from e
+                if attempt==hybrid.FRAME_REDRAWS:raise hybrid.Review(f'{label}: {e} after {attempt} frame redraws') from e
             else:
                 receipt.pop('review',None);receipt.pop('failed',None)
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)

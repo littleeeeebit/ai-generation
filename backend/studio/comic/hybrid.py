@@ -41,6 +41,11 @@ def _gutters(white, ink, gap):
     return found
 
 
+# A frame whose people fail is redrawn from its scaffold this many times before the page stops
+# for review. Live, a hard frame failed its drawing and two redraws, each rightly (a back view's
+# wrong pose, four people for two, the two's colours swapped); the person chose four redraws.
+FRAME_REDRAWS = 4
+
 MIN_FRAME = (.12, .08)  # a frame's least width and height as shares of the page's
 
 

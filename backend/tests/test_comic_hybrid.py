@@ -679,7 +679,7 @@ def test_a_frame_whose_people_pass_but_are_not_the_cast_is_redrawn(monkeypatch):
     assert first['failed']=='cast' and 'uniquely identify' in first['review']
     assert 'failed' not in second and 'review' not in second
     def never(*args):raise hybrid.Review('two detected people identify as the same character')
-    with pytest.raises(hybrid.Review,match='TOP RIGHT PANEL: two detected people identify as the same character after 2 frame redraws'):
+    with pytest.raises(hybrid.Review,match=f'TOP RIGHT PANEL: two detected people identify as the same character after {hybrid.FRAME_REDRAWS} frame redraws'):
         recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},{},never)
 
 
