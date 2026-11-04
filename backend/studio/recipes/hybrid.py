@@ -193,7 +193,7 @@ class ComicHybrid:
                     for bi,((body,_),heads) in enumerate(zip(bodies,owned,strict=True)):
                         crop=hybrid.crop_box(body,heads,cut.size)
                         hybrid.seeds(body,heads,keypoints[bi],scores[bi],
-                                     [b for j,(b,_) in enumerate(bodies) if j!=bi],crop)
+                                     [b for j,(b,_) in enumerate(bodies) if j!=bi],crop,hybrid.distant(body,cut.size))
             except hybrid.Review as e:
                 receipt['review']=str(e)
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
@@ -291,7 +291,8 @@ class ComicHybrid:
                             'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
                     found.append(person)
                     self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
-                    positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],crop)
+                    positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],crop,
+                                                   hybrid.distant(body,cut.size))
                     local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
                     pos,neg=list(map(local,positive)),list(map(local,negative))
                     points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]

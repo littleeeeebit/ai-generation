@@ -53,7 +53,7 @@ TRAIT = frozenset(
 )
 DROP = frozenset(
     """closed open half-closed one looking holding hand hands grabbing adjusting pulling lifting
-    touching tucking playing covering blowing wind upper lower cowboy shot parted""".split()
+    touching tucking playing covering blowing wind upper lower full cowboy shot parted""".split()
 )
 
 

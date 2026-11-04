@@ -305,6 +305,17 @@ def test_occluded_shoulders_can_use_one_verified_torso_point_and_a_detected_head
         hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
 
 
+def test_a_distant_figure_without_landmarks_is_seeded_from_its_body_box():
+    # Live: a wide shot's girl, 73 × 187 px in a 935 px frame, had no reliable landmark or face.
+    points, scores = np.zeros((133, 2)), np.zeros(133)
+    body = (465, 656, 538, 843)
+    assert hybrid.distant(body, (935, 935)) and not hybrid.distant((0, 0, 400, 700), (935, 935))
+    positive, _ = hybrid.seeds(body, [], points, scores, [], (400, 600, 600, 900), far=True)
+    assert positive == [(501.5, 749.5)]
+    with pytest.raises(hybrid.Review, match='torso'):  # the same figure near the camera is still refused
+        hybrid.seeds(body, [], points, scores, [], (400, 600, 600, 900))
+
+
 def test_staging_uses_verified_masked_people_when_a_faceless_lead_has_no_face_detection():
     from studio.comic import staging
     from studio.comic.models import Panel, rect

@@ -182,8 +182,8 @@ def test_a_sheet_locks_only_lasting_traits_never_an_expression_pose_or_framing_w
     assert cast.sheet_tags(", ".join(traits), general) == (traits, [])
     # Closed eyes or a hand in the hair name a body part but are not who she is: replaceable
     assert cast.sheet_tags("black hair, blue eyes, closed eyes, hand in own hair, half-closed eyes, parted lips, "
-                           "upper body", general) == (
-        ["black hair", "blue eyes"], ["closed eyes", "hand in own hair", "half-closed eyes", "parted lips", "upper body"])
+                           "upper body, full body", general) == (
+        ["black hair", "blue eyes"], ["closed eyes", "hand in own hair", "half-closed eyes", "parted lips", "upper body", "full body"])
     # So are states whose words no list in cast.py names, and any made-up word beside a body noun
     states = ("clenched teeth, licking lips, wet hair, messy hair, glowing eyes, tail wagging, sparkling eyes, "
               "biting lip, zzq eyes, zzq hair, zzq skin, zzq tail").split(", ")
