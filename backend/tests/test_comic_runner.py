@@ -31,7 +31,7 @@ from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
-from studio.jobs.store import Job
+from studio.jobs.store import Episode, Job
 from studio.pipelines.base import Output, registry
 from studio.recipes.comic import (
     ComicBalloonArt,
@@ -193,13 +193,17 @@ def start(w, ep, mode="to_end", formats=("png",), request_id=None, given=True):
 
 def settle(w, ep):
     """The episode once its run is no longer running."""
-    end = deadline()
+    # A serialized episode includes every page and four exports, not one background job.
+    budget = PATIENCE * max(1, (len(ep['pages']) + 3) // 4)
+    end = time.monotonic() + budget
+    def current():
+        return runner.latest(w.c.app.state.store.get(Episode,ep['id']))
     while True:
-        doc = get(w.c, ep)
-        if doc["run"] and doc["run"]["status"] != "running":
-            return doc
+        run = w.c.portal.call(current)
+        if run and run["status"] != "running":
+            return get(w.c, ep)
         if time.monotonic() > end:
-            raise AssertionError(f"test timeout after {PATIENCE:g} s: the run never settled: {doc['run']}")
+            raise AssertionError(f"test timeout after {budget:g} s: the run never settled: {run}")
         time.sleep(0.05)
 
 
@@ -237,8 +241,20 @@ def fetch(w, st, k=0) -> bytes:
 # --- the whole sequence
 
 
+@pytest.mark.parametrize('pages',[1,4,16])
+def test_waiting_for_a_stalled_episode_remains_bounded(monkeypatch,pages):
+    clock=[0]
+    def advance(_):clock[0]+=1
+    monkeypatch.setattr(__name__+'.time',SimpleNamespace(monotonic=lambda:clock[0],sleep=advance))
+    monkeypatch.setattr(__name__+'.PATIENCE',2)
+    w=SimpleNamespace(c=SimpleNamespace(portal=SimpleNamespace(call=lambda fn:{'status':'running'})))
+    with pytest.raises(AssertionError,match='the run never settled'):
+        settle(w,{'id':'synthetic','pages':[{} for _ in range(pages)]})
+    assert 2<=clock[0]<=pages*2+2
+
+
 @pytest.mark.parametrize("pages", [1, 4, 16])
-def test_run_to_end_goes_from_the_situation_through_every_export(world, pages):
+def test_run_to_end_goes_from_the_situation_through_every_export(world, pages, monkeypatch):
     w = world
     # 16 pages: schema, export and navigation with synthetic art, one unscored candidate a panel.
     bounded = {"candidates": 1, "unify": {"enabled": False}} if pages == 16 else {}
@@ -247,7 +263,12 @@ def test_run_to_end_goes_from_the_situation_through_every_export(world, pages):
     queue = w.c.app.state.queue
     real = queue.submit
     queue.submit = lambda *a, **k: submitted.append(threading.get_ident()) or real(*a, **k)
+    reads=[];read=get
+    def read_episode(client, target):
+        reads.append(target['id']);return read(client,target)
+    monkeypatch.setattr(__name__+'.get',read_episode)
     ep = run_to(w, ep, formats=ALL)
+    assert reads==[ep['id']], 'waiting must not repeatedly rebuild the complete editor document'
     run = ep["run"]
     assert run["status"] == "done", run
     assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"),

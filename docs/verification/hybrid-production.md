@@ -898,3 +898,91 @@ Old historical timing records are not rewritten: a duration lost before a checkp
 remains unknown rather than reconstructed from unrelated job totals. The previous
 GPU recovery evidence remains applicable; the full repository gate and next review
 remain server-owned.
+
+## Gate repair: observe status and budget serialized episode work
+
+The server's final check failed only
+`test_run_to_end_goes_from_the_situation_through_every_export[16]`; the other 1153
+tests passed. At its 300-second ceiling, the recorded run was still advancing through
+page rendering, with ten page jobs submitted and no failure reason. The earlier
+900-second diagnostic allowance recorded above had established eventual completion,
+but did not repair the normal gate's polling cost.
+
+The runner integration helper fetched the entire editor document every 50 ms while
+waiting. Each request reconciles the episode and projects panel hashes, candidate
+history, placement, post-processing and export state. A completed four-page baseline,
+instrumented without replacing any producer or output, took 171.18 seconds in the
+test body and made 237 editor projections, totaling 60.407 seconds inside the view
+function. This is test-observation work competing with the background run, not a
+model-generation duration.
+
+The helper now reads the existing latest orchestration status through the active
+test client's event-loop portal, keeping store access on its owning loop. It requests
+the normal API document once the run leaves `running`, so the original reconciliation
+and all final response assertions still execute. No new connection, client, route or
+production behavior is introduced. The existing client fixture still creates and
+closes the app and portal. The 50-ms polling interval, sixteen pages, real hybrid
+recipe, synthetic model transports, every export format and second-run reuse
+assertions are unchanged.
+
+The existing one/four/sixteen-page test now also counts document reads and requires
+exactly one while waiting for its first completed run. It retains checks for accepted
+script stages, every page's artwork, queue submission thread, all jobs finishing,
+page order, PNG size, PDF page count, CBZ members, layered documents and export reuse.
+This strengthens the existing integration test instead of adding a duplicate
+successful-run test. The audit also covers review pauses, cancellation,
+restart, stale edits and export interruption because they share this helper.
+
+Diagnostic instrumentation and its measurements remain outside Git under
+`artifacts/hybrid-frame-redraw/gate-repair/`. The first instrumentation draft failed
+to preserve a static method descriptor and produced a diagnostic-only TypeError;
+that wrapper was corrected before the completed baseline measurement above. No
+production fix was inferred from that instrumentation error.
+
+The first repaired sixteen-page diagnostic still reached the 300-second total
+deadline, but at a later point: all sixteen page jobs had completed and the first
+export was running. Rendering took 239.94 seconds; the method profile recorded only
+three editor projections, totaling 0.353 seconds, across the requests it reached.
+Persistent stage bookkeeping took 176.761 seconds across 609 writes. This confirms
+that eliminating projection polling helps but cannot make a fixed five-minute
+episode allowance cover all sixteen serialized pages and four exports on this host.
+The failed diagnostic is retained as `profile-light-poll.json`; it is not a pass.
+
+The episode wait now budgets the existing patience allowance per group of four
+pages. With the default patience, one through four pages still allow 300 seconds;
+sixteen allow at most 1200 seconds. Individual job waits and the shared default
+remain 300 seconds. This is a finite functional-test watchdog, not a production
+latency requirement. It changes no transport retry, model work, result assertion or
+server-owned final-verification setting. A fake-clock table for one, four and sixteen
+pages verifies that a stalled run still raises a timeout rather than waiting forever.
+The previous 900-second environment override is no longer needed to run the ordinary
+sixteen-page case.
+
+The final test-cleanup pass audits `backend/tests/test_comic_runner.py` and the
+unchanged `backend/tests/conftest.py` patience/fixture contracts. All callers of the
+wait helper remain covered: initial runs, review continuation, cancellation, restart,
+stale edits and export interruption. The new stalled-run table checks a separate
+watchdog failure; the single-document-read assertion is folded into the existing
+end-to-end table. No test, result assertion, skip or xfail was deleted, and no obsolete
+path or superseded duplicate was found.
+
+After the code was final, the affected-file command was:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_runner.py -q --tb=short --maxfail=2 --durations=50
+```
+
+Result: `45 passed in 1414.78s (0:23:34)`, with no patience environment override.
+The one/four/sixteen-page end-to-end test bodies took 61.46, 140.31 and 502.24 seconds,
+respectively. All three required exactly one editor-document read during their first
+wait. The sixteen-page case completed all formats, checked page counts/order and
+archive contents, then reused its finished artwork and exports on a second run.
+The three stalled-run watchdog cases also passed. Review gates, cancellation, saved
+redraw timing, restart, stale edits and generated-balloon recovery all passed in the
+same affected-file run. These are host observations, not production speed guarantees.
+
+`git diff --check` passed. This repair changes only the runner test helper, its
+regressions and this evidence; it needs no frontend build, API regeneration, backend
+restart or new GPU generation. The full pytest/debt gate was not repeated by the
+implementer and remains server-owned. The pre-existing untracked wiki decision file
+is outside this repair and was left untouched.
