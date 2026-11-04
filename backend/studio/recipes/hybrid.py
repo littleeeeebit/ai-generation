@@ -402,7 +402,9 @@ class ComicHybrid:
                 identified.append({'identified':person['cast'],
                                    'box':[v/s for v,s in zip(head,(cut.width,cut.height,cut.width,cut.height))],
                                    'tags':person['final_tags'],'source':'masked_tags'})
-                bounds=field.getbbox();bodies.append({'box':[v/s for v,s in zip(bounds,(cut.width,cut.height,cut.width,cut.height))],'score':person['confidence']})
+                # a weak body box kept for the face it holds (hybrid.foreground) is as sure as that face
+                bounds=field.getbbox();bodies.append({'box':[v/s for v,s in zip(bounds,(cut.width,cut.height,cut.width,cut.height))],
+                                                      'score':max([person['confidence'],*(s for _,s in faces)])})
                 det_faces.extend({'box':[v/s for v,s in zip(box,(cut.width,cut.height,cut.width,cut.height))],'score':score} for box,score in faces if score>=.5)
             # A fragment has no head to protect: its visible part is protected instead, and it
             # anchors its speaker's tail when it can only be the one cast member not identified.
