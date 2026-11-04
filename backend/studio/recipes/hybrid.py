@@ -91,6 +91,24 @@ class ComicHybrid:
         path=ctx.with_store(locate)
         with Image.open(path) as im:return im.convert(mode)
 
+    def _field(self,ctx,person,size):
+        """A person's mask as a page-space boolean field."""
+        a,b,c,d=person['box'];field=np.zeros((size[1],size[0]),bool)
+        field[b:d,a:c]=np.asarray(self._image(ctx,person['mask'],'L').resize((c-a,d-b),Image.Resampling.NEAREST))>=128
+        return field
+
+    def _trim(self,req,ctx,person,lost,key):
+        """Rewrite a person's mask without the page pixels it gave up; it must still hold its seeds."""
+        mask=self._image(ctx,person['mask'],'L');a,b,c,d=person['box']
+        local=Image.fromarray(lost[b:d,a:c].astype(np.uint8)*255).resize(mask.size,Image.Resampling.NEAREST)
+        # widened by a scale step, so resizing the trimmed mask back cannot regain what it gave up
+        r=math.ceil(max(mask.width/(c-a),mask.height/(d-b)))+1
+        local=cv2.dilate(np.asarray(local),np.ones((2*r+1,2*r+1),np.uint8))
+        [person['mask']]=self._step(req,ctx,key,'comic.hybrid_mask',
+            {'source':person['source'],'polygons':hybrid.trim(mask,Image.fromarray(local))})
+        seeds=lambda yes:[(p['x'],p['y']) for p in person['points'] if p['positive']==yes]
+        hybrid.validate_mask(self._image(ctx,person['mask'],'L'),seeds(True),seeds(False))
+
     def _progress(self,req,ctx,phase,**values):
         ctx.check_cancel()
         if not ctx.with_store(lambda store:hybrid_service.progress(store,req.episode_id,req.run_id,phase,**values)):
@@ -295,7 +313,7 @@ class ComicHybrid:
                     old=next((p for p in previous.get('panels',[]) if p['id']==panel.id),{})
                     record['attempts']=copy.deepcopy(old.get('attempts',[]))
                     if 'init_source' in old:record['init_source']=old['init_source']
-                analysis['panels'].append(record)
+                analysis['panels'].append(record);before=protected
                 source,cut,bodies,owned,keypoints,scores=self._frame_people(req,ctx,pi,frame,source,analysis,record)
                 image=self._image(ctx,source);analysis['source']=source
                 for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
@@ -319,18 +337,17 @@ class ComicHybrid:
                     mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
                     tags={t.name for t in self.tagger.tag(hybrid.masked_person(context,mask)) if t.category==GENERAL}
                     person['tags']=sorted(tags)
-                    box_size=(source_box[2]-source_box[0],source_box[3]-source_box[1])
-                    local=np.asarray(protected.crop(source_box).resize(mask.size,Image.Resampling.NEAREST))>=128
-                    if np.any(local&(np.asarray(mask)>=128)):
-                        # widened by a scale step, so resizing the trimmed mask back cannot regain the seam
-                        r=math.ceil(max(sx,sy))+1
-                        local=cv2.dilate(local.astype(np.uint8)*255,np.ones((2*r+1,2*r+1),np.uint8))
-                        [mask_id]=self._step(req,ctx,f'mask-seam:{pi}:{bi}','comic.hybrid_mask',
-                            {'source':person_source,'polygons':hybrid.trim_seam(mask,Image.fromarray(local))})
-                        person['mask']=mask_id;mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
-                    full=Image.new('L',image.size);full.paste(mask.resize(box_size,Image.Resampling.NEAREST),source_box[:2])
-                    hybrid.validate_separation(full, protected)
-                    protected=ImageChops.lighter(protected,full)
+                    # A pixel two of this frame's people claim stays with the mask it lies deeper in;
+                    # each mask that gives some up is rewritten and must still hold its own seeds.
+                    field=lambda who:self._field(ctx,who,image.size)
+                    for bj,other in enumerate(found[:-1]):
+                        lose,yield_=hybrid.split_overlap(field(person),field(other))
+                        if yield_.any():self._trim(req,ctx,other,yield_,f'mask-yield:{pi}:{bj}:{bi}')
+                        if lose.any():self._trim(req,ctx,person,lose,f'mask-seam:{pi}:{bi}:{bj}')
+                    fields=[field(who) for who in found];image_of=lambda f:Image.fromarray(f.astype(np.uint8)*255)
+                    earlier=(np.asarray(before)>=128)|np.any(fields[:-1],axis=0)
+                    hybrid.validate_separation(image_of(fields[-1]),image_of(earlier))
+                    protected=image_of(earlier|fields[-1])
                     self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
                 assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].identity() for key in panel.cast},
                                        record['fragments'])

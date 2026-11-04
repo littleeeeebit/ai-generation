@@ -233,12 +233,23 @@ def test_overlapping_person_masks_never_depend_on_correction_order():
     mask.putpixel((49, 50), 255)
     with pytest.raises(hybrid.Review, match='masks overlap'):
         hybrid.validate_separation(mask, occupied)
-    # A touching seam is trimmed off the later mask, which then overlaps nobody.
-    trimmed = Image.new('L', (100, 100));ImageDraw.Draw(trimmed).polygon(hybrid.trim_seam(mask, occupied)[0], fill=255)
-    hybrid.validate_separation(trimmed, occupied)
-    mask.paste(255, (40, 0, 50, 100))  # a fifth of the mask is no seam
-    with pytest.raises(hybrid.Review, match='masks overlap'):
-        hybrid.trim_seam(mask, occupied)
+
+
+
+def test_a_pixel_two_masks_claim_stays_with_the_mask_it_lies_deeper_in():
+    # Live, page 10: the earlier girl's mask ran a long thin fringe over the boy's shirt.
+    earlier = np.zeros((100, 120), bool);earlier[10:90, 10:56] = True
+    later = np.zeros((100, 120), bool);later[10:90, 50:110] = True
+    later_loses, earlier_loses = hybrid.split_overlap(later, earlier)
+    assert not (later_loses & earlier_loses).any() and ((later_loses | earlier_loses) == (later & earlier)).all()
+    # away from the corners each keeps the half of the shared strip nearer its own interior
+    assert set(np.nonzero(later_loses[20:80])[1]) == {50, 51, 52} and set(np.nonzero(earlier_loses[20:80])[1]) == {53, 54, 55}
+    kept = Image.new('L', (120, 100))
+    ImageDraw.Draw(kept).polygon(hybrid.trim(Image.fromarray(earlier.astype(np.uint8) * 255),
+                                             Image.fromarray(earlier_loses.astype(np.uint8) * 255))[0], fill=255)
+    assert (np.asarray(kept)[20:80, 10:53] >= 128).all() and not (np.asarray(kept)[20:80, 53:] >= 128).any()
+    with pytest.raises(hybrid.Review, match='masks overlap'):  # a mask giving up everything is refused
+        hybrid.trim(Image.fromarray(earlier.astype(np.uint8) * 255), Image.fromarray(earlier.astype(np.uint8) * 255))
 
 
 def test_recipe_planned_artifacts_keep_their_real_kind():

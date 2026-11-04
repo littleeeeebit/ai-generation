@@ -412,17 +412,19 @@ def validate_separation(mask: Image.Image, occupied: Image.Image):
         raise Review("person masks overlap; separate their shared region before reference correction")
 
 
-# Two people drawn touching share a seam of edge pixels (live: 24 px against a 55,229 px mask);
-# more than this share of the later person's mask is a real overlap.
-SEAM = .002
+def split_overlap(later: np.ndarray, earlier: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Two people's page-space mask fields -> the pixels each gives up. A pixel both claim stays
+    with the mask it lies deeper inside, farther from that mask's edge (live: one girl's ragged
+    fringe lay along the boy's shirt for 150 px, too long for any area share of a seam)."""
+    both = later & earlier
+    depth = lambda f: cv2.distanceTransform(f.astype(np.uint8), cv2.DIST_L2, 3)
+    deeper = depth(later) > depth(earlier)
+    return both & ~deeper, both & deeper
 
 
-def trim_seam(mask: Image.Image, occupied: Image.Image) -> list[list[tuple[int, int]]]:
-    """The later person's mask without a touching seam it shares with people segmented before,
-    as polygons for comic.hybrid_mask, so every pixel still belongs to one person."""
-    m, o = np.asarray(mask) >= 128, np.asarray(occupied) >= 128
-    if (m & o).sum() > SEAM * max(1, m.sum()):
-        raise Review("person masks overlap; separate their shared region before reference correction")
+def trim(mask: Image.Image, lost: Image.Image) -> list[list[tuple[int, int]]]:
+    """The mask without the pixels it gave up, as polygons for comic.hybrid_mask."""
+    m, o = np.asarray(mask) >= 128, np.asarray(lost) >= 128
     contours, _ = cv2.findContours((m & ~o).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     polygons = [[tuple(map(int, p)) for p in c.reshape(-1, 2)] for c in contours if len(c) >= 3]
     if not 1 <= len(polygons) <= 64:
