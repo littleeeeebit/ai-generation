@@ -1140,3 +1140,65 @@ Fresh-process evidence does not establish the module version held by the running
 host that produced the maintenance commit. No host restart or in-process reload
 was performed in this repair. An older host must load the shared fix before its
 next maintenance publication; changing the committed graph alone cannot reload it.
+
+## Guard: people in narrow frames (2026-11-04)
+
+The rule and its constants are in `docs/plans/comic/10-layout-geometry.md`, section
+"People need width". This records the check on the person's real page.
+
+The person chose to have the agent start their backend on the new code (commit
+`cc896b1`). It ran as `python -m studio.server --port 8765` in the `ai-generation`
+env with the default repo-root data dir, which holds episode
+`ade42e1c-2fe3-46c6-9b27-6da6de5da9ec`. Vite served 5173. A separate visible Chrome
+(profile under `artifacts/layout-guard/`) was driven over CDP 9223 with Playwright.
+Clicks were page-level CDP events, never OS pointer input.
+
+Before. Page 1 (`90707532-…`, revision 82, `layout_id mz-baba8eab7b79`) stored the
+frames MOSS had drawn and the detector had found. Panel 1, a two-person wide shot,
+sat in the top-right frame at 0.40 wide to tall. Panel 4, also two people, was
+1.63. The two single-person bust panels were 0.44 and 0.41.
+
+| Step in the normal editor | Result |
+| --- | --- |
+| Select panel 1 on the canvas, press 다시 그리기 (Draw) | `POST /runs` 422, no job queued. The editor shows: `Page 1: the top right panel (panel 1) is 0.40 wide to tall, too narrow for its 2 people side by side, which need at least 0.90. Choose another layout in This page › Choose layout, then Draw.` |
+| 세부 설정 › 이 쪽 › 레이아웃 고르기 | Intent `people [2, 1, 1, 2]`. 12 of 7,003 shown, every `people` part 0. Panel 1's frame is 0.98–3.33 across the twelve and 2.96 in the generated layout. Panel 4's is 0.92–4.73 |
+| Use suggestion 1 `mz-88c0a6dc0530`, 저장 | 200, revision 83. Panel 1 is the top full-width frame at 1.91, panel 4 the bottom at 3.26 |
+| Select panel 1, press Draw | 202, job 62, revision 84 |
+
+Job 62 ran to its end, as the person chose. It took 862.238 s: model load 24.2 s,
+text encode 20.3 s, sampling 768.7 s over 50 steps. It peaked at 6.44 GiB allocated
+VRAM; whole-card memory was not sampled. Raw composition 98 (1024 × 1440, seed
+2097751381) was inspected. It has four frames in three tiers. The top full-width
+frame holds both scripted people side by side, the boy on the left and the girl on
+the right. The middle tier has the boy on the right and the girl on the left, and the
+bottom frame has both. The workflow then paused at segmentation with
+`person mask misses a verified foreground point` (panel 1's first person, source
+99). That pause is in a later stage this change does not touch. The page's panels
+show `실패 · 옛 그림`; their saved steps can be resumed from the editor. The
+composition and the earlier page-1 artwork are kept as managed artifacts.
+
+Finding, not addressed here. The layout the original page was drawn from,
+`mz-baba8eab7b79`, gave panel 1 a frame 1.30 wide to tall. MOSS drew that top tier
+much taller, and its columns came out at 0.40. `hybrid.finish` then stored the
+detected frames as the page's polygons. The composition prompt describes only the
+row and column structure, not proportions, so MOSS chooses the sizes. The guard keeps
+the requested layout wide enough, and Draw refuses geometry that is already too
+narrow. It cannot stop MOSS from drawing a column narrower than requested. Closing
+that would need the compiler's wording or a check on the detected frames. Both are
+outside this change.
+
+Screenshots and readings stay outside Git in `artifacts/layout-guard/`:
+`draw-refused.png`, `suggestions.png` with `suggestions.json`, `applied.png`,
+`draw-accepted.png`, `after-run.png`, `raw98.png`, and `before.json` / `after.json`.
+The controller is `live.mjs`. Afterwards the backend (PID 88332), the Vite `node.exe`
+on 5173 (PID 35352) and the check's Chrome (PID 89568) were confirmed by command line
+and stopped with `taskkill /PID … /F /T`. No listener remains on 8765, 5173 or 9223.
+
+Offline: `test_comic_layouts.py` 57 passed, `test_comic_choice.py` 23 passed, and
+the two new `test_comic_hybrid_api.py` cases passed. A further 155 passed in
+`test_comic_runner.py`, `test_comic_script.py`, `test_comic_export.py`,
+`test_comic_post.py` and `test_comic.py`. Of the hybrid, mica, cast, dependencies,
+style, moss and identity files, 197 passed and 5 failed: `test_comic_style.py`'s old
+reader save and four identity "PR base" cases. Two of them were rerun on the
+unchanged parent and failed the same way. They check out an older commit in a
+subprocess, which asserts which `studio` package it imports, and fail there.

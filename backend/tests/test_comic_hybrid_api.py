@@ -292,9 +292,10 @@ def two_people_in_a_column(c):
     """Page 1: two full-height columns; the right one (panel 1) draws two leads side by side at
     0.35 wide to tall, the left one scenery. Both leads have a saved reference picture."""
     import copy
+
     from studio.comic.models import rect
 
-    leads = [character(c, name, tags, [upload(c)]) for name, tags in (('Mina', 'mina, 1girl'), ('Hana', 'hana, 1girl'))]
+    leads =[character(c, name, tags, [upload(c)]) for name, tags in (('Mina', 'mina, 1girl'), ('Hana', 'hana, 1girl'))]
     ep = new_episode(c, page_count=1)
     first = ep['pages'][0]['panels'][0]
     ep['pages'][0]['panels'] = [
@@ -333,7 +334,9 @@ def test_draw_refuses_people_in_a_too_narrow_frame_and_the_preflight_lists_it(wo
 def test_resume_of_a_retained_attempt_on_a_too_narrow_frame_is_accepted(world, monkeypatch):
     # A page drawn before the guard keeps its saved composition: Resume never redraws it, so it is not refused.
     import json
-    from studio.comic import hybrid_service as hs, service
+
+    from studio.comic import hybrid_service as hs
+    from studio.comic import service
     from studio.jobs.store import Episode, Job
 
     c = world.c;ep = two_people_in_a_column(c)
