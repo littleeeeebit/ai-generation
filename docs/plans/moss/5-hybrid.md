@@ -90,7 +90,10 @@ shared rules. None of them looks up a page, frame or coordinate.
   found on the composed person and that its identity does not name. The acting survives
   the reference this way.
 - Assignment: a cast-stage lead's identity carries its slot's count tag. A person
-  tagged only with the other count tag is never that character.
+  tagged only with the other count tag loses `MARGIN` (2) of its evidence for that
+  character, the same margin one character needs over another: one shared tag never
+  makes a girl the boy, but his own hair, eyes and clothes do when a soft style drew him
+  girlish.
 - Inner borders: a frame crossed by an unbroken ink line (`INNER_BORDER` of its width or
   height, outside its outer 10%) with detected people centred on both sides was drawn as
   two pictures, and fails like a wrong people count. A shelf's edge beside the people does not.
