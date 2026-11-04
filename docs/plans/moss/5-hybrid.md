@@ -78,7 +78,9 @@ shared rules. None of them looks up a page, frame or coordinate.
   what the frame shows. A figure is seeded from its head alone when it has a head and
   either a reliable torso landmark lies at the edge (within `EDGE` of its body box, which
   stops where the frame does) or its body reaches the crop's bottom.
-  A far figure with no landmarks is seeded from its body box's centre.
+  A far figure with no landmarks is seeded from its body box's centre. A faceless figure's
+  head seed is the mean of its reliable head landmarks; one is enough, since a figure
+  seen from behind shows one ear at most.
 - Masks: of SAM's candidates, the largest one is taken that holds every positive
   point, no negative point, and stays within `MASK_COVER`. Only components holding a
   positive point are kept. Where two people's masks overlap, each

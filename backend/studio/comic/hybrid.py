@@ -316,7 +316,8 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
         head = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
     else:
         landmarks = [keypoints[k] for k in range(5) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
-        head = tuple(float(v) for v in np.mean(landmarks, axis=0)) if len(landmarks) >= 2 else None
+        # Seen from behind, a head shows one ear at most (live: a boy at the table, his back to us).
+        head = tuple(float(v) for v in np.mean(landmarks, axis=0)) if landmarks else None
     # Its torso is only where the frame ends, or below it: a close-up's body reaching the crop's
     # bottom. Its head is then all there is to seed. A landmark at the edge may lie just past the
     # body box, which stops where the frame does (live: a two-shot's hips 3 px below it).
@@ -330,7 +331,7 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
     if head is not None:
         positive.append(head)
     elif not far:
-        raise Review('pose detection found fewer than two reliable head landmarks for a faceless person')
+        raise Review('pose detection found no reliable head landmark for a faceless person')
     # No separate hip seed: their midpoint often lands on what the person holds at the waist
     # (live: a book), refusing a good mask.
     negative = [((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * .4) for b in neighbours]

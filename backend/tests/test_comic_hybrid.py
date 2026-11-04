@@ -364,6 +364,9 @@ def test_faceless_head_seed_tracks_the_pose_instead_of_the_body_centre():
     scores[:5] = .9
     with pytest.raises(hybrid.Review, match='reliable head'):
         hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
+    scores[3] = 4  # seen from behind: one ear
+    positive, _ = hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
+    assert positive == [(50, 45), tuple(points[3])]
 
 
 def test_occluded_shoulders_can_use_one_verified_torso_point_and_a_detected_head():
