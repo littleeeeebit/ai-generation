@@ -315,6 +315,20 @@ def paste(page: Image.Image, corrected: Image.Image, mask: Image.Image, box, fea
     return out
 
 
+def scene_prompt(panel: dict, actors: dict[str, dict]) -> str:
+    """Describe the complete structured scene identically for page and frame drawing."""
+    words = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight')
+    camera = {'wide': 'wide establishing view', 'full_body': 'full-body view', 'cowboy': 'thigh-up view',
+              'bust': 'waist-up view', 'close_up': 'close-up view', 'eye_level': 'eye-level camera',
+              'above': 'camera from above', 'below': 'camera from below', 'dutch': 'tilted camera'}
+    parts = [camera.get(t.strip(), t.strip().replace('_', ' ')) for t in panel['description'].split(',')
+             if t.strip() and t.strip() not in {'1boy', '1girl', '2boys', '2girls', 'solo', 'couple', 'male focus', 'female focus'}]
+    cast = ', '.join(actors[key]['name'] for key in panel['cast'])
+    foreground = (f"Exactly {words[len(panel['cast'])]} foreground people: {cast}. Each appears once, with one head and one body"
+                  if cast else 'Show only the scenery, without foreground people')
+    return f"{', '.join(parts)}. {foreground}."
+
+
 def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style: str) -> str:
     """Compile the ordinary script into natural language; dialogue is never model lettering."""
     from studio.comic import layouts
@@ -355,16 +369,8 @@ def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style:
         raise Review('the accepted panel order contradicts its geometric reading path')
     people = "\n".join(f"{actor['name']}: {actor['tags']}." for actor in actors.values())
     scenes = []
-    camera = {'wide': 'wide establishing view', 'full_body': 'full-body view', 'cowboy': 'thigh-up view',
-              'bust': 'waist-up view', 'close_up': 'close-up view', 'eye_level': 'eye-level camera',
-              'above': 'camera from above', 'below': 'camera from below', 'dutch': 'tilted camera'}
     for label, panel in zip((labels[i] for i in range(len(boxes))), panels, strict=True):
-        parts = [camera.get(t.strip(), t.strip().replace('_', ' ')) for t in panel['description'].split(',')
-                 if t.strip() and t.strip() not in {'1boy', '1girl', '2boys', '2girls', 'solo', 'couple', 'male focus', 'female focus'}]
-        cast = ', '.join(actors[key]['name'] for key in panel['cast'])
-        foreground = (f"Exactly {words[len(panel['cast'])]} foreground people: {cast}. Each appears once, with one head and one body"
-                  if cast else 'Show only the scenery, without foreground people')
-        scenes.append(f"{label}: {', '.join(parts)}. {foreground}.")
+        scenes.append(f"{label}: {scene_prompt(panel, actors)}")
     scenes = '\n'.join(scenes)
     monochrome = all(p['description'].startswith('monochrome, greyscale, ') for p in panels)
     colour = 'black-and-white' if monochrome else 'full-colour'

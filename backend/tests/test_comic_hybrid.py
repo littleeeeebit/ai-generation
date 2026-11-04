@@ -413,6 +413,89 @@ def test_managed_steps_validate_kinds_bounds_and_unchanged_background(tmp_path):
         MaskRequest.model_validate({'source': 1, 'polygons': [[(0, 0), (100, 0), (0, 20)]]}, context=context)
 
 
+def test_full_frame_redraw_composite_verifies_pixels_outside_the_frame(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    from studio.pipelines.base import ArtifactRef
+    from studio.pipelines.hybrid import CompositeRequest,HybridComposite
+
+    refs={}
+    for id,im,kind in [(1,Image.new('RGB',(100,120),'blue'),'image'),
+                       (2,Image.new('RGB',(40,50),'blue'),'image'),
+                       (3,Image.new('RGB',(40,50),'red'),'image'),
+                       (4,Image.new('L',(40,50),255),'mask')]:
+        path=tmp_path/f'{id}.png';im.save(path)
+        refs[id]=ArtifactRef(kind,path,*im.size)
+    req=CompositeRequest.model_validate({'source':1,'pieces':[{'before':2,'corrected':3,'mask':4,'box':[30,40,70,90]}]},
+                                        context={'artifacts':refs.get})
+    ctx=SimpleNamespace(check_cancel=lambda:None)
+    [out]=HybridComposite().run(req,ctx)
+    assert out.image.getpixel((45,60))==(255,0,0)
+    off=np.ones((120,100),dtype=bool);off[40:90,30:70]=False
+    assert np.all(np.asarray(out.image)[off]==[0,0,255])
+    assert out.params['outside_masks_changed_pixels']==0
+    paste=hybrid.paste
+    def changed(*args,**kwargs):
+        page=paste(*args,**kwargs);page.putpixel((0,0),(255,0,0));return page
+    monkeypatch.setattr(hybrid,'paste',changed)
+    with pytest.raises(hybrid.Review,match='page composite changed pixels outside'):
+        HybridComposite().run(req,ctx)
+
+
+@pytest.mark.parametrize('page_seed',[0,7,2**32-1])
+@pytest.mark.parametrize('candidate',['missing','valid','extra_heads','latest'])
+def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page_seed,candidate):
+    from types import SimpleNamespace
+    from studio.recipes.hybrid import Actor,ComicHybrid,HybridRequest,Panel
+
+    detected=[((25,20,150,280),.9)]
+    points=np.zeros((1,133,2));scores=np.zeros((1,133));pose_calls=[]
+    for k,xy in {0:(75,30),1:(65,25),2:(85,25),5:(50,80),6:(120,80),11:(50,200),12:(120,200)}.items():
+        points[0,k]=xy;scores[0,k]=4
+    def raw(im,boxes):
+        pose_calls.append(im.size);return points,scores,np.asarray(boxes)
+    recipe=ComicHybrid(None,SimpleNamespace(detect=lambda im:[]),SimpleNamespace(persons=lambda im:detected,raw=raw),
+                       SimpleNamespace(release=lambda:None),None)
+    req=HybridRequest.model_construct(episode_id='synthetic',run_id='new-run',
+        image={'prompt':'TOP RIGHT PANEL: classroom. Exactly one foreground person.','seed':page_seed},
+        actors={'lead:1':Actor(name='Lead',tags='short hair')},
+        panels=[Panel(id='p',cast=['lead:1'],description='classroom')],style='ink')
+    record={'attempts':[{'attempt':0,'artifact':1,'source':1,'detected_bodies':[],'detected_faces':[]},
+                        {'attempt':1,'artifact':99,'source':98,'seconds':999,'detected_bodies':[],
+                         'detected_faces':[],'review':'stale failure'},
+                        {'attempt':2,'artifact':97,'seconds':998}]}
+    expected_init=1
+    if candidate!='missing':record['attempts'][1]['detected_bodies']=detected
+    if candidate=='extra_heads':record['attempts'][1]['detected_faces']=[((30,25,70,60),.9),((80,25,110,60),.9)]
+    if candidate in ('valid','latest'):expected_init=98
+    if candidate=='latest':
+        record['attempts'][2].update(source=96,detected_bodies=detected,detected_faces=[]);expected_init=96
+    steps=[]
+    outputs={'comic.hybrid_crop':2,'t2i.moss':3,'comic.page_cut':4,'comic.hybrid_mask':5,'comic.hybrid_composite':6}
+    def step(req,ctx,key,name,request,span=(0,1),duration=None):
+        if duration is not None:duration['seconds']=12.5
+        steps.append((key,request));return [outputs[name]]
+    monkeypatch.setattr(recipe,'_step',step)
+    monkeypatch.setattr(recipe,'_image',lambda ctx,id:Image.new('RGB',(300,400),'grey'))
+    monkeypatch.setattr(recipe,'_progress',lambda *args,**kwargs:None)
+    ctx=SimpleNamespace(engine=SimpleNamespace(lend_if_cheap=lambda:None))
+    source,_,bodies,_,_,_=recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
+    assert source==6 and len(bodies)==1 and len(record['attempts'])==2
+    receipt=record['attempts'][1]
+    assert receipt['artifact']==3 and receipt['source']==6 and receipt['seconds']==12.5
+    assert receipt['detected_bodies']==detected and receipt['detected_faces']==[] and 'review' not in receipt
+    assert [key for key,_ in steps if key.startswith('redraw:')]==['redraw:0:1']
+    request=next(body for key,body in steps if key.startswith('redraw:'))
+    assert record['init_source']==expected_init
+    assert next(body for key,body in steps if key=='redraw-init:0')['source']==expected_init
+    assert 0<=request['seed']<2**32
+    assert request['seed'] not in {(page_seed+i)%2**32 for i in (0,1,2)}
+    steps.clear()
+    recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
+    assert next(body for key,body in steps if key.startswith('redraw:'))==request
+    assert next(body for key,body in steps if key=='redraw-init:0')['source']==expected_init
+    assert len(pose_calls)==1 and receipt['pose_scores']==scores.tolist()
+
+
 def test_hybrid_receipts_resume_without_replacing_newer_work(tmp_path):
     import json
     from studio.comic import hybrid_service as hs, service

@@ -363,3 +363,780 @@ document omitted its current schema marker; only that agent-owned fixture was co
 No user record was read or changed. Both listeners were stopped by verified process IDs.
 This is recovery-boundary evidence; no new GPU generation or paid provider call was made.
 The full gate remains server-owned. No API contract or frontend source changed.
+
+## Bounded frame redraw recovery (2026-11-04)
+
+The hybrid recipe now catches `Review` only around a frame's foreground-count,
+extra-comparable-person and `face_owners` checks. It redraws that frame at most twice,
+then reports the composition's frame label, the detector's reason and the redraw count.
+Mask, pose, identity-assignment and lettering uncertainty still stop at their existing
+checks. The whole-page composition compiler, page seed policy, layout stage, Anima
+correction, SnapRef, assignment and `moss_page` renderer remain unchanged.
+
+Each `redraw:{frame}:{attempt}` uses `t2i.moss`, the page's reference and sampling
+settings, the shared style and character descriptions, and only that panel's scene
+sentence. The original drawn frame is its init at strength 0.9. Its seed is the page
+seed plus twice the frame index plus the attempt, modulo 2^32. Dimensions stay close
+to the frame, on multiples of 16, with MOSS's 0.25 MP minimum and the existing 0.8 MP
+crop budget before rounding. The existing crop, page-cut resize, full-frame mask and
+`comic.hybrid_composite` steps manage artifacts and enforce unchanged outside pixels.
+
+The original composition remains `analysis.raw`; subsequent segmentation, cleanup
+and person corrections use the working page after its frame redraws. Saved
+segmentation retains that working source. Partial segmentation retains each attempt's
+artifact, body and face detections, time and review reason; Retry reuses those detections
+and saved redraw outputs, including an output saved before cancellation interrupted
+its checkpoint. The existing panel inspector displays the attempt artifacts, detection
+counts and review reasons. `hybrid.VERSION` remains 4 and `HybridRequest` is unchanged.
+
+### Actual retained page: bounded failure, acceptance still open
+
+The person explicitly approved restarting their backend. `POST /restart` returned
+202 with exit code 75; the app started PID 87900 on port 15529 with the new code.
+A separate visible Chrome profile was controlled through CDP on 9222, without OS
+pointer input. The existing episode-restricted normal-editor harness was pointed only
+at episode `ade42e1c-2fe3-46c6-9b27-6da6de5da9ec`, page 1
+(`90707532-03bc-4945-a6b2-7de7de080b2d`). This specific real-page check is required
+by the task; no unrelated gallery, record, environment file or log was read.
+
+The editor's existing Retry button (`다시 시도`) returned 202 and resumed render job
+55 from composition 48. No new whole-page draw occurred. Its top-right frame box is
+`[701, 0, 1024, 807]`; both MOSS redraws rendered at 336 × 816, then resized to the
+323 × 807 frame. Their original init is artifact 49. Sampling kept the page's
+reference and used seeds 3463074745 and 3463074746.
+
+| Attempt | Artifact | Seconds | Peak whole-card MiB | Detections | Result |
+| --- | --- | --- | --- | --- | --- |
+| Original | 48 (frame crop 49) | Reused | Not sampled | 1 body, 1 face | Missing one scripted person |
+| Redraw 1 | 50 | 104.938 | 8064 | 3 bodies, 3 faces | Extra comparable people |
+| Redraw 2 | 54 | 36.203 | 7853 | 1 body, 1 face | Missing one scripted person |
+
+The first duration includes cold MOSS loading. `nvidia-smi` whole-card memory was
+sampled at roughly one-to-two-second intervals, including desktop and Chrome allocations;
+these are sampled card peaks, not PyTorch allocation peaks. The entire check peaked
+at 8064 MiB on the 10240 MiB card.
+
+Visual inspection confirms the detector failures: redraw 1 split the frame into an
+upper two-person scene and a lower third-person close-up, while redraw 2 contains
+only the girl. The run stopped with
+`TOP RIGHT PANEL: found 1 foreground people for 2 scripted people after 2 frame redraws`.
+Page 1 did not reach the accepted review state. Its successful-recovery acceptance
+condition is still open; this evidence does not claim completion or authorize another
+pair of generations.
+
+Both redraw composites (53 and 56) were compared pixel-for-pixel with composition
+48 outside the frame box: zero changed pixels in each. Their managed composite
+receipts also report zero changes outside masks. The raw composition and all failed
+attempts remain saved. The inspector's original and both redraw details were opened
+and inspected in Chrome. The harness blocked one nonessential layout-library read
+when opening the inspector; it did not block Retry or the attempt records.
+
+Evidence stays outside Git in `artifacts/hybrid-frame-redraw/results/`: `retry.json`,
+`live.json`, `pixel-check.json`, `history.png` and `first-live-grid.png`, with bounded
+browser, observation, grid and pixel-check scripts. The grid shows the original
+frame, both redraws and the last attempted full page, explicitly labelled as not
+accepted. The existing generic contact-sheet command could not handle a reference
+render without a `source`; the small evidence grid reads only the specified artifacts.
+
+After the check, the Vite listener's command line was verified and `taskkill /PID
+77456 /F` succeeded. Port 5173 has no listener. The person's restarted backend remains
+running. No paid provider, whole-page reroll, data migration, push, publication, merge
+or independent review was performed.
+
+### Focused checks and test cleanup
+
+The cleanup audited `backend/tests/conftest.py`, `backend/tests/test_comic_hybrid.py`,
+`backend/tests/test_comic_runner.py` and `backend/tests/test_comic_hybrid_api.py` after
+the production code was final. No test was obsolete, superseded, duplicate or an expired
+skip/xfail. The full-frame composite test covers the page's outside-pixel invariant;
+the existing masked-correction test covers a separate correction boundary and remains.
+The queue tests cover missing people, comparable extras and excess heads; they check
+the frame box, scene, reference, init, size, seed, continuation into correction, the
+two-redraw cap, repeated Retry and cancellation after an output is saved. Existing
+identity, mask, ownership, version-transition and saved-segmentation tests remain.
+
+Every Python command below ran through `conda run --no-capture-output -n ai-generation`.
+The three-file affected command was `python -m pytest backend/tests/test_comic_hybrid.py
+backend/tests/test_comic_runner.py backend/tests/test_comic_hybrid_api.py -q --tb=short
+--maxfail=3`: 109 passed and the existing 16-page all-export case timed out at its
+300-second ceiling, in 1131.78 seconds overall. Its saved synthetic state and traceback
+show all 16 render jobs completed and export still running; no failed generation was
+hidden. Only that case was selected for a rerun with `STUDIO_TEST_PATIENCE=900`, keeping
+its assertions and production code unchanged.
+
+The rerun command was `python -m pytest
+backend/tests/test_comic_runner.py::test_run_to_end_goes_from_the_situation_through_every_export[16]
+-q --tb=short` with that environment override: 1 passed in 376.01 seconds. Thus every
+selected affected case passed, with the explicitly recorded longer wait for the
+16-page export case; the original three-file command's timeout is not reported as a pass.
+
+`npm run build` in `frontend/` passed, with the existing Vite configuration and chunk
+size warnings. `npm run lint` passed with six existing warnings in unrelated components.
+`git diff --check` passed. The live pixel-check script printed
+`2 redraw composites: 0 changed pixels outside frame; 0 new whole-page draws`.
+The repository-wide gate is pending and remains server-owned.
+
+## Approved prompt repair and one bounded recheck
+
+After inspecting the first failure, the person approved strengthening the shared frame
+prompt, restarting the backend and one fresh pair of redraws from composition 48.
+This is a development recheck after changed redraw inputs, not an automatic third
+attempt on an unchanged request. The production limit remains two redraws for an
+unchanged frame request. The goal still requires page 1 to reach normal render review;
+it has not been reduced to accepting the bounded failure.
+
+The redraw prompt now asks for the complete foreground cast in one continuous anime
+illustration, one camera view and one uninterrupted physical space. It includes only
+the current panel's character descriptions and scene sentence. Its explicit negative
+prompt names comic pages, multiple panels, split screens, inset portraits, collages,
+multiple views, inner borders, duplicated people and extra heads. The whole-page
+prompt and its negative prompt are unchanged.
+
+Changed-request outputs now replace their copied attempt's stale timing, detections
+and review reason, and discard later attempt records from the old cycle in the new
+run's analysis. The earlier run's complete analysis and managed artifacts remain
+retained. An unchanged request still finds its saved output and retains its timing.
+The new regression test exercises a changed output following copied failed receipts,
+including the absence of a stale second attempt after the new first attempt passes.
+
+The approved restart returned 202 and exit code 75. The app restarted the backend as
+PID 86508 on port 56924. Vite was started again with `npm run dev` on 5173. Visible
+Chrome over CDP clicked the same existing Retry button, which returned 202 and ran
+render job 56. The raw composition remained 48 and init 49 was reused. The actual
+saved requests confirm the strengthened positive and negative prompts and strength 0.9.
+
+| Recheck attempt | Artifact | Seconds | Peak whole-card MiB | Detections | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 57 | 50.297 | 7878 | 4 bodies, 3 faces | Extra comparable people |
+| 2 | 60 | 36.937 | 7903 | 1 body, 1 face | Missing one scripted person |
+
+The two frame seeds remained 3463074745 and 3463074746, as derived from the page seed
+and attempt by the existing implementation. Visual inspection shows that each seed
+repeated its broad failure pattern despite the changed prompt: the first produced
+inner panels and extra appearances, and the second produced a single girl. This is
+evidence that the prompt repair alone did not recover this retained frame; it does
+not prove that a different seed or another setting will succeed.
+
+The run again stopped with the exact labelled two-redraw review reason. Page 1 still
+has no accepted corrected output, and no further generation is authorized by the
+one-pair recheck. The app's attempt details show the new artifacts, new times and new
+detections rather than the earlier records. No Anima correction or assignment check
+was weakened to accept these images.
+
+The combined grid is
+`artifacts/hybrid-frame-redraw/results/recheck/all-redraws-grid.png`: original frame,
+both first-check redraws, both recheck redraws and the last attempted page 62, marked
+as not accepted. `recheck/live.json`, `retry.json`, `pixel-check.json` and `history.png`
+record this cycle. The pixel script also fetched the earlier job's artifacts and
+compared them with its first-check receipt: unchanged. All four redraw composites
+(53, 56, 59, 62) have zero changed pixels outside the original frame, and no new
+whole-page draw occurred. Its final output was
+`4 redraw composites: 0 changed pixels outside frame; earlier artifacts unchanged; 0 new whole-page draws`.
+
+After the recheck, `node.exe` PID 75400 was verified as this Vite listener and killed
+with `taskkill /PID 75400 /F`. Port 5173 has no listener. The restarted person's
+backend remains available; no unrelated record or log was read.
+
+The focused hybrid checks passed 60 cases in 99.73 seconds during the repair, and the
+changed-request receipt regression passed independently in 0.94 seconds after the
+final prompt addition. The final test cleanup retains the existing frame-boundary,
+identity, cancellation, same-request reuse and cap tests; the new receipt test covers
+different behavior and supersedes none of them. No test, skip or xfail was removed.
+
+After the live recheck and final cleanup, the affected command was:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_runner.py::test_failed_frame_redraws_once_and_continues_with_its_own_scene backend/tests/test_comic_runner.py::test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples backend/tests/test_comic_runner.py::test_cancel_after_saved_frame_redraw_and_resume_reuses_it -q --tb=short --maxfail=2
+```
+
+Result: 60 passed in 95.87 seconds. The full repository gate remains server-owned;
+the live normal-render-review acceptance remains blocked by the actual model outputs.
+
+## Approved fresh-seed recheck: people checks recovered, pose gate blocked
+
+The person approved changing only the frame seed derivation, another backend restart
+and one additional pair of fresh-seed redraws. The frame stream now hashes its frame
+index, positive prompt and negative prompt. Its offset is
+`2 + int(hash[:8], 16) % (2^32 - 4)`; the actual seed is the page seed plus twice the
+frame index plus this offset plus the attempt, modulo 2^32. This excludes the former
+`page_seed + frame*2 + 1/2` pair while keeping unchanged requests deterministic. The
+whole-page seed and saved composition request remain unchanged. Tests cover zero,
+ordinary and maximum page seeds, the former-pair exclusion and identical replay requests.
+
+The backend restart returned 202 and exit code 75; the app restarted it as PID 82992
+on port 52551. Visible Chrome over CDP clicked Retry in the same restricted episode
+editor. Job 57 reused composition 48 and init 49, then sampled artifact 63 at
+336 × 816 with seed 4211868473. It took 53.250 seconds, including pipeline loading,
+and the sampled whole-card peak was 7864 MiB.
+
+This output passes the original failing checks: two foreground bodies, two faces,
+and valid face ownership. Visual inspection confirms two people together in one
+continuous scene, with no inner panel. The next existing safety check stopped the
+run before SAM or Anima correction: `pose detection found no reliable torso landmark`.
+The saved first person's shoulder/hip scores are 2.3374786, 2.9657912, 2.0267594 and
+1.7945993. Each is below the existing calibrated RTMW threshold 2.9885. No threshold,
+pose rule, mask check, correction or assignment logic was weakened.
+
+Only one draw from this approved pair was used. The second fresh seed, 4211868474,
+has not been sampled. Retry with the current triggers would reuse output 63 and
+stop at the same pose gate; pose-evidence failures are outside the current automatic
+frame-redraw trigger. Extending that trigger requires a scope decision, rather than
+silently treating the pose uncertainty as a count failure. Normal render review is
+still not reached, and this remains an incomplete acceptance condition.
+
+Evidence is under `artifacts/hybrid-frame-redraw/results/fresh-seeds/`. Its
+`all-redraws-grid.png` includes the original frame, all five redraws from the three
+checks and last attempted page 65, explicitly not accepted. The pixel/retention check
+printed `5 redraw composites: 0 changed pixels outside frame; earlier artifacts unchanged; 0 new whole-page draws`.
+Both earlier jobs' artifacts match their saved receipts unchanged. The app's attempt
+history shows artifact 63 with the two bodies and faces, followed by the pose review
+reason. The Vite listener PID 84856 was verified as `node.exe` serving this frontend
+and killed with `taskkill /PID 84856 /F` afterward. The person's backend stays running.
+
+The affected hybrid and runner checks passed 60 cases in 106.97 seconds after the
+seed change. The expanded seed-boundary regression then passed its three cases in
+6.24 seconds. The cleanup audited the changed hybrid and runner tests and their
+existing cancellation, saved-output and composite checks: none was obsolete,
+superseded, duplicate or an expired skip/xfail, so none was removed. The unchanged
+frontend build/lint and earlier API evidence still apply. The full repository gate
+remains pending and server-owned.
+
+After this live check, the same affected hybrid/runner command passed all 62 cases
+in 93.20 seconds, including the expanded seed-boundary parameters. `git diff --check`
+passed. The remaining live blocker is the unmodified pose-evidence gate, not a failed
+focused regression or a new whole-page composition.
+
+## Approved pose-evidence retry
+
+The person approved adding insufficient torso/head pose evidence to the bounded
+frame retry and using the one remaining fresh draw. The shared frame check now runs
+the existing `hybrid.seeds` validation for every detected person before creating any
+person mask. A `Review` for missing reliable torso or faceless-head landmarks advances
+the same two-attempt loop. The calibrated threshold 2.9885, seed selection rules,
+mask checks, Anima correction, SnapRef and assignment are unchanged.
+
+Each attempt records its pose points and scores, tied to its working source artifact.
+Changed sources invalidate cached pose data. Resume reuses the saved pose data as
+well as body/face detections, so a stopped attempt cannot obtain a different result
+from detector drift. The returned pose data is reused by the ordinary correction
+loop; the former second pose inference was removed. Previously validated saved
+segmentation continues to reuse its masks and corrections.
+
+The approved restart returned 202 and exit code 75; the app restarted the backend as
+PID 81476 on port 38172. Visible Chrome over CDP clicked Retry. Job 58 reused artifact
+63, recorded its insufficient torso evidence, and sampled only the remaining seed
+4211868474. That new render is artifact 67, at 336 × 816, from init 49 at strength 0.9.
+It took 51.360 seconds, including pipeline loading, and peaked at a sampled whole-card
+7831 MiB. Its detections contain one body and one face, so the run stopped with
+`TOP RIGHT PANEL: found 1 foreground people for 2 scripted people after 2 frame redraws`.
+Artifact 63's saved time remains 53.250 seconds; it was not sampled again.
+
+The existing inspector shows both attempt reasons: pose evidence on 63 and missing
+people on 67. The remaining approved draw has now been used. The current implementation
+cannot resume this unchanged request into another sample, and page 1 has still not
+reached normal render review. No safety check was bypassed to manufacture acceptance.
+
+All six MOSS draws across the initial check, prompt recheck and fresh-seed pair used
+the original one-person init 49. The two-person output 63 remains retained, but the
+current policy does not use it as the init for a subsequent redraw. This is a recorded
+observation, not evidence that using a different init will guarantee recovery.
+
+Evidence is under `artifacts/hybrid-frame-redraw/results/pose-retry/`. Its combined
+grid includes the original frame, all six redraws and last attempted page 69, marked
+as not accepted. The pixel/retention script printed
+`6 redraw composites: 0 changed pixels outside frame; earlier artifacts unchanged; 0 new whole-page draws`.
+The earlier three render jobs' artifacts match their original receipts unchanged.
+After inspecting the attempt history in Chrome, the Vite listener PID 58136 was
+verified as this frontend's `node.exe` and killed with `taskkill /PID 58136 /F`.
+Port 5173 has no listener; the person's backend remains available.
+
+The pre-live focused checks passed 65 cases in 165.62 seconds. Tests now exercise
+low torso confidence and missing faceless-head landmarks at the real threshold,
+successful continuation after one redraw, and a persistent pose failure stopping
+after two redraws. On repeated Retry, stub detectors and pose inference are changed
+to raise if called, proving reuse of the failed attempts' saved evidence. The cleanup
+retains the separate mask, assignment, crop-boundary, seed and cancellation regressions;
+none was obsolete, superseded, duplicate or an expired skip/xfail.
+
+The post-live affected command was:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_runner.py::test_failed_frame_redraws_once_and_continues_with_its_own_scene backend/tests/test_comic_runner.py::test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples backend/tests/test_comic_runner.py::test_cancel_after_saved_frame_redraw_and_resume_reuses_it backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections -q --tb=short --maxfail=2
+```
+
+Result: 88 passed in 224.38 seconds. `git diff --check` passed. Full repository
+verification is still server-owned; no `done-report` is claimed while the required
+normal render review remains unmet.
+
+## Saved two-person init and completed page-1 recovery, 2026-11-04
+
+The person selected `Use saved two-person init (Recommended)`: use the latest saved
+candidate passing the existing foreground-count and head-ownership checks as the
+next frame init, preserve that choice for resume, restart the backend and permit one
+additional pair at strength 0.9. The shared rule selects from actual saved detections;
+there is no artifact-ID or page-coordinate lookup in production. If no candidate
+qualifies, the original drawn frame remains the init. The choice is saved before
+sampling and copied through partial-segmentation recovery, so a later candidate cannot
+change the request or spend another draw during unchanged Retry. The two-attempt cap,
+pose threshold, SAM safety and identity checks remain enforced.
+
+The revised requirement includes the previously approved single-scene frame prompt,
+fresh deterministic frame seed stream and retry on insufficient torso/head pose
+evidence. It also includes repairing an actual lettering failure found after the art
+completed, described below. Whole-page composition, its seed, layout selection,
+Anima corrections, SnapRef, assignment and the `moss_page` image renderer are unchanged.
+`hybrid.VERSION` remains 4 and `HybridRequest` is unchanged. These development rechecks
+do not make ordinary Retry an unbounded reroll.
+
+After the authorized restart, backend PID 70300 served port 41390. Visible Chrome over
+CDP clicked the existing Retry button in the restricted normal episode editor. Job 59
+reused raw composition 48 and selected working page 65, containing the two-person
+redraw 63. Init crop 70 is pixel-identical to that page's actual top-right frame
+`[701, 0, 1024, 807]`. Artifact 71 used seed 4211868473, 336 × 816 and strength 0.9.
+It took 52.063 seconds including pipeline loading. The sampled whole-card MOSS peak
+was 7822 MiB; the complete six-person correction run peaked at 9091 MiB of 10240 MiB.
+No second draw from this last pair was needed.
+
+The raw detector returned three body proposals and two faces on 71. The existing
+foreground filter discarded the small background proposal; the two scripted people
+passed head ownership and pose validation. All four frames, six SAM masks and six
+reference assignments passed without manual masks or altered thresholds. Anima
+corrections 87–92 formed final composite 93 and cuts 94–97. Final identity checks
+passed. Frame composite 74 and every earlier failed output remain managed artifacts.
+
+| Retained redraw | Seconds, including pipeline loading | Result at its actual checks |
+| --- | --- | --- |
+| 50 | 104.938 | Extra comparable people / inner panels |
+| 54 | 36.203 | One foreground person instead of two |
+| 57 | 50.297 | Extra comparable people / inner panels |
+| 60 | 36.937 | One foreground person instead of two |
+| 63 | 53.250 | Count and heads passed; reliable torso evidence missing |
+| 67 | 51.360 | One foreground person instead of two |
+| 71 | 52.063 | Foreground, heads and pose passed; six corrections completed |
+
+### The actual lettering blocker and shared repair
+
+Job 59 stopped after successful art correction with
+`panel 4: the fitted dialogue overlaps a protected head`. Readback of this job's saved
+proposed page, detections and placements showed a numerical mismatch: the search
+box started at y 1910.4126984127, but storing its normalized coordinates at four
+decimals moved it to y 1910.4. The protected head ended at y 1910.41151283185. The
+stored box therefore overlapped by 0.0115128 pixels vertically, about 1.091 square
+pixels. The 128-cell occupancy raster missed this thin intersection. This was an
+actual final-geometry error, not a reason to weaken the final head guard.
+
+Shared balloon search now rounds its dimensions and position to the stored geometry
+before measuring it, and checks exact protected rectangles in addition to raster
+occupancy. The placement cache version advances from 3 to 4, so earlier receipts are
+recomputed; render hashes and saved art are unaffected. There is no collision
+tolerance or page-specific balloon offset. Saved-page replay passed all four fitted
+balloons' head, tail and overflow checks with no rendering. The regression covers
+positive subpixel overlap, touching/disjoint boxes and storage rounding.
+
+The first storage-rounding test fixture used y 500.05, which rounds away from the
+test's head instead of into it. The test run had 64 passes and that new fixture
+failure. Correcting the input to y 500.03 retained the collision assertion; all four
+new cases then passed. No production guard was relaxed and no test was removed.
+
+After another authorized restart, backend PID 50988 served port 25887. Chrome clicked
+Retry again. Job 60 reused composition 48, redraw 71, all masks, corrections 87–92,
+composite 93 and cuts 94–97. It saved no new image artifacts. The shared lettering
+repair completed, and every page-1 panel reached normal `review` with hybrid phase
+`done`. The inspector says character correction and dialogue placement are complete,
+shows original 48, corrected 93, redraw 71 at 52.1 seconds and both person masks.
+The watcher then clicked the existing Cancel control to stop the four-page run at
+this acceptance checkpoint. Page 1 remains in normal review; the whole episode was
+not accepted or exported as finished.
+
+The restricted transport blocked only the unrelated layout-catalogue request when
+the inspector opened. Retry and the actual queue used real routes and outputs; there
+were no browser page errors. A first inspector script timed out because Details was
+collapsed. Opening Details, This page and the first panel through their actual
+controls exposed the production history successfully.
+
+### Final evidence and limits
+
+Evidence is under `artifacts/hybrid-frame-redraw/results/lettering-fix/`:
+`live.json`, `retry.json`, `current.json`, `history.png`, `editor.png`, `pixel-check.json`,
+`final-page.svg`, `final-page.png` and `all-redraws-final-grid.png`. The grid includes
+the original frame, all seven retained redraws with detector overlays and the final
+lettered page. The PNG is rasterized from the current normal page SVG route using
+the existing renderer. It is evidence, not a persisted episode export.
+
+Independent pixel comparison verified all seven frame composites and the final
+six-person composite against their own sources and mask unions. Earlier job artifact
+lists match their original saved receipts unchanged. The final assertion output was:
+
+```text
+7 redraws retained; 8 composites: 0 changed pixels outside masks; 0 whole-page draws; final Retry: 0 new images; 4 panels in review
+```
+
+Visual inspection confirms a continuous two-person top-right scene, a faceless boy,
+the retained three neighboring frames and fitted Korean text off the protected heads.
+Against `manga-craft.md`, the top tier reads right to left into a dominant full-width
+bottom tier (§1–3, editorial/measured evidence). The boy's thought balloon intrudes
+slightly into the neighboring top panel; the bottom narration occupies body space
+and sits well below the top of its tier. Those are editorial limitations under §6,
+not a perfect-placement claim. Anatomy and exact character/style parity are not
+established by this recovery check. The task does not regenerate the other pages.
+
+After capturing the final editor and history, PID 74400 was verified by command line
+as this frontend's Vite `node.exe` and killed with `taskkill /PID 74400 /F`. Port 5173
+has no listener. The person's restarted backend remains running. No paid provider,
+private unrelated record, gallery, log, secret or ComfyUI was accessed.
+
+### Final focused checks and test cleanup
+
+After the code was final, the cleanup audited `backend/tests/conftest.py`,
+`backend/tests/test_comic_hybrid.py`, `backend/tests/test_comic_hybrid_api.py`,
+`backend/tests/test_comic_runner.py` and `backend/tests/test_comic_bubbles.py`.
+The frozen-init parameter cases cover fallback, a valid candidate, rejected extra
+heads and the latest qualifying candidate across zero/ordinary/maximum seeds.
+The partial-segmentation integration test proves a newly passing redraw cannot change
+the already saved init on Retry. These supplement, rather than duplicate, the existing
+pending-step cancellation and fully saved segmentation tests. The exact-head and
+stored-coordinate regressions cover separate failure sites. Existing mask, assignment,
+reading-order, locked-balloon, stale-result and export checks still guard current
+behavior. No obsolete path, superseded test, duplicate observation or expired skip/xfail
+was found; no test was removed.
+
+The final affected command, using the existing conda environment, was:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_bubbles.py backend/tests/test_comic_runner.py::test_partial_segmentation_resume_keeps_the_saved_init_choice backend/tests/test_comic_runner.py::test_failed_frame_redraws_once_and_continues_with_its_own_scene backend/tests/test_comic_runner.py::test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples backend/tests/test_comic_runner.py::test_cancel_after_saved_frame_redraw_and_resume_reuses_it backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections backend/tests/test_comic_runner.py::test_a_balloon_collision_stops_the_run_at_the_balloons_until_it_is_moved -q --tb=short --maxfail=2
+```
+
+Result: `164 passed in 316.62s (0:05:16)`. `git diff --check` passed. The earlier frontend
+build and lint evidence applies to the unchanged inspector implementation. No route,
+Pydantic request/response or mirrored frontend constant changed in this repair, so
+there is no API-type contract change. The earlier broad hybrid/runner check's 16-page
+timeout and diagnosed bounded rerun remain recorded above, rather than relabeled as
+a clean full run. Full repository verification is pending and server-owned.
+
+## Review round 1: complete frame scenes and honest recovered timings
+
+F1 reproduced in `test_frame_redraw_keeps_the_complete_multiline_scene`: the whole-page
+request retained the scene's later lines, while its redraw lost them. Frame drawing
+now takes the full description from the structured panel request and uses the same
+scene formatter as page composition, including camera wording and cast constraints.
+Only the human-readable frame label is read from the page prompt. The property is
+that an accepted multiline scene keeps all its content and camera details while
+excluding the neighboring panel's scene. The integration table covers ordinary line
+breaks, normalized Windows line breaks and a paragraph break.
+
+The first test draft also tried a standalone carriage return through script generation;
+that fixture stopped at existing script validation instead of exercising the redraw.
+It was removed from this scene-preservation table. The Windows-line-break assertion
+was corrected to compare the script's existing normalized text. Neither input
+validation nor the scene assertion was weakened. The accepted ordinary/paragraph
+cases demonstrated the actual truncated-redraw defect before the repair.
+
+The scene audit found one faulty consumer, frame redraw, and two other consumers to
+check separately: page composition and per-person correction. The page producer now
+shares the formatter; correction already uses the complete description and is unchanged.
+The isolated differential script `review-round-1/page_prompt_check.py` compared the
+previous committed page compiler with the repair across three geometries, four line
+separators and four camera sizes. Result:
+`48 page prompts are byte-identical before and after shared scene formatting`.
+The whole-page prompt, layout and whole-page seed policy did not change.
+
+F2 reproduced by extending
+`test_cancel_after_saved_frame_redraw_and_resume_reuses_it`: the resumed attempt
+reported 0.078 seconds despite reusing an already saved image. The timer now lives
+inside the step's actual execution branch. Fresh work supplies its measured duration;
+saved-output lookup supplies none. If interruption saved the image but not its timing,
+the recovered receipt leaves `seconds` absent. It never substitutes lookup time or
+the containing job's total time. An already saved measured duration remains unchanged.
+
+The recovery audit counts two storage paths separately: pending-output recovery and
+checkpoint lookup. The cancellation test now tables both real stored states, requiring
+no further sampling and no invented duration. The partial-segmentation resume test
+also verifies preservation of a previously measured duration. One display consumer,
+the inspector, already supports absent duration and needs no production change.
+Two nearby wall timers were checked separately: generated-balloon painting measures
+its actual uncached step, and the runner accumulates current execution time. Neither
+labels saved-output lookup as the earlier redraw's generation duration.
+
+The first repaired focused run passed 70 tests in 51.50 seconds. The final cleanup
+audits `backend/tests/test_comic_hybrid.py`, `backend/tests/test_comic_runner.py`,
+`backend/tests/test_comic_hybrid_api.py` and the shared synthetic fixture in
+`backend/tests/conftest.py`. The stale-attempt test still checks replacement of the
+old duration and now uses an explicit measured value from its step stub. The existing
+cancellation test was extended, rather than duplicated. Frame-boundary, reference,
+cap, saved-mask and receipt-integrity regressions remain relevant. No current check
+or expired skip/xfail was removed; the invalid intermediate carriage-return fixture
+above is the only discarded test parameter.
+
+After the final code and test-cleanup audit, the affected command was:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_runner.py::test_frame_redraw_keeps_the_complete_multiline_scene backend/tests/test_comic_runner.py::test_partial_segmentation_resume_keeps_the_saved_init_choice backend/tests/test_comic_runner.py::test_failed_frame_redraws_once_and_continues_with_its_own_scene backend/tests/test_comic_runner.py::test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples backend/tests/test_comic_runner.py::test_cancel_after_saved_frame_redraw_and_resume_reuses_it backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections -q --tb=short --maxfail=2 --basetemp=artifacts/hybrid-frame-redraw/review-round-1/final-tests
+```
+
+Result: `102 passed in 285.54s (0:04:45)`. The scene property passed all three accepted
+forms; the cancellation/timing property passed both storage paths; the measured-time
+preservation case passed. No API model, route or production frontend changed, so no
+API regeneration or additional frontend build was needed. `git diff --check` passed.
+
+The production backend was then started on 8765 against the cancellation test's
+synthetic store under `artifacts/hybrid-frame-redraw/review-round-1/final-tests/`, with
+an empty agent-owned provider environment file and compilation disabled. Visible
+Chrome over CDP opened the real episode editor through a temporary harness restricted
+to this store. Opening Details, This page and the first panel showed the recovered
+artifact under `Frame redraw 1`, with no seconds suffix. The API receipt also had no
+duration field. This checks actual saved data and the existing optional-time display;
+no rendering request or fake HTTP response was supplied. The final browser assertion
+printed `Synthetic saved-output inspector: redraw artifact visible; unknown generation duration omitted; 0 page errors; no generation requested`.
+Evidence is `review-round-1/inspector.json` and `inspector.png` under the task's
+artifact directory. The unrelated layout-catalogue request stayed blocked by the
+restricted harness, as in the earlier inspector checks.
+
+Backend PID 89464 and Vite PID 55356 were identified by command line and stopped by
+PID. Ports 8765 and 5173 have no listeners, and the two temporary harness files were
+removed. The person's backend was not restarted and no new GPU generation was run.
+Old historical timing records are not rewritten: a duration lost before a checkpoint
+remains unknown rather than reconstructed from unrelated job totals. The previous
+GPU recovery evidence remains applicable; the full repository gate and next review
+remain server-owned.
+
+## Gate repair: observe status and budget serialized episode work
+
+The server's final check failed only
+`test_run_to_end_goes_from_the_situation_through_every_export[16]`; the other 1153
+tests passed. At its 300-second ceiling, the recorded run was still advancing through
+page rendering, with ten page jobs submitted and no failure reason. The earlier
+900-second diagnostic allowance recorded above had established eventual completion,
+but did not repair the normal gate's polling cost.
+
+The runner integration helper fetched the entire editor document every 50 ms while
+waiting. Each request reconciles the episode and projects panel hashes, candidate
+history, placement, post-processing and export state. A completed four-page baseline,
+instrumented without replacing any producer or output, took 171.18 seconds in the
+test body and made 237 editor projections, totaling 60.407 seconds inside the view
+function. This is test-observation work competing with the background run, not a
+model-generation duration.
+
+The helper now reads the existing latest orchestration status through the active
+test client's event-loop portal, keeping store access on its owning loop. It requests
+the normal API document once the run leaves `running`, so the original reconciliation
+and all final response assertions still execute. No new connection, client, route or
+production behavior is introduced. The existing client fixture still creates and
+closes the app and portal. The 50-ms polling interval, sixteen pages, real hybrid
+recipe, synthetic model transports, every export format and second-run reuse
+assertions are unchanged.
+
+The existing one/four/sixteen-page test now also counts document reads and requires
+exactly one while waiting for its first completed run. It retains checks for accepted
+script stages, every page's artwork, queue submission thread, all jobs finishing,
+page order, PNG size, PDF page count, CBZ members, layered documents and export reuse.
+This strengthens the existing integration test instead of adding a duplicate
+successful-run test. The audit also covers review pauses, cancellation,
+restart, stale edits and export interruption because they share this helper.
+
+Diagnostic instrumentation and its measurements remain outside Git under
+`artifacts/hybrid-frame-redraw/gate-repair/`. The first instrumentation draft failed
+to preserve a static method descriptor and produced a diagnostic-only TypeError;
+that wrapper was corrected before the completed baseline measurement above. No
+production fix was inferred from that instrumentation error.
+
+The first repaired sixteen-page diagnostic still reached the 300-second total
+deadline, but at a later point: all sixteen page jobs had completed and the first
+export was running. Rendering took 239.94 seconds; the method profile recorded only
+three editor projections, totaling 0.353 seconds, across the requests it reached.
+Persistent stage bookkeeping took 176.761 seconds across 609 writes. This confirms
+that eliminating projection polling helps but cannot make a fixed five-minute
+episode allowance cover all sixteen serialized pages and four exports on this host.
+The failed diagnostic is retained as `profile-light-poll.json`; it is not a pass.
+
+The episode wait now budgets the existing patience allowance per group of four
+pages. With the default patience, one through four pages still allow 300 seconds;
+sixteen allow at most 1200 seconds. Individual job waits and the shared default
+remain 300 seconds. This is a finite functional-test watchdog, not a production
+latency requirement. It changes no transport retry, model work, result assertion or
+server-owned final-verification setting. A fake-clock table for one, four and sixteen
+pages verifies that a stalled run still raises a timeout rather than waiting forever.
+The previous 900-second environment override is no longer needed to run the ordinary
+sixteen-page case.
+
+The final test-cleanup pass audits `backend/tests/test_comic_runner.py` and the
+unchanged `backend/tests/conftest.py` patience/fixture contracts. All callers of the
+wait helper remain covered: initial runs, review continuation, cancellation, restart,
+stale edits and export interruption. The new stalled-run table checks a separate
+watchdog failure; the single-document-read assertion is folded into the existing
+end-to-end table. No test, result assertion, skip or xfail was deleted, and no obsolete
+path or superseded duplicate was found.
+
+After the code was final, the affected-file command was:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_runner.py -q --tb=short --maxfail=2 --durations=50
+```
+
+Result: `45 passed in 1414.78s (0:23:34)`, with no patience environment override.
+The one/four/sixteen-page end-to-end test bodies took 61.46, 140.31 and 502.24 seconds,
+respectively. All three required exactly one editor-document read during their first
+wait. The sixteen-page case completed all formats, checked page counts/order and
+archive contents, then reused its finished artwork and exports on a second run.
+The three stalled-run watchdog cases also passed. Review gates, cancellation, saved
+redraw timing, restart, stale edits and generated-balloon recovery all passed in the
+same affected-file run. These are host observations, not production speed guarantees.
+
+`git diff --check` passed. This repair changes only the runner test helper, its
+regressions and this evidence; it needs no frontend build, API regeneration, backend
+restart or new GPU generation. The full pytest/debt gate was not repeated by the
+implementer and remains server-owned. The pre-existing untracked wiki decision file
+is outside this repair and was left untouched.
+
+## Review round 4: count only tracked graph inputs
+
+The graph refresh committed after the gate repair counted a local untracked decision,
+although the reviewed tree contains only records 001–071. The graph's decision count
+is corrected to 71; the unrelated local file is neither published nor removed.
+`test_graph_counts_use_only_tracked_sources` reproduces the mismatch and checks the
+property across decision records, project pages and corpus documents using Git's
+tracked-file list rather than a working-directory glob.
+
+Two other inventory counts are audited separately: project pages and corpus documents.
+The decision subset count for injectable records is also checked against the tracked
+records. The document corpus contains no decision entries, so it does not publish the
+local extra record. No application code, renderer or request contract changes.
+
+The host refresh implementation currently includes untracked files when enumerating
+decisions. It is outside this repository and was not edited in this repair. A tracked
+snapshot is used to verify the committed graph with the existing builder; a refresh
+of the dirty original checkout can reintroduce the local extra record, which the
+new tracked-input contract test rejects.
+
+The focused regression first produced one failure and two passes, with only the
+decision inventory disagreeing. After correcting the graph, the same command passed:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_wiki_graph.py -q --tb=short
+```
+
+Result after the final source-list restriction: `3 passed in 14.91s`. The test-cleanup
+pass audited this new file: its three
+cases cover different inventory sources, and there is no prior graph-count test to
+duplicate, obsolete behavior to retain or expired skip/xfail to remove. No tests were
+deleted. No application test or GPU generation was rerun for this metadata repair.
+
+The assertion-based `test_clean_tracked_snapshot_rebuilds_committed_graph` check
+archives only the indexed Markdown and JSON inputs into an owned temporary repository,
+then calls the existing graph builder there. The local extra record is absent from
+that tracked snapshot. It verifies the entire graph, all edges and all counts, as well
+as the canonical serialized graph bytes. The rebuilt counts are 63 documents, 38 linked,
+8 read, 17 orphans, 12 project pages, 71 decisions and 11 injectable decisions.
+The checker remains under `artifacts/hybrid-frame-redraw/review-round-4/check_graph.py`.
+The corpus update uses the existing document summarizer for this verification document
+only. Full repository verification remains server-owned.
+
+## Review round 6: repair the shared refresh source
+
+Maintenance commit `5c93736` changed the decision count back from 71 to 72.
+The existing tracked-input regression reproduced the recurrence: one failure and
+two passes in 20.24 seconds. Correcting the graph alone in round 4 had not repaired
+the source of the refresh, so that earlier passing snapshot did not prevent this
+failure.
+
+The person explicitly extended this repair to the shared generator in the sibling
+`wiki-agent` repository. Its `tool/repo_graph.py` enumerated both tracked and
+untracked decisions. It now uses only Git's tracked list. The shared repair is
+committed separately as `2be9e68`; unrelated edits in that repository are untouched.
+The untracked local decision in this repository is neither read, published nor
+removed by the repaired enumeration.
+
+There is one other affected aggregate: the count of injectable decisions. Both
+counts come from the same filtered records. Three writing entry points use that
+shared graph builder: merge preparation, startup index refresh and the graph
+command. The two other inventory sources, project pages and corpus documents,
+remain covered by this repository's existing regression.
+
+The shared worktree test now covers a table of ignored and ordinary untracked
+records, each with and without injection triggers. Each case keeps tracked records
+in both checkouts and requires identical graph data and serialized bytes. It also
+requires correct total and injectable counts and an unchanged local record.
+Before the production fix, the ordinary untracked cases failed and the ignored
+cases passed: two failures and two passes in 6.83 seconds.
+
+Focused checks in the shared repository used the same Conda runtime:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest -o addopts= tool/test_repo_graph.py tool/test_maintenance.py -q --tb=short
+```
+
+Result: `17 passed in 12.25s`. The empty additional-options setting runs these
+selected files serially because this Conda environment does not have the sibling
+repository's configured parallel-test plugin. An initial invocation without that
+override failed during argument parsing; it ran no tests. No dependency was added.
+
+The test-cleanup pass audited the expanded shared worktree test, its graph and
+merge-indexing neighbors, and this repository's inventory test. The existing
+worktree regression was expanded rather than duplicated; its ignored-file and
+repository-name protections remain. No tests were removed, skipped or weakened.
+
+After the shared fix, two consecutive refreshes in a fresh process against this
+checkout preserved every graph byte, including counts of 71 decisions and 11
+injectable decisions. The local untracked record remained present.
+`test_repeated_refresh_preserves_tracked_graph` passed. The original Conda command
+for `backend/tests/test_wiki_graph.py` then passed all three cases in 1.50 seconds.
+`test_clean_tracked_snapshot_rebuilds_committed_graph` also passed against the final
+tracked snapshot, reproducing the complete graph and its canonical bytes. These
+assertion-based checks remain in the owned trial artifacts directory.
+
+This source change does not reload modules in an already-running wiki-agent
+process. Restart wiki-agent before its next maintenance run so it loads the
+repaired enumeration. No host process was restarted here. Application rendering,
+GPU generation and the full server-owned gate are outside this focused recheck.
+
+## Review round 8: restore the committed tracked inventory
+
+F3 reproduced at maintenance commit `e1f877c`: the existing
+`test_graph_counts_use_only_tracked_sources[decisions]` failed with 72 versus 71.
+The focused file reported `1 failed, 2 passed in 11.63s`. That commit changed
+only the decision aggregate in the graph, from 71 back to 72; the tracked
+decision inventory did not change.
+
+The graph was regenerated using the shared builder in a fresh Conda process,
+restoring 71 decisions and retaining 11 injectable decisions. The on-disk shared
+builder still contains the tracked-only enumeration from `2be9e68`, which is an
+ancestor of the current shared checkout. No new shared source repair was needed.
+The existing local untracked record was left untouched and unpublished.
+
+The property remains that an unpublished record cannot change a committed graph,
+whether ignored or ordinarily untracked, with or without injection triggers.
+`test_a_pr_worktree_writes_what_the_original_checkout_writes` checks that table,
+including identical graph bytes in the original checkout and a clean worktree;
+all four cases passed in 2.75 seconds. This is one other affected aggregate,
+`injectable_decisions`, and two separately checked inventory sources, project
+pages and corpus documents. Three publishing entry points use the shared builder:
+merge preparation, startup index refresh and the graph command.
+
+After regeneration, the affected repository command was:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_wiki_graph.py -q --tb=short
+```
+
+Result: `3 passed in 10.08s`. The shared property check used:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest -o addopts= tool/test_repo_graph.py::test_a_pr_worktree_writes_what_the_original_checkout_writes -q --tb=short
+```
+
+It ran from the sibling shared repository. The assertion-based
+`test_repeated_refresh_preserves_tracked_graph` also passed: two refreshes in a
+fresh process preserved every graph byte. The tracked-snapshot check
+`test_clean_tracked_snapshot_rebuilds_committed_graph` reproduced the full graph
+and its canonical bytes from the final staged inputs.
+
+The test-cleanup audit retained the three local inventory cases and the four
+shared worktree cases: they cover distinct sources and local-record states.
+No test code changed, and no duplicate, obsolete case or expired skip was found.
+Only graph metadata, this evidence and its corpus summary changed. No renderer,
+frontend, API, GPU or full-suite check was repeated; the round gate remains
+server-owned.
+
+Fresh-process evidence does not establish the module version held by the running
+host that produced the maintenance commit. No host restart or in-process reload
+was performed in this repair. An older host must load the shared fix before its
+next maintenance publication; changing the committed graph alone cannot reload it.

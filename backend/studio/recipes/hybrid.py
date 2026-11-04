@@ -84,7 +84,7 @@ class ComicHybrid:
             raise Cancelled
         ctx.progress(0)
 
-    def _step(self,req,ctx,key,name,request,span=(0,1)):
+    def _step(self,req,ctx,key,name,request,span=(0,1),duration=None):
         h=service._hash({'pipeline':name,'request':request})
         saved=ctx.with_store(lambda store:hybrid_service.saved(store,req.episode_id,req.run_id,key,h,self.settings.data_dir))
         if saved is None:raise Cancelled
@@ -95,10 +95,101 @@ class ComicHybrid:
         count=len(request['boxes']) if name=='comic.page_cut' else 1
         if not ctx.with_store(lambda store:hybrid_service.begin_step(store,req.episode_id,req.run_id,key,h,name,count)):
             raise Cancelled
+        started=time.monotonic()
         ids=ctx.step(name,request,span)
+        if duration is not None:duration['seconds']=round(time.monotonic()-started,3)
         if not ctx.with_store(lambda store:hybrid_service.checkpoint(store,req.episode_id,req.run_id,key,h,ids)):
             raise Cancelled
         return ids
+
+    def _frame_people(self,req,ctx,pi,frame,source,analysis,record):
+        from studio.pipelines.t2i_moss import size
+
+        labels=[line.split(':',1)[0] for line in req.image['prompt'].splitlines() if ' PANEL: ' in line]
+        label=labels[pi] if len(labels)==len(req.panels) else f'PANEL {pi+1}'
+        scene=hybrid.scene_prompt(req.panels[pi].model_dump(),{key:a.model_dump() for key,a in req.actors.items()})
+        people='\n'.join(f'{req.actors[key].name}: {req.actors[key].tags}.' for key in req.panels[pi].cast)
+        prompt=(f'One continuous anime illustration filling the image edge to edge. Episode style: {req.style}.\n'
+                f'The complete foreground cast has {len(req.panels[pi].cast)} people; show every member together. '
+                'One camera view of one moment in one uninterrupted physical space. '
+                'Show all scripted people together, visible at the same time in this single view. '
+                'No inset portraits, separate views, dividing lines or inner panels.\n'
+                f'{people}\n{scene}\n'
+                'Artwork only. No speech balloons, captions, lettering, text or background bystanders.')
+        negative=', '.join(filter(None,(req.image.get('negative_prompt'),
+            'comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
+            'dividing lines, inner borders, duplicate people, extra people, extra heads, speech bubbles, text, lettering')))
+        # A changed frame prompt gets a separate stream, excluding the former +1/+2 pair.
+        stream=2+int(service._hash({'frame':pi,'prompt':prompt,'negative_prompt':negative})[:8],16)%(2**32-4)
+        attempts=record.setdefault('attempts',[])
+        original=source
+        fw,fh=frame[2]-frame[0],frame[3]-frame[1]
+        if 'init_source' not in record:
+            record['init_source']=original
+            for candidate in reversed(attempts):
+                if not all(key in candidate for key in ('source','detected_bodies','detected_faces')):continue
+                try:
+                    candidate_bodies=hybrid.foreground(candidate['detected_bodies'],len(req.panels[pi].cast),(fw,fh))
+                    hybrid.face_owners(candidate_bodies,candidate['detected_faces'])
+                except hybrid.Review:continue
+                record['init_source']=candidate['source'];break
+        for attempt in range(3):
+            if attempt>=len(attempts):attempts.append({'attempt':attempt,'artifact':source})
+            receipt=attempts[attempt]
+            if attempt:
+                [init]=self._step(req,ctx,f'redraw-init:{pi}','comic.hybrid_crop',
+                    {'source':record['init_source'],'box':list(frame),'resize':False})
+                w,h=(max(256,round(side/16)*16) for side in (fw,fh))
+                w,h=size(f'{w}:{h}',min(hybrid.CROP_PIXELS/1024**2,max(.25,w*h/1024**2)))
+                request={**req.image,'prompt':prompt,'negative_prompt':negative,'init':init,'strength':.9,'ratios':[f'{w}:{h}'],
+                         'megapixels':w*h/1024**2,'seed':(req.image['seed']+pi*2+stream+attempt)%2**32}
+                assert size(request['ratios'][0],request['megapixels'])==(w,h)
+                self.sam.release()
+                model=getattr(self.faces,'_model',None)
+                if model is not None:model.to('cpu')
+                duration={}
+                [redrawn]=self._step(req,ctx,f'redraw:{pi}:{attempt}','t2i.moss',request,(.25,.27),duration=duration)
+                if receipt.get('artifact')!=redrawn:
+                    receipt.clear()
+                    receipt.update(attempt=attempt,artifact=redrawn,**duration)
+                    del attempts[attempt+1:]
+                self._progress(req,ctx,f'redraw:{pi}:{attempt}',analysis=analysis)
+                [resized]=self._step(req,ctx,f'redraw-resize:{pi}:{attempt}','comic.page_cut',
+                    {'source':redrawn,'size':[fw,fh],'boxes':[[0,0,fw,fh]]})
+                [mask]=self._step(req,ctx,f'redraw-mask:{pi}','comic.hybrid_mask',
+                    {'source':init,'polygons':[[(0,0),(fw-1,0),(fw-1,fh-1),(0,fh-1)]]})
+                [source]=self._step(req,ctx,f'redraw-composite:{pi}:{attempt}','comic.hybrid_composite',
+                    {'source':original,'pieces':[{'before':init,'corrected':resized,'mask':mask,'box':list(frame)}]})
+                ctx.engine.lend_if_cheap()
+            cut=self._image(ctx,source).crop(frame)
+            if receipt.get('source')!=source or 'detected_faces' not in receipt:
+                receipt.pop('pose',None);receipt.pop('pose_scores',None)
+                if not attempt:receipt['artifact']=source
+                receipt.update(source=source,detected_bodies=self.bodies.persons(cut),detected_faces=self.faces.detect(cut))
+            record.update(source=source,detected_bodies=receipt['detected_bodies'],detected_faces=receipt['detected_faces'])
+            self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+            try:
+                bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size)
+                owned=hybrid.face_owners(bodies,receipt['detected_faces'])
+                keypoints=scores=None
+                if bodies:
+                    if 'pose' not in receipt:
+                        norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
+                        keypoints,scores,_=self.bodies.raw(cut,boxes=norm)
+                        receipt.update(pose=keypoints.tolist(),pose_scores=scores.tolist())
+                    keypoints,scores=np.asarray(receipt['pose']),np.asarray(receipt['pose_scores'])
+                    for bi,((body,_),heads) in enumerate(zip(bodies,owned,strict=True)):
+                        crop=hybrid.crop_box(body,heads,cut.size)
+                        hybrid.seeds(body,heads,keypoints[bi],scores[bi],
+                                     [b for j,(b,_) in enumerate(bodies) if j!=bi],crop)
+            except hybrid.Review as e:
+                receipt['review']=str(e)
+                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+                if attempt==2:raise hybrid.Review(f'{label}: {e} after 2 frame redraws') from e
+            else:
+                receipt.pop('review',None)
+                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+                return source,cut,bodies,owned,keypoints,scores
 
     def run(self,req,ctx):
         ticket=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
@@ -139,6 +230,8 @@ class ComicHybrid:
         receipt=cached[2]['hybrid'].get('segmentation')
         if receipt and receipt['v']==1 and receipt['analysis']['raw']==raw:
             analysis=copy.deepcopy(receipt['analysis'])
+            source=analysis.get('source',raw)
+            image=self._image(ctx,source)
             frames,polygons=analysis['frames'],analysis['frame_polygons']
             protected=Image.new('L',image.size)
             for panel, record in zip(req.panels, analysis['panels'], strict=True):
@@ -154,6 +247,8 @@ class ComicHybrid:
                 if assigned != [p['cast'] for p in record['people']]:
                     raise hybrid.Review('saved people no longer match their assigned character references')
         else:
+            previous=cached[2]['hybrid'].get('analysis',{})
+            source=raw
             analysis={'raw':raw,'frames':[],'panels':[]}
             self._progress(req,ctx,'validate-frames',analysis=analysis)
             if image.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
@@ -163,21 +258,20 @@ class ComicHybrid:
             analysis.update(frames=frames,frame_polygons=polygons);protected=Image.new('L',image.size)
             for pi,(frame,panel) in enumerate(zip(frames,req.panels,strict=True)):
                 self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
-                cut=image.crop(frame);expected=len(panel.cast)
-                detected=self.bodies.persons(cut);faces=self.faces.detect(cut)
-                found=[];record={'id':panel.id,'people':found,'detected_bodies':detected,'detected_faces':faces};analysis['panels'].append(record)
-                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
-                bodies=hybrid.foreground(detected,expected,cut.size)
-                owned=hybrid.face_owners(bodies,faces)
-                if bodies:
-                    norm=[[a/cut.width,b/cut.height,c/cut.width,d/cut.height] for (a,b,c,d),_ in bodies]
-                    keypoints,scores,_=self.bodies.raw(cut,boxes=norm)
+                found=[];record={'id':panel.id,'people':found}
+                if previous.get('raw')==raw:
+                    old=next((p for p in previous.get('panels',[]) if p['id']==panel.id),{})
+                    record['attempts']=copy.deepcopy(old.get('attempts',[]))
+                    if 'init_source' in old:record['init_source']=old['init_source']
+                analysis['panels'].append(record)
+                source,cut,bodies,owned,keypoints,scores=self._frame_people(req,ctx,pi,frame,source,analysis,record)
+                image=self._image(ctx,source);analysis['source']=source
                 for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
                     crop=hybrid.crop_box(body,heads,cut.size)
                     source_box=[crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]]
-                    [source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':raw,'box':source_box},(.25,.27))
-                    context=self._image(ctx,source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
-                    person={'source':source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
+                    [person_source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':source,'box':source_box},(.25,.27))
+                    context=self._image(ctx,person_source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
+                    person={'source':person_source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
                             'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
                     found.append(person)
                     self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
@@ -186,7 +280,7 @@ class ComicHybrid:
                     pos,neg=list(map(local,positive)),list(map(local,negative))
                     points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
                     person['points']=points
-                    [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':source,'points':points},(.27,.35))
+                    [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':person_source,'points':points},(.27,.35))
                     person['mask']=mask_id
                     self._progress(req,ctx,f'validate-mask:{pi+1}',analysis=analysis)
                     mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
@@ -209,11 +303,11 @@ class ComicHybrid:
         if cleanup.getbbox():
             contours,_=cv2.findContours(np.asarray(cleanup),cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
             polygons=[cv2.approxPolyDP(c,1,True).reshape(-1,2).tolist() for c in contours if cv2.contourArea(c)>0]
-            [mask_id]=self._step(req,ctx,'cleanup-mask','comic.hybrid_mask',{'source':raw,'polygons':polygons})
+            [mask_id]=self._step(req,ctx,'cleanup-mask','comic.hybrid_mask',{'source':source,'polygons':polygons})
             prompt='architecture, building, wall, window, perspective, detailed background, no humans, no text'
-            [clean]=self._step(req,ctx,'cleanup-paint','inpaint.anima',{**hybrid.CORRECTION,'source':raw,'mask':mask_id,
+            [clean]=self._step(req,ctx,'cleanup-paint','inpaint.anima',{**hybrid.CORRECTION,'source':source,'mask':mask_id,
                 'prompt':prompt,'negative_prompt':hybrid.NEGATIVE,'strength':1,'seed':req.image['seed']},(.35,.42))
-            pieces.append({'before':raw,'corrected':clean,'mask':mask_id,'box':[0,0,image.width,image.height]})
+            pieces.append({'before':source,'corrected':clean,'mask':mask_id,'box':[0,0,image.width,image.height]})
         cast={key:a.model_dump() for key,a in req.actors.items()}
         total=max(1,sum(len(p['people']) for p in analysis['panels']));at=0
         for pi,(panel,record) in enumerate(zip(req.panels,analysis['panels'],strict=True)):
@@ -228,7 +322,7 @@ class ComicHybrid:
                 [corrected]=self._step(req,ctx,f'correct:{pi}:{bi}','inpaint.anima',request,(.42+.4*at/total,.42+.4*(at+1)/total));at+=1
                 person['corrected']=corrected
                 pieces.append({'before':person['source'],'corrected':corrected,'mask':person['mask'],'box':person['box']})
-        [composite]=self._step(req,ctx,'composite','comic.hybrid_composite',{'source':raw,'pieces':pieces},(.82,.86))
+        [composite]=self._step(req,ctx,'composite','comic.hybrid_composite',{'source':source,'pieces':pieces},(.82,.86))
         corrected=self._image(ctx,composite)
         ctx.engine.lend_if_cheap()
         for panel, record, frame in zip(req.panels, analysis['panels'], frames, strict=True):

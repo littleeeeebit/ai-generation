@@ -135,10 +135,11 @@ def progress(store, episode_id, run_id, phase, **values):
     ep, st, run, _ = got;run['hybrid'].update(phase=phase, **values)
     analysis = run['hybrid'].get('analysis', {})
     for pid, rid in run['panel_runs'].items():
-        people = next((p['people'] for p in analysis.get('panels', []) if p['id'] == pid), [])
+        panel = next((p for p in analysis.get('panels', []) if p['id'] == pid), {})
         st['runs'][rid]['snapshot']['hybrid'] = {
             'phase': phase, 'raw': analysis.get('raw'), 'composite': run['hybrid'].get('composite'),
-            'people': people, 'review': None}
+            'people': panel.get('people', []), 'attempts': panel.get('attempts', []),
+            'init_source': panel.get('init_source'), 'review': None}
     service.put_state(store, ep.id, st)
     return True
 

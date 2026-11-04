@@ -31,7 +31,7 @@ from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
 from studio.engine.registry import ModelRegistry
-from studio.jobs.store import Job
+from studio.jobs.store import Episode, Job
 from studio.pipelines.base import Output, registry
 from studio.recipes.comic import (
     ComicBalloonArt,
@@ -193,13 +193,17 @@ def start(w, ep, mode="to_end", formats=("png",), request_id=None, given=True):
 
 def settle(w, ep):
     """The episode once its run is no longer running."""
-    end = deadline()
+    # A serialized episode includes every page and four exports, not one background job.
+    budget = PATIENCE * max(1, (len(ep['pages']) + 3) // 4)
+    end = time.monotonic() + budget
+    def current():
+        return runner.latest(w.c.app.state.store.get(Episode,ep['id']))
     while True:
-        doc = get(w.c, ep)
-        if doc["run"] and doc["run"]["status"] != "running":
-            return doc
+        run = w.c.portal.call(current)
+        if run and run["status"] != "running":
+            return get(w.c, ep)
         if time.monotonic() > end:
-            raise AssertionError(f"test timeout after {PATIENCE:g} s: the run never settled: {doc['run']}")
+            raise AssertionError(f"test timeout after {budget:g} s: the run never settled: {run}")
         time.sleep(0.05)
 
 
@@ -237,8 +241,20 @@ def fetch(w, st, k=0) -> bytes:
 # --- the whole sequence
 
 
+@pytest.mark.parametrize('pages',[1,4,16])
+def test_waiting_for_a_stalled_episode_remains_bounded(monkeypatch,pages):
+    clock=[0]
+    def advance(_):clock[0]+=1
+    monkeypatch.setattr(__name__+'.time',SimpleNamespace(monotonic=lambda:clock[0],sleep=advance))
+    monkeypatch.setattr(__name__+'.PATIENCE',2)
+    w=SimpleNamespace(c=SimpleNamespace(portal=SimpleNamespace(call=lambda fn:{'status':'running'})))
+    with pytest.raises(AssertionError,match='the run never settled'):
+        settle(w,{'id':'synthetic','pages':[{} for _ in range(pages)]})
+    assert 2<=clock[0]<=pages*2+2
+
+
 @pytest.mark.parametrize("pages", [1, 4, 16])
-def test_run_to_end_goes_from_the_situation_through_every_export(world, pages):
+def test_run_to_end_goes_from_the_situation_through_every_export(world, pages, monkeypatch):
     w = world
     # 16 pages: schema, export and navigation with synthetic art, one unscored candidate a panel.
     bounded = {"candidates": 1, "unify": {"enabled": False}} if pages == 16 else {}
@@ -247,7 +263,12 @@ def test_run_to_end_goes_from_the_situation_through_every_export(world, pages):
     queue = w.c.app.state.queue
     real = queue.submit
     queue.submit = lambda *a, **k: submitted.append(threading.get_ident()) or real(*a, **k)
+    reads=[];read=get
+    def read_episode(client, target):
+        reads.append(target['id']);return read(client,target)
+    monkeypatch.setattr(__name__+'.get',read_episode)
     ep = run_to(w, ep, formats=ALL)
+    assert reads==[ep['id']], 'waiting must not repeatedly rebuild the complete editor document'
     run = ep["run"]
     assert run["status"] == "done", run
     assert statuses(ep) == {**dict.fromkeys(runner.STAGES, "done"),
@@ -505,6 +526,177 @@ def test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corre
         ep = get(w.c, ep)
         assert [p['image_id'] for p in ep['pages'][0]['panels']] == images
     assert len(w.t2i.requests) == 1 and len(w.paint.reference_requests) == requests
+
+
+def test_partial_segmentation_resume_keeps_the_saved_init_choice(world,monkeypatch):
+    from studio.engine.tagger import Tag
+
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    persons=recipe.bodies.persons;detections=[]
+    def detect(im):
+        detections.append(im.size);return [] if len(detections)==1 else persons(im)
+    monkeypatch.setattr(recipe.bodies,'persons',detect)
+    tag=recipe.tagger.tag;tags=[]
+    def identify(im):
+        tags.append(im.size);return [Tag('long_hair',0,.9)] if len(tags)==1 else tag(im)
+    monkeypatch.setattr(recipe.tagger,'tag',identify)
+    ep=run_to(w,episode(w))
+    assert ep['run']['status']=='stopped' and 'uniquely identify' in ep['run']['error']
+    assert len(w.t2i.requests)==2 and not w.paint.reference_requests
+    first=min(ep['pages'][0]['panels'],key=lambda p:p['order'])['id']
+    raw=ep['panels'][first]['snapshot']['hybrid']['raw']
+    assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
+    seconds=ep['panels'][first]['snapshot']['hybrid']['attempts'][1]['seconds']
+    ep=resume(w,ep)
+    assert ep['run']['status']=='done',ep['run']
+    assert len(w.t2i.requests)==2
+    assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
+    assert ep['panels'][first]['snapshot']['hybrid']['attempts'][1]['seconds']==seconds
+
+
+@pytest.mark.parametrize('separator',['\n','\r\n','\n\n'])
+def test_frame_redraw_keeps_the_complete_multiline_scene(world,monkeypatch,separator):
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    persons=recipe.bodies.persons;calls=[]
+    def detect(im):
+        calls.append(im.size);return [] if len(calls)==1 else persons(im)
+    monkeypatch.setattr(recipe.bodies,'persons',detect)
+    ep=episode(w)
+    script=json.loads(w.answers[-1])
+    script['panels'][0]['visual_tags']=f'window scene{separator}holding a cup, below'
+    script['panels'][1]['visual_tags']='garden scene with a bench'
+    w.answers[-1]=json.dumps(script,ensure_ascii=False)
+    ep=run_to(w,ep)
+    assert ep['run']['status']=='done',ep['run']
+    assert len(w.t2i.requests)==2
+    composition,redraw=w.t2i.requests
+    for request in (composition,redraw):
+        normalized=separator.replace('\r\n','\n')
+        assert f'window scene{normalized}holding a cup' in request['prompt']
+        assert 'wide establishing view' in request['prompt'] and 'camera from below' in request['prompt']
+    assert 'garden scene with a bench' not in redraw['prompt']
+    assert 'waist-up view' not in redraw['prompt']
+
+
+@pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])
+def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monkeypatch, failure):
+    from studio.comic import hybrid, service
+    from studio.jobs.store import Episode
+    from studio.pipelines.t2i_moss import size
+    from studio.engine.preprocess import RTMW_THRESHOLD
+
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    detector=recipe.faces if failure=='heads' else recipe.bodies
+    name='detect' if failure=='heads' else 'raw' if failure in ('torso','pose_head') else 'persons'
+    real=getattr(detector,name);calls=[]
+    if failure=='pose_head':monkeypatch.setattr(recipe.faces,'detect',lambda im:[])
+    def detect(im,*args,**kwargs):
+        calls.append(im.size)
+        if len(calls)==1:
+            if failure=='missing':return []
+            if failure in ('torso','pose_head'):
+                points,scores,boxes=real(im,*args,**kwargs)
+                scores[:,[5,6,11,12] if failure=='torso' else list(range(5))]=RTMW_THRESHOLD-.01
+                return points,scores,boxes
+            return real(im)*2
+        return real(im,*args,**kwargs)
+    monkeypatch.setattr(detector,name,detect)
+    ep=run_to(w,episode(w))
+    assert ep['run']['status']=='done',ep['run']
+    assert len(w.t2i.requests)==2
+    composition,redraw=w.t2i.requests
+    assert redraw['reference']==composition['reference'] and redraw['init'] is not None and redraw['strength']==.9
+    stream=2+int(service._hash({'frame':0,'prompt':redraw['prompt'],
+                              'negative_prompt':redraw['negative_prompt']})[:8],16)%(2**32-4)
+    assert redraw['seed']==(composition['seed']+stream+1)%2**32
+    assert redraw['seed'] not in {(composition['seed']+i)%2**32 for i in (0,1,2)}
+    assert redraw['prompt'].count('Episode style:')==1 and 'short hair' in redraw['prompt']
+    assert 'wide establishing view' in redraw['prompt'] and 'waist-up view' not in redraw['prompt']
+    assert 'Exactly TWO panels' not in redraw['prompt']
+    assert 'One continuous anime illustration' in redraw['prompt']
+    assert 'all scripted people together' in redraw['prompt']
+    assert {'multiple panels','split screen','inset portrait','duplicate people'}<=set(redraw['negative_prompt'].split(', '))
+    width,height=size(redraw['ratios'][0],redraw['megapixels'])
+    assert width%16==height%16==0 and width*height<=hybrid.CROP_PIXELS*1.05
+    assert all(abs(a-b)<=16 for a,b in zip((width,height),calls[0]))
+    st=service.state(w.c.app.state.store.get(Episode,ep['id']))
+    run=next(r for r in st['runs'].values() if r['stage']=='page')
+    checkpoints=run['hybrid']['checkpoints']
+    assert [k for k in checkpoints if k.startswith('redraw:')]==['redraw:0:1']
+    analysis=run['hybrid']['analysis'];first=analysis['panels'][0]
+    assert [a['attempt'] for a in first['attempts']]==[0,1]
+    assert all('detected_bodies' in a and 'detected_faces' in a for a in first['attempts'])
+    assert first['attempts'][0]['artifact']==analysis['raw'] and first['attempts'][1]['artifact']!=analysis['raw']
+    assert all(p['source']!=analysis['raw'] for p in first['people'])
+    box=analysis['frames'][0]
+    crop=next(a for a in w.c.app.state.store.job_artifacts(run['job_id'])
+              if a.id==redraw['init'])
+    assert json.loads(crop.request_json)['box']==box
+
+
+@pytest.mark.parametrize('failure',['count','pose'])
+def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(world,monkeypatch,failure):
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    if failure=='count':monkeypatch.setattr(recipe.bodies,'persons',lambda im:[])
+    else:
+        real=recipe.bodies.raw
+        def raw(im,boxes):
+            points,scores,found=real(im,boxes);return points,scores*0,found
+        monkeypatch.setattr(recipe.bodies,'raw',raw)
+    ep=run_to(w,episode(w))
+    assert ep['run']['status']=='stopped',ep['run']
+    reason='found 0 foreground people for 1 scripted people' if failure=='count' else 'pose detection found no reliable torso landmark'
+    assert f'TOP FULL-WIDTH PANEL: {reason} after 2 frame redraws' in ep['run']['error']
+    assert len(w.t2i.requests)==3
+    assert len({r['seed'] for r in w.t2i.requests})==3
+    assert not w.paint.reference_requests
+    def repeated(*args,**kwargs):raise AssertionError('saved frame detections and pose must be reused')
+    monkeypatch.setattr(recipe.bodies,'persons',repeated)
+    monkeypatch.setattr(recipe.bodies,'raw',repeated)
+    ep=resume(w,ep)
+    assert ep['run']['status']=='stopped' and len(w.t2i.requests)==3
+
+
+@pytest.mark.parametrize('saved_state',['pending','checkpoint'])
+def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,saved_state):
+    from studio.comic import hybrid_service,service
+    from studio.jobs.store import Episode
+
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    real=recipe.bodies.persons;calls=[]
+    def detect(im):
+        calls.append(im.size)
+        return [] if len(calls)==1 else real(im)
+    monkeypatch.setattr(recipe.bodies,'persons',detect)
+    render=w.t2i.run
+    def held(req,ctx):
+        if req.init is not None:w.t2i.after.clear()
+        yield from render(req,ctx)
+    monkeypatch.setattr(w.t2i,'run',held)
+    ep=episode(w)
+    assert start(w,ep).status_code==202
+    end=deadline()
+    while True:
+        st=service.state(w.c.app.state.store.get(Episode,ep['id']))
+        page_run=next((r for r in st['runs'].values() if r['stage']=='page'),None)
+        if page_run and len([a for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.pipeline=='t2i.moss'])==2:break
+        assert time.monotonic()<end
+        time.sleep(.05)
+    if saved_state=='checkpoint':
+        pending=page_run['hybrid']['pending']['redraw:0:1']
+        made=[a.id for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.id>pending['after']]
+        assert hybrid_service.checkpoint(w.c.app.state.store,ep['id'],page_run['id'],'redraw:0:1',pending['hash'],made)
+    ep=get(w.c,ep)
+    assert w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/cancel").status_code==202
+    w.t2i.after.set()
+    ep=settle(w,ep)
+    assert ep['run']['status']=='cancelled' and len(w.t2i.requests)==2
+    ep=resume(w,ep)
+    assert ep['run']['status']=='done',ep['run']
+    assert len(w.t2i.requests)==2
+    first=min(ep['pages'][0]['panels'],key=lambda p:p['order'])['id']
+    receipt=ep['panels'][first]['snapshot']['hybrid']['attempts'][1]
+    assert 'seconds' not in receipt, 'recovered output with no saved timing must stay unknown'
 
 
 def test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_missing(world):

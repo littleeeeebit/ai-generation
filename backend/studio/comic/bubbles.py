@@ -87,7 +87,7 @@ from studio.comic.poses import head_count
 
 log = logging.getLogger(__name__)
 
-VERSION = 3  # of the placement rules (2: a tail's way avoids other bodies too; 3: sounds placed, the attraction): a change here stales every page's placement
+VERSION = 4  # Exact head checks on stored coordinates; earlier placement receipts must be recomputed.
 DETECT_VERSION = 3  # of what a detection record holds (2: each face's identifying tags; 3: PixAI's): a change here detects every panel again
 FACE_GROW, BODY_GROW = 0.10, 0.05  # of a box's width and height, added on each side
 UNCERTAIN = 0.5  # a detection under this confidence is kept and makes its panel uncertain
@@ -374,6 +374,9 @@ class Field:
         whole = (w / self.cw) * (h / self.ch)
         fits &= _sum(self.inside, r0, r1, c0, c1) >= (1 - self.outside) * whole
         face = _sum(self.face, r0, r1, c0, c1) / whole
+        for a,b,c,d in self.faces:
+            overlap=np.maximum(0,np.minimum(bx+w,c)-np.maximum(bx,a))*np.maximum(0,np.minimum(by+h,d)-np.maximum(by,b))
+            face=np.maximum(face,overlap/(w*h))
         body = _sum(self.body, r0, r1, c0, c1) / whole
         bubble = _sum(self.taken, r0, r1, c0, c1) / whole
         tail = reading = np.zeros_like(bx)
@@ -447,8 +450,12 @@ def search(f: Field, line: Line, font_id: str, point, earlier: list[Rect], later
         if sized is None:
             continue
         w, h, room = sized
+        w,h=(min(math.ceil(side/page_side*10000)/10000,1)*page_side for side,page_side in ((w,W),(h,H)))
+        room=lettering.interior(lettering.shape(line.emotion,(0,0,w,h),None).body,(0,0,w,h))
         if (at := f.positions(w, h, room)) is None:
             continue
+        at=tuple(np.clip(np.round(values/page_side,4),0,1-side/page_side)*page_side
+                 for values,page_side,side in zip(at,(W,H),(w,h)))
         m = f.measure(*at, w, h, room, point, earlier, later)
         clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0) & ~m["inverted"]
         tried.append((px, w, h, at, m, clean))
