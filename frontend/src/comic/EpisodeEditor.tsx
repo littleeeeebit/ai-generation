@@ -1621,6 +1621,7 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   const hybrid = stage?.snapshot?.hybrid as {
     phase: string; raw?: number; composite?: number; review?: string
     people?: { source: number; mask?: number; corrected?: number; cast?: string }[]
+    attempts?: { attempt: number; artifact: number; seconds?: number; detected_bodies?: unknown[]; detected_faces?: unknown[]; review?: string }[]
   } | undefined
   return (
     <div className="flex flex-col gap-3">
@@ -1696,6 +1697,15 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
           </span>
           {hybrid.raw != null && <a href={posterUrl(hybrid.raw)} target="_blank" rel="noreferrer" className="text-xs underline focus-visible:ring-2 focus-visible:ring-ring">MOSS 원본 #{hybrid.raw} 열기</a>}
           {hybrid.composite != null && <a href={posterUrl(hybrid.composite)} target="_blank" rel="noreferrer" className="text-xs underline focus-visible:ring-2 focus-visible:ring-ring">Anima 보정 결과 #{hybrid.composite} 열기</a>}
+          {hybrid.attempts?.map(attempt => <details key={attempt.attempt} className="text-xs">
+            <summary className="cursor-pointer focus-visible:ring-2 focus-visible:ring-ring">
+              {attempt.attempt === 0 ? 'Original frame check' : `Frame redraw ${attempt.attempt}`}
+              {attempt.seconds != null && ` · ${attempt.seconds.toFixed(1)} s`}
+            </summary>
+            <a href={posterUrl(attempt.artifact)} target="_blank" rel="noreferrer" className="underline focus-visible:ring-2 focus-visible:ring-ring">Artifact #{attempt.artifact}</a>
+            <p>{attempt.detected_bodies?.length ?? 0} bodies · {attempt.detected_faces?.length ?? 0} faces</p>
+            {attempt.review && <p className="break-words text-muted-foreground">{attempt.review}</p>}
+          </details>)}
           {!!hybrid.people?.length && <div className="flex flex-wrap gap-2">
             {hybrid.people.map(person => <div key={person.source} className="flex flex-col gap-1">
               <img src={posterUrl(person.source)} alt={`인물 보정 원본 #${person.source}`} className="h-24 w-auto rounded-[4px]" />

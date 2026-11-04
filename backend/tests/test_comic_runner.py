@@ -507,6 +507,97 @@ def test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corre
     assert len(w.t2i.requests) == 1 and len(w.paint.reference_requests) == requests
 
 
+@pytest.mark.parametrize('failure', ['missing', 'extra', 'heads'])
+def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monkeypatch, failure):
+    from studio.comic import hybrid, service
+    from studio.jobs.store import Episode
+    from studio.pipelines.t2i_moss import size
+
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    detector=recipe.faces if failure=='heads' else recipe.bodies
+    name='detect' if failure=='heads' else 'persons'
+    real=getattr(detector,name);calls=[]
+    def detect(im):
+        calls.append(im.size)
+        if len(calls)==1:
+            if failure=='missing':return []
+            return real(im)*2
+        return real(im)
+    monkeypatch.setattr(detector,name,detect)
+    ep=run_to(w,episode(w))
+    assert ep['run']['status']=='done',ep['run']
+    assert len(w.t2i.requests)==2
+    composition,redraw=w.t2i.requests
+    assert redraw['reference']==composition['reference'] and redraw['init'] is not None and redraw['strength']==.9
+    assert redraw['seed']==(composition['seed']+1)%2**32
+    assert redraw['prompt'].count('Episode style:')==1 and 'short hair' in redraw['prompt']
+    assert 'wide establishing view' in redraw['prompt'] and 'waist-up view' not in redraw['prompt']
+    assert 'Exactly TWO panels' not in redraw['prompt']
+    width,height=size(redraw['ratios'][0],redraw['megapixels'])
+    assert width%16==height%16==0 and width*height<=hybrid.CROP_PIXELS*1.05
+    assert all(abs(a-b)<=16 for a,b in zip((width,height),calls[0]))
+    st=service.state(w.c.app.state.store.get(Episode,ep['id']))
+    run=next(r for r in st['runs'].values() if r['stage']=='page')
+    checkpoints=run['hybrid']['checkpoints']
+    assert [k for k in checkpoints if k.startswith('redraw:')]==['redraw:0:1']
+    analysis=run['hybrid']['analysis'];first=analysis['panels'][0]
+    assert [a['attempt'] for a in first['attempts']]==[0,1]
+    assert all('detected_bodies' in a and 'detected_faces' in a for a in first['attempts'])
+    assert first['attempts'][0]['artifact']==analysis['raw'] and first['attempts'][1]['artifact']!=analysis['raw']
+    assert all(p['source']!=analysis['raw'] for p in first['people'])
+    box=analysis['frames'][0]
+    crop=next(a for a in w.c.app.state.store.job_artifacts(run['job_id'])
+              if a.id==redraw['init'])
+    assert json.loads(crop.request_json)['box']==box
+
+
+def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(world,monkeypatch):
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    monkeypatch.setattr(recipe.bodies,'persons',lambda im:[])
+    ep=run_to(w,episode(w))
+    assert ep['run']['status']=='stopped',ep['run']
+    assert 'TOP FULL-WIDTH PANEL: found 0 foreground people for 1 scripted people after 2 frame redraws' in ep['run']['error']
+    assert len(w.t2i.requests)==3
+    assert len({r['seed'] for r in w.t2i.requests})==3
+    assert not w.paint.reference_requests
+    ep=resume(w,ep)
+    assert ep['run']['status']=='stopped' and len(w.t2i.requests)==3
+
+
+def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch):
+    from studio.comic import service
+    from studio.jobs.store import Episode
+
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    real=recipe.bodies.persons;calls=[]
+    def detect(im):
+        calls.append(im.size)
+        return [] if len(calls)==1 else real(im)
+    monkeypatch.setattr(recipe.bodies,'persons',detect)
+    render=w.t2i.run
+    def held(req,ctx):
+        if req.init is not None:w.t2i.after.clear()
+        yield from render(req,ctx)
+    monkeypatch.setattr(w.t2i,'run',held)
+    ep=episode(w)
+    assert start(w,ep).status_code==202
+    end=deadline()
+    while True:
+        st=service.state(w.c.app.state.store.get(Episode,ep['id']))
+        page_run=next((r for r in st['runs'].values() if r['stage']=='page'),None)
+        if page_run and len([a for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.pipeline=='t2i.moss'])==2:break
+        assert time.monotonic()<end
+        time.sleep(.05)
+    ep=get(w.c,ep)
+    assert w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/cancel").status_code==202
+    w.t2i.after.set()
+    ep=settle(w,ep)
+    assert ep['run']['status']=='cancelled' and len(w.t2i.requests)==2
+    ep=resume(w,ep)
+    assert ep['run']['status']=='done',ep['run']
+    assert len(w.t2i.requests)==2
+
+
 def test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_missing(world):
     w = world
     w.t2i.hold_at = 1  # the second page's composition waits

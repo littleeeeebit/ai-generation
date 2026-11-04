@@ -413,6 +413,34 @@ def test_managed_steps_validate_kinds_bounds_and_unchanged_background(tmp_path):
         MaskRequest.model_validate({'source': 1, 'polygons': [[(0, 0), (100, 0), (0, 20)]]}, context=context)
 
 
+def test_full_frame_redraw_composite_verifies_pixels_outside_the_frame(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    from studio.pipelines.base import ArtifactRef
+    from studio.pipelines.hybrid import CompositeRequest,HybridComposite
+
+    refs={}
+    for id,im,kind in [(1,Image.new('RGB',(100,120),'blue'),'image'),
+                       (2,Image.new('RGB',(40,50),'blue'),'image'),
+                       (3,Image.new('RGB',(40,50),'red'),'image'),
+                       (4,Image.new('L',(40,50),255),'mask')]:
+        path=tmp_path/f'{id}.png';im.save(path)
+        refs[id]=ArtifactRef(kind,path,*im.size)
+    req=CompositeRequest.model_validate({'source':1,'pieces':[{'before':2,'corrected':3,'mask':4,'box':[30,40,70,90]}]},
+                                        context={'artifacts':refs.get})
+    ctx=SimpleNamespace(check_cancel=lambda:None)
+    [out]=HybridComposite().run(req,ctx)
+    assert out.image.getpixel((45,60))==(255,0,0)
+    off=np.ones((120,100),dtype=bool);off[40:90,30:70]=False
+    assert np.all(np.asarray(out.image)[off]==[0,0,255])
+    assert out.params['outside_masks_changed_pixels']==0
+    paste=hybrid.paste
+    def changed(*args,**kwargs):
+        page=paste(*args,**kwargs);page.putpixel((0,0),(255,0,0));return page
+    monkeypatch.setattr(hybrid,'paste',changed)
+    with pytest.raises(hybrid.Review,match='page composite changed pixels outside'):
+        HybridComposite().run(req,ctx)
+
+
 def test_hybrid_receipts_resume_without_replacing_newer_work(tmp_path):
     import json
     from studio.comic import hybrid_service as hs, service

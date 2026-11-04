@@ -135,6 +135,12 @@ def scenery_hybrid_pipelines(settings, source):
         Request = T2IMossRequest
 
         def run(self, req, ctx):
+            if req.init is not None:
+                from studio.pipelines.t2i_moss import size
+                for out in source.run(req, ctx):
+                    out.image=out.image.resize(size(req.ratios[0],req.megapixels))
+                    yield out
+                return
             words = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT']
             count = words.index(re.search(r'Exactly (\w+) panels:', req.prompt)[1]) + 1
             for out in source.run(req, ctx):

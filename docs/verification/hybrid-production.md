@@ -363,3 +363,115 @@ document omitted its current schema marker; only that agent-owned fixture was co
 No user record was read or changed. Both listeners were stopped by verified process IDs.
 This is recovery-boundary evidence; no new GPU generation or paid provider call was made.
 The full gate remains server-owned. No API contract or frontend source changed.
+
+## Bounded frame redraw recovery (2026-11-04)
+
+The hybrid recipe now catches `Review` only around a frame's foreground-count,
+extra-comparable-person and `face_owners` checks. It redraws that frame at most twice,
+then reports the composition's frame label, the detector's reason and the redraw count.
+Mask, pose, identity-assignment and lettering uncertainty still stop at their existing
+checks. The whole-page composition compiler, page seed policy, layout stage, Anima
+correction, SnapRef, assignment and `moss_page` renderer remain unchanged.
+
+Each `redraw:{frame}:{attempt}` uses `t2i.moss`, the page's reference and sampling
+settings, the shared style and character descriptions, and only that panel's scene
+sentence. The original drawn frame is its init at strength 0.9. Its seed is the page
+seed plus twice the frame index plus the attempt, modulo 2^32. Dimensions stay close
+to the frame, on multiples of 16, with MOSS's 0.25 MP minimum and the existing 0.8 MP
+crop budget before rounding. The existing crop, page-cut resize, full-frame mask and
+`comic.hybrid_composite` steps manage artifacts and enforce unchanged outside pixels.
+
+The original composition remains `analysis.raw`; subsequent segmentation, cleanup
+and person corrections use the working page after its frame redraws. Saved
+segmentation retains that working source. Partial segmentation retains each attempt's
+artifact, body and face detections, time and review reason; Retry reuses those detections
+and saved redraw outputs, including an output saved before cancellation interrupted
+its checkpoint. The existing panel inspector displays the attempt artifacts, detection
+counts and review reasons. `hybrid.VERSION` remains 4 and `HybridRequest` is unchanged.
+
+### Actual retained page: bounded failure, acceptance still open
+
+The person explicitly approved restarting their backend. `POST /restart` returned
+202 with exit code 75; the app started PID 87900 on port 15529 with the new code.
+A separate visible Chrome profile was controlled through CDP on 9222, without OS
+pointer input. The existing episode-restricted normal-editor harness was pointed only
+at episode `ade42e1c-2fe3-46c6-9b27-6da6de5da9ec`, page 1
+(`90707532-03bc-4945-a6b2-7de7de080b2d`). This specific real-page check is required
+by the task; no unrelated gallery, record, environment file or log was read.
+
+The editor's existing Retry button (`다시 시도`) returned 202 and resumed render job
+55 from composition 48. No new whole-page draw occurred. Its top-right frame box is
+`[701, 0, 1024, 807]`; both MOSS redraws rendered at 336 × 816, then resized to the
+323 × 807 frame. Their original init is artifact 49. Sampling kept the page's
+reference and used seeds 3463074745 and 3463074746.
+
+| Attempt | Artifact | Seconds | Peak whole-card MiB | Detections | Result |
+| --- | --- | --- | --- | --- | --- |
+| Original | 48 (frame crop 49) | Reused | Not sampled | 1 body, 1 face | Missing one scripted person |
+| Redraw 1 | 50 | 104.938 | 8064 | 3 bodies, 3 faces | Extra comparable people |
+| Redraw 2 | 54 | 36.203 | 7853 | 1 body, 1 face | Missing one scripted person |
+
+The first duration includes cold MOSS loading. `nvidia-smi` whole-card memory was
+sampled approximately once per second, including desktop and Chrome allocations;
+these are sampled card peaks, not PyTorch allocation peaks. The entire check peaked
+at 8064 MiB on the 10240 MiB card.
+
+Visual inspection confirms the detector failures: redraw 1 split the frame into an
+upper two-person scene and a lower third-person close-up, while redraw 2 contains
+only the girl. The run stopped with
+`TOP RIGHT PANEL: found 1 foreground people for 2 scripted people after 2 frame redraws`.
+Page 1 did not reach the accepted review state. Its successful-recovery acceptance
+condition is still open; this evidence does not claim completion or authorize another
+pair of generations.
+
+Both redraw composites (53 and 56) were compared pixel-for-pixel with composition
+48 outside the frame box: zero changed pixels in each. Their managed composite
+receipts also report zero changes outside masks. The raw composition and all failed
+attempts remain saved. The inspector's original and both redraw details were opened
+and inspected in Chrome. The harness blocked one nonessential layout-library read
+when opening the inspector; it did not block Retry or the attempt records.
+
+Evidence stays outside Git in `artifacts/hybrid-frame-redraw/results/`: `retry.json`,
+`live.json`, `pixel-check.json`, `history.png` and `first-live-grid.png`, with bounded
+browser, observation, grid and pixel-check scripts. The grid shows the original
+frame, both redraws and the last attempted full page, explicitly labelled as not
+accepted. The existing generic contact-sheet command could not handle a reference
+render without a `source`; the small evidence grid reads only the specified artifacts.
+
+After the check, the Vite listener's command line was verified and `taskkill /PID
+77456 /F` succeeded. Port 5173 has no listener. The person's restarted backend remains
+running. No paid provider, whole-page reroll, data migration, push, publication, merge
+or independent review was performed.
+
+### Focused checks and test cleanup
+
+The cleanup audited `backend/tests/conftest.py`, `backend/tests/test_comic_hybrid.py`,
+`backend/tests/test_comic_runner.py` and `backend/tests/test_comic_hybrid_api.py` after
+the production code was final. No test was obsolete, superseded, duplicate or an expired
+skip/xfail. The full-frame composite test covers the page's outside-pixel invariant;
+the existing masked-correction test covers a separate correction boundary and remains.
+The queue tests cover missing people, comparable extras and excess heads; they check
+the frame box, scene, reference, init, size, seed, continuation into correction, the
+two-redraw cap, repeated Retry and cancellation after an output is saved. Existing
+identity, mask, ownership, version-transition and saved-segmentation tests remain.
+
+Every Python command below ran through `conda run --no-capture-output -n ai-generation`.
+The three-file affected command was `python -m pytest backend/tests/test_comic_hybrid.py
+backend/tests/test_comic_runner.py backend/tests/test_comic_hybrid_api.py -q --tb=short
+--maxfail=3`: 109 passed and the existing 16-page all-export case timed out at its
+300-second ceiling, in 1131.78 seconds overall. Its saved synthetic state and traceback
+show all 16 render jobs completed and export still running; no failed generation was
+hidden. Only that case was selected for a rerun with `STUDIO_TEST_PATIENCE=900`, keeping
+its assertions and production code unchanged.
+
+The rerun command was `python -m pytest
+backend/tests/test_comic_runner.py::test_run_to_end_goes_from_the_situation_through_every_export[16]
+-q --tb=short` with that environment override: 1 passed in 376.01 seconds. Thus every
+selected affected case passed, with the explicitly recorded longer wait for the
+16-page export case; the original three-file command's timeout is not reported as a pass.
+
+`npm run build` in `frontend/` passed, with the existing Vite configuration and chunk
+size warnings. `npm run lint` passed with six existing warnings in unrelated components.
+`git diff --check` passed. The live pixel-check script printed
+`2 redraw composites: 0 changed pixels outside frame; 0 new whole-page draws`.
+The repository-wide gate is pending and remains server-owned.
