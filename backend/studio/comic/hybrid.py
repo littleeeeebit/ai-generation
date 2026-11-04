@@ -252,7 +252,10 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
     and keeps no unverifiable head seed; a near one is refused for review."""
     x0, y0, x1, y1 = body
     inside = lambda p: x0 <= p[0] < x1 and y0 <= p[1] < y1
-    torso = [keypoints[k] for k in (5, 6, 11, 12) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
+    reliable = lambda ks: [keypoints[k] for k in ks if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
+    # The shoulders when they are reliable: hips are what a desk or a held book hides (live: a seated
+    # girl's shoulder-and-hip mean fell on the desk edge), so they seed only without shoulders.
+    torso = reliable((5, 6)) or reliable((11, 12))
     if not torso and not far:
         raise Review("pose detection found no reliable torso landmark")
     positive = [tuple(float(v) for v in np.mean(torso, axis=0))] if torso else [((x0 + x1) / 2, (y0 + y1) / 2)]
@@ -265,8 +268,8 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
             positive.append(tuple(float(v) for v in np.mean(head, axis=0)))
         elif not far:
             raise Review('pose detection found fewer than two reliable head landmarks for a faceless person')
-    # No separate hip seed: the torso seed already averages the hips, and their midpoint often
-    # lands on what the person holds at the waist (live: a book), refusing a good mask.
+    # No separate hip seed: their midpoint often lands on what the person holds at the waist
+    # (live: a book), refusing a good mask.
     cx0, cy0, cx1, cy1 = crop
     negative = [((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * .4) for b in neighbours]
     negative = [p for p in negative if cx0 <= p[0] < cx1 and cy0 <= p[1] < cy1]

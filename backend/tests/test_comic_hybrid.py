@@ -328,6 +328,7 @@ def test_faceless_head_seed_tracks_the_pose_instead_of_the_body_centre():
         points[k] = xy;scores[k] = 4
     positive, negative = hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
     assert positive[1][0] == 20 and positive[1][1] < 12 and not negative
+    assert positive[0] == (50, 45)  # the shoulders seed the torso; the hips a desk may hide do not
     scores[:5] = .9
     with pytest.raises(hybrid.Review, match='reliable head'):
         hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
