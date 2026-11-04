@@ -193,6 +193,12 @@ def test_portraits_always_use_anima_with_style_and_portrait_ratio_including_lega
     assert sheet["references"] == [ep["cast"][0]["candidates"][0]["artifact_id"]]
 
 
+def test_a_male_candidates_random_hair_style_is_never_a_long_or_tied_one():
+    # Live: three long-haired boys from the shared hair row.
+    assert not {"long hair", "ponytail", "braid", "bob cut"} & set(cast.words("male")[1])
+    assert "long hair" in cast.words("female")[1]
+
+
 def test_redraw_keeps_seed_retags_and_cap_survives_candidate_picks(c):
     ep = edit(c, counts(c, new_episode(c, page_count=1), 1, 0), count=2)
     ep = picked(c, finished(c, action(c, ep, "generate", request_id=str(uuid.uuid4()))))

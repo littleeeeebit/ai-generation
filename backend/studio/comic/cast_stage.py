@@ -19,12 +19,16 @@ MAX_REDRAWS = 4
 # and the situation decide how old someone looks (`adult` made a petite heroine look mature).
 REFERENCE = "solo, full body, standing, looking at viewer, white background, simple background"
 GENDER = {"male": "1boy, male focus", "female": "1girl"}
-WORDS = (
-    ("black hair", "brown hair", "blonde hair", "red hair", "silver hair"),
-    ("short hair", "long hair", "bob cut", "ponytail", "braid"),
-    ("brown eyes", "blue eyes", "green eyes", "red eyes", "purple eyes"),
-    ("white shirt", "black jacket", "blue sweater", "hoodie", "cardigan"),
-)
+# A candidate's random look, a word per row. Hair styles are per gender: the shared row drew three
+# long-haired boys a style already draws androgynous (live).
+HAIRSTYLES = {"male": ("short hair", "messy hair", "spiked hair", "undercut", "medium hair"),
+              "female": ("short hair", "long hair", "bob cut", "ponytail", "braid")}
+
+
+def words(gender: str) -> tuple[tuple[str, ...], ...]:
+    return (("black hair", "brown hair", "blonde hair", "red hair", "silver hair"), HAIRSTYLES[gender],
+            ("brown eyes", "blue eyes", "green eyes", "red eyes", "purple eyes"),
+            ("white shirt", "black jacket", "blue sweater", "hoodie", "cardigan"))
 TagText = Annotated[Text, Field(max_length=500)]
 
 
@@ -231,7 +235,7 @@ def generate(store, queue, ep: Episode, revision: int, slot_id: str, request_id:
         raise service.Invalid(str(e)) from e
     planned = []
     for _ in range(1 if groups is not None else slot.candidate_count):
-        tags = groups.tags() if groups is not None else ", ".join(random.choice(words) for words in WORDS)
+        tags = groups.tags() if groups is not None else ", ".join(random.choice(row) for row in words(slot.gender))
         seed = chosen(slot).seed if groups is not None else secrets.randbelow(2**32)
         pipeline, image = image_request(es, slot.gender, tags, seed)
         if pipeline not in queue.pipelines:
