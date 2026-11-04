@@ -359,7 +359,8 @@ class ComicHybrid:
                 if actor.reference is None:continue
                 self._progress(req,ctx,f'correct:{pi+1}:{actor.name}',analysis=analysis)
                 request={**hybrid.CORRECTION,'source':person['source'],'mask':person['mask'],
-                    'prompt':hybrid.correction_prompt(req.style,cast[person['cast']],panel.description,cast),
+                    'prompt':hybrid.correction_prompt(req.style,cast[person['cast']],panel.description,cast,
+                                                hybrid.expression(person['tags'],cast[person['cast']])),
                     'negative_prompt':hybrid.NEGATIVE,'loras':prompts.merge(actor.loras,panel.loras),'seed':(req.image['seed']+at+1)%2**32,
                     'snapref':{'images':[actor.reference],'mode':'cs','strength':0,'megapixels':1,'version':'v2a-pre2'}}
                 [corrected]=self._step(req,ctx,f'correct:{pi}:{bi}','inpaint.anima',request,(.42+.4*at/total,.42+.4*(at+1)/total));at+=1

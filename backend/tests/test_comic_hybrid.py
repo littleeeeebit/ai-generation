@@ -167,6 +167,15 @@ def test_correction_preserves_artist_syntax_and_finalises_monochrome_after_ident
     assert 'monochrome' in mono and 'smile' in mono and 'long hair' in mono
 
 
+def test_correction_keeps_the_composed_persons_expression_but_not_its_identity_or_other_tags():
+    # Live: the reference redrew a composed smile as the sheet's flat look.
+    actor = {'tags': '1girl, blush, brown hair'}
+    found = ['1girl', 'smile', 'open_mouth', 'blush', 'brown_hair', 'orange_hair', 'hoodie', ':d']
+    assert hybrid.expression(found, actor) == [':d', 'open mouth', 'smile']
+    prompt = hybrid.correction_prompt('', actor, 'walking', {'lead:1': actor}, hybrid.expression(found, actor))
+    assert 'smile' in prompt and 'open mouth' in prompt and 'orange hair' not in prompt
+
+
 def test_one_actor_keeps_each_panels_location_loras_instead_of_the_last_locations():
     from studio.comic import hybrid_service, prompts
     from studio.comic.models import EpisodeSettings, Page, Panel, Scene, Script, Sheet, Sheets, rect

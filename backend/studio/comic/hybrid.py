@@ -8,6 +8,7 @@ from PIL import Image, ImageChops, ImageFilter
 
 from studio.comic import identity, staging, prompts
 from studio.engine.preprocess import RTMW_THRESHOLD
+from studio.engine.tags import render as tag_text
 
 VERSION = 4  # Recursive tier/stack composition must not reuse the former row-only receipts.
 CANVAS = (1024, 1440)
@@ -555,11 +556,28 @@ def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style:
     )
 
 
-def correction_prompt(style: str, actor: dict, description: str, cast: dict[str, dict]) -> str:
-    """Keep the actor's appearance and shared actions without repeating another lead's identity."""
+# Danbooru's facial-expression tags. The correction carries those the tagger found on the composed
+# person, so its acting survives the reference (live: smiles redrawn as the sheet's flat look).
+EXPRESSIONS = frozenset({
+    'smile', 'light_smile', 'grin', 'smirk', 'nervous_smile', 'laughing', 'open_mouth', 'closed_mouth',
+    'parted_lips', 'teeth', 'clenched_teeth', 'pout', 'frown', 'closed_eyes', 'half-closed_eyes',
+    'one_eye_closed', 'wide-eyed', 'raised_eyebrows', 'furrowed_brow', 'blush', 'light_blush',
+    'full-face_blush', 'tears', 'crying', 'tearing_up', 'sweat', 'sweatdrop', 'surprised', 'angry',
+    'sad', 'embarrassed', 'flustered', 'expressionless', 'shaded_face', ':d', ':o', ':<', ':3', '^_^'})
+
+
+def expression(found, actor: dict) -> list[str]:
+    """The expression tags found on a composed person that its identity does not already name."""
+    own = identity.pieces(actor['tags'])
+    return sorted(tag_text(t) for t in set(found) & EXPRESSIONS if t not in own)
+
+
+def correction_prompt(style: str, actor: dict, description: str, cast: dict[str, dict], expressed=()) -> str:
+    """Keep the actor's appearance, the composed expression and shared actions without repeating
+    another lead's identity."""
     other = set().union(*(identity.pieces(a['tags']) for a in cast.values()))
     actions = [part.strip() for part in description.split(',')
                if part.strip() and not identity.pieces(part) & other
                and not any(word in part.lower() for word in ('1boy', '1girl', '2boys', '2girls', 'solo', 'male focus', 'female focus'))]
-    text = ", ".join(part for part in (style, "solo", actor['tags'], ", ".join(actions)) if part)
+    text = ", ".join(part for part in (style, "solo", actor['tags'], ", ".join(expressed), ", ".join(actions)) if part)
     return prompts.finalise(text, 'monochrome' if description.startswith('monochrome, greyscale, ') else 'colour', 'render').positive
