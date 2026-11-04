@@ -236,6 +236,29 @@ def test_delete_refuses_a_real_running_render_then_allows_idle(client, t2i):
     assert client.get("/artifacts").json()["items"] == []
 
 
+def test_the_episode_stamp_changes_with_its_view_and_only_then(client):
+    from studio.comic import service
+    from studio.jobs.store import Job, now
+
+    ep = new_episode(client)
+    stamp = lambda: client.get(f"/comics/{ep['id']}/stamp").json()["stamp"]
+    first = stamp()
+    assert stamp() == first
+    ep = save(client, ep).json()
+    assert stamp() != first  # a save adds a revision
+    store, second = client.app.state.store, stamp()
+    st = json.loads(store.get(Episode, ep["id"]).stage_state_json)
+    service.put_state(store, ep["id"], {**st, "probe": 1})
+    assert stamp() != second  # a run's bookkeeping writes the stage state without a revision
+    third = stamp()
+    job = store.add(Job(pipeline="t2i.anima", request_json="{}", status="running"))
+    assert stamp() != third
+    fourth = stamp()
+    store.update(Job, job.id, status="done", finished_at=now())
+    assert stamp() != fourth  # an ended job is what the view reconciles
+    assert client.get("/comics/nope/stamp").status_code == 404
+
+
 def test_stale_revision_is_409_and_text_is_validated(client):
     ep = new_episode(client)
     ep["pages"][0]["panels"][0]["lines"][0]["text"] = "커피 한 잔\n주세요!"

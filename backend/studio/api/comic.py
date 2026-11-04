@@ -145,6 +145,10 @@ class EpisodePatch(BaseModel):
     scenes: list[dict[str, Any]] | None = None  # models.Scene; absent keeps the stored ones
 
 
+class EpisodeStamp(BaseModel):
+    stamp: str
+
+
 class EpisodeSummary(BaseModel):
     id: str
     title: str
@@ -1474,6 +1478,15 @@ def router(settings: Settings) -> APIRouter:
     async def get_episode(id: str, request: Request):
         """The episode with its ended runs reconciled against their jobs and saved images."""
         return view(request, service.reconcile(store(request), cast_stage.reconcile(store(request), episode(request, id))))
+
+    @r.get("/{id}/stamp", response_model=EpisodeStamp)
+    def episode_stamp(id: str, request: Request):
+        """A cheap token that changes whenever the episode's view can (Store.episode_stamp): a running
+        run or cast draw polls this and reads the whole episode, seconds of work, only on a change."""
+        stamp = store(request).episode_stamp(id)
+        if stamp is None:
+            raise HTTPException(404, "episode not found")
+        return {"stamp": stamp}
 
     @r.patch("/{id}/cast", response_model=EpisodeDoc)
     async def cast_counts(id: str, body: CastCounts, request: Request):

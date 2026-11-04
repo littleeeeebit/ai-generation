@@ -170,9 +170,20 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     })
   }, [])
 
+  // Every re-read (a running run's poll, a cast draw's, a render's job events) asks the cheap stamp
+  // first and reads the episode, seconds of server work on a long one, only when it changed since the
+  // last read (live: a 1.5 MB episode read every 1.5 s held the server's one core from the GPU job).
+  // The stamp is taken before the read, so a change during it shows as a new stamp next time.
+  const readStamp = useRef<string | null>(null)
   const reload = useCallback(async () => {
+    const { data: s } = await api.GET('/comics/{id}/stamp', { params: { path: { id } } })
+    const stamp = s ? `${id}|${s.stamp}` : null
+    if (stamp !== null && stamp === readStamp.current) return
     const { data } = await api.GET('/comics/{id}', { params: { path: { id } } })
-    if (data) absorb(data as Episode)
+    if (data) {
+      readStamp.current = stamp
+      absorb(data as Episode)
+    }
   }, [id, absorb])
   useEffect(() => void reload(), [reload])
   // Pages placed under older placement rules (bubbles.VERSION) are placed again on open, and on each
