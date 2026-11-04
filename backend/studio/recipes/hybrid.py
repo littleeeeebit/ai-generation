@@ -84,7 +84,7 @@ class ComicHybrid:
             raise Cancelled
         ctx.progress(0)
 
-    def _step(self,req,ctx,key,name,request,span=(0,1)):
+    def _step(self,req,ctx,key,name,request,span=(0,1),duration=None):
         h=service._hash({'pipeline':name,'request':request})
         saved=ctx.with_store(lambda store:hybrid_service.saved(store,req.episode_id,req.run_id,key,h,self.settings.data_dir))
         if saved is None:raise Cancelled
@@ -95,7 +95,9 @@ class ComicHybrid:
         count=len(request['boxes']) if name=='comic.page_cut' else 1
         if not ctx.with_store(lambda store:hybrid_service.begin_step(store,req.episode_id,req.run_id,key,h,name,count)):
             raise Cancelled
+        started=time.monotonic()
         ids=ctx.step(name,request,span)
+        if duration is not None:duration['seconds']=round(time.monotonic()-started,3)
         if not ctx.with_store(lambda store:hybrid_service.checkpoint(store,req.episode_id,req.run_id,key,h,ids)):
             raise Cancelled
         return ids
@@ -103,16 +105,16 @@ class ComicHybrid:
     def _frame_people(self,req,ctx,pi,frame,source,analysis,record):
         from studio.pipelines.t2i_moss import size
 
-        scenes=[line for line in req.image['prompt'].splitlines() if ' PANEL: ' in line]
-        scene=scenes[pi] if len(scenes)==len(req.panels) else f'PANEL {pi+1}: {req.panels[pi].description}'
-        label=scene.split(':',1)[0]
+        labels=[line.split(':',1)[0] for line in req.image['prompt'].splitlines() if ' PANEL: ' in line]
+        label=labels[pi] if len(labels)==len(req.panels) else f'PANEL {pi+1}'
+        scene=hybrid.scene_prompt(req.panels[pi].model_dump(),{key:a.model_dump() for key,a in req.actors.items()})
         people='\n'.join(f'{req.actors[key].name}: {req.actors[key].tags}.' for key in req.panels[pi].cast)
         prompt=(f'One continuous anime illustration filling the image edge to edge. Episode style: {req.style}.\n'
                 f'The complete foreground cast has {len(req.panels[pi].cast)} people; show every member together. '
                 'One camera view of one moment in one uninterrupted physical space. '
                 'Show all scripted people together, visible at the same time in this single view. '
                 'No inset portraits, separate views, dividing lines or inner panels.\n'
-                f'{people}\n{scene.split(":",1)[1].strip()}\n'
+                f'{people}\n{scene}\n'
                 'Artwork only. No speech balloons, captions, lettering, text or background bystanders.')
         negative=', '.join(filter(None,(req.image.get('negative_prompt'),
             'comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
@@ -145,11 +147,11 @@ class ComicHybrid:
                 self.sam.release()
                 model=getattr(self.faces,'_model',None)
                 if model is not None:model.to('cpu')
-                started=time.monotonic()
-                [redrawn]=self._step(req,ctx,f'redraw:{pi}:{attempt}','t2i.moss',request,(.25,.27))
+                duration={}
+                [redrawn]=self._step(req,ctx,f'redraw:{pi}:{attempt}','t2i.moss',request,(.25,.27),duration=duration)
                 if receipt.get('artifact')!=redrawn:
                     receipt.clear()
-                    receipt.update(attempt=attempt,artifact=redrawn,seconds=round(time.monotonic()-started,3))
+                    receipt.update(attempt=attempt,artifact=redrawn,**duration)
                     del attempts[attempt+1:]
                 self._progress(req,ctx,f'redraw:{pi}:{attempt}',analysis=analysis)
                 [resized]=self._step(req,ctx,f'redraw-resize:{pi}:{attempt}','comic.page_cut',

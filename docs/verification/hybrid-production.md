@@ -812,3 +812,89 @@ Pydantic request/response or mirrored frontend constant changed in this repair, 
 there is no API-type contract change. The earlier broad hybrid/runner check's 16-page
 timeout and diagnosed bounded rerun remain recorded above, rather than relabeled as
 a clean full run. Full repository verification is pending and server-owned.
+
+## Review round 1: complete frame scenes and honest recovered timings
+
+F1 reproduced in `test_frame_redraw_keeps_the_complete_multiline_scene`: the whole-page
+request retained the scene's later lines, while its redraw lost them. Frame drawing
+now takes the full description from the structured panel request and uses the same
+scene formatter as page composition, including camera wording and cast constraints.
+Only the human-readable frame label is read from the page prompt. The property is
+that an accepted multiline scene keeps all its content and camera details while
+excluding the neighboring panel's scene. The integration table covers ordinary line
+breaks, normalized Windows line breaks and a paragraph break.
+
+The first test draft also tried a standalone carriage return through script generation;
+that fixture stopped at existing script validation instead of exercising the redraw.
+It was removed from this scene-preservation table. The Windows-line-break assertion
+was corrected to compare the script's existing normalized text. Neither input
+validation nor the scene assertion was weakened. The accepted ordinary/paragraph
+cases demonstrated the actual truncated-redraw defect before the repair.
+
+The scene audit found one faulty consumer, frame redraw, and two other consumers to
+check separately: page composition and per-person correction. The page producer now
+shares the formatter; correction already uses the complete description and is unchanged.
+The isolated differential script `review-round-1/page_prompt_check.py` compared the
+previous committed page compiler with the repair across three geometries, four line
+separators and four camera sizes. Result:
+`48 page prompts are byte-identical before and after shared scene formatting`.
+The whole-page prompt, layout and whole-page seed policy did not change.
+
+F2 reproduced by extending
+`test_cancel_after_saved_frame_redraw_and_resume_reuses_it`: the resumed attempt
+reported 0.078 seconds despite reusing an already saved image. The timer now lives
+inside the step's actual execution branch. Fresh work supplies its measured duration;
+saved-output lookup supplies none. If interruption saved the image but not its timing,
+the recovered receipt leaves `seconds` absent. It never substitutes lookup time or
+the containing job's total time. An already saved measured duration remains unchanged.
+
+The recovery audit counts two storage paths separately: pending-output recovery and
+checkpoint lookup. The cancellation test now tables both real stored states, requiring
+no further sampling and no invented duration. The partial-segmentation resume test
+also verifies preservation of a previously measured duration. One display consumer,
+the inspector, already supports absent duration and needs no production change.
+Two nearby wall timers were checked separately: generated-balloon painting measures
+its actual uncached step, and the runner accumulates current execution time. Neither
+labels saved-output lookup as the earlier redraw's generation duration.
+
+The first repaired focused run passed 70 tests in 51.50 seconds. The final cleanup
+audits `backend/tests/test_comic_hybrid.py`, `backend/tests/test_comic_runner.py`,
+`backend/tests/test_comic_hybrid_api.py` and the shared synthetic fixture in
+`backend/tests/conftest.py`. The stale-attempt test still checks replacement of the
+old duration and now uses an explicit measured value from its step stub. The existing
+cancellation test was extended, rather than duplicated. Frame-boundary, reference,
+cap, saved-mask and receipt-integrity regressions remain relevant. No current check
+or expired skip/xfail was removed; the invalid intermediate carriage-return fixture
+above is the only discarded test parameter.
+
+After the final code and test-cleanup audit, the affected command was:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_runner.py::test_frame_redraw_keeps_the_complete_multiline_scene backend/tests/test_comic_runner.py::test_partial_segmentation_resume_keeps_the_saved_init_choice backend/tests/test_comic_runner.py::test_failed_frame_redraws_once_and_continues_with_its_own_scene backend/tests/test_comic_runner.py::test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples backend/tests/test_comic_runner.py::test_cancel_after_saved_frame_redraw_and_resume_reuses_it backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections -q --tb=short --maxfail=2 --basetemp=artifacts/hybrid-frame-redraw/review-round-1/final-tests
+```
+
+Result: `102 passed in 285.54s (0:04:45)`. The scene property passed all three accepted
+forms; the cancellation/timing property passed both storage paths; the measured-time
+preservation case passed. No API model, route or production frontend changed, so no
+API regeneration or additional frontend build was needed. `git diff --check` passed.
+
+The production backend was then started on 8765 against the cancellation test's
+synthetic store under `artifacts/hybrid-frame-redraw/review-round-1/final-tests/`, with
+an empty agent-owned provider environment file and compilation disabled. Visible
+Chrome over CDP opened the real episode editor through a temporary harness restricted
+to this store. Opening Details, This page and the first panel showed the recovered
+artifact under `Frame redraw 1`, with no seconds suffix. The API receipt also had no
+duration field. This checks actual saved data and the existing optional-time display;
+no rendering request or fake HTTP response was supplied. The final browser assertion
+printed `Synthetic saved-output inspector: redraw artifact visible; unknown generation duration omitted; 0 page errors; no generation requested`.
+Evidence is `review-round-1/inspector.json` and `inspector.png` under the task's
+artifact directory. The unrelated layout-catalogue request stayed blocked by the
+restricted harness, as in the earlier inspector checks.
+
+Backend PID 89464 and Vite PID 55356 were identified by command line and stopped by
+PID. Ports 8765 and 5173 have no listeners, and the two temporary harness files were
+removed. The person's backend was not restarted and no new GPU generation was run.
+Old historical timing records are not rewritten: a duration lost before a checkpoint
+remains unknown rather than reconstructed from unrelated job totals. The previous
+GPU recovery evidence remains applicable; the full repository gate and next review
+remain server-owned.

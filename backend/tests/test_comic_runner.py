@@ -525,10 +525,36 @@ def test_partial_segmentation_resume_keeps_the_saved_init_choice(world,monkeypat
     first=min(ep['pages'][0]['panels'],key=lambda p:p['order'])['id']
     raw=ep['panels'][first]['snapshot']['hybrid']['raw']
     assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
+    seconds=ep['panels'][first]['snapshot']['hybrid']['attempts'][1]['seconds']
     ep=resume(w,ep)
     assert ep['run']['status']=='done',ep['run']
     assert len(w.t2i.requests)==2
     assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
+    assert ep['panels'][first]['snapshot']['hybrid']['attempts'][1]['seconds']==seconds
+
+
+@pytest.mark.parametrize('separator',['\n','\r\n','\n\n'])
+def test_frame_redraw_keeps_the_complete_multiline_scene(world,monkeypatch,separator):
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    persons=recipe.bodies.persons;calls=[]
+    def detect(im):
+        calls.append(im.size);return [] if len(calls)==1 else persons(im)
+    monkeypatch.setattr(recipe.bodies,'persons',detect)
+    ep=episode(w)
+    script=json.loads(w.answers[-1])
+    script['panels'][0]['visual_tags']=f'window scene{separator}holding a cup, below'
+    script['panels'][1]['visual_tags']='garden scene with a bench'
+    w.answers[-1]=json.dumps(script,ensure_ascii=False)
+    ep=run_to(w,ep)
+    assert ep['run']['status']=='done',ep['run']
+    assert len(w.t2i.requests)==2
+    composition,redraw=w.t2i.requests
+    for request in (composition,redraw):
+        normalized=separator.replace('\r\n','\n')
+        assert f'window scene{normalized}holding a cup' in request['prompt']
+        assert 'wide establishing view' in request['prompt'] and 'camera from below' in request['prompt']
+    assert 'garden scene with a bench' not in redraw['prompt']
+    assert 'waist-up view' not in redraw['prompt']
 
 
 @pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])
@@ -610,8 +636,9 @@ def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(
     assert ep['run']['status']=='stopped' and len(w.t2i.requests)==3
 
 
-def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch):
-    from studio.comic import service
+@pytest.mark.parametrize('saved_state',['pending','checkpoint'])
+def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,saved_state):
+    from studio.comic import hybrid_service,service
     from studio.jobs.store import Episode
 
     w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
@@ -634,6 +661,10 @@ def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch)
         if page_run and len([a for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.pipeline=='t2i.moss'])==2:break
         assert time.monotonic()<end
         time.sleep(.05)
+    if saved_state=='checkpoint':
+        pending=page_run['hybrid']['pending']['redraw:0:1']
+        made=[a.id for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.id>pending['after']]
+        assert hybrid_service.checkpoint(w.c.app.state.store,ep['id'],page_run['id'],'redraw:0:1',pending['hash'],made)
     ep=get(w.c,ep)
     assert w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/cancel").status_code==202
     w.t2i.after.set()
@@ -642,6 +673,9 @@ def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch)
     ep=resume(w,ep)
     assert ep['run']['status']=='done',ep['run']
     assert len(w.t2i.requests)==2
+    first=min(ep['pages'][0]['panels'],key=lambda p:p['order'])['id']
+    receipt=ep['panels'][first]['snapshot']['hybrid']['attempts'][1]
+    assert 'seconds' not in receipt, 'recovered output with no saved timing must stay unknown'
 
 
 def test_a_restart_marks_the_run_interrupted_and_resume_submits_only_what_is_missing(world):

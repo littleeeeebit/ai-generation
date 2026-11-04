@@ -471,7 +471,8 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
         record['attempts'][2].update(source=96,detected_bodies=detected,detected_faces=[]);expected_init=96
     steps=[]
     outputs={'comic.hybrid_crop':2,'t2i.moss':3,'comic.page_cut':4,'comic.hybrid_mask':5,'comic.hybrid_composite':6}
-    def step(req,ctx,key,name,request,span=(0,1)):
+    def step(req,ctx,key,name,request,span=(0,1),duration=None):
+        if duration is not None:duration['seconds']=12.5
         steps.append((key,request));return [outputs[name]]
     monkeypatch.setattr(recipe,'_step',step)
     monkeypatch.setattr(recipe,'_image',lambda ctx,id:Image.new('RGB',(300,400),'grey'))
@@ -480,7 +481,7 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     source,_,bodies,_,_,_=recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
     assert source==6 and len(bodies)==1 and len(record['attempts'])==2
     receipt=record['attempts'][1]
-    assert receipt['artifact']==3 and receipt['source']==6 and 0<=receipt['seconds']<10
+    assert receipt['artifact']==3 and receipt['source']==6 and receipt['seconds']==12.5
     assert receipt['detected_bodies']==detected and receipt['detected_faces']==[] and 'review' not in receipt
     assert [key for key,_ in steps if key.startswith('redraw:')]==['redraw:0:1']
     request=next(body for key,body in steps if key.startswith('redraw:'))
