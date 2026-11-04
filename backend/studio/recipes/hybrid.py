@@ -133,7 +133,9 @@ class ComicHybrid:
             raise Cancelled
         return ids
 
-    def _frame_people(self,req,ctx,pi,frame,source,analysis,record):
+    def _frame_people(self,req,ctx,pi,frame,source,analysis,record,accept):
+        """The frame's people, validated, then `accept`ed (segmented and identified); a failure of
+        either redraws the frame, at most twice."""
         from studio.pipelines.t2i_moss import size
 
         labels=[line.split(':',1)[0] for line in req.image['prompt'].splitlines() if ' PANEL: ' in line]
@@ -159,6 +161,7 @@ class ComicHybrid:
             record['init_source']=original
             for candidate in reversed(attempts):
                 if not all(key in candidate for key in ('source','detected_bodies','detected_faces')):continue
+                if candidate.get('failed')=='cast':continue  # its people passed, but were not the cast
                 try:
                     candidate_bodies=hybrid.foreground(candidate['detected_bodies'],len(req.panels[pi].cast),(fw,fh),
                                                        candidate['detected_faces'])
@@ -207,8 +210,10 @@ class ComicHybrid:
                 receipt.update(source=source,detected_bodies=self.bodies.persons(cut),detected_faces=self.faces.detect(cut))
             record.update(source=source,detected_bodies=receipt['detected_bodies'],detected_faces=receipt['detected_faces'])
             self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+            checked=False
             try:
                 bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size,receipt['detected_faces'])
+                hybrid.inner_border(cut,[body for body,_ in bodies])
                 owned=hybrid.face_owners(bodies,receipt['detected_faces'])
                 keypoints=scores=None;keep=[]
                 if bodies:
@@ -224,18 +229,23 @@ class ComicHybrid:
                         crop=hybrid.crop_box(body,heads,cut.size)
                         hybrid.seeds(body,heads,keypoints[bi],scores[bi],
                                      [b for j,(b,_) in enumerate(bodies) if j!=bi],crop,far)
-            except hybrid.Review as e:
-                receipt['review']=str(e)
-                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
-                if attempt==2:raise hybrid.Review(f'{label}: {e} after 2 frame redraws') from e
-            else:
-                receipt.pop('review',None)
                 # Fragments stay as drawn: out of segmentation and correction, counted by assign.
                 record['fragments']=len(bodies)-len(keep)
                 record['fragment_boxes']=[list(bodies[i][0]) for i in range(len(bodies)) if i not in keep]
-                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
                 if keep:keypoints,scores=keypoints[keep],scores[keep]
-                return source,cut,[bodies[i] for i in keep],[owned[i] for i in keep],keypoints,scores
+                checked=True
+                accepted=accept(source,cut,[bodies[i] for i in keep],[owned[i] for i in keep],keypoints,scores)
+            except hybrid.Review as e:
+                receipt['review']=str(e)
+                # Live: a boy shown only as an eye at the frame's corner was masked as that eye and
+                # tagged 1girl. A frame whose people pass but cannot be identified is redrawn too.
+                if checked:receipt['failed']='cast'
+                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+                if attempt==2:raise hybrid.Review(f'{label}: {e} after 2 frame redraws') from e
+            else:
+                receipt.pop('review',None);receipt.pop('failed',None)
+                self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
+                return source,accepted
 
     def run(self,req,ctx):
         ticket=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
@@ -313,45 +323,51 @@ class ComicHybrid:
                     old=next((p for p in previous.get('panels',[]) if p['id']==panel.id),{})
                     record['attempts']=copy.deepcopy(old.get('attempts',[]))
                     if 'init_source' in old:record['init_source']=old['init_source']
-                analysis['panels'].append(record);before=protected
-                source,cut,bodies,owned,keypoints,scores=self._frame_people(req,ctx,pi,frame,source,analysis,record)
+                analysis['panels'].append(record)
+                def accept(source,cut,bodies,owned,keypoints,scores,record=record,panel=panel,pi=pi,frame=frame,before=protected):
+                    """Segment and identify one validated drawing of this frame; its people replace any
+                    earlier attempt's. Returns the page's protected people after it."""
+                    found=record['people']=[];protected=before
+                    image=self._image(ctx,source)
+                    for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
+                        crop=hybrid.crop_box(body,heads,cut.size)
+                        source_box=[crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]]
+                        [person_source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':source,'box':source_box},(.25,.27))
+                        context=self._image(ctx,person_source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
+                        person={'source':person_source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
+                                'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
+                        found.append(person)
+                        self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
+                        positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],crop,
+                                                       hybrid.distant(body,cut.size))
+                        local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
+                        pos,neg=list(map(local,positive)),list(map(local,negative))
+                        points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
+                        person['points']=points
+                        [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':person_source,'points':points,'whole':hybrid.MASK_COVER[1]},(.27,.35))
+                        person['mask']=mask_id
+                        self._progress(req,ctx,f'validate-mask:{pi+1}',analysis=analysis)
+                        mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
+                        tags={t.name for t in self.tagger.tag(hybrid.masked_person(context,mask)) if t.category==GENERAL}
+                        person['tags']=sorted(tags)
+                        # A pixel two of this frame's people claim stays with the mask it lies deeper in;
+                        # each mask that gives some up is rewritten and must still hold its own seeds.
+                        field=lambda who:self._field(ctx,who,image.size)
+                        for bj,other in enumerate(found[:-1]):
+                            lose,yield_=hybrid.split_overlap(field(person),field(other))
+                            if yield_.any():self._trim(req,ctx,other,yield_,f'mask-yield:{pi}:{bj}:{bi}')
+                            if lose.any():self._trim(req,ctx,person,lose,f'mask-seam:{pi}:{bi}:{bj}')
+                        fields=[field(who) for who in found];image_of=lambda f:Image.fromarray(f.astype(np.uint8)*255)
+                        earlier=(np.asarray(before)>=128)|np.any(fields[:-1],axis=0)
+                        hybrid.validate_separation(image_of(fields[-1]),image_of(earlier))
+                        protected=image_of(earlier|fields[-1])
+                        self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
+                    assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].identity() for key in panel.cast},
+                                           record['fragments'])
+                    for person,key in zip(found,assigned,strict=True):person['cast']=key
+                    return protected
+                source,protected=self._frame_people(req,ctx,pi,frame,source,analysis,record,accept)
                 image=self._image(ctx,source);analysis['source']=source
-                for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
-                    crop=hybrid.crop_box(body,heads,cut.size)
-                    source_box=[crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]]
-                    [person_source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':source,'box':source_box},(.25,.27))
-                    context=self._image(ctx,person_source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
-                    person={'source':person_source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
-                            'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
-                    found.append(person)
-                    self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
-                    positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],crop,
-                                                   hybrid.distant(body,cut.size))
-                    local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
-                    pos,neg=list(map(local,positive)),list(map(local,negative))
-                    points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
-                    person['points']=points
-                    [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':person_source,'points':points,'whole':hybrid.MASK_COVER[1]},(.27,.35))
-                    person['mask']=mask_id
-                    self._progress(req,ctx,f'validate-mask:{pi+1}',analysis=analysis)
-                    mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
-                    tags={t.name for t in self.tagger.tag(hybrid.masked_person(context,mask)) if t.category==GENERAL}
-                    person['tags']=sorted(tags)
-                    # A pixel two of this frame's people claim stays with the mask it lies deeper in;
-                    # each mask that gives some up is rewritten and must still hold its own seeds.
-                    field=lambda who:self._field(ctx,who,image.size)
-                    for bj,other in enumerate(found[:-1]):
-                        lose,yield_=hybrid.split_overlap(field(person),field(other))
-                        if yield_.any():self._trim(req,ctx,other,yield_,f'mask-yield:{pi}:{bj}:{bi}')
-                        if lose.any():self._trim(req,ctx,person,lose,f'mask-seam:{pi}:{bi}:{bj}')
-                    fields=[field(who) for who in found];image_of=lambda f:Image.fromarray(f.astype(np.uint8)*255)
-                    earlier=(np.asarray(before)>=128)|np.any(fields[:-1],axis=0)
-                    hybrid.validate_separation(image_of(fields[-1]),image_of(earlier))
-                    protected=image_of(earlier|fields[-1])
-                    self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
-                assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].identity() for key in panel.cast},
-                                       record['fragments'])
-                for person,key in zip(found,assigned,strict=True):person['cast']=key
             self._progress(req,ctx,'segmented',analysis=analysis,
                            segmentation={'v':1,'analysis':copy.deepcopy(analysis)})
         self._progress(req,ctx,'cleanup',analysis=analysis)

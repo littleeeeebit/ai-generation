@@ -576,7 +576,7 @@ def test_full_frame_redraw_composite_verifies_pixels_outside_the_frame(tmp_path,
 
 
 @pytest.mark.parametrize('page_seed',[0,7,2**32-1])
-@pytest.mark.parametrize('candidate',['missing','valid','extra_heads','latest'])
+@pytest.mark.parametrize('candidate',['missing','valid','extra_heads','latest','not_the_cast'])
 def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page_seed,candidate):
     from types import SimpleNamespace
     from studio.recipes.hybrid import Actor,ComicHybrid,HybridRequest,Panel
@@ -600,6 +600,7 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     expected_init=1
     if candidate!='missing':record['attempts'][1]['detected_bodies']=detected
     if candidate=='extra_heads':record['attempts'][1]['detected_faces']=[((30,25,70,60),.9),((80,25,110,60),.9)]
+    if candidate=='not_the_cast':record['attempts'][1]['failed']='cast'  # its people passed, then failed identification
     if candidate in ('valid','latest'):expected_init=98
     if candidate=='latest':
         record['attempts'][2].update(source=96,detected_bodies=detected,detected_faces=[]);expected_init=96
@@ -612,7 +613,8 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     monkeypatch.setattr(recipe,'_image',lambda ctx,id:Image.new('RGB',(300,400),'grey'))
     monkeypatch.setattr(recipe,'_progress',lambda *args,**kwargs:None)
     ctx=SimpleNamespace(engine=SimpleNamespace(lend_if_cheap=lambda:None))
-    source,_,bodies,_,_,_=recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
+    accept=lambda source,cut,bodies,owned,keypoints,scores:bodies
+    source,bodies=recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record,accept)
     assert source==6 and len(bodies)==1 and len(record['attempts'])==2
     receipt=record['attempts'][1]
     assert receipt['artifact']==3 and receipt['source']==6 and receipt['seconds']==12.5
@@ -624,10 +626,56 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     assert 0<=request['seed']<2**32
     assert request['seed'] not in {(page_seed+i)%2**32 for i in (0,1,2)}
     steps.clear()
-    recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
+    recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record,accept)
     assert next(body for key,body in steps if key.startswith('redraw:'))==request
     assert next(body for key,body in steps if key=='redraw-init:0')['source']==expected_init
     assert len(pose_calls)==1 and receipt['pose_scores']==scores.tolist()
+
+
+def test_a_frame_whose_people_pass_but_are_not_the_cast_is_redrawn(monkeypatch):
+    from types import SimpleNamespace
+    from studio.recipes.hybrid import Actor,ComicHybrid,HybridRequest,Panel
+
+    detected=[((25,20,150,280),.9)]
+    points=np.zeros((1,133,2));scores=np.zeros((1,133))
+    for k,xy in {0:(75,30),1:(65,25),2:(85,25),5:(50,80),6:(120,80),11:(50,200),12:(120,200)}.items():
+        points[0,k]=xy;scores[0,k]=4
+    recipe=ComicHybrid(None,SimpleNamespace(detect=lambda im:[]),
+                       SimpleNamespace(persons=lambda im:detected,raw=lambda im,boxes:(points,scores,np.asarray(boxes))),
+                       SimpleNamespace(release=lambda:None),None)
+    req=HybridRequest.model_construct(episode_id='synthetic',run_id='run',image={'prompt':'TOP RIGHT PANEL: classroom.','seed':0},
+        actors={'lead:1':Actor(name='Lead',tags='short hair')},
+        panels=[Panel(id='p',cast=['lead:1'],description='classroom')],style='ink')
+    outputs={'comic.hybrid_crop':2,'t2i.moss':3,'comic.page_cut':4,'comic.hybrid_mask':5,'comic.hybrid_composite':6}
+    monkeypatch.setattr(recipe,'_step',lambda req,ctx,key,name,request,span=(0,1),duration=None:[outputs[name]])
+    monkeypatch.setattr(recipe,'_image',lambda ctx,id:Image.new('RGB',(300,400),'grey'))
+    monkeypatch.setattr(recipe,'_progress',lambda *args,**kwargs:None)
+    ctx=SimpleNamespace(engine=SimpleNamespace(lend_if_cheap=lambda:None))
+    tried=[]
+    def accept(source,cut,bodies,owned,keypoints,scores):
+        tried.append(source)
+        if source==1:raise hybrid.Review("the masked person's tags do not uniquely identify one scripted character")
+        return 'identified'
+    record={}
+    assert recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record,accept)==(6,'identified')
+    assert tried==[1,6]
+    first,second=record['attempts']
+    assert first['failed']=='cast' and 'uniquely identify' in first['review']
+    assert 'failed' not in second and 'review' not in second
+    def never(*args):raise hybrid.Review('two detected people identify as the same character')
+    with pytest.raises(hybrid.Review,match='TOP RIGHT PANEL: two detected people identify as the same character after 2 frame redraws'):
+        recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},{},never)
+
+
+def test_a_frame_drawn_as_two_pictures_with_its_people_apart_is_divided():
+    image=Image.new('RGB',(400,200),'white')
+    ImageDraw.Draw(image).rectangle((198,0,203,199),fill='black')
+    with pytest.raises(hybrid.Review,match='inner border line at 50% of its width, with people on both sides'):
+        hybrid.inner_border(image,[(20,10,180,190),(190,10,380,190)])  # an arm reaching past the line
+    hybrid.inner_border(image,[(20,10,120,190),(60,10,190,190)])  # a shelf's edge beside both people
+    image.putpixel((200,100),(255,255,255))
+    ImageDraw.Draw(image).rectangle((198,80,203,90),fill='white')  # crossed by something: drawn art
+    hybrid.inner_border(image,[(20,10,180,190),(210,10,380,190)])
 
 
 def test_hybrid_receipts_resume_without_replacing_newer_work(tmp_path):

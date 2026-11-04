@@ -82,6 +82,39 @@ BORDER_WIDTH = .03  # its thickness at most, as a share of the frame's height (o
 BORDER_SNAP = .05  # how far from a requested frame edge it may lie, as a share of the page's height (or width)
 
 
+def _border_lines(region, least=SHARED_BORDER):
+    """The straight ink lines crossing a region in at least `least` of its width (or height), outside
+    its outer 10% (its own border): (mean ink share, axis, start, end), axis 1 a row line. A border
+    is a thin line with art on both sides, never a dark area (a black shirt)."""
+    for axis, share in ((1, region.mean(axis=1)), (0, region.mean(axis=0))):
+        n = len(share)
+        for s, e in _bands(share >= least):
+            if s < n * .1 or e > n * .9 or e - s > BORDER_WIDTH * n \
+                    or share[max(0, s - 4):s].min(initial=1) > .5 or share[e:e + 4].min(initial=1) > .5:
+                continue
+            yield float(share[s:e].mean()), axis, s, e
+
+
+# An inner border crosses its frame unbroken; drawn art along a straight line (a shelf's side, a
+# door edge) is crossed by something somewhere.
+INNER_BORDER = .98
+
+
+def inner_border(image: Image.Image, bodies):
+    """Live: a frame redraw told 'no dividing lines or inner panels' still drew its two people as two
+    pictures side by side with a border between them. An unbroken line with people centred on both
+    sides shows separate views; a shelf's edge or a door frame beside the people does not. Centres,
+    not whole boxes: the boy's outstretched arm reached the border, his box past it."""
+    ink = np.asarray(image.convert("RGB")).max(axis=2) < 90
+    for _, axis, s, e in _border_lines(ink, INNER_BORDER):
+        lo, hi = (0, 2) if axis == 0 else (1, 3)  # axis 0: a column line, people left and right of it
+        centres = [(b[lo] + b[hi]) / 2 for b in bodies]
+        if any(c < s for c in centres) and any(c >= e for c in centres):
+            side = ("width", "height")[axis]
+            raise Review(f"the frame is divided by an inner border line at {(s + e) / 2 / ink.shape[1 - axis]:.0%} "
+                         f"of its {side}, with people on both sides")
+
+
 def _shared_borders(ink, found, count, requested):
     """Live: MOSS sometimes draws two frames against one black border line with no white gutter
     between them. While frames are short of the count, split a found frame along the straight ink
@@ -118,17 +151,10 @@ def _shared_borders(ink, found, count, requested):
             continue
         best = None
         for i, (a, b, c, d) in enumerate(found):
-            region = ink[b:d, a:c]
-            for axis, share in ((1, region.mean(axis=1)), (0, region.mean(axis=0))):
-                n = len(share)
-                for s, e in _bands(share >= SHARED_BORDER):
-                    # a border is a thin line with art on both sides, never a dark area (a black shirt)
-                    if s < n * .1 or e > n * .9 or e - s > BORDER_WIDTH * n \
-                            or share[max(0, s - 4):s].min(initial=1) > .5 or share[e:e + 4].min(initial=1) > .5:
-                        continue
-                    start = b if axis == 1 else a
-                    if (best is None or share[s:e].mean() > best[0]) and fits(found[i], axis, start + s, start + e):
-                        best = (share[s:e].mean(), i, axis, start + s, start + e)
+            for cover, axis, s, e in _border_lines(ink[b:d, a:c]):
+                start = b if axis == 1 else a
+                if (best is None or cover > best[0]) and fits(found[i], axis, start + s, start + e):
+                    best = (cover, i, axis, start + s, start + e)
         if best is None:
             return found
         _, i, axis, lo, hi = best

@@ -88,6 +88,13 @@ shared rules. None of them looks up a page, frame or coordinate.
   the reference this way.
 - Assignment: a cast-stage lead's identity carries its slot's count tag. A person
   tagged only with the other count tag is never that character.
+- Inner borders: a frame crossed by an unbroken ink line (`INNER_BORDER` of its width or
+  height, outside its outer 10%) with detected people centred on both sides was drawn as
+  two pictures, and fails like a wrong people count. A shelf's edge beside the people does not.
+- Redraws: a frame whose people pass the count and seed checks but fail segmentation or
+  identification (a person shown only as an eye at the frame's corner, masked as that eye
+  and tagged with the wrong count tag) is redrawn as well, at most twice. An attempt that
+  failed this way (`failed: cast`) never becomes a later redraw's starting drawing.
 
 ## Editor purpose
 

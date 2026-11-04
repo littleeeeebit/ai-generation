@@ -266,7 +266,9 @@ def test_single_person_identity_failure_stops_before_acceptance(settings, comic_
         artifacts = store.job_artifacts(ticket.json()['job_id'])
         if phase != 'resumed':
             assert sum(a.pipeline == 'inpaint.anima' for a in artifacts) == (phase == 'corrected')
-            assert not any(a.pipeline == 'comic.page_cut' for a in artifacts)
+            # An unidentified composed person redraws its frame twice (one resize cut each) first.
+            assert sum(a.pipeline == 'comic.page_cut' for a in artifacts) == (2 if phase == 'initial' else 0)
+            assert ('after 2 frame redraws' in run['hybrid']['review']) == (phase == 'initial')
             assert get(c, ep)['pages'][0]['panels'][0]['image_id'] is None
         else:
             assert artifacts == []
