@@ -205,6 +205,7 @@ class ComicHybrid:
                 receipt.pop('review',None)
                 # Fragments stay as drawn: out of segmentation and correction, counted by assign.
                 record['fragments']=len(bodies)-len(keep)
+                record['fragment_boxes']=[list(bodies[i][0]) for i in range(len(bodies)) if i not in keep]
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
                 if keep:keypoints,scores=keypoints[keep],scores[keep]
                 return source,cut,[bodies[i] for i in keep],[owned[i] for i in keep],keypoints,scores
@@ -385,6 +386,12 @@ class ComicHybrid:
                                    'tags':person['final_tags'],'source':'masked_tags'})
                 bounds=field.getbbox();bodies.append({'box':[v/s for v,s in zip(bounds,(cut.width,cut.height,cut.width,cut.height))],'score':person['confidence']})
                 det_faces.extend({'box':[v/s for v,s in zip(box,(cut.width,cut.height,cut.width,cut.height))],'score':score} for box,score in faces if score>=.5)
+            # A fragment has no head to protect: its visible part is protected instead, and it
+            # anchors its speaker's tail when it can only be the one cast member not identified.
+            spare=[k for k in panel.cast if k not in {p['cast'] for p in people}]
+            fragments=record.get('fragment_boxes',[])
+            for box in fragments:
+                heads.append({'cast':spare[0] if len(spare)==len(fragments)==1 else None,'head':box,'source':'fragment'})
             annotations.append(heads);detections[panel.id]={'size':list(cut.size),'faces':det_faces,'bodies':bodies,'errors':{},
                                                            'identified_people':identified}
         self._progress(req,ctx,'lettering',analysis=analysis,composite=composite)

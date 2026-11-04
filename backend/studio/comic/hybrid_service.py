@@ -237,7 +237,7 @@ def build_page(page, frames, cuts, annotations, polygons=None):
         p.border.enabled=False;p.crop.mode='contain';p.anchors=[];p.protected=[]
         for person in people:
             a,b,c,d=person['head'];w,h=x1-x0,y1-y0
-            p.anchors.append(SpeakerAnchor(speaker_ref=person['cast'],point=((a+c)/2/w,(b+d)/2/h),source='staging',confirmed=True))
+            if person['cast'] is not None:p.anchors.append(SpeakerAnchor(speaker_ref=person['cast'],point=((a+c)/2/w,(b+d)/2/h),source='staging',confirmed=True))
             p.protected.append(Region(x=max(0,a/w),y=max(0,b/h),w=min(1,c/w)-max(0,a/w),h=min(1,d/h)-max(0,b/h)))
     for b in page.bubbles:
         b.position_locked=False;b.tail=None;b.mode='vector';b.generated=None

@@ -73,6 +73,12 @@ def test_slanted_gutters_keep_the_actual_polygons_and_read_right_to_left():
     rendered = hybrid_service.build_page(source,frames,[1,2,3],[[],[],[]],found)
     assert overlaps(rendered) is None
     assert rendered.panels[0].polygon == [(x/1024,y/1440) for x,y in found[0]]
+    # A fragment (hands only) is protected; it anchors only a speaker it can only be.
+    fragment = lambda cast: [{'cast': cast, 'head': [10, 20, 60, 80], 'source': 'fragment'}]
+    rendered = hybrid_service.build_page(source,frames,[1,2,3],[fragment('extra:1'),fragment(None),[]],found)
+    first, second = rendered.in_order()[:2]
+    assert [a.speaker_ref for a in first.anchors] == ['extra:1'] and len(first.protected) == 1
+    assert second.anchors == [] and len(second.protected) == 1
 
 
 def test_frame_gutters_allow_a_small_head_intrusion_but_not_white_scenery():
