@@ -117,6 +117,8 @@ class ComicHybrid:
         negative=', '.join(filter(None,(req.image.get('negative_prompt'),
             'comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
             'dividing lines, inner borders, duplicate people, extra people, extra heads, speech bubbles, text, lettering')))
+        # A changed frame prompt gets a separate stream, excluding the former +1/+2 pair.
+        stream=2+int(service._hash({'frame':pi,'prompt':prompt,'negative_prompt':negative})[:8],16)%(2**32-4)
         attempts=record.setdefault('attempts',[])
         original=source
         for attempt in range(3):
@@ -128,7 +130,7 @@ class ComicHybrid:
                 w,h=(max(256,round(side/16)*16) for side in (fw,fh))
                 w,h=size(f'{w}:{h}',min(hybrid.CROP_PIXELS/1024**2,max(.25,w*h/1024**2)))
                 request={**req.image,'prompt':prompt,'negative_prompt':negative,'init':init,'strength':.9,'ratios':[f'{w}:{h}'],
-                         'megapixels':w*h/1024**2,'seed':(req.image['seed']+pi*2+attempt)%2**32}
+                         'megapixels':w*h/1024**2,'seed':(req.image['seed']+pi*2+stream+attempt)%2**32}
                 assert size(request['ratios'][0],request['megapixels'])==(w,h)
                 self.sam.release()
                 model=getattr(self.faces,'_model',None)

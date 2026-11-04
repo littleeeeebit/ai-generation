@@ -441,7 +441,8 @@ def test_full_frame_redraw_composite_verifies_pixels_outside_the_frame(tmp_path,
         HybridComposite().run(req,ctx)
 
 
-def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch):
+@pytest.mark.parametrize('page_seed',[0,7,2**32-1])
+def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page_seed):
     from types import SimpleNamespace
     from studio.recipes.hybrid import Actor,ComicHybrid,HybridRequest,Panel
 
@@ -449,7 +450,7 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch):
     recipe=ComicHybrid(None,SimpleNamespace(detect=lambda im:[]),SimpleNamespace(persons=lambda im:detected),
                        SimpleNamespace(release=lambda:None),None)
     req=HybridRequest.model_construct(episode_id='synthetic',run_id='new-run',
-        image={'prompt':'TOP RIGHT PANEL: classroom. Exactly one foreground person.','seed':7},
+        image={'prompt':'TOP RIGHT PANEL: classroom. Exactly one foreground person.','seed':page_seed},
         actors={'lead:1':Actor(name='Lead',tags='short hair')},
         panels=[Panel(id='p',cast=['lead:1'],description='classroom')],style='ink')
     record={'attempts':[{'attempt':0,'artifact':1,'source':1,'detected_bodies':[],'detected_faces':[]},
@@ -470,6 +471,12 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch):
     assert receipt['artifact']==3 and receipt['source']==6 and 0<=receipt['seconds']<10
     assert receipt['detected_bodies']==detected and receipt['detected_faces']==[] and 'review' not in receipt
     assert [key for key,_ in steps if key.startswith('redraw:')]==['redraw:0:1']
+    request=next(body for key,body in steps if key.startswith('redraw:'))
+    assert 0<=request['seed']<2**32
+    assert request['seed'] not in {(page_seed+i)%2**32 for i in (0,1,2)}
+    steps.clear()
+    recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
+    assert next(body for key,body in steps if key.startswith('redraw:'))==request
 
 
 def test_hybrid_receipts_resume_without_replacing_newer_work(tmp_path):

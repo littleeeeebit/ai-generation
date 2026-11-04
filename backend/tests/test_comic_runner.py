@@ -529,7 +529,10 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert len(w.t2i.requests)==2
     composition,redraw=w.t2i.requests
     assert redraw['reference']==composition['reference'] and redraw['init'] is not None and redraw['strength']==.9
-    assert redraw['seed']==(composition['seed']+1)%2**32
+    stream=2+int(service._hash({'frame':0,'prompt':redraw['prompt'],
+                              'negative_prompt':redraw['negative_prompt']})[:8],16)%(2**32-4)
+    assert redraw['seed']==(composition['seed']+stream+1)%2**32
+    assert redraw['seed'] not in {(composition['seed']+i)%2**32 for i in (0,1,2)}
     assert redraw['prompt'].count('Episode style:')==1 and 'short hair' in redraw['prompt']
     assert 'wide establishing view' in redraw['prompt'] and 'waist-up view' not in redraw['prompt']
     assert 'Exactly TWO panels' not in redraw['prompt']

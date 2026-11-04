@@ -551,3 +551,57 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 
 Result: 60 passed in 95.87 seconds. The full repository gate remains server-owned;
 the live normal-render-review acceptance remains blocked by the actual model outputs.
+
+## Approved fresh-seed recheck: people checks recovered, pose gate blocked
+
+The person approved changing only the frame seed derivation, another backend restart
+and one additional pair of fresh-seed redraws. The frame stream now hashes its frame
+index, positive prompt and negative prompt. Its offset is
+`2 + int(hash[:8], 16) % (2^32 - 4)`; the actual seed is the page seed plus twice the
+frame index plus this offset plus the attempt, modulo 2^32. This excludes the former
+`page_seed + frame*2 + 1/2` pair while keeping unchanged requests deterministic. The
+whole-page seed and saved composition request remain unchanged. Tests cover zero,
+ordinary and maximum page seeds, the former-pair exclusion and identical replay requests.
+
+The backend restart returned 202 and exit code 75; the app restarted it as PID 82992
+on port 52551. Visible Chrome over CDP clicked Retry in the same restricted episode
+editor. Job 57 reused composition 48 and init 49, then sampled artifact 63 at
+336 × 816 with seed 4211868473. It took 53.250 seconds, including pipeline loading,
+and the sampled whole-card peak was 7864 MiB.
+
+This output passes the original failing checks: two foreground bodies, two faces,
+and valid face ownership. Visual inspection confirms two people together in one
+continuous scene, with no inner panel. The next existing safety check stopped the
+run before SAM or Anima correction: `pose detection found no reliable torso landmark`.
+The saved first person's shoulder/hip scores are 2.3374786, 2.9657912, 2.0267594 and
+1.7945993. Each is below the existing calibrated RTMW threshold 2.9885. No threshold,
+pose rule, mask check, correction or assignment logic was weakened.
+
+Only one draw from this approved pair was used. The second fresh seed, 4211868474,
+has not been sampled. Retry with the current triggers would reuse output 63 and
+stop at the same pose gate; pose-evidence failures are outside the current automatic
+frame-redraw trigger. Extending that trigger requires a scope decision, rather than
+silently treating the pose uncertainty as a count failure. Normal render review is
+still not reached, and this remains an incomplete acceptance condition.
+
+Evidence is under `artifacts/hybrid-frame-redraw/results/fresh-seeds/`. Its
+`all-redraws-grid.png` includes the original frame, all five redraws from the three
+checks and last attempted page 65, explicitly not accepted. The pixel/retention check
+printed `5 redraw composites: 0 changed pixels outside frame; earlier artifacts unchanged; 0 new whole-page draws`.
+Both earlier jobs' artifacts match their saved receipts unchanged. The app's attempt
+history shows artifact 63 with the two bodies and faces, followed by the pose review
+reason. The Vite listener PID 84856 was verified as `node.exe` serving this frontend
+and killed with `taskkill /PID 84856 /F` afterward. The person's backend stays running.
+
+The affected hybrid and runner checks passed 60 cases in 106.97 seconds after the
+seed change. The expanded seed-boundary regression then passed its three cases in
+6.24 seconds. The cleanup audited the changed hybrid and runner tests and their
+existing cancellation, saved-output and composite checks: none was obsolete,
+superseded, duplicate or an expired skip/xfail, so none was removed. The unchanged
+frontend build/lint and earlier API evidence still apply. The full repository gate
+remains pending and server-owned.
+
+After this live check, the same affected hybrid/runner command passed all 62 cases
+in 93.20 seconds, including the expanded seed-boundary parameters. `git diff --check`
+passed. The remaining live blocker is the unmodified pose-evidence gate, not a failed
+focused regression or a new whole-page composition.
