@@ -1029,3 +1029,61 @@ as the canonical serialized graph bytes. The rebuilt counts are 63 documents, 38
 The checker remains under `artifacts/hybrid-frame-redraw/review-round-4/check_graph.py`.
 The corpus update uses the existing document summarizer for this verification document
 only. Full repository verification remains server-owned.
+
+## Review round 6: repair the shared refresh source
+
+Maintenance commit `5c93736` changed the decision count back from 71 to 72.
+The existing tracked-input regression reproduced the recurrence: one failure and
+two passes in 20.24 seconds. Correcting the graph alone in round 4 had not repaired
+the source of the refresh, so that earlier passing snapshot did not prevent this
+failure.
+
+The person explicitly extended this repair to the shared generator in the sibling
+`wiki-agent` repository. Its `tool/repo_graph.py` enumerated both tracked and
+untracked decisions. It now uses only Git's tracked list. The shared repair is
+committed separately as `2be9e68`; unrelated edits in that repository are untouched.
+The untracked local decision in this repository is neither read, published nor
+removed by the repaired enumeration.
+
+There is one other affected aggregate: the count of injectable decisions. Both
+counts come from the same filtered records. Three writing entry points use that
+shared graph builder: merge preparation, startup index refresh and the graph
+command. The two other inventory sources, project pages and corpus documents,
+remain covered by this repository's existing regression.
+
+The shared worktree test now covers a table of ignored and ordinary untracked
+records, each with and without injection triggers. Each case keeps tracked records
+in both checkouts and requires identical graph data and serialized bytes. It also
+requires correct total and injectable counts and an unchanged local record.
+Before the production fix, the ordinary untracked cases failed and the ignored
+cases passed: two failures and two passes in 6.83 seconds.
+
+Focused checks in the shared repository used the same Conda runtime:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest -o addopts= tool/test_repo_graph.py tool/test_maintenance.py -q --tb=short
+```
+
+Result: `17 passed in 12.25s`. The empty additional-options setting runs these
+selected files serially because this Conda environment does not have the sibling
+repository's configured parallel-test plugin. An initial invocation without that
+override failed during argument parsing; it ran no tests. No dependency was added.
+
+The test-cleanup pass audited the expanded shared worktree test, its graph and
+merge-indexing neighbors, and this repository's inventory test. The existing
+worktree regression was expanded rather than duplicated; its ignored-file and
+repository-name protections remain. No tests were removed, skipped or weakened.
+
+After the shared fix, two consecutive refreshes in a fresh process against this
+checkout preserved every graph byte, including counts of 71 decisions and 11
+injectable decisions. The local untracked record remained present.
+`test_repeated_refresh_preserves_tracked_graph` passed. The original Conda command
+for `backend/tests/test_wiki_graph.py` then passed all three cases in 1.50 seconds.
+`test_clean_tracked_snapshot_rebuilds_committed_graph` also passed against the final
+tracked snapshot, reproducing the complete graph and its canonical bytes. These
+assertion-based checks remain in the owned trial artifacts directory.
+
+This source change does not reload modules in an already-running wiki-agent
+process. Restart wiki-agent before its next maintenance run so it loads the
+repaired enumeration. No host process was restarted here. Application rendering,
+GPU generation and the full server-owned gate are outside this focused recheck.
