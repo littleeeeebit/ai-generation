@@ -121,12 +121,22 @@ class ComicHybrid:
         stream=2+int(service._hash({'frame':pi,'prompt':prompt,'negative_prompt':negative})[:8],16)%(2**32-4)
         attempts=record.setdefault('attempts',[])
         original=source
+        fw,fh=frame[2]-frame[0],frame[3]-frame[1]
+        if 'init_source' not in record:
+            record['init_source']=original
+            for candidate in reversed(attempts):
+                if not all(key in candidate for key in ('source','detected_bodies','detected_faces')):continue
+                try:
+                    candidate_bodies=hybrid.foreground(candidate['detected_bodies'],len(req.panels[pi].cast),(fw,fh))
+                    hybrid.face_owners(candidate_bodies,candidate['detected_faces'])
+                except hybrid.Review:continue
+                record['init_source']=candidate['source'];break
         for attempt in range(3):
             if attempt>=len(attempts):attempts.append({'attempt':attempt,'artifact':source})
             receipt=attempts[attempt]
             if attempt:
-                [init]=self._step(req,ctx,f'redraw-init:{pi}','comic.hybrid_crop',{'source':original,'box':list(frame),'resize':False})
-                fw,fh=frame[2]-frame[0],frame[3]-frame[1]
+                [init]=self._step(req,ctx,f'redraw-init:{pi}','comic.hybrid_crop',
+                    {'source':record['init_source'],'box':list(frame),'resize':False})
                 w,h=(max(256,round(side/16)*16) for side in (fw,fh))
                 w,h=size(f'{w}:{h}',min(hybrid.CROP_PIXELS/1024**2,max(.25,w*h/1024**2)))
                 request={**req.image,'prompt':prompt,'negative_prompt':negative,'init':init,'strength':.9,'ratios':[f'{w}:{h}'],
@@ -250,6 +260,7 @@ class ComicHybrid:
                 if previous.get('raw')==raw:
                     old=next((p for p in previous.get('panels',[]) if p['id']==panel.id),{})
                     record['attempts']=copy.deepcopy(old.get('attempts',[]))
+                    if 'init_source' in old:record['init_source']=old['init_source']
                 analysis['panels'].append(record)
                 source,cut,bodies,owned,keypoints,scores=self._frame_people(req,ctx,pi,frame,source,analysis,record)
                 image=self._image(ctx,source);analysis['source']=source

@@ -95,6 +95,27 @@ def test_a_balloon_stays_off_faces_and_keeps_to_the_top_right_when_it_can():
     assert box[1] < (y + h / 2) * H, "the upper half: nothing forces it lower"
 
 
+@pytest.mark.parametrize('head_bottom,blocked',[(500.1,True),(500.0,False),(499.9,False)])
+def test_head_overlap_below_raster_resolution_is_not_a_clean_position(head_bottom,blocked):
+    panel=Panel(polygon=rect(0,0,1,1))
+    occ=bubbles.Occupancy([(200,100,400,head_bottom)],[],None,None)
+    field=bubbles.Field(panel,occ,[])
+    measured=field.measure([100],[500],200,100,(0,0,200,100),None,[],[])
+    assert bool(measured['face'][0]>0)==blocked
+
+
+def test_balloon_search_measures_its_stored_coordinates(monkeypatch):
+    panel=Panel(polygon=rect(0,0,1,1))
+    occ=bubbles.Occupancy([(100,200,700,500.02)],[],None,None)
+    field=bubbles.Field(panel,occ,[])
+    monkeypatch.setattr(field,'positions',lambda *args:(np.array([100.06]),np.array([500.03])))
+    line=say()
+    box,_,explain,flag=bubbles.search(field,line,lettering.EMOTION_FONT['normal'],None,[],[],(40,40))
+    assert flag=='collision' and explain['face']>0
+    stored=bubbles._box(*box)
+    assert stored.y*H<500.02
+
+
 def test_bodies_cost_less_than_faces_but_are_avoided_when_the_panel_allows():
     r = rec(bodies=[(0.0, 0.0, 0.65, 1.0)])  # the left 65% is a body: the rest holds the balloon at the panel's scale
     _, [record] = placed(page_of(say()), r)

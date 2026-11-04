@@ -442,7 +442,8 @@ def test_full_frame_redraw_composite_verifies_pixels_outside_the_frame(tmp_path,
 
 
 @pytest.mark.parametrize('page_seed',[0,7,2**32-1])
-def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page_seed):
+@pytest.mark.parametrize('candidate',['missing','valid','extra_heads','latest'])
+def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page_seed,candidate):
     from types import SimpleNamespace
     from studio.recipes.hybrid import Actor,ComicHybrid,HybridRequest,Panel
 
@@ -462,6 +463,12 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
                         {'attempt':1,'artifact':99,'source':98,'seconds':999,'detected_bodies':[],
                          'detected_faces':[],'review':'stale failure'},
                         {'attempt':2,'artifact':97,'seconds':998}]}
+    expected_init=1
+    if candidate!='missing':record['attempts'][1]['detected_bodies']=detected
+    if candidate=='extra_heads':record['attempts'][1]['detected_faces']=[((30,25,70,60),.9),((80,25,110,60),.9)]
+    if candidate in ('valid','latest'):expected_init=98
+    if candidate=='latest':
+        record['attempts'][2].update(source=96,detected_bodies=detected,detected_faces=[]);expected_init=96
     steps=[]
     outputs={'comic.hybrid_crop':2,'t2i.moss':3,'comic.page_cut':4,'comic.hybrid_mask':5,'comic.hybrid_composite':6}
     def step(req,ctx,key,name,request,span=(0,1)):
@@ -477,11 +484,14 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     assert receipt['detected_bodies']==detected and receipt['detected_faces']==[] and 'review' not in receipt
     assert [key for key,_ in steps if key.startswith('redraw:')]==['redraw:0:1']
     request=next(body for key,body in steps if key.startswith('redraw:'))
+    assert record['init_source']==expected_init
+    assert next(body for key,body in steps if key=='redraw-init:0')['source']==expected_init
     assert 0<=request['seed']<2**32
     assert request['seed'] not in {(page_seed+i)%2**32 for i in (0,1,2)}
     steps.clear()
     recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record)
     assert next(body for key,body in steps if key.startswith('redraw:'))==request
+    assert next(body for key,body in steps if key=='redraw-init:0')['source']==expected_init
     assert len(pose_calls)==1 and receipt['pose_scores']==scores.tolist()
 
 

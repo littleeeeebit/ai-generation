@@ -507,6 +507,30 @@ def test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corre
     assert len(w.t2i.requests) == 1 and len(w.paint.reference_requests) == requests
 
 
+def test_partial_segmentation_resume_keeps_the_saved_init_choice(world,monkeypatch):
+    from studio.engine.tagger import Tag
+
+    w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    persons=recipe.bodies.persons;detections=[]
+    def detect(im):
+        detections.append(im.size);return [] if len(detections)==1 else persons(im)
+    monkeypatch.setattr(recipe.bodies,'persons',detect)
+    tag=recipe.tagger.tag;tags=[]
+    def identify(im):
+        tags.append(im.size);return [Tag('long_hair',0,.9)] if len(tags)==1 else tag(im)
+    monkeypatch.setattr(recipe.tagger,'tag',identify)
+    ep=run_to(w,episode(w))
+    assert ep['run']['status']=='stopped' and 'uniquely identify' in ep['run']['error']
+    assert len(w.t2i.requests)==2 and not w.paint.reference_requests
+    first=min(ep['pages'][0]['panels'],key=lambda p:p['order'])['id']
+    raw=ep['panels'][first]['snapshot']['hybrid']['raw']
+    assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
+    ep=resume(w,ep)
+    assert ep['run']['status']=='done',ep['run']
+    assert len(w.t2i.requests)==2
+    assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
+
+
 @pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])
 def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monkeypatch, failure):
     from studio.comic import hybrid, service

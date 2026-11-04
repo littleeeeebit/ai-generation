@@ -667,3 +667,148 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 Result: 88 passed in 224.38 seconds. `git diff --check` passed. Full repository
 verification is still server-owned; no `done-report` is claimed while the required
 normal render review remains unmet.
+
+## Saved two-person init and completed page-1 recovery, 2026-11-04
+
+The person selected `Use saved two-person init (Recommended)`: use the latest saved
+candidate passing the existing foreground-count and head-ownership checks as the
+next frame init, preserve that choice for resume, restart the backend and permit one
+additional pair at strength 0.9. The shared rule selects from actual saved detections;
+there is no artifact-ID or page-coordinate lookup in production. If no candidate
+qualifies, the original drawn frame remains the init. The choice is saved before
+sampling and copied through partial-segmentation recovery, so a later candidate cannot
+change the request or spend another draw during unchanged Retry. The two-attempt cap,
+pose threshold, SAM safety and identity checks remain enforced.
+
+The revised requirement includes the previously approved single-scene frame prompt,
+fresh deterministic frame seed stream and retry on insufficient torso/head pose
+evidence. It also includes repairing an actual lettering failure found after the art
+completed, described below. Whole-page composition, its seed, layout selection,
+Anima corrections, SnapRef, assignment and the `moss_page` image renderer are unchanged.
+`hybrid.VERSION` remains 4 and `HybridRequest` is unchanged. These development rechecks
+do not make ordinary Retry an unbounded reroll.
+
+After the authorized restart, backend PID 70300 served port 41390. Visible Chrome over
+CDP clicked the existing Retry button in the restricted normal episode editor. Job 59
+reused raw composition 48 and selected working page 65, containing the two-person
+redraw 63. Init crop 70 is pixel-identical to that page's actual top-right frame
+`[701, 0, 1024, 807]`. Artifact 71 used seed 4211868473, 336 × 816 and strength 0.9.
+It took 52.063 seconds including pipeline loading. The sampled whole-card MOSS peak
+was 7822 MiB; the complete six-person correction run peaked at 9091 MiB of 10240 MiB.
+No second draw from this last pair was needed.
+
+The raw detector returned three body proposals and two faces on 71. The existing
+foreground filter discarded the small background proposal; the two scripted people
+passed head ownership and pose validation. All four frames, six SAM masks and six
+reference assignments passed without manual masks or altered thresholds. Anima
+corrections 87–92 formed final composite 93 and cuts 94–97. Final identity checks
+passed. Frame composite 74 and every earlier failed output remain managed artifacts.
+
+| Retained redraw | Seconds, including pipeline loading | Result at its actual checks |
+| --- | --- | --- |
+| 50 | 104.938 | Extra comparable people / inner panels |
+| 54 | 36.203 | One foreground person instead of two |
+| 57 | 50.297 | Extra comparable people / inner panels |
+| 60 | 36.937 | One foreground person instead of two |
+| 63 | 53.250 | Count and heads passed; reliable torso evidence missing |
+| 67 | 51.360 | One foreground person instead of two |
+| 71 | 52.063 | Foreground, heads and pose passed; six corrections completed |
+
+### The actual lettering blocker and shared repair
+
+Job 59 stopped after successful art correction with
+`panel 4: the fitted dialogue overlaps a protected head`. Readback of this job's saved
+proposed page, detections and placements showed a numerical mismatch: the search
+box started at y 1910.4126984127, but storing its normalized coordinates at four
+decimals moved it to y 1910.4. The protected head ended at y 1910.41151283185. The
+stored box therefore overlapped by 0.0115128 pixels vertically, about 1.091 square
+pixels. The 128-cell occupancy raster missed this thin intersection. This was an
+actual final-geometry error, not a reason to weaken the final head guard.
+
+Shared balloon search now rounds its dimensions and position to the stored geometry
+before measuring it, and checks exact protected rectangles in addition to raster
+occupancy. The placement cache version advances from 3 to 4, so earlier receipts are
+recomputed; render hashes and saved art are unaffected. There is no collision
+tolerance or page-specific balloon offset. Saved-page replay passed all four fitted
+balloons' head, tail and overflow checks with no rendering. The regression covers
+positive subpixel overlap, touching/disjoint boxes and storage rounding.
+
+The first storage-rounding test fixture used y 500.05, which rounds away from the
+test's head instead of into it. The test run had 64 passes and that new fixture
+failure. Correcting the input to y 500.03 retained the collision assertion; all four
+new cases then passed. No production guard was relaxed and no test was removed.
+
+After another authorized restart, backend PID 50988 served port 25887. Chrome clicked
+Retry again. Job 60 reused composition 48, redraw 71, all masks, corrections 87–92,
+composite 93 and cuts 94–97. It saved no new image artifacts. The shared lettering
+repair completed, and every page-1 panel reached normal `review` with hybrid phase
+`done`. The inspector says character correction and dialogue placement are complete,
+shows original 48, corrected 93, redraw 71 at 52.1 seconds and both person masks.
+The watcher then clicked the existing Cancel control to stop the four-page run at
+this acceptance checkpoint. Page 1 remains in normal review; the whole episode was
+not accepted or exported as finished.
+
+The restricted transport blocked only the unrelated layout-catalogue request when
+the inspector opened. Retry and the actual queue used real routes and outputs; there
+were no browser page errors. A first inspector script timed out because Details was
+collapsed. Opening Details, This page and the first panel through their actual
+controls exposed the production history successfully.
+
+### Final evidence and limits
+
+Evidence is under `artifacts/hybrid-frame-redraw/results/lettering-fix/`:
+`live.json`, `retry.json`, `current.json`, `history.png`, `editor.png`, `pixel-check.json`,
+`final-page.svg`, `final-page.png` and `all-redraws-final-grid.png`. The grid includes
+the original frame, all seven retained redraws with detector overlays and the final
+lettered page. The PNG is rasterized from the current normal page SVG route using
+the existing renderer. It is evidence, not a persisted episode export.
+
+Independent pixel comparison verified all seven frame composites and the final
+six-person composite against their own sources and mask unions. Earlier job artifact
+lists match their original saved receipts unchanged. The final assertion output was:
+
+```text
+7 redraws retained; 8 composites: 0 changed pixels outside masks; 0 whole-page draws; final Retry: 0 new images; 4 panels in review
+```
+
+Visual inspection confirms a continuous two-person top-right scene, a faceless boy,
+the retained three neighboring frames and fitted Korean text off the protected heads.
+Against `manga-craft.md`, the top tier reads right to left into a dominant full-width
+bottom tier (§1–3, editorial/measured evidence). The boy's thought balloon intrudes
+slightly into the neighboring top panel; the bottom narration occupies body space
+and sits well below the top of its tier. Those are editorial limitations under §6,
+not a perfect-placement claim. Anatomy and exact character/style parity are not
+established by this recovery check. The task does not regenerate the other pages.
+
+After capturing the final editor and history, PID 74400 was verified by command line
+as this frontend's Vite `node.exe` and killed with `taskkill /PID 74400 /F`. Port 5173
+has no listener. The person's restarted backend remains running. No paid provider,
+private unrelated record, gallery, log, secret or ComfyUI was accessed.
+
+### Final focused checks and test cleanup
+
+After the code was final, the cleanup audited `backend/tests/conftest.py`,
+`backend/tests/test_comic_hybrid.py`, `backend/tests/test_comic_hybrid_api.py`,
+`backend/tests/test_comic_runner.py` and `backend/tests/test_comic_bubbles.py`.
+The frozen-init parameter cases cover fallback, a valid candidate, rejected extra
+heads and the latest qualifying candidate across zero/ordinary/maximum seeds.
+The partial-segmentation integration test proves a newly passing redraw cannot change
+the already saved init on Retry. These supplement, rather than duplicate, the existing
+pending-step cancellation and fully saved segmentation tests. The exact-head and
+stored-coordinate regressions cover separate failure sites. Existing mask, assignment,
+reading-order, locked-balloon, stale-result and export checks still guard current
+behavior. No obsolete path, superseded test, duplicate observation or expired skip/xfail
+was found; no test was removed.
+
+The final affected command, using the existing conda environment, was:
+
+```powershell
+& "$env:USERPROFILE\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_bubbles.py backend/tests/test_comic_runner.py::test_partial_segmentation_resume_keeps_the_saved_init_choice backend/tests/test_comic_runner.py::test_failed_frame_redraws_once_and_continues_with_its_own_scene backend/tests/test_comic_runner.py::test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples backend/tests/test_comic_runner.py::test_cancel_after_saved_frame_redraw_and_resume_reuses_it backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections backend/tests/test_comic_runner.py::test_a_balloon_collision_stops_the_run_at_the_balloons_until_it_is_moved -q --tb=short --maxfail=2
+```
+
+Result: `164 passed in 316.62s (0:05:16)`. `git diff --check` passed. The earlier frontend
+build and lint evidence applies to the unchanged inspector implementation. No route,
+Pydantic request/response or mirrored frontend constant changed in this repair, so
+there is no API-type contract change. The earlier broad hybrid/runner check's 16-page
+timeout and diagnosed bounded rerun remain recorded above, rather than relabeled as
+a clean full run. Full repository verification is pending and server-owned.
