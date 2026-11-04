@@ -151,7 +151,8 @@ class ComicHybrid:
                 'Artwork only. No speech balloons, captions, lettering, text or background bystanders.')
         negative=', '.join(filter(None,(req.image.get('negative_prompt'),
             'comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
-            'dividing lines, inner borders, duplicate people, extra people, extra heads, speech bubbles, text, lettering')))
+            'dividing lines, inner borders, duplicate people, extra people, extra heads, speech bubbles, text, lettering, '
+            'signature, watermark, artist name')))
         # A changed frame prompt gets a separate stream, excluding the former +1/+2 pair.
         stream=2+int(service._hash({'frame':pi,'prompt':prompt,'negative_prompt':negative})[:8],16)%(2**32-4)
         attempts=record.setdefault('attempts',[])

@@ -59,7 +59,9 @@ INSET = 0.04  # of a column's width, left on each side of a body box
 # A frame is one scene: from the scaffold MOSS kept the frames but split the large ones into panels
 # of their own, and drew balloons of its own (the live run, docs/plans/moss/4-page-layout.md).
 FRAME_CAPTION = "Manga panel frame with a thin black border, one single scene filling the whole frame, no inner panel borders"
-NEGATIVE = "speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel"
+# Live: given the episode style "@wagashi \(dagashiya\)", MOSS signed a frame with an @handle.
+NEGATIVE = ("speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, "
+            "signature, watermark, artist name")
 SFX_CAPTION = "Bold hand-drawn Korean manga sound effect lettering, {fill} letters with a thick {stroke} outline"
 COLOURS = {"#ffffff": "white", "#000000": "black"}
 # Of a sound's box, the most that may lie outside its frame: the frame's cut keeps only the frame's
