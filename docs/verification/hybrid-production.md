@@ -412,7 +412,7 @@ reference and used seeds 3463074745 and 3463074746.
 | Redraw 2 | 54 | 36.203 | 7853 | 1 body, 1 face | Missing one scripted person |
 
 The first duration includes cold MOSS loading. `nvidia-smi` whole-card memory was
-sampled approximately once per second, including desktop and Chrome allocations;
+sampled at roughly one-to-two-second intervals, including desktop and Chrome allocations;
 these are sampled card peaks, not PyTorch allocation peaks. The entire check peaked
 at 8064 MiB on the 10240 MiB card.
 
@@ -475,3 +475,79 @@ size warnings. `npm run lint` passed with six existing warnings in unrelated com
 `git diff --check` passed. The live pixel-check script printed
 `2 redraw composites: 0 changed pixels outside frame; 0 new whole-page draws`.
 The repository-wide gate is pending and remains server-owned.
+
+## Approved prompt repair and one bounded recheck
+
+After inspecting the first failure, the person approved strengthening the shared frame
+prompt, restarting the backend and one fresh pair of redraws from composition 48.
+This is a development recheck after changed redraw inputs, not an automatic third
+attempt on an unchanged request. The production limit remains two redraws for an
+unchanged frame request. The goal still requires page 1 to reach normal render review;
+it has not been reduced to accepting the bounded failure.
+
+The redraw prompt now asks for the complete foreground cast in one continuous anime
+illustration, one camera view and one uninterrupted physical space. It includes only
+the current panel's character descriptions and scene sentence. Its explicit negative
+prompt names comic pages, multiple panels, split screens, inset portraits, collages,
+multiple views, inner borders, duplicated people and extra heads. The whole-page
+prompt and its negative prompt are unchanged.
+
+Changed-request outputs now replace their copied attempt's stale timing, detections
+and review reason, and discard later attempt records from the old cycle in the new
+run's analysis. The earlier run's complete analysis and managed artifacts remain
+retained. An unchanged request still finds its saved output and retains its timing.
+The new regression test exercises a changed output following copied failed receipts,
+including the absence of a stale second attempt after the new first attempt passes.
+
+The approved restart returned 202 and exit code 75. The app restarted the backend as
+PID 86508 on port 56924. Vite was started again with `npm run dev` on 5173. Visible
+Chrome over CDP clicked the same existing Retry button, which returned 202 and ran
+render job 56. The raw composition remained 48 and init 49 was reused. The actual
+saved requests confirm the strengthened positive and negative prompts and strength 0.9.
+
+| Recheck attempt | Artifact | Seconds | Peak whole-card MiB | Detections | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 57 | 50.297 | 7878 | 4 bodies, 3 faces | Extra comparable people |
+| 2 | 60 | 36.937 | 7903 | 1 body, 1 face | Missing one scripted person |
+
+The two frame seeds remained 3463074745 and 3463074746, as derived from the page seed
+and attempt by the existing implementation. Visual inspection shows that each seed
+repeated its broad failure pattern despite the changed prompt: the first produced
+inner panels and extra appearances, and the second produced a single girl. This is
+evidence that the prompt repair alone did not recover this retained frame; it does
+not prove that a different seed or another setting will succeed.
+
+The run again stopped with the exact labelled two-redraw review reason. Page 1 still
+has no accepted corrected output, and no further generation is authorized by the
+one-pair recheck. The app's attempt details show the new artifacts, new times and new
+detections rather than the earlier records. No Anima correction or assignment check
+was weakened to accept these images.
+
+The combined grid is
+`artifacts/hybrid-frame-redraw/results/recheck/all-redraws-grid.png`: original frame,
+both first-check redraws, both recheck redraws and the last attempted page 62, marked
+as not accepted. `recheck/live.json`, `retry.json`, `pixel-check.json` and `history.png`
+record this cycle. The pixel script also fetched the earlier job's artifacts and
+compared them with its first-check receipt: unchanged. All four redraw composites
+(53, 56, 59, 62) have zero changed pixels outside the original frame, and no new
+whole-page draw occurred. Its final output was
+`4 redraw composites: 0 changed pixels outside frame; earlier artifacts unchanged; 0 new whole-page draws`.
+
+After the recheck, `node.exe` PID 75400 was verified as this Vite listener and killed
+with `taskkill /PID 75400 /F`. Port 5173 has no listener. The restarted person's
+backend remains available; no unrelated record or log was read.
+
+The focused hybrid checks passed 60 cases in 99.73 seconds during the repair, and the
+changed-request receipt regression passed independently in 0.94 seconds after the
+final prompt addition. The final test cleanup retains the existing frame-boundary,
+identity, cancellation, same-request reuse and cap tests; the new receipt test covers
+different behavior and supersedes none of them. No test, skip or xfail was removed.
+
+After the live recheck and final cleanup, the affected command was:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_hybrid.py backend/tests/test_comic_runner.py::test_failed_frame_redraws_once_and_continues_with_its_own_scene backend/tests/test_comic_runner.py::test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples backend/tests/test_comic_runner.py::test_cancel_after_saved_frame_redraw_and_resume_reuses_it -q --tb=short --maxfail=2
+```
+
+Result: 60 passed in 95.87 seconds. The full repository gate remains server-owned;
+the live normal-render-review acceptance remains blocked by the actual model outputs.

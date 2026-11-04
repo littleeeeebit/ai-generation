@@ -533,6 +533,9 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert redraw['prompt'].count('Episode style:')==1 and 'short hair' in redraw['prompt']
     assert 'wide establishing view' in redraw['prompt'] and 'waist-up view' not in redraw['prompt']
     assert 'Exactly TWO panels' not in redraw['prompt']
+    assert 'One continuous anime illustration' in redraw['prompt']
+    assert 'all scripted people together' in redraw['prompt']
+    assert {'multiple panels','split screen','inset portrait','duplicate people'}<=set(redraw['negative_prompt'].split(', '))
     width,height=size(redraw['ratios'][0],redraw['megapixels'])
     assert width%16==height%16==0 and width*height<=hybrid.CROP_PIXELS*1.05
     assert all(abs(a-b)<=16 for a,b in zip((width,height),calls[0]))

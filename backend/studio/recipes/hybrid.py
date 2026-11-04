@@ -106,10 +106,17 @@ class ComicHybrid:
         scenes=[line for line in req.image['prompt'].splitlines() if ' PANEL: ' in line]
         scene=scenes[pi] if len(scenes)==len(req.panels) else f'PANEL {pi+1}: {req.panels[pi].description}'
         label=scene.split(':',1)[0]
-        people='\n'.join(f'{a.name}: {a.tags}.' for a in req.actors.values())
-        prompt=(f'A single manga scene filling the image, without borders or inner panels. Episode style: {req.style}.\n'
+        people='\n'.join(f'{req.actors[key].name}: {req.actors[key].tags}.' for key in req.panels[pi].cast)
+        prompt=(f'One continuous anime illustration filling the image edge to edge. Episode style: {req.style}.\n'
+                f'The complete foreground cast has {len(req.panels[pi].cast)} people; show every member together. '
+                'One camera view of one moment in one uninterrupted physical space. '
+                'Show all scripted people together, visible at the same time in this single view. '
+                'No inset portraits, separate views, dividing lines or inner panels.\n'
                 f'{people}\n{scene.split(":",1)[1].strip()}\n'
                 'Artwork only. No speech balloons, captions, lettering, text or background bystanders.')
+        negative=', '.join(filter(None,(req.image.get('negative_prompt'),
+            'comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
+            'dividing lines, inner borders, duplicate people, extra people, extra heads, speech bubbles, text, lettering')))
         attempts=record.setdefault('attempts',[])
         original=source
         for attempt in range(3):
@@ -120,7 +127,7 @@ class ComicHybrid:
                 fw,fh=frame[2]-frame[0],frame[3]-frame[1]
                 w,h=(max(256,round(side/16)*16) for side in (fw,fh))
                 w,h=size(f'{w}:{h}',min(hybrid.CROP_PIXELS/1024**2,max(.25,w*h/1024**2)))
-                request={**req.image,'prompt':prompt,'init':init,'strength':.9,'ratios':[f'{w}:{h}'],
+                request={**req.image,'prompt':prompt,'negative_prompt':negative,'init':init,'strength':.9,'ratios':[f'{w}:{h}'],
                          'megapixels':w*h/1024**2,'seed':(req.image['seed']+pi*2+attempt)%2**32}
                 assert size(request['ratios'][0],request['megapixels'])==(w,h)
                 self.sam.release()
@@ -128,8 +135,10 @@ class ComicHybrid:
                 if model is not None:model.to('cpu')
                 started=time.monotonic()
                 [redrawn]=self._step(req,ctx,f'redraw:{pi}:{attempt}','t2i.moss',request,(.25,.27))
-                receipt.update(artifact=redrawn)
-                receipt.setdefault('seconds',round(time.monotonic()-started,3))
+                if receipt.get('artifact')!=redrawn:
+                    receipt.clear()
+                    receipt.update(attempt=attempt,artifact=redrawn,seconds=round(time.monotonic()-started,3))
+                    del attempts[attempt+1:]
                 self._progress(req,ctx,f'redraw:{pi}:{attempt}',analysis=analysis)
                 [resized]=self._step(req,ctx,f'redraw-resize:{pi}:{attempt}','comic.page_cut',
                     {'source':redrawn,'size':[fw,fh],'boxes':[[0,0,fw,fh]]})
@@ -151,6 +160,7 @@ class ComicHybrid:
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
                 if attempt==2:raise hybrid.Review(f'{label}: {e} after 2 frame redraws') from e
             else:
+                receipt.pop('review',None)
                 return source,cut,bodies,owned
 
     def run(self,req,ctx):
