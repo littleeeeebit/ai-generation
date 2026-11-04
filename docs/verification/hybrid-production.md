@@ -1202,3 +1202,49 @@ style, moss and identity files, 197 passed and 5 failed: `test_comic_style.py`'s
 reader save and four identity "PR base" cases. Two of them were rerun on the
 unchanged parent and failed the same way. They check out an older commit in a
 subprocess, which asserts which `studio` package it imports, and fail there.
+
+## One-click episode loop (2026-11-04)
+
+After the guard, the person asked for a loop of looking at results and fixing them,
+with no hard-coded values, until **Run to end** draws a watchable 10-page episode
+in one click. Later instructions: art style `@wagashi \(dagashiya\)` for the
+episode, a full-body cast reference that is never cropped, a heroine who does not
+look overly mature, the male character as an extra, and fixing the MOSS page
+composition, whose quality was unwatchable.
+
+Setup. A scratch store (`artifacts/oneclick/data2`, git-ignored) and the
+scratch backend on 8765 were restarted on each commit. Vite ran on 5173 and a
+visible Chrome on CDP 9223, driven by Playwright page-level events only. The
+episode was built entirely in the editor:
+
+- `하나의 도서관`, style tags set in 세부 설정 › 에피소드 before any picture;
+- one female slot `하나`, three candidates, candidate 3 picked, then a same-seed
+  redraw;
+- the sheet saved, with `petite, short` added and `no pants` replaced by
+  `black shorts` on the Characters screen;
+- a Korean situation naming 하나 the only lead and 도윤 an extra classmate of
+  average height;
+- 10 pages and Gemini, then **끝까지 실행**.
+
+Findings and the shared fixes made for them, in the order they appeared:
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| A dark-clothed figure masked as its pale face alone | SAM's single best mask was the face | Multimask, then the largest candidate that holds every positive and no negative point and covers at most `MASK_COVER[1]` (`2eb56a4`) |
+| A repaired panel script stopped the run on craft slips (opener shot, repeats, close-up runs, lead margin) | The repair returned the same slips | `settle_craft` puts the craft rules right after the repair; shot, angle and emotion are schema enums (`c435fdc`, `8317f2c`) |
+| MOSS drew 5 frames for 4, or none of the requested proportions | The composition started from noise | It starts from `comic.page_scaffold` of the requested frames at `PAGE_RENDER` strength, with `pagelayout.NEGATIVE`; a frame redraw starts from a scaffold of the frame (`8317f2c`) |
+| Cast references were busts, so MOSS redrew frames as portraits; the heroine looked adult | `PORTRAIT` asked for `adult, portrait, upper body` | `REFERENCE` asks for a full body, standing, on white, with no age word (`d994748`) |
+| A wide shot's small figure stopped the page (no torso landmark) | Too few pixels for landmarks | A distant figure is seeded from its body box (`d994748`) |
+| The extra 도윤 was written `c2`; the repair kept it | The prompt's "character keys (c1, …)" invited new keys | Character keys are the listed ones only, and the error tells the repair to declare anyone else under extras (`70245a0`) |
+| A tiptoe close-up of her feet failed after two redraws | No face, head or torso landmark | A near figure with none of those is a fragment: left as drawn, counted out of assignment (`70245a0`) |
+| The heroine, drawn into the extra's close-up, was taken for him | One shared `shirt` tag was enough evidence | A person tagged only with the other count tag (`1girl` against `1boy`) is never that character (`70245a0`) |
+| A good mask was refused | The hip-midpoint seed fell on a book held at the waist | No separate hip seed; the torso seed already averages the hips (`70245a0`) |
+| Page 5: 3 frames found for 5 | Two frames per column shared one black border line, with no white gutter | A frame short of the count is split on a thin straight ink line near a requested frame edge; a bookshelf edge is not one (`09c18af`) |
+| Page 5: the extra speaks over his hands-only close-up, so there was no tail anchor and detection was uncertain | A fragment had no head to protect or anchor | A fragment's visible part is protected, and it anchors the one unidentified cast member's tail (`4e2d045`) |
+| Page 5 redraw: two touching people's masks overlapped by 202 px | 178 px were 21 loose specks of the boy's mask; 24 px were the seam where the two touch | A whole-person mask keeps only the pieces holding a positive seed. A seam under `SEAM` (0.2%) of the later mask is trimmed off it through `comic.hybrid_mask`, so every pixel still has one owner; more is still refused (`3c5d2c8`) |
+| Page 5 redraw: a mask covered 1.9% of its crop (face plus a sliver of desk) | The torso seed averaged shoulders with hips hidden under the desk, so it fell on the desk edge | The torso is seeded from reliable shoulders, and from the hips only without them (`b96fc69`) |
+
+One change was tried and reverted. Adopting a same-seed redraw with its edited
+groups would have kept `petite, short`. The cast tests pin the deliberate
+retag-from-the-picture behaviour, though, so the height words were added on the
+Characters screen instead.

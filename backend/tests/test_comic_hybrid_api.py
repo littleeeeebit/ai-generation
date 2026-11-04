@@ -273,6 +273,28 @@ def test_single_person_identity_failure_stops_before_acceptance(settings, comic_
             assert get(c, ep)['pages'][0]['panels'][0]['image_id'] == ep['pages'][0]['panels'][0]['image_id']
 
 
+def test_a_cast_stage_lead_is_identified_with_its_slot_count_tag_outside_the_prompt(world):
+    # Live: a boy shared "long_sleeves, ahoge" with the heroine, whose sheet named no gender.
+    from studio.comic import service
+    from studio.jobs.store import Episode, Job
+
+    c = world.c;art = upload(c)
+    lead = character(c, 'Hana', 'brown hair, long hair', [art])
+    ep = new_episode(c, page_count=1)
+    ep['pages'][0]['panels'][0].update(prompt='standing, park', leads=[lead])
+    ep = save(c, ep).json()
+    store = c.app.state.store;row = store.get(Episode, ep['id']);state = service.state(row)
+    state['cast'] = [{'gender': 'female', 'name': 'Hana', 'sheet_id': lead, 'chosen_id': '00000000-0000-0000-0000-000000000001',
+                      'candidates': [{'id': '00000000-0000-0000-0000-000000000001', 'job_id': 1, 'seed': 1, 'tags': '',
+                                      'artifact_id': art, 'status': 'done'}]}]
+    service.put_state(store, row.id, state)
+    ticket = render_panel(c, get(c, ep))
+    assert ticket.status_code == 202, ticket.text
+    request = json.loads(store.get(Job, ticket.json()['job_id']).request_json)
+    assert request['actors'][f'lead:{lead}']['count'] == '1girl'
+    assert '1girl' not in request['image']['prompt']
+
+
 @pytest.mark.parametrize('failure', ['missing_file', 'wrong_pipeline', 'extra_output'])
 def test_unfinished_step_recovery_refuses_missing_or_ambiguous_saved_outputs(world, monkeypatch, failure):
     from studio.comic import hybrid, hybrid_service as hs, service

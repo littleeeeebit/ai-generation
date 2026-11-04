@@ -96,11 +96,17 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
             carry['segmentation'] = {'v': 1, 'analysis': copy.deepcopy(carry['analysis'])}
     else:
         actors, panels = specification(page, sc, es)
+        from studio.comic import cast_stage
+
+        # A lead the cast stage made keeps its slot's count tag, so a boy is never taken for a girl lead.
+        genders = {s.sheet_id: s.gender for s in cast_stage.read(ep) or [] if s.sheet_id is not None}
         for key, actor in actors.items():
             if key.startswith('lead:'):
                 actor['reference'] = service.picture(store, int(key[5:]))
                 if actor['reference'] is None:
                     raise service.Invalid(f"{actor['name']} needs a saved character reference before hybrid rendering")
+                if (gender := genders.get(int(key[5:]))) is not None:
+                    actor['count'] = cast_stage.GENDER[gender].split(',')[0]
         candidates = [key for key, actor in actors.items() if actor['reference'] is not None]
         lead = max(candidates, key=lambda key: ('faceless' not in actors[key]['tags'], sum(key in p['cast'] for p in panels))) if candidates else None
         seed = secrets.randbelow(2**32)

@@ -3,6 +3,7 @@
 import copy
 import math
 import time
+from typing import Literal
 
 import cv2
 import numpy as np
@@ -22,6 +23,12 @@ class Actor(BaseModel):
     tags: str = Field(max_length=2000)
     reference: int | None = None
     loras: list[dict] = Field(default_factory=list, max_length=8)
+    # The lead's count tag from the cast slot that made the sheet, for identification only (a
+    # sheet's tags name no gender): never in the composition prompt or the page's input hash.
+    count: Literal['1girl', '1boy'] | None = None
+
+    def identity(self) -> str:
+        return prompts.join(self.count or '', self.tags)
 
 
 class Panel(BaseModel):
@@ -267,7 +274,7 @@ class ComicHybrid:
                     full.paste(mask.resize((c-a,d-b),Image.Resampling.NEAREST),(a,b))
                     hybrid.validate_separation(full,protected);protected=ImageChops.lighter(protected,full)
                 assigned = hybrid.assign([set(p['tags']) for p in record['people']],
-                                         {key: req.actors[key].tags for key in panel.cast},record.get('fragments',0))
+                                         {key: req.actors[key].identity() for key in panel.cast},record.get('fragments',0))
                 if assigned != [p['cast'] for p in record['people']]:
                     raise hybrid.Review('saved people no longer match their assigned character references')
         else:
@@ -324,7 +331,7 @@ class ComicHybrid:
                     hybrid.validate_separation(full, protected)
                     protected=ImageChops.lighter(protected,full)
                     self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
-                assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].tags for key in panel.cast},
+                assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].identity() for key in panel.cast},
                                        record['fragments'])
                 for person,key in zip(found,assigned,strict=True):person['cast']=key
             self._progress(req,ctx,'segmented',analysis=analysis,
@@ -370,7 +377,7 @@ class ComicHybrid:
                 person['final_tags'] = sorted(found);final_tags.append(found)
                 self._progress(req,ctx,f'verify:{panel.id}:{person["cast"]}',analysis=analysis,composite=composite)
             try:
-                final_ids = hybrid.assign(final_tags, {key: req.actors[key].tags for key in panel.cast},
+                final_ids = hybrid.assign(final_tags, {key: req.actors[key].identity() for key in panel.cast},
                                           record.get('fragments', 0))
             except hybrid.Review as e:
                 raise hybrid.Review(f'panel {req.panels.index(panel)+1}: {e}') from e
