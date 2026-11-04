@@ -35,6 +35,26 @@ def test_frame_count_mismatch_never_invents_missing_frames():
         hybrid.frames(page((512, 720), [1, 2, 1]), 5)
 
 
+def test_a_shared_border_line_splits_frames_only_where_a_frame_was_requested():
+    # Live (page 5): two columns, each two frames against one black line with no white gutter
+    # between them; under them a full-width frame crossed by a dark shelf edge.
+    image = page((1024, 1440), [2, 1])
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 420, 1023, 427), fill="black")  # the tier border, across both columns
+    draw.rectangle((0, 428, 300, 700), fill="black")  # a black shirt running into it on the right
+    draw.rectangle((600, 730, 606, 1439), fill="black")  # the shelf edge in the bottom frame
+    rect = lambda a, b, c, d: [(a, b), (c, b), (c, d), (a, d)]
+    requested = [rect(512, 0, 1023, 400), rect(0, 0, 507, 400), rect(512, 440, 1023, 715), rect(0, 440, 507, 715),
+                 rect(0, 727, 1023, 1439)]
+    found = hybrid.frames(image, 5, requested)
+    assert [(b[1], b[3]) for b in found[:4]] == [(0, 420), (0, 420), (428, 715), (428, 715)]
+    assert found[0][0] > found[1][0] and found[2][0] > found[3][0]  # each tier right to left
+    with pytest.raises(hybrid.Review, match="readable frames"):  # no requested edge near the shelf
+        hybrid.frames(image, 6, requested)
+    with pytest.raises(hybrid.Review, match="readable frames"):  # nothing requested: nothing split
+        hybrid.frames(image, 5)
+
+
 def test_slanted_gutters_keep_the_actual_polygons_and_read_right_to_left():
     from studio.comic.models import Page, Panel, overlaps
     from studio.comic import hybrid_service

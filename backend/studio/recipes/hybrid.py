@@ -274,7 +274,7 @@ class ComicHybrid:
             analysis={'raw':raw,'frames':[],'panels':[]}
             self._progress(req,ctx,'validate-frames',analysis=analysis)
             if image.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
-            polygons=hybrid.frame_polygons(image,len(req.panels))
+            polygons=hybrid.frame_polygons(image,len(req.panels),req.frames)
             frames=[(min(x for x,y in poly),min(y for x,y in poly),max(x for x,y in poly),max(y for x,y in poly)) for poly in polygons]
             ctx.engine.lend_if_cheap()
             analysis.update(frames=frames,frame_polygons=polygons);protected=Image.new('L',image.size)

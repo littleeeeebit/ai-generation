@@ -40,8 +40,13 @@ def _gutters(white, ink, gap):
     return found
 
 
-def frames(image: Image.Image, count: int) -> list[tuple[int, int, int, int]]:
-    """Find white-gutter tiers, then their panels in RTL order, at the image's own size."""
+MIN_FRAME = (.12, .08)  # a frame's least width and height as shares of the page's
+
+
+def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, int, int, int]]:
+    """Find white-gutter tiers, then their panels in RTL order, at the image's own size.
+    `requested`: the polygons (page px) the composition was drawn from; with them, frames short
+    of the count are split on shared borders (see _shared_borders)."""
     if not 1 <= count <= 8:
         raise Review("a comic page needs between one and eight panels")
     w, h = image.size
@@ -52,7 +57,7 @@ def frames(image: Image.Image, count: int) -> list[tuple[int, int, int, int]]:
     rows = _gutters(white.mean(axis=1), ink.mean(axis=1), gap)
     tiers, start = [], 0
     for a, b in [*rows, (h, h)]:
-        if a - start >= h * .08:
+        if a - start >= h * MIN_FRAME[1]:
             tiers.append((start, a))
         start = b
     found = []
@@ -60,13 +65,78 @@ def frames(image: Image.Image, count: int) -> list[tuple[int, int, int, int]]:
         columns = _gutters(white[top:bottom].mean(axis=0), ink[top:bottom].mean(axis=0), gap)
         row, start = [], 0
         for a, b in [*columns, (w, w)]:
-            if a - start >= w * .12:
+            if a - start >= w * MIN_FRAME[0]:
                 row.append((start, top, a, bottom))
             start = b
         found.extend(reversed(row))
+    if len(found) < count and requested:
+        found = _shared_borders(ink, found, count, requested)
     if len(found) != count:
         raise Review(f"found {len(found)} readable frames for {count} scripted panels; inspect the page borders")
     return found
+
+
+SHARED_BORDER = .85  # the share of a frame's width (or height) a shared border line covers in ink
+BORDER_WIDTH = .03  # its thickness at most, as a share of the frame's height (or width)
+BORDER_SNAP = .05  # how far from a requested frame edge it may lie, as a share of the page's height (or width)
+
+
+def _shared_borders(ink, found, count, requested):
+    """Live: MOSS sometimes draws two frames against one black border line with no white gutter
+    between them. While frames are short of the count, split a found frame along the straight ink
+    line that crosses it most completely (its outer 10% excluded: that is its own border), then
+    order the frames as the page reads. A tier's border crosses the page: once one frame is split
+    on a line, another the same line crosses in ink is split there too, even where art as dark as
+    the line (a black shirt) runs into it. Only a line near an edge of the requested frames is a
+    border: a bookshelf's straight dark side is not."""
+    from studio.comic import layouts
+
+    def cut(box, axis, lo, hi):
+        a, b, c, d = box
+        return [(a, b, c, lo), (a, hi, c, d)] if axis == 1 else [(a, b, lo, d), (hi, b, c, d)]
+
+    def fits(box, axis, lo, hi):  # both parts a frame, never a margin strip beside its own border
+        least = MIN_FRAME[axis] * ink.shape[1 - axis]  # axis 1 (a row line): heights against the page height
+        return all(p[axis + 2] - p[axis] >= least for p in cut(box, axis, lo, hi)) and near(axis, (lo + hi) / 2)
+
+    boxes = [(min(x for x, _ in p), min(y for _, y in p), max(x for x, _ in p), max(y for _, y in p)) for p in requested]
+    edges = {axis: [v for q in boxes for v in (q[axis], q[axis + 2])] for axis in (0, 1)}
+
+    def near(axis, at):
+        return any(abs(at - v) <= BORDER_SNAP * ink.shape[1 - axis] for v in edges[axis])
+
+    found, lines = list(found), []
+    while len(found) < count:
+        aligned = [(i, axis, lo, hi) for axis, lo, hi in lines for i, box in enumerate(found)
+                   if box[axis] + (box[axis + 2] - box[axis]) * .1 <= lo < hi <= box[axis + 2] - (box[axis + 2] - box[axis]) * .1
+                   and (ink[lo:hi, box[0]:box[2]] if axis == 1 else ink[box[1]:box[3], lo:hi]).mean() >= SHARED_BORDER
+                   and fits(box, axis, lo, hi)]
+        if aligned:
+            i, axis, lo, hi = aligned[0]
+            found[i:i + 1] = cut(found[i], axis, lo, hi)
+            continue
+        best = None
+        for i, (a, b, c, d) in enumerate(found):
+            region = ink[b:d, a:c]
+            for axis, share in ((1, region.mean(axis=1)), (0, region.mean(axis=0))):
+                n = len(share)
+                for s, e in _bands(share >= SHARED_BORDER):
+                    # a border is a thin line with art on both sides, never a dark area (a black shirt)
+                    if s < n * .1 or e > n * .9 or e - s > BORDER_WIDTH * n \
+                            or share[max(0, s - 4):s].min(initial=1) > .5 or share[e:e + 4].min(initial=1) > .5:
+                        continue
+                    start = b if axis == 1 else a
+                    if (best is None or share[s:e].mean() > best[0]) and fits(found[i], axis, start + s, start + e):
+                        best = (share[s:e].mean(), i, axis, start + s, start + e)
+        if best is None:
+            return found
+        _, i, axis, lo, hi = best
+        found[i:i + 1] = cut(found[i], axis, lo, hi)
+        lines.append((axis, lo, hi))
+    order = layouts.reading([list(f) for f in found])
+    if order is None:
+        raise Review("the split frames have no unambiguous right-to-left order")
+    return [found[i] for i in order]
 
 
 def foreground(found: list, count: int, size: tuple[int, int]) -> list[tuple]:
@@ -101,11 +171,12 @@ def foreground(found: list, count: int, size: tuple[int, int]) -> list[tuple]:
     return sorted(valid[:count], key=lambda item: (item[0][0] + item[0][2]) / 2)
 
 
-def frame_polygons(image: Image.Image, count: int) -> list[list[tuple[int, int]]]:
-    """Keep slanted closed frame outlines when no straight gutter separates their columns."""
+def frame_polygons(image: Image.Image, count: int, requested=None) -> list[list[tuple[int, int]]]:
+    """Keep slanted closed frame outlines when no straight gutter separates their columns.
+    `requested`: the frames the composition was drawn from (see frames)."""
     if not 1 <= count <= 8:raise Review('a comic page needs between one and eight panels')
     try:
-        return [[(a,b),(c,b),(c,d),(a,d)] for a,b,c,d in frames(image,count)]
+        return [[(a,b),(c,b),(c,d),(a,d)] for a,b,c,d in frames(image,count,requested)]
     except Review as original:
         from studio.comic import layouts
 
