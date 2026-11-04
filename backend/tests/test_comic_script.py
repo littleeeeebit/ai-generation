@@ -7,6 +7,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from conftest import wait_for
@@ -18,6 +19,7 @@ from test_expand import FakeServer, completion
 from studio.api.app import create_app
 from studio.comic import bubbles, lettering, script, service
 from studio.comic.models import (
+    Angle,
     Beats,
     EpisodeSettings,
     Line,
@@ -696,7 +698,11 @@ def test_panel_script_rules():
     assert "'c9' is not a listed character or extra key (c1, x1)" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
     assert "page 2 has 1 panel; its split asks for 2" in panels_refused(snap, *TWO[:3])
     assert "page 1 has 3 panels; its split asks for 2" in panels_refused(snap, *TWO[:2], pnl("p5", 1), *TWO[2:])
-    assert "shot" in panels_refused(snap, pnl("p1", 1, shot="closeup"), *TWO[1:])
+    # The camera's closed values are the answer schema's own enums: another one fails the answer itself.
+    for field, value in (("shot", "closeup"), ("angle", "low_angle")):
+        with pytest.raises(ValidationError, match=field):
+            script.PanelsDraft.model_validate_json(panels_answer(pnl("p1", 1, **{field: value}), *TWO[1:]))
+    assert script.PanelsDraft.model_json_schema()["$defs"]["DraftPanel"]["properties"]["angle"]["enum"] == list(get_args(Angle))
     # An answer lists only the scenes its panels are in, so it holds no more scenes than the budget counts.
     spare = [*SCENES, {"key": "s3", "location": None, "lighting_tags": "neon", "time_tags": "night"}]
     assert "scenes.2: 's3' is in no panel" in panels_refused(snap, *TWO, scenes=spare)
@@ -785,7 +791,7 @@ class Scripted:
         return schema.model_validate_json(self.answers.pop(0)), {"tokens_out": 1}
 
 
-def test_a_craft_refusal_goes_back_once_with_its_rule_then_fails():
+def test_a_craft_refusal_goes_back_once_with_its_rule_then_is_put_right():
     snap = psnap(counts=(4,))
     same = panels_answer(GOOD4[0], *(pnl(f"p{i}", 1, shot="bust") for i in (2, 3, 4)), scenes=ONE)
     fake = Scripted(same, panels_answer(*GOOD4, scenes=ONE))
@@ -793,8 +799,27 @@ def test_a_craft_refusal_goes_back_once_with_its_rule_then_fails():
     assert [p.shot for p in doc.panels] == ["wide", "bust", "close_up", "bust"]
     assert any("panels.3.shot: shot variety" in r for r in usage[0]["refused"])
     assert "panels.3.shot: shot variety" in fake.sent[1][-1]["content"]
-    with pytest.raises(script.Rejected, match="shot variety"):
-        script.generate_panels(Scripted(same, same), snap, [], [], "gemini", "m", lambda: None, None)
+    # The repaired answer repeats the slip: the run's third panel takes another angle, nothing else moves.
+    doc, usage = script.generate_panels(Scripted(same, same), snap, [], [], "gemini", "m", lambda: None, None)
+    assert [(p.shot, p.angle) for p in doc.panels] == [("wide", "eye_level"), ("bust", "eye_level"), ("bust", "eye_level"), ("bust", "above")]
+    assert len(usage) == 2 and "refused" not in usage[1]
+
+
+def test_settling_puts_every_refused_craft_rule_right_and_drops_a_broken_continuation():
+    snap = psnap(counts=(4, 4))
+    answer = panels_answer(pnl("a", 1, shot="bust"), pnl("b", 1, shot="bust", cont="a"), pnl("c", 1, shot="close_up"),
+                           pnl("d", 1, shot="close_up"), pnl("e", 2, scene="s2", shot="close_up"), pnl("f", 2, scene="s2", shot="bust"),
+                           pnl("g", 2, scene="s2", shot="bust"), pnl("h", 2, scene="s2", shot="bust"))
+    draft = script.PanelsDraft.model_validate_json(answer)
+    with pytest.raises(ValueError) as refused:
+        script.build_panels(draft, snap, [], [])
+    assert {"opens wide", "shot variety", "dominant panel", "close-up run"} <= {r.split(": ")[1] for r in refused.value.args[0]}
+    good = script.build_panels(draft, snap, [], [], settle=True)
+    assert script.craft_errors(good, script.frame(snap)) == []
+    assert good.panels[0].shot == "wide" and good.panels[4].shot == "wide"  # each scene opens wide
+    assert good.panels[1].continues_from is None  # its source was widened: no longer the same shot
+    assert good.panels[3].shot == "bust"  # the second talking close-up widens
+    assert good.panels[7].angle != "eye_level"  # the third bust running on page 2 turns its angle
     # The prompts teach the rules the checks refuse on.
     assert "never the same shot and angle three panels running" in script.PANEL_INSTRUCTIONS
     assert "4 to 6 by default" in script.PAGE_INSTRUCTIONS and "dominant panel" in script.PAGE_INSTRUCTIONS

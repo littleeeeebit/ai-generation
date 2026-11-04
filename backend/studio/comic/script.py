@@ -14,7 +14,7 @@ import json
 import statistics
 import unicodedata
 import uuid
-from typing import Annotated
+from typing import Annotated, get_args
 
 from pydantic import (
     AfterValidator,
@@ -42,11 +42,13 @@ from studio.comic.models import (
     MAX_SCENES,
     MAX_SFX,
     MAX_STAGED,
+    Angle,
     Beats,
     EpisodeSettings,
     PageSplit,
     PanelsScript,
     Script,
+    Shot,
     length,
     side,
     turns,
@@ -209,13 +211,14 @@ def repair(errors: list[str]) -> str:
 
 
 def generate(expander, base: list[dict], draft_schema, make, what: str, provider: str, model: str, check_cancel,
-             context: int | None = None):
+             context: int | None = None, last=None):
     """A script document from the model, with one repair: (the document, one entry per call: its
     usage when it answered, and `refused`, why its answer was sent back). `make` turns an answer
-    into the document or raises ValueError with the reasons. Raises Rejected after the repair
-    fails, ExpandError when the provider does. `context`: a local call's num_ctx."""
+    into the document or raises ValueError with the reasons; `last`, when given, takes its place
+    for the repaired answer. Raises Rejected after the repair fails, ExpandError when the provider
+    does. `context`: a local call's num_ctx."""
     errors, usage = None, []
-    for _ in range(2):
+    for attempt in range(2):
         check_cancel()
         sent = base if errors is None else [*base, {"role": "user", "content": repair(errors)}]
         try:
@@ -229,7 +232,7 @@ def generate(expander, base: list[dict], draft_schema, make, what: str, provider
         try:
             if draft is None:
                 raise ValueError(["answer: no JSON object"])
-            return make(draft), usage
+            return (last if attempt and last else make)(draft), usage
         except ValueError as e:
             errors = used["refused"] = e.args[0]
     raise Rejected(f"{provider} model {model} gave no valid {what} after one repair: " + "; ".join(errors))
@@ -621,8 +624,10 @@ class DraftPanel(BaseModel):
     page: int
     scene: Key
     cast: list[Key] = Field([], max_length=MAX_LEADS + MAX_PANEL_EXTRAS)
-    shot: Closed
-    angle: Closed
+    # The camera's closed values as the schema's enums: a constrained answer cannot name another
+    # (a free string let Gemini write an angle outside them twice running and stop the episode).
+    shot: Shot
+    angle: Angle
     action_tags: English(200) = ""
     composition: English(200) = ""
     visual_tags: English(300) = ""
@@ -778,6 +783,43 @@ def craft_errors(doc: PanelsScript, split: PageSplit) -> list[str]:
     return errors
 
 
+def settle_craft(doc: PanelsScript, split: PageSplit) -> PanelsScript:
+    """`doc` with what craft_errors refuses put right, each by the smallest change in camera or
+    emphasis: a scene opens on its panel widened to `wide`; the panel completing a shot run takes
+    another angle; the second of two talking close-ups widens to `bust`; a page's top emphasis is
+    raised to LEAD_MARGIN over the median (capped at 1, then the median lowered to keep the margin).
+    A continuation whose shot or angle no longer matches its source loses the link. Repeats until
+    nothing is left or a pass changes nothing."""
+    doc = doc.model_copy(deep=True)
+    for _ in range(4 * max(1, len(doc.panels))):
+        changed = False
+        for m in _measure(doc, split):
+            for _, _, p in m["opens"]:
+                if p.shot not in OPENING_SHOTS:
+                    p.shot, changed = "wide", True
+            for _, k, p in m["repeats"]:
+                p.angle = next(a for a in ("above", "below", "eye_level") if a != m["panels"][k - 1][1].angle)
+                changed = True
+            for i, _, _, _ in m["close_ups"]:
+                doc.panels[i].shot, changed = "bust", True
+            if m["lead"] and m["lead"][0] < LEAD_MARGIN - 1e-9:
+                _, i, _, top, med = m["lead"]
+                ps = [p for _, p in m["panels"]]
+                doc.panels[i].emphasis = min(1.0, med + LEAD_MARGIN)
+                for p in ps:
+                    if p is not doc.panels[i]:
+                        p.emphasis = min(p.emphasis, round(doc.panels[i].emphasis - LEAD_MARGIN, 4))
+                changed = True
+        by_id = {p.id: p for p in doc.panels}
+        for p in doc.panels:
+            t = by_id.get(p.continues_from)
+            if t is not None and (t.shot, t.angle) != (p.shot, p.angle):
+                p.continues_from, changed = None, True
+        if not changed:
+            break
+    return doc
+
+
 def craft_report(doc: PanelsScript | None, split: PageSplit | None, limits: EpisodeSettings,
                  frames: dict[str, list[list[float]]]) -> list[dict]:
     """Per split page, every checklist row the script or the layout decides, each
@@ -811,13 +853,14 @@ def craft_report(doc: PanelsScript | None, split: PageSplit | None, limits: Epis
     return out
 
 
-def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: list[str]) -> PanelsScript:
+def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: list[str], settle: bool = False) -> PanelsScript:
     """The draft as a stored panel script, or ValueError listing every reason it is refused. Keys
     become ids: panel j of page i takes the id of that page's panel j (`layout[i]`: the episode's
     page with the split page's id, its panels in reading order with their line ids, and its sound
     ids), line k of a panel that panel's line k, and the page's sounds its sound ids in order, so
     accepting updates those objects; scene i takes the episode's scene i (`scene_ids`). The listed
-    extras keep their ids; new ones get new ids."""
+    extras keep their ids; new ones get new ids. `settle`: the craft rules are put right
+    (settle_craft) before the check rather than refused."""
     pages, errors = snap["pages"], []
     fixed = {f"x{i}": f"extra:{e['id']}" for i, e in enumerate(snap["extras"], 1)}
     locs = {f"l{i}": l["id"] for i, l in enumerate(snap["locations"], 1)}
@@ -910,6 +953,8 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
         out = PanelsScript.model_validate(doc)
     except ValidationError as e:
         raise ValueError(reasons(e)) from None
+    if settle:
+        out = settle_craft(out, frame(snap))
     if errors := check_panels(out, frame(snap), EpisodeSettings.model_validate(snap["limits"]), {c["id"] for c in snap["leads"]}):
         raise ValueError(errors)
     return out
@@ -925,8 +970,11 @@ def frame(snap: dict) -> PageSplit:
 
 def generate_panels(expander, snap: dict, layout: list[dict], scene_ids: list[str], provider: str, model: str,
                     check_cancel, context: int | None) -> tuple[PanelsScript, list[dict]]:
+    # The repaired answer gets the craft rules put right instead of a refusal: one craft slip must
+    # not stop a whole episode, and the first refusal still lets the model choose its own fix.
     make = lambda d: build_panels(d, snap, layout, scene_ids)
-    return generate(expander, panel_messages(snap), PanelsDraft, make, "panel script", provider, model, check_cancel, context)
+    last = lambda d: build_panels(d, snap, layout, scene_ids, settle=True)
+    return generate(expander, panel_messages(snap), PanelsDraft, make, "panel script", provider, model, check_cancel, context, last)
 
 
 # The response budget. No tokenizer is at hand, so the count is a deliberate overestimate: every
@@ -947,7 +995,8 @@ def _frame(draft: BaseModel, depth: int) -> int:
 
 
 _K, _NUM = "k" * 12, -0.12345678901234567  # the longest key; a float as long as JSON writes one
-PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_K, angle=_K,
+_LONGEST = lambda closed: max(get_args(closed), key=len)
+PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_LONGEST(Shot), angle=_LONGEST(Angle),
                                 emphasis=_NUM, continues_from=_K), 2)  # fmt: skip
 LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_K, text="\r\n" * MAX_BREAKS), 4)  # breaks are not counted characters; CRLF is one
 SFX_FRAME = _frame(DraftSfx(text="", size=_K, anchor=_K, rotation=_NUM), 4)
