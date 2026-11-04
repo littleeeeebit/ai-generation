@@ -70,10 +70,14 @@ shared rules. None of them looks up a page, frame or coordinate.
   landmark is a fragment, such as hands or feet. It is left as drawn and counted out of
   assignment. Its visible part is protected, and it anchors the tail of the one
   unidentified speaker.
+- Close-ups: a body box under `BODY_SCORE` but at least `FACE_BODY` still counts when it
+  alone would hold a detected face that no confident body holds. In a close-up the body
+  lies below the frame, so its box scores weakly while the face does not.
 - Seeds: the torso comes from reliable shoulders, or from the hips only when there are
   no shoulders. A landmark within `EDGE` of its crop's edge is not used: it lies past
-  what the frame shows. A figure whose torso landmarks all lie at the edge is seeded
-  from its head. A far figure with no landmarks is seeded from its body box's centre.
+  what the frame shows. A figure is seeded from its head alone when it has a head and
+  either its torso landmarks all lie at the edge or its body reaches the crop's bottom.
+  A far figure with no landmarks is seeded from its body box's centre.
 - Masks: of SAM's candidates, the largest one is taken that holds every positive
   point, no negative point, and stays within `MASK_COVER`. Only components holding a
   positive point are kept. A seam overlap under `SEAM` is trimmed off the later mask;
