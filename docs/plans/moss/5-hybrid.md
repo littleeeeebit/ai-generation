@@ -82,6 +82,9 @@ shared rules. None of them looks up a page, frame or coordinate.
   point, no negative point, and stays within `MASK_COVER`. Only components holding a
   positive point are kept. A seam overlap under `SEAM` is trimmed off the later mask;
   a larger overlap is refused.
+- Correction: the prompt carries the facial-expression tags (`EXPRESSIONS`) the tagger
+  found on the composed person and that its identity does not name. The acting survives
+  the reference this way.
 - Assignment: a cast-stage lead's identity carries its slot's count tag. A person
   tagged only with the other count tag is never that character.
 
