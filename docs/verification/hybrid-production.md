@@ -1302,3 +1302,37 @@ One change was tried and reverted. Adopting a same-seed redraw with its edited
 groups would have kept `petite, short`. The cast tests pin the deliberate
 retag-from-the-picture behaviour, though, so the height words were added on the
 Characters screen instead.
+
+## Third run: tags then prose (2026-11-05)
+
+The person read the second run's export and judged pages 1, 4 and 5 good and the rest slop:
+- broken panels;
+- clothes and backgrounds that kept changing;
+- no continuity between scenes;
+- a height difference that never varied;
+- no perspective.
+
+They set the prompt format (Danbooru tags, then 500 to 700 characters of prose per panel). They
+asked for SDXL drawing sizes, cropped and never squashed, and reviewed the negative baseline
+(the MOSS guide's tested tags without `nsfw`). Plan 5 records the rules (`792aa11`).
+
+The same episode, "우산 하나", was rescripted in the editor: 40 panels with prose of 492 to 699
+characters and three scene settings. The panel script was accepted with `확정`. The new casts no
+longer fit five layouts: frames on pages 2, 4, 5, 6 and 7 were too narrow for two people side by
+side. The guard disabled `끝까지 실행`, and each page's layout was re-picked with
+`이 쪽 › 레이아웃 고르기` (the first suggestion) before the run.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Every two-person panel of the second run noted "유나 stands left, but the scene stages 유나 right" | The hybrid prompt never carried the staging, and the new prose put the leads on whichever side the model chose | The prose panel's prompt ends with the scene's staging sentence (`staging.hint`), and the script is told to write each person on that side (`792aa11`) |
+| A prose panel ignored the prompt edited in the editor, and monochrome | The prose prompt replaced the panel's own tags | The tags are the people counted, then all of the panel's own tags; the prose follows (`792aa11`) |
+| Page 1: a white band with a second border above the bottom-right panel | MOSS drew a 31 px empty strip panel against the frame, and the frame split on the requested edge kept it | A frame's outer band that runs border, at least a gutter of blank rows, then a second line before the art is cut off. Replayed over the 31 saved compositions, only that frame moves (`f586427`) |
+| From page 2 to 3 the server stopped answering (`/health` over 10 s), and episode reads kept arriving after the tab had left | The run panel's 1.5 s poll started 2.7 s episode reads before the last had finished: 630 stamp asks and 79 back-to-back reads in four minutes, then a backlog of hundreds | One re-read at a time, a call during one making one more after it, and each read spaced by the last one's duration. Afterwards the tab sent about 50 stamp asks a minute, with reads only on change (`d32525f`) |
+| Page 2's first panel: the correction drew 유나's red hair salmon pink | Her sheet held `red hair, pink hair`, both read off her picture (하나's held `grey hair, blue hair`) | A sheet made from a picture keeps its strongest hair and eye colour unless the tagger says they are mixed (`616cb5e`). The existing sheets keep their tags; a new pick reads them again |
+| Page 3 stopped: "found 3 readable frames for 4 after 2 page redraws" | Four full-width rows 289, 250, 191 and 484 px high: MOSS evened the rows, merged two, or drew the people across a gutter | The page is assembled from its scaffold, every frame drawn as a failed frame is redrawn (`a2f3276`) |
+
+Seen good on pages 1 and 2:
+- one-point perspective down the aisles;
+- the same library in every frame;
+- the outfits held (her black jacket and grey trousers, his black hoodie and shorts);
+- 민준 a head taller, standing on his staged side.
