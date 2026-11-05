@@ -42,6 +42,9 @@ from studio.comic.models import (
     MAX_SCENES,
     MAX_SFX,
     MAX_STAGED,
+    PROSE,
+    PROSE_CEILING,
+    SETTING,
     Angle,
     Beats,
     Emotion,
@@ -482,7 +485,7 @@ Return:
 location (l1, …) or null; lighting_tags and time_tags: English Danbooru tags ("window light, soft \
 lighting"; "rain, afternoon"). Panels of one scene share its light. staging: the keys of the \
 {{staged}} of the scene's panels, the one standing on the right first; [] when fewer \
-than two people share the scene.
+than two people share the scene. setting: the place in English, 2 to 3 sentences (at most {SETTING} characters) as it looks in every panel of the scene: its layout, materials, colours, furniture, light and weather, so every panel of the scene draws the same place.
 - extras: {{extras}}. For each: \
 key (x followed by a number after the listed extras' keys); name in Korean; tags: fixed English \
 Danbooru tags that draw them the same way every time, a count tag first (1girl, 1boy, 1other), \
@@ -500,6 +503,7 @@ looking at another, smile").
   - composition: in English, a few words on where things sit in the frame, people named by what \
 they are ("the girl on the right, the boy by the door"), never by their names.
   - visual_tags: English Danbooru tags for the rest: objects, background details, effects.
+  - prose: {PROSE[0]} to {PROSE[1]} characters of English prose, the panel as the illustrator draws it: the camera and the depth (what is in the foreground, middle ground and background, the perspective of the floor and walls), where each person stands (on the side the scene's staging gives them: its first key on the right) and how far from the camera, their pose, gesture and expression, what each wears with its colours (the colours their tags give, or when the tags give none one you choose and keep in every panel), and how tall each is beside the other. People are named by what they are ("the short girl", "the boy"), never by their names. The scene's setting is added for you: do not repeat it.
   - emphasis: 0 to 1, how much room the panel deserves on its page.
   - continues_from: null, or the key of an earlier panel this one continues directly: the same \
 scene, the same shot and the same angle, a moment later.
@@ -596,6 +600,7 @@ class DraftScene(BaseModel):
     lighting_tags: English(200) = ""
     time_tags: English(200) = ""
     staging: list[Key] = Field([], max_length=MAX_STAGED)
+    setting: English(SETTING) = ""
 
 
 class DraftExtra(BaseModel):
@@ -634,6 +639,9 @@ class DraftPanel(BaseModel):
     action_tags: English(200) = ""
     composition: English(200) = ""
     visual_tags: English(300) = ""
+    # An answer may run past PROSE[1] (live: three of 40 panels); build_panels sends it back once
+    # and then cuts it (trim_prose). Past this ceiling it is no answer the budget holds.
+    prose: English(PROSE_CEILING) = ""
     emphasis: float = 0.5
     continues_from: Key | None = None
     lines: list[DraftLine] = []
@@ -866,6 +874,17 @@ def voice(line: DraftLine, cast_of: dict) -> dict:
     return {"speaker_ref": None, "emotion": "narration"}
 
 
+def trim_prose(text: str) -> str:
+    """A prose cut to PROSE[1] characters: at its last full sentence within them, else its last
+    whole word."""
+    text = text.strip()
+    if len(text) <= PROSE[1]:
+        return text
+    head = text[:PROSE[1] + 1]
+    end = max(head.rfind(". "), head.rfind("! "), head.rfind("? "))
+    return head[:end + 1] if end > 0 else head[:head.rfind(" ")].rstrip(" ,;")
+
+
 def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: list[str], settle: bool = False) -> PanelsScript:
     """The draft as a stored panel script, or ValueError listing every reason it is refused. Keys
     become ids: panel j of page i takes the id of that page's panel j (`layout[i]`: the episode's
@@ -925,6 +944,14 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
                 errors.append(f"panels.{i}.sfx.{j}.anchor: {x.anchor!r} is neither 'action' nor in the panel's cast")
         if p.continues_from is not None and p.continues_from.strip() not in panel_keys:
             errors.append(f"panels.{i}.continues_from: {p.continues_from!r} is not a panel key")
+        # A short prose or an empty setting goes back once; the repaired answer is taken as written
+        # (`settle`, as the craft rules): live, Gemini left two of 40 panels at 476 and 494
+        # characters after its repair, and one-click must not stop the episode for that.
+        if not settle and not PROSE[0] <= len(p.prose.strip()) <= PROSE[1]:
+            errors.append(f"panels.{i}.prose: {len(p.prose.strip())} characters; write {PROSE[0]} to {PROSE[1]}")
+    for i, s in enumerate(draft.scenes):
+        if not settle and not s.setting.strip():
+            errors.append(f"scenes.{i}.setting: empty; describe the place in 2 to 3 sentences")
     if errors:
         raise ValueError(errors)
 
@@ -941,7 +968,7 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
                 "id": held["id"], "page_id": page["id"], "order": order, "scene_id": p.scene.strip(),
                 "cast_refs": list(dict.fromkeys(cast_of[r.strip()] for r in p.cast)), "shot": p.shot.strip(),
                 "angle": p.angle.strip(), "action_tags": p.action_tags.strip(), "composition": p.composition.strip(),
-                "visual_tags": p.visual_tags.strip(), "emphasis": p.emphasis, "continues_from": p.continues_from,
+                "visual_tags": p.visual_tags.strip(), "prose": trim_prose(p.prose), "emphasis": p.emphasis, "continues_from": p.continues_from,
                 "lines": [{"id": next(line_ids, str(uuid.uuid4())), **voice(line, cast_of),
                            "text": line.text.strip()} for line in p.lines],
                 "sfx": [{"id": next(sfx_ids, str(uuid.uuid4())), "text": x.text.strip(), "rotation_hint": x.rotation,
@@ -956,7 +983,7 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
         "scenes": [
             {"id": scene_id[s.key.strip()], "location_id": locs[s.location.strip()] if s.location is not None else None,
              "lighting_tags": s.lighting_tags.strip(), "time_tags": s.time_tags.strip(),
-             "staging": [cast_of[r.strip()] for r in s.staging]}
+             "staging": [cast_of[r.strip()] for r in s.staging], "setting": s.setting.strip()}
             for s in draft.scenes
         ],
         "extras": [*snap["extras"], *({"id": new_ids[x.key.strip()], "name": x.name.strip(), "tags": x.tags.strip()} for x in draft.extras)],
@@ -1027,9 +1054,9 @@ def budget(snap: dict, provider: str, local_context: int) -> dict:
     ValueError when the provider cannot hold it (16 × 8 panels is a schema ceiling, not a promise
     that any model writes them in one answer)."""
     lim, n = snap["limits"], sum(p["panels"] for p in snap["pages"])
-    per_panel = (PANEL_FRAME + tokens("x" * (200 + 200 + 300)) + lim["bubbles_per_panel"] * (lim["max_chars"] + LINE_FRAME)
+    per_panel = (PANEL_FRAME + tokens("x" * (200 + 200 + 300 + PROSE_CEILING)) + lim["bubbles_per_panel"] * (lim["max_chars"] + LINE_FRAME)
                  + MAX_PANEL_SFX * (12 + SFX_FRAME))  # fmt: skip
-    per_scene, per_extra = SCENE_FRAME + tokens("x" * 400), EXTRA_FRAME + 64 + tokens("x" * 300)
+    per_scene, per_extra = SCENE_FRAME + tokens("x" * (400 + SETTING)), EXTRA_FRAME + 64 + tokens("x" * 300)
     output = ANSWER_FRAME + n * per_panel + min(n, MAX_SCENES) * per_scene + (MAX_EXTRAS - len(snap["extras"])) * per_extra
     # The prompt of the repair call, the larger of the two: the messages and the longest repair.
     worst = repair(["가" * REPAIR_CHARS] * (REPAIR_REASONS + 1))

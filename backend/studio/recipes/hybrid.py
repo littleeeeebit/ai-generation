@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageChops
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
-from studio.comic import bubbles, hybrid, hybrid_service, lettering, prompts, service
+from studio.comic import bubbles, hybrid, hybrid_service, lettering, pagelayout, prompts, service
 from studio.engine.comic_dependencies import require_hybrid
 from studio.jobs.store import Artifact
 from studio.pipelines.base import Cancelled
@@ -23,8 +23,9 @@ class Actor(BaseModel):
     tags: str = Field(max_length=2000)
     reference: int | None = None
     loras: list[dict] = Field(default_factory=list, max_length=8)
-    # The lead's count tag from the cast slot that made the sheet, for identification only (a
-    # sheet's tags name no gender): never in the composition prompt or the page's input hash.
+    # The lead's count tag from the cast slot that made the sheet (a sheet's tags name no gender):
+    # identification, and a prose panel's Danbooru count tags (hybrid.people_tags). Never in the
+    # page's input hash: a slot's gender does not change once its sheet is made.
     count: Literal['1girl', '1boy'] | None = None
 
     def identity(self) -> str:
@@ -35,6 +36,7 @@ class Panel(BaseModel):
     model_config = ConfigDict(extra='forbid')
     id: str
     description: str = Field(max_length=4000)
+    prose: str = Field('', max_length=2000)
     cast: list[str] = Field(max_length=12)
     loras: list[dict] = Field(default_factory=list, max_length=8)
 
@@ -149,10 +151,9 @@ class ComicHybrid:
                 'No inset portraits, separate views, dividing lines or inner panels.\n'
                 f'{people}\n{scene}\n'
                 'Artwork only. No speech balloons, captions, lettering, text or background bystanders.')
-        negative=', '.join(filter(None,(req.image.get('negative_prompt'),
-            'comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
-            'dividing lines, inner borders, duplicate people, extra people, extra heads, speech bubbles, text, lettering, '
-            'signature, watermark, artist name')))
+        negative=pagelayout.negative(req.image.get('negative_prompt') or pagelayout.BASELINE,
+            'text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
+            'dividing lines, inner borders, duplicate people, extra people, extra heads')
         # A changed frame prompt gets a separate stream, excluding the former +1/+2 pair.
         stream=2+int(service._hash({'frame':pi,'prompt':prompt,'negative_prompt':negative})[:8],16)%(2**32-4)
         attempts=record.setdefault('attempts',[])
@@ -176,15 +177,19 @@ class ComicHybrid:
             if attempt:
                 [init]=self._step(req,ctx,f'redraw-init:{pi}','comic.hybrid_crop',
                     {'source':record['init_source'],'box':list(frame),'resize':False})
-                w,h=(max(256,round(side/16)*16) for side in (fw,fh))
-                w,h=size(f'{w}:{h}',min(hybrid.CROP_PIXELS/1024**2,max(.25,w*h/1024**2)))
+                # Drawn at the SDXL size nearest the frame's shape, started from the frame centred in
+                # it with its edges repeated, and cut back to the frame's shape (hybrid.cover).
+                w,h=hybrid.buckets((fw,fh))[0]
                 # With no saved drawing that passed the people check, the frame as drawn would carry its
                 # wrong figures through a 0.9 redraw (live: two girls again); start from the frame's
                 # scaffold instead, its shape only, as the page itself starts.
-                sketch=init
+                base,box=record['init_source'],list(frame)
                 if record['init_source']==original and req.frames is not None:
-                    [sketch]=self._step(req,ctx,f'redraw-scaffold:{pi}','comic.page_scaffold',
+                    [base]=self._step(req,ctx,f'redraw-scaffold:{pi}','comic.page_scaffold',
                         {'size':[fw,fh],'frames':[[(0,0),(fw,0),(fw,fh),(0,fh)]]})
+                    box=[0,0,fw,fh]
+                [sketch]=self._step(req,ctx,f'redraw-sketch:{pi}','comic.hybrid_crop',
+                    {'source':base,'box':box,'resize':False,'canvas':[w,h]})
                 request={**req.image,'prompt':prompt,'negative_prompt':negative,'init':sketch,'strength':.9,'ratios':[f'{w}:{h}'],
                          'megapixels':w*h/1024**2,'seed':(req.image['seed']+pi*2+stream+attempt)%2**32}
                 assert size(request['ratios'][0],request['megapixels'])==(w,h)
@@ -198,8 +203,9 @@ class ComicHybrid:
                     receipt.update(attempt=attempt,artifact=redrawn,**duration)
                     del attempts[attempt+1:]
                 self._progress(req,ctx,f'redraw:{pi}:{attempt}',analysis=analysis)
+                scaled,cut_box=hybrid.cover((w,h),(fw,fh))
                 [resized]=self._step(req,ctx,f'redraw-resize:{pi}:{attempt}','comic.page_cut',
-                    {'source':redrawn,'size':[fw,fh],'boxes':[[0,0,fw,fh]]})
+                    {'source':redrawn,'size':list(scaled),'boxes':[list(cut_box)]})
                 [mask]=self._step(req,ctx,f'redraw-mask:{pi}','comic.hybrid_mask',
                     {'source':init,'polygons':[[(0,0),(fw-1,0),(fw-1,fh-1),(0,fh-1)]]})
                 [source]=self._step(req,ctx,f'redraw-composite:{pi}:{attempt}','comic.hybrid_composite',
@@ -251,7 +257,8 @@ class ComicHybrid:
 
     def run(self,req,ctx):
         ticket=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
-        if ticket is None or service._hash(ticket[2]['hybrid']['request']) != service._hash(req.model_dump()):
+        # As sent: a field the request left out (a panel without prose) is not its default.
+        if ticket is None or service._hash(ticket[2]['hybrid']['request']) != service._hash(req.model_dump(exclude_unset=True)):
             raise Cancelled
         started=time.monotonic()
         report = ctx.progress
@@ -345,7 +352,10 @@ class ComicHybrid:
                     image=self._image(ctx,source)
                     for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
                         crop=hybrid.crop_box(body,heads,cut.size)
-                        source_box=[crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]]
+                        # Corrected at an SDXL size: the crop grows to its shape, in the frame where it fits.
+                        source_box=list(hybrid.bucket_box([crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]],
+                                                          frame,(0,0,image.width,image.height)))
+                        crop=[source_box[0]-frame[0],source_box[1]-frame[1],source_box[2]-frame[0],source_box[3]-frame[1]]
                         [person_source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':source,'box':source_box},(.25,.27))
                         context=self._image(ctx,person_source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
                         person={'source':person_source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,

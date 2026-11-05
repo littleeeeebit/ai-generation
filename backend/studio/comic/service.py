@@ -291,6 +291,7 @@ def pages(ep: Episode) -> list[Page]:
     st, raw = state(ep), json.loads(ep.pages_json)
     if (held := _sfx_held(ep)) is not None:
         _sfx_give([s for p in raw for s in p["sfx"]], {**held["removed"], **held["pages"]}, PAGE_SFX_HELD, at=True)
+        _text_give(_text_docs(raw, {}, None)["pages"], held.get("text", {}).get("pages", {}))
     ps = Pages.model_validate({"pages": _page_data(raw, st)}).pages
     if any(b.generated is not None for p in ps for b in p.bubbles):
         es = settings(ep)
@@ -404,6 +405,42 @@ def _sfx_give(sounds: list[dict], held: dict, keys: tuple, at: bool = False) -> 
             s["position_locked"] = True
 
 
+# A panel's prose and a scene's setting (models.PROSE, SETTING), which the phase 19.5 base's Panel,
+# PanelScript and Scene forbid: held in the stage state's `sfx.text` per document, by id, as the
+# sounds' fields are. An object written without the field (by the base) keeps what was held.
+TEXT_HELD = (("panels", "prose"), ("scenes", "setting"))
+
+
+def _text_hold(doc: dict | None, old: dict) -> dict:
+    out = {}
+    for kind, key in TEXT_HELD:
+        for o in (doc or {}).get(kind) or []:
+            value = o.pop(key) if key in o else old.get(kind, {}).get(o["id"], "")
+            if value:
+                out.setdefault(kind, {})[o["id"]] = value
+    return out
+
+
+def _text_give(doc: dict | None, held: dict) -> None:
+    for kind, key in TEXT_HELD:
+        for o in (doc or {}).get(kind) or []:
+            if key not in o and o["id"] in held.get(kind, {}):
+                o[key] = held[kind][o["id"]]
+
+
+def _text_docs(pages_raw: list[dict] | None, st: dict, script_raw: dict | None) -> dict:
+    """Each document holding prose or settings, by the name its holder is kept under."""
+    removed = st.get("script", {}).get("pages", {}).get("removed", [])
+    docs = {"removed": {"panels": [q for e in removed for p in e["pages"] for q in p["panels"]]},
+            **{f"run:{rid}": r["result"] for rid, r in st.get("runs", {}).items() if r.get("stage") == "panels" and r.get("result")},
+            **{f"replaced:{e['hash']}": e["panels"] for e in st.get("script", {}).get("panels", {}).get("replaced", [])}}
+    if pages_raw is not None:
+        docs["pages"] = {"panels": [q for p in pages_raw for q in p["panels"]]}
+    if script_raw is not None:
+        docs |= {"script": {"scenes": script_raw.get("scenes")}, "script_panels": script_raw.get("panels")}
+    return docs
+
+
 def _removed_sounds(st: dict) -> list[dict]:
     return [s for e in st.get("script", {}).get("pages", {}).get("removed", []) for p in e["pages"] for s in p["sfx"]]
 
@@ -437,6 +474,9 @@ def _sfx_storage(values: dict, row: Episode | None = None) -> dict:
         "replaced": {e["hash"]: _sfx_hold(_script_sounds(e["panels"]), SCRIPT_SFX_HELD, old.get("replaced", {}).get(e["hash"], {}))
                      for e in st.get("script", {}).get("panels", {}).get("replaced", [])},
     }  # fmt: skip
+    old_text = old.get("text", {})
+    held["text"] = {name: h for name, doc in _text_docs(pages_raw, st, script_raw).items()
+                    if (h := _text_hold(doc, old_text.get(name, {})))}
     out = dict(values)
     if "pages_json" in values:
         out["pages_json"] = json.dumps(pages_raw, ensure_ascii=False)
@@ -485,6 +525,8 @@ def state(ep: Episode) -> dict:
                 _sfx_give(_script_sounds(r["result"]), held["runs"].get(rid, {}), SCRIPT_SFX_HELD)
         for e in st["script"].get("panels", {}).get("replaced", []):
             _sfx_give(_script_sounds(e["panels"]), held["replaced"].get(e["hash"], {}), SCRIPT_SFX_HELD)
+        for name, doc in _text_docs(None, st, None).items():
+            _text_give(doc, held.get("text", {}).get(name, {}))
     _candidate_give(st)
     return st
 
@@ -494,6 +536,8 @@ def script(ep: Episode) -> Script:
         return Script.model_validate_json(ep.script_json)
     raw = json.loads(ep.script_json)
     _sfx_give(_script_sounds(raw.get("panels")), held["script"], SCRIPT_SFX_HELD)
+    for name in ("script", "script_panels"):
+        _text_give(_text_docs(None, {}, raw)[name], held.get("text", {}).get(name, {}))
     return Script.model_validate(raw)
 
 
@@ -2943,9 +2987,12 @@ def doc_hash(doc) -> str | None:
     if doc is None:
         return None
     raw = doc.model_dump(mode="json")
-    for s in raw.get("scenes", []):  # a scene with no staging hashes as before phase 19.5: accepted scripts stay so
-        if not s["staging"]:
-            del s["staging"]
+    # A field added later hashes as before it existed while empty, so accepted scripts stay so:
+    # a scene's staging (phase 19.5) and setting, a panel's prose (TEXT_HELD).
+    for items, field in (("scenes", "staging"), *TEXT_HELD):
+        for item in raw.get(items, []):
+            if field in item and not item[field]:
+                del item[field]
     return _hash(raw)
 
 
@@ -3333,6 +3380,7 @@ def panels_plan(ps: list[Page], sc: Script, recs: dict[str, dict | None] | None 
         for sp in mine:
             q = frames[sp.id]
             q.prompt = ", ".join(t for t in (sp.action_tags, sp.composition, sp.visual_tags) if t.strip())
+            q.prose = sp.prose
             q.leads = [int(r[5:]) for r in sp.cast_refs if r.startswith("lead:")]
             q.extras = [uuid.UUID(r[6:]) for r in sp.cast_refs if r.startswith("extra:")]
             q.scene_id, q.shot, q.angle, q.continues_from = sp.scene_id, sp.shot, sp.angle, sp.continues_from

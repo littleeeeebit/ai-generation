@@ -14,6 +14,9 @@ class CropRequest(BaseModel):
     source: int
     box: tuple[int, int, int, int]
     resize: bool = True
+    # Instead of resizing: the crop scaled uniformly into the centre of this size, its margins
+    # repeating its edges (hybrid.pad), for a drawing that cover() cuts back to the crop's shape.
+    canvas: tuple[int, int] | None = None
     _source: ArtifactRef = PrivateAttr()
 
     @model_validator(mode="after")
@@ -22,6 +25,8 @@ class CropRequest(BaseModel):
         a, b, c, d = self.box
         if not 0 <= a < c <= ref.width or not 0 <= b < d <= ref.height:
             raise ValueError("the hybrid crop is outside its managed source image")
+        if self.canvas is not None and (self.resize or min(self.canvas) <= 0):
+            raise ValueError("a padded hybrid crop needs a positive canvas and no resize")
         return self
 
 
@@ -34,6 +39,8 @@ class HybridCrop:
             image = src.convert("RGB").crop(req.box)
         if req.resize:
             image = image.resize(hybrid.working_size(req.box), Image.Resampling.LANCZOS)
+        elif req.canvas is not None:
+            image = hybrid.pad(image, req.canvas)
         return [Output(image=image, seed=None, params=req.model_dump(), parents=[req.source])]
 
 

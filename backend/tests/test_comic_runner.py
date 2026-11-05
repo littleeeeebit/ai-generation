@@ -21,7 +21,7 @@ from test_comic_bubbles import BalloonInpaint, Bodies, Faces
 from test_comic_candidates import Scorer, install_scorer
 from test_comic_choice import KEY, Jev, reply
 from test_comic_layouts import SIDE, STACK, small_library
-from test_comic_script import SCENES, SITUATION, answer, character, pnl, split_answer
+from test_comic_script import PROSE, SCENES, SITUATION, answer, character, pnl, split_answer
 from test_comic_script import page as split_page
 from test_expand import FakeServer, completion
 
@@ -567,8 +567,10 @@ def test_frame_redraw_keeps_the_complete_multiline_scene(world,monkeypatch,separ
     monkeypatch.setattr(recipe.bodies,'persons',detect)
     ep=episode(w)
     script=json.loads(w.answers[-1])
-    script['panels'][0]['visual_tags']=f'window scene{separator}holding a cup, below'
-    script['panels'][1]['visual_tags']='garden scene with a bench'
+    # A panel is drawn from its prose (hybrid.scene_prompt); its camera still comes from its tags.
+    script['panels'][0]['visual_tags']='window, below'
+    script['panels'][0]['prose']=f'window scene{separator}holding a cup. '+PROSE
+    script['panels'][1]['prose']='garden scene with a bench. '+PROSE
     w.answers[-1]=json.dumps(script,ensure_ascii=False)
     ep=run_to(w,ep)
     assert ep['run']['status']=='done',ep['run']
@@ -620,9 +622,9 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert 'One continuous anime illustration' in redraw['prompt']
     assert 'all scripted people together' in redraw['prompt']
     assert {'multiple panels','split screen','inset portrait','duplicate people'}<=set(redraw['negative_prompt'].split(', '))
+    # Drawn at the SDXL size nearest the frame's shape, never at the frame's own shape stretched.
     width,height=size(redraw['ratios'][0],redraw['megapixels'])
-    assert width%16==height%16==0 and width*height<=hybrid.CROP_PIXELS*1.05
-    assert all(abs(a-b)<=16 for a,b in zip((width,height),calls[0]))
+    assert (width,height)==hybrid.buckets(calls[0])[0]
     st=service.state(w.c.app.state.store.get(Episode,ep['id']))
     run=next(r for r in st['runs'].values() if r['stage']=='page')
     checkpoints=run['hybrid']['checkpoints']
@@ -635,7 +637,11 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     box=analysis['frames'][0];made={a.id:a for a in w.c.app.state.store.job_artifacts(run['job_id'])}
     # No saved drawing passed the people check: the redraw starts from the frame's own scaffold, not
     # the failed drawing, whose crop at the frame's box is what the redraw is composited over.
-    sketch=made[redraw['init']]
+    # It is that scaffold centred in the drawing's size, its margins its edges (hybrid.pad).
+    padded=made[redraw['init']];[scaffold]=json.loads(padded.parent_ids)
+    assert padded.pipeline=='comic.hybrid_crop' and json.loads(padded.request_json)['canvas']==[width,height]
+    assert (padded.width,padded.height)==(width,height)
+    sketch=made[scaffold]
     assert sketch.pipeline=='comic.page_scaffold' and json.loads(sketch.request_json)['size']==[box[2]-box[0],box[3]-box[1]]
     assert any(a.pipeline=='comic.hybrid_crop' and json.loads(a.request_json).get('box')==box for a in made.values())
 
@@ -952,7 +958,8 @@ def test_a_balloon_moved_while_its_artwork_is_drawn_is_drawn_again_where_it_is(w
     assert w.paint.asked.wait(PATIENCE)
     ep = get(w.c, ep)
     b = ep["pages"][0]["bubbles"][0]
-    b.update(box={**b["box"], "x": b["box"]["x"] + 0.01}, position_locked=True)  # moved by hand, still clear
+    step = 0.01 if b["box"]["x"] + b["box"]["w"] + 0.01 <= 1 else -0.01  # inward, wherever placement put it
+    b.update(box={**b["box"], "x": b["box"]["x"] + step}, position_locked=True)  # moved by hand, still clear
     ep = save(w.c, ep).json()
     w.paint.gate.set()
     ep = settle(w, ep)

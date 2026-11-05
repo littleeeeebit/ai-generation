@@ -11,13 +11,17 @@ from studio.jobs.store import Artifact
 
 
 def adopt(ep):
-    """Project the next workflow without changing stored artwork or historical requests."""
-    st = service.state(ep)
+    """Project the next workflow without changing stored artwork or historical requests. The stored
+    stage state is edited as stored: service.state() hands the held fields back to their documents
+    (service._sfx_storage), and a copy without them would read its pages and script without them."""
+    st = json.loads(ep.stage_state_json)
     st['renderer'] = 'hybrid'
     return ep.model_copy(update={'stage_state_json': json.dumps(st)})
 
 
-def specification(page, sc, es):
+def specification(page, sc, es, ps=None):
+    """The page's actors and panels as the hybrid recipe draws them. `ps`: every page of the episode,
+    whose scene panels give a scene's derived staging (the page alone when None)."""
     actors, panels = {}, []
     extras = {str(e.id): e for e in sc.extras}
     for p in page.in_order():
@@ -34,8 +38,14 @@ def specification(page, sc, es):
                              resolved.scene.lighting_tags if resolved.scene else "", resolved.scene.time_tags if resolved.scene else "")
         if prompts.colour_mode(p, es) == "monochrome":
             scene = "monochrome, greyscale, " + scene
-        panels.append({"id": str(p.id), "description": scene, "cast": p.cast(),
-                       "loras": resolved.location.loras if resolved.location else []})
+        panel = {"id": str(p.id), "description": scene, "cast": p.cast(),
+                 "loras": resolved.location.loras if resolved.location else []}
+        # A panel scripted with prose is drawn from its tags, its scene's setting, its prose and the
+        # staging sentence the Anima path ends with (hybrid.scene_prompt); one without hashes as before.
+        if p.prose:
+            hint = service.render_hint(p, sc, es, ps or [page])[0] if p.scene_id is not None else None
+            panel["prose"] = " ".join(t for t in (resolved.scene.setting if resolved.scene else "", p.prose, hint) if t)
+        panels.append(panel)
     return actors, panels
 
 
@@ -60,8 +70,8 @@ def cramped(page) -> list[str]:
         "is found at. Choose another layout in This page › Choose layout, then Draw." for c in small]  # fmt: skip
 
 
-def input_hash(page, sc, es):
-    actors, panels = specification(page, sc, es)
+def input_hash(page, sc, es, ps=None):
+    actors, panels = specification(page, sc, es, ps)
     return service._hash({"version": hybrid.VERSION, "pipeline": "comic.hybrid", "actors": actors, "panels": panels,
                           "geometry": [p.polygon for p in page.in_order()], "style": es.style_tags,
                           "correction": hybrid.CORRECTION, "canvas": hybrid.CANVAS, "adapter": "v2a-pre2"})
@@ -82,7 +92,7 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
     page = service.page_with(ps, target)
     for p in page.in_order():
         service.resolved(p, sc, es, ps)
-    h = input_hash(page, sc, es)
+    h = input_hash(page, sc, es, ps)
     if any((r := service._current_run(st, str(p.id))) and r['status'] == 'running' for p in page.panels):
         raise service.Invalid("this page is already rendering")
     # A resume keeps the composition already drawn, so only a fresh one is refused.
@@ -99,7 +109,7 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
         if 'segmentation' not in carry and old['status'] == 'done' and carry.get('analysis'):
             carry['segmentation'] = {'v': 1, 'analysis': copy.deepcopy(carry['analysis'])}
     else:
-        actors, panels = specification(page, sc, es)
+        actors, panels = specification(page, sc, es, ps)
         from studio.comic import cast_stage
 
         # A lead the cast stage made keeps its slot's count tag, so a boy is never taken for a girl lead.
@@ -156,7 +166,7 @@ def active(store, episode_id, run_id):
     if got is None:return None
     ep, st, run = got
     page = next((p for p in service.pages(ep) if str(p.id) == run['page_id']), None)
-    if page is None or run.get('cancel_requested') or input_hash(page, service.script(ep), service.settings(ep)) != run['input_hash']:
+    if page is None or run.get('cancel_requested') or input_hash(page, service.script(ep), service.settings(ep), service.pages(ep)) != run['input_hash']:
         return None
     return ep, st, run, page
 
@@ -264,7 +274,7 @@ def finish(store, episode_id, run_id, frames, cuts, annotations, timing, placed,
     if page.id != before.id or [p.id for p in page.in_order()] != [p.id for p in before.in_order()]:
         raise ValueError("the hybrid result does not belong to the queued page")
     ps=[page if p.id==page.id else p for p in ps]
-    h = input_hash(page, service.script(ep), service.settings(ep))
+    h = input_hash(page, service.script(ep), service.settings(ep), ps)
     for p, art in zip(page.in_order(),cuts,strict=True):
         pr=st['runs'][run['panel_runs'][str(p.id)]];group=service.group_of(pr);item=group.items[0]
         item.raw_artifact_id=art;item.status='rendered';item.seconds=timing['total'];item.detail=Detail(hash=pr['detail_hash'],status='disabled')

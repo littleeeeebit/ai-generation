@@ -161,6 +161,12 @@ def test_an_old_script_loads_with_an_empty_staging_and_keeps_its_hash():
     assert sc.scenes[0].staging == []
     doc = PanelsScript.model_construct(**{**old, "scenes": [Scene.model_validate(s) for s in old["scenes"]]})
     assert service.doc_hash(doc) == service._hash(old), "an accepted panel script stays accepted"
+    # So does one written before the panel prose and scene setting.
+    panel = {"id": str(uuid.uuid4()), "page_id": str(uuid.uuid4()), "order": 0, "scene_id": old["scenes"][0]["id"],
+             "cast_refs": [], "shot": "wide", "angle": "eye_level", "action_tags": "", "composition": "", "visual_tags": "",
+             "emphasis": 0.5, "continues_from": None, "lines": [], "sfx": []}  # fmt: skip
+    doc = PanelsScript.model_validate({**old, "panels": [panel]})
+    assert doc.panels[0].prose == "" and service.doc_hash(doc) == service._hash({**old, "panels": [doc.panels[0].model_dump(mode="json", exclude={"prose"})]})
 
 
 def test_accepting_the_panel_script_writes_the_staging(world):  # noqa: F811

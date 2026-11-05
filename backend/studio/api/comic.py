@@ -1780,7 +1780,7 @@ def router(settings: Settings) -> APIRouter:
         resolved = {}
         from studio.comic import hybrid, hybrid_service
         try:
-            actors, panel_specs = hybrid_service.specification(draft, sc, es)
+            actors, panel_specs = hybrid_service.specification(draft, sc, es, ps)
             composition = hybrid.composition_prompt(draft, panel_specs, actors, es.style_tags)
             hybrid_error = None
         except (service.Invalid, prompts.Unbound, prompts.Syntax, hybrid.Review) as e:

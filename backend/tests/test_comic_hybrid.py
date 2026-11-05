@@ -193,6 +193,22 @@ def test_one_actor_keeps_each_panels_location_loras_instead_of_the_last_location
         ['lead', 'location-2'], ['lead', 'location-3']]
 
 
+def test_a_prose_panel_ends_with_its_scenes_staging_so_the_drawing_keeps_each_side():
+    from studio.comic import hybrid_service
+    from studio.comic.models import EpisodeSettings, Page, Panel, Scene, Script, Sheet, Sheets, rect
+
+    girl = Sheet(id=1, name='유나', tags='1girl, long hair, red hair', hash='g', loras=[])
+    boy = Sheet(id=2, name='민준', tags='1boy, short hair, black hair', hash='b', loras=[])
+    scene = Scene(staging=['lead:2', 'lead:1'], setting='A library aisle.')
+    page = Page(index=0, side='left', panels=[Panel(order=0, polygon=rect(0, 0, 1, 1), leads=[1, 2], scene_id=scene.id,
+                                                    prompt='standing', prose='The two stand in the aisle.')])
+    sc = Script(scenes=[scene], sheets=Sheets(characters={1: girl, 2: boy}))
+    [panel] = hybrid_service.specification(page, sc, EpisodeSettings(), [page])[1]
+    assert panel['prose'].startswith('A library aisle. The two stand in the aisle. ')
+    right, left = panel['prose'].split('. ', 2)[2].split('; ')
+    assert 'black hair' in right and right.endswith('on the right') and 'red hair' in left and left.endswith('on the left.')
+
+
 def test_distant_narrow_bystanders_do_not_count_as_a_second_foreground_lead():
     lead = ((20, 0, 480, 700), .94)
     distant = ((500, 180, 630, 580), .9)
@@ -348,11 +364,55 @@ def test_incidental_clothing_tag_does_not_erase_clear_identity_but_close_evidenc
         hybrid.assign([{'short_hair', 'hoodie', 'white_shirt'}, girl], cast)
 
 
+def test_a_prose_panel_reads_danbooru_tags_first_then_its_prose_and_every_moss_negative_starts_from_the_guides():
+    from studio.comic import pagelayout
+
+    actors = {'lead:1': {'name': '유나', 'tags': 'red hair', 'count': '1girl'}, 'lead:2': {'name': '민준', 'tags': 'black hair', 'count': '1boy'},
+              'extra:x': {'name': '점원', 'tags': '1girl, apron'}, 'extra:y': {'name': '행인', 'tags': 'coat'}}
+    panel = {'description': 'walking, sharing umbrella, wide, eye_level, campus walkway, rain, evening', 'cast': ['lead:2', 'lead:1', 'extra:x'],
+             'prose': 'A wet brick walkway. The short girl walks on the right.'}
+    assert hybrid.scene_prompt(panel, actors) == (
+        '2girls, 1boy, walking, sharing umbrella, wide establishing view, eye-level camera, campus walkway, rain, evening. '
+        'A wet brick walkway. The short girl walks on the right. '
+        'Exactly three foreground people: 민준, 유나, 점원. Each appears once, with one head and one body.')
+    assert hybrid.people_tags(['lead:1', 'extra:y'], actors) == [] and hybrid.people_tags([], actors) == ['no humans']
+    # A panel scripted before prose is drawn from its tags as it was.
+    assert hybrid.scene_prompt({**panel, 'prose': ''}, actors).startswith('walking, sharing umbrella, wide establishing view')
+    # The MOSS-Image guide's tested negatives, without nsfw, lead the page's; repeats are dropped.
+    assert pagelayout.NEGATIVE.startswith('worst quality, bad anatomy, watermark, jpeg artifact, ') and 'nsfw' not in pagelayout.NEGATIVE
+    assert pagelayout.negative('a, b', ' b,c ,', '') == 'a, b, c'
+
+
 def test_crop_contains_associated_head_and_working_size_fits_budget():
     box = hybrid.crop_box((50, 80, 120, 300), [((62, 38, 108, 92), .9)], (180, 320))
     assert box[0] < 50 and box[1] < 38 and box[2] > 120 and box[3] > 300
-    w, h = hybrid.working_size(box)
-    assert w % 16 == h % 16 == 0 and w * h <= 1.05 * 1024**2
+    assert hybrid.working_size(box) in hybrid.BUCKETS
+
+
+def test_a_frame_or_person_is_drawn_at_the_nearest_sdxl_size_and_cut_to_its_shape_not_stretched():
+    # A 3.6:1 strip frame (live: drawn at 976×272 and stretched) is drawn at 1536×640 and cut.
+    frame = (976, 272)
+    drawn = hybrid.buckets(frame)[0]
+    assert drawn == (1536, 640)
+    scaled, box = hybrid.cover(drawn, frame)
+    assert abs(scaled[0] / scaled[1] - drawn[0] / drawn[1]) < 2 / scaled[1]
+    assert (box[2] - box[0], box[3] - box[1]) == frame and 0 <= box[1] and box[3] <= scaled[1]
+    # The init picture sits where the cut takes it back out: same content, margins its edges.
+    strip = Image.new("RGB", frame, "white")
+    strip.paste((200, 0, 0), (0, 0, frame[0] // 2, frame[1]))
+    padded = hybrid.pad(strip, drawn)
+    assert padded.size == drawn
+    back = padded.resize(scaled).crop(box)
+    assert back.getpixel((10, frame[1] // 2))[0] > 150 and back.getpixel((frame[0] - 10, frame[1] // 2)) == (255, 255, 255)
+    # A 6.7:1 person crop (live: corrected at 304×2048) grows to 640×1536's shape, in its frame.
+    person = (100, 50, 160, 452)
+    grown = hybrid.bucket_box(person, (0, 0, 400, 600), (0, 0, 1024, 1440))
+    assert grown[0] <= 100 and grown[1] <= 50 and grown[2] >= 160 and grown[3] >= 452
+    assert grown[2] <= 400 and grown[3] <= 600
+    assert abs((grown[2] - grown[0]) / (grown[3] - grown[1]) - 640 / 1536) < .01
+    # Where the frame cannot hold that shape, the page does.
+    wide = hybrid.bucket_box((0, 0, 1000, 200), (0, 0, 1000, 200), (0, 0, 1024, 1440))
+    assert wide[3] - wide[1] >= 1000 * 640 // 1536 and wide[0] == 0
 
 
 def test_overlapping_body_boxes_do_not_share_the_same_head():
@@ -840,7 +900,7 @@ def test_recipe_progress_never_rewinds_and_resources_are_released_on_error(failu
 
     freed, progress = [], []
     recipe = ComicHybrid(None, SimpleNamespace(_model=None), None, SimpleNamespace(release=lambda: freed.append('sam')), None)
-    req = SimpleNamespace(episode_id='synthetic', run_id='run', model_dump=lambda: {})
+    req = SimpleNamespace(episode_id='synthetic', run_id='run', model_dump=lambda **kw: {})
     ctx = SimpleNamespace(with_store=lambda fn: (None, None, {'hybrid': {'request': {}}}), progress=progress.append)
     original = ctx.progress
     def draw(*args):

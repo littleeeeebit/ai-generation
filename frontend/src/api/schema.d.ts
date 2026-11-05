@@ -3761,6 +3761,11 @@ export interface components {
              */
             visual_tags: string;
             /**
+             * Prose
+             * @default
+             */
+            prose: string;
+            /**
              * Emphasis
              * @default 0.5
              */
@@ -4934,6 +4939,11 @@ export interface components {
              * @default []
              */
             staging: string[];
+            /**
+             * Setting
+             * @default
+             */
+            setting: string;
         };
         /**
          * SceneColour

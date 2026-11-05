@@ -12,7 +12,12 @@ from studio.engine.tags import render as tag_text
 
 VERSION = 4  # Recursive tier/stack composition must not reuse the former row-only receipts.
 CANVAS = (1024, 1440)
-CROP_PIXELS = .8 * 1024**2
+# SDXL's standard sizes (about 1 MP, multiples of 64), wide and tall. A frame redraw or a person's
+# correction is drawn at the one nearest its shape and cut to its shape, never stretched (the
+# person's rule, 2026-11-05). Live, frame redraws drawn at the frame's own shape were stretched by
+# up to 33% and drawn at 0.26 MP; person corrections ran up to 6.7:1.
+BUCKETS = tuple(sorted({s for w, h in ((1024, 1024), (1152, 896), (1216, 832), (1344, 768), (1536, 640))
+                        for s in ((w, h), (h, w))}))
 CORRECTION = {"strength": .55, "steps": 30, "cfg": 4.5, "cfg_end": 1, "engine": 2,
               "batch": 1, "grow": 0, "feather": 8}
 NEGATIVE = "worst quality, low quality, blurry, bad anatomy, extra people, multiple views, chibi, text, speech bubble, comic, border"
@@ -408,16 +413,55 @@ def crop_box(body, faces, size):
     return max(0, math.floor(x0 - dx)), max(0, math.floor(y0 - dy)), min(w, math.ceil(x1 + dx)), min(h, math.ceil(y1 + dy))
 
 
-def working_size(box):
+def buckets(size) -> list[tuple[int, int]]:
+    """BUCKETS nearest `size`'s shape first (by the log of the aspect ratio)."""
+    w, h = size
+    if min(w, h) <= 0:
+        raise ValueError("an empty crop cannot be drawn")
+    return sorted(BUCKETS, key=lambda b: (abs(math.log(b[0] / b[1]) - math.log(w / h)), b))
+
+
+def cover(drawn, size):
+    """How a picture `drawn` big is cut to `size` without stretching: scaled uniformly to `scaled`,
+    the least that covers `size`, and cut at the centred `box` of that size."""
+    k = max(size[0] / drawn[0], size[1] / drawn[1])
+    scaled = (max(size[0], round(drawn[0] * k)), max(size[1], round(drawn[1] * k)))
+    x, y = (scaled[0] - size[0]) // 2, (scaled[1] - size[1]) // 2
+    return scaled, (x, y, x + size[0], y + size[1])
+
+
+def pad(image: Image.Image, canvas) -> Image.Image:
+    """`image` scaled uniformly into the centre of `canvas`, where cover(canvas, image.size) cuts it
+    back out; the margins repeat its edge pixels, so no figure is mirrored into them."""
+    k = max(image.width / canvas[0], image.height / canvas[1])
+    inner = (min(canvas[0], round(image.width / k)), min(canvas[1], round(image.height / k)))
+    x, y = (canvas[0] - inner[0]) // 2, (canvas[1] - inner[1]) // 2
+    a = np.asarray(image.convert("RGB").resize(inner, Image.Resampling.LANCZOS))
+    a = np.pad(a, ((y, canvas[1] - inner[1] - y), (x, canvas[0] - inner[0] - x), (0, 0)), mode="edge")
+    return Image.fromarray(a)
+
+
+def bucket_box(box, *bounds):
+    """`box` grown (never shrunk) to the shape of the nearest bucket it can take inside the first
+    of `bounds` (x0, y0, x1, y1) that holds it, centred on it as far as the bounds allow."""
     x0, y0, x1, y1 = box
     w, h = x1 - x0, y1 - y0
-    if min(w, h) <= 0:
-        raise ValueError("an empty crop cannot be corrected")
-    scale = min(math.sqrt(CROP_PIXELS / (w * h)), 2048 / max(w, h))
-    size = tuple(max(256, min(2048, round(side * scale / 16) * 16)) for side in (w, h))
-    if size[0] * size[1] > 1.05 * 1024**2:
-        raise Review("this extreme crop ratio exceeds the correction memory budget")
-    return size
+    for b in buckets((w, h)):
+        r = b[0] / b[1]
+        nw, nh = (math.ceil(h * r), h) if w / h < r else (w, math.ceil(w / r))
+        for a, c, e, d in bounds:
+            if nw > e - a or nh > d - c:
+                continue
+            left = min(max(a, round((x0 + x1 - nw) / 2)), e - nw)
+            top = min(max(c, round((y0 + y1 - nh) / 2)), d - nh)
+            return left, top, left + nw, top + nh
+    raise Review("no standard drawing shape fits this person's crop")
+
+
+def working_size(box):
+    """The bucket a crop is corrected at: the nearest to its shape (bucket_box made it that shape)."""
+    x0, y0, x1, y1 = box
+    return buckets((x1 - x0, y1 - y0))[0]
 
 
 COUNT_TAGS = frozenset({"1girl", "1boy"})
@@ -562,7 +606,26 @@ def scene_prompt(panel: dict, actors: dict[str, dict]) -> str:
     cast = ', '.join(actors[key]['name'] for key in panel['cast'])
     foreground = (f"Exactly {words[len(panel['cast'])]} foreground people: {cast}. Each appears once, with one head and one body"
                   if cast else 'Show only the scenery, without foreground people')
+    if panel.get('prose'):
+        # Danbooru tags first: the people counted, then the panel's own tags (its prompt as edited,
+        # camera, location, lighting and time), then the prose (the person's rule, 2026-11-05).
+        return f"{', '.join([*people_tags(panel['cast'], actors), *parts])}. {panel['prose']} {foreground}."
     return f"{', '.join(parts)}. {foreground}."
+
+
+def people_tags(cast: list[str], actors: dict[str, dict]) -> list[str]:
+    """Danbooru's count tags for a panel's cast (`1girl, 1boy`, `2girls`), from each lead's slot count
+    and each extra's own count tag; `no humans` for none; [] when anyone's is unknown."""
+    if not cast:
+        return ['no humans']
+    counts = {}
+    for key in cast:
+        own = actors[key].get('count') or next((t for t in identity.pieces(actors[key]['tags'])
+                                                if t in ('1girl', '1boy', '1other')), None)
+        if own is None:
+            return []
+        counts[own[1:]] = counts.get(own[1:], 0) + 1
+    return [f"1{kind}" if n == 1 else f"{n}{kind}s" for kind, n in sorted(counts.items(), key=lambda c: c[0] != 'girl')]
 
 
 def frame_structure(page) -> tuple[str, list[str]]:

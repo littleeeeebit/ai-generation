@@ -118,6 +118,47 @@ shared rules. None of them looks up a page, frame or coordinate.
   times; the person raised it from 2 after a hard frame failed three drawings. An attempt that
   failed this way (`failed: cast`) never becomes a later redraw's starting drawing.
 
+## Prompt, negative and drawing size (2026-11-05)
+
+The person reviewed the first watchable 10-page run ("우산 하나") and found it read as slop:
+broken panels, clothes that kept changing, backgrounds that kept changing, no continuity
+between scenes, a height difference that held too steadily, and no perspective. They set these
+rules. The official MOSS-Image user guide and model card (OpenMOSS `USERGUIDE.md`) were checked
+first.
+
+- Negative: the guide's tested negative tags `worst quality, bad anatomy, watermark, jpeg
+  artifact` (`pagelayout.BASELINE`), without its `nsfw`, by the person's review. They lead
+  every comic MOSS negative. The page adds the terms that fixed live failures (no balloons or
+  text, no @handle signature, no panel inside a panel). A frame redraw adds no collage, split
+  views or extra people. Repeats are dropped (`pagelayout.negative`).
+- Panel prompt: Danbooru tags first, then prose. The tags are the people counted (`1girl,
+  1boy`, `2girls`, from each lead's cast slot and each extra's own count tag;
+  `hybrid.people_tags`), then the panel's own tags as the editor shows them: its prompt as
+  written or edited, the camera, the location, lighting and time (and `monochrome` in that mode).
+  The prose is the scene's `setting`, the panel's `prose`, then the staging sentence the Anima
+  path already ends with (`staging.hint`: "The boy with short black hair stands on the right;
+  ..."), so the drawing keeps each person's side for the whole scene. The panel script is told
+  to write each person on the side the scene's staging gives them. The guide gives no length
+  rule; the person set 500 to 700 characters (`models.PROSE`). The panel script writes both:
+  a scene's `setting` (at most `models.SETTING` characters) describes the place once, and every
+  panel of the scene repeats it, so the background holds. A panel's `prose` gives the camera
+  and depth, where each person stands, their pose and expression, each outfit with its colours
+  (the sheet's colours, or one chosen and kept for every panel) and the people's relative
+  heights. A shorter prose or an empty setting goes back to the model with the reason. A panel
+  scripted before prose is drawn from its tags as before, and its page's input hash is
+  unchanged.
+- Drawing size: the guide recommends 1 to 2 MP at any aspect ratio. The page composition
+  stays 1024×1440 (1.4 MP): it is the page's own shape to 0.3%. Frame redraws and person
+  corrections are drawn at the SDXL size nearest their shape (`hybrid.BUCKETS`: 1024², 1152×896,
+  1216×832, 1344×768, 1536×640 and their tall forms) and cut to it, never stretched. Measured
+  on the run: 28 frame redraws were stretched by a median 2.9% and up to 32.6%, mostly drawn at
+  0.26 MP, 13 of them wider than 3:1; 93 corrections ran up to 6.7:1. A redraw starts from its
+  frame centred in the bucket with the edges repeated (`hybrid.pad`) and is cut back
+  (`hybrid.cover`). A person's crop grows to the nearest bucket shape inside its frame, or the
+  page where the frame cannot hold it (`hybrid.bucket_box`).
+- Prose and setting are held in the stage state for the phase 19.5 base, like the sounds'
+  placement fields (`service.TEXT_HELD`).
+
 ## Editor purpose
 
 Who: the creator generating or correcting an episode.
