@@ -695,10 +695,12 @@ def test_a_composition_whose_frames_cannot_be_read_is_redrawn_then_assembled_fra
     run=next(r for r in st['runs'].values() if r['stage']=='page')
     analysis=run['hybrid']['analysis'];made={a.id:a for a in w.c.app.state.store.job_artifacts(run['job_id'])}
     if unreadable>hybrid.PAGE_REDRAWS:
-        # No drawing could be read: the scaffold is the page, and every frame is drawn into it as a
-        # failed frame is redrawn, from its own scaffold; the empty frame is never checked.
+        # No drawing could be read: the scaffold is the page, and every frame is drawn into it from
+        # text as a failed frame is redrawn, never from the scaffold's flat grey (live: it came back
+        # grey); the empty frame is never checked.
         assert analysis['assembled'] and made[analysis['raw']].pipeline=='comic.page_scaffold'
         assert len(analysis['redrawn'])==1+hybrid.PAGE_REDRAWS and len(w.t2i.requests)==drawn+len(analysis['panels'])
+        assert all(r['init'] is None and r['strength']==1 for r in w.t2i.requests[drawn:])
         for record in analysis['panels']:
             assert [a['attempt'] for a in record['attempts']]==[0,1] and 'source' not in record['attempts'][0]
             assert record['people'] and all(p['source']!=analysis['raw'] for p in record['people'])
