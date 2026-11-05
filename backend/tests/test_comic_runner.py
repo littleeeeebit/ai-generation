@@ -613,7 +613,6 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     composition,redraw=w.t2i.requests
     # The page's reference picture stays on the page: a frame redraw pasted it as a second person.
     assert composition['reference'] is not None and redraw['reference'] is None
-    assert redraw['init'] is not None and redraw['strength']==.9
     stream=2+int(service._hash({'frame':0,'prompt':redraw['prompt'],
                               'negative_prompt':redraw['negative_prompt']})[:8],16)%(2**32-4)
     assert redraw['seed']==(composition['seed']+stream+1)%2**32
@@ -637,14 +636,12 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert first['attempts'][0]['artifact']==analysis['raw'] and first['attempts'][1]['artifact']!=analysis['raw']
     assert all(p['source']!=analysis['raw'] for p in first['people'])
     box=analysis['frames'][0];made={a.id:a for a in w.c.app.state.store.job_artifacts(run['job_id'])}
-    # No saved drawing passed the people check: the redraw starts from the frame's own scaffold, not
-    # the failed drawing, whose crop at the frame's box is what the redraw is composited over.
-    # It is that scaffold centred in the drawing's size, its margins its edges (hybrid.pad).
-    padded=made[redraw['init']];[scaffold]=json.loads(padded.parent_ids)
-    assert padded.pipeline=='comic.hybrid_crop' and json.loads(padded.request_json)['canvas']==[width,height]
-    assert (padded.width,padded.height)==(width,height)
-    sketch=made[scaffold]
-    assert sketch.pipeline=='comic.page_scaffold' and json.loads(sketch.request_json)['size']==[box[2]-box[0],box[3]-box[1]]
+    # No saved drawing passed the people check: the redraw starts from noise, never from the failed
+    # drawing, whose crop at the frame's box is what the redraw is composited over. The frame's
+    # scaffold, a flat grey a reference-free redraw kept, is not its start either.
+    assert redraw['init'] is None and redraw['strength']==1
+    assert not any(a.pipeline=='comic.page_scaffold' and json.loads(a.request_json)['size']==[box[2]-box[0],box[3]-box[1]]
+                   for a in made.values())
     assert any(a.pipeline=='comic.hybrid_crop' and json.loads(a.request_json).get('box')==box for a in made.values())
 
 
@@ -715,7 +712,7 @@ def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,
     monkeypatch.setattr(recipe.bodies,'persons',detect)
     render=w.t2i.run
     def held(req,ctx):
-        if req.init is not None:w.t2i.after.clear()
+        if req.reference is None:w.t2i.after.clear()  # a frame redraw: the page carries the reference
         yield from render(req,ctx)
     monkeypatch.setattr(w.t2i,'run',held)
     ep=episode(w)

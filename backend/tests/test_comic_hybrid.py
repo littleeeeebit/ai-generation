@@ -536,6 +536,19 @@ def test_a_close_up_cut_off_at_the_frame_edge_is_seeded_from_its_head_only():
         hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
 
 
+def test_a_frame_showing_only_the_top_of_a_head_is_refused_but_a_head_cut_at_the_top_is_not():
+    size = (894, 205)
+    # Live, page 10: only the boy's hair, its face box 360 by 60 at the frame's bottom.
+    with pytest.raises(hybrid.Review, match='only the top of a head'):
+        hybrid.cut_heads([((401, 145, 762, 205), .64)], size)
+    hybrid.cut_heads([((450, 20, 700, 205), .64)], size)  # most of a face (0.74), at the bottom
+    # Live, page 2: the boy's chin above the book he holds out, a scripted hand close-up.
+    hybrid.cut_heads([((0, 0, 245, 64), .5)], (295, 359))
+    hybrid.cut_heads([((100, 0, 700, 205), .9)], size)  # an eye strip: cut at the top and bottom
+    hybrid.cut_heads([((0, 40, 60, 200), .9)], size)  # half a face at the side keeps an eye
+    hybrid.cut_heads([((400, 60, 500, 160), .9)], size)  # uncut
+
+
 def test_a_close_up_whose_body_reaches_below_the_frame_is_seeded_from_its_head():
     # Live, page 9: the boy's face filled a short wide frame, his shoulders below it scored unreliable.
     points = np.zeros((133, 2));scores = np.zeros(133)
@@ -819,6 +832,8 @@ def test_changed_redraw_request_replaces_stale_attempt_receipts(monkeypatch,page
     assert [key for key,_ in steps if key.startswith('redraw:')]==['redraw:0:1']
     request=next(body for key,body in steps if key.startswith('redraw:'))
     assert record['init_source']==expected_init
+    # A saved drawing (or, with no requested frames, the frame as drawn) is the redraw's start.
+    assert request['init']==outputs['comic.hybrid_crop'] and request['strength']==hybrid.REDRAW_STRENGTH
     assert next(body for key,body in steps if key=='redraw-init:0')['source']==expected_init
     assert 0<=request['seed']<2**32
     assert request['seed'] not in {(page_seed+i)%2**32 for i in (0,1,2)}

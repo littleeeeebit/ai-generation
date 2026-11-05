@@ -135,7 +135,7 @@ def scenery_hybrid_pipelines(settings, source):
         Request = T2IMossRequest
 
         def run(self, req, ctx):
-            if req.init is not None and not re.search(r'Exactly \w+ panels:', req.prompt):  # a frame redraw, not the page
+            if not re.search(r'Exactly \w+ panels:', req.prompt):  # a frame redraw, not the page
                 from studio.pipelines.t2i_moss import size
                 for out in source.run(req, ctx):
                     out.image=out.image.resize(size(req.ratios[0],req.megapixels))

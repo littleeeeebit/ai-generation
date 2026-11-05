@@ -182,19 +182,18 @@ class ComicHybrid:
                 # it with its edges repeated, and cut back to the frame's shape (hybrid.cover).
                 w,h=hybrid.buckets((fw,fh))[0]
                 # With no saved drawing that passed the people check, the frame as drawn would carry its
-                # wrong figures through a 0.9 redraw (live: two girls again); start from the frame's
-                # scaffold instead, its shape only, as the page itself starts.
-                base,box=record['init_source'],list(frame)
-                if record['init_source']==original and req.frames is not None:
-                    [base]=self._step(req,ctx,f'redraw-scaffold:{pi}','comic.page_scaffold',
-                        {'size':[fw,fh],'frames':[[(0,0),(fw,0),(fw,fh),(0,fh)]]})
-                    box=[0,0,fw,fh]
-                [sketch]=self._step(req,ctx,f'redraw-sketch:{pi}','comic.hybrid_crop',
-                    {'source':base,'box':box,'resize':False,'canvas':[w,h]})
+                # wrong figures through a 0.9 redraw (live: two girls again). Its scaffold holds nothing
+                # but the shape the bucket and the cut already give, and a 0.9 redraw from that flat
+                # grey without a reference came back flat grey (live: 4 of 4), so it is drawn from text.
+                start={}
+                if record['init_source']!=original or req.frames is None:
+                    [sketch]=self._step(req,ctx,f'redraw-sketch:{pi}','comic.hybrid_crop',
+                        {'source':record['init_source'],'box':list(frame),'resize':False,'canvas':[w,h]})
+                    start={'init':sketch,'strength':hybrid.REDRAW_STRENGTH}
                 # No reference picture: the page's is one full-body standing picture of its first lead, and
                 # MOSS pasted it beside his close-up as a second him (live: 3 of 4 redraws); a frame without
                 # him would have him too. Identity comes from the cast lines and the correction's SnapRef.
-                request={**req.image,'reference':None,'prompt':prompt,'negative_prompt':negative,'init':sketch,'strength':.9,'ratios':[f'{w}:{h}'],
+                request={**req.image,'reference':None,'prompt':prompt,'negative_prompt':negative,'init':None,'strength':1,**start,'ratios':[f'{w}:{h}'],
                          'megapixels':w*h/1024**2,'seed':(req.image['seed']+pi*2+stream+attempt)%2**32}
                 assert size(request['ratios'][0],request['megapixels'])==(w,h)
                 self.sam.release()
@@ -228,6 +227,7 @@ class ComicHybrid:
             try:
                 bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size,receipt['detected_faces'],least)
                 hybrid.inner_border(cut,[body for body,_ in bodies])
+                hybrid.cut_heads(receipt['detected_faces'],cut.size)
                 owned=hybrid.face_owners(bodies,receipt['detected_faces'])
                 keypoints=scores=None;keep=[]
                 if bodies:

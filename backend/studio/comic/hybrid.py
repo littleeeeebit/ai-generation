@@ -51,6 +51,10 @@ def _gutters(white, ink, gap):
 # for review. Live, a hard frame failed its drawing and two redraws, each rightly (a back view's
 # wrong pose, four people for two, the two's colours swapped); the person chose four redraws.
 FRAME_REDRAWS = 4
+# How much of the schedule a frame redraw runs from a saved drawing whose people passed: its big
+# shapes stay and its figures are drawn again. A redraw with no such drawing starts from noise
+# (strength 1); its scaffold is a flat grey a reference-free redraw kept (live: 4 of 4).
+REDRAW_STRENGTH = 0.9
 
 # A page composition whose frames cannot be read (MOSS merged a requested strip into the panel
 # below it: three frames for four) is drawn again with the next seed this many times. A page costs
@@ -404,6 +408,25 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
     negative = [((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * .4) for b in neighbours]
     negative = [p for p in negative if cx0 <= p[0] < cx1 and cy0 <= p[1] < cy1]
     return positive, negative
+
+
+# The least share of a face box's width that must show above the frame's bottom edge when the
+# frame cuts it there. An uncut face box is about as tall as it is wide (73 on one run: median
+# 1.01, 10th percentile 0.88) with its eyes near the middle; the faces cut through or above the
+# eyes measured 0.17 to 0.48, the next 0.74 (most of a face).
+FACE_SHOWN = .6
+
+
+def cut_heads(faces, size) -> None:
+    """Refuse a frame whose bottom edge cuts a face above its eyes, leaving only the top of a head.
+    Live: a one-person close-up showed only the top of the boy's hair, its face box 360 by 60 at
+    the bottom edge, and passed as him. The top edge cutting a head is a staple of hand and body
+    shots (live: the boy's chin above the book he holds out, as scripted); a side edge keeps an
+    eye; a face cut at the top and the bottom is a close-up's eye strip."""
+    w, h = size
+    for (x0, y0, x1, y1), _ in faces:
+        if y1 >= h - EDGE * h and y0 > EDGE * h and y1 - y0 < FACE_SHOWN * (x1 - x0):
+            raise Review("only the top of a head shows above the frame's bottom edge")
 
 
 FACE_LANDMARKS = slice(23, 91)  # the whole-body pose's 68 face points: jaw, brows, nose, eyes, mouth

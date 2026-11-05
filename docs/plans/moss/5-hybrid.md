@@ -68,7 +68,7 @@ shared rules. None of them looks up a page, frame or coordinate.
   the next seed, at most `PAGE_REDRAWS` (2) times, each drawing its own resumable step. The
   failed drawings are listed in the analysis as `redrawn`. When none of them can be read, the
   scaffold is the page (`assembled`), and every frame is drawn into it as a failed frame is
-  redrawn: from its own scaffold at its SDXL bucket, checked and corrected as before. Live, a
+  redrawn: from text at its SDXL bucket, checked and corrected as before. Live, a
   page of four full-width rows 289, 250, 191 and 484 px high was drawn three times with its rows
   evened out or merged.
 - Frames: when fewer frames are found than requested, a frame is split along a thin,
@@ -135,6 +135,17 @@ shared rules. None of them looks up a page, frame or coordinate.
   lead; in a frame redraw MOSS pasted it beside his close-up as a second him (3 of 4 redraws), and
   a frame without him would have had him too. Identity comes from the cast lines and the
   correction's SnapRef reference, as on every other frame.
+- A redraw starts from a saved drawing whose people passed, at `REDRAW_STRENGTH` (0.9); with none
+  it is drawn from text at its bucket, never from the frame's scaffold. With no reference, a 0.9
+  redraw from the scaffold's flat grey came back flat grey (live: 4 of 4 on one frame), and the
+  scaffold holds nothing the bucket and the cut do not already give.
+- A frame whose bottom edge cuts a face above its eyes fails like a wrong people count
+  (`hybrid.cut_heads`): a face box at the bottom edge showing less than `FACE_SHOWN` (0.6) of its
+  width in height. Uncut face boxes measured a median 1.01 tall to wide (10th percentile 0.88);
+  the cut-off ones 0.17 to 0.48. Live, a one-person close-up showed only the top of the boy's
+  hair and passed as him. A head cut by the top edge (a hand shot showing the chin above the
+  book, as scripted), a side edge or both top and bottom (an eye strip) passes. Replayed over the
+  58 saved attempts of the third run, it refuses only that frame among those that passed.
 - Redraws: a frame whose people pass the count and seed checks but fail segmentation or
   identification (a person shown only as an eye at the frame's corner, masked as that eye
   and tagged with the wrong count tag) is redrawn as well, at most `FRAME_REDRAWS` (4)
@@ -175,7 +186,7 @@ first.
   corrections are drawn at the SDXL size nearest their shape (`hybrid.BUCKETS`: 1024², 1152×896,
   1216×832, 1344×768, 1536×640 and their tall forms) and cut to it, never stretched. Measured
   on the run: 28 frame redraws were stretched by a median 2.9% and up to 32.6%, mostly drawn at
-  0.26 MP, 13 of them wider than 3:1; 93 corrections ran up to 6.7:1. A redraw starts from its
+  0.26 MP, 13 of them wider than 3:1; 93 corrections ran up to 6.7:1. A redraw from a saved drawing starts from its
   frame centred in the bucket with the edges repeated (`hybrid.pad`) and is cut back
   (`hybrid.cover`). A person's crop grows to the nearest bucket shape inside its frame, or the
   page where the frame cannot hold it (`hybrid.bucket_box`).
