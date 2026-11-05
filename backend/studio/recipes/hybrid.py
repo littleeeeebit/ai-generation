@@ -441,7 +441,11 @@ class ComicHybrid:
             for person,faces in zip(people,owned,strict=True):
                 mask=self._image(ctx,person['mask'],'L');a,b,c,d=person['crop']
                 field=Image.new('L',cut.size);field.paste(mask.resize((c-a,d-b),Image.Resampling.NEAREST),(a,b))
-                head,source=hybrid.head_region(field,faces,person['pose'],person['pose_scores']);a,b,c,d=head
+                head,source=hybrid.head_region(field,faces,person['pose'],person['pose_scores'])
+                if source=='face':  # lettering avoids the face as protected: its outline when the pose gives one
+                    largest=max(faces,key=lambda f:(f[0][2]-f[0][0])*(f[0][3]-f[0][1]))
+                    faces=[(head if f is largest else f[0],f[1]) for f in faces]
+                a,b,c,d=head
                 dx,dy=(c-a)*.12,(d-b)*.12
                 head=[max(0,a-dx),max(0,b-dy),min(cut.width,c+dx),min(cut.height,d+dy)]
                 heads.append({'cast':person['cast'],'head':head,'source':source})
