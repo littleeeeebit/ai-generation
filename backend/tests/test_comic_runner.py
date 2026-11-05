@@ -663,6 +663,25 @@ def test_people_failures_stop_after_the_frame_redraws_and_retry_never_resamples(
     assert ep['run']['status']=='stopped' and len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS
 
 
+@pytest.mark.parametrize('unreadable',[1,1+hybrid.PAGE_REDRAWS])
+def test_a_composition_whose_frames_cannot_be_read_is_redrawn_and_a_resume_reuses_the_drawings(world,monkeypatch,unreadable):
+    w=world;real=hybrid.frame_polygons;calls=[]
+    def found(image,count,requested=None):
+        calls.append(image.size)
+        if len(calls)<=unreadable:raise hybrid.Review(f'found {count-1} readable frames for {count} scripted panels')
+        return real(image,count,requested)
+    monkeypatch.setattr(hybrid,'frame_polygons',found)
+    ep=run_to(w,episode(w))
+    drawn=min(unreadable+1,1+hybrid.PAGE_REDRAWS)
+    assert len(w.t2i.requests)==len({r['seed'] for r in w.t2i.requests})==drawn
+    if unreadable>hybrid.PAGE_REDRAWS:
+        assert ep['run']['status']=='stopped' and f'after {hybrid.PAGE_REDRAWS} page redraws' in ep['run']['error']
+        ep=resume(w,ep)  # the saved drawings are read again (this time readable), none drawn anew
+        assert ep['run']['status']=='done' and len(w.t2i.requests)==drawn
+    else:
+        assert ep['run']['status']=='done',ep['run']
+
+
 @pytest.mark.parametrize('saved_state',['pending','checkpoint'])
 def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,saved_state):
     from studio.comic import hybrid_service,service

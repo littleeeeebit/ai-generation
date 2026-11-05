@@ -46,6 +46,11 @@ def _gutters(white, ink, gap):
 # wrong pose, four people for two, the two's colours swapped); the person chose four redraws.
 FRAME_REDRAWS = 4
 
+# A page composition whose frames cannot be read (MOSS merged a requested strip into the panel
+# below it: three frames for four) is drawn again with the next seed this many times. A page costs
+# about four minutes, a frame redraw well under one, hence fewer than FRAME_REDRAWS.
+PAGE_REDRAWS = 2
+
 MIN_FRAME = layouts.DRAWN  # a frame's least width and height as shares of the page's
 
 

@@ -63,6 +63,10 @@ shared rules. None of them looks up a page, frame or coordinate.
 - Composition starts from `comic.page_scaffold` of the requested frames at `PAGE_RENDER`
   strength. Cast references are full-body standing pictures with no age word, so MOSS
   does not redraw frames as portraits.
+- Pages: a composition whose frames cannot be read (MOSS drew a requested top strip and the
+  row below it as one panel: three frames for four) is drawn again from the same scaffold with
+  the next seed, at most `PAGE_REDRAWS` (2) times, each drawing its own resumable step. The
+  failed drawings are listed in the analysis as `redrawn`.
 - Frames: when fewer frames are found than requested, a frame is split along a thin,
   straight ink line. Ink must be clear on both sides, and the line must lie within
   `BORDER_SNAP` of a requested frame edge. Both parts must be at least `MIN_FRAME`.

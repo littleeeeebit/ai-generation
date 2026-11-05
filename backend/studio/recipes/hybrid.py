@@ -284,11 +284,24 @@ class ComicHybrid:
         if req.frames is not None:
             [scaffold]=self._step(req,ctx,'scaffold','comic.page_scaffold',{'size':list(hybrid.CANVAS),'frames':req.frames})
             image={**image,'init':scaffold,'strength':service.PAGE_RENDER['strength']}
-        [raw]=self._step(req,ctx,'composition','t2i.moss',image,(0,.25))
-        image=self._image(ctx,raw)
         cached=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
         if cached is None:raise Cancelled
         receipt=cached[2]['hybrid'].get('segmentation')
+        redrawn=[]
+        # A composition whose frames cannot be read is drawn again from the same scaffold with the
+        # next seed. Each attempt is its own step, so a resume reuses every drawing already made.
+        for attempt in range(hybrid.PAGE_REDRAWS+1):
+            request=image if not attempt else {**image,'seed':(image['seed']+attempt)%2**32}
+            [raw]=self._step(req,ctx,'composition' if not attempt else f'composition:{attempt}','t2i.moss',request,(0,.25))
+            drawn=self._image(ctx,raw)
+            if receipt and receipt['v']==1 and receipt['analysis']['raw']==raw:break
+            if drawn.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
+            try:
+                polygons=hybrid.frame_polygons(drawn,len(req.panels),req.frames);break
+            except hybrid.Review as e:
+                redrawn.append({'raw':raw,'review':str(e)})
+                if attempt==hybrid.PAGE_REDRAWS:raise hybrid.Review(f'{e} after {attempt} page redraws')
+        image=drawn
         if receipt and receipt['v']==1 and receipt['analysis']['raw']==raw:
             analysis=copy.deepcopy(receipt['analysis'])
             source=analysis.get('source',raw)
@@ -310,10 +323,8 @@ class ComicHybrid:
         else:
             previous=cached[2]['hybrid'].get('analysis',{})
             source=raw
-            analysis={'raw':raw,'frames':[],'panels':[]}
+            analysis={'raw':raw,'frames':[],'panels':[],**({'redrawn':redrawn} if redrawn else {})}
             self._progress(req,ctx,'validate-frames',analysis=analysis)
-            if image.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
-            polygons=hybrid.frame_polygons(image,len(req.panels),req.frames)
             frames=[(min(x for x,y in poly),min(y for x,y in poly),max(x for x,y in poly),max(y for x,y in poly)) for poly in polygons]
             ctx.engine.lend_if_cheap()
             analysis.update(frames=frames,frame_polygons=polygons);protected=Image.new('L',image.size)
