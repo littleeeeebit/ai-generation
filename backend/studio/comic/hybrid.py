@@ -349,10 +349,24 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
     return positive, negative
 
 
+FACE_LANDMARKS = slice(23, 91)  # the whole-body pose's 68 face points: jaw, brows, nose, eyes, mouth
+FACE_SEEN = .5  # the share of them, reliable and inside the face box, that outline the expression
+
+
 def head_region(mask: Image.Image, faces, pose=None, scores=None):
-    """Protect a detected face or the conservative upper silhouette of a faceless figure."""
+    """Protect a detected face or the conservative upper silhouette of a faceless figure. Of a face
+    the pose outlines, only the outline (brows to jaw) is protected. Live: a close-up's face box
+    held the bangs and braids too, filled the frame, and left its balloon nowhere but on the face;
+    manga letters such a close-up over the hair."""
     if faces:
         b, _ = max(faces, key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
+        if pose is not None and scores is not None:
+            points = np.asarray(pose)[FACE_LANDMARKS][np.asarray(scores)[FACE_LANDMARKS] >= RTMW_THRESHOLD]
+            points = points[(points[:, 0] >= b[0]) & (points[:, 0] <= b[2]) & (points[:, 1] >= b[1]) & (points[:, 1] <= b[3])] \
+                if len(points) else points
+            if len(points) >= FACE_SEEN * (FACE_LANDMARKS.stop - FACE_LANDMARKS.start):
+                (a, c), (d, e) = points.min(axis=0), points.max(axis=0)
+                return (float(a), float(c), float(d), float(e)), "face"
         return tuple(float(v) for v in b), "face"
     box = mask.getbbox()
     if box is None:

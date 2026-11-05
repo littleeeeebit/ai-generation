@@ -350,6 +350,19 @@ def test_faceless_head_protection_comes_from_the_person_mask():
     assert source == "person_mask" and box[0] == 25 and box[1] == 20 and box[3] > 90
 
 
+def test_a_face_the_pose_outlines_is_protected_brows_to_jaw_leaving_its_hair_for_a_balloon():
+    # live: a close-up's face box (with bangs and braids) filled its frame; the outline did not
+    mask = Image.new('L', (338, 390));ImageDraw.Draw(mask).rectangle((40, 60, 338, 390), fill=255)
+    face = ((48, 70, 334, 328), .93)
+    pose = np.zeros((133, 2));scores = np.zeros(133)
+    xs, ys = np.meshgrid(np.linspace(92, 282, 17), np.linspace(156, 286, 4))
+    pose[hybrid.FACE_LANDMARKS] = np.c_[xs.ravel(), ys.ravel()];scores[hybrid.FACE_LANDMARKS] = 4.4
+    box, source = hybrid.head_region(mask, [face], pose, scores)
+    assert source == 'face' and box == (92, 156, 282, 286)
+    scores[hybrid.FACE_LANDMARKS][:40] = 0  # a face turned away: too few points outline it
+    assert hybrid.head_region(mask, [face], pose, scores) == ((48, 70, 334, 328), 'face')
+
+
 def test_verified_head_landmarks_do_not_turn_a_cropped_faceless_torso_into_a_head():
     mask = Image.new('L', (120, 300));ImageDraw.Draw(mask).rectangle((10, 0, 110, 290), fill=255)
     pose = np.zeros((133, 2));scores = np.zeros(133)

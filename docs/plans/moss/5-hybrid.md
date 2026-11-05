@@ -90,6 +90,9 @@ shared rules. None of them looks up a page, frame or coordinate.
   positive point are kept. Where two people's masks overlap, each
   contested pixel stays with the mask it lies deeper inside. Each mask that gives pixels up is
   rewritten and must still hold its own seed points.
+- Head protection: a face the pose outlines (at least `FACE_SEEN` of its 68 face landmarks
+  reliable inside the face box) is protected brows to jaw, not by the face box. A close-up's
+  face box holds its bangs and braids and can fill the frame; manga letters it over the hair.
 - Correction: the prompt carries the facial-expression tags (`EXPRESSIONS`) the tagger
   found on the composed person and that its identity does not name. The acting survives
   the reference this way.
