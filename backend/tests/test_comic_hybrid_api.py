@@ -177,7 +177,7 @@ def test_pre_recursive_compiler_receipts_cannot_resume_or_commit(world, status, 
     ticket = hs.start(store, submit, row, row.revision, 'saved-attempt', ep['pages'][0]['panels'][0]['id'])
     row = store.get(Episode, ep['id']);state = service.state(row)
     page = service.pages(row)[0];sc = service.script(row);es = service.settings(row)
-    actors, panels = hs.specification(page, sc, es)
+    actors, panels = hs.specification(page, sc, es, service.pages(row))
     # Frozen be88caa contract: do not derive an old hash from the running compiler's version.
     legacy_hash = service._hash({'version': 3, 'pipeline': 'comic.hybrid', 'actors': actors, 'panels': panels,
                                 'geometry': [p.polygon for p in page.in_order()], 'style': es.style_tags,

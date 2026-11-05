@@ -731,7 +731,7 @@ def input_hash(p: Panel, sc: Script, es: EpisodeSettings, ps: list[Page]) -> str
     if es.renderer == "hybrid":
         from studio.comic.hybrid_service import input_hash as hybrid_hash
 
-        return hybrid_hash(page_with(ps, p), sc, es)
+        return hybrid_hash(page_with(ps, p), sc, es, ps)
     if paged(es):
         return page_input_hash(page_with(ps, p), sc, es, ps)
     r = prompts.resolve(p, sc, es)

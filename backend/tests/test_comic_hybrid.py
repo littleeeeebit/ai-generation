@@ -201,7 +201,7 @@ def test_one_actor_keeps_each_panels_location_loras_instead_of_the_last_location
     page = Page(index=0, side='left', panels=[Panel(order=i, polygon=rect(0, i/2, 1, .5),
                 leads=[1], scene_id=scene.id, prompt='standing') for i, scene in enumerate(scenes)])
     sc = Script(scenes=scenes, sheets=Sheets(characters={1: character}, locations=locations))
-    actors, panels = hybrid_service.specification(page, sc, EpisodeSettings())
+    actors, panels = hybrid_service.specification(page, sc, EpisodeSettings(), [page])
     assert [r['name'] for r in actors['lead:1']['loras']] == ['lead']
     assert [[r['name'] for r in prompts.merge(actors['lead:1']['loras'], p['loras'])] for p in panels] == [
         ['lead', 'location-2'], ['lead', 'location-3']]

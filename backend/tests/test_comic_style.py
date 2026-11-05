@@ -100,15 +100,15 @@ def test_hybrid_composition_and_individual_corrections_keep_style_and_both_stren
     page = Page(index=0, side='left', panels=[Panel(polygon=rect(0, 0, 1, 1), prompt='standing', leads=[1], scene_id=scene.id)])
     chosen = {**lora('a', .6), 'strength_te': .8}
     es = EpisodeSettings(renderer='hybrid', style_tags=r'@wagashi \(dagashiya\)', style_loras=[chosen])
-    actors, panels = hybrid_service.specification(page, sc, es)
+    actors, panels = hybrid_service.specification(page, sc, es, [page])
     assert es.style_tags in hybrid.composition_prompt(page, panels, actors, es.style_tags)
     actor = actors['lead:1']
     assert es.style_tags in hybrid.correction_prompt(es.style_tags, actor, panels[0]['description'], actors)
     assert prompts.merge(actor['loras'], panels[0]['loras']) == [chosen, lora('b'), lora('c')]
-    before = hybrid_service.input_hash(page, sc, es)
+    before = hybrid_service.input_hash(page, sc, es, [page])
     for field, value in [('strength_model', .7), ('strength_te', .9)]:
         changed = EpisodeSettings.model_validate({**es.model_dump(), 'style_loras': [{**chosen, field: value}]})
-        assert hybrid_service.input_hash(page, sc, changed) != before
+        assert hybrid_service.input_hash(page, sc, changed, [page]) != before
 
 
 def test_generic_face_keeps_style_without_drawing_a_leads_identity():

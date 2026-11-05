@@ -19,9 +19,10 @@ def adopt(ep):
     return ep.model_copy(update={'stage_state_json': json.dumps(st)})
 
 
-def specification(page, sc, es, ps=None):
+def specification(page, sc, es, ps):
     """The page's actors and panels as the hybrid recipe draws them. `ps`: every page of the episode,
-    whose scene panels give a scene's derived staging (the page alone when None)."""
+    whose scene panels give a scene's derived staging. It is required: a scene spanning pages derives
+    another staging from one page alone, and a hash made so would stale a finished page."""
     actors, panels = {}, []
     extras = {str(e.id): e for e in sc.extras}
     for p in page.in_order():
@@ -43,7 +44,7 @@ def specification(page, sc, es, ps=None):
         # A panel scripted with prose is drawn from its tags, its scene's setting, its prose and the
         # staging sentence the Anima path ends with (hybrid.scene_prompt); one without hashes as before.
         if p.prose:
-            hint = service.render_hint(p, sc, es, ps or [page])[0] if p.scene_id is not None else None
+            hint = service.render_hint(p, sc, es, ps)[0] if p.scene_id is not None else None
             panel["prose"] = " ".join(t for t in (resolved.scene.setting if resolved.scene else "", p.prose, hint) if t)
         panels.append(panel)
     return actors, panels
@@ -70,7 +71,7 @@ def cramped(page) -> list[str]:
         "is found at. Choose another layout in This page › Choose layout, then Draw." for c in small]  # fmt: skip
 
 
-def input_hash(page, sc, es, ps=None):
+def input_hash(page, sc, es, ps):
     actors, panels = specification(page, sc, es, ps)
     return service._hash({"version": hybrid.VERSION, "pipeline": "comic.hybrid", "actors": actors, "panels": panels,
                           "geometry": [p.polygon for p in page.in_order()], "style": es.style_tags,
