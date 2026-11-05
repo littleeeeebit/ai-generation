@@ -536,6 +536,23 @@ def test_a_close_up_cut_off_at_the_frame_edge_is_seeded_from_its_head_only():
         hybrid.seeds((0, 0, 100, 100), [], points, scores, [], (0, 0, 100, 100))
 
 
+def test_a_crop_whose_mask_runs_off_a_side_inside_the_frame_grows_to_that_frame_edge():
+    # Live, page 9: the body box stopped 124 px above the frame's bottom, his sweater ran on, and the
+    # correction's blue ended in a seam at the crop's bottom edge.
+    mask = np.zeros((594, 248), bool)
+    mask[300:, 20:230] = True
+    assert hybrid.reach(mask, [-6, 92, 242, 686], (237, 810)) == [-6, 92, 242, 810]
+    # At the frame's own edge there is nothing more to show; a mask clear of the edges stays as it is.
+    assert hybrid.reach(mask, [-6, 92, 242, 810], (237, 810)) == [-6, 92, 242, 810]
+    inside = np.zeros((594, 248), bool)
+    inside[100:500, 40:200] = True
+    assert hybrid.reach(inside, [-6, 92, 242, 686], (237, 810)) == [-6, 92, 242, 686]
+    # A sliver under MASK_REACH of the side (a stray strand) does not grow it.
+    stray = np.zeros((594, 248), bool)
+    stray[-1, :int(248 * hybrid.MASK_REACH) - 1] = True
+    assert hybrid.reach(stray, [10, 92, 242, 686], (237, 810)) == [10, 92, 242, 686]
+
+
 def test_a_frame_showing_only_the_top_of_a_head_is_refused_but_a_head_cut_at_the_top_is_not():
     size = (894, 205)
     # Live, page 10: only the boy's hair, its face box 360 by 60 at the frame's bottom.

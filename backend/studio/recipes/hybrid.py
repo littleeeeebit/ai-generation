@@ -372,28 +372,33 @@ class ComicHybrid:
                     image=self._image(ctx,source)
                     for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
                         crop=shown=hybrid.crop_box(body,heads,cut.size)
-                        # Corrected at an SDXL size: the crop grows to its shape, in the frame where it fits.
-                        source_box=list(hybrid.bucket_box([crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]],
-                                                          frame,(0,0,image.width,image.height)))
-                        crop=[source_box[0]-frame[0],source_box[1]-frame[1],source_box[2]-frame[0],source_box[3]-frame[1]]
-                        [person_source]=self._step(req,ctx,f'crop:{pi}:{bi}','comic.hybrid_crop',{'source':source,'box':source_box},(.25,.27))
-                        context=self._image(ctx,person_source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
-                        person={'source':person_source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
-                                'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
-                        found.append(person)
-                        self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
                         # Seeded on what the frame shows, as validation seeded it: the grown crop may run past the
                         # frame (live: a bust whose body met the frame's bottom was refused when the crop grew below it).
                         positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],shown,
                                                        hybrid.distant(body,cut.size))
-                        local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
-                        pos,neg=list(map(local,positive)),list(map(local,negative))
-                        points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
-                        person['points']=points
-                        [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}','sam.mask',{'source':person_source,'points':points,'whole':hybrid.MASK_COVER[1]},(.27,.35))
-                        person['mask']=mask_id
+                        self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
+                        for grown in ('',':grown'):
+                            # Corrected at an SDXL size: the crop grows to its shape, in the frame where it fits.
+                            source_box=list(hybrid.bucket_box([crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]],
+                                                              frame,(0,0,image.width,image.height)))
+                            crop=[source_box[0]-frame[0],source_box[1]-frame[1],source_box[2]-frame[0],source_box[3]-frame[1]]
+                            [person_source]=self._step(req,ctx,f'crop:{pi}:{bi}{grown}','comic.hybrid_crop',{'source':source,'box':source_box},(.25,.27))
+                            context=self._image(ctx,person_source);sx=context.width/(crop[2]-crop[0]);sy=context.height/(crop[3]-crop[1])
+                            local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
+                            pos,neg=list(map(local,positive)),list(map(local,negative))
+                            points=[{'x':x,'y':y,'positive':yes} for yes,items in ((True,pos),(False,neg)) for x,y in items]
+                            [mask_id]=self._step(req,ctx,f'mask:{pi}:{bi}{grown}','sam.mask',{'source':person_source,'points':points,'whole':hybrid.MASK_COVER[1]},(.27,.35))
+                            mask=self._image(ctx,mask_id,'L')
+                            # A mask running off a crop side inside the frame is cut there, and its correction
+                            # ends in a seam (live: a sweater's blue changed at the crop's bottom edge).
+                            wider=hybrid.reach(np.asarray(mask)>=128,crop,cut.size)
+                            if grown or wider==crop:break
+                            crop=wider
+                        person={'source':person_source,'box':source_box,'crop':crop,'body':list(body),'confidence':confidence,
+                                'faces':heads,'tags':[],'points':points,'mask':mask_id,'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
+                        found.append(person)
                         self._progress(req,ctx,f'validate-mask:{pi+1}',analysis=analysis)
-                        mask=self._image(ctx,mask_id,'L');hybrid.validate_mask(mask,pos,neg)
+                        hybrid.validate_mask(mask,pos,neg)
                         tags={t.name for t in self.tagger.tag(hybrid.masked_person(context,mask)) if t.category==GENERAL}
                         person['tags']=sorted(tags)
                         # A pixel two of this frame's people claim stays with the mask it lies deeper in;

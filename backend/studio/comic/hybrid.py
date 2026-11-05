@@ -466,6 +466,29 @@ def head_region(mask: Image.Image, faces, pose=None, scores=None):
     return (x0, y0, x1, y0 + (y1 - y0) * fraction), "person_mask"
 
 
+# The share of a crop side's outermost line a person's mask must cover to count as running off it.
+# Live: a close-up's body box stopped 124 px above the frame's bottom while his sweater ran on;
+# the mask covered most of the crop's bottom line, and the correction's blue ended in a seam there.
+MASK_REACH = .1
+
+
+def reach(mask: np.ndarray, crop, size) -> list:
+    """`crop` (frame coordinates) grown to the frame's edge on each side where the person's `mask`
+    (a boolean array over the crop) runs off it while the frame goes on."""
+    x0, y0, x1, y1 = crop
+    w, h = size
+    out = list(crop)
+    if y0 > 0 and mask[0].mean() >= MASK_REACH:
+        out[1] = 0
+    if y1 < h and mask[-1].mean() >= MASK_REACH:
+        out[3] = h
+    if x0 > 0 and mask[:, 0].mean() >= MASK_REACH:
+        out[0] = 0
+    if x1 < w and mask[:, -1].mean() >= MASK_REACH:
+        out[2] = w
+    return out
+
+
 def crop_box(body, faces, size):
     """Add context and the associated head; full-body detectors can start below the hair."""
     w, h = size

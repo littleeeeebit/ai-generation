@@ -1387,3 +1387,22 @@ Page 1 held her outfit across three frames. Its top-right frame (her full-body r
 meets the close-up beside it at a single ink line instead of a white gutter. Page 2 kept one
 library and both outfits through the book hand-off. Page 3 has her pointing at him down an
 aisle with one-point perspective.
+
+Page 4 passed on its first composition: one study table, both outfits and every frame outline
+held. Page 5's three compositions could not be read, so it was assembled; all four frames were
+drawn from text (`114eb9f`). They kept one reading room (green lamps, arched windows) and the
+outfits, with their outlines (`7380622`). They were rendered more painterly than the composed
+pages.
+
+Pages 6 to 8 passed without a stop:
+- page 6: the entrance in the rain, umbrella and bag carried over, her shorter than him;
+- page 7: the shared umbrella and the height difference;
+- page 8: the umbrella two-shot, her eye close-up, his wet sweater, and the walk away through one
+  park.
+
+Page 8's top frame drew her ponytail down and her nearly his height (residuals). Each page's
+redrawn frames were again rendered more painterly than its composition.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Page 9, his close-up: the sweater's blue changed along a straight line across his chest | The body box stopped 124 px above the frame's bottom while the sweater ran on. The crop built from it ended there, the mask covered 86% of the crop's bottom line, and the correction's blue ended at that edge | A person whose mask covers at least `MASK_REACH` (0.1) of a crop side inside the frame is cropped again to that frame edge and segmented once more (`hybrid.reach`). Replayed over the run's 57 people, 6 crops grow, the others are unchanged |
