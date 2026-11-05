@@ -213,6 +213,12 @@ first.
 - Prose and setting are held in the stage state for the phase 19.5 base, like the sounds'
   placement fields (`service.TEXT_HELD`).
 
+Residuals the loop records and does not fix: MOSS ignores left/right staging. Frame redraws
+drift in clothing colour, lighting and hair, and frames drawn from text are more painterly
+than their page's composition. Relative height is not always kept, some backgrounds are
+blurred, and the script stage writes narration as a question to the reader. Each run's list
+is in `docs/verification/hybrid-production.md`.
+
 ## Editor purpose
 
 Who: the creator generating or correcting an episode.

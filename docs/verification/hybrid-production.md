@@ -1418,6 +1418,19 @@ exports were downloaded through the app into `artifacts/oneclick/exports/`:
 - the CBZ;
 - the layered ZIP.
 
+Each was opened and viewed:
+- the PNG pages, one by one;
+- the PDF in Chrome's viewer (10 pages);
+- the CBZ: 10 PNG pages and `ComicInfo.xml`, with page 5 extracted and viewed;
+- the layered ZIP: `pages/0001..0010.json` and `.svg`, `assets/`, `fonts/`, `episode.json` and
+  `manifest.json`. Page 7's SVG, opened in place in Chrome, draws the art, the balloon and the
+  SFX with the bundled fonts.
+
+Stamp polling was checked again on this episode with the current editor (after `d32525f`).
+Idle for 30 s, the editor sent only `/health` (5), `/models` (1) and one run-to-end preflight:
+no stamp and no episode read. After a queued balloon placement on page 6 it asked the stamp
+once and read the episode once, both at 3.0 s, and sent neither again over the next 40 s.
+
 Page 10 closes the story: the umbrella face-off drawn as a full-bleed frame, then the walk away
 and the two close-ups.
 
@@ -1432,3 +1445,6 @@ Residuals:
   script stage.
 - A thin coloured fringe runs along page 9's top frame edges.
 - Page 9's sweater seam was drawn before `641b05c`.
+- `641b05c` and `be6d2cd` came after the run's pages were drawn. `hybrid.reach` is checked by
+  its unit test and by the replay over the run's 57 people, not by a fresh drawing. The
+  lettering size is checked by re-placing all 10 pages.
