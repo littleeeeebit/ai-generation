@@ -1333,6 +1333,7 @@ side. The guard disabled `끝까지 실행`, and each page's layout was re-picke
 | Page 3, assembled: the boy's hoodie black in the first frame and royal blue in the second and fourth | His sheet held `hoodie` (0.88) with no colour: the hoodie in his picture is two-tone, and black hoodie scored 0.08 under the 0.17 threshold. Where the prose named no colour, each frame redraw chose one | A garment found without a colour keeps the tagger's likeliest colour of it beside it (`97f43da`) |
 | Page 3's third frame, a 4.8:1 close-up: cut through the eyes, showing nose to chin | The redraw at 1536×640 was cut back at its centre. Its first drawing, a good close-up, failed the people check on the chin and shirt the centre kept | The cut moves just enough to hold the faces found on the whole drawing; a face longer than the cut keeps its brows and eyes (`561c776`) |
 | Page 5 stopped: "panel 4: the speaker has no visible balloon tail" | A long thought of the small far girl was placed at the largest size against her protected head. Too near for a tail cost no more than the panel's far corner, and nothing flagged it. Replaying the saved placement reproduced it | Positions with room for a tail come first, before a smaller size is tried; the replay gives the balloon a tail at cost 1.05 instead of 17.3 (`31f083f`) |
+| Page 5's first frame and page 6's second: black pillars beside the picture, or a thick black border inside the frame | The redraw's margins repeated the frame's edge pixels, and that edge is its ink border: the scaffold frame's 6 px outline became 105 px black bars in the starting sketch, which MOSS kept | The margins repeat the first line inside the outline (`04bfb5b`) |
 
 Seen good on pages 1 and 2:
 - one-point perspective down the aisles;
@@ -1347,3 +1348,10 @@ pink hair` sheet, which `616cb5e` fixes for new sheets.
 
 Page 4 passed on its first composition: one study table and one room in all four frames, each
 lead on their staged side, the outfits held, and a believable eye level.
+
+Page 5 passed after the resume on the tail fix: every balloon has a tail, the boy's hoodie black
+and her hair red throughout. Page 6 (the rain at the entrance) passed on its first run. Its
+bottom frame drew his colourless-sheet hoodie teal, and its close-up of him lost the rain behind
+him to a plain gradient (residual: background drift between frame redraws). Thought balloons sit
+at 27 to 36 px in the handwriting font, within the lettering ladder (`MIN_PX` 24), and read
+smaller than speech at 44 px.
