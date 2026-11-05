@@ -611,7 +611,9 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert ep['run']['status']=='done',ep['run']
     assert len(w.t2i.requests)==2
     composition,redraw=w.t2i.requests
-    assert redraw['reference']==composition['reference'] and redraw['init'] is not None and redraw['strength']==.9
+    # The page's reference picture stays on the page: a frame redraw pasted it as a second person.
+    assert composition['reference'] is not None and redraw['reference'] is None
+    assert redraw['init'] is not None and redraw['strength']==.9
     stream=2+int(service._hash({'frame':0,'prompt':redraw['prompt'],
                               'negative_prompt':redraw['negative_prompt']})[:8],16)%(2**32-4)
     assert redraw['seed']==(composition['seed']+stream+1)%2**32

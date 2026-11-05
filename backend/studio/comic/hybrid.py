@@ -388,7 +388,10 @@ def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
     near = lambda p: x0 - mx <= p[0] < x1 + mx and y0 - my <= p[1] < y1 + my
     at_edge = [keypoints[k] for k in (5, 6, 11, 12)
                if scores[k] >= RTMW_THRESHOLD and near(keypoints[k]) and not shown(keypoints[k])]
-    cut_off = not torso and head is not None and (bool(at_edge) or y1 >= cy1 - my)
+    # Or the face itself meets the frame's bottom (live: a close-up whose weak body box stopped 40 px
+    # above its chin at the frame's edge).
+    lowest = max([y1, *(f[0][3] for f in faces)])
+    cut_off = not torso and head is not None and (bool(at_edge) or lowest >= cy1 - my)
     if not torso and not far and not cut_off:
         raise Review("pose detection found no reliable torso landmark")
     positive = [tuple(float(v) for v in np.mean(torso, axis=0))] if torso         else [] if cut_off and not far else [((x0 + x1) / 2, (y0 + y1) / 2)]

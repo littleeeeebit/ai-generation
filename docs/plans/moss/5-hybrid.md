@@ -94,6 +94,8 @@ shared rules. None of them looks up a page, frame or coordinate.
   A far figure with no landmarks is seeded from its body box's centre. A faceless figure's
   head seed is the mean of its reliable head landmarks; one is enough, since a figure
   seen from behind shows one ear at most.
+  A figure whose face meets the frame's bottom is cut off there too, whatever its body box
+  says: live, a close-up's weak body box stopped 40 px above the chin at the frame's edge.
   Seeds are judged on what the frame shows (`hybrid.crop_box`, bounded by the frame) when the
   drawing is validated and again when it is corrected, never on the correction crop grown to its
   SDXL shape, which may run past the frame. Live, a bust meeting the frame's bottom passed
@@ -129,6 +131,10 @@ shared rules. None of them looks up a page, frame or coordinate.
 - Inner borders: a frame crossed by an unbroken ink line (`INNER_BORDER` of its width or
   height, outside its outer 10%) with detected people centred on both sides was drawn as
   two pictures, and fails like a wrong people count. A shelf's edge beside the people does not.
+- Redraws carry no reference picture. The page's is one full-body standing picture of its first
+  lead; in a frame redraw MOSS pasted it beside his close-up as a second him (3 of 4 redraws), and
+  a frame without him would have had him too. Identity comes from the cast lines and the
+  correction's SnapRef reference, as on every other frame.
 - Redraws: a frame whose people pass the count and seed checks but fail segmentation or
   identification (a person shown only as an eye at the frame's corner, masked as that eye
   and tagged with the wrong count tag) is redrawn as well, at most `FRAME_REDRAWS` (4)

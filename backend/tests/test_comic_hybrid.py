@@ -544,6 +544,10 @@ def test_a_close_up_whose_body_reaches_below_the_frame_is_seeded_from_its_head()
     assert positive == [(686, 186.5)]
     with pytest.raises(hybrid.Review, match='torso'):  # a body ending inside the frame still needs one
         hybrid.seeds((550, 40, 900, 380), [face], points, scores, [], (500, 0, 903, 454))
+    # Live, page 10: the face reached the frame's bottom while the weak body box stopped above the chin.
+    chin = ((71, 19, 442, 346), .75)
+    positive, _ = hybrid.seeds((92, 166, 459, 304), [chin], points, scores, [], (0, 0, 894, 351))
+    assert positive == [(256.5, 182.5)]
 
 
 def test_a_bust_meeting_the_frames_bottom_is_seeded_on_what_the_frame_shows_not_its_grown_crop():

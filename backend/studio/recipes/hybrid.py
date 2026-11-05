@@ -191,7 +191,10 @@ class ComicHybrid:
                     box=[0,0,fw,fh]
                 [sketch]=self._step(req,ctx,f'redraw-sketch:{pi}','comic.hybrid_crop',
                     {'source':base,'box':box,'resize':False,'canvas':[w,h]})
-                request={**req.image,'prompt':prompt,'negative_prompt':negative,'init':sketch,'strength':.9,'ratios':[f'{w}:{h}'],
+                # No reference picture: the page's is one full-body standing picture of its first lead, and
+                # MOSS pasted it beside his close-up as a second him (live: 3 of 4 redraws); a frame without
+                # him would have him too. Identity comes from the cast lines and the correction's SnapRef.
+                request={**req.image,'reference':None,'prompt':prompt,'negative_prompt':negative,'init':sketch,'strength':.9,'ratios':[f'{w}:{h}'],
                          'megapixels':w*h/1024**2,'seed':(req.image['seed']+pi*2+stream+attempt)%2**32}
                 assert size(request['ratios'][0],request['megapixels'])==(w,h)
                 self.sam.release()
