@@ -3,9 +3,11 @@ Jev (TypeSafe) or of local Mica (phase 12, studio.comic.mica) word for word, thr
 TypeSafe client.
 
 The question: `state` holds the page's intent (side, turn hook, emphasis hint and, per panel in
-reading order, shot, angle, action tags, each written line's length and emphasis; never a line's
-text, an image, a sheet or a note; the hook, hint and tags go as written, names in them included)
-and each shortlisted layout's frames on one line each; the one named
+reading order, shot, angle, action tags, each written line's length, emphasis and how many people
+it draws; never a line's text, an image, a sheet or a note; the hook, hint and tags go as written,
+names in them included) and each shortlisted layout's frames on one line each. The instructions
+name each panel of two or more people and the frame width it needs (layouts.needs), and a
+candidate too narrow for one says so in its criterion. The one named
 question `layout` offers L01…Lnn, the shortlist (layouts.shortlist) in its order, plus NONE, which
 takes the generated layout (layouts.fallback). The sidecar `mapping` names the layout each label
 stands for and `frames` its geometry; neither is sent. `hash` covers exactly what is sent and the
@@ -57,7 +59,7 @@ from studio.comic.prompts import digest
 from studio.jobs.store import ChoiceComparison, Job, Store, now
 from studio.settings import REPO_ROOT
 
-VERSION = 1  # of the question's form; a change makes every stored answer stale
+VERSION = 2  # of the question's form; a change makes every stored answer stale (2: people per panel)
 PROVIDER = "jev"
 MODEL = "jev-latest"  # the alias asked; each answer stores the concrete model that answered
 MICA_MODEL = "mica-v0.1-4b-Q5_K_M"  # the name the local helper answers as (studio.comic.mica pins the rest)
@@ -108,7 +110,7 @@ def page_intent(page, sc) -> dict:
             {"panel": i + 1, "shot": p.shot, "angle": p.angle,
              "action": written[p.id].action_tags if p.id in written else "",
              "line_lengths": [length(x.text) for x in p.lines if x.text.strip()],
-             "emphasis": written[p.id].emphasis if p.id in written else 0.5}
+             "emphasis": written[p.id].emphasis if p.id in written else 0.5, "people": len(p.cast())}
             for i, p in enumerate(page.in_order())
         ],
     }  # fmt: skip
@@ -153,12 +155,25 @@ def question(intent: dict, candidates: list[dict], fallback: dict, page_hash: st
     (`mapping`, `frames`), the shortening `level` it took and its `hash`. Candidates as
     layouts.shortlist gives them, at most 12."""
     labels = [f"L{i + 1:02d}" for i in range(len(candidates))]
+    # Every shortening level keeps these: the chooser cannot see a frame's width from a description.
+    people = [p.get("people", 0) for p in intent["panels"]]
+    crowded = [(i, n) for i, n in enumerate(people) if layouts.needs(n)]
+    instructions = INSTRUCTIONS + (
+        " These panels show their people side by side and need a frame at least this wide to tall: "
+        + "; ".join(f"panel {i + 1}, {n} people, {layouts.needs(n):.2f}" for i, n in crowded) + "."
+        if crowded else ""
+    )  # fmt: skip
+
+    def criterion(c: dict) -> str:
+        cramped = [f"panel {i + 1}'s {n} people" for i, n in crowded if layouts.narrow(c["template"]["panels"][i]["ratio"], n)]
+        return c["template"]["description"] + (f" Too narrow for {' and '.join(cramped)}." if cramped else "")
+
     for level in range(LEVELS):
         frames_ = {label: _frames(c["template"]["panels"], level) for label, c in zip(labels, candidates)}
         sent = {
             "state": {"page_intent": _at(intent, level), **({"layout_frames": frames_} if level < 4 else {})},
-            "instructions": INSTRUCTIONS,
-            "criteria": {**{label: c["template"]["description"] for label, c in zip(labels, candidates)}, NONE: NONE_TEXT},
+            "instructions": instructions,
+            "criteria": {**{label: criterion(c) for label, c in zip(labels, candidates)}, NONE: NONE_TEXT},
         }
         if tokens(sent) <= BUDGET:
             break

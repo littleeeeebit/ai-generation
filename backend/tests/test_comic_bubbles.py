@@ -342,6 +342,20 @@ def test_the_tail_stops_short_of_the_speakers_face_and_narration_has_none():
     assert out.bubbles[1].tail is None and records[1]["attention"] == []
 
 
+def test_a_balloon_is_never_set_against_its_speakers_head_where_no_tail_can_show():
+    # Live (page 5): a long thought of a small far figure was set against her protected head at the
+    # largest size, no cheaper than the panel's far corner, and lettering stopped on its missing tail.
+    line = say("도서관을 나선 두 사람 앞에 어떤 상황이 기다리고 있을까?", "lead:4", "thought")
+    p = Panel(polygon=rect(0.0596, 0.6736, 0.8848, 0.2778), lines=[line], leads=[3, 4], image_id=1, render_size=(1506, 666),
+              anchors=[SpeakerAnchor(speaker_ref="lead:4", point=(0.1415, 0.5112)), SpeakerAnchor(speaker_ref="lead:3", point=(0.3227, 0.2176))],
+              protected=[Region(x=0.0918, y=0.4057, w=0.0994, h=0.211), Region(x=0.2904, y=0.1471, w=0.0646, h=0.1409)])  # fmt: skip
+    page = Page(index=0, side="left", panels=[p], bubbles=[Bubble(line_id=line.id, box=Box(x=0.1, y=0.1, w=0.2, h=0.1))])
+    r = rec(faces=[(0.2967, 0.1608, 0.3487, 0.2744)], bodies=[(0.0872, 0.395, 0.1876, 0.8675), (0.2804, 0.0425, 0.4581, 0.7975)],
+            size=(906, 400))  # fmt: skip
+    out, [record] = placed(page, r)
+    assert out.bubbles[0].tail is not None and record["attention"] == [] and record["explain"]["tail"] < 1, record
+
+
 def test_text_too_long_for_a_tiny_panel_overflows_at_the_minimum_size_and_stays_visible():
     long = say("이 대사는 너무 길어서 아주 작은 칸에는 어떤 크기로도 들어가지 않습니다. " * 2, None, "narration")
     out, [record] = placed(page_of(long, frame=(0.4, 0.4, 0.08, 0.05), leads=()), rec())
@@ -449,6 +463,18 @@ def test_a_sound_is_drawn_to_its_maker_and_turned_along_the_bearing_unless_the_s
     hinted.sfx[0].rotation_hint = -30
     assert bubbles.place(hinted, rs, {})[0].sfx[0].rotation == -30
     assert float(bubbles.bearing((0, 0), 10, -100)) == -45 and float(bubbles.bearing((0, 0), -10, -1)) == pytest.approx(5.71, abs=0.01)
+
+
+def test_a_sound_nobody_makes_stays_off_the_bodies_its_makers_sound_may_cover():
+    # live: rain ("주룩주룩"), drawn to the art's centre, covered a walking couple
+    r = rec(faces=[(0.42, 0.12, 0.58, 0.25)], bodies=[(0.3, 0.1, 0.7, 0.6)], size=PAGE_SIZE)
+    page = sound_page(Sfx(text="주룩주룩", x=0.5, y=0.5, size="medium"), leads=())
+    rs = {str(page.panels[0].id): r}
+    out, records = bubbles.place(page, rs, {})
+    assert records[str(out.sfx[0].id)]["explain"]["body"] == 0
+    made = page.model_copy(deep=True)
+    made.sfx[0].anchor = "lead:1"  # a sound someone makes may still lie on a body
+    assert bubbles.place(made, rs, {})[1][str(made.sfx[0].id)]["explain"]["weights"] == bubbles.SFX_WEIGHTS
 
 
 def test_a_locked_sound_or_one_in_no_panel_keeps_its_box():

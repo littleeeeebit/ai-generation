@@ -118,6 +118,27 @@ def test_the_derived_staging_stands_the_first_speaker_right_and_leaves_silent_ex
     assert staging.of(None, [a]) == []
 
 
+def test_a_hybrid_page_hashes_the_same_staging_for_draw_and_for_its_status_when_its_scene_spans_pages():
+    # One scene with a derived staging over two pages: Mina speaks first on page 1, Hana on page 2.
+    from studio.comic import hybrid_service
+
+    sc, _ = two_leads()
+    scene = sc.scenes[0]
+    prose = "Two girls face each other across a cafe table in the warm afternoon light. " * 7
+    first = Panel(polygon=rect(*FRAME), leads=[1, 2], scene_id=scene.id, prose=prose, lines=[say("안녕.", "lead:1")])
+    second = Panel(polygon=rect(*FRAME), leads=[1, 2], scene_id=scene.id, prose=prose,
+                   lines=[say("응, 안녕.", "lead:2"), say("잘 지냈어?", "lead:1")])  # fmt: skip
+    ps = [page_with(first), page_with(second).model_copy(update={"index": 1, "side": "right"})]
+    es = EpisodeSettings(renderer="hybrid")
+    # Page 2 alone would stand Hana right, so a hash made from it alone differs from the episode's.
+    assert staging.of(scene, [second]) != staging.of(scene, [first, second])
+    assert hybrid_service.input_hash(ps[1], sc, es, [ps[1]]) != hybrid_service.input_hash(ps[1], sc, es, ps)
+    # Every panel's status hash is the hash its page's Draw records, so a drawn page never reads stale.
+    for page in ps:
+        for p in page.panels:
+            assert service.input_hash(p, sc, es, ps) == hybrid_service.input_hash(page, sc, es, ps)
+
+
 def test_a_staging_names_each_person_once_and_only_the_scenes_cast():
     with pytest.raises(ValidationError, match="stages someone twice"):
         Scene(staging=["lead:1", "lead:1"])
@@ -161,6 +182,12 @@ def test_an_old_script_loads_with_an_empty_staging_and_keeps_its_hash():
     assert sc.scenes[0].staging == []
     doc = PanelsScript.model_construct(**{**old, "scenes": [Scene.model_validate(s) for s in old["scenes"]]})
     assert service.doc_hash(doc) == service._hash(old), "an accepted panel script stays accepted"
+    # So does one written before the panel prose and scene setting.
+    panel = {"id": str(uuid.uuid4()), "page_id": str(uuid.uuid4()), "order": 0, "scene_id": old["scenes"][0]["id"],
+             "cast_refs": [], "shot": "wide", "angle": "eye_level", "action_tags": "", "composition": "", "visual_tags": "",
+             "emphasis": 0.5, "continues_from": None, "lines": [], "sfx": []}  # fmt: skip
+    doc = PanelsScript.model_validate({**old, "panels": [panel]})
+    assert doc.panels[0].prose == "" and service.doc_hash(doc) == service._hash({**old, "panels": [doc.panels[0].model_dump(mode="json", exclude={"prose"})]})
 
 
 def test_accepting_the_panel_script_writes_the_staging(world):  # noqa: F811

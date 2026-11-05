@@ -59,7 +59,18 @@ INSET = 0.04  # of a column's width, left on each side of a body box
 # A frame is one scene: from the scaffold MOSS kept the frames but split the large ones into panels
 # of their own, and drew balloons of its own (the live run, docs/plans/moss/4-page-layout.md).
 FRAME_CAPTION = "Manga panel frame with a thin black border, one single scene filling the whole frame, no inner panel borders"
-NEGATIVE = "speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel"
+# The negative tags the MOSS-Image user guide recommends as tested and effective, without its
+# `nsfw` (the person's choice, 2026-11-05). Every comic MOSS drawing starts its negative with them.
+BASELINE = "worst quality, bad anatomy, watermark, jpeg artifact"
+# Live: given the episode style "@wagashi \(dagashiya\)", MOSS signed a frame with an @handle.
+NEGATIVE = (f"{BASELINE}, signature, artist name, speech balloon, speech bubble, dialogue text, "
+            "panel inside a panel, extra panel borders, split panel")
+
+
+def negative(*parts: str) -> str:
+    """Comma-joined negative tags in first-seen order, each once."""
+    tags = (t.strip() for part in parts for t in part.split(","))
+    return ", ".join(dict.fromkeys(t for t in tags if t))
 SFX_CAPTION = "Bold hand-drawn Korean manga sound effect lettering, {fill} letters with a thick {stroke} outline"
 COLOURS = {"#ffffff": "white", "#000000": "black"}
 # Of a sound's box, the most that may lie outside its frame: the frame's cut keeps only the frame's

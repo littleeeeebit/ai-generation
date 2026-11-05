@@ -53,7 +53,7 @@ TRAIT = frozenset(
 )
 DROP = frozenset(
     """closed open half-closed one looking holding hand hands grabbing adjusting pulling lifting
-    touching tucking playing covering blowing wind upper lower cowboy shot parted""".split()
+    touching tucking playing covering blowing wind upper lower full cowboy shot parted""".split()
 )
 
 
@@ -180,14 +180,67 @@ def sheet_tags(tags_: str, kind=lambda t: None) -> tuple[list[str], list[str]]:
     return who, rest
 
 
-def appearance(found) -> str:
+def _keep(name: str) -> bool:
+    words = set(name.split("_"))
+    return bool(words & APPEARANCE) and not words & DROP
+
+
+def appearance(found, scored=()) -> str:
     """The tagger's tags (anything with name and category) a character sheet keeps, as a prompt:
     characters first, then the appearance tags, each in the order given; rendered and escaped as
-    the tagger's own prompt is."""
-    def keep(name: str) -> bool:
-        words = set(name.split("_"))
-        return bool(words & APPEARANCE) and not words & DROP
-
+    the tagger's own prompt is. `scored`: every tag the tagger scored on the picture, for the
+    colour of a garment found without one (`uncoloured`), which follows its garment."""
     names = [t.name for t in found if t.category == CHARACTER]
-    names += [t.name for t in found if t.category == GENERAL and keep(t.name)]
+    names += [t.name for t in found if t.category == GENERAL and _keep(t.name)]
+    names = [n for n in names if n not in _lesser_colours(found)]
+    best = {}
+    for t in scored:
+        if t.category == GENERAL and (g := _coloured(t.name)) and t.score > best.get(g, (None, -1))[1]:
+            best[g] = (t.name, t.score)
+    have = _has_colour(names)
+    names = [m for n in names for m in (n, *([best[n][0]] if n in best and n not in have else []))]
     return ", ".join(prompt.escape(tags.render(n)) for n in names)
+
+
+# Live: a sheet kept `hoodie` (0.88) but no colour of it (black hoodie 0.08 under the 0.17 threshold:
+# the hoodie was two-tone), and each frame redraw drew it black or blue. A garment is drawn in some
+# colour; the tagger's likeliest one is kept, so every drawing is told the same.
+def _coloured(name: str) -> str | None:
+    """The garment a `<colour>_<garment>` tag colours, else None."""
+    from studio.comic.prompts import names_colour
+
+    word, _, garment = name.partition("_")
+    return garment if garment and names_colour(word) and not names_colour(garment) else None
+
+
+def _has_colour(names) -> set[str]:
+    return {g for n in names if (g := _coloured(n))}
+
+
+def uncoloured(found, vocabulary) -> set[str]:
+    """The garments appearance() keeps with no colour found, for which the tagger has colours."""
+    names = {t.name for t in found if t.category == GENERAL and _keep(t.name)}
+    can = {g for v in vocabulary if (g := _coloured(v))}
+    return (names & can) - _has_colour(names)
+
+
+# Live: a red-haired candidate's sheet kept `red hair, pink hair` and a grey-haired one's `grey hair,
+# blue hair`, and every correction drew the hair halfway between. A picture shows one hair colour (and
+# one eye colour) unless the tagger also says the hair or eyes are of several.
+MIXED = {"_hair": {"multicolored_hair", "two-tone_hair", "gradient_hair", "streaked_hair", "colored_inner_hair",
+                   "split-color_hair"},
+         "_eyes": {"heterochromia", "multicolored_eyes"}}
+
+
+def _lesser_colours(found) -> set[str]:
+    """The hair and eye colour tags below the strongest of their part, unless that part is mixed."""
+    from studio.comic import staging
+
+    names = {t.name for t in found}
+    out = set()
+    for part, mixed in MIXED.items():
+        colours = sorted((t for t in found if t.category == GENERAL and t.name.endswith(part) and staging.kind(t.name) == "colour"),
+                         key=lambda t: -t.score)
+        if not names & mixed:
+            out |= {t.name for t in colours[1:]}
+    return out

@@ -14,7 +14,7 @@ import json
 import statistics
 import unicodedata
 import uuid
-from typing import Annotated
+from typing import Annotated, get_args
 
 from pydantic import (
     AfterValidator,
@@ -42,11 +42,17 @@ from studio.comic.models import (
     MAX_SCENES,
     MAX_SFX,
     MAX_STAGED,
+    PROSE,
+    PROSE_CEILING,
+    SETTING,
+    Angle,
     Beats,
+    Emotion,
     EpisodeSettings,
     PageSplit,
     PanelsScript,
     Script,
+    Shot,
     length,
     side,
     turns,
@@ -209,13 +215,14 @@ def repair(errors: list[str]) -> str:
 
 
 def generate(expander, base: list[dict], draft_schema, make, what: str, provider: str, model: str, check_cancel,
-             context: int | None = None):
+             context: int | None = None, last=None):
     """A script document from the model, with one repair: (the document, one entry per call: its
     usage when it answered, and `refused`, why its answer was sent back). `make` turns an answer
-    into the document or raises ValueError with the reasons. Raises Rejected after the repair
-    fails, ExpandError when the provider does. `context`: a local call's num_ctx."""
+    into the document or raises ValueError with the reasons; `last`, when given, takes its place
+    for the repaired answer. Raises Rejected after the repair fails, ExpandError when the provider
+    does. `context`: a local call's num_ctx."""
     errors, usage = None, []
-    for _ in range(2):
+    for attempt in range(2):
         check_cancel()
         sent = base if errors is None else [*base, {"role": "user", "content": repair(errors)}]
         try:
@@ -229,7 +236,7 @@ def generate(expander, base: list[dict], draft_schema, make, what: str, provider
         try:
             if draft is None:
                 raise ValueError(["answer: no JSON object"])
-            return make(draft), usage
+            return (last if attempt and last else make)(draft), usage
         except ValueError as e:
             errors = used["refused"] = e.args[0]
     raise Rejected(f"{provider} model {model} gave no valid {what} after one repair: " + "; ".join(errors))
@@ -478,7 +485,7 @@ Return:
 location (l1, …) or null; lighting_tags and time_tags: English Danbooru tags ("window light, soft \
 lighting"; "rain, afternoon"). Panels of one scene share its light. staging: the keys of the \
 {{staged}} of the scene's panels, the one standing on the right first; [] when fewer \
-than two people share the scene.
+than two people share the scene. setting: the place in English, 2 to 3 sentences (at most {SETTING} characters) as it looks in every panel of the scene: its layout, materials, colours, furniture, light and weather, so every panel of the scene draws the same place.
 - extras: {{extras}}. For each: \
 key (x followed by a number after the listed extras' keys); name in Korean; tags: fixed English \
 Danbooru tags that draw them the same way every time, a count tag first (1girl, 1boy, 1other), \
@@ -496,6 +503,7 @@ looking at another, smile").
   - composition: in English, a few words on where things sit in the frame, people named by what \
 they are ("the girl on the right, the boy by the door"), never by their names.
   - visual_tags: English Danbooru tags for the rest: objects, background details, effects.
+  - prose: {PROSE[0]} to {PROSE[1]} characters of English prose, the panel as the illustrator draws it: the camera and the depth (what is in the foreground, middle ground and background, the perspective of the floor and walls), where each person stands (on the side the scene's staging gives them: its first key on the right) and how far from the camera, their pose, gesture and expression, what each wears with its colours (the colours their tags give, or when the tags give none one you choose and keep in every panel), and how tall each is beside the other. People are named by what they are ("the short girl", "the boy"), never by their names. The scene's setting is added for you: do not repeat it.
   - emphasis: 0 to 1, how much room the panel deserves on its page.
   - continues_from: null, or the key of an earlier panel this one continues directly: the same \
 scene, the same shot and the same angle, a moment later.
@@ -527,8 +535,10 @@ def panel_instructions(leads: bool) -> str:
     keys, so the model is never told of character keys (c1, …) the list does not hold."""
     if leads:
         return PANEL_TEMPLATE.format(
-            staged="characters and extras", extras="people who are not listed characters but are drawn (a waiter, a passer-by)",
-            cast=f"character keys (c1, …; at most {MAX_LEADS}) and extra keys (x1, …; at most {MAX_PANEL_EXTRAS})",
+            staged="characters and extras", extras="everyone drawn who is not a listed character, the people the beats name "
+            "included (a classmate, a waiter, a passer-by)",
+            cast=f"the listed character keys only (never a c key the list does not hold) and extra keys (x1, …; "
+            f"at most {MAX_PANEL_EXTRAS})",
             added=": each listed character's tags are added for you")  # fmt: skip
     return PANEL_TEMPLATE.format(
         staged="extras", extras="no characters are listed, so every person drawn is an extra with an x key (a waiter, a passer-by, "
@@ -590,6 +600,7 @@ class DraftScene(BaseModel):
     lighting_tags: English(200) = ""
     time_tags: English(200) = ""
     staging: list[Key] = Field([], max_length=MAX_STAGED)
+    setting: English(SETTING) = ""
 
 
 class DraftExtra(BaseModel):
@@ -600,7 +611,7 @@ class DraftExtra(BaseModel):
 
 class DraftLine(BaseModel):
     speaker: Key | None = None
-    emotion: Closed = "normal"
+    emotion: Emotion = "normal"  # the schema's enum, as a panel's shot and angle
     text: str
 
     @field_validator("speaker", mode="before")
@@ -621,11 +632,16 @@ class DraftPanel(BaseModel):
     page: int
     scene: Key
     cast: list[Key] = Field([], max_length=MAX_LEADS + MAX_PANEL_EXTRAS)
-    shot: Closed
-    angle: Closed
+    # The camera's closed values as the schema's enums: a constrained answer cannot name another
+    # (a free string let Gemini write an angle outside them twice running and stop the episode).
+    shot: Shot
+    angle: Angle
     action_tags: English(200) = ""
     composition: English(200) = ""
     visual_tags: English(300) = ""
+    # An answer may run past PROSE[1] (live: three of 40 panels); build_panels sends it back once
+    # and then cuts it (trim_prose). Past this ceiling it is no answer the budget holds.
+    prose: English(PROSE_CEILING) = ""
     emphasis: float = 0.5
     continues_from: Key | None = None
     lines: list[DraftLine] = []
@@ -778,6 +794,43 @@ def craft_errors(doc: PanelsScript, split: PageSplit) -> list[str]:
     return errors
 
 
+def settle_craft(doc: PanelsScript, split: PageSplit) -> PanelsScript:
+    """`doc` with what craft_errors refuses put right, each by the smallest change in camera or
+    emphasis: a scene opens on its panel widened to `wide`; the panel completing a shot run takes
+    another angle; the second of two talking close-ups widens to `bust`; a page's top emphasis is
+    raised to LEAD_MARGIN over the median (capped at 1, then the median lowered to keep the margin).
+    A continuation whose shot or angle no longer matches its source loses the link. Repeats until
+    nothing is left or a pass changes nothing."""
+    doc = doc.model_copy(deep=True)
+    for _ in range(4 * max(1, len(doc.panels))):
+        changed = False
+        for m in _measure(doc, split):
+            for _, _, p in m["opens"]:
+                if p.shot not in OPENING_SHOTS:
+                    p.shot, changed = "wide", True
+            for _, k, p in m["repeats"]:
+                p.angle = next(a for a in ("above", "below", "eye_level") if a != m["panels"][k - 1][1].angle)
+                changed = True
+            for i, _, _, _ in m["close_ups"]:
+                doc.panels[i].shot, changed = "bust", True
+            if m["lead"] and m["lead"][0] < LEAD_MARGIN - 1e-9:
+                _, i, _, top, med = m["lead"]
+                ps = [p for _, p in m["panels"]]
+                doc.panels[i].emphasis = min(1.0, med + LEAD_MARGIN)
+                for p in ps:
+                    if p is not doc.panels[i]:
+                        p.emphasis = min(p.emphasis, round(doc.panels[i].emphasis - LEAD_MARGIN, 4))
+                changed = True
+        by_id = {p.id: p for p in doc.panels}
+        for p in doc.panels:
+            t = by_id.get(p.continues_from)
+            if t is not None and (t.shot, t.angle) != (p.shot, p.angle):
+                p.continues_from, changed = None, True
+        if not changed:
+            break
+    return doc
+
+
 def craft_report(doc: PanelsScript | None, split: PageSplit | None, limits: EpisodeSettings,
                  frames: dict[str, list[list[float]]]) -> list[dict]:
     """Per split page, every checklist row the script or the layout decides, each
@@ -811,13 +864,35 @@ def craft_report(doc: PanelsScript | None, split: PageSplit | None, limits: Epis
     return out
 
 
-def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: list[str]) -> PanelsScript:
+def voice(line: DraftLine, cast_of: dict) -> dict:
+    """A line's speaker_ref and emotion (`cast_of`: answer key -> cast ref). A line naming no
+    speaker is narration, as the instructions say, whatever emotion it was given: kept as speech it
+    would be a balloon with no tail, which stops an automatic run at the balloons (live: a model
+    wrote a speakerless `normal` line)."""
+    if line.speaker is not None:
+        return {"speaker_ref": cast_of[line.speaker.strip()], "emotion": line.emotion}
+    return {"speaker_ref": None, "emotion": "narration"}
+
+
+def trim_prose(text: str) -> str:
+    """A prose cut to PROSE[1] characters: at its last full sentence within them, else its last
+    whole word."""
+    text = text.strip()
+    if len(text) <= PROSE[1]:
+        return text
+    head = text[:PROSE[1] + 1]
+    end = max(head.rfind(". "), head.rfind("! "), head.rfind("? "))
+    return head[:end + 1] if end > 0 else head[:head.rfind(" ")].rstrip(" ,;")
+
+
+def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: list[str], settle: bool = False) -> PanelsScript:
     """The draft as a stored panel script, or ValueError listing every reason it is refused. Keys
     become ids: panel j of page i takes the id of that page's panel j (`layout[i]`: the episode's
     page with the split page's id, its panels in reading order with their line ids, and its sound
     ids), line k of a panel that panel's line k, and the page's sounds its sound ids in order, so
     accepting updates those objects; scene i takes the episode's scene i (`scene_ids`). The listed
-    extras keep their ids; new ones get new ids."""
+    extras keep their ids; new ones get new ids. `settle`: the craft rules are put right
+    (settle_craft) before the check rather than refused."""
     pages, errors = snap["pages"], []
     fixed = {f"x{i}": f"extra:{e['id']}" for i, e in enumerate(snap["extras"], 1)}
     locs = {f"l{i}": l["id"] for i, l in enumerate(snap["locations"], 1)}
@@ -840,7 +915,9 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
             errors.append(f"extras.{i}.key: {k!r} is already listed; a new extra takes a new key")
     new_ids = {k: str(uuid.uuid4()) for k in new_keys if k not in cast_of}
     cast_of |= {k: f"extra:{v}" for k, v in new_ids.items()}
-    listed = ", ".join(cast_of) or "none listed"
+    # A key the list does not hold is most often a person the beats name who is not a listed
+    # character; the message says where such a person goes, so the repair can put them there.
+    listed = (", ".join(cast_of) or "none listed") + "; anyone else drawn is declared under extras with a new x key"
     if len(fixed) + len(new_keys) > MAX_EXTRAS:
         errors.append(f"extras: {len(new_keys)} new extras; the episode holds at most {MAX_EXTRAS}")
     used = {p.scene.strip() for p in draft.panels}
@@ -867,6 +944,16 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
                 errors.append(f"panels.{i}.sfx.{j}.anchor: {x.anchor!r} is neither 'action' nor in the panel's cast")
         if p.continues_from is not None and p.continues_from.strip() not in panel_keys:
             errors.append(f"panels.{i}.continues_from: {p.continues_from!r} is not a panel key")
+        # A prose outside PROSE goes back once. The repaired answer (`settle`, as the craft rules)
+        # has an overlong prose cut to PROSE[1] (trim_prose) and is judged as stored: it must still
+        # hold PROSE[0] characters, or the script is refused rather than stored short.
+        if not settle and not PROSE[0] <= len(p.prose.strip()) <= PROSE[1]:
+            errors.append(f"panels.{i}.prose: {len(p.prose.strip())} characters; write {PROSE[0]} to {PROSE[1]}")
+        elif settle and len(trim_prose(p.prose)) < PROSE[0]:
+            errors.append(f"panels.{i}.prose: {len(trim_prose(p.prose))} characters as kept; write {PROSE[0]} to {PROSE[1]}")
+    for i, s in enumerate(draft.scenes):
+        if not s.setting.strip():
+            errors.append(f"scenes.{i}.setting: empty; describe the place in 2 to 3 sentences")
     if errors:
         raise ValueError(errors)
 
@@ -883,10 +970,9 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
                 "id": held["id"], "page_id": page["id"], "order": order, "scene_id": p.scene.strip(),
                 "cast_refs": list(dict.fromkeys(cast_of[r.strip()] for r in p.cast)), "shot": p.shot.strip(),
                 "angle": p.angle.strip(), "action_tags": p.action_tags.strip(), "composition": p.composition.strip(),
-                "visual_tags": p.visual_tags.strip(), "emphasis": p.emphasis, "continues_from": p.continues_from,
-                "lines": [{"id": next(line_ids, str(uuid.uuid4())), "emotion": line.emotion.strip(), "text": line.text.strip(),
-                           "speaker_ref": cast_of[line.speaker.strip()] if line.speaker is not None else None}
-                          for line in p.lines],
+                "visual_tags": p.visual_tags.strip(), "prose": trim_prose(p.prose), "emphasis": p.emphasis, "continues_from": p.continues_from,
+                "lines": [{"id": next(line_ids, str(uuid.uuid4())), **voice(line, cast_of),
+                           "text": line.text.strip()} for line in p.lines],
                 "sfx": [{"id": next(sfx_ids, str(uuid.uuid4())), "text": x.text.strip(), "rotation_hint": x.rotation,
                          "size": x.size.strip(), "anchor": None if (a := (x.anchor or "action").strip()) == "action" else cast_of[a]}
                         for x in p.sfx],
@@ -899,7 +985,7 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
         "scenes": [
             {"id": scene_id[s.key.strip()], "location_id": locs[s.location.strip()] if s.location is not None else None,
              "lighting_tags": s.lighting_tags.strip(), "time_tags": s.time_tags.strip(),
-             "staging": [cast_of[r.strip()] for r in s.staging]}
+             "staging": [cast_of[r.strip()] for r in s.staging], "setting": s.setting.strip()}
             for s in draft.scenes
         ],
         "extras": [*snap["extras"], *({"id": new_ids[x.key.strip()], "name": x.name.strip(), "tags": x.tags.strip()} for x in draft.extras)],
@@ -910,6 +996,8 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
         out = PanelsScript.model_validate(doc)
     except ValidationError as e:
         raise ValueError(reasons(e)) from None
+    if settle:
+        out = settle_craft(out, frame(snap))
     if errors := check_panels(out, frame(snap), EpisodeSettings.model_validate(snap["limits"]), {c["id"] for c in snap["leads"]}):
         raise ValueError(errors)
     return out
@@ -925,8 +1013,11 @@ def frame(snap: dict) -> PageSplit:
 
 def generate_panels(expander, snap: dict, layout: list[dict], scene_ids: list[str], provider: str, model: str,
                     check_cancel, context: int | None) -> tuple[PanelsScript, list[dict]]:
+    # The repaired answer gets the craft rules put right instead of a refusal: one craft slip must
+    # not stop a whole episode, and the first refusal still lets the model choose its own fix.
     make = lambda d: build_panels(d, snap, layout, scene_ids)
-    return generate(expander, panel_messages(snap), PanelsDraft, make, "panel script", provider, model, check_cancel, context)
+    last = lambda d: build_panels(d, snap, layout, scene_ids, settle=True)
+    return generate(expander, panel_messages(snap), PanelsDraft, make, "panel script", provider, model, check_cancel, context, last)
 
 
 # The response budget. No tokenizer is at hand, so the count is a deliberate overestimate: every
@@ -947,9 +1038,10 @@ def _frame(draft: BaseModel, depth: int) -> int:
 
 
 _K, _NUM = "k" * 12, -0.12345678901234567  # the longest key; a float as long as JSON writes one
-PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_K, angle=_K,
+_LONGEST = lambda closed: max(get_args(closed), key=len)
+PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_LONGEST(Shot), angle=_LONGEST(Angle),
                                 emphasis=_NUM, continues_from=_K), 2)  # fmt: skip
-LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_K, text="\r\n" * MAX_BREAKS), 4)  # breaks are not counted characters; CRLF is one
+LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_LONGEST(Emotion), text="\r\n" * MAX_BREAKS), 4)  # breaks are not counted characters; CRLF is one
 SFX_FRAME = _frame(DraftSfx(text="", size=_K, anchor=_K, rotation=_NUM), 4)
 SCENE_FRAME = _frame(DraftScene(key=_K, location=_K, staging=[_K] * MAX_STAGED), 2)
 EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
@@ -964,9 +1056,9 @@ def budget(snap: dict, provider: str, local_context: int) -> dict:
     ValueError when the provider cannot hold it (16 × 8 panels is a schema ceiling, not a promise
     that any model writes them in one answer)."""
     lim, n = snap["limits"], sum(p["panels"] for p in snap["pages"])
-    per_panel = (PANEL_FRAME + tokens("x" * (200 + 200 + 300)) + lim["bubbles_per_panel"] * (lim["max_chars"] + LINE_FRAME)
+    per_panel = (PANEL_FRAME + tokens("x" * (200 + 200 + 300 + PROSE_CEILING)) + lim["bubbles_per_panel"] * (lim["max_chars"] + LINE_FRAME)
                  + MAX_PANEL_SFX * (12 + SFX_FRAME))  # fmt: skip
-    per_scene, per_extra = SCENE_FRAME + tokens("x" * 400), EXTRA_FRAME + 64 + tokens("x" * 300)
+    per_scene, per_extra = SCENE_FRAME + tokens("x" * (400 + SETTING)), EXTRA_FRAME + 64 + tokens("x" * 300)
     output = ANSWER_FRAME + n * per_panel + min(n, MAX_SCENES) * per_scene + (MAX_EXTRAS - len(snap["extras"])) * per_extra
     # The prompt of the repair call, the larger of the two: the messages and the longest repair.
     worst = repair(["가" * REPAIR_CHARS] * (REPAIR_REASONS + 1))

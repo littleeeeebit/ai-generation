@@ -169,6 +169,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/plans/comic/10-layout-geometry.md",
+   "b": "docs/verification/hybrid-production.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/plans/comic/11-jev-choice.md",
    "b": "docs/plans/comic/0-overview.md",
    "kind": "link"
@@ -429,6 +434,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/plans/moss/5-hybrid.md",
+   "b": "docs/verification/hybrid-production.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/plans/studio/0-overview.md",
    "b": "docs/plans/studio/1-t2i-slice.md",
    "kind": "link"
@@ -590,6 +600,11 @@
   },
   {
    "a": "docs/verification/hybrid-production.md",
+   "b": "docs/plans/comic/10-layout-geometry.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/hybrid-production.md",
    "b": "docs/verification/hybrid-page-trial.md",
    "kind": "link"
   },
@@ -675,14 +690,13 @@
   "docs/research/review-tag-adherence-f1-1.md",
   "docs/research/review-tag-expansion-repair-f3-1.md",
   "docs/verification/delete-episode.md",
-  "docs/verification/episode-style-layer.md",
-  "docs/verification/hybrid-production.md"
+  "docs/verification/episode-style-layer.md"
  ],
  "counts": {
   "docs": 63,
-  "linked": 38,
+  "linked": 39,
   "read": 8,
-  "orphans": 17,
+  "orphans": 16,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11

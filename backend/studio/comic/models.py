@@ -51,6 +51,16 @@ DEFAULT_PAGES = 4
 MAX_PANELS = 8
 MAX_CHARS = 200  # the most characters per line a setting allows
 MAX_LINES = 8  # the most lines per panel a setting allows
+# What MOSS reads of a panel besides its tags (the person's rule, 2026-11-05): a scene's place
+# described once in English, the same words for every panel of it, so the background holds; and each
+# panel's moment in 500 to 700 characters of English prose (people, outfits with their colours,
+# heights, camera and depth). Empty in a script written before them.
+SETTING = 400
+PROSE = (500, 700)
+# The longest prose an answer may hold before it is cut to PROSE[1]: a fifth over it. Live answers
+# overran 700 by under a hundred; twice PROSE[1] would put an 18-panel local script at 35815 tokens,
+# over the local model's 32768 (script.budget).
+PROSE_CEILING = PROSE[1] + PROSE[1] // 5
 MAX_BREAKS = 10  # explicit line breaks in one line
 MAX_SFX = 8
 MAX_LEADS = 3  # pipelines.cast.MAX_CHARACTERS: the lead sheets one panel draws
@@ -598,6 +608,7 @@ class Panel(Doc):
     bleed_edges: list[Side] = Field([], max_length=4)  # page sides it bleeds to, in SIDES order
     crop: Crop = Crop()
     prompt: Annotated[Text, Field(max_length=2000)] = ""
+    prose: Annotated[Text, Field(max_length=PROSE[1])] = ""  # the accepted panel script's (PanelScript.prose)
     lines: list[Line] = Field([], max_length=MAX_LINES)  # in the order they are read
     leads: list[int] = Field([], max_length=MAX_LEADS)  # character sheet ids, in the order their tags join
     scene_id: uuid.UUID | None = None  # a scene of the episode (Script.scenes)
@@ -797,6 +808,7 @@ class Scene(Doc):
     lighting_tags: Tags = ""
     time_tags: Tags = ""
     staging: list[CastRef] = Field([], max_length=MAX_STAGED)
+    setting: Annotated[Text, Field(max_length=SETTING)] = ""
 
     @model_validator(mode="after")
     def _staged_once(self):
@@ -966,6 +978,7 @@ class PanelScript(Doc):
     action_tags: Annotated[Text, Field(max_length=200)] = ""
     composition: Annotated[Text, Field(max_length=200)] = ""
     visual_tags: Annotated[Text, Field(max_length=300)] = ""
+    prose: Annotated[Text, Field(max_length=PROSE[1])] = ""
     emphasis: float = Field(0.5, ge=0, le=1)
     continues_from: uuid.UUID | None = None
     lines: list[Line] = Field([], max_length=MAX_LINES)

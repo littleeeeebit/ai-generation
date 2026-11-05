@@ -7,6 +7,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from conftest import wait_for
@@ -16,8 +17,9 @@ from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode, save
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
-from studio.comic import bubbles, lettering, script, service
+from studio.comic import bubbles, lettering, models, script, service
 from studio.comic.models import (
+    Angle,
     Beats,
     EpisodeSettings,
     Line,
@@ -624,16 +626,26 @@ def test_a_split_result_after_the_beats_changed_is_stale(world):
 # --- the panel script (phase 7)
 
 
+# A panel's prose as a model writes it, PROSE[0] characters at least (models.PROSE).
+PROSE = ("Seen from the doorway at eye level, the cafe floor runs back in clean perspective to the rain-streaked "
+         "window. In the middle ground the short girl sits at the round table on the right, both hands around a white "
+         "cup, smiling up. She wears a cream knit cardigan over a navy dress, her head level with the chair's back. The "
+         "boy stands at the counter on the left, taller by a head, in a grey hoodie and black trousers. Warm lamplight "
+         "falls across the table; the background window shows the blurred street in blue afternoon rain.")
+
+
 def pnl(key, page, scene="s1", cast=("c1",), shot="wide", angle="eye_level", lines=None, sfx=(), cont=None, emphasis=0.5):
     return {"key": key, "page": page, "scene": scene, "cast": list(cast), "shot": shot, "angle": angle,
             "action_tags": "sitting, holding cup, smile", "composition": "character on the right",
-            "visual_tags": "cafe, window, rain", "emphasis": emphasis, "continues_from": cont,
+            "visual_tags": "cafe, window, rain", "prose": PROSE, "emphasis": emphasis, "continues_from": cont,
             "lines": [{"speaker": "c1", "emotion": "normal", "text": "오랜만이야."}] if lines is None else lines,
             "sfx": [{"text": t, "rotation": 10} for t in sfx]}  # fmt: skip
 
 
-SCENES = [{"key": "s1", "location": None, "lighting_tags": "window light", "time_tags": "rain, afternoon"},
-          {"key": "s2", "location": None, "lighting_tags": "street lamp", "time_tags": "night"}]  # fmt: skip
+SCENES = [{"key": "s1", "location": None, "lighting_tags": "window light", "time_tags": "rain, afternoon",
+           "setting": "A small cafe with a wooden floor, round white tables and a tall rain-streaked window."},
+          {"key": "s2", "location": None, "lighting_tags": "street lamp", "time_tags": "night",
+           "setting": "A narrow wet street lined with shuttered shops under one orange street lamp."}]  # fmt: skip
 CLERK = {"key": "x1", "name": "점원", "tags": "1boy, apron, short hair"}
 TWO = (pnl("p1", 1, sfx=["쏴아"]), pnl("p2", 1, cast=("c1", "x1"), cont="p1"),
        pnl("p3", 2, scene="s2", shot="wide", lines=[]), pnl("p4", 2, scene="s2", shot="close_up", angle="below"))  # fmt: skip
@@ -665,6 +677,19 @@ def line(text, speaker="c1"):
     return {"speaker": speaker, "emotion": "normal", "text": text}
 
 
+def test_a_panel_without_its_prose_or_a_scene_without_its_setting_goes_back_to_the_model():
+    short = {**pnl("p1", 1), "prose": PROSE[:models.PROSE[0] - 1]}
+    why = panels_refused(psnap(), short, *TWO[1:], scenes=[{**SCENES[0], "setting": ""}, SCENES[1]])
+    assert f"panels.0.prose: {models.PROSE[0] - 1} characters; write {models.PROSE[0]} to {models.PROSE[1]}" in why
+    assert "scenes.0.setting: empty" in why and "panels.1.prose" not in why
+    # An overlong prose goes back too, and the repaired answer's is cut at its last full sentence.
+    long = {**pnl("p1", 1), "prose": (PROSE + " " + PROSE)[:models.PROSE_CEILING]}
+    assert f"panels.0.prose: {len(long['prose'])} characters" in panels_refused(psnap(), long, *TWO[1:])
+    draft = script.PanelsDraft.model_validate_json(panels_answer(long, *TWO[1:]))
+    cut = script.build_panels(draft, psnap(), [], [], settle=True).panels[0].prose
+    assert len(cut) <= models.PROSE[1] and cut.endswith(".") and long["prose"].startswith(cut)
+
+
 def test_panel_script_rules():
     snap = psnap()
     doc = build_panels(snap, *TWO)
@@ -693,10 +718,14 @@ def test_panel_script_rules():
     # Speakers are known and in the panel; the pages hold exactly their panel counts.
     assert "'c2' is not in the panel's cast" in panels_refused(snap, pnl("p1", 1, lines=[line("누구?", "c2")]), *TWO[1:])
     assert "'x1' is not in the panel's cast" in panels_refused(snap, pnl("p1", 1, lines=[line("어서 오세요.", "x1")]), *TWO[1:])
-    assert "'c9' is not a listed character or extra key (c1, x1)" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
+    assert "'c9' is not a listed character or extra key (c1, x1; anyone else drawn is declared under extras with a new x key)" in panels_refused(snap, pnl("p1", 1, cast=("c9",), lines=[]), *TWO[1:])
     assert "page 2 has 1 panel; its split asks for 2" in panels_refused(snap, *TWO[:3])
     assert "page 1 has 3 panels; its split asks for 2" in panels_refused(snap, *TWO[:2], pnl("p5", 1), *TWO[2:])
-    assert "shot" in panels_refused(snap, pnl("p1", 1, shot="closeup"), *TWO[1:])
+    # The camera's closed values are the answer schema's own enums: another one fails the answer itself.
+    for field, value in (("shot", "closeup"), ("angle", "low_angle")):
+        with pytest.raises(ValidationError, match=field):
+            script.PanelsDraft.model_validate_json(panels_answer(pnl("p1", 1, **{field: value}), *TWO[1:]))
+    assert script.PanelsDraft.model_json_schema()["$defs"]["DraftPanel"]["properties"]["angle"]["enum"] == list(get_args(Angle))
     # An answer lists only the scenes its panels are in, so it holds no more scenes than the budget counts.
     spare = [*SCENES, {"key": "s3", "location": None, "lighting_tags": "neon", "time_tags": "night"}]
     assert "scenes.2: 's3' is in no panel" in panels_refused(snap, *TWO, scenes=spare)
@@ -785,7 +814,7 @@ class Scripted:
         return schema.model_validate_json(self.answers.pop(0)), {"tokens_out": 1}
 
 
-def test_a_craft_refusal_goes_back_once_with_its_rule_then_fails():
+def test_a_craft_refusal_goes_back_once_with_its_rule_then_is_put_right():
     snap = psnap(counts=(4,))
     same = panels_answer(GOOD4[0], *(pnl(f"p{i}", 1, shot="bust") for i in (2, 3, 4)), scenes=ONE)
     fake = Scripted(same, panels_answer(*GOOD4, scenes=ONE))
@@ -793,8 +822,49 @@ def test_a_craft_refusal_goes_back_once_with_its_rule_then_fails():
     assert [p.shot for p in doc.panels] == ["wide", "bust", "close_up", "bust"]
     assert any("panels.3.shot: shot variety" in r for r in usage[0]["refused"])
     assert "panels.3.shot: shot variety" in fake.sent[1][-1]["content"]
-    with pytest.raises(script.Rejected, match="shot variety"):
-        script.generate_panels(Scripted(same, same), snap, [], [], "gemini", "m", lambda: None, None)
+    # The repaired answer repeats the slip: the run's third panel takes another angle, nothing else moves.
+    doc, usage = script.generate_panels(Scripted(same, same), snap, [], [], "gemini", "m", lambda: None, None)
+    assert [(p.shot, p.angle) for p in doc.panels] == [("wide", "eye_level"), ("bust", "eye_level"), ("bust", "eye_level"), ("bust", "above")]
+    assert len(usage) == 2 and "refused" not in usage[1]
+
+
+CUT_SHORT = "A girl sits by the window. " + "rain " * 140  # over PROSE[1], its only sentence end early
+
+
+@pytest.mark.parametrize("form,panel,scenes,reason", [
+    ("missing prose", {k: v for k, v in pnl("p1", 1).items() if k != "prose"}, SCENES, "panels.0.prose: 0 characters"),
+    ("prose one under the minimum", {**pnl("p1", 1), "prose": PROSE[:models.PROSE[0] - 1]}, SCENES,
+     f"panels.0.prose: {models.PROSE[0] - 1} characters as kept"),
+    ("prose the cut keeps short", {**pnl("p1", 1), "prose": CUT_SHORT}, SCENES, "panels.0.prose: 26 characters as kept"),
+    ("empty setting", pnl("p1", 1), [{**SCENES[0], "setting": ""}, SCENES[1]], "scenes.0.setting: empty"),
+])  # fmt: skip
+def test_a_repaired_panel_script_still_needs_every_prose_and_setting_as_it_is_stored(form, panel, scenes, reason):
+    # Both answers break the format the same way: the repair is refused too, never stored without them.
+    answer = panels_answer(panel, *TWO[1:], scenes=scenes)
+    with pytest.raises(script.Rejected, match=reason):
+        script.generate_panels(Scripted(answer, answer), psnap(), [], [], "gemini", "m", lambda: None, None)
+    # Repaired to exactly the minimum, the answer is stored as written.
+    kept = PROSE[:models.PROSE[0]]
+    repaired = panels_answer({**pnl("p1", 1), "prose": kept}, *TWO[1:])
+    doc, usage = script.generate_panels(Scripted(answer, repaired), psnap(), [], [], "gemini", "m", lambda: None, None)
+    assert len(usage) == 2 and doc.panels[0].prose == kept and all(s.setting for s in doc.scenes)
+
+
+def test_settling_puts_every_refused_craft_rule_right_and_drops_a_broken_continuation():
+    snap = psnap(counts=(4, 4))
+    answer = panels_answer(pnl("a", 1, shot="bust"), pnl("b", 1, shot="bust", cont="a"), pnl("c", 1, shot="close_up"),
+                           pnl("d", 1, shot="close_up"), pnl("e", 2, scene="s2", shot="close_up"), pnl("f", 2, scene="s2", shot="bust"),
+                           pnl("g", 2, scene="s2", shot="bust"), pnl("h", 2, scene="s2", shot="bust"))
+    draft = script.PanelsDraft.model_validate_json(answer)
+    with pytest.raises(ValueError) as refused:
+        script.build_panels(draft, snap, [], [])
+    assert {"opens wide", "shot variety", "dominant panel", "close-up run"} <= {r.split(": ")[1] for r in refused.value.args[0]}
+    good = script.build_panels(draft, snap, [], [], settle=True)
+    assert script.craft_errors(good, script.frame(snap)) == []
+    assert good.panels[0].shot == "wide" and good.panels[4].shot == "wide"  # each scene opens wide
+    assert good.panels[1].continues_from is None  # its source was widened: no longer the same shot
+    assert good.panels[3].shot == "bust"  # the second talking close-up widens
+    assert good.panels[7].angle != "eye_level"  # the third bust running on page 2 turns its angle
     # The prompts teach the rules the checks refuse on.
     assert "never the same shot and angle three panels running" in script.PANEL_INSTRUCTIONS
     assert "4 to 6 by default" in script.PAGE_INSTRUCTIONS and "dominant panel" in script.PAGE_INSTRUCTIONS
@@ -840,9 +910,10 @@ def test_craft_frames_read_the_answer_in_review_else_an_applied_layout():
 
 def test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys():
     # A speaker written as the string null, none or empty is narration, as JSON null is.
+    # Whatever emotion it was given: as speech it would be a tail-less balloon that stops a run.
     for spoken in ("null", "None", " "):
         doc = build_panels(psnap(), pnl("p1", 1, lines=[line("비가 그치지 않는다.", spoken)]), *TWO[1:])
-        assert doc.panels[0].lines[0].speaker_ref is None
+        assert (doc.panels[0].lines[0].speaker_ref, doc.panels[0].lines[0].emotion) == (None, "narration")
 
     # With no lead listed the prompt never names a character key; with one it does.
     none, one = psnap(), psnap()
@@ -852,7 +923,7 @@ def test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys():
     assert "no characters are listed, so every person drawn is an extra with an x key" in sys0["content"]
     assert "staging: the keys of the extras of the scene's panels" in sys0["content"]
     assert "c1" not in sys0["content"] and "c1" not in user0["content"] and "Characters: none listed" in user0["content"]
-    assert "character keys (c1, …; at most 3)" in sys1["content"] and "c1: 수아 (1girl)" in user1["content"]
+    assert "the listed character keys only (never a c key the list does not hold)" in sys1["content"] and "c1: 수아 (1girl)" in user1["content"]
     assert sys1["content"] == script.PANEL_INSTRUCTIONS and script.STAGING_RULE in sys0["content"]
 
 
@@ -869,8 +940,8 @@ def test_panel_budget_is_checked_before_anything_is_sent():
             script.budget(full, provider, 32768)
     assert script.budget(full, "deepseek", 32768)["output"] > 65536  # holds what Gemini's answer cannot
     with pytest.raises(ValueError, match="or write with Gemini or DeepSeek"):
-        script.budget(psnap(counts=(8,) * 6), "local", 32768)
-    assert script.budget(psnap(counts=(8,) * 6), "gemini", 32768)
+        script.budget(psnap(counts=(8,) * 5), "local", 32768)
+    assert script.budget(psnap(counts=(8,) * 5), "gemini", 32768)  # 40 panels, each with its prose
     assert script.budget(psnap(counts=(4, 5, 4, 5), max_chars=20, bubbles=1), "local", 32768)["output"] < spent["output"]
 
     # The answer counted bounds the largest valid one: every field at its bound, keys of 12
@@ -880,15 +951,16 @@ def test_panel_budget_is_checked_before_anything_is_sent():
         return head + str(i).rjust(11, "0")
 
     extras = [{"key": k("x", i), "name": "가" * 63 + chr(0xAC00 + i), "tags": "x" * 300} for i in range(1, 13)]
-    scenes = [{"key": k("s", i), "location": None, "lighting_tags": "x" * 200, "time_tags": "x" * 200} for i in range(1, 5)]
+    scenes = [{"key": k("s", i), "location": None, "lighting_tags": "x" * 200, "time_tags": "x" * 200,
+               "setting": "x" * models.SETTING} for i in range(1, 5)]
     panels = [{"key": k("p", i), "page": 1 + i // 2, "scene": k("s", i + 1), "cast": ["c1", *(k("x", 3 * i + j) for j in (1, 2, 3))],
                "shot": "full_body", "angle": "eye_level", "action_tags": "x" * 200, "composition": "x" * 200,
-               "visual_tags": "x" * 300, "emphasis": 0.12345678901234567, "continues_from": None,
+               "visual_tags": "x" * 300, "prose": "x" * models.PROSE_CEILING, "emphasis": 0.12345678901234567, "continues_from": None,
                "lines": [{"speaker": k("x", 3 * i + 1), "emotion": "narration", "text": ("가" * 4 + "\r\n") * 10}] * 8,
                "sfx": [{"text": "가" * 12, "size": "medium", "anchor": k("x", 3 * i + 1), "rotation": -44.12345678901234}] * 2}
               for i in range(4)]  # fmt: skip
     largest = json.dumps({"scenes": scenes, "extras": extras, "panels": panels}, indent=2, ensure_ascii=False)
-    assert script.build_panels(script.PanelsDraft.model_validate_json(largest), snap, [], [])  # it is valid
+    assert script.build_panels(script.PanelsDraft.model_validate_json(largest), snap, [], [], settle=True)  # it is valid
     assert script.tokens(largest) <= script.budget(snap, "gemini", 0)["output"]
     with pytest.raises(ValidationError):  # a longer key is not an answer the budget has to hold
         script.PanelsDraft.model_validate_json(largest.replace(k("p", 0), k("p", 0) + "0"))
@@ -1029,6 +1101,11 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     [clerk] = ep["script"]["panels"]["extras"]
     first, second = sorted(ep["pages"][0]["panels"], key=lambda q: q["order"])
     assert first["prompt"] == "sitting, holding cup, smile, character on the right, cafe, window, rain"
+    # The prose rides into the page's panel and the setting stays on the scene, both kept by the
+    # stage state for the phase 19.5 base (service.TEXT_HELD), which never sees them.
+    assert first["prose"] == PROSE and ep["scenes"][0]["setting"] == SCENES[0]["setting"]
+    row = world.c.app.state.store.get(Episode, ep["id"])
+    assert '"prose"' not in row.pages_json and '"setting"' not in row.script_json and PROSE in row.stage_state_json
     assert (first["shot"], first["angle"], first["leads"]) == ("wide", "eye_level", [lead])
     assert second["extras"] == [clerk["id"]] and first["lines"][0]["text"] == "오랜만이야."
     page = ep["pages"][0]

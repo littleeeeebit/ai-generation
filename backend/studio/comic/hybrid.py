@@ -1,17 +1,24 @@
 """Image-derived geometry and safety checks for the shared MOSS/Anima comic recipe."""
 
+import itertools
 import math
 
 import cv2
 import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 
-from studio.comic import identity, staging, prompts
+from studio.comic import identity, layouts, staging, prompts
 from studio.engine.preprocess import RTMW_THRESHOLD
+from studio.engine.tags import render as tag_text
 
 VERSION = 4  # Recursive tier/stack composition must not reuse the former row-only receipts.
 CANVAS = (1024, 1440)
-CROP_PIXELS = .8 * 1024**2
+# SDXL's standard sizes (about 1 MP, multiples of 64), wide and tall. A frame redraw or a person's
+# correction is drawn at the one nearest its shape and cut to its shape, never stretched (the
+# person's rule, 2026-11-05). Live, frame redraws drawn at the frame's own shape were stretched by
+# up to 33% and drawn at 0.26 MP; person corrections ran up to 6.7:1.
+BUCKETS = tuple(sorted({s for w, h in ((1024, 1024), (1152, 896), (1216, 832), (1344, 768), (1536, 640))
+                        for s in ((w, h), (h, w))}))
 CORRECTION = {"strength": .55, "steps": 30, "cfg": 4.5, "cfg_end": 1, "engine": 2,
               "batch": 1, "grow": 0, "feather": 8}
 NEGATIVE = "worst quality, low quality, blurry, bad anatomy, extra people, multiple views, chibi, text, speech bubble, comic, border"
@@ -40,19 +47,39 @@ def _gutters(white, ink, gap):
     return found
 
 
-def frames(image: Image.Image, count: int) -> list[tuple[int, int, int, int]]:
-    """Find white-gutter tiers, then their panels in RTL order, at the image's own size."""
+# A frame whose people fail is redrawn from its scaffold this many times before the page stops
+# for review. Live, a hard frame failed its drawing and two redraws, each rightly (a back view's
+# wrong pose, four people for two, the two's colours swapped); the person chose four redraws.
+FRAME_REDRAWS = 4
+# How much of the schedule a frame redraw runs from a saved drawing whose people passed: its big
+# shapes stay and its figures are drawn again. A redraw with no such drawing starts from noise
+# (strength 1); its scaffold is a flat grey a reference-free redraw kept (live: 4 of 4).
+REDRAW_STRENGTH = 0.9
+
+# A page composition whose frames cannot be read (MOSS merged a requested strip into the panel
+# below it: three frames for four) is drawn again with the next seed this many times. A page costs
+# about four minutes, a frame redraw well under one, hence fewer than FRAME_REDRAWS.
+PAGE_REDRAWS = 2
+
+MIN_FRAME = layouts.DRAWN  # a frame's least width and height as shares of the page's
+INK = 90  # a pixel whose brightest channel is under this is ink: borders and line art
+
+
+def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, int, int, int]]:
+    """Find white-gutter tiers, then their panels in RTL order, at the image's own size.
+    `requested`: the polygons (page px) the composition was drawn from; with them, frames short
+    of the count are split on shared borders (see _shared_borders)."""
     if not 1 <= count <= 8:
         raise Review("a comic page needs between one and eight panels")
     w, h = image.size
     pixels = np.asarray(image.convert("RGB"))
     white = pixels.min(axis=2) >= 244
-    ink = pixels.max(axis=2) < 90
+    ink = pixels.max(axis=2) < INK
     gap = max(2, round(min(w, h) * .003))
     rows = _gutters(white.mean(axis=1), ink.mean(axis=1), gap)
     tiers, start = [], 0
     for a, b in [*rows, (h, h)]:
-        if a - start >= h * .08:
+        if a - start >= h * MIN_FRAME[1]:
             tiers.append((start, a))
         start = b
     found = []
@@ -60,24 +87,183 @@ def frames(image: Image.Image, count: int) -> list[tuple[int, int, int, int]]:
         columns = _gutters(white[top:bottom].mean(axis=0), ink[top:bottom].mean(axis=0), gap)
         row, start = [], 0
         for a, b in [*columns, (w, w)]:
-            if a - start >= w * .12:
+            if a - start >= w * MIN_FRAME[0]:
                 row.append((start, top, a, bottom))
             start = b
         found.extend(reversed(row))
+    if len(found) < count and requested:
+        found = _shared_borders(ink, found, count, requested)
     if len(found) != count:
         raise Review(f"found {len(found)} readable frames for {count} scripted panels; inspect the page borders")
-    return found
+    return [_trim_strips(white, ink, f, gap) for f in found]
 
 
-def foreground(found: list, count: int, size: tuple[int, int]) -> list[tuple]:
-    """Discard only clearly tiny background figures; never choose between comparable people."""
+# Live: MOSS drew a thin empty strip panel (6% of the frame high) above a frame, against its border;
+# the frame was found with the strip in it, and its cut carried a white band and a second border.
+STRIP_BAND = .1  # how deep into a frame such a strip may reach: the outer band _border_lines leaves to its own border
+BLANK_ROW = .97  # the white share of a row (or column) of the strip
+SOFT_ROWS = 2  # rows a line's anti-aliased edge spans (live: one grey row each side of a 4-row line)
+
+
+def _trim_strips(white, ink, box, gap):
+    """The frame without an empty strip panel along any side: from the edge inward, its border line,
+    at least `gap` blank rows (a gutter's width, as frames reads gutters), then another full line
+    before the art. A white sky beside the border (no second line) is art and stays."""
+    a, b, c, d = box
+    sides = ((1, b, d, a, c, 1), (1, d - 1, b - 1, a, c, -1), (0, a, c, b, d, 1), (0, c - 1, a - 1, b, d, -1))
+    out = [a, b, c, d]
+    for axis, start, stop, lo, hi, step in sides:
+        band = round(abs(stop - start) * STRIP_BAND)
+        kinds = []
+        for i in range(start, start + step * band, step):
+            row_ink = ink[i, lo:hi] if axis == 1 else ink[lo:hi, i]
+            row_white = white[i, lo:hi] if axis == 1 else white[lo:hi, i]
+            kinds.append("line" if row_ink.mean() >= SHARED_BORDER else "white" if row_white.mean() >= BLANK_ROW else "art")
+        runs, at = [], 0  # (kind, offset from the edge, rows); a line's anti-aliased edge rows are not art
+        for k, g in itertools.groupby(kinds):
+            n = len(list(g))
+            if not (k == "art" and n <= SOFT_ROWS and at + n < len(kinds)) and not (runs and runs[-1][0] == k):
+                runs.append((k, at, n))
+            elif runs and runs[-1][0] == k:
+                runs[-1] = (k, runs[-1][1], runs[-1][2] + n)
+            at += n
+        names = [k for k, *_ in runs]
+        # border line (or none at the very edge), blank, a second line, then the art
+        first = 1 if names[:1] == ["line"] else 0
+        if names[first:first + 3] == ["white", "line", "art"] and runs[first][2] >= gap:
+            inner = start + step * runs[first + 1][1]  # where the second line begins
+            out[axis + (0 if step > 0 else 2)] = inner if step > 0 else inner + 1
+    return tuple(out)
+
+
+SHARED_BORDER = .85  # the share of a frame's width (or height) a shared border line covers in ink
+BORDER_WIDTH = .03  # its thickness at most, as a share of the frame's height (or width)
+BORDER_SNAP = .05  # how far from a requested frame edge it may lie, as a share of the page's height (or width)
+
+
+def _border_lines(region, least=SHARED_BORDER):
+    """The straight ink lines crossing a region in at least `least` of its width (or height), outside
+    its outer 10% (its own border): (mean ink share, axis, start, end), axis 1 a row line. A border
+    is a thin line with art on both sides, never a dark area (a black shirt)."""
+    for axis, share in ((1, region.mean(axis=1)), (0, region.mean(axis=0))):
+        n = len(share)
+        for s, e in _bands(share >= least):
+            if s < n * .1 or e > n * .9 or e - s > BORDER_WIDTH * n \
+                    or share[max(0, s - 4):s].min(initial=1) > .5 or share[e:e + 4].min(initial=1) > .5:
+                continue
+            yield float(share[s:e].mean()), axis, s, e
+
+
+# An inner border crosses its frame unbroken; drawn art along a straight line (a shelf's side, a
+# door edge) is crossed by something somewhere.
+INNER_BORDER = .98
+
+
+def inner_border(image: Image.Image, bodies):
+    """Live: a frame redraw told 'no dividing lines or inner panels' still drew its two people as two
+    pictures side by side with a border between them. An unbroken line with people centred on both
+    sides shows separate views; a shelf's edge or a door frame beside the people does not. Centres,
+    not whole boxes: the boy's outstretched arm reached the border, his box past it."""
+    ink = np.asarray(image.convert("RGB")).max(axis=2) < INK
+    for _, axis, s, e in _border_lines(ink, INNER_BORDER):
+        lo, hi = (0, 2) if axis == 0 else (1, 3)  # axis 0: a column line, people left and right of it
+        centres = [(b[lo] + b[hi]) / 2 for b in bodies]
+        if any(c < s for c in centres) and any(c >= e for c in centres):
+            side = ("width", "height")[axis]
+            raise Review(f"the frame is divided by an inner border line at {(s + e) / 2 / ink.shape[1 - axis]:.0%} "
+                         f"of its {side}, with people on both sides")
+
+
+def _shared_borders(ink, found, count, requested):
+    """Live: MOSS sometimes draws two frames against one black border line with no white gutter
+    between them. While frames are short of the count, split a found frame along the straight ink
+    line that crosses it most completely (its outer 10% excluded: that is its own border), then
+    order the frames as the page reads. A tier's border crosses the page: once one frame is split
+    on a line, another the same line crosses in ink is split there too, even where art as dark as
+    the line (a black shirt) runs into it. Only a line near an edge of the requested frames is a
+    border: a bookshelf's straight dark side is not."""
+    from studio.comic import layouts
+
+    def cut(box, axis, lo, hi):
+        a, b, c, d = box
+        return [(a, b, c, lo), (a, hi, c, d)] if axis == 1 else [(a, b, lo, d), (hi, b, c, d)]
+
+    def fits(box, axis, lo, hi):  # both parts a frame, never a margin strip beside its own border
+        least = MIN_FRAME[axis] * ink.shape[1 - axis]  # axis 1 (a row line): heights against the page height
+        return all(p[axis + 2] - p[axis] >= least for p in cut(box, axis, lo, hi)) and near(axis, (lo + hi) / 2)
+
+    boxes = [(min(x for x, _ in p), min(y for _, y in p), max(x for x, _ in p), max(y for _, y in p)) for p in requested]
+    edges = {axis: [v for q in boxes for v in (q[axis], q[axis + 2])] for axis in (0, 1)}
+
+    def near(axis, at):
+        return any(abs(at - v) <= BORDER_SNAP * ink.shape[1 - axis] for v in edges[axis])
+
+    found, lines = list(found), []
+    while len(found) < count:
+        aligned = [(i, axis, lo, hi) for axis, lo, hi in lines for i, box in enumerate(found)
+                   if box[axis] + (box[axis + 2] - box[axis]) * .1 <= lo < hi <= box[axis + 2] - (box[axis + 2] - box[axis]) * .1
+                   and (ink[lo:hi, box[0]:box[2]] if axis == 1 else ink[box[1]:box[3], lo:hi]).mean() >= SHARED_BORDER
+                   and fits(box, axis, lo, hi)]
+        if aligned:
+            i, axis, lo, hi = aligned[0]
+            found[i:i + 1] = cut(found[i], axis, lo, hi)
+            continue
+        best = None
+        for i, (a, b, c, d) in enumerate(found):
+            for cover, axis, s, e in _border_lines(ink[b:d, a:c]):
+                start = b if axis == 1 else a
+                if (best is None or cover > best[0]) and fits(found[i], axis, start + s, start + e):
+                    best = (cover, i, axis, start + s, start + e)
+        if best is None:
+            return found
+        _, i, axis, lo, hi = best
+        found[i:i + 1] = cut(found[i], axis, lo, hi)
+        lines.append((axis, lo, hi))
+    order = layouts.reading([list(f) for f in found])
+    if order is None:
+        raise Review("the split frames have no unambiguous right-to-left order")
+    return [found[i] for i in order]
+
+
+# A body box scoring under BODY_SCORE is a person only when, scoring at least FACE_BODY, it alone
+# would hold a detected face no confident body holds (live: a close-up's boy, his body below the
+# frame, scored .46 under a .86 face).
+BODY_SCORE, FACE_BODY = .5, .3
+
+
+def holds(body, face) -> bool:
+    """Whether a face is where this body's head is: centred across it, starting in its upper half."""
+    fx, fy = (face[0] + face[2]) / 2, (face[1] + face[3]) / 2
+    return body[0] <= fx <= body[2] and face[1] < body[1] + (body[3] - body[1]) * .5 and fy <= body[3]
+
+
+def least_people(description: str, count: int) -> int:
+    """How many of a frame's `count` scripted people it must show. Live: a page scripted both leads
+    as drawn in "close up on the boy's surprised face", and five drawings rightly showed his face
+    alone. A close-up's face fills the frame, so it shows at least one of them; whoever it shows is
+    still identified among them all (assign)."""
+    return min(count, 1) if 'close_up' in {t.strip() for t in description.split(',')} else count
+
+
+def foreground(found: list, count: int, size: tuple[int, int], faces=(), least=None) -> list[tuple]:
+    """Discard only clearly tiny background figures; never choose between comparable people.
+    `least`: the fewest people the frame may show (least_people), else `count`."""
     w, h = size
-    valid = []
+    valid, weak = [], []
     for box, score in found:
         x0, y0, x1, y1 = box
         box = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
-        if score >= .5 and box[2] > box[0] and box[3] > box[1]:
+        if box[2] <= box[0] or box[3] <= box[1]:
+            continue
+        if score >= BODY_SCORE:
             valid.append((box, float(score)))
+        elif score >= FACE_BODY:
+            weak.append((box, float(score)))
+    for face, _ in faces:
+        if not any(holds(b, face) for b, _ in valid):
+            held = [item for item in weak if holds(item[0], face)]
+            if held:
+                valid.append(max(held, key=lambda item: item[1]));weak.remove(valid[-1])
     area = lambda item: (item[0][2] - item[0][0]) * (item[0][3] - item[0][1])
     valid.sort(key=area, reverse=True)
     if valid:
@@ -87,7 +273,7 @@ def foreground(found: list, count: int, size: tuple[int, int]) -> list[tuple]:
         if valid and area(valid[0]) > w * h * .08:
             raise Review("a foreground person was drawn in a panel scripted without people")
         return []
-    if len(valid) < count:
+    if len(valid) < (count if least is None else least):
         raise Review(f"found {len(valid)} foreground people for {count} scripted people")
     if len(valid) > count:
         last = valid[count - 1][0]
@@ -101,15 +287,16 @@ def foreground(found: list, count: int, size: tuple[int, int]) -> list[tuple]:
     return sorted(valid[:count], key=lambda item: (item[0][0] + item[0][2]) / 2)
 
 
-def frame_polygons(image: Image.Image, count: int) -> list[list[tuple[int, int]]]:
-    """Keep slanted closed frame outlines when no straight gutter separates their columns."""
+def frame_polygons(image: Image.Image, count: int, requested=None) -> list[list[tuple[int, int]]]:
+    """Keep slanted closed frame outlines when no straight gutter separates their columns.
+    `requested`: the frames the composition was drawn from (see frames)."""
     if not 1 <= count <= 8:raise Review('a comic page needs between one and eight panels')
     try:
-        return [[(a,b),(c,b),(c,d),(a,d)] for a,b,c,d in frames(image,count)]
+        return [[(a,b),(c,b),(c,d),(a,d)] for a,b,c,d in frames(image,count,requested)]
     except Review as original:
         from studio.comic import layouts
 
-        ink = (np.asarray(image.convert('RGB')).max(axis=2) < 90).astype(np.uint8)
+        ink = (np.asarray(image.convert('RGB')).max(axis=2) < INK).astype(np.uint8)
         contours, _ = cv2.findContours(ink, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         polygons = []
         for contour in contours:
@@ -142,10 +329,9 @@ def face_owners(bodies, faces):
         raise Review('more faces than foreground people were detected; inspect extra or duplicated heads')
     owned = [[] for _ in bodies]
     for face, confidence in faces:
-        fx, fy = (face[0] + face[2]) / 2, (face[1] + face[3]) / 2
+        fx = (face[0] + face[2]) / 2
         candidates = [(abs(fx - (b[0] + b[2]) / 2) / max(1, b[2] - b[0]), i)
-                      for i, (b, _) in enumerate(bodies)
-                      if b[0] <= fx <= b[2] and face[1] < b[1] + (b[3] - b[1]) * .5 and fy <= b[3]]
+                      for i, (b, _) in enumerate(bodies) if holds(b, face)]
         if candidates:
             owned[min(candidates)[1]].append((face, confidence))
     if any(len(heads) > 1 for heads in owned):
@@ -153,35 +339,114 @@ def face_owners(bodies, faces):
     return owned
 
 
-def seeds(body, faces, keypoints, scores, neighbours, crop):
-    """Verified torso landmarks plus a head seed; neighbours are explicit negative points."""
+# A figure whose detected body is shorter than this share of its frame is distant (a wide shot's
+# small figure): its landmarks and face are too few pixels to verify, its body box is not.
+DISTANT = 1 / 3
+
+
+def distant(body, size) -> bool:
+    return body[3] - body[1] < DISTANT * size[1]
+
+
+def fragment(body, faces, keypoints, scores, far: bool = False) -> bool:
+    """A near figure showing no face, fewer than two reliable head landmarks and no reliable torso
+    landmark is a body part a close-up frames on purpose (her feet on tiptoe, a hand on a book):
+    it carries no identity to correct, so it is left as drawn rather than redrawn or refused. A
+    distant figure keeps its own seeding (see seeds)."""
+    if far or faces:
+        return False
     x0, y0, x1, y1 = body
     inside = lambda p: x0 <= p[0] < x1 and y0 <= p[1] < y1
-    torso = [keypoints[k] for k in (5, 6, 11, 12) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
-    if not torso:
-        raise Review("pose detection found no reliable torso landmark")
-    positive = [tuple(float(v) for v in np.mean(torso, axis=0))]
+    reliable = lambda ks: sum(scores[k] >= RTMW_THRESHOLD and inside(keypoints[k]) for k in ks)
+    return reliable((5, 6, 11, 12)) == 0 and reliable(range(5)) < 2
+
+
+EDGE = .03  # a landmark this close to its crop's edge (a share of its size) is not shown in it
+
+
+def seeds(body, faces, keypoints, scores, neighbours, crop, far: bool = False):
+    """Verified torso landmarks plus a head seed; neighbours are explicit negative points. A
+    distant figure (`far`, see distant) with no reliable torso is seeded at its body box's centre
+    and keeps no unverifiable head seed; a near one is refused for review."""
+    x0, y0, x1, y1 = body
+    cx0, cy0, cx1, cy1 = crop
+    inside = lambda p: x0 <= p[0] < x1 and y0 <= p[1] < y1
+    # A landmark at the crop's edge was extrapolated past what the frame shows (live: a close-up's
+    # cut-off shoulders put on the frame's bottom border line).
+    mx, my = EDGE * (cx1 - cx0), EDGE * (cy1 - cy0)
+    shown = lambda p: cx0 + mx <= p[0] < cx1 - mx and cy0 + my <= p[1] < cy1 - my
+    reliable = lambda ks: [keypoints[k] for k in ks if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
+    # The shoulders when they are reliable: hips are what a desk or a held book hides (live: a seated
+    # girl's shoulder-and-hip mean fell on the desk edge), so they seed only without shoulders.
+    torso = [p for p in reliable((5, 6)) if shown(p)] or [p for p in reliable((11, 12)) if shown(p)]
     if faces:
         b, _ = max(faces, key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
-        positive.append(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2))
+        head = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
     else:
-        head = [keypoints[k] for k in range(5) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
-        if len(head) < 2:
-            raise Review('pose detection found fewer than two reliable head landmarks for a faceless person')
-        positive.append(tuple(float(v) for v in np.mean(head, axis=0)))
-    hips = [keypoints[k] for k in (11, 12) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
-    if len(hips) == 2:
-        positive.append(tuple(float(v) for v in np.mean(hips, axis=0)))
-    cx0, cy0, cx1, cy1 = crop
+        landmarks = [keypoints[k] for k in range(5) if scores[k] >= RTMW_THRESHOLD and inside(keypoints[k])]
+        # Seen from behind, a head shows one ear at most (live: a boy at the table, his back to us).
+        head = tuple(float(v) for v in np.mean(landmarks, axis=0)) if landmarks else None
+    # Its torso is only where the frame ends, or below it: a close-up's body reaching the crop's
+    # bottom. Its head is then all there is to seed. A landmark at the edge may lie just past the
+    # body box, which stops where the frame does (live: a two-shot's hips 3 px below it).
+    near = lambda p: x0 - mx <= p[0] < x1 + mx and y0 - my <= p[1] < y1 + my
+    at_edge = [keypoints[k] for k in (5, 6, 11, 12)
+               if scores[k] >= RTMW_THRESHOLD and near(keypoints[k]) and not shown(keypoints[k])]
+    # Or the face itself meets the frame's bottom (live: a close-up whose weak body box stopped 40 px
+    # above its chin at the frame's edge).
+    lowest = max([y1, *(f[0][3] for f in faces)])
+    cut_off = not torso and head is not None and (bool(at_edge) or lowest >= cy1 - my)
+    if not torso and not far and not cut_off:
+        raise Review("pose detection found no reliable torso landmark")
+    positive = [tuple(float(v) for v in np.mean(torso, axis=0))] if torso         else [] if cut_off and not far else [((x0 + x1) / 2, (y0 + y1) / 2)]
+    if head is not None:
+        positive.append(head)
+    elif not far:
+        raise Review('pose detection found no reliable head landmark for a faceless person')
+    # No separate hip seed: their midpoint often lands on what the person holds at the waist
+    # (live: a book), refusing a good mask.
     negative = [((b[0] + b[2]) / 2, b[1] + (b[3] - b[1]) * .4) for b in neighbours]
     negative = [p for p in negative if cx0 <= p[0] < cx1 and cy0 <= p[1] < cy1]
     return positive, negative
 
 
+# The least share of a face box's width that must show above the frame's bottom edge when the
+# frame cuts it there. An uncut face box is about as tall as it is wide (73 on one run: median
+# 1.01, 10th percentile 0.88) with its eyes near the middle; the faces cut through or above the
+# eyes measured 0.17 to 0.48, the next 0.74 (most of a face).
+FACE_SHOWN = .6
+
+
+def cut_heads(faces, size) -> None:
+    """Refuse a frame whose bottom edge cuts a face above its eyes, leaving only the top of a head.
+    Live: a one-person close-up showed only the top of the boy's hair, its face box 360 by 60 at
+    the bottom edge, and passed as him. The top edge cutting a head is a staple of hand and body
+    shots (live: the boy's chin above the book he holds out, as scripted); a side edge keeps an
+    eye; a face cut at the top and the bottom is a close-up's eye strip."""
+    w, h = size
+    for (x0, y0, x1, y1), _ in faces:
+        if y1 >= h - EDGE * h and y0 > EDGE * h and y1 - y0 < FACE_SHOWN * (x1 - x0):
+            raise Review("only the top of a head shows above the frame's bottom edge")
+
+
+FACE_LANDMARKS = slice(23, 91)  # the whole-body pose's 68 face points: jaw, brows, nose, eyes, mouth
+FACE_SEEN = .5  # the share of them, reliable and inside the face box, that outline the expression
+
+
 def head_region(mask: Image.Image, faces, pose=None, scores=None):
-    """Protect a detected face or the conservative upper silhouette of a faceless figure."""
+    """Protect a detected face or the conservative upper silhouette of a faceless figure. Of a face
+    the pose outlines, only the outline (brows to jaw) is protected. Live: a close-up's face box
+    held the bangs and braids too, filled the frame, and left its balloon nowhere but on the face;
+    manga letters such a close-up over the hair."""
     if faces:
         b, _ = max(faces, key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
+        if pose is not None and scores is not None:
+            points = np.asarray(pose)[FACE_LANDMARKS][np.asarray(scores)[FACE_LANDMARKS] >= RTMW_THRESHOLD]
+            points = points[(points[:, 0] >= b[0]) & (points[:, 0] <= b[2]) & (points[:, 1] >= b[1]) & (points[:, 1] <= b[3])] \
+                if len(points) else points
+            if len(points) >= FACE_SEEN * (FACE_LANDMARKS.stop - FACE_LANDMARKS.start):
+                (a, c), (d, e) = points.min(axis=0), points.max(axis=0)
+                return (float(a), float(c), float(d), float(e)), "face"
         return tuple(float(v) for v in b), "face"
     box = mask.getbbox()
     if box is None:
@@ -201,6 +466,29 @@ def head_region(mask: Image.Image, faces, pose=None, scores=None):
     return (x0, y0, x1, y0 + (y1 - y0) * fraction), "person_mask"
 
 
+# The share of a crop side's outermost line a person's mask must cover to count as running off it.
+# Live: a close-up's body box stopped 124 px above the frame's bottom while his sweater ran on;
+# the mask covered most of the crop's bottom line, and the correction's blue ended in a seam there.
+MASK_REACH = .1
+
+
+def reach(mask: np.ndarray, crop, size) -> list:
+    """`crop` (frame coordinates) grown to the frame's edge on each side where the person's `mask`
+    (a boolean array over the crop) runs off it while the frame goes on."""
+    x0, y0, x1, y1 = crop
+    w, h = size
+    out = list(crop)
+    if y0 > 0 and mask[0].mean() >= MASK_REACH:
+        out[1] = 0
+    if y1 < h and mask[-1].mean() >= MASK_REACH:
+        out[3] = h
+    if x0 > 0 and mask[:, 0].mean() >= MASK_REACH:
+        out[0] = 0
+    if x1 < w and mask[:, -1].mean() >= MASK_REACH:
+        out[2] = w
+    return out
+
+
 def crop_box(body, faces, size):
     """Add context and the associated head; full-body detectors can start below the hair."""
     w, h = size
@@ -214,43 +502,143 @@ def crop_box(body, faces, size):
     return max(0, math.floor(x0 - dx)), max(0, math.floor(y0 - dy)), min(w, math.ceil(x1 + dx)), min(h, math.ceil(y1 + dy))
 
 
-def working_size(box):
+def buckets(size) -> list[tuple[int, int]]:
+    """BUCKETS nearest `size`'s shape first (by the log of the aspect ratio)."""
+    w, h = size
+    if min(w, h) <= 0:
+        raise ValueError("an empty crop cannot be drawn")
+    return sorted(BUCKETS, key=lambda b: (abs(math.log(b[0] / b[1]) - math.log(w / h)), b))
+
+
+def cover(drawn, size, faces=()):
+    """How a picture `drawn` big is cut to `size` without stretching: scaled uniformly to `scaled`,
+    the least that covers `size`, and cut at the `box` of that size. The box is centred, then moved
+    along the cut side just enough to hold the `faces` (boxes in `drawn`). Faces longer than the cut
+    keep their top across a too-short cut (manga's eye strip: brows and eyes), their middle across
+    a too-narrow one. Live: a close-up drawn at 1536×640 for a frame 4.8 wide to tall was cut through
+    the eyes, and its first drawing failed the people check on the chin and shirt the centre kept."""
+    k = max(size[0] / drawn[0], size[1] / drawn[1])
+    scaled = (max(size[0], round(drawn[0] * k)), max(size[1], round(drawn[1] * k)))
+    start = []
+    for axis in (0, 1):
+        room, cut = scaled[axis], size[axis]
+        at = (room - cut) // 2
+        if faces and room > cut:
+            lo = min(f[axis] for f in faces) * k
+            hi = max(f[axis + 2] for f in faces) * k
+            if hi - lo <= cut:
+                at = min(max(at, math.ceil(hi) - cut), math.floor(lo))
+            else:
+                at = math.floor(lo) if axis else round((lo + hi - cut) / 2)
+            at = min(max(at, 0), room - cut)
+        start.append(at)
+    x, y = start
+    return scaled, (x, y, x + size[0], y + size[1])
+
+
+def outline(a: np.ndarray) -> tuple[int, int, int, int]:
+    """The depth of a frame's ink outline on its top, bottom, left and right (0 where it has none):
+    outer lines at least SHARED_BORDER ink within STRIP_BAND of the edge, starting within SOFT_ROWS
+    of it, plus the SOFT_ROWS anti-aliased each side."""
+    ink = a.max(axis=2) < INK
+
+    def depth(shares) -> int:
+        band = int(len(shares) * STRIP_BAND)
+        lines = [i for i in range(band) if shares[i] >= SHARED_BORDER]
+        if not lines or lines[0] > SOFT_ROWS:
+            return 0
+        n = lines[0]
+        while n + 1 < band and shares[n + 1] >= SHARED_BORDER:
+            n += 1
+        return min(n + 1 + SOFT_ROWS, band) if n + 1 < band else 0
+
+    rows, cols = ink.mean(axis=1), ink.mean(axis=0)
+    return depth(rows), depth(rows[::-1]), depth(cols), depth(cols[::-1])
+
+
+def pad(image: Image.Image, canvas) -> Image.Image:
+    """`image` scaled uniformly into the centre of `canvas`, where cover(canvas, image.size) cuts it
+    back out; the margins repeat its edge pixels, so no figure is mirrored into them. An ink outline
+    (outer lines at least SHARED_BORDER ink, within STRIP_BAND of the edge) is not repeated: the
+    margins repeat the first line inside it. Live: a frame's 6 px border repeated into black bars
+    beside it, and MOSS drew them as pillars the cut kept."""
+    k = max(image.width / canvas[0], image.height / canvas[1])
+    inner = (min(canvas[0], round(image.width / k)), min(canvas[1], round(image.height / k)))
+    x, y = (canvas[0] - inner[0]) // 2, (canvas[1] - inner[1]) // 2
+    a = np.asarray(image.convert("RGB").resize(inner, Image.Resampling.LANCZOS))
+    t, b, l, r = outline(a)
+    core = a[t:inner[1] - b, l:inner[0] - r]
+    out = np.pad(core, ((y + t, canvas[1] - inner[1] - y + b), (x + l, canvas[0] - inner[0] - x + r), (0, 0)), mode="edge")
+    out[y:y + inner[1], x:x + inner[0]] = a
+    return Image.fromarray(out)
+
+
+def bucket_box(box, *bounds):
+    """`box` grown (never shrunk) to the shape of the nearest bucket it can take inside the first
+    of `bounds` (x0, y0, x1, y1) that holds it, centred on it as far as the bounds allow."""
     x0, y0, x1, y1 = box
     w, h = x1 - x0, y1 - y0
-    if min(w, h) <= 0:
-        raise ValueError("an empty crop cannot be corrected")
-    scale = min(math.sqrt(CROP_PIXELS / (w * h)), 2048 / max(w, h))
-    size = tuple(max(256, min(2048, round(side * scale / 16) * 16)) for side in (w, h))
-    if size[0] * size[1] > 1.05 * 1024**2:
-        raise Review("this extreme crop ratio exceeds the correction memory budget")
-    return size
+    for b in buckets((w, h)):
+        r = b[0] / b[1]
+        nw, nh = (math.ceil(h * r), h) if w / h < r else (w, math.ceil(w / r))
+        for a, c, e, d in bounds:
+            if nw > e - a or nh > d - c:
+                continue
+            left = min(max(a, round((x0 + x1 - nw) / 2)), e - nw)
+            top = min(max(c, round((y0 + y1 - nh) / 2)), d - nh)
+            return left, top, left + nw, top + nh
+    raise Review("no standard drawing shape fits this person's crop")
 
 
-def assign(found: list[set[str]], cast: dict[str, str]) -> list[str]:
-    """Require unique, distinguishing appearance evidence, never a positional fallback."""
-    if len(found) != len(cast):
+def working_size(box):
+    """The bucket a crop is corrected at: the nearest to its shape (bucket_box made it that shape)."""
+    x0, y0, x1, y1 = box
+    return buckets((x1 - x0, y1 - y0))[0]
+
+
+COUNT_TAGS = frozenset({"1girl", "1boy"})
+# Distinguishing tags one person needs over another, and what being tagged only with another
+# character's count tag (1girl for a 1boy) costs: as much as that margin.
+MARGIN = 2
+
+
+def assign(found: list[set[str]], cast: dict[str, str], fragments: int = 0, least=None) -> list[str]:
+    """Require unique, distinguishing appearance evidence, never a positional fallback.
+    `fragments`: scripted people drawn only as a body part (see fragment), never identified.
+    `least`: the fewest of the cast the frame shows (least_people), else all of them."""
+    if not (len(cast) if least is None else least) <= len(found) + fragments <= len(cast):
         raise Review("detected person count differs from the panel's cast")
     marks = {key: {t for t in identity.pieces(value) if identity._kept(t)} | staging.marks(value, False)
              for key, value in cast.items()}
     unique = {key: values - set().union(*(v for k, v in marks.items() if k != key)) for key, values in marks.items()}
+    counts = {key: identity.pieces(value) & COUNT_TAGS for key, value in cast.items()}
     result = []
     for tags in found:
-        evidence = sorted(((len(tags & unique[key]), key) for key in cast), reverse=True)
+        # Live: a girl the composition put in an extra boy's close-up shared only "shirt" with
+        # him, so a person tagged only with the other count tag needs more evidence to be them.
+        # Never none, though: in a soft style the lead boy, drawn girlish but with his black hair,
+        # green eyes and blue sweater, was tagged 1girl.
+        seen = tags & COUNT_TAGS
+        mismatch = lambda key: MARGIN if seen and counts[key] and not seen & counts[key] else 0
+        evidence = sorted(((max(0, len(tags & unique[key]) - mismatch(key)), key) for key in cast), reverse=True)
         best, key = evidence[0]
         second = evidence[1][0] if len(evidence) > 1 else 0
         # One incidental clothing tag must not outweigh several distinguishing appearance tags.
-        if not best or (second and best - second < 2):
+        if not best or (second and best - second < MARGIN):
             raise Review("the masked person's tags do not uniquely identify one scripted character")
         result.append(key)
-    if len(set(result)) != len(cast):
+    if len(set(result)) != len(found):
         raise Review("two detected people identify as the same character")
     return result
+
+
+MASK_COVER = (.025, .85)  # a person mask's share of its context crop: less is a fragment, more is background
 
 
 def validate_mask(mask: Image.Image, positive: list[tuple[float, float]], negative: list[tuple[float, float]]):
     a = np.asarray(mask.convert("L")) >= 128
     fraction = float(a.mean())
-    if not .025 <= fraction <= .85:
+    if not MASK_COVER[0] <= fraction <= MASK_COVER[1]:
         raise Review(f"person mask covers {fraction:.1%} of its context crop; inspect its segmentation")
     w, h = mask.size
     sample = lambda p: bool(a[min(h - 1, max(0, round(p[1]))), min(w - 1, max(0, round(p[0])))])
@@ -270,6 +658,26 @@ def validate_separation(mask: Image.Image, occupied: Image.Image):
         raise Review("person masks overlap; separate their shared region before reference correction")
 
 
+def split_overlap(later: np.ndarray, earlier: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Two people's page-space mask fields -> the pixels each gives up. A pixel both claim stays
+    with the mask it lies deeper inside, farther from that mask's edge (live: one girl's ragged
+    fringe lay along the boy's shirt for 150 px, too long for any area share of a seam)."""
+    both = later & earlier
+    depth = lambda f: cv2.distanceTransform(f.astype(np.uint8), cv2.DIST_L2, 3)
+    deeper = depth(later) > depth(earlier)
+    return both & ~deeper, both & deeper
+
+
+def trim(mask: Image.Image, lost: Image.Image) -> list[list[tuple[int, int]]]:
+    """The mask without the pixels it gave up, as polygons for comic.hybrid_mask."""
+    m, o = np.asarray(mask) >= 128, np.asarray(lost) >= 128
+    contours, _ = cv2.findContours((m & ~o).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    polygons = [[tuple(map(int, p)) for p in c.reshape(-1, 2)] for c in contours if len(c) >= 3]
+    if not 1 <= len(polygons) <= 64:
+        raise Review("person masks overlap; separate their shared region before reference correction")
+    return polygons
+
+
 def balloon_mask(image: Image.Image, protected: Image.Image) -> Image.Image:
     """Enclosed white text-bearing regions, expanded across their outline, outside people."""
     a = np.asarray(image.convert("RGB"));h, w = a.shape[:2]
@@ -282,6 +690,10 @@ def balloon_mask(image: Image.Image, protected: Image.Image) -> Image.Image:
     for i, contour in enumerate(contours):
         x, y, cw, ch = cv2.boundingRect(contour);area = cv2.contourArea(contour)
         if tree[0, i, 3] != -1 or area < w * h * .001 or area > w * h * .3 or min(cw, ch) < min(w, h) * .025:
+            continue
+        # White reaching the canvas edge is the page's margin and gutters (live: a top frame bled to
+        # three edges, cutting the lower tiers' gutters off as one region under the area cap).
+        if x == 0 or y == 0 or x + cw == w or y + ch == h:
             continue
         holes, child = [], int(tree[0, i, 2])
         while child != -1:
@@ -326,11 +738,32 @@ def scene_prompt(panel: dict, actors: dict[str, dict]) -> str:
     cast = ', '.join(actors[key]['name'] for key in panel['cast'])
     foreground = (f"Exactly {words[len(panel['cast'])]} foreground people: {cast}. Each appears once, with one head and one body"
                   if cast else 'Show only the scenery, without foreground people')
+    if panel.get('prose'):
+        # Danbooru tags first: the people counted, then the panel's own tags (its prompt as edited,
+        # camera, location, lighting and time), then the prose (the person's rule, 2026-11-05).
+        return f"{', '.join([*people_tags(panel['cast'], actors), *parts])}. {panel['prose']} {foreground}."
     return f"{', '.join(parts)}. {foreground}."
 
 
-def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style: str) -> str:
-    """Compile the ordinary script into natural language; dialogue is never model lettering."""
+def people_tags(cast: list[str], actors: dict[str, dict]) -> list[str]:
+    """Danbooru's count tags for a panel's cast (`1girl, 1boy`, `2girls`), from each lead's slot count
+    and each extra's own count tag; `no humans` for none; [] when anyone's is unknown."""
+    if not cast:
+        return ['no humans']
+    counts = {}
+    for key in cast:
+        own = actors[key].get('count') or next((t for t in identity.pieces(actors[key]['tags'])
+                                                if t in ('1girl', '1boy', '1other')), None)
+        if own is None:
+            return []
+        counts[own[1:]] = counts.get(own[1:], 0) + 1
+    return [f"1{kind}" if n == 1 else f"{n}{kind}s" for kind, n in sorted(counts.items(), key=lambda c: c[0] != 'girl')]
+
+
+def frame_structure(page) -> tuple[str, list[str]]:
+    """The page's frames as the composition prompt reads them: its row/column structure in words
+    and each frame's positional label (`TOP RIGHT PANEL`), in reading order. Review when the
+    frames have no unambiguous recursive structure or it contradicts the panels' order."""
     from studio.comic import layouts
 
     # Match frame-outline ordering's border tolerance for slanted neighbouring frames.
@@ -367,9 +800,16 @@ def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style:
     structure = describe(list(range(len(boxes))))
     if traversal != list(range(len(boxes))):
         raise Review('the accepted panel order contradicts its geometric reading path')
+    return structure, [labels[i] for i in range(len(boxes))]
+
+
+def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style: str) -> str:
+    """Compile the ordinary script into natural language; dialogue is never model lettering."""
+    structure, labels = frame_structure(page)
+    words = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight')
     people = "\n".join(f"{actor['name']}: {actor['tags']}." for actor in actors.values())
     scenes = []
-    for label, panel in zip((labels[i] for i in range(len(boxes))), panels, strict=True):
+    for label, panel in zip(labels, panels, strict=True):
         scenes.append(f"{label}: {scene_prompt(panel, actors)}")
     scenes = '\n'.join(scenes)
     monochrome = all(p['description'].startswith('monochrome, greyscale, ') for p in panels)
@@ -387,11 +827,28 @@ def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style:
     )
 
 
-def correction_prompt(style: str, actor: dict, description: str, cast: dict[str, dict]) -> str:
-    """Keep the actor's appearance and shared actions without repeating another lead's identity."""
+# Danbooru's facial-expression tags. The correction carries those the tagger found on the composed
+# person, so its acting survives the reference (live: smiles redrawn as the sheet's flat look).
+EXPRESSIONS = frozenset({
+    'smile', 'light_smile', 'grin', 'smirk', 'nervous_smile', 'laughing', 'open_mouth', 'closed_mouth',
+    'parted_lips', 'teeth', 'clenched_teeth', 'pout', 'frown', 'closed_eyes', 'half-closed_eyes',
+    'one_eye_closed', 'wide-eyed', 'raised_eyebrows', 'furrowed_brow', 'blush', 'light_blush',
+    'full-face_blush', 'tears', 'crying', 'tearing_up', 'sweat', 'sweatdrop', 'surprised', 'angry',
+    'sad', 'embarrassed', 'flustered', 'expressionless', 'shaded_face', ':d', ':o', ':<', ':3', '^_^'})
+
+
+def expression(found, actor: dict) -> list[str]:
+    """The expression tags found on a composed person that its identity does not already name."""
+    own = identity.pieces(actor['tags'])
+    return sorted(tag_text(t) for t in set(found) & EXPRESSIONS if t not in own)
+
+
+def correction_prompt(style: str, actor: dict, description: str, cast: dict[str, dict], expressed=()) -> str:
+    """Keep the actor's appearance, the composed expression and shared actions without repeating
+    another lead's identity."""
     other = set().union(*(identity.pieces(a['tags']) for a in cast.values()))
     actions = [part.strip() for part in description.split(',')
                if part.strip() and not identity.pieces(part) & other
                and not any(word in part.lower() for word in ('1boy', '1girl', '2boys', '2girls', 'solo', 'male focus', 'female focus'))]
-    text = ", ".join(part for part in (style, "solo", actor['tags'], ", ".join(actions)) if part)
+    text = ", ".join(part for part in (style, "solo", actor['tags'], ", ".join(expressed), ", ".join(actions)) if part)
     return prompts.finalise(text, 'monochrome' if description.startswith('monochrome, greyscale, ') else 'colour', 'render').positive

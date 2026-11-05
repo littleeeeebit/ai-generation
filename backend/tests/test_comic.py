@@ -236,6 +236,29 @@ def test_delete_refuses_a_real_running_render_then_allows_idle(client, t2i):
     assert client.get("/artifacts").json()["items"] == []
 
 
+def test_the_episode_stamp_changes_with_its_view_and_only_then(client):
+    from studio.comic import service
+    from studio.jobs.store import Job, now
+
+    ep = new_episode(client)
+    stamp = lambda: client.get(f"/comics/{ep['id']}/stamp").json()["stamp"]
+    first = stamp()
+    assert stamp() == first
+    ep = save(client, ep).json()
+    assert stamp() != first  # a save adds a revision
+    store, second = client.app.state.store, stamp()
+    st = json.loads(store.get(Episode, ep["id"]).stage_state_json)
+    service.put_state(store, ep["id"], {**st, "probe": 1})
+    assert stamp() != second  # a run's bookkeeping writes the stage state without a revision
+    third = stamp()
+    job = store.add(Job(pipeline="t2i.anima", request_json="{}", status="running"))
+    assert stamp() != third
+    fourth = stamp()
+    store.update(Job, job.id, status="done", finished_at=now())
+    assert stamp() != fourth  # an ended job is what the view reconciles
+    assert client.get("/comics/nope/stamp").status_code == 404
+
+
 def test_stale_revision_is_409_and_text_is_validated(client):
     ep = new_episode(client)
     ep["pages"][0]["panels"][0]["lines"][0]["text"] = "커피 한 잔\n주세요!"
@@ -267,7 +290,7 @@ def test_render_commits_the_image_and_keeps_it_out_of_the_gallery(client, t2i, f
     panel = ep["pages"][0]["panels"][0]
     assets = client.get(f"/comics/{ep['id']}/assets").json()
     assert panel['image_id'] in [a['id'] for a in assets]
-    assert {a['pipeline'] for a in assets} == {'t2i.moss', 'comic.hybrid_composite', 'comic.page_cut'}
+    assert {a['pipeline'] for a in assets} == {'comic.page_scaffold', 't2i.moss', 'comic.hybrid_composite', 'comic.page_cut'}
     stage = ep["panels"][panel["id"]]
     assert panel["seed"] == t2i.requests[0]["seed"] == stage["candidates"]["base_seed"] and stage["status"] == "review"
     # An ordinary job whose artifact has the same pipeline name stays in the gallery.
@@ -301,7 +324,7 @@ def test_a_result_for_an_edited_prompt_stays_an_asset_only(client, t2i):
     panel = ep["pages"][0]["panels"][0]
     assert panel["image_id"] is None and panel["prompt"] == "1boy, rain"
     assert ep["panels"][panel["id"]]["status"] == "cancelled"
-    assert len(client.get(f"/comics/{ep['id']}/assets").json()) == 1
+    assert sorted(a['pipeline'] for a in client.get(f"/comics/{ep['id']}/assets").json()) == ['comic.page_scaffold', 't2i.moss']
 
 
 def test_a_cancelled_render_shows_cancelled(client, t2i):
@@ -703,15 +726,15 @@ def test_cancel_after_a_saved_raw_page_keeps_the_asset_without_attaching_unfinis
     ep = with_prompt(client, new_episode(client))
     t2i.after.clear()
     run = render_panel(client, ep).json()
-    wait_for_asset(client, ep)
+    wait_for_raw_page(client, ep)
     client.delete(f"/jobs/{run['job_id']}")
     t2i.after.set()
     wait_for(client, run["job_id"], "cancelled")
     ep = get(client, ep)
     panel = ep["pages"][0]["panels"][0]
-    [art] = client.get(f"/comics/{ep['id']}/assets").json()
+    arts = client.get(f"/comics/{ep['id']}/assets").json()
     assert panel["image_id"] is None and ep["panels"][panel["id"]]["status"] == "cancelled"
-    assert art['pipeline'] == 't2i.moss'
+    assert sorted(a['pipeline'] for a in arts) == ['comic.page_scaffold', 't2i.moss']  # the frames it was drawn from, and the page
     assert get(client, ep)["revision"] == ep["revision"]  # reconciliation does not repeat writes
 
 
@@ -728,12 +751,11 @@ def test_a_duplicated_completion_changes_nothing(client):
     assert get(client, ep) == ep
 
 
-def wait_for_asset(client, ep):
+def wait_for_raw_page(client, ep):
     end = deadline()
-    while not (arts := client.get(f"/comics/{ep['id']}/assets").json()):
-        assert time.monotonic() < end, "test timeout: the step saved nothing"
+    while 't2i.moss' not in {a['pipeline'] for a in client.get(f"/comics/{ep['id']}/assets").json()}:
+        assert time.monotonic() < end, "test timeout: the composition saved nothing"
         threading.Event().wait(0.02)
-    return arts
 
 
 def historical_pending_render(client, ep, outputs=1, status='running'):

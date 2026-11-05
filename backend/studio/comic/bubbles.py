@@ -33,7 +33,8 @@ face (10) still costs more than the farthest place. A position is inverted when 
 a balloon of an earlier line of its panel, or after a locked one of a later line: within a row (the
 two overlap vertically by half the lower one) the right one reads first, else the upper one. Clean
 positions cover no face and no balloon and invert nothing; while any exists at any size down to
-MIN_PX, only those count, and among them first those whose line to the speaker's anchor crosses
+MIN_PX, only those count, and among them first those with room for a tail (not within
+TAIL_GAP + 2·MIN_TAIL of the speaker's face), then those whose line to the speaker's anchor crosses
 no one else's face or body (a tail pointing over a face, or ending on a body, reads as that
 person's; phase 19.5 added the bodies) and no earlier balloon's
 line to its speaker (tails never cross), at the largest size that has one. Otherwise the cheapest position that fits is taken and flagged
@@ -54,7 +55,8 @@ and reaches at most TAIL_REACH of the balloon's shorter side. Narration has none
 is drawn as dots (lettering.shape).
 
 Sounds. A sound is a lettered object on the same field, scored by the same energy with
-SFX_WEIGHTS: faces, balloons and other sounds avoided, bodies allowed, no reading term, and the
+SFX_WEIGHTS: faces, balloons and other sounds avoided, bodies allowed (avoided by a sound nobody
+makes, AMBIENT_WEIGHTS), no reading term, and the
 attraction drawn to its anchor: the body box (the smallest holding the point) of the cast member
 it names, at their speaker anchor (the only body, when the panel draws only them and has no
 anchor), or the centre of the panel's art for the action (models.Sfx.anchor None). Its font px is
@@ -95,6 +97,9 @@ GRID = 64  # positions per side of the panel
 RASTER = 128  # overlap samples per side of the panel
 WEIGHTS = {"face": 100, "body": 30, "bubble": 20, "tail": 8, "reading": 2}  # tail: λ of the attraction
 SFX_WEIGHTS = {"face": 100, "body": 0, "bubble": 20, "tail": 8, "reading": 0}  # a sound's: bodies allowed
+# A sound nobody makes (rain, wind) avoids bodies as a balloon does. Live: "주룩주룩", drawn to the
+# centre of a wide shot's art, covered the walking couple from their shirts to their knees.
+AMBIENT_WEIGHTS = {**SFX_WEIGHTS, "body": 30}
 SIGMA = 0.25  # the attraction's σ, of the panel's diagonal
 MAX_TURN = 45  # degrees: the steepest bearing a sound takes
 SFX_SHRINK = 0.92  # a sound's px step down while its turned box fits nowhere in its panel
@@ -381,6 +386,7 @@ class Field:
         bubble = _sum(self.taken, r0, r1, c0, c1) / whole
         tail = reading = np.zeros_like(bx)
         crosses = np.zeros(bx.shape, bool)
+        near = np.zeros(bx.shape, bool)
         cx, cy = bx + w / 2, by + h / 2
         if point is not None:
             dx = np.maximum.reduce([bx - point[0], np.zeros_like(bx), point[0] - bx - w])
@@ -403,7 +409,8 @@ class Field:
                 r = min(on, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
                 gx = np.maximum.reduce([bx - r[2], np.zeros_like(bx), r[0] - bx - w])
                 gy = np.maximum.reduce([by - r[3], np.zeros_like(by), r[1] - by - h])
-                tail = np.where(np.hypot(gx, gy) < TAIL_GAP + 2 * MIN_TAIL, 1.0, tail)
+                near = np.hypot(gx, gy) < TAIL_GAP + 2 * MIN_TAIL
+                tail = np.where(near, 1.0, tail)
             # the tail's path: its samples outside the balloon that land on something taken
             t = np.linspace(0.1, 1.0, 10)[None, :]
             sx, sy = cx[:, None] + t * (point[0] - cx[:, None]), cy[:, None] + t * (point[1] - cy[:, None])
@@ -425,7 +432,7 @@ class Field:
             inverted |= ~before(box, later_box)
         terms = {"face": face, "body": body, "bubble": bubble, "tail": tail, "reading": reading}
         cost = sum(weights[k] * v for k, v in terms.items())
-        return {"fits": fits, **terms, "inverted": inverted, "crosses": crosses, "cost": cost}
+        return {"fits": fits, **terms, "inverted": inverted, "crosses": crosses, "near": near, "cost": cost}
 
 
 def _pick(m: dict, pool: np.ndarray, rng: np.random.Generator | None = None) -> int:
@@ -459,9 +466,11 @@ def search(f: Field, line: Line, font_id: str, point, earlier: list[Rect], later
         m = f.measure(*at, w, h, room, point, earlier, later)
         clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0) & ~m["inverted"]
         tried.append((px, w, h, at, m, clean))
-    # Clean with the way to the speaker clear of other faces, at the largest size that has one;
-    # else clean at the largest size that has one.
-    for pool in (lambda m, clean: clean & ~m["crosses"], lambda m, clean: clean):
+    # Clean with room for a tail and the way to the speaker clear of other faces, at the largest size
+    # that has one; then with room for a tail; then clean. Live: a thought balloon beside a far shot's
+    # small head cost no more than the panel's far corner, was taken, and had no tail to draw.
+    for pool in (lambda m, clean: clean & ~m["near"] & ~m["crosses"], lambda m, clean: clean & ~m["near"],
+                 lambda m, clean: clean & ~m["crosses"], lambda m, clean: clean):
         for px, w, h, at, m, clean in tried:
             if (ok := pool(m, clean)).any():
                 i = _pick(m, ok)
@@ -607,6 +616,7 @@ def place_sound(p: Panel, s: Sfx, f: Field, anchor) -> tuple[Sfx, dict]:
     panel; at the smallest size that still fits nowhere it is flagged `overflow`."""
     gx, gy = np.meshgrid(f.x0 + np.linspace(0, f.w, GRID), f.y0 + np.linspace(0, f.h, GRID))
     cx, cy = gx.ravel(), gy.ravel()
+    weights = SFX_WEIGHTS if s.anchor is not None else AMBIENT_WEIGHTS
     turn = np.full(cx.shape, float(s.rotation_hint)) if s.rotation_hint is not None else bearing(anchor, cx, cy)
     c, sn = np.abs(np.cos(np.radians(turn))), np.abs(np.sin(np.radians(turn)))
     top = lettering.sfx_px(p, s.size, s.text, s.font_id)
@@ -614,7 +624,7 @@ def place_sound(p: Panel, s: Sfx, f: Field, anchor) -> tuple[Sfx, dict]:
         stroke = round(min(s.stroke_px / s.font_px * px, 60.0), 2)  # a restyled outline keeps its ratio
         _, _, w, h = lettering.sfx(s.model_copy(update={"font_px": px, "x": 0.0, "y": 0.0})).box
         rw, rh = (w + stroke) * c + (h + stroke) * sn, (w + stroke) * sn + (h + stroke) * c
-        m = f.measure(cx - rw / 2, cy - rh / 2, rw, rh, (0, 0, rw, rh), anchor, [], [], SFX_WEIGHTS, tail_path=False)
+        m = f.measure(cx - rw / 2, cy - rh / 2, rw, rh, (0, 0, rw, rh), anchor, [], [], weights, tail_path=False)
         if m["fits"].any():
             break
     clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0)
@@ -622,7 +632,7 @@ def place_sound(p: Panel, s: Sfx, f: Field, anchor) -> tuple[Sfx, dict]:
     i = _pick(m, pool, _rng(p.id, s.id))
     placed = s.model_copy(update={"x": round(min(max(cx[i] / W, 0.0), 1.0), 4), "y": round(min(max(cy[i] / H, 0.0), 1.0), 4),
                                   "rotation": round(float(turn[i]), 1), "font_px": px, "stroke_px": stroke})  # fmt: skip
-    explain = _explain(m, i, px=px, fits=int(m["fits"].sum()), clean=int(clean.sum()), weights=SFX_WEIGHTS)
+    explain = _explain(m, i, px=px, fits=int(m["fits"].sum()), clean=int(clean.sum()), weights=weights)
     return placed, {"cost": explain["cost"], "attention": [flag] if flag else [], "explain": explain, "px": px,
                     "anchor": [round(anchor[0]), round(anchor[1])], "locked": False, "tail": None}  # fmt: skip
 
@@ -716,7 +726,7 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
                     b.tail = _point(tail((x, y, x + w, y + h), point, line.emotion, occ[p.id].faces, others, b.rotation))
                     auto = b.tail and list(b.tail)
             else:
-                (x, y, w, h), px, explain, flag = search(f, line, font_id, point, placed, later, lettering.text_px(p))
+                (x, y, w, h), px, explain, flag = search(f, line, font_id, point, placed, later, lettering.text_px(p, font_id))
                 b.box, b.rotation = _box(x, y, w, h), 0.0  # placed upright: a turn left by Reset placement goes with the box
                 b.tail = _point(tail(box := _rect(b.box), point, line.emotion, occ[p.id].faces, others))
                 auto = b.tail and list(b.tail)

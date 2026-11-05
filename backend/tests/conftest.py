@@ -127,7 +127,7 @@ def scenery_hybrid_pipelines(settings, source):
     from studio.pipelines.inpaint_anima import InpaintAnima
     from studio.pipelines.sam_mask import SamMask
     from studio.pipelines.t2i_moss import T2IMossRequest
-    from studio.recipes.comic import ComicPageCut
+    from studio.recipes.comic import ComicPageCut, ComicPageScaffold
     from studio.recipes.hybrid import ComicHybrid
 
     class Composition:
@@ -135,7 +135,7 @@ def scenery_hybrid_pipelines(settings, source):
         Request = T2IMossRequest
 
         def run(self, req, ctx):
-            if req.init is not None:
+            if not re.search(r'Exactly \w+ panels:', req.prompt):  # a frame redraw, not the page
                 from studio.pipelines.t2i_moss import size
                 for out in source.run(req, ctx):
                     out.image=out.image.resize(size(req.ratios[0],req.megapixels))
@@ -154,7 +154,7 @@ def scenery_hybrid_pipelines(settings, source):
     sam = SimpleNamespace(release=lambda: None)
     recipe = ComicHybrid(settings, SimpleNamespace(detect=lambda im: []), SimpleNamespace(persons=lambda im: []), sam, None)
     return [Composition(), recipe, HybridCrop(), HybridMask(), HybridComposite(), SamMask(sam),
-            InpaintAnima(lllite_path=settings.lllite_inpaint_path), ComicPageCut()]
+            InpaintAnima(lllite_path=settings.lllite_inpaint_path), ComicPageCut(), ComicPageScaffold()]
 
 
 def person_hybrid_pipelines(settings, source):
@@ -180,7 +180,7 @@ def person_hybrid_pipelines(settings, source):
     class Sam:
         def release(self):pass
 
-        def mask(self, im, points, key):
+        def mask(self, im, points, key, whole=None):
             positive=[p for p in points if p.positive]
             xs=[p.x for p in positive];ys=[p.y for p in positive]
             mask=Image.new('L', im.size);draw=ImageDraw.Draw(mask)

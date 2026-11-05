@@ -1140,3 +1140,311 @@ Fresh-process evidence does not establish the module version held by the running
 host that produced the maintenance commit. No host restart or in-process reload
 was performed in this repair. An older host must load the shared fix before its
 next maintenance publication; changing the committed graph alone cannot reload it.
+
+## Guard: people in narrow frames (2026-11-04)
+
+The rule and its constants are in `docs/plans/comic/10-layout-geometry.md`, section
+"People need width". This records the check on the person's real page.
+
+The person chose to have the agent start their backend on the new code (commit
+`cc896b1`). It ran as `python -m studio.server --port 8765` in the `ai-generation`
+env with the default repo-root data dir, which holds episode
+`ade42e1c-2fe3-46c6-9b27-6da6de5da9ec`. Vite served 5173. A separate visible Chrome
+(profile under `artifacts/layout-guard/`) was driven over CDP 9223 with Playwright.
+Clicks were page-level CDP events, never OS pointer input.
+
+Before. Page 1 (`90707532-…`, revision 82, `layout_id mz-baba8eab7b79`) stored the
+frames MOSS had drawn and the detector had found. Panel 1, a two-person wide shot,
+sat in the top-right frame at 0.40 wide to tall. Panel 4, also two people, was
+1.63. The two single-person bust panels were 0.44 and 0.41.
+
+| Step in the normal editor | Result |
+| --- | --- |
+| Select panel 1 on the canvas, press 다시 그리기 (Draw) | `POST /runs` 422, no job queued. The editor shows: `Page 1: the top right panel (panel 1) is 0.40 wide to tall, too narrow for its 2 people side by side, which need at least 0.90. Choose another layout in This page › Choose layout, then Draw.` |
+| 세부 설정 › 이 쪽 › 레이아웃 고르기 | Intent `people [2, 1, 1, 2]`. 12 of 7,003 shown, every `people` part 0. Panel 1's frame is 0.98–3.33 across the twelve and 2.96 in the generated layout. Panel 4's is 0.92–4.73 |
+| Use suggestion 1 `mz-88c0a6dc0530`, 저장 | 200, revision 83. Panel 1 is the top full-width frame at 1.91, panel 4 the bottom at 3.26 |
+| Select panel 1, press Draw | 202, job 62, revision 84 |
+
+Job 62 ran to its end, as the person chose. It took 862.238 s: model load 24.2 s,
+text encode 20.3 s, sampling 768.7 s over 50 steps. It peaked at 6.44 GiB allocated
+VRAM; whole-card memory was not sampled. Raw composition 98 (1024 × 1440, seed
+2097751381) was inspected. It has four frames in three tiers. The top full-width
+frame holds both scripted people side by side, the boy on the left and the girl on
+the right. The middle tier has the boy on the right and the girl on the left, and the
+bottom frame has both. The workflow then paused at segmentation with
+`person mask misses a verified foreground point` (panel 1's first person, source
+99). That pause is in a later stage this change does not touch. The page's panels
+show `실패 · 옛 그림`; their saved steps can be resumed from the editor. The
+composition and the earlier page-1 artwork are kept as managed artifacts.
+
+Finding, not addressed here. The layout the original page was drawn from,
+`mz-baba8eab7b79`, gave panel 1 a frame 1.30 wide to tall. MOSS drew that top tier
+much taller, and its columns came out at 0.40. `hybrid.finish` then stored the
+detected frames as the page's polygons. The composition prompt describes only the
+row and column structure, not proportions, so MOSS chooses the sizes. The guard keeps
+the requested layout wide enough, and Draw refuses geometry that is already too
+narrow. It cannot stop MOSS from drawing a column narrower than requested. Closing
+that would need the compiler's wording or a check on the detected frames. Both are
+outside this change.
+
+Screenshots and readings stay outside Git in `artifacts/layout-guard/`:
+`draw-refused.png`, `suggestions.png` with `suggestions.json`, `applied.png`,
+`draw-accepted.png`, `after-run.png`, `raw98.png`, and `before.json` / `after.json`.
+The controller is `live.mjs`. Afterwards the backend (PID 88332), the Vite `node.exe`
+on 5173 (PID 35352) and the check's Chrome (PID 89568) were confirmed by command line
+and stopped with `taskkill /PID … /F /T`. No listener remains on 8765, 5173 or 9223.
+
+Offline: `test_comic_layouts.py` 57 passed, `test_comic_choice.py` 23 passed, and
+the two new `test_comic_hybrid_api.py` cases passed. A further 155 passed in
+`test_comic_runner.py`, `test_comic_script.py`, `test_comic_export.py`,
+`test_comic_post.py` and `test_comic.py`. Of the hybrid, mica, cast, dependencies,
+style, moss and identity files, 197 passed and 5 failed: `test_comic_style.py`'s old
+reader save and four identity "PR base" cases. Two of them were rerun on the
+unchanged parent and failed the same way. They check out an older commit in a
+subprocess, which asserts which `studio` package it imports, and fail there.
+
+## One-click episode loop (2026-11-04)
+
+After the guard, the person asked for a loop of looking at results and fixing them,
+with no hard-coded values, until **Run to end** draws a watchable 10-page episode
+in one click. Later instructions: art style `@wagashi \(dagashiya\)` for the
+episode, a full-body cast reference that is never cropped, a heroine who does not
+look overly mature, the male character as an extra, and fixing the MOSS page
+composition, whose quality was unwatchable.
+
+Setup. A scratch store (`artifacts/oneclick/data2`, git-ignored) and the
+scratch backend on 8765 were restarted on each commit. Vite ran on 5173 and a
+visible Chrome on CDP 9223, driven by Playwright page-level events only. The
+episode was built entirely in the editor:
+
+- `하나의 도서관`, style tags set in 세부 설정 › 에피소드 before any picture;
+- one female slot `하나`, three candidates, candidate 3 picked, then a same-seed
+  redraw;
+- the sheet saved, with `petite, short` added and `no pants` replaced by
+  `black shorts` on the Characters screen;
+- a Korean situation naming 하나 the only lead and 도윤 an extra classmate of
+  average height;
+- 10 pages and Gemini, then **끝까지 실행**.
+
+Findings and the shared fixes made for them, in the order they appeared:
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| A dark-clothed figure masked as its pale face alone | SAM's single best mask was the face | Multimask, then the largest candidate that holds every positive and no negative point and covers at most `MASK_COVER[1]` (`2eb56a4`) |
+| A repaired panel script stopped the run on craft slips (opener shot, repeats, close-up runs, lead margin) | The repair returned the same slips | `settle_craft` puts the craft rules right after the repair; shot, angle and emotion are schema enums (`c435fdc`, `8317f2c`) |
+| MOSS drew 5 frames for 4, or none of the requested proportions | The composition started from noise | It starts from `comic.page_scaffold` of the requested frames at `PAGE_RENDER` strength, with `pagelayout.NEGATIVE`; a frame redraw starts from a scaffold of the frame (`8317f2c`) |
+| Cast references were busts, so MOSS redrew frames as portraits; the heroine looked adult | `PORTRAIT` asked for `adult, portrait, upper body` | `REFERENCE` asks for a full body, standing, on white, with no age word (`d994748`) |
+| A wide shot's small figure stopped the page (no torso landmark) | Too few pixels for landmarks | A distant figure is seeded from its body box (`d994748`) |
+| The extra 도윤 was written `c2`; the repair kept it | The prompt's "character keys (c1, …)" invited new keys | Character keys are the listed ones only, and the error tells the repair to declare anyone else under extras (`70245a0`) |
+| A tiptoe close-up of her feet failed after two redraws | No face, head or torso landmark | A near figure with none of those is a fragment: left as drawn, counted out of assignment (`70245a0`) |
+| The heroine, drawn into the extra's close-up, was taken for him | One shared `shirt` tag was enough evidence | A person tagged only with the other count tag (`1girl` against `1boy`) is never that character (`70245a0`) |
+| A good mask was refused | The hip-midpoint seed fell on a book held at the waist | No separate hip seed; the torso seed already averages the hips (`70245a0`) |
+| Page 5: 3 frames found for 5 | Two frames per column shared one black border line, with no white gutter | A frame short of the count is split on a thin straight ink line near a requested frame edge; a bookshelf edge is not one (`09c18af`) |
+| Page 5: the extra speaks over his hands-only close-up, so there was no tail anchor and detection was uncertain | A fragment had no head to protect or anchor | A fragment's visible part is protected, and it anchors the one unidentified cast member's tail (`4e2d045`) |
+| Page 5 redraw: two touching people's masks overlapped by 202 px | 178 px were 21 loose specks of the boy's mask; 24 px were the seam where the two touch | A whole-person mask keeps only the pieces holding a positive seed. A seam under `SEAM` (0.2%) of the later mask is trimmed off it through `comic.hybrid_mask`, so every pixel still has one owner; more is still refused (`3c5d2c8`) |
+| Page 5 redraw: a mask covered 1.9% of its crop (face plus a sliver of desk) | The torso seed averaged shoulders with hips hidden under the desk, so it fell on the desk edge | The torso is seeded from reliable shoulders, and from the hips only without them (`b96fc69`) |
+| Page 2: an orange-haired girl was left uncorrected in the extra's panel | A cast-stage lead's identity held no count tag, so a `1boy` extra was evidence-neutral for her | A cast-stage lead's identity carries its slot's count tag (`1girl` / `1boy`) outside the prompt (`5858dbf`) |
+| Page 7: a close-up under an umbrella was refused (the mask missed a verified foreground point) | Her shoulders were below the frame; pose put them on the bottom border line, and SAM's mask held only her face | A torso landmark within `EDGE` (3%) of its crop's edge is not shown there. A figure whose only torso landmarks are such is seeded from its head; with no head it is still refused (`ba04ff7`) |
+| Page 9: a two-shot of faces stopped after 2 redraws ("found 1 foreground people for 2", then "no reliable torso landmark") | The boy's body was below a short wide frame: his body box scored 0.46 under a 0.86 face, and his shoulders scored unreliable | A body box under `BODY_SCORE` (0.5) but at least `FACE_BODY` (0.3) counts when it alone would hold a detected face no confident body holds, by the same geometry as `face_owners`. A near figure whose body reaches the crop's bottom with no torso shown, and with a face or head landmarks, is seeded from its head (`9dfad69`) |
+| Page 9 then stopped at lettering (`uncertain_detection`) | Lettering reported the face-kept body's raw 0.46 as a detection under 50% | A person's body detection is lettered with the stronger of its body and face scores (`5522973`) |
+| Page 10: a two-shot stopped ("person masks overlap"); 885 px were shared | The girl's mask ran a ragged fringe along the boy's shirt, about 150 px long and up to 10 px thick. That is 1.3% of his mask, and its thickness (2.8% of his mask's side) is no different from a mask spilling onto an arm, so neither an area nor a thickness threshold separates it | `SEAM` is gone. A pixel both masks claim stays with the mask it lies deeper inside, by distance to that mask's edge. Each mask that gives pixels up is rewritten through `comic.hybrid_mask` and must still hold its own seeds; strict separation is still checked after (`33d364a`) |
+| Fresh episode: all three male cast candidates had long hair and read as girls | The random look's hair-style row was shared by both genders: four of its five styles are long or tied | A male slot draws its hair style from male styles (`ff4824c`) |
+| Every page's run time was mostly outside any GPU phase: page 8 had 1,900 of 2,588 s unaccounted, and trivial steps took about 1 min | The open editor re-read the 1.5 MB episode every 1.5 s. Each read costs about 2.8 s of server CPU (`json.loads` of the stage state 19 times alone is 1.27 s), on the same process as the job; with the tab parked, `/health` answered in 0.24 s instead of over 10 s | Every editor re-read first asks `GET /comics/{id}/stamp`: the revision, a CRC of the stage state, and job starts and ends. It reads the episode only when the stamp changed (`0d650a9`) |
+| Pages 7 and 9: corrected faces lost the composed smile for the sheet's flat, half-lidded look | The correction prompt held the panel's actions but no expression, and the reference set the face | The correction carries the tagger's facial-expression tags (`EXPRESSIONS`) found on the composed person, never its identity tags (`44b1c17`) |
+| Fresh run, page 2: the redrawn middle frame was two pictures side by side (the girl, a border, the boy) despite the prompt's "no dividing lines" | The people check counted two people and passed | A frame crossed by an unbroken ink line (`INNER_BORDER`, 98% of its height or width) with detected people centred on both sides fails like a wrong count. Replayed over all 76 saved attempts of both runs, it flags only this one: a shelf's edge and a door frame beside one person do not (`e21e7bc`) |
+| Fresh run, page 3: stopped on "tags do not uniquely identify" | The boy showed only an eye and cheek at the wide frame's corner; the body box covered that sliver, SAM masked it, and the tagger read `1girl, green_eyes` | A frame whose people pass the count but fail segmentation or identification is redrawn like a count failure, at most twice; such an attempt is never a later redraw's starting drawing (`e21e7bc`) |
+| Fresh run, page 3: a two-shot redraw stopped on "no reliable torso landmark" | The girl's shoulders scored 2.83 and 2.93 against 2.99. Her reliable hips lay on the frame's bottom edge, 3 px below a body box that stopped 8 px short of it, so they did not count as cut off | A reliable torso landmark within `EDGE` of the body box and at the crop's edge is cut-off evidence too (`a8f5aa1`) |
+| Fresh run, page 3: the same frame then failed all three drawings. The first was a good over-the-shoulder shot with the boy's back to us, refused for "fewer than two reliable head landmarks"; the third swapped hair and eye colours between the two, which is rightly refused | Seen from behind, his only reliable head landmark was one ear (4.33) | A faceless figure's head seed needs one reliable head landmark, not two (`c6c37ec`). The frame still failed: its back view's pose put a shoulder at ear height, so the mask held only his hair. The person chose to raise the frame redraw limit `FRAME_REDRAWS` from 2 to 4 (`7a6fae8`) |
+| Fresh run, page 3: the fourth redraw was good (하나, and 도윤 with black hair, green eyes and the blue sweater), yet "tags do not uniquely identify" | The style drew 도윤 girlish, the tagger said `1girl`, and the count tag rule zeroed his three distinguishing tags | Being tagged only with another character's count tag costs `MARGIN` (2) tags of evidence instead of all of it. The original intruder (one shared `shirt`) and the page-3 eye sliver (one `green_eyes`) still fail (`e16437d`) |
+| Fresh run, page 4: a frame redraw signed itself "@HAGUSHI" in a corner | The episode style `@wagashi \(dagashiya\)` reaches MOSS verbatim, and neither MOSS negative named signatures | The page and frame-redraw negatives add `signature, watermark, artist name` (`8a60bce`) |
+| Fresh run, page 5: "found 3 readable frames for 4" | Template `mz-57938b3af1ff` has rows 6.9% and 4.5% of the page high; the detector finds frames only from 8% | `layouts.DRAWN` (the detector's `MIN_FRAME`) keeps such templates out of the shortlist, and Draw and the preflight refuse a page that has one (`e89c4cb`; plan 10, "Frames the renderer can find") |
+| Second fresh run ("우산 하나", leads 민준 and 유나), page 2: "an unwanted text region overlaps a protected person" | The top frame bled to three page edges, so the lower tier's white gutters and margin formed one region under the cleanup's area cap. Its holes were the two frames, so it read as a balloon holding both people | White reaching the canvas edge is the page's margin, never a balloon (`068dc70`) |
+| Second fresh run, page 5: "found 3 readable frames for 4" on a drawable layout (`mz-969a7dc34fa6`) | MOSS ignored the scaffold: it drew the requested top strip and the row below it as one panel. Detection was right | A composition whose frames cannot be read is drawn again from the same scaffold with the next seed, at most `PAGE_REDRAWS` (2) times, each its own resumable step (`874d59b`) |
+| Second fresh run, page 5 (redrawn): "balloon placement needs review (collision)" in panel 3 | An extreme close-up: its face box (bangs and braids, grown for protection) covered the whole frame, so no balloon position was clean | A face the pose outlines is protected brows to jaw; the hair stays a body the balloon may cover (`a55d55f`) |
+| Second fresh run, page 9: "found 1 foreground people for 2 scripted people after 4 frame redraws" | The script listed both leads as drawn in "close up on the boy's surprised face"; every drawing rightly showed his face alone | A `close_up` frame must show at least one of its scripted people, each still identified among the whole cast (`dfdbfe6`) |
+| Second fresh run, page 5 (resumed after `a55d55f`): still "collision" | The protected head was the outline, but the detector's face box still reached placement as a face | The largest face's detection is replaced by the outline, so placement and protection see the same head (`0e92b27`) |
+| Second fresh run, exports: page 6 lettered "혼자서도 할 / 수 / 있었거든요?!"; page 3's rain sound covered the walking couple | Greedy wrapping at a narrow balloon left one short eojeol alone. A sound with no maker was weighted like an anchored SFX, which may cover its maker's body, so it went to the art's centre | Lines stay as many as greedy wrapping makes, broken as evenly as they go. A sound nobody makes avoids bodies as a balloon does (`AMBIENT_WEIGHTS`) (`d8bd678`) |
+
+### Second fresh run: outcome
+
+**끝까지 실행** on "우산 하나" finished all 10 pages (run panel: `끝남 · 142분`)
+with no blocking attention. Its earlier stops each became one row above and were
+resumed through the editor; no value was set by hand. The run's exports were
+downloaded through the run panel's links: 10 PNG pages at 1702×2400, a 10-page
+PDF, a CBZ of 11 entries, and a layered ZIP of 69 files.
+
+`d8bd678` was checked live without a GPU redraw: pages 6 and 3 got
+**이 쪽 › 말풍선 놓기** and a PNG re-export. Page 6 now reads
+"혼자서도 할 수 / 있었거든요?!". Page 3's rain sound sits in the sky, clear of
+both people.
+
+Stamp polling was checked on the same episode. Idle for 30 s, the open editor
+sent only `/health` (6), `/models` (1) and one run-to-end preflight: no stamp
+and no episode read. After a queued balloon placement on page 6, it asked the
+stamp once and read the episode once. Over the following 40 s it sent neither
+again.
+
+Residuals, recorded and not blocking:
+
+- MOSS often ignores left/right staging (21 non-blocking notes).
+- Frame redraws drift in clothing colour and lighting: page 8's green shirt, a
+  warm frame on page 9, and a night frame on page 10.
+- 유나 is not always drawn shorter than 민준.
+- Page 3's background is blurred.
+- A speaker the close-up leaves out would still stop at lettering
+  (`unknown_speaker`). No such page appeared.
+
+Screenshots and exports are in `artifacts/oneclick/shots` and
+`artifacts/oneclick/exports` (git-ignored): `exports-sheet.png`,
+`p6-before-after.png`, `p3-before-after.png`, `s18-drawn.png`.
+
+One change was tried and reverted. Adopting a same-seed redraw with its edited
+groups would have kept `petite, short`. The cast tests pin the deliberate
+retag-from-the-picture behaviour, though, so the height words were added on the
+Characters screen instead.
+
+## Third run: tags then prose (2026-11-05)
+
+The person read the second run's export and judged pages 1, 4 and 5 good and the rest slop:
+- broken panels;
+- clothes and backgrounds that kept changing;
+- no continuity between scenes;
+- a height difference that never varied;
+- no perspective.
+
+They set the prompt format (Danbooru tags, then 500 to 700 characters of prose per panel). They
+asked for SDXL drawing sizes, cropped and never squashed, and reviewed the negative baseline
+(the MOSS guide's tested tags without `nsfw`). Plan 5 records the rules (`792aa11`).
+
+The same episode, "우산 하나", was rescripted in the editor: 40 panels with prose of 492 to 699
+characters and three scene settings. The panel script was accepted with `확정`. The new casts no
+longer fit five layouts: frames on pages 2, 4, 5, 6 and 7 were too narrow for two people side by
+side. The guard disabled `끝까지 실행`, and each page's layout was re-picked with
+`이 쪽 › 레이아웃 고르기` (the first suggestion) before the run.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Every two-person panel of the second run noted "유나 stands left, but the scene stages 유나 right" | The hybrid prompt never carried the staging, and the new prose put the leads on whichever side the model chose | The prose panel's prompt ends with the scene's staging sentence (`staging.hint`), and the script is told to write each person on that side (`792aa11`) |
+| A prose panel ignored the prompt edited in the editor, and monochrome | The prose prompt replaced the panel's own tags | The tags are the people counted, then all of the panel's own tags; the prose follows (`792aa11`) |
+| Page 1: a white band with a second border above the bottom-right panel | MOSS drew a 31 px empty strip panel against the frame, and the frame split on the requested edge kept it | A frame's outer band that runs border, at least a gutter of blank rows, then a second line before the art is cut off. Replayed over the 31 saved compositions, only that frame moves (`f586427`) |
+| From page 2 to 3 the server stopped answering (`/health` over 10 s), and episode reads kept arriving after the tab had left | The run panel's 1.5 s poll started 2.7 s episode reads before the last had finished: 630 stamp asks and 79 back-to-back reads in four minutes, then a backlog of hundreds | One re-read at a time, a call during one making one more after it, and each read spaced by the last one's duration. Afterwards the tab sent about 50 stamp asks a minute, with reads only on change (`d32525f`) |
+| Page 2's first panel: the correction drew 유나's red hair salmon pink | Her sheet held `red hair, pink hair`, both read off her picture (하나's held `grey hair, blue hair`) | A sheet made from a picture keeps its strongest hair and eye colour unless the tagger says they are mixed (`616cb5e`). The existing sheets keep their tags; a new pick reads them again |
+| Page 3 stopped: "found 3 readable frames for 4 after 2 page redraws" | Four full-width rows 289, 250, 191 and 484 px high: MOSS evened the rows, merged two, or drew the people across a gutter | The page is assembled from its scaffold, every frame drawn as a failed frame is redrawn (`a2f3276`) |
+| Page 3, assembled: the boy's hoodie black in the first frame and royal blue in the second and fourth | His sheet held `hoodie` (0.88) with no colour: the hoodie in his picture is two-tone, and black hoodie scored 0.08 under the 0.17 threshold. Where the prose named no colour, each frame redraw chose one | A garment found without a colour keeps the tagger's likeliest colour of it beside it (`97f43da`) |
+| Page 3's third frame, a 4.8:1 close-up: cut through the eyes, showing nose to chin | The redraw at 1536×640 was cut back at its centre. Its first drawing, a good close-up, failed the people check on the chin and shirt the centre kept | The cut moves just enough to hold the faces found on the whole drawing; a face longer than the cut keeps its brows and eyes (`561c776`) |
+| Page 5 stopped: "panel 4: the speaker has no visible balloon tail" | A long thought of the small far girl was placed at the largest size against her protected head. Too near for a tail cost no more than the panel's far corner, and nothing flagged it. Replaying the saved placement reproduced it | Positions with room for a tail come first, before a smaller size is tried; the replay gives the balloon a tail at cost 1.05 instead of 17.3 (`31f083f`) |
+| Page 5's first frame and page 6's second: black pillars beside the picture, or a thick black border inside the frame | The redraw's margins repeated the frame's edge pixels, and that edge is its ink border: the scaffold frame's 6 px outline became 105 px black bars in the starting sketch, which MOSS kept | The margins repeat the first line inside the outline (`04bfb5b`) |
+| Page 10 stopped: "found 0 foreground people for 1 scripted people after 4 frame redraws" on a 894×306 bust of her | The second redraw drew her well and passed validation, then was refused ("no reliable torso landmark") when seeded again on its correction crop, grown to 1344×768's shape 30 px past the frame's bottom. The last two redraws started from a sketch with black bars above and below (the outline padding) and came back as that flat grey | Seeds are judged on the frame-bound crop in both places (`9048992`); the padding fix (`04bfb5b`) removes the bars |
+| Page 10's lower-middle close-up stopped: three of four redraws showed a second boy beside him | MOSS pasted the page's reference picture, his full-body standing sheet figure, into the redraw | Redraws carry no reference; a face reaching a frame's bottom edge counts as cut off, so a close-up is seeded from its head (`3c17221`) |
+| Page 10 drawn again with `그리기`: three compositions merged rows (three frames for four, then five), so the page was assembled; the top frame's first redraw, with no reference, was flat grey | An assembled frame's redraw started at 0.9 from its scaffold's flat grey, and without the reference MOSS kept it. The earlier redraws from the same scaffold drew people only because the reference picture steered them | With no saved drawing whose people passed, a redraw is drawn from text at its bucket; a saved drawing still starts one at `REDRAW_STRENGTH` (this change) |
+| Page 10 drawn again on that change: one composition, its top and upper-middle frames redrawn from text with both leads in the rain; but the lower-middle close-up of the boy showed only the top of his hair, and passed | MOSS drew his head across the gutter, face in the frame below. The face detector boxed the hair 360 by 60 at the frame's bottom edge, the body detector the hair, and the pose check found landmarks in it | A face box at the bottom edge showing less than `FACE_SHOWN` (0.6) of its width fails the frame (`hybrid.cut_heads`). Uncut faces measured 0.88 to 1.1 tall to wide; replayed over the run's 58 saved attempts, only this frame among those that passed is refused. The top edge is not checked: page 2's scripted hand close-up shows the boy's chin above the book |
+
+The redraws drawn from text came back in a softer, more painted rendering than the page's flat
+composition (background drift, a recorded residual).
+
+Seen good on pages 1 and 2:
+- one-point perspective down the aisles;
+- the same library in every frame;
+- the outfits held (her black jacket and grey trousers, his black hoodie and shorts);
+- 민준 a head taller, standing on his staged side.
+
+Page 5's correction drew the boy's black hoodie grey, the body colour of his two-tone sheet
+picture, while his sheet named no colour; the garment-colour rule (`97f43da`) gives the correction
+prompt `black hoodie` on a sheet made after it. The girl's hair went salmon from her old `red hair,
+pink hair` sheet, which `616cb5e` fixes for new sheets.
+
+Page 4 passed on its first composition: one study table and one room in all four frames, each
+lead on their staged side, the outfits held, and a believable eye level.
+
+Page 5 passed after the resume on the tail fix: every balloon has a tail, the boy's hoodie black
+and her hair red throughout. Page 6 (the rain at the entrance) passed on its first run. Its
+bottom frame drew his colourless-sheet hoodie teal, and its close-up of him lost the rain behind
+him to a plain gradient (residual: background drift between frame redraws). Thought balloons sit
+at 27 to 36 px in the handwriting font, within the lettering ladder (`MIN_PX` 24), and read
+smaller than speech at 44 px.
+
+Pages 7 to 9 passed on their first run: the shared umbrella, the rain and each lead's side held
+from frame to frame, with close shots and a wide establishing shot of the library. Page 8's top
+frame still shows the outline padding's bars (drawn before `04bfb5b`).
+
+## Fourth run: a fresh episode on the fixes (2026-11-05)
+
+A new episode, "비 오는 날의 도서관", was built in the editor:
+- style `@wagashi \(dagashiya\)`;
+- 태준, made into a sheet from candidate 3 of three (black hair, blue sweater, black pants);
+- 소라, the youthful heroine, from candidate 1 (red ponytail, brown cardigan, grey pleated skirt);
+- the same situation with the new names, and 10 pages.
+
+Both sheets came out with one hair colour and coloured garments (`616cb5e`, `97f43da`). The
+height words (`average height`, `petite, short`) were added on the Characters screen. One press
+of `끝까지 실행` wrote the script, chose the layouts and started drawing.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Pages 1 and 3: every redrawn frame had no black frame outline | The redraw is drawn edge to edge and was pasted over the whole frame box, border included | Only the inside of the frame's own ink outline is replaced (`hybrid.outline`, shared with `hybrid.pad`); the backend was restarted on it at page 4 and the run resumed |
+
+Page 1 held her outfit across three frames. Its top-right frame (her full-body reach, 192×330)
+meets the close-up beside it at a single ink line instead of a white gutter. Page 2 kept one
+library and both outfits through the book hand-off. Page 3 has her pointing at him down an
+aisle with one-point perspective.
+
+Page 4 passed on its first composition: one study table, both outfits and every frame outline
+held. Page 5's three compositions could not be read, so it was assembled; all four frames were
+drawn from text (`114eb9f`). They kept one reading room (green lamps, arched windows) and the
+outfits, with their outlines (`7380622`). They were rendered more painterly than the composed
+pages.
+
+Pages 6 to 8 passed without a stop:
+- page 6: the entrance in the rain, umbrella and bag carried over, her shorter than him;
+- page 7: the shared umbrella and the height difference;
+- page 8: the umbrella two-shot, her eye close-up, his wet sweater, and the walk away through one
+  park.
+
+Page 8's top frame drew her ponytail down and her nearly his height (residuals). Each page's
+redrawn frames were again rendered more painterly than its composition.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Page 9, his close-up: the sweater's blue changed along a straight line across his chest | The body box stopped 124 px above the frame's bottom while the sweater ran on. The crop built from it ended there, the mask covered 86% of the crop's bottom line, and the correction's blue ended at that edge | A person whose mask covers at least `MASK_REACH` (0.1) of a crop side inside the frame is cropped again to that frame edge and segmented once more (`hybrid.reach`, `641b05c`). Replayed over the run's 57 people, 6 crops grow, the others are unchanged |
+
+### Fourth run: outcome
+
+The run ended `done` with no attention raised. One press of `끝까지 실행` wrote the script, chose
+the layouts, drew all 10 pages, placed the lettering and exported. The backend was restarted
+once, at page 4, onto the outline fix, and the run resumed with `다시 시도`. The run panel's
+exports were downloaded through the app into `artifacts/oneclick/exports/`:
+- 10 PNG pages at 1702×2400;
+- the PDF;
+- the CBZ;
+- the layered ZIP.
+
+Each was opened and viewed:
+- the PNG pages, one by one;
+- the PDF in Chrome's viewer (10 pages);
+- the CBZ: 10 PNG pages and `ComicInfo.xml`, with page 5 extracted and viewed;
+- the layered ZIP: `pages/0001..0010.json` and `.svg`, `assets/`, `fonts/`, `episode.json` and
+  `manifest.json`. Page 7's SVG, opened in place in Chrome, draws the art, the balloon and the
+  SFX with the bundled fonts.
+
+Stamp polling was checked again on this episode with the current editor (after `d32525f`).
+Idle for 30 s, the editor sent only `/health` (5), `/models` (1) and one run-to-end preflight:
+no stamp and no episode read. After a queued balloon placement on page 6 it asked the stamp
+once and read the episode once, both at 3.0 s, and sent neither again over the next 40 s.
+
+Page 10 closes the story: the umbrella face-off drawn as a full-bleed frame, then the walk away
+and the two close-ups.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Thought balloons read smaller than speech; page 1's narrow top-right frame held a four-line thought at the floor | Gaegu draws its syllables 0.59 em against Noto Sans KR's 0.82, so at the 24 px floor a thought read as speech at 17 px | Each font's px range is scaled by the fallback's drawn size over its own (`Font.size`, `SIZE_SAMPLE`, `lettering.text_px(panel, font_id)`). Re-placing all 10 pages' balloons through `이 쪽 › 말풍선 놓기` on the restarted backend raised no stop; thoughts now read at the size of speech (`exports/replaced-p1..10.png`) |
+
+Residuals:
+- Frames drawn from text are more painterly than their page's composition.
+- Hair drifts between frames (page 8's ponytail down), and so does relative height (page 8 top).
+- Narration is written as a reader's question ("소라의 다음 대사는 무엇일까요?"), a habit of the
+  script stage.
+- A thin coloured fringe runs along page 9's top frame edges.
+- Page 9's sweater seam was drawn before `641b05c`.
+- `641b05c` and `be6d2cd` came after the run's pages were drawn. `hybrid.reach` is checked by
+  its unit test and by the replay over the run's 57 people, not by a fresh drawing. The
+  lettering size is checked by re-placing all 10 pages.

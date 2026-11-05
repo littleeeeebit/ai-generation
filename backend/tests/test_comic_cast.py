@@ -183,7 +183,7 @@ def test_portraits_always_use_anima_with_style_and_portrait_ratio_including_lega
         job = c.get(f"/jobs/{item['job_id']}").json()
         r = json.loads(job["request_json"])
         assert job["pipeline"] == "t2i.anima"
-        assert r["prompt"].startswith("watercolor, ink, 1girl") and cast.PORTRAIT in r["prompt"]
+        assert r["prompt"].startswith("watercolor, ink, 1girl") and cast.REFERENCE in r["prompt"] and "adult" not in r["prompt"]
         assert item["tags"] in r["prompt"] and item["seed"] == r["seed"]
         assert r["ratios"] == ["2:3"] and r["batch"] == 1 and r["megapixels"] == 1
         assert r["loras"] == [{"name": "style.safetensors", "strength_model": 0.6, "strength_te": 0.8}]
@@ -191,6 +191,12 @@ def test_portraits_always_use_anima_with_style_and_portrait_ratio_including_lega
     ep = saved_sheet(c, ep)
     sheet = c.get("/characters").json()[0]
     assert sheet["references"] == [ep["cast"][0]["candidates"][0]["artifact_id"]]
+
+
+def test_a_male_candidates_random_hair_style_is_never_a_long_or_tied_one():
+    # Live: three long-haired boys from the shared hair row.
+    assert not {"long hair", "ponytail", "braid", "bob cut"} & set(cast.words("male")[1])
+    assert "long hair" in cast.words("female")[1]
 
 
 def test_redraw_keeps_seed_retags_and_cap_survives_candidate_picks(c):

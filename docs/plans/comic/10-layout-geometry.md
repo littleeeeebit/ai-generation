@@ -90,8 +90,8 @@ Heuristic ranking is provisional selection support, not an aesthetic verdict. Co
 | Squared outlines | Import rule version 2 (`layouts.square`, after the thin-frame check): every frame side with no frame beyond it moves out to the page inset, then `gutters` runs again for frames that only met at a corner before. Every template's outline is the inset's rectangle: the uniform fit's leftover band and hand-drawn ragged margins are gone. Version 2 gave 35,628 templates (was 37,472; near-copies coincide once squared). By count after version 3 (below, `manifest.json`, review-order templates included): 1: 1 · 2: 303 · 3: 3,175 · 4: 7,007 · 5: 9,488 · 6: 8,135 · 7: 4,662 · 8: 2,082 |
 | Gutters | Import rule version 3 and the fallback share `models.GUTTER` 0.02 of the page width between panels in a tier (34 px) and `TIER_GUTTER` 0.0284 of its height between tiers (68 px, twice in pixels), from Shogakukan's 4–6 mm and 8–10 mm on a 220 × 310 mm manuscript page (docs/knowledge/manga-craft.md §2). The source's in-tier gaps nearly all touched (90% under 18 px) and its tier gaps ran 17–54 px, so almost every gutter comes out at the page's. The split's scaffolds use the same pair. Re-imported: 34,853 templates from 40,912 retained halves (`small` 12 → 31, frames the wider gutters left too thin), byte-identical on rerun, 13 s. Across the library: 0 outlines off the inset, 0 overlapping pairs, 0 facing pairs under either gutter; 176 pages keep in-tier gaps drawn wider than 1.5 × their narrowest tier gap |
 | Filter | Exact panel count and order `rtl`; a page of another shape stretches its outer frames when squared, and the shot score sees the result. 4 panels: 7,003 pass |
-| Rank | `score(panels, want, boxes)`, lower first, `RANK_VERSION` 3, weights shot 0.30, text 0.25, emphasis 0.10, tiers 0.10, order 0.15, dominant 0.10. Shot: `min(1, \|ln(ratio / SHOT_RATIO[shot])\| / ln 3)` averaged over panels with a shot (`close_up` 1.2, `bust` 0.9, `cowboy` 0.75, `full_body` 0.6, `wide` 1.8). Text: balloons needed beyond each frame's `text_capacity`, over all needed. Emphasis: half the L1 distance between area shares and the normalized `0.5 + emphasis` weights. Structure (`layouts.structure`): tiers is the share of horizontal gutter length not on a straight cut across the page; order is 1 when the frames' order differs from `reading(boxes)` (tiers top down, cells right to left, stacks top down, so a stack beside a tall panel is read first; None for a pinwheel); dominant is `1 − (largest / next − 1) / 0.5`, clipped. Library-wide: tiers 0 on 62.5%, order 0 on 99.8%, dominant 0 on 44%. `shortlist` returns at most 12: each family's best (frames per row and the largest panel, as the browser's families) by (score, id), then each family's second, and so on. 0.3–0.6 s on the full library |
-| Fallback | `fallback(want)`: rows of cells, read right to left and top to bottom, `GUTTER` between cells and `TIER_GUTTER` between rows. The emphasized panel gets a row of its own at weight 2; the others go in pairs, and each row of two leans 3:2 then 2:3 in turn (`STAGGER` 1.5), so in-tier gutters never line up in consecutive tiers. When a run is odd, `random.Random(sha256(intent))` decides whether its lone panel comes first. Any leaf under `MIN_LEAF` 0.12 → equal rows of two, leaning the same way. The id is `gen-` + sha256 of the boxes, with provenance `generated`, border on and no bleed. Its shape matches a template, so the editor applies it the same way |
+| Rank | `score(panels, want, boxes)`, lower first, `RANK_VERSION` 4, weights shot 0.30, text 0.25, emphasis 0.10, tiers 0.10, order 0.15, dominant 0.10, and people 1.0 (see [People need width](#people-need-width-2026-11-04)). Shot: `min(1, \|ln(ratio / SHOT_RATIO[shot])\| / ln 3)` averaged over panels with a shot (`close_up` 1.2, `bust` 0.9, `cowboy` 0.75, `full_body` 0.6, `wide` 1.8). Text: balloons needed beyond each frame's `text_capacity`, over all needed. Emphasis: half the L1 distance between area shares and the normalized `0.5 + emphasis` weights. Structure (`layouts.structure`): tiers is the share of horizontal gutter length not on a straight cut across the page; order is 1 when the frames' order differs from `reading(boxes)` (tiers top down, cells right to left, stacks top down, so a stack beside a tall panel is read first; None for a pinwheel); dominant is `1 − (largest / next − 1) / 0.5`, clipped. Library-wide: tiers 0 on 62.5%, order 0 on 99.8%, dominant 0 on 44%. `shortlist` returns at most 12: each family's best (frames per row and the largest panel, as the browser's families) by (score, id), then each family's second, and so on, every template too narrow for a panel's people after all the others. 0.3–0.6 s on the full library |
+| Fallback | `fallback(want)`: rows of cells, read right to left and top to bottom, `GUTTER` between cells and `TIER_GUTTER` between rows. The emphasized panel gets a row of its own at weight 2, and each panel of two or more people one at weight 1; the others go in pairs, and each row of two leans 3:2 then 2:3 in turn (`STAGGER` 1.5), so in-tier gutters never line up in consecutive tiers. When a run is odd, `random.Random(sha256(intent))` decides whether its lone panel comes first. A row holding people is capped at the height that keeps their frames `needs` wide; what it gives up goes to the other rows. Any leaf under `MIN_LEAF` 0.12 → equal rows of two, leaning the same way, people still capped. The id is `gen-` + sha256 of the boxes, with provenance `generated`, border on and no bleed. Its shape matches a template, so the editor applies it the same way |
 | API | `POST /comics/{id}/layout-candidates {page_id, expected_revision}` → `{question_hash, manifest_hash, intent, matching, candidates:[{layout_id, score, parts, template}], fallback}`. 409 on a revision mismatch, 422 for an unknown page. `question_hash` covers the rank version, intent, library hash and candidate ids. Nothing is stored |
 | Polygon | `Panel.polygon`: 3–8 vertices, simple (no touching non-adjacent edges, no zero-length edge, no spike), clockwise on screen (positive signed area with y down), bounding box ≥ `MIN_SIDE`. Overlap is `models.overlaps(page)`: frames rasterized at half scale and eroded by `OVERLAP_PX` 4, so a shared border passes. It is checked on save (422) and listed in the preview's `problems`, never at load, so older pages still open |
 | Border, bleed | `border {enabled, width 1–40}` changes only the stroke. `bleed_edges` ⊆ top/right/bottom/left: each needs an edge lying on that page line, and the list is stored in that order. The stroke leaves out bled edges (an open `<path>` with mitred joins); borderless draws none. Neither is "work" for layout blocking or staleness |
@@ -176,3 +176,84 @@ Tests: `test_comic_layouts.py` 56, of which 31 are new. They cover:
 - The overlap check is a raster test (no polygon-clipping dependency), which gives a 4 px tolerance at page scale.
 - Suggestions rank the stored page, so an unsaved page offers "Save and rank" first.
 - Bubbles and SFX keep their positions when frames are edited by hand; only an applied layout carries balloons.
+
+## People need width (2026-11-04)
+
+Why. Episode `ade42e1c` page 1 put a two-person wide shot in its top-right frame,
+323 × 807 on the 1024 × 1440 MOSS canvas, 0.40 wide to tall. MOSS drew one of the two
+people, then a redraw drew three, then one again (`docs/verification/hybrid-production.md`,
+"Actual retained page"). The ranking scored a frame's shape by shot alone. It never saw
+how many people a panel holds, so nothing kept such a panel out of a column, and the
+failure showed only after a four-minute composition.
+
+The rule (`layouts.py`). A frame's ratio is its bounding box's width over height in
+page pixels (1702 × 2400), rounded to 2 decimals, as `features` rounds it. A panel's
+people are its leads plus its extras (`Panel.cast()`).
+
+| Name | What it is |
+| --- | --- |
+| `PEOPLE_RATIO` | 0.45: the narrowest ratio per person shown side by side |
+| `needs(people)` | `PEOPLE_RATIO × people` for 2 or more people: 0.90 for two, 1.35 for three, 1.80 for four; 0 for one or none, which are never flagged |
+| `narrow(ratio, people)` | `ratio < needs(people)`: the one check every consumer below calls |
+| `cramped(page)` | the page's panels whose frames are narrow for their people: index, ratio, people, needs |
+
+Consumers, all through `narrow`:
+
+- Intent: `layouts.intent` carries `people` per panel in reading order. An intent
+  without it (the frozen corpus's tool) reads as no people.
+- Rank: part `people` is 1 when any panel's frame is narrow for its people, else 0,
+  with weight 1.0. The other six weights sum to 1.0, so a cramped template scores at
+  least 1.0 and ranks behind any template that is not cramped. `shortlist` also puts
+  cramped templates after the rest, since its family interleave would otherwise lift a
+  family's cramped best above another family's second. `RANK_VERSION` 4: every stored
+  layout answer goes stale and is asked again, because `choice.input_hash` covers it.
+- Chooser: `choice.VERSION` 2. `page_intent` sends `people` per panel. The question's
+  instructions name each panel of two or more people with the ratio it needs, for
+  example `panel 1, 2 people, 0.90`. A shortlisted candidate that is cramped anyway
+  ends its criterion with `Too narrow for panel 1's 2 people.`
+- Fallback: each panel of two or more people takes a row of its own. Each row is capped
+  at the height that keeps its people's frame at `needs` (1/UNIT under it, for rounding).
+  What a capped row gives up goes to the other rows. If every row is capped, the
+  leftover height stays above and below the frames. A one-panel page of two people gets
+  a frame shorter than the inset this way. The equal-rows path caps
+  the same way.
+- Draw: `hybrid_service.start` refuses a fresh composition on a page with a cramped
+  frame, before anything is queued. The 422 names the frame as the composition prompt
+  labels it, with its number, ratio, people and needed ratio, and points to the picker:
+  `Page 1: the right full-height panel (panel 1) is 0.35 wide to tall, too narrow for
+  its 2 people side by side, which need at least 0.90. Choose another layout in This
+  page › Choose layout, then Draw.` A resume of a retained attempt is never refused,
+  because it keeps the composition already drawn. The `moss_page` and Anima per-panel
+  renderers do not check.
+- Run to end: the preflight adds the same messages to `blocking`, which disables Run to
+  end. It does this for each page the run would draw fresh (`render_todo` action
+  `render`, not `resume`) whose layout the run will not ask for first.
+
+Not done. Existing pages are not laid out again automatically: Draw refuses them and
+the person picks a layout. The prompt compiler's wording and the panel script stage are
+unchanged. The ratio per person is a heuristic for people standing side by side. A
+shot that stacks people in depth could fit a narrower frame, and the refusal still
+stops it. Change `PEOPLE_RATIO` if that proves too strict.
+
+## Frames the renderer can find (2026-11-05)
+
+Why. In the one-click loop's fresh episode, page 5 was laid out with template
+`mz-57938b3af1ff`, four full-width rows whose middle two are 6.9% and 4.5% of the page
+high. The import keeps frames down to `MIN_FRAME` (4%). The hybrid renderer, though,
+finds a drawn frame between white gutters only at `hybrid.MIN_FRAME` (12% of the page
+wide, 8% high). MOSS drew three frames for four, and the page stopped after its
+composition.
+
+The rule (`layouts.py`). `DRAWN` = (0.12, 0.08) is the least frame the renderer finds, as
+shares of the page's width and height. `hybrid.MIN_FRAME` is `layouts.DRAWN`, so the
+detector and the layout guard cannot drift.
+
+- Rank: `shortlist` skips every template with a box under `DRAWN`. Such a template never
+  reaches the chooser, and it is not counted among the templates that passed.
+- Fallback: unchanged. Its cells are at least `MIN_LEAF` (12%) of the page either way.
+- Draw and Run to end: `layouts.undrawn(page)` lists the page's panels under `DRAWN`.
+  `hybrid_service.cramped` adds one message for each of them to the narrow-frame
+  refusals, so a fresh Draw is refused with a 422 and the preflight blocks Run to end:
+  `Page 1: the bottom full-width panel (panel 2) is 90% of the page wide and 5% high,
+  smaller than the 12% by 8% a drawn frame is found at. Choose another layout in This
+  page › Choose layout, then Draw.` Resume is exempt, as for narrow frames.

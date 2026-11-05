@@ -76,6 +76,14 @@ def test_wrapping_breaks_at_eojeol_keeps_explicit_breaks_and_mixed_scripts():
     assert L.wrap(f"네 {long}", "noto-sans-kr", 38, 200, force=True) == ["네", long]
 
 
+def test_wrapped_lines_are_as_many_as_greedy_breaks_make_but_even_so_no_short_eojeol_stands_alone():
+    # live: "혼자서도 할 / 수 / 있었거든요?!" and "그래, 혼자 / 잘 / 해보시지." in narrow balloons
+    for text, even in [("혼자서도 할 수 있었거든요?!", ["혼자서도", "할 수", "있었거든요?!"]),
+                       ("그래, 혼자 잘 해보시지.", ["그래,", "혼자 잘", "해보시지."])]:
+        narrow = L.width(text.split()[-1], "noto-sans-kr", 30) * 1.02
+        assert L.wrap(text, "noto-sans-kr", 30, narrow) == even
+
+
 def test_missing_glyphs_fall_back_to_noto_in_their_own_run():
     # Gaegu has neither 똠 nor the ellipsis; they are drawn by Noto Sans KR, never by a renderer's guess.
     runs = L.runs("아…똠", "gaegu")
@@ -258,3 +266,11 @@ def test_scale_follows_area_not_aspect():
     # A balloon in a reference panel letters from DEFAULT_PX; one in four times the area from twice it.
     assert L.text_px(ref) == (L.MIN_PX, L.DEFAULT_PX)
     assert L.text_px(models.Panel(polygon=models.rect(0.05, 0.05, 2 * 0.2**0.5, 2 * 0.2**0.5))) == (2 * L.MIN_PX, 2 * L.DEFAULT_PX)
+    # Live: a thought in Gaegu at the 24 px floor drew its syllables like speech at 17 px. Each font's
+    # range is scaled by how much smaller it draws them, so every emotion reaches one drawn floor.
+    for kind, font_id in L.EMOTION_FONT.items():
+        lo, hi = L.text_px(ref, font_id)
+        drawn = lo * L.font(font_id).size
+        assert abs(drawn - L.MIN_PX * L.font(L.FALLBACK).size) <= L.font(font_id).size, kind
+        assert lo >= L.MIN_PX and hi >= L.DEFAULT_PX
+    assert L.text_px(ref, "gaegu")[0] > L.text_px(ref)[0] * 1.3

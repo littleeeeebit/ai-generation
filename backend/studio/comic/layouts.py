@@ -58,6 +58,11 @@ SPLIT_SLACK = 0.02  # of the narrower page: how far a box may cross the split an
 OVERLAP = 0.02  # of the smaller box's area: more is a frame drawn over another, not border noise
 SNAP = 0.015  # of the envelope's width (height): same-side edges this close are one line drawn by hand
 MIN_FRAME = 0.04  # of the page's width (height): a thinner frame once placed is rejected
+# The least frame, as shares of the page's width and height, the hybrid renderer detects between
+# gutters (hybrid.MIN_FRAME). Live: a template's 4.5%-high strip was never drawn as a frame of its
+# own, so the page stopped; a template with a thinner frame is never shortlisted, and Draw refuses
+# a page that has one.
+DRAWN = (0.12, 0.08)
 ROW_OVERLAP = 0.5  # of the shorter frame's height: two frames sharing this much are in one row
 DEDUP = 2  # decimals of the page the duplicate check compares
 UNIT = 10_000  # stored coordinates are integers in 1/UNIT of the page: 4 decimals, as the editor rounds
@@ -472,11 +477,20 @@ def library() -> Library:
 #   order:    1 when the frames' own order is not the one the geometry reads (tiers top down,
 #             cells right to left, a stack top down: a stack beside a tall panel is read first)
 #   dominant: 1 − (largest area / next largest − 1) / (DOMINANT − 1), clipped to 0–1
+# And whether the page can be drawn at all:
+#   people:   1 when a panel with two or more people sits in a frame too narrow for them (`narrow`)
+# The six fit parts' weights sum to 1 and people weighs as much as all of them together, so a
+# layout that squeezes people into a column ranks behind every layout that does not; `shortlist`
+# also puts it behind them, since its family interleave would otherwise lift a family's best.
 # Panels map to frames in the page's reading order; a template never reorders the story.
 # Provisional selection support for phase 11's Choice, not an aesthetic verdict.
 
-RANK_VERSION = 3  # 2: no fill filter, the import squares every outline; 3: structure parts
-WEIGHTS = {"shot": 0.30, "text": 0.25, "emphasis": 0.10, "tiers": 0.10, "order": 0.15, "dominant": 0.10}
+RANK_VERSION = 4  # 2: no fill filter, the import squares every outline; 3: structure parts; 4: people
+WEIGHTS = {"shot": 0.30, "text": 0.25, "emphasis": 0.10, "tiers": 0.10, "order": 0.15, "dominant": 0.10, "people": 1.0}
+# The narrowest frame (w/h in page pixels) per person a panel shows side by side, from two people
+# up: two need 0.9, three 1.35. A MOSS page put a two-person wide shot in a 0.4 column and drew
+# one of them out of the frame; one person, or none, fits any frame the library holds.
+PEOPLE_RATIO = 0.45
 DOMINANT = 1.5  # the largest frame this many times the next reads as the page's lead
 SHORTLIST = 12
 # The frame shape (w/h in page pixels) each shot reads best in; a guess to rank by, nothing more.
@@ -485,7 +499,7 @@ SHOT_RATIO = {"close_up": 1.2, "bust": 0.9, "cowboy": 0.75, "full_body": 0.6, "w
 
 def intent(page, sc) -> dict:
     """What the ranking and the fallback read from a page, in reading order: its panels' shots,
-    written lines and the panel script's emphasis."""
+    written lines, the panel script's emphasis and how many people each draws."""
     emph = {p.id: p.emphasis for p in sc.panels.panels} if sc.panels else {}
     ps = page.in_order()
     return {
@@ -493,7 +507,42 @@ def intent(page, sc) -> dict:
         "shots": [p.shot for p in ps],
         "lines": [sum(1 for x in p.lines if x.text.strip()) for p in ps],
         "emphasis": [emph.get(p.id, 0.5) for p in ps],
+        "people": [len(p.cast()) for p in ps],
     }
+
+
+def needs(people: int) -> float:
+    """The narrowest frame (w/h in page pixels) a panel of `people` holds them in; 0 below two."""
+    return PEOPLE_RATIO * people if people >= 2 else 0.0
+
+
+def narrow(ratio: float, people: int) -> bool:
+    """The one check the ranking, the chooser's question, the fallback, Draw and the run's preflight
+    share: a frame of this w/h is too narrow for this many people side by side."""
+    return ratio < needs(people)
+
+
+def _people(want: dict) -> list[int]:
+    return want.get("people") or [0] * want["count"]  # an intent written before people counted
+
+
+def cramped(page) -> list[dict]:
+    """The page's panels (in reading order) whose frames are too narrow for their people:
+    {panel (its index in reading order), ratio, people, needs}."""
+    out = []
+    for i, p in enumerate(page.in_order()):
+        _, _, w, h = p.bounds
+        ratio = round(w * W / (h * H), 2)  # as `features` rounds it, so ranking and Draw agree at the edge
+        if narrow(ratio, len(p.cast())):
+            out.append({"panel": i, "ratio": ratio, "people": len(p.cast()), "needs": needs(len(p.cast()))})
+    return out
+
+
+def undrawn(page) -> list[dict]:
+    """The page's panels (in reading order) whose frames are under DRAWN: {panel, width, height}
+    as shares of the page."""
+    return [{"panel": i, "width": round(p.bounds[2], 3), "height": round(p.bounds[3], 3)}
+            for i, p in enumerate(page.in_order()) if p.bounds[2] < DRAWN[0] or p.bounds[3] < DRAWN[1]]
 
 
 def _cuts(ids: list[int], boxes, axis: int) -> list[list[int]]:
@@ -567,6 +616,7 @@ def score(panels: list[dict], want: dict, boxes: list[list[int]]) -> tuple[float
         "text": short / need if need else 0.0,
         "emphasis": sum(abs(p["area"] - t) for p, t in zip(panels, share)) / 2,
         **structure(boxes),
+        "people": float(any(narrow(p["ratio"], n) for p, n in zip(panels, _people(want)))),
     }
     parts = {k: round(v, 4) for k, v in parts.items()}
     return round(sum(WEIGHTS[k] * v for k, v in parts.items()), 4), parts
@@ -576,9 +626,12 @@ def shortlist(lib: Library, want: dict) -> tuple[list[dict], int]:
     """The best SHORTLIST templates for the page, each {layout_id, score, parts, template}, and how
     many passed the filter. The best of each family (frames per row and the largest panel, as
     browse_order) come first by score then id, then each family's second best, and so on: a
-    shortlist of one structure's near copies leaves nothing to choose."""
+    shortlist of one structure's near copies leaves nothing to choose. A template too narrow for a
+    panel's people (`people` 1) comes after all of those: Draw would refuse it."""
     ranked = []
     for r in lib.select(want["count"], order="rtl"):
+        if any(b[2] - b[0] < DRAWN[0] * UNIT or b[3] - b[1] < DRAWN[1] * UNIT for b in r["boxes"]):
+            continue  # a frame the renderer cannot find
         panels, f = features(r["boxes"])
         s, parts = score(panels, want, r["boxes"])
         ranked.append([s, r["id"], parts, r, (tuple(f["rows"]), f["main"])])
@@ -587,18 +640,21 @@ def shortlist(lib: Library, want: dict) -> tuple[list[dict], int]:
     for t in ranked:
         seen[t[4]] = seen.get(t[4], -1) + 1
         t[4] = seen[t[4]]  # its place within its family
-    ranked.sort(key=lambda t: (t[4], t[0], t[1]))
+    ranked.sort(key=lambda t: (t[2]["people"], t[4], t[0], t[1]))
     return [{"layout_id": id, "score": s, "parts": parts, "template": lib.template(r)} for s, id, parts, r, _ in ranked[:SHORTLIST]], len(ranked)
 
 
 # The generated fallback: rows top to bottom, cells right to left in each row, cut from the
 # page's inset with models.GUTTER between cells and TIER_GUTTER between rows. The emphasized panel
 # (the highest emphasis, when the page's emphasis differs at all) takes a row of its own and twice
-# a row's height; the rest pair up in reading order, and where a run of them is odd the page
-# intent's hash decides whether its lone panel comes first or last. Row heights and cell widths
-# follow the weights, and each row of two leans by STAGGER, right and left in turn, so the in-tier
-# gutters never line up down the page. A frame under MIN_LEAF of the page either way falls back to
-# equal rows of two (leaning the same way), an odd last panel across its row.
+# a row's height, and so does every panel of two or more people (at a row's height); the rest pair
+# up in reading order, and where a run of them is odd the page intent's hash decides whether its
+# lone panel comes first or last. Row heights and cell widths follow the weights, and each row of
+# two leans by STAGGER, right and left in turn, so the in-tier gutters never line up down the page.
+# A row holding people is never taller than keeps their frame `needs` wide; the height it gives up
+# goes to the other rows or, when every row is held, stays above and below the frames. A frame
+# under MIN_LEAF of the page either way falls back to equal rows of two (leaning the same way,
+# people still held), an odd last panel across its row.
 
 MIN_LEAF = 0.12
 STAGGER = 1.5  # the wider cell of a row of two over the narrower: 3:2, then 2:3 in the next
@@ -607,36 +663,58 @@ STAGGER = 1.5  # the wider cell of a row of two over the narrower: 3:2, then 2:3
 def _rows(want: dict, rng) -> tuple[list[list[int]], int | None]:
     e, n = want["emphasis"], want["count"]
     main = e.index(max(e)) if n > 1 and max(e) > min(e) else None
+    alone = {main} | {i for i, k in enumerate(_people(want)) if needs(k)}
 
     def pairs(ids: list[int]) -> list[list[int]]:
         if len(ids) % 2 and len(ids) > 1 and rng.random() < 0.5:
             return [ids[:1], *(ids[i : i + 2] for i in range(1, len(ids), 2))]
         return [ids[i : i + 2] for i in range(0, len(ids), 2)]
 
-    if main is None:
-        return pairs(list(range(n))), None
-    return [*pairs(list(range(main))), [main], *pairs(list(range(main + 1, n)))], main
+    rows, run = [], []
+    for i in range(n):
+        if i in alone:
+            rows += [*pairs(run), [i]]
+            run = []
+        else:
+            run.append(i)
+    return rows + pairs(run), main
 
 
-def _cut(rows: list[list[int]], weight) -> list[tuple[float, float, float, float]]:
+def _share(total: float, weights: list[float], caps: list[float]) -> list[float]:
+    """`total` split by `weights`, no part past its cap; what a capped part gives up goes to the rest."""
+    out: list[float | None] = [None] * len(weights)
+    while open_ := [k for k, v in enumerate(out) if v is None]:
+        unit = total / sum(weights[k] for k in open_)
+        over = [k for k in open_ if weights[k] * unit > caps[k]]
+        for k in over or open_:
+            out[k] = caps[k] if over else weights[k] * unit
+            total -= out[k]
+    return out
+
+
+def _cut(rows: list[list[int]], weight, need: list[float]) -> list[tuple[float, float, float, float]]:
     x, y, w, h = PANEL_BOX
-    row_w = [max(weight(i) for i in r) for r in rows]
     free_h = h - TIER_GUTTER * (len(rows) - 1)
-    boxes: dict[int, tuple] = {}
-    top = y
+    widths = []
     pairs = 0
-    for r, rw in zip(rows, row_w):
-        rh = free_h * rw / sum(row_w)
+    for r in rows:
         free_w = w - GUTTER * (len(r) - 1)
         cell = {i: weight(i) for i in r}
         if len(r) == 2:
             cell[r[pairs % 2]] *= STAGGER
             pairs += 1
+        widths.append({i: free_w * cell[i] / sum(cell.values()) for i in r})
+    # The tallest a row may be with its people's frames still `need` wide, 1/UNIT under it for the
+    # stored rounding.
+    caps = [min((cw * W / (need[i] * H) - 1 / UNIT for i, cw in ws.items() if need[i]), default=math.inf) for ws in widths]
+    heights = _share(free_h, [max(weight(i) for i in r) for r in rows], caps)
+    top = y + (free_h - sum(heights)) / 2  # nothing left over unless every row is held
+    boxes: dict[int, tuple] = {}
+    for r, ws, rh in zip(rows, widths, heights):
         right = x + w
         for i in r:  # the first of a row on the right
-            cw = free_w * cell[i] / sum(cell.values())
-            boxes[i] = (right - cw, top, cw, rh)
-            right -= cw + GUTTER
+            boxes[i] = (right - ws[i], top, ws[i], rh)
+            right -= ws[i] + GUTTER
         top += rh + TIER_GUTTER
     return [boxes[i] for i in range(len(boxes))]
 
@@ -644,12 +722,13 @@ def _cut(rows: list[list[int]], weight) -> list[tuple[float, float, float, float
 def fallback(want: dict) -> dict:
     """A layout for the page generated from its intent alone, as a template the editor applies:
     {id "gen-…", provenance "generated", panels, features, description}. The same intent gives the
-    same layout, never a MangaZero id."""
+    same layout, never a MangaZero id, and never a frame too narrow for its people (`narrow`)."""
     seed = hashlib.sha256(json.dumps(want, sort_keys=True).encode()).hexdigest()
     rows, main = _rows(want, random.Random(int(seed, 16)))
-    cells = _cut(rows, lambda i: 2.0 if i == main else 1.0)
+    need = [needs(k) for k in _people(want)]
+    cells = _cut(rows, lambda i: 2.0 if i == main else 1.0, need)
     if any(cw < MIN_LEAF or ch < MIN_LEAF for _, _, cw, ch in cells):
-        cells = _cut([list(range(i, min(i + 2, want["count"]))) for i in range(0, want["count"], 2)], lambda i: 1.0)
+        cells = _cut([list(range(i, min(i + 2, want["count"]))) for i in range(0, want["count"], 2)], lambda i: 1.0, need)
     boxes = [[round(cx * UNIT), round(cy * UNIT), round((cx + cw) * UNIT), round((cy + ch) * UNIT)] for cx, cy, cw, ch in cells]
     panels, f = features(boxes)
     f["order"] = "rtl"

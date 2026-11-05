@@ -135,6 +135,13 @@ class Tagger:
         return self._loaded
 
     def tag(self, image: Image.Image) -> list[Tag]:
+        return pick(*self._scores(image))
+
+    def scores(self, image: Image.Image) -> list[Tag]:
+        """Every output with its score, under the thresholds too."""
+        return [Tag(*t) for t in zip(*self._scores(image), strict=True)]
+
+    def _scores(self, image: Image.Image):
         import torch
 
         from studio.engine import pixai_model
@@ -155,7 +162,7 @@ class Tagger:
             with torch.inference_mode():
                 probs = torch.sigmoid(model(x).float())[0].tolist()
             self.last_seconds = time.perf_counter() - start
-        return pick(names, categories, probs)
+        return names, categories, probs
 
     def vocabulary(self) -> frozenset[str]:
         """Every name the model can output, from config.json alone; empty when not installed."""

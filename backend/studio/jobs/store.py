@@ -6,6 +6,7 @@ thread touches it (the GPU thread reports progress through call_soon_threadsafe)
 
 import json
 import sqlite3
+import zlib
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -263,6 +264,17 @@ class Store:
     def get(self, model: type[SQLModel], id: int):
         with Session(self._engine) as s:
             return s.get(model, id)
+
+    def episode_stamp(self, id: str) -> str | None:
+        """A token that changes whenever the episode's view can: its revision, its stage state (a run's
+        bookkeeping writes it without a revision) and any job starting or ending (the view reconciles
+        ended jobs). None when the episode is gone."""
+        with self._engine.connect() as c:
+            row = c.execute(text("SELECT revision, stage_state_json FROM episode WHERE id = :id"), {"id": id}).first()
+            if row is None:
+                return None
+            jobs = c.execute(text("SELECT max(id), max(finished_at), sum(status IN ('queued', 'running')) FROM jobs")).first()
+        return f"{row[0]}:{zlib.crc32(row[1].encode()):08x}:" + ":".join(map(str, jobs))
 
     def update(self, model: type[SQLModel], id: int, **values):
         with Session(self._engine, expire_on_commit=False) as s:

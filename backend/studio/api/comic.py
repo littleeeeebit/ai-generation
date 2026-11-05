@@ -145,6 +145,10 @@ class EpisodePatch(BaseModel):
     scenes: list[dict[str, Any]] | None = None  # models.Scene; absent keeps the stored ones
 
 
+class EpisodeStamp(BaseModel):
+    stamp: str
+
+
 class EpisodeSummary(BaseModel):
     id: str
     title: str
@@ -1126,7 +1130,7 @@ class CandidatesIn(BaseModel):
 
 class Candidate(BaseModel):
     layout_id: str
-    score: float  # lower is better: 0.45 shot + 0.35 text + 0.20 emphasis (layouts.score)
+    score: float  # lower is better: the parts weighted by layouts.WEIGHTS (layouts.score)
     parts: dict[str, float]  # each mismatch, 0–1
     template: LayoutTemplate
 
@@ -1146,7 +1150,7 @@ class GeneratedLayout(BaseModel):
 class CandidatesOut(BaseModel):
     question_hash: str  # the page intent, the library and the shortlist: what a layout Choice is asked
     manifest_hash: str  # "" when nothing was imported
-    intent: dict[str, Any]  # count, shots, written lines and emphasis per panel, in reading order
+    intent: dict[str, Any]  # count, shots, written lines, emphasis and people per panel, in reading order
     matching: int  # templates passing the filter; the shortlist is the best of them
     candidates: list[Candidate]  # at most layouts.SHORTLIST, by score then id
     fallback: GeneratedLayout
@@ -1475,6 +1479,15 @@ def router(settings: Settings) -> APIRouter:
         """The episode with its ended runs reconciled against their jobs and saved images."""
         return view(request, service.reconcile(store(request), cast_stage.reconcile(store(request), episode(request, id))))
 
+    @r.get("/{id}/stamp", response_model=EpisodeStamp)
+    def episode_stamp(id: str, request: Request):
+        """A cheap token that changes whenever the episode's view can (Store.episode_stamp): a running
+        run or cast draw polls this and reads the whole episode, seconds of work, only on a change."""
+        stamp = store(request).episode_stamp(id)
+        if stamp is None:
+            raise HTTPException(404, "episode not found")
+        return {"stamp": stamp}
+
     @r.patch("/{id}/cast", response_model=EpisodeDoc)
     async def cast_counts(id: str, body: CastCounts, request: Request):
         return view(request, call(cast_stage.counts, store(request), request.app.state.queue, episode(request, id),
@@ -1767,7 +1780,7 @@ def router(settings: Settings) -> APIRouter:
         resolved = {}
         from studio.comic import hybrid, hybrid_service
         try:
-            actors, panel_specs = hybrid_service.specification(draft, sc, es)
+            actors, panel_specs = hybrid_service.specification(draft, sc, es, ps)
             composition = hybrid.composition_prompt(draft, panel_specs, actors, es.style_tags)
             hybrid_error = None
         except (service.Invalid, prompts.Unbound, prompts.Syntax, hybrid.Review) as e:

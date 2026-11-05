@@ -1,5 +1,6 @@
 """The normal comic API uses one shared recipe; GPU output is synthetic only in these offline tests."""
 
+import json
 import uuid
 from types import SimpleNamespace
 
@@ -12,13 +13,14 @@ from test_characters import upload
 from test_comic_moss import character
 
 from studio.api.app import create_app
+from studio.comic import hybrid, service
 from studio.engine.catalogue import ENTRIES
 from studio.engine.registry import ModelRegistry
 from studio.pipelines.base import Output, registry
 from studio.pipelines.hybrid import HybridCrop, HybridMask, HybridComposite
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
-from studio.recipes.comic import ComicPageCut
+from studio.recipes.comic import ComicPageCut, ComicPageScaffold
 from studio.recipes.hybrid import ComicHybrid
 
 
@@ -33,7 +35,7 @@ def world(settings, comic_hybrid_models):
     moss = Scenery();sam = SimpleNamespace(release=lambda: None)
     recipe = ComicHybrid(settings, SimpleNamespace(detect=lambda im: []), SimpleNamespace(persons=lambda im: []), sam, None)
     pipelines = registry(moss, recipe, HybridCrop(), HybridMask(), HybridComposite(), SamMask(sam),
-                         InpaintAnima(lllite_path=settings.lllite_inpaint_path), ComicPageCut())
+                         InpaintAnima(lllite_path=settings.lllite_inpaint_path), ComicPageCut(), ComicPageScaffold())
     with TestClient(create_app(settings, pipelines, ModelRegistry({})), base_url='http://127.0.0.1') as c:
         yield SimpleNamespace(c=c, moss=moss, settings=settings)
 
@@ -61,7 +63,13 @@ def test_new_draws_use_hybrid_even_when_a_legacy_document_names_another_renderer
     assert doc['panels'][panel['id']]['status'] == 'review'
     assert doc['bubbles'][doc['pages'][0]['id']]['status'] == 'current'
     assert c.get(f"/artifacts/{panel['image_id']}").json()['pipeline'] == 'comic.page_cut'
-    assert len(world.moss.requests) == 1 and world.moss.requests[0]['init'] is None
+    # The composition starts from the page's own frames, so MOSS keeps the layout's proportions.
+    [composition] = world.moss.requests
+    assert composition['strength'] == service.PAGE_RENDER['strength']
+    scaffold = c.get(f"/artifacts/{composition['init']}").json()
+    assert scaffold['pipeline'] == 'comic.page_scaffold'
+    laid = ep['pages'][0]['panels'][0]['polygon']  # before the draw stored the detected frame
+    assert json.loads(scaffold['request_json'])['frames'] == [[[x * 1024, y * 1440] for x, y in laid]]
     for pipeline in ('comic.render', 'comic.page_render', 'comic.unify'):
         assert pipeline not in c.app.state.queue.pipelines
         assert c.post('/jobs', json={'pipeline': pipeline, 'request': {}}).status_code == 404
@@ -169,7 +177,7 @@ def test_pre_recursive_compiler_receipts_cannot_resume_or_commit(world, status, 
     ticket = hs.start(store, submit, row, row.revision, 'saved-attempt', ep['pages'][0]['panels'][0]['id'])
     row = store.get(Episode, ep['id']);state = service.state(row)
     page = service.pages(row)[0];sc = service.script(row);es = service.settings(row)
-    actors, panels = hs.specification(page, sc, es)
+    actors, panels = hs.specification(page, sc, es, service.pages(row))
     # Frozen be88caa contract: do not derive an old hash from the running compiler's version.
     legacy_hash = service._hash({'version': 3, 'pipeline': 'comic.hybrid', 'actors': actors, 'panels': panels,
                                 'geometry': [p.polygon for p in page.in_order()], 'style': es.style_tags,
@@ -258,11 +266,35 @@ def test_single_person_identity_failure_stops_before_acceptance(settings, comic_
         artifacts = store.job_artifacts(ticket.json()['job_id'])
         if phase != 'resumed':
             assert sum(a.pipeline == 'inpaint.anima' for a in artifacts) == (phase == 'corrected')
-            assert not any(a.pipeline == 'comic.page_cut' for a in artifacts)
+            # An unidentified composed person redraws its frame (one resize cut each) first.
+            assert sum(a.pipeline == 'comic.page_cut' for a in artifacts) == (hybrid.FRAME_REDRAWS if phase == 'initial' else 0)
+            assert (f'after {hybrid.FRAME_REDRAWS} frame redraws' in run['hybrid']['review']) == (phase == 'initial')
             assert get(c, ep)['pages'][0]['panels'][0]['image_id'] is None
         else:
             assert artifacts == []
             assert get(c, ep)['pages'][0]['panels'][0]['image_id'] == ep['pages'][0]['panels'][0]['image_id']
+
+
+def test_a_cast_stage_lead_is_identified_with_its_slot_count_tag_outside_the_prompt(world):
+    # Live: a boy shared "long_sleeves, ahoge" with the heroine, whose sheet named no gender.
+    from studio.comic import service
+    from studio.jobs.store import Episode, Job
+
+    c = world.c;art = upload(c)
+    lead = character(c, 'Hana', 'brown hair, long hair', [art])
+    ep = new_episode(c, page_count=1)
+    ep['pages'][0]['panels'][0].update(prompt='standing, park', leads=[lead])
+    ep = save(c, ep).json()
+    store = c.app.state.store;row = store.get(Episode, ep['id']);state = service.state(row)
+    state['cast'] = [{'gender': 'female', 'name': 'Hana', 'sheet_id': lead, 'chosen_id': '00000000-0000-0000-0000-000000000001',
+                      'candidates': [{'id': '00000000-0000-0000-0000-000000000001', 'job_id': 1, 'seed': 1, 'tags': '',
+                                      'artifact_id': art, 'status': 'done'}]}]
+    service.put_state(store, row.id, state)
+    ticket = render_panel(c, get(c, ep))
+    assert ticket.status_code == 202, ticket.text
+    request = json.loads(store.get(Job, ticket.json()['job_id']).request_json)
+    assert request['actors'][f'lead:{lead}']['count'] == '1girl'
+    assert '1girl' not in request['image']['prompt']
 
 
 @pytest.mark.parametrize('failure', ['missing_file', 'wrong_pipeline', 'extra_output'])
@@ -286,3 +318,102 @@ def test_unfinished_step_recovery_refuses_missing_or_ambiguous_saved_outputs(wor
     with pytest.raises(hybrid.Review, match='missing artifact|ambiguous outputs'):
         hs.saved(store, ep.id, 'run', 'composition', 'request-hash', world.settings.data_dir)
     assert run['hybrid'].get('checkpoints', {}) == {}
+
+
+def two_people_in_a_column(c):
+    """Page 1: two full-height columns; the right one (panel 1) draws two leads side by side at
+    0.35 wide to tall, the left one scenery. Both leads have a saved reference picture."""
+    import copy
+
+    from studio.comic.models import rect
+
+    leads =[character(c, name, tags, [upload(c)]) for name, tags in (('Mina', 'mina, 1girl'), ('Hana', 'hana, 1girl'))]
+    ep = new_episode(c, page_count=1)
+    first = ep['pages'][0]['panels'][0]
+    ep['pages'][0]['panels'] = [
+        {**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': 0, 'polygon': rect(.5, .05, .45, .9),
+         'prompt': '2girls, wide shot, park', 'shot': 'wide', 'leads': leads, 'lines': []},
+        {**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': 1, 'polygon': rect(.05, .05, .43, .9),
+         'prompt': 'empty park, trees', 'lines': []},
+    ]
+    ep['pages'][0]['bubbles'] = []
+    r = save(c, ep)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_draw_refuses_people_in_a_too_narrow_frame_and_the_preflight_lists_it(world, monkeypatch):
+    # A MOSS page put two people in a 0.4 column and drew one out of its frame, after four GPU
+    # minutes. Draw refuses before queueing, naming the frame, and Run to end shows the same reason.
+    from studio.comic import runner
+
+    c = world.c;ep = two_people_in_a_column(c)
+    store = c.app.state.store
+    before = len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    r = render_panel(c, ep, count=None)
+    assert r.status_code == 422, r.text
+    why = r.json()['detail']
+    assert ('Page 1: the right full-height panel (panel 1) is 0.35 wide to tall, too narrow for its 2 people '
+            'side by side, which need at least 0.90. Choose another layout in This page › Choose layout') in why
+    assert len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before and world.moss.requests == []
+    # The preflight, with the panel script accepted and the layout settled (neither is this test's subject).
+    monkeypatch.setattr(runner, 'script_todo', lambda ep, stage: 'accepted')
+    monkeypatch.setattr(runner, 'layout_todo', lambda ep: {'ask': [], 'review': [], 'wait': []})
+    pf = c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={'formats': ['png']}).json()
+    assert why in pf['blocking']
+
+
+def test_draw_refuses_a_frame_too_small_to_find_and_the_preflight_lists_it(world, monkeypatch):
+    # Live: a template's 4.5%-high strip was never drawn as a frame of its own, after four GPU minutes.
+    import copy
+
+    from studio.comic import runner
+    from studio.comic.models import rect
+
+    c = world.c;ep = new_episode(c, page_count=1)
+    first = ep['pages'][0]['panels'][0]
+    ep['pages'][0]['panels'] = [
+        {**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': 0, 'polygon': rect(.05, .05, .9, .8), 'prompt': 'empty park', 'lines': []},
+        {**copy.deepcopy(first), 'id': str(uuid.uuid4()), 'order': 1, 'polygon': rect(.05, .88, .9, .05), 'prompt': 'trees', 'lines': []},
+    ]
+    ep['pages'][0]['bubbles'] = []
+    r = save(c, ep)
+    assert r.status_code == 200, r.text
+    ep = r.json();store = c.app.state.store
+    before = len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled'))
+    r = render_panel(c, ep, count=None)
+    assert r.status_code == 422, r.text
+    why = r.json()['detail']
+    assert ('Page 1: the bottom full-width panel (panel 2) is 90% of the page wide and 5% high, smaller than the '
+            '12% by 8% a drawn frame is found at. Choose another layout in This page › Choose layout') in why
+    assert len(store.jobs('queued', 'running', 'done', 'failed', 'cancelled')) == before and world.moss.requests == []
+    monkeypatch.setattr(runner, 'script_todo', lambda ep, stage: 'accepted')
+    monkeypatch.setattr(runner, 'layout_todo', lambda ep: {'ask': [], 'review': [], 'wait': []})
+    pf = c.post(f"/comics/{ep['id']}/run-to-end/preflight", json={'formats': ['png']}).json()
+    assert why in pf['blocking']
+
+
+def test_resume_of_a_retained_attempt_on_a_too_narrow_frame_is_accepted(world, monkeypatch):
+    # A page drawn before the guard keeps its saved composition: Resume never redraws it, so it is not refused.
+    import json
+
+    from studio.comic import hybrid_service as hs
+    from studio.comic import service
+    from studio.jobs.store import Episode, Job
+
+    c = world.c;ep = two_people_in_a_column(c)
+    store = c.app.state.store
+    row = store.get(Episode, ep['id'])
+    with monkeypatch.context() as m:
+        m.setattr(hs, 'cramped', lambda page: [])
+        hs.start(store, lambda name, request: store.add(Job(pipeline=name, request_json=json.dumps(request), status='failed')),
+                 row, row.revision, 'before-the-guard', ep['pages'][0]['panels'][0]['id'])
+    row = store.get(Episode, ep['id']);state = service.state(row)
+    for run in state['runs'].values():
+        run['status'] = 'failed'
+    service.put_state(store, row.id, state)
+    ep = get(c, ep)
+    assert render_panel(c, ep, count=None).status_code == 422  # a fresh Draw still is
+    r = render_panel(c, ep, resume=True, count=None)
+    assert r.status_code == 202, r.text
+    wait_for(c, r.json()['job_id'], 'done', 'failed')

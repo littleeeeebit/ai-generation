@@ -71,6 +71,27 @@ export interface paths {
         patch: operations["patch_episode_comics__id__patch"];
         trace?: never;
     };
+    "/comics/{id}/stamp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Episode Stamp
+         * @description A cheap token that changes whenever the episode's view can (Store.episode_stamp): a running
+         *     run or cast draw polls this and reads the whole episode, seconds of work, only on a change.
+         */
+        get: operations["episode_stamp_comics__id__stamp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/comics/{id}/cast": {
         parameters: {
             query?: never;
@@ -2584,6 +2605,11 @@ export interface components {
              */
             cfg_end: number;
         };
+        /** EpisodeStamp */
+        EpisodeStamp: {
+            /** Stamp */
+            stamp: string;
+        };
         /** EpisodeSummary */
         EpisodeSummary: {
             /** Id */
@@ -3734,6 +3760,11 @@ export interface components {
              * @default
              */
             visual_tags: string;
+            /**
+             * Prose
+             * @default
+             */
+            prose: string;
             /**
              * Emphasis
              * @default 0.5
@@ -4908,6 +4939,11 @@ export interface components {
              * @default []
              */
             staging: string[];
+            /**
+             * Setting
+             * @default
+             */
+            setting: string;
         };
         /**
          * SceneColour
@@ -5658,6 +5694,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EpisodeDoc"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    episode_stamp_comics__id__stamp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeStamp"];
                 };
             };
             /** @description Validation Error */

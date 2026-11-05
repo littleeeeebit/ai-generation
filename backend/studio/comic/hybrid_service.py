@@ -5,19 +5,24 @@ import json
 import secrets
 import uuid
 
-from studio.comic import hybrid, prompts, service
+from studio.comic import hybrid, pagelayout, prompts, service
 from studio.comic.models import Detail, PanelCandidate, PanelCandidates
 from studio.jobs.store import Artifact
 
 
 def adopt(ep):
-    """Project the next workflow without changing stored artwork or historical requests."""
-    st = service.state(ep)
+    """Project the next workflow without changing stored artwork or historical requests. The stored
+    stage state is edited as stored: service.state() hands the held fields back to their documents
+    (service._sfx_storage), and a copy without them would read its pages and script without them."""
+    st = json.loads(ep.stage_state_json)
     st['renderer'] = 'hybrid'
     return ep.model_copy(update={'stage_state_json': json.dumps(st)})
 
 
-def specification(page, sc, es):
+def specification(page, sc, es, ps):
+    """The page's actors and panels as the hybrid recipe draws them. `ps`: every page of the episode,
+    whose scene panels give a scene's derived staging. It is required: a scene spanning pages derives
+    another staging from one page alone, and a hash made so would stale a finished page."""
     actors, panels = {}, []
     extras = {str(e.id): e for e in sc.extras}
     for p in page.in_order():
@@ -34,13 +39,40 @@ def specification(page, sc, es):
                              resolved.scene.lighting_tags if resolved.scene else "", resolved.scene.time_tags if resolved.scene else "")
         if prompts.colour_mode(p, es) == "monochrome":
             scene = "monochrome, greyscale, " + scene
-        panels.append({"id": str(p.id), "description": scene, "cast": p.cast(),
-                       "loras": resolved.location.loras if resolved.location else []})
+        panel = {"id": str(p.id), "description": scene, "cast": p.cast(),
+                 "loras": resolved.location.loras if resolved.location else []}
+        # A panel scripted with prose is drawn from its tags, its scene's setting, its prose and the
+        # staging sentence the Anima path ends with (hybrid.scene_prompt); one without hashes as before.
+        if p.prose:
+            hint = service.render_hint(p, sc, es, ps)[0] if p.scene_id is not None else None
+            panel["prose"] = " ".join(t for t in (resolved.scene.setting if resolved.scene else "", p.prose, hint) if t)
+        panels.append(panel)
     return actors, panels
 
 
-def input_hash(page, sc, es):
-    actors, panels = specification(page, sc, es)
+def cramped(page) -> list[str]:
+    """Why a fresh composition of the page would be refused: each frame too narrow for its people
+    (layouts.narrow) and each frame smaller than the renderer finds (layouts.undrawn), named as the
+    composition prompt names it. The run's preflight lists the same."""
+    from studio.comic import layouts
+
+    found, small = layouts.cramped(page), layouts.undrawn(page)
+    if not found and not small:
+        return []
+    try:
+        labels = [label.lower() for label in hybrid.frame_structure(page)[1]]
+    except hybrid.Review:  # the composition refuses this page on its own; name frames by number
+        labels = [f"panel {i + 1}" for i in range(len(page.panels))]
+    return [f"Page {page.index + 1}: the {labels[c['panel']]} (panel {c['panel'] + 1}) is {c['ratio']:.2f} wide to tall, "
+            f"too narrow for its {c['people']} people side by side, which need at least {c['needs']:.2f}. "
+            "Choose another layout in This page › Choose layout, then Draw." for c in found] + [
+        f"Page {page.index + 1}: the {labels[c['panel']]} (panel {c['panel'] + 1}) is {c['width']:.0%} of the page wide "
+        f"and {c['height']:.0%} high, smaller than the {layouts.DRAWN[0]:.0%} by {layouts.DRAWN[1]:.0%} a drawn frame "
+        "is found at. Choose another layout in This page › Choose layout, then Draw." for c in small]  # fmt: skip
+
+
+def input_hash(page, sc, es, ps):
+    actors, panels = specification(page, sc, es, ps)
     return service._hash({"version": hybrid.VERSION, "pipeline": "comic.hybrid", "actors": actors, "panels": panels,
                           "geometry": [p.polygon for p in page.in_order()], "style": es.style_tags,
                           "correction": hybrid.CORRECTION, "canvas": hybrid.CANVAS, "adapter": "v2a-pre2"})
@@ -61,9 +93,12 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
     page = service.page_with(ps, target)
     for p in page.in_order():
         service.resolved(p, sc, es, ps)
-    h = input_hash(page, sc, es)
+    h = input_hash(page, sc, es, ps)
     if any((r := service._current_run(st, str(p.id))) and r['status'] == 'running' for p in page.panels):
         raise service.Invalid("this page is already rendering")
+    # A resume keeps the composition already drawn, so only a fresh one is refused.
+    if not resume and (why := cramped(page)):
+        raise service.Invalid(" ".join(why))
     old = next((r for r in reversed(list(st['runs'].values()))
                 if r.get('page_id') == str(page.id) and r.get('hybrid') and r.get('input_hash') == h), {}) if resume else {}
     carry = copy.deepcopy(old.get('hybrid', {}))
@@ -75,12 +110,18 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
         if 'segmentation' not in carry and old['status'] == 'done' and carry.get('analysis'):
             carry['segmentation'] = {'v': 1, 'analysis': copy.deepcopy(carry['analysis'])}
     else:
-        actors, panels = specification(page, sc, es)
+        actors, panels = specification(page, sc, es, ps)
+        from studio.comic import cast_stage
+
+        # A lead the cast stage made keeps its slot's count tag, so a boy is never taken for a girl lead.
+        genders = {s.sheet_id: s.gender for s in cast_stage.read(ep) or [] if s.sheet_id is not None}
         for key, actor in actors.items():
             if key.startswith('lead:'):
                 actor['reference'] = service.picture(store, int(key[5:]))
                 if actor['reference'] is None:
                     raise service.Invalid(f"{actor['name']} needs a saved character reference before hybrid rendering")
+                if (gender := genders.get(int(key[5:]))) is not None:
+                    actor['count'] = cast_stage.GENDER[gender].split(',')[0]
         candidates = [key for key, actor in actors.items() if actor['reference'] is not None]
         lead = max(candidates, key=lambda key: ('faceless' not in actors[key]['tags'], sum(key in p['cast'] for p in panels))) if candidates else None
         seed = secrets.randbelow(2**32)
@@ -88,11 +129,13 @@ def start(store, submit, ep, revision, request_id, panel_id, resume=False):
             composition = hybrid.composition_prompt(page, panels, actors, es.style_tags)
         except hybrid.Review as e:
             raise service.Invalid(str(e)) from e
-        image = {"prompt": composition, "negative_prompt": "",
+        # MOSS 4's negative: started from the scaffold, MOSS splits a large frame into panels of its own
+        image = {"prompt": composition, "negative_prompt": pagelayout.NEGATIVE,
                  "variant": "base", "reference_strength": 1, "ratios": ["1024:1440"], "megapixels": 1.40625,
                  "steps": 50, "cfg": 3, "shift": 5, "uncond_skip_layer": 22, "seed": seed, "batch": 1}
         if lead is not None:image['reference'] = actors[lead]['reference']
-        request = {"image": image, "actors": actors, "panels": panels, "style": es.style_tags}
+        frames = [[(x * hybrid.CANVAS[0], y * hybrid.CANVAS[1]) for x, y in p.polygon] for p in page.in_order()]
+        request = {"image": image, "actors": actors, "panels": panels, "style": es.style_tags, "frames": frames}
     rid = str(uuid.uuid4());request |= {"episode_id": ep.id, "run_id": rid}
     job = submit('comic.hybrid', request)
     concrete = json.loads(job.request_json)
@@ -124,7 +167,7 @@ def active(store, episode_id, run_id):
     if got is None:return None
     ep, st, run = got
     page = next((p for p in service.pages(ep) if str(p.id) == run['page_id']), None)
-    if page is None or run.get('cancel_requested') or input_hash(page, service.script(ep), service.settings(ep)) != run['input_hash']:
+    if page is None or run.get('cancel_requested') or input_hash(page, service.script(ep), service.settings(ep), service.pages(ep)) != run['input_hash']:
         return None
     return ep, st, run, page
 
@@ -215,7 +258,7 @@ def build_page(page, frames, cuts, annotations, polygons=None):
         p.border.enabled=False;p.crop.mode='contain';p.anchors=[];p.protected=[]
         for person in people:
             a,b,c,d=person['head'];w,h=x1-x0,y1-y0
-            p.anchors.append(SpeakerAnchor(speaker_ref=person['cast'],point=((a+c)/2/w,(b+d)/2/h),source='staging',confirmed=True))
+            if person['cast'] is not None:p.anchors.append(SpeakerAnchor(speaker_ref=person['cast'],point=((a+c)/2/w,(b+d)/2/h),source='staging',confirmed=True))
             p.protected.append(Region(x=max(0,a/w),y=max(0,b/h),w=min(1,c/w)-max(0,a/w),h=min(1,d/h)-max(0,b/h)))
     for b in page.bubbles:
         b.position_locked=False;b.tail=None;b.mode='vector';b.generated=None
@@ -232,7 +275,7 @@ def finish(store, episode_id, run_id, frames, cuts, annotations, timing, placed,
     if page.id != before.id or [p.id for p in page.in_order()] != [p.id for p in before.in_order()]:
         raise ValueError("the hybrid result does not belong to the queued page")
     ps=[page if p.id==page.id else p for p in ps]
-    h = input_hash(page, service.script(ep), service.settings(ep))
+    h = input_hash(page, service.script(ep), service.settings(ep), ps)
     for p, art in zip(page.in_order(),cuts,strict=True):
         pr=st['runs'][run['panel_runs'][str(p.id)]];group=service.group_of(pr);item=group.items[0]
         item.raw_artifact_id=art;item.status='rendered';item.seconds=timing['total'];item.detail=Detail(hash=pr['detail_hash'],status='disabled')

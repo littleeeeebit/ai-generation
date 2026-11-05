@@ -622,10 +622,10 @@ function handPanels(episode: Episode): PanelsDoc | null {
     return Array.from({ length: sp.target_panel_count }, (_, i): PanelScript => ({
       id: frames[i]?.id ?? crypto.randomUUID(), page_id: sp.id!, order: i, scene_id: scene.id, cast_refs: [],
       shot: HAND_SHOTS[i % HAND_SHOTS.length], angle: 'eye_level', action_tags: '', composition: '', visual_tags: '', emphasis: i === 0 ? 0.9 : 0.5,
-      continues_from: null, lines: [], sfx: [],
+      continues_from: null, lines: [], sfx: [], prose: '',
     }))
   })
-  return { version: 1, scenes: [{ ...scene, staging: scene.staging ?? [] }], extras: [], panels }
+  return { version: 1, scenes: [{ ...scene, staging: scene.staging ?? [], setting: scene.setting ?? '' }], extras: [], panels }
 }
 
 /** The script's third stage: the accepted split to every panel of the episode in one call, with
@@ -812,6 +812,7 @@ function PanelCards({ doc, episode, maxChars, onPanel }: {
               <li key={sc.id} className="text-xs break-words">
                 <span className="font-medium">장면 {i + 1}</span>{sc.location_id != null && ` · ${places.get(sc.location_id) ?? `장소 #${sc.location_id}`}`}
                 <span className="text-muted-foreground"> · {[sc.lighting_tags, sc.time_tags].filter(Boolean).join(' · ') || '태그 없음'}</span>
+                {sc.setting && <span lang="en" className="block text-muted-foreground">{sc.setting}</span>}
               </li>
             ))}
           </ol>
@@ -844,6 +845,7 @@ function PanelCards({ doc, episode, maxChars, onPanel }: {
               {[p.action_tags, p.composition, p.visual_tags].some(Boolean) && (
                 <p className="text-xs break-words text-muted-foreground">{[p.action_tags, p.composition, p.visual_tags].filter(Boolean).join(' · ')}</p>
               )}
+              {p.prose && <p lang="en" aria-label="그림 설명" className="text-xs break-words">{p.prose}</p>}
               {p.lines.map((line, j) => {
                 const n = codePoints((line.text ?? '').replace(/\n/g, ''))
                 return (

@@ -21,12 +21,12 @@ from test_comic_bubbles import BalloonInpaint, Bodies, Faces
 from test_comic_candidates import Scorer, install_scorer
 from test_comic_choice import KEY, Jev, reply
 from test_comic_layouts import SIDE, STACK, small_library
-from test_comic_script import SCENES, SITUATION, answer, character, pnl, split_answer
+from test_comic_script import PROSE, SCENES, SITUATION, answer, character, pnl, split_answer
 from test_comic_script import page as split_page
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
-from studio.comic import choice, export, runner, scoring
+from studio.comic import choice, export, hybrid, runner, scoring
 from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
@@ -492,7 +492,8 @@ def test_cancel_after_a_saved_candidate_and_resume_reuses_it(world):
     ep = episode(w)
     assert start(w, ep).status_code == 202
     end = deadline()
-    while not w.c.get(f"/comics/{ep['id']}/assets").json():  # the first candidate saved
+    # The composition saved (its scaffold is saved before it)
+    while not any(a["pipeline"] == "t2i.moss" for a in w.c.get(f"/comics/{ep['id']}/assets").json()):
         assert time.monotonic() < end
         time.sleep(0.05)
     ep = get(w.c, ep)
@@ -536,20 +537,23 @@ def test_partial_segmentation_resume_keeps_the_saved_init_choice(world,monkeypat
     def detect(im):
         detections.append(im.size);return [] if len(detections)==1 else persons(im)
     monkeypatch.setattr(recipe.bodies,'persons',detect)
-    tag=recipe.tagger.tag;tags=[]
-    def identify(im):
-        tags.append(im.size);return [Tag('long_hair',0,.9)] if len(tags)==1 else tag(im)
+    tag=recipe.tagger.tag;failing=[True]
+    def identify(im):return [Tag('long_hair',0,.9)] if failing[0] else tag(im)
     monkeypatch.setattr(recipe.tagger,'tag',identify)
     ep=run_to(w,episode(w))
+    # Every drawing whose people pass but are not identified is redrawn, then the page stops.
     assert ep['run']['status']=='stopped' and 'uniquely identify' in ep['run']['error']
-    assert len(w.t2i.requests)==2 and not w.paint.reference_requests
+    assert len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS and not w.paint.reference_requests
     first=min(ep['pages'][0]['panels'],key=lambda p:p['order'])['id']
     raw=ep['panels'][first]['snapshot']['hybrid']['raw']
     assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
-    seconds=ep['panels'][first]['snapshot']['hybrid']['attempts'][1]['seconds']
+    attempts=ep['panels'][first]['snapshot']['hybrid']['attempts']
+    assert all(a['failed']=='cast' for a in attempts[1:])
+    seconds=attempts[1]['seconds']
+    failing[0]=False
     ep=resume(w,ep)
     assert ep['run']['status']=='done',ep['run']
-    assert len(w.t2i.requests)==2
+    assert len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS
     assert ep['panels'][first]['snapshot']['hybrid']['init_source']==raw
     assert ep['panels'][first]['snapshot']['hybrid']['attempts'][1]['seconds']==seconds
 
@@ -563,8 +567,10 @@ def test_frame_redraw_keeps_the_complete_multiline_scene(world,monkeypatch,separ
     monkeypatch.setattr(recipe.bodies,'persons',detect)
     ep=episode(w)
     script=json.loads(w.answers[-1])
-    script['panels'][0]['visual_tags']=f'window scene{separator}holding a cup, below'
-    script['panels'][1]['visual_tags']='garden scene with a bench'
+    # A panel is drawn from its prose (hybrid.scene_prompt); its camera still comes from its tags.
+    script['panels'][0]['visual_tags']='window, below'
+    script['panels'][0]['prose']=f'window scene{separator}holding a cup. '+PROSE
+    script['panels'][1]['prose']='garden scene with a bench. '+PROSE
     w.answers[-1]=json.dumps(script,ensure_ascii=False)
     ep=run_to(w,ep)
     assert ep['run']['status']=='done',ep['run']
@@ -602,10 +608,11 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
         return real(im,*args,**kwargs)
     monkeypatch.setattr(detector,name,detect)
     ep=run_to(w,episode(w))
-    assert ep['run']['status']=='done',ep['run']
+    assert ep['run']['status']=='done',ep['run'].get('error')
     assert len(w.t2i.requests)==2
     composition,redraw=w.t2i.requests
-    assert redraw['reference']==composition['reference'] and redraw['init'] is not None and redraw['strength']==.9
+    # The page's reference picture stays on the page: a frame redraw pasted it as a second person.
+    assert composition['reference'] is not None and redraw['reference'] is None
     stream=2+int(service._hash({'frame':0,'prompt':redraw['prompt'],
                               'negative_prompt':redraw['negative_prompt']})[:8],16)%(2**32-4)
     assert redraw['seed']==(composition['seed']+stream+1)%2**32
@@ -616,9 +623,9 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert 'One continuous anime illustration' in redraw['prompt']
     assert 'all scripted people together' in redraw['prompt']
     assert {'multiple panels','split screen','inset portrait','duplicate people'}<=set(redraw['negative_prompt'].split(', '))
+    # Drawn at the SDXL size nearest the frame's shape, never at the frame's own shape stretched.
     width,height=size(redraw['ratios'][0],redraw['megapixels'])
-    assert width%16==height%16==0 and width*height<=hybrid.CROP_PIXELS*1.05
-    assert all(abs(a-b)<=16 for a,b in zip((width,height),calls[0]))
+    assert (width,height)==hybrid.buckets(calls[0])[0]
     st=service.state(w.c.app.state.store.get(Episode,ep['id']))
     run=next(r for r in st['runs'].values() if r['stage']=='page')
     checkpoints=run['hybrid']['checkpoints']
@@ -628,14 +635,25 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert all('detected_bodies' in a and 'detected_faces' in a for a in first['attempts'])
     assert first['attempts'][0]['artifact']==analysis['raw'] and first['attempts'][1]['artifact']!=analysis['raw']
     assert all(p['source']!=analysis['raw'] for p in first['people'])
-    box=analysis['frames'][0]
-    crop=next(a for a in w.c.app.state.store.job_artifacts(run['job_id'])
-              if a.id==redraw['init'])
-    assert json.loads(crop.request_json)['box']==box
+    box=analysis['frames'][0];made={a.id:a for a in w.c.app.state.store.job_artifacts(run['job_id'])}
+    # No saved drawing passed the people check: the redraw starts from noise, never from the failed
+    # drawing, whose crop at the frame's box is what the redraw is composited over. The frame's
+    # scaffold, a flat grey a reference-free redraw kept, is not its start either.
+    assert redraw['init'] is None and redraw['strength']==1
+    assert not any(a.pipeline=='comic.page_scaffold' and json.loads(a.request_json)['size']==[box[2]-box[0],box[3]-box[1]]
+                   for a in made.values())
+    assert any(a.pipeline=='comic.hybrid_crop' and json.loads(a.request_json).get('box')==box for a in made.values())
+    # The redraw is pasted inside the frame's own ink outline, which stays on the page.
+    composite=next(a for a in made.values() if a.pipeline=='comic.hybrid_composite')
+    [piece]=json.loads(composite.request_json)['pieces']
+    inside=piece['box']
+    assert box[0]<inside[0] and box[1]<inside[1] and inside[2]<box[2] and inside[3]<box[3]
+    page=Image.open(io.BytesIO(w.c.get(f'/artifacts/{composite.id}/file').content)).convert('L')
+    assert page.getpixel((box[0]+1,(box[1]+box[3])//2))<60
 
 
 @pytest.mark.parametrize('failure',['count','pose'])
-def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(world,monkeypatch,failure):
+def test_people_failures_stop_after_the_frame_redraws_and_retry_never_resamples(world,monkeypatch,failure):
     w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
     if failure=='count':monkeypatch.setattr(recipe.bodies,'persons',lambda im:[])
     else:
@@ -646,15 +664,48 @@ def test_three_people_failures_stop_after_two_redraws_and_retry_never_resamples(
     ep=run_to(w,episode(w))
     assert ep['run']['status']=='stopped',ep['run']
     reason='found 0 foreground people for 1 scripted people' if failure=='count' else 'pose detection found no reliable torso landmark'
-    assert f'TOP FULL-WIDTH PANEL: {reason} after 2 frame redraws' in ep['run']['error']
-    assert len(w.t2i.requests)==3
-    assert len({r['seed'] for r in w.t2i.requests})==3
+    assert f'TOP FULL-WIDTH PANEL: {reason} after {hybrid.FRAME_REDRAWS} frame redraws' in ep['run']['error']
+    assert len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS
+    assert len({r['seed'] for r in w.t2i.requests})==1+hybrid.FRAME_REDRAWS
     assert not w.paint.reference_requests
     def repeated(*args,**kwargs):raise AssertionError('saved frame detections and pose must be reused')
     monkeypatch.setattr(recipe.bodies,'persons',repeated)
     monkeypatch.setattr(recipe.bodies,'raw',repeated)
     ep=resume(w,ep)
-    assert ep['run']['status']=='stopped' and len(w.t2i.requests)==3
+    assert ep['run']['status']=='stopped' and len(w.t2i.requests)==1+hybrid.FRAME_REDRAWS
+
+
+@pytest.mark.parametrize('unreadable',[1,1+hybrid.PAGE_REDRAWS])
+def test_a_composition_whose_frames_cannot_be_read_is_redrawn_then_assembled_frame_by_frame(world,monkeypatch,unreadable):
+    w=world;real=hybrid.frame_polygons;calls=[]
+    def found(image,count,requested=None):
+        calls.append(image.size)
+        if len(calls)<=unreadable:raise hybrid.Review(f'found {count-1} readable frames for {count} scripted panels')
+        return real(image,count,requested)
+    monkeypatch.setattr(hybrid,'frame_polygons',found)
+    from studio.comic import service
+    from studio.jobs.store import Episode
+
+    ep=run_to(w,episode(w))
+    assert ep['run']['status']=='done',ep['run']
+    drawn=min(unreadable+1,1+hybrid.PAGE_REDRAWS)
+    pages=[r for r in w.t2i.requests if 'Exactly TWO panels' in r['prompt']]
+    assert len(pages)==len({r['seed'] for r in pages})==drawn
+    st=service.state(w.c.app.state.store.get(Episode,ep['id']))
+    run=next(r for r in st['runs'].values() if r['stage']=='page')
+    analysis=run['hybrid']['analysis'];made={a.id:a for a in w.c.app.state.store.job_artifacts(run['job_id'])}
+    if unreadable>hybrid.PAGE_REDRAWS:
+        # No drawing could be read: the scaffold is the page, and every frame is drawn into it from
+        # text as a failed frame is redrawn, never from the scaffold's flat grey (live: it came back
+        # grey); the empty frame is never checked.
+        assert analysis['assembled'] and made[analysis['raw']].pipeline=='comic.page_scaffold'
+        assert len(analysis['redrawn'])==1+hybrid.PAGE_REDRAWS and len(w.t2i.requests)==drawn+len(analysis['panels'])
+        assert all(r['init'] is None and r['strength']==1 for r in w.t2i.requests[drawn:])
+        for record in analysis['panels']:
+            assert [a['attempt'] for a in record['attempts']]==[0,1] and 'source' not in record['attempts'][0]
+            assert record['people'] and all(p['source']!=analysis['raw'] for p in record['people'])
+    else:
+        assert 'assembled' not in analysis and len(w.t2i.requests)==drawn
 
 
 @pytest.mark.parametrize('saved_state',['pending','checkpoint'])
@@ -670,7 +721,7 @@ def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,
     monkeypatch.setattr(recipe.bodies,'persons',detect)
     render=w.t2i.run
     def held(req,ctx):
-        if req.init is not None:w.t2i.after.clear()
+        if req.reference is None:w.t2i.after.clear()  # a frame redraw: the page carries the reference
         yield from render(req,ctx)
     monkeypatch.setattr(w.t2i,'run',held)
     ep=episode(w)
@@ -927,7 +978,8 @@ def test_a_balloon_moved_while_its_artwork_is_drawn_is_drawn_again_where_it_is(w
     assert w.paint.asked.wait(PATIENCE)
     ep = get(w.c, ep)
     b = ep["pages"][0]["bubbles"][0]
-    b.update(box={**b["box"], "x": b["box"]["x"] + 0.01}, position_locked=True)  # moved by hand, still clear
+    step = 0.01 if b["box"]["x"] + b["box"]["w"] + 0.01 <= 1 else -0.01  # inward, wherever placement put it
+    b.update(box={**b["box"], "x": b["box"]["x"] + step}, position_locked=True)  # moved by hand, still clear
     ep = save(w.c, ep).json()
     w.paint.gate.set()
     ep = settle(w, ep)
