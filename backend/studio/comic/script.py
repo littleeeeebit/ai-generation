@@ -44,6 +44,7 @@ from studio.comic.models import (
     MAX_STAGED,
     PROSE,
     PROSE_CEILING,
+    PROSE_SETTLED,
     SETTING,
     Angle,
     Beats,
@@ -944,13 +945,16 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
                 errors.append(f"panels.{i}.sfx.{j}.anchor: {x.anchor!r} is neither 'action' nor in the panel's cast")
         if p.continues_from is not None and p.continues_from.strip() not in panel_keys:
             errors.append(f"panels.{i}.continues_from: {p.continues_from!r} is not a panel key")
-        # A short prose or an empty setting goes back once; the repaired answer is taken as written
-        # (`settle`, as the craft rules): live, Gemini left two of 40 panels at 476 and 494
-        # characters after its repair, and one-click must not stop the episode for that.
+        # A prose outside PROSE goes back once. The repaired answer (`settle`, as the craft rules) is
+        # judged as it is stored, cut to PROSE[1] (trim_prose), and may fall short down to
+        # PROSE_SETTLED: live, Gemini left two of 40 panels at 476 and 494 characters after its
+        # repair, and one-click must not stop the episode for that. Missing prose never passes.
         if not settle and not PROSE[0] <= len(p.prose.strip()) <= PROSE[1]:
             errors.append(f"panels.{i}.prose: {len(p.prose.strip())} characters; write {PROSE[0]} to {PROSE[1]}")
+        elif settle and len(trim_prose(p.prose)) < PROSE_SETTLED:
+            errors.append(f"panels.{i}.prose: {len(trim_prose(p.prose))} characters as kept; write {PROSE[0]} to {PROSE[1]}")
     for i, s in enumerate(draft.scenes):
-        if not settle and not s.setting.strip():
+        if not s.setting.strip():
             errors.append(f"scenes.{i}.setting: empty; describe the place in 2 to 3 sentences")
     if errors:
         raise ValueError(errors)

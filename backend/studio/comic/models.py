@@ -61,6 +61,10 @@ PROSE = (500, 700)
 # overran 700 by under a hundred; twice PROSE[1] would put an 18-panel local script at 35815 tokens,
 # over the local model's 32768 (script.budget).
 PROSE_CEILING = PROSE[1] + PROSE[1] // 5
+# The shortest prose a repaired answer may keep, as it is stored (cut to PROSE[1]): a fifth under
+# PROSE[0]. Live, Gemini's repair left two of 40 panels at 476 and 494; an empty or near-empty one
+# would draw the panel from its tags alone.
+PROSE_SETTLED = PROSE[0] - PROSE[0] // 5
 MAX_BREAKS = 10  # explicit line breaks in one line
 MAX_SFX = 8
 MAX_LEADS = 3  # pipelines.cast.MAX_CHARACTERS: the lead sheets one panel draws

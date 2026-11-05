@@ -178,9 +178,16 @@ first.
   panel of the scene repeats it, so the background holds. A panel's `prose` gives the camera
   and depth, where each person stands, their pose and expression, each outfit with its colours
   (the sheet's colours, or one chosen and kept for every panel) and the people's relative
-  heights. A shorter prose or an empty setting goes back to the model with the reason. A panel
-  scripted before prose is drawn from its tags as before, and its page's input hash is
-  unchanged.
+  heights. A shorter prose or an empty setting goes back to the model with the reason. The
+  repaired answer is judged as it is stored (cut to `PROSE[1]`): its prose may fall short down to
+  `models.PROSE_SETTLED` (400; live, a repair left two of 40 panels at 476 and 494), and a
+  missing or shorter prose or an empty setting refuses it too, so an automatic script never
+  stores panels drawn from tags alone. A panel scripted before prose, or by hand in the editor,
+  is drawn from its tags as before, and its page's input hash is unchanged.
+- The page's input hash derives a scene's staging from every page of the episode
+  (`hybrid_service.input_hash` takes the pages): a scene spanning pages whose first speaker
+  differs on a later page would otherwise hash another staging for the page's status than its
+  Draw recorded, and read a finished page as changed.
 - Drawing size: the guide recommends 1 to 2 MP at any aspect ratio. The page composition
   stays 1024×1440 (1.4 MP): it is the page's own shape to 0.3%. Frame redraws and person
   corrections are drawn at the SDXL size nearest their shape (`hybrid.BUCKETS`: 1024², 1152×896,
