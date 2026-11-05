@@ -103,6 +103,10 @@ shared rules. None of them looks up a page, frame or coordinate.
   not all of them (`least_people`): its face fills the frame. Whoever it shows is identified
   among the whole cast with the same evidence margin. A line spoken by a lead it does not show
   still has no tail anchor, and lettering stops on it as before.
+- Tails: a balloon's position needs room for its tail (it lies at least `TAIL_GAP` + 2·`MIN_TAIL`
+  from its speaker's face) before any other preference; the search steps down a size before it
+  sets a balloon against the head. Live, a long thought of a small far figure was set against her
+  head at the largest size and lettering stopped on the missing tail.
 - Lettering: a balloon's lines are as many as greedy wrapping makes, broken as evenly as they
   go (`lettering._even`), so no short eojeol stands alone ("할 / 수"). A sound nobody makes
   (rain, wind) avoids bodies as a balloon does (`bubbles.AMBIENT_WEIGHTS`); a sound its maker

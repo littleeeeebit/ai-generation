@@ -33,7 +33,8 @@ face (10) still costs more than the farthest place. A position is inverted when 
 a balloon of an earlier line of its panel, or after a locked one of a later line: within a row (the
 two overlap vertically by half the lower one) the right one reads first, else the upper one. Clean
 positions cover no face and no balloon and invert nothing; while any exists at any size down to
-MIN_PX, only those count, and among them first those whose line to the speaker's anchor crosses
+MIN_PX, only those count, and among them first those with room for a tail (not within
+TAIL_GAP + 2·MIN_TAIL of the speaker's face), then those whose line to the speaker's anchor crosses
 no one else's face or body (a tail pointing over a face, or ending on a body, reads as that
 person's; phase 19.5 added the bodies) and no earlier balloon's
 line to its speaker (tails never cross), at the largest size that has one. Otherwise the cheapest position that fits is taken and flagged
@@ -385,6 +386,7 @@ class Field:
         bubble = _sum(self.taken, r0, r1, c0, c1) / whole
         tail = reading = np.zeros_like(bx)
         crosses = np.zeros(bx.shape, bool)
+        near = np.zeros(bx.shape, bool)
         cx, cy = bx + w / 2, by + h / 2
         if point is not None:
             dx = np.maximum.reduce([bx - point[0], np.zeros_like(bx), point[0] - bx - w])
@@ -407,7 +409,8 @@ class Field:
                 r = min(on, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
                 gx = np.maximum.reduce([bx - r[2], np.zeros_like(bx), r[0] - bx - w])
                 gy = np.maximum.reduce([by - r[3], np.zeros_like(by), r[1] - by - h])
-                tail = np.where(np.hypot(gx, gy) < TAIL_GAP + 2 * MIN_TAIL, 1.0, tail)
+                near = np.hypot(gx, gy) < TAIL_GAP + 2 * MIN_TAIL
+                tail = np.where(near, 1.0, tail)
             # the tail's path: its samples outside the balloon that land on something taken
             t = np.linspace(0.1, 1.0, 10)[None, :]
             sx, sy = cx[:, None] + t * (point[0] - cx[:, None]), cy[:, None] + t * (point[1] - cy[:, None])
@@ -429,7 +432,7 @@ class Field:
             inverted |= ~before(box, later_box)
         terms = {"face": face, "body": body, "bubble": bubble, "tail": tail, "reading": reading}
         cost = sum(weights[k] * v for k, v in terms.items())
-        return {"fits": fits, **terms, "inverted": inverted, "crosses": crosses, "cost": cost}
+        return {"fits": fits, **terms, "inverted": inverted, "crosses": crosses, "near": near, "cost": cost}
 
 
 def _pick(m: dict, pool: np.ndarray, rng: np.random.Generator | None = None) -> int:
@@ -463,9 +466,11 @@ def search(f: Field, line: Line, font_id: str, point, earlier: list[Rect], later
         m = f.measure(*at, w, h, room, point, earlier, later)
         clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0) & ~m["inverted"]
         tried.append((px, w, h, at, m, clean))
-    # Clean with the way to the speaker clear of other faces, at the largest size that has one;
-    # else clean at the largest size that has one.
-    for pool in (lambda m, clean: clean & ~m["crosses"], lambda m, clean: clean):
+    # Clean with room for a tail and the way to the speaker clear of other faces, at the largest size
+    # that has one; then with room for a tail; then clean. Live: a thought balloon beside a far shot's
+    # small head cost no more than the panel's far corner, was taken, and had no tail to draw.
+    for pool in (lambda m, clean: clean & ~m["near"] & ~m["crosses"], lambda m, clean: clean & ~m["near"],
+                 lambda m, clean: clean & ~m["crosses"], lambda m, clean: clean):
         for px, w, h, at, m, clean in tried:
             if (ok := pool(m, clean)).any():
                 i = _pick(m, ok)
