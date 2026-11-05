@@ -361,7 +361,7 @@ class ComicHybrid:
                     found=record['people']=[];protected=before
                     image=self._image(ctx,source)
                     for bi,((body,confidence),heads) in enumerate(zip(bodies,owned,strict=True)):
-                        crop=hybrid.crop_box(body,heads,cut.size)
+                        crop=shown=hybrid.crop_box(body,heads,cut.size)
                         # Corrected at an SDXL size: the crop grows to its shape, in the frame where it fits.
                         source_box=list(hybrid.bucket_box([crop[0]+frame[0],crop[1]+frame[1],crop[2]+frame[0],crop[3]+frame[1]],
                                                           frame,(0,0,image.width,image.height)))
@@ -372,7 +372,9 @@ class ComicHybrid:
                                 'faces':heads,'tags':[],'points':[],'pose':keypoints[bi].tolist(),'pose_scores':scores[bi].tolist()}
                         found.append(person)
                         self._progress(req,ctx,f'segment:{pi+1}',analysis=analysis)
-                        positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],crop,
+                        # Seeded on what the frame shows, as validation seeded it: the grown crop may run past the
+                        # frame (live: a bust whose body met the frame's bottom was refused when the crop grew below it).
+                        positive,negative=hybrid.seeds(body,heads,keypoints[bi],scores[bi],[b for j,(b,_) in enumerate(bodies) if j!=bi],shown,
                                                        hybrid.distant(body,cut.size))
                         local=lambda point:(min(context.width-.001,max(0,(point[0]-crop[0])*sx)),min(context.height-.001,max(0,(point[1]-crop[1])*sy)))
                         pos,neg=list(map(local,positive)),list(map(local,negative))

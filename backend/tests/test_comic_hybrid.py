@@ -546,6 +546,21 @@ def test_a_close_up_whose_body_reaches_below_the_frame_is_seeded_from_its_head()
         hybrid.seeds((550, 40, 900, 380), [face], points, scores, [], (500, 0, 903, 454))
 
 
+def test_a_bust_meeting_the_frames_bottom_is_seeded_on_what_the_frame_shows_not_its_grown_crop():
+    # Live, page 10: a bust in a 894×306 frame passed validation, then was refused ("no reliable
+    # torso landmark") when seeded again on its correction crop, grown to 1344×768's shape past the
+    # frame's bottom. The recipe seeds on the frame-bound crop (crop_box) both times.
+    points = np.zeros((133, 2));scores = np.zeros(133)
+    for k, (x, y) in {5: (532, 304), 6: (389, 304), 11: (507, 306), 12: (403, 306)}.items():
+        points[k] = (x, y);scores[k] = 4  # reliable, but on the frame's bottom edge: not shown
+    body, face, size, frame = (312, 165, 609, 302), ((324, 63, 603, 306), .92), (894, 306), (64, 346, 958, 652)
+    shown = hybrid.crop_box(body, [face], size)
+    positive, _ = hybrid.seeds(body, [face], points, scores, [], shown)
+    assert positive == [(463.5, 184.5)]
+    grown = hybrid.bucket_box([shown[0] + frame[0], shown[1] + frame[1], shown[2] + frame[0], shown[3] + frame[1]], frame, (0, 0, 1024, 1440))
+    assert grown[3] > frame[3], "the correction crop runs past the frame, so it cannot judge what the frame shows"
+
+
 def test_a_close_up_whose_edge_landmarks_lie_just_past_its_body_box_is_seeded_from_its_head():
     # Live, fresh page 3: a two-shot girl's shoulders scored just unreliable; her reliable hips lay
     # on the frame's bottom edge, 3 px below a body box that stopped 8 px short of it.

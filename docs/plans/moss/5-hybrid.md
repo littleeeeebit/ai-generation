@@ -94,6 +94,10 @@ shared rules. None of them looks up a page, frame or coordinate.
   A far figure with no landmarks is seeded from its body box's centre. A faceless figure's
   head seed is the mean of its reliable head landmarks; one is enough, since a figure
   seen from behind shows one ear at most.
+  Seeds are judged on what the frame shows (`hybrid.crop_box`, bounded by the frame) when the
+  drawing is validated and again when it is corrected, never on the correction crop grown to its
+  SDXL shape, which may run past the frame. Live, a bust meeting the frame's bottom passed
+  validation and was then refused on a crop grown 30 px below the frame.
 - Masks: of SAM's candidates, the largest one is taken that holds every positive
   point, no negative point, and stays within `MASK_COVER`. Only components holding a
   positive point are kept. Where two people's masks overlap, each
