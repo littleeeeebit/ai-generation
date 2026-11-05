@@ -158,6 +158,7 @@ class ComicHybrid:
         attempts=record.setdefault('attempts',[])
         original=source
         fw,fh=frame[2]-frame[0],frame[3]-frame[1]
+        least=hybrid.least_people(req.panels[pi].description,len(req.panels[pi].cast))
         if 'init_source' not in record:
             record['init_source']=original
             for candidate in reversed(attempts):
@@ -165,7 +166,7 @@ class ComicHybrid:
                 if candidate.get('failed')=='cast':continue  # its people passed, but were not the cast
                 try:
                     candidate_bodies=hybrid.foreground(candidate['detected_bodies'],len(req.panels[pi].cast),(fw,fh),
-                                                       candidate['detected_faces'])
+                                                       candidate['detected_faces'],least)
                     hybrid.face_owners(candidate_bodies,candidate['detected_faces'])
                 except hybrid.Review:continue
                 record['init_source']=candidate['source'];break
@@ -213,7 +214,7 @@ class ComicHybrid:
             self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
             checked=False
             try:
-                bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size,receipt['detected_faces'])
+                bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size,receipt['detected_faces'],least)
                 hybrid.inner_border(cut,[body for body,_ in bodies])
                 owned=hybrid.face_owners(bodies,receipt['detected_faces'])
                 keypoints=scores=None;keep=[]
@@ -317,7 +318,8 @@ class ComicHybrid:
                     full.paste(mask.resize((c-a,d-b),Image.Resampling.NEAREST),(a,b))
                     hybrid.validate_separation(full,protected);protected=ImageChops.lighter(protected,full)
                 assigned = hybrid.assign([set(p['tags']) for p in record['people']],
-                                         {key: req.actors[key].identity() for key in panel.cast},record.get('fragments',0))
+                                         {key: req.actors[key].identity() for key in panel.cast},record.get('fragments',0),
+                                         hybrid.least_people(panel.description,len(panel.cast)))
                 if assigned != [p['cast'] for p in record['people']]:
                     raise hybrid.Review('saved people no longer match their assigned character references')
         else:
@@ -375,7 +377,7 @@ class ComicHybrid:
                         protected=image_of(earlier|fields[-1])
                         self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
                     assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].identity() for key in panel.cast},
-                                           record['fragments'])
+                                           record['fragments'],hybrid.least_people(panel.description,len(panel.cast)))
                     for person,key in zip(found,assigned,strict=True):person['cast']=key
                     return protected
                 source,protected=self._frame_people(req,ctx,pi,frame,source,analysis,record,accept)
@@ -425,7 +427,7 @@ class ComicHybrid:
                 self._progress(req,ctx,f'verify:{panel.id}:{person["cast"]}',analysis=analysis,composite=composite)
             try:
                 final_ids = hybrid.assign(final_tags, {key: req.actors[key].identity() for key in panel.cast},
-                                          record.get('fragments', 0))
+                                          record.get('fragments', 0), hybrid.least_people(panel.description, len(panel.cast)))
             except hybrid.Review as e:
                 raise hybrid.Review(f'panel {req.panels.index(panel)+1}: {e}') from e
             if final_ids != [p['cast'] for p in record['people']]:

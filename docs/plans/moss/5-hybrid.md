@@ -90,6 +90,10 @@ shared rules. None of them looks up a page, frame or coordinate.
   positive point are kept. Where two people's masks overlap, each
   contested pixel stays with the mask it lies deeper inside. Each mask that gives pixels up is
   rewritten and must still hold its own seed points.
+- Close-ups: a frame whose shot is `close_up` must show at least one of its scripted people,
+  not all of them (`least_people`): its face fills the frame. Whoever it shows is identified
+  among the whole cast with the same evidence margin. A line spoken by a lead it does not show
+  still has no tail anchor, and lettering stops on it as before.
 - Head protection: a face the pose outlines (at least `FACE_SEEN` of its 68 face landmarks
   reliable inside the face box) is protected brows to jaw, not by the face box. A close-up's
   face box holds its bangs and braids and can fill the frame; manga letters it over the hair.

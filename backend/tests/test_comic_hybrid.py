@@ -215,6 +215,25 @@ def test_a_close_ups_weak_body_counts_when_it_alone_holds_a_detected_face():
         hybrid.foreground([girl, ((60, 250, 300, 449), .46)], 2, (903, 454), faces[1:])
 
 
+def test_a_close_up_may_show_one_of_its_scripted_people_who_is_still_identified_among_them_all():
+    # Live, page 9: both leads scripted as drawn in "close up on the boy's surprised face".
+    close_up, two_shot = "surprised, close up on the boy's surprised face, close_up, eye_level", "walking, bust, eye_level"
+    assert hybrid.least_people(close_up, 2) == 1 and hybrid.least_people(two_shot, 2) == 2
+    assert hybrid.least_people(close_up, 0) == 0
+    boy = ((10, 183, 508, 538), .86)
+    assert hybrid.foreground([boy], 2, (520, 540), least=1) == [boy]
+    with pytest.raises(hybrid.Review, match='found 1 foreground people for 2'):
+        hybrid.foreground([boy], 2, (520, 540))
+    with pytest.raises(hybrid.Review, match='found 0'):
+        hybrid.foreground([], 2, (520, 540), least=1)
+    leads = {"lead:3": "1boy, black hair, spiked hair, blue eyes, hoodie", "lead:4": "1girl, red hair, braid, green eyes"}
+    assert hybrid.assign([{"1boy", "black_hair", "spiked_hair", "blue_eyes"}], leads, least=1) == ["lead:3"]
+    with pytest.raises(hybrid.Review, match="count differs"):
+        hybrid.assign([{"1boy", "black_hair", "spiked_hair", "blue_eyes"}], leads)
+    with pytest.raises(hybrid.Review, match="uniquely"):  # whoever it shows is still told apart from the rest
+        hybrid.assign([{"1boy", "shirt"}], leads, least=1)
+
+
 def test_tiny_background_faces_do_not_turn_one_foreground_body_into_two_heads():
     bodies = [((200, 40, 650, 740), .95)]
     face = ((350, 90, 550, 300), .93)

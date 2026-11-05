@@ -188,8 +188,17 @@ def holds(body, face) -> bool:
     return body[0] <= fx <= body[2] and face[1] < body[1] + (body[3] - body[1]) * .5 and fy <= body[3]
 
 
-def foreground(found: list, count: int, size: tuple[int, int], faces=()) -> list[tuple]:
-    """Discard only clearly tiny background figures; never choose between comparable people."""
+def least_people(description: str, count: int) -> int:
+    """How many of a frame's `count` scripted people it must show. Live: a page scripted both leads
+    as drawn in "close up on the boy's surprised face", and five drawings rightly showed his face
+    alone. A close-up's face fills the frame, so it shows at least one of them; whoever it shows is
+    still identified among them all (assign)."""
+    return min(count, 1) if 'close_up' in {t.strip() for t in description.split(',')} else count
+
+
+def foreground(found: list, count: int, size: tuple[int, int], faces=(), least=None) -> list[tuple]:
+    """Discard only clearly tiny background figures; never choose between comparable people.
+    `least`: the fewest people the frame may show (least_people), else `count`."""
     w, h = size
     valid, weak = [], []
     for box, score in found:
@@ -215,7 +224,7 @@ def foreground(found: list, count: int, size: tuple[int, int], faces=()) -> list
         if valid and area(valid[0]) > w * h * .08:
             raise Review("a foreground person was drawn in a panel scripted without people")
         return []
-    if len(valid) < count:
+    if len(valid) < (count if least is None else least):
         raise Review(f"found {len(valid)} foreground people for {count} scripted people")
     if len(valid) > count:
         last = valid[count - 1][0]
@@ -417,10 +426,11 @@ COUNT_TAGS = frozenset({"1girl", "1boy"})
 MARGIN = 2
 
 
-def assign(found: list[set[str]], cast: dict[str, str], fragments: int = 0) -> list[str]:
+def assign(found: list[set[str]], cast: dict[str, str], fragments: int = 0, least=None) -> list[str]:
     """Require unique, distinguishing appearance evidence, never a positional fallback.
-    `fragments`: scripted people drawn only as a body part (see fragment), never identified."""
-    if len(found) + fragments != len(cast):
+    `fragments`: scripted people drawn only as a body part (see fragment), never identified.
+    `least`: the fewest of the cast the frame shows (least_people), else all of them."""
+    if not (len(cast) if least is None else least) <= len(found) + fragments <= len(cast):
         raise Review("detected person count differs from the panel's cast")
     marks = {key: {t for t in identity.pieces(value) if identity._kept(t)} | staging.marks(value, False)
              for key, value in cast.items()}
