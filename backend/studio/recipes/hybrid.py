@@ -204,7 +204,9 @@ class ComicHybrid:
                     receipt.update(attempt=attempt,artifact=redrawn,**duration)
                     del attempts[attempt+1:]
                 self._progress(req,ctx,f'redraw:{pi}:{attempt}',analysis=analysis)
-                scaled,cut_box=hybrid.cover((w,h),(fw,fh))
+                if 'drawn_faces' not in receipt:
+                    receipt['drawn_faces']=[list(b) for b,_ in self.faces.detect(self._image(ctx,redrawn))]
+                scaled,cut_box=hybrid.cover((w,h),(fw,fh),receipt['drawn_faces'])
                 [resized]=self._step(req,ctx,f'redraw-resize:{pi}:{attempt}','comic.page_cut',
                     {'source':redrawn,'size':list(scaled),'boxes':[list(cut_box)]})
                 [mask]=self._step(req,ctx,f'redraw-mask:{pi}','comic.hybrid_mask',

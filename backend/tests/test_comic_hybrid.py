@@ -397,6 +397,23 @@ def test_a_prose_panel_reads_danbooru_tags_first_then_its_prose_and_every_moss_n
     assert pagelayout.negative('a, b', ' b,c ,', '') == 'a, b, c'
 
 
+def test_a_redraw_is_cut_back_where_its_faces_are_and_a_close_up_too_tall_keeps_its_eyes():
+    # Live: a close-up drawn at 1536×640 for a 4.8:1 frame was cut at the centre, through the eyes.
+    frame, drawn = (888, 185), (1536, 640)
+    scaled, centred = hybrid.cover(drawn, frame)
+    assert centred[1] == (scaled[1] - frame[1]) // 2
+    # A face in the top of the drawing: the cut moves up just enough to hold it.
+    _, box = hybrid.cover(drawn, frame, [(700, 60, 860, 200)])
+    k = scaled[0] / drawn[0]
+    assert box[1] <= 60 * k and box[3] >= 200 * k and box[3] - box[1] == frame[1]
+    # A face taller than the cut keeps its top: brows and eyes.
+    _, box = hybrid.cover(drawn, frame, [(600, 40, 1000, 620)])
+    assert box[1] == int(40 * k)
+    # Two faces wider than a too-narrow cut keep their middle.
+    _, box = hybrid.cover((1024, 1024), (300, 1000), [(100, 100, 300, 300), (700, 100, 900, 300)])
+    assert box[0] + 150 == round(500 * 1000 / 1024)
+
+
 def test_crop_contains_associated_head_and_working_size_fits_budget():
     box = hybrid.crop_box((50, 80, 120, 300), [((62, 38, 108, 92), .9)], (180, 320))
     assert box[0] < 50 and box[1] < 38 and box[2] > 120 and box[3] > 300

@@ -460,12 +460,29 @@ def buckets(size) -> list[tuple[int, int]]:
     return sorted(BUCKETS, key=lambda b: (abs(math.log(b[0] / b[1]) - math.log(w / h)), b))
 
 
-def cover(drawn, size):
+def cover(drawn, size, faces=()):
     """How a picture `drawn` big is cut to `size` without stretching: scaled uniformly to `scaled`,
-    the least that covers `size`, and cut at the centred `box` of that size."""
+    the least that covers `size`, and cut at the `box` of that size. The box is centred, then moved
+    along the cut side just enough to hold the `faces` (boxes in `drawn`). Faces longer than the cut
+    keep their top across a too-short cut (manga's eye strip: brows and eyes), their middle across
+    a too-narrow one. Live: a close-up drawn at 1536×640 for a frame 4.8 wide to tall was cut through
+    the eyes, and its first drawing failed the people check on the chin and shirt the centre kept."""
     k = max(size[0] / drawn[0], size[1] / drawn[1])
     scaled = (max(size[0], round(drawn[0] * k)), max(size[1], round(drawn[1] * k)))
-    x, y = (scaled[0] - size[0]) // 2, (scaled[1] - size[1]) // 2
+    start = []
+    for axis in (0, 1):
+        room, cut = scaled[axis], size[axis]
+        at = (room - cut) // 2
+        if faces and room > cut:
+            lo = min(f[axis] for f in faces) * k
+            hi = max(f[axis + 2] for f in faces) * k
+            if hi - lo <= cut:
+                at = min(max(at, math.ceil(hi) - cut), math.floor(lo))
+            else:
+                at = math.floor(lo) if axis else round((lo + hi - cut) / 2)
+            at = min(max(at, 0), room - cut)
+        start.append(at)
+    x, y = start
     return scaled, (x, y, x + size[0], y + size[1])
 
 
