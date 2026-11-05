@@ -174,16 +174,44 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   // first and reads the episode, seconds of server work on a long one, only when it changed since the
   // last read (live: a 1.5 MB episode read every 1.5 s held the server's one core from the GPU job).
   // The stamp is taken before the read, so a change during it shows as a new stamp next time.
+  // One re-read at a time: a call while one runs makes one more after it, never a parallel read (live:
+  // a run's 1.5 s poll started reads faster than 2.7 s ones finished, and 79 back-to-back reads held
+  // the server's core through a page's lettering). A read waits as long after the last as that one
+  // took, so reads hold the server at most half the time while the episode keeps changing.
   const readStamp = useRef<string | null>(null)
-  const reload = useCallback(async () => {
-    const { data: s } = await api.GET('/comics/{id}/stamp', { params: { path: { id } } })
-    const stamp = s ? `${id}|${s.stamp}` : null
-    if (stamp !== null && stamp === readStamp.current) return
-    const { data } = await api.GET('/comics/{id}', { params: { path: { id } } })
-    if (data) {
-      readStamp.current = stamp
-      absorb(data as Episode)
+  const reading = useRef<Promise<void> | null>(null)
+  const again = useRef(false)
+  const lastFull = useRef({ end: 0, took: 0 })
+  const reload = useCallback((): Promise<void> => {
+    if (reading.current) {
+      again.current = true
+      return reading.current
     }
+    const once = async () => {
+      const { data: s } = await api.GET('/comics/{id}/stamp', { params: { path: { id } } })
+      const stamp = s ? `${id}|${s.stamp}` : null
+      if (stamp !== null && stamp === readStamp.current) return
+      const wait = lastFull.current.end + lastFull.current.took - Date.now()
+      if (wait > 0) await new Promise((done) => setTimeout(done, wait))
+      const start = Date.now()
+      const { data } = await api.GET('/comics/{id}', { params: { path: { id } } })
+      lastFull.current = { end: Date.now(), took: Date.now() - start }
+      if (data) {
+        readStamp.current = stamp
+        absorb(data as Episode)
+      }
+    }
+    reading.current = (async () => {
+      try {
+        do {
+          again.current = false
+          await once()
+        } while (again.current)
+      } finally {
+        reading.current = null
+      }
+    })()
+    return reading.current
   }, [id, absorb])
   useEffect(() => void reload(), [reload])
   // Pages placed under older placement rules (bubbles.VERSION) are placed again on open, and on each
