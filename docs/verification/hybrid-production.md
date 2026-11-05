@@ -1330,9 +1330,14 @@ side. The guard disabled `끝까지 실행`, and each page's layout was re-picke
 | From page 2 to 3 the server stopped answering (`/health` over 10 s), and episode reads kept arriving after the tab had left | The run panel's 1.5 s poll started 2.7 s episode reads before the last had finished: 630 stamp asks and 79 back-to-back reads in four minutes, then a backlog of hundreds | One re-read at a time, a call during one making one more after it, and each read spaced by the last one's duration. Afterwards the tab sent about 50 stamp asks a minute, with reads only on change (`d32525f`) |
 | Page 2's first panel: the correction drew 유나's red hair salmon pink | Her sheet held `red hair, pink hair`, both read off her picture (하나's held `grey hair, blue hair`) | A sheet made from a picture keeps its strongest hair and eye colour unless the tagger says they are mixed (`616cb5e`). The existing sheets keep their tags; a new pick reads them again |
 | Page 3 stopped: "found 3 readable frames for 4 after 2 page redraws" | Four full-width rows 289, 250, 191 and 484 px high: MOSS evened the rows, merged two, or drew the people across a gutter | The page is assembled from its scaffold, every frame drawn as a failed frame is redrawn (`a2f3276`) |
+| Page 3, assembled: the boy's hoodie black in the first frame and royal blue in the second and fourth | His sheet held `hoodie` (0.88) with no colour: the hoodie in his picture is two-tone, and black hoodie scored 0.08 under the 0.17 threshold. Where the prose named no colour, each frame redraw chose one | A garment found without a colour keeps the tagger's likeliest colour of it beside it (`97f43da`) |
+| Page 3's third frame, a 4.8:1 close-up: cut through the eyes, showing nose to chin | The redraw at 1536×640 was cut back at its centre. Its first drawing, a good close-up, failed the people check on the chin and shirt the centre kept | The cut moves just enough to hold the faces found on the whole drawing; a face longer than the cut keeps its brows and eyes (`561c776`) |
 
 Seen good on pages 1 and 2:
 - one-point perspective down the aisles;
 - the same library in every frame;
 - the outfits held (her black jacket and grey trousers, his black hoodie and shorts);
 - 민준 a head taller, standing on his staged side.
+
+Page 4 passed on its first composition: one study table and one room in all four frames, each
+lead on their staged side, the outfits held, and a believable eye level.
