@@ -179,10 +179,10 @@ first.
   and depth, where each person stands, their pose and expression, each outfit with its colours
   (the sheet's colours, or one chosen and kept for every panel) and the people's relative
   heights. A shorter prose or an empty setting goes back to the model with the reason. The
-  repaired answer is judged as it is stored (cut to `PROSE[1]`): its prose may fall short down to
-  `models.PROSE_SETTLED` (400; live, a repair left two of 40 panels at 476 and 494), and a
-  missing or shorter prose or an empty setting refuses it too, so an automatic script never
-  stores panels drawn from tags alone. A panel scripted before prose, or by hand in the editor,
+  repaired answer is judged as it is stored, its overlong prose cut to `PROSE[1]`: a prose under
+  `PROSE[0]` or an empty setting refuses it too, so an automatic script never stores panels with
+  short or missing descriptions. Live, a repair once left two of 40 panels at 476 and 494
+  characters; such an answer now stops the script stage, and its retry asks the model again. A panel scripted before prose, or by hand in the editor,
   is drawn from its tags as before, and its page's input hash is unchanged.
 - The page's input hash derives a scene's staging from every page of the episode
   (`hybrid_service.input_hash` takes the pages): a scene spanning pages whose first speaker

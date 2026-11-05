@@ -833,7 +833,8 @@ CUT_SHORT = "A girl sits by the window. " + "rain " * 140  # over PROSE[1], its 
 
 @pytest.mark.parametrize("form,panel,scenes,reason", [
     ("missing prose", {k: v for k, v in pnl("p1", 1).items() if k != "prose"}, SCENES, "panels.0.prose: 0 characters"),
-    ("prose under the floor", {**pnl("p1", 1), "prose": PROSE[:models.PROSE_SETTLED - 1]}, SCENES, "panels.0.prose: "),
+    ("prose one under the minimum", {**pnl("p1", 1), "prose": PROSE[:models.PROSE[0] - 1]}, SCENES,
+     f"panels.0.prose: {models.PROSE[0] - 1} characters as kept"),
     ("prose the cut keeps short", {**pnl("p1", 1), "prose": CUT_SHORT}, SCENES, "panels.0.prose: 26 characters as kept"),
     ("empty setting", pnl("p1", 1), [{**SCENES[0], "setting": ""}, SCENES[1]], "scenes.0.setting: empty"),
 ])  # fmt: skip
@@ -842,11 +843,11 @@ def test_a_repaired_panel_script_still_needs_every_prose_and_setting_as_it_is_st
     answer = panels_answer(panel, *TWO[1:], scenes=scenes)
     with pytest.raises(script.Rejected, match=reason):
         script.generate_panels(Scripted(answer, answer), psnap(), [], [], "gemini", "m", lambda: None, None)
-    # The repaired answer keeps its tolerance: a prose cut to the floor is stored as written.
-    kept = PROSE[:models.PROSE_SETTLED]
-    answer = panels_answer({**pnl("p1", 1), "prose": kept}, *TWO[1:])
-    doc, _ = script.generate_panels(Scripted(answer, answer), psnap(), [], [], "gemini", "m", lambda: None, None)
-    assert doc.panels[0].prose == kept and all(s.setting for s in doc.scenes)
+    # Repaired to exactly the minimum, the answer is stored as written.
+    kept = PROSE[:models.PROSE[0]]
+    repaired = panels_answer({**pnl("p1", 1), "prose": kept}, *TWO[1:])
+    doc, usage = script.generate_panels(Scripted(answer, repaired), psnap(), [], [], "gemini", "m", lambda: None, None)
+    assert len(usage) == 2 and doc.panels[0].prose == kept and all(s.setting for s in doc.scenes)
 
 
 def test_settling_puts_every_refused_craft_rule_right_and_drops_a_broken_continuation():
