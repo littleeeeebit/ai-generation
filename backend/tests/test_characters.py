@@ -184,6 +184,20 @@ def test_a_sheet_keeps_one_hair_and_one_eye_colour_unless_the_picture_mixes_them
     assert cast.appearance(mixed) == "pink hair, red hair, green eyes, blue eyes, braid, black jacket, two-tone hair, heterochromia"
 
 
+def test_a_garment_found_without_a_colour_keeps_the_taggers_likeliest_colour_of_it():
+    # Live: `hoodie` 0.88 with black hoodie at 0.08 (a two-tone hoodie), and the redraws drew it black or blue.
+    found = [Tag("black_hair", GENERAL, .98), Tag("shorts", GENERAL, .95), Tag("hoodie", GENERAL, .88),
+             Tag("black_shorts", GENERAL, .43), Tag("hood_down", GENERAL, .32)]
+    vocabulary = {"black_hoodie", "grey_hoodie", "black_shorts", "grey_shorts", "hoodie", "shorts"}
+    assert cast.uncoloured(found, vocabulary) == {"hoodie"}
+    scored = [*found, Tag("black_hoodie", GENERAL, .082), Tag("grey_hoodie", GENERAL, .049),
+              Tag("grey_shorts", GENERAL, .14), Tag("two-tone_hoodie", GENERAL, .029)]
+    assert cast.appearance(found, scored) == "black hair, shorts, hoodie, black hoodie, black shorts, hood down"
+    # A garment whose colour was found, or a picture with no garment to colour, asks for nothing more.
+    assert cast.uncoloured([Tag("shorts", GENERAL, .9), Tag("black_shorts", GENERAL, .4)], vocabulary) == set()
+    assert cast.appearance(found) == "black hair, shorts, hoodie, black shorts, hood down"
+
+
 def test_a_sheet_locks_only_lasting_traits_never_an_expression_pose_or_framing_with_a_body_word():
     general = lambda _: GENERAL  # noqa: E731
     traits = ("black hair, aqua hair, very long hair, blue eyes, dark skin, large breasts, pointy ears, cat ears, "

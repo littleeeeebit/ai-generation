@@ -165,6 +165,15 @@ first.
   frame centred in the bucket with the edges repeated (`hybrid.pad`) and is cut back
   (`hybrid.cover`). A person's crop grows to the nearest bucket shape inside its frame, or the
   page where the frame cannot hold it (`hybrid.bucket_box`).
+- A redraw is cut back where its faces are (`hybrid.cover`): the cut starts centred and moves
+  along the cut side just enough to hold every face found on the whole drawing. A face longer
+  than a too-short cut keeps its top, brows and eyes, as manga's eye strip does. Live, a
+  close-up drawn at 1536×640 for a frame 4.8 wide to tall was cut through the eyes, and its
+  first drawing failed the people check on the chin and shirt the centre kept.
+- Sheet outfit colours: a garment the tagger finds with none of its colours over the threshold
+  (a two-tone hoodie at 0.88, black hoodie at 0.08) keeps the tagger's likeliest colour of it
+  (`cast.uncoloured`, `cast.appearance`), so every drawing is told the same colour. Live, frames
+  of one page drew the boy's colourless `hoodie` black and blue.
 - Prose and setting are held in the stage state for the phase 19.5 base, like the sounds'
   placement fields (`service.TEXT_HELD`).
 

@@ -485,7 +485,12 @@ def create_app(
     async def artifact_appearance(id: int, request: Request):
         """The tags a character sheet made from this image starts with."""
         rows = await artifact_tags(id, request)
-        return {"tags": cast.appearance([tagger_mod.Tag(r.tag, r.category, r.score) for r in rows])}
+        found = [tagger_mod.Tag(r.tag, r.category, r.score) for r in rows]
+        scored = []
+        if cast.uncoloured(found, tagger.vocabulary()):  # the picture again, for the garment's colour
+            art = store(request).get(Artifact, id)
+            scored = await asyncio.to_thread(tagger.scores, load_still(settings.data_dir / art.path))
+        return {"tags": cast.appearance(found, scored)}
 
     @app.post("/uploads", response_model=Uploaded)
     async def upload(
