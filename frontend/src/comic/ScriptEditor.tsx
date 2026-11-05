@@ -622,10 +622,10 @@ function handPanels(episode: Episode): PanelsDoc | null {
     return Array.from({ length: sp.target_panel_count }, (_, i): PanelScript => ({
       id: frames[i]?.id ?? crypto.randomUUID(), page_id: sp.id!, order: i, scene_id: scene.id, cast_refs: [],
       shot: HAND_SHOTS[i % HAND_SHOTS.length], angle: 'eye_level', action_tags: '', composition: '', visual_tags: '', emphasis: i === 0 ? 0.9 : 0.5,
-      continues_from: null, lines: [], sfx: [],
+      continues_from: null, lines: [], sfx: [], prose: '',
     }))
   })
-  return { version: 1, scenes: [{ ...scene, staging: scene.staging ?? [] }], extras: [], panels }
+  return { version: 1, scenes: [{ ...scene, staging: scene.staging ?? [], setting: scene.setting ?? '' }], extras: [], panels }
 }
 
 /** The script's third stage: the accepted split to every panel of the episode in one call, with

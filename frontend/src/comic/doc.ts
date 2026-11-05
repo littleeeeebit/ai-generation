@@ -88,6 +88,7 @@ export type Panel = {
   pose?: PanelPose; controls?: PanelControl[] // absent on a panel made here: the server's defaults
   anchors?: SpeakerAnchor[]; protected?: Region[]; staging_kept?: number | null
   image_id: number | null; seed: number | null; render_size: [number, number] | null; mirror?: boolean
+  prose?: string // the accepted script's prose; absent, the server keeps what it holds (service.TEXT_HELD)
 }
 /** `auto` takes the library's best fit at render time, `pinned` the entry at `pose_revision`, `off`
  * none. strength/start/end drive the pose control; `fit` places the pose in the render size. */
@@ -100,8 +101,9 @@ export type PanelControl = { type: 'depth' | 'any'; map: number; strength: numbe
 /** `layout_id`: the library template the frames were last set from (they may be edited since). */
 export type Page = { id: string; index: number; side: 'left' | 'right'; panels: Panel[]; bubbles: Bubble[]; sfx: Sfx[]; layout_id?: string | null }
 /** Where and when panels happen: a location sheet and the scene's own tags. `staging` (phase 19.5):
- *  who stands where, right to left (cast refs); empty, the speaking order (staged). */
-export type Scene = { id: string; location_id: number | null; lighting_tags: string; time_tags: string; staging?: string[] }
+ *  who stands where, right to left (cast refs); empty, the speaking order (staged). `setting`: the
+ *  scene's place in prose; absent, the server keeps what it holds (service.TEXT_HELD). */
+export type Scene = { id: string; location_id: number | null; lighting_tags: string; time_tags: string; staging?: string[]; setting?: string }
 
 /** A scene's effective staging, right to left (staging.of): its own list of people its panels draw,
  *  else who speaks, in the order they first do (reading order), then the leads who never speak. */
