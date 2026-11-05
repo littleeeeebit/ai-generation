@@ -190,4 +190,27 @@ def appearance(found) -> str:
 
     names = [t.name for t in found if t.category == CHARACTER]
     names += [t.name for t in found if t.category == GENERAL and keep(t.name)]
+    names = [n for n in names if n not in _lesser_colours(found)]
     return ", ".join(prompt.escape(tags.render(n)) for n in names)
+
+
+# Live: a red-haired candidate's sheet kept `red hair, pink hair` and a grey-haired one's `grey hair,
+# blue hair`, and every correction drew the hair halfway between. A picture shows one hair colour (and
+# one eye colour) unless the tagger also says the hair or eyes are of several.
+MIXED = {"_hair": {"multicolored_hair", "two-tone_hair", "gradient_hair", "streaked_hair", "colored_inner_hair",
+                   "split-color_hair"},
+         "_eyes": {"heterochromia", "multicolored_eyes"}}
+
+
+def _lesser_colours(found) -> set[str]:
+    """The hair and eye colour tags below the strongest of their part, unless that part is mixed."""
+    from studio.comic import staging
+
+    names = {t.name for t in found}
+    out = set()
+    for part, mixed in MIXED.items():
+        colours = sorted((t for t in found if t.category == GENERAL and t.name.endswith(part) and staging.kind(t.name) == "colour"),
+                         key=lambda t: -t.score)
+        if not names & mixed:
+            out |= {t.name for t in colours[1:]}
+    return out

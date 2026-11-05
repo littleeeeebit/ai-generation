@@ -175,6 +175,15 @@ def test_appearance_keeps_the_character_and_its_look():
     assert cast.appearance(FOUND) == "aoi \\(x\\), long hair, blue eyes, school uniform, hair ribbon"
 
 
+def test_a_sheet_keeps_one_hair_and_one_eye_colour_unless_the_picture_mixes_them():
+    # Live: `red hair, pink hair` on one sheet, and every correction drew the hair halfway between.
+    found = [Tag("pink_hair", GENERAL, .41), Tag("red_hair", GENERAL, .93), Tag("green_eyes", GENERAL, .9),
+             Tag("blue_eyes", GENERAL, .36), Tag("braid", GENERAL, .8), Tag("black_jacket", GENERAL, .7)]
+    assert cast.appearance(found) == "red hair, green eyes, braid, black jacket"
+    mixed = [*found, Tag("two-tone_hair", GENERAL, .6), Tag("heterochromia", GENERAL, .5)]
+    assert cast.appearance(mixed) == "pink hair, red hair, green eyes, blue eyes, braid, black jacket, two-tone hair, heterochromia"
+
+
 def test_a_sheet_locks_only_lasting_traits_never_an_expression_pose_or_framing_with_a_body_word():
     general = lambda _: GENERAL  # noqa: E731
     traits = ("black hair, aqua hair, very long hair, blue eyes, dark skin, large breasts, pointy ears, cat ears, "
