@@ -19,7 +19,6 @@ from test_comic import (
     new_episode,
     render_panel,
     save,
-    wait_for_asset,
     with_prompt,
 )
 
