@@ -123,23 +123,46 @@ def width(text: str, font_id: str, px: float) -> float:
 
 
 def wrap(text: str, font_id: str, px: float, max_width: float, force: bool = False) -> list[str] | None:
-    """Greedy wrapping at eojeol (whitespace) boundaries, explicit breaks kept. None when an
-    eojeol alone is wider than `max_width`: Hangul syllables are never split (`force` puts it
-    on a line of its own instead, too wide)."""
+    """Wrapping at eojeol (whitespace) boundaries, explicit breaks kept: as few lines as greedy
+    wrapping makes, broken as evenly as they go (_even). None when an eojeol alone is wider than
+    `max_width`: Hangul syllables are never split (`force` puts it on a line of its own instead,
+    too wide)."""
     out = []
     for para in text.split("\n"):
-        line = ""
-        for word in para.split():
+        words, line, n = para.split(), "", 1
+        for word in words:
             if not force and width(word, font_id, px) > max_width:
                 return None
             joined = f"{line} {word}" if line else word
             if line and width(joined, font_id, px) > max_width:
-                out.append(line)
-                line = word
+                line, n = word, n + 1
             else:
                 line = joined
-        out.append(line)
+        out.extend(_even(words, n, lambda s: width(s, font_id, px), max_width) if words else [""])
     return out
+
+
+def _even(words: list[str], n: int, measure, max_width: float) -> list[str]:
+    """`words` on `n` lines, each within `max_width` (or one word alone), with the least sum of
+    squared slack. Live: greedy breaks at a balloon's narrow width left one short eojeol alone in
+    the middle ("혼자서도 할 / 수 / 있었거든요?!"); lettered centred, even lines read as phrases."""
+    k = len(words)
+    best = {(0, 0): (0.0, [])}
+    for lines in range(1, n + 1):
+        for end in range(lines, k + 1):
+            options = []
+            for start in range(lines - 1, end):
+                if (start, lines - 1) not in best:
+                    continue
+                text = " ".join(words[start:end])
+                w = measure(text)
+                if w > max_width and end - start > 1:
+                    continue
+                cost, kept = best[(start, lines - 1)]
+                options.append((cost + max(0.0, max_width - w) ** 2, [*kept, text]))
+            if options:
+                best[(end, lines)] = min(options, key=lambda o: o[0])
+    return best[(k, n)][1]
 
 
 def block_height(n: int, px: float) -> float:

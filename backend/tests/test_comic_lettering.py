@@ -76,6 +76,14 @@ def test_wrapping_breaks_at_eojeol_keeps_explicit_breaks_and_mixed_scripts():
     assert L.wrap(f"네 {long}", "noto-sans-kr", 38, 200, force=True) == ["네", long]
 
 
+def test_wrapped_lines_are_as_many_as_greedy_breaks_make_but_even_so_no_short_eojeol_stands_alone():
+    # live: "혼자서도 할 / 수 / 있었거든요?!" and "그래, 혼자 / 잘 / 해보시지." in narrow balloons
+    for text, even in [("혼자서도 할 수 있었거든요?!", ["혼자서도", "할 수", "있었거든요?!"]),
+                       ("그래, 혼자 잘 해보시지.", ["그래,", "혼자 잘", "해보시지."])]:
+        narrow = L.width(text.split()[-1], "noto-sans-kr", 30) * 1.02
+        assert L.wrap(text, "noto-sans-kr", 30, narrow) == even
+
+
 def test_missing_glyphs_fall_back_to_noto_in_their_own_run():
     # Gaegu has neither 똠 nor the ellipsis; they are drawn by Noto Sans KR, never by a renderer's guess.
     runs = L.runs("아…똠", "gaegu")

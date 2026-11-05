@@ -451,6 +451,18 @@ def test_a_sound_is_drawn_to_its_maker_and_turned_along_the_bearing_unless_the_s
     assert float(bubbles.bearing((0, 0), 10, -100)) == -45 and float(bubbles.bearing((0, 0), -10, -1)) == pytest.approx(5.71, abs=0.01)
 
 
+def test_a_sound_nobody_makes_stays_off_the_bodies_its_makers_sound_may_cover():
+    # live: rain ("주룩주룩"), drawn to the art's centre, covered a walking couple
+    r = rec(faces=[(0.42, 0.12, 0.58, 0.25)], bodies=[(0.3, 0.1, 0.7, 0.6)], size=PAGE_SIZE)
+    page = sound_page(Sfx(text="주룩주룩", x=0.5, y=0.5, size="medium"), leads=())
+    rs = {str(page.panels[0].id): r}
+    out, records = bubbles.place(page, rs, {})
+    assert records[str(out.sfx[0].id)]["explain"]["body"] == 0
+    made = page.model_copy(deep=True)
+    made.sfx[0].anchor = "lead:1"  # a sound someone makes may still lie on a body
+    assert bubbles.place(made, rs, {})[1][str(made.sfx[0].id)]["explain"]["weights"] == bubbles.SFX_WEIGHTS
+
+
 def test_a_locked_sound_or_one_in_no_panel_keeps_its_box():
     locked = Sfx(text="쾅", x=0.3, y=0.4, font_px=200, rotation=7, position_locked=True)
     gutter = Sfx(text="휙", x=0.99, y=0.99)  # outside the frame
