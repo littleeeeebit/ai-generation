@@ -55,6 +55,20 @@ def test_a_shared_border_line_splits_frames_only_where_a_frame_was_requested():
         hybrid.frames(image, 5)
 
 
+def test_an_empty_strip_panel_drawn_against_a_frame_is_cut_off_but_a_white_sky_stays():
+    # Live (page 1): MOSS drew a thin empty strip with its own border above a frame; the frame's cut
+    # carried a white band and a second border line.
+    image = page((1024, 1440), [1, 1])
+    before = hybrid.frames(image, 2)
+    (a, top, c, _), (_, sky, _, _) = before[1], before[0]
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((a + 2, top + 2, c - 2, top + 32), fill="white")  # the strip: blank...
+    draw.rectangle((a, top + 33, c, top + 36), fill="black")  # ...closed by its own line, then the art
+    draw.rectangle((a + 2, sky + 2, c - 2, sky + 40), fill="white")  # the frame above: a white sky, no line
+    found = hybrid.frames(image, 2)
+    assert found[1] == (a, top + 33, c, before[1][3]) and found[0] == before[0]
+
+
 def test_slanted_gutters_keep_the_actual_polygons_and_read_right_to_left():
     from studio.comic.models import Page, Panel, overlaps
     from studio.comic import hybrid_service

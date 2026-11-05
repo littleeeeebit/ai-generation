@@ -70,6 +70,11 @@ shared rules. None of them looks up a page, frame or coordinate.
 - Frames: when fewer frames are found than requested, a frame is split along a thin,
   straight ink line. Ink must be clear on both sides, and the line must lie within
   `BORDER_SNAP` of a requested frame edge. Both parts must be at least `MIN_FRAME`.
+- Strips: MOSS sometimes draws a thin empty strip panel against a frame. When a frame's outer
+  `STRIP_BAND` (10%) runs from the edge through its border, at least a gutter's width of blank
+  rows (`BLANK_ROW` white), then a second full line before the art, the frame starts at that
+  line. A white sky beside the border has no second line and stays. Replayed over the 31 saved
+  compositions, it moves only the one frame it was found on.
 - People: a near figure with no face, no reliable head landmarks and no reliable torso
   landmark is a fragment, such as hands or feet. It is left as drawn and counted out of
   assignment. Its visible part is protected, and it anchors the tail of the one

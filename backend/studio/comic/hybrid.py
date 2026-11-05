@@ -1,5 +1,6 @@
 """Image-derived geometry and safety checks for the shared MOSS/Anima comic recipe."""
 
+import itertools
 import math
 
 import cv2
@@ -89,7 +90,45 @@ def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, in
         found = _shared_borders(ink, found, count, requested)
     if len(found) != count:
         raise Review(f"found {len(found)} readable frames for {count} scripted panels; inspect the page borders")
-    return found
+    return [_trim_strips(white, ink, f, gap) for f in found]
+
+
+# Live: MOSS drew a thin empty strip panel (6% of the frame high) above a frame, against its border;
+# the frame was found with the strip in it, and its cut carried a white band and a second border.
+STRIP_BAND = .1  # how deep into a frame such a strip may reach: the outer band _border_lines leaves to its own border
+BLANK_ROW = .97  # the white share of a row (or column) of the strip
+SOFT_ROWS = 2  # rows a line's anti-aliased edge spans (live: one grey row each side of a 4-row line)
+
+
+def _trim_strips(white, ink, box, gap):
+    """The frame without an empty strip panel along any side: from the edge inward, its border line,
+    at least `gap` blank rows (a gutter's width, as frames reads gutters), then another full line
+    before the art. A white sky beside the border (no second line) is art and stays."""
+    a, b, c, d = box
+    sides = ((1, b, d, a, c, 1), (1, d - 1, b - 1, a, c, -1), (0, a, c, b, d, 1), (0, c - 1, a - 1, b, d, -1))
+    out = [a, b, c, d]
+    for axis, start, stop, lo, hi, step in sides:
+        band = round(abs(stop - start) * STRIP_BAND)
+        kinds = []
+        for i in range(start, start + step * band, step):
+            row_ink = ink[i, lo:hi] if axis == 1 else ink[lo:hi, i]
+            row_white = white[i, lo:hi] if axis == 1 else white[lo:hi, i]
+            kinds.append("line" if row_ink.mean() >= SHARED_BORDER else "white" if row_white.mean() >= BLANK_ROW else "art")
+        runs, at = [], 0  # (kind, offset from the edge, rows); a line's anti-aliased edge rows are not art
+        for k, g in itertools.groupby(kinds):
+            n = len(list(g))
+            if not (k == "art" and n <= SOFT_ROWS and at + n < len(kinds)) and not (runs and runs[-1][0] == k):
+                runs.append((k, at, n))
+            elif runs and runs[-1][0] == k:
+                runs[-1] = (k, runs[-1][1], runs[-1][2] + n)
+            at += n
+        names = [k for k, *_ in runs]
+        # border line (or none at the very edge), blank, a second line, then the art
+        first = 1 if names[:1] == ["line"] else 0
+        if names[first:first + 3] == ["white", "line", "art"] and runs[first][2] >= gap:
+            inner = start + step * runs[first + 1][1]  # where the second line begins
+            out[axis + (0 if step > 0 else 2)] = inner if step > 0 else inner + 1
+    return tuple(out)
 
 
 SHARED_BORDER = .85  # the share of a frame's width (or height) a shared border line covers in ink
