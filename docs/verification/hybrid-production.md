@@ -1334,6 +1334,7 @@ side. The guard disabled `끝까지 실행`, and each page's layout was re-picke
 | Page 3's third frame, a 4.8:1 close-up: cut through the eyes, showing nose to chin | The redraw at 1536×640 was cut back at its centre. Its first drawing, a good close-up, failed the people check on the chin and shirt the centre kept | The cut moves just enough to hold the faces found on the whole drawing; a face longer than the cut keeps its brows and eyes (`561c776`) |
 | Page 5 stopped: "panel 4: the speaker has no visible balloon tail" | A long thought of the small far girl was placed at the largest size against her protected head. Too near for a tail cost no more than the panel's far corner, and nothing flagged it. Replaying the saved placement reproduced it | Positions with room for a tail come first, before a smaller size is tried; the replay gives the balloon a tail at cost 1.05 instead of 17.3 (`31f083f`) |
 | Page 5's first frame and page 6's second: black pillars beside the picture, or a thick black border inside the frame | The redraw's margins repeated the frame's edge pixels, and that edge is its ink border: the scaffold frame's 6 px outline became 105 px black bars in the starting sketch, which MOSS kept | The margins repeat the first line inside the outline (`04bfb5b`) |
+| Page 10 stopped: "found 0 foreground people for 1 scripted people after 4 frame redraws" on a 894×306 bust of her | The second redraw drew her well and passed validation, then was refused ("no reliable torso landmark") when seeded again on its correction crop, grown to 1344×768's shape 30 px past the frame's bottom. The last two redraws started from a sketch with black bars above and below (the outline padding) and came back as that flat grey | Seeds are judged on the frame-bound crop in both places (`9048992`); the padding fix (`04bfb5b`) removes the bars |
 
 Seen good on pages 1 and 2:
 - one-point perspective down the aisles;
@@ -1355,3 +1356,7 @@ bottom frame drew his colourless-sheet hoodie teal, and its close-up of him lost
 him to a plain gradient (residual: background drift between frame redraws). Thought balloons sit
 at 27 to 36 px in the handwriting font, within the lettering ladder (`MIN_PX` 24), and read
 smaller than speech at 44 px.
+
+Pages 7 to 9 passed on their first run: the shared umbrella, the rain and each lead's side held
+from frame to frame, with close shots and a wide establishing shot of the library. Page 8's top
+frame still shows the outline padding's bars (drawn before `04bfb5b`).
