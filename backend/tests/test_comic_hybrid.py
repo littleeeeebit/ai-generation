@@ -522,6 +522,22 @@ def test_white_window_reflections_are_not_black_text_and_person_details_are_pres
     assert hybrid.balloon_mask(image, protected).getbbox() is None
 
 
+def test_page_gutters_cut_off_by_a_bleeding_frame_are_not_a_balloon():
+    # Live: the top frame bled to three edges; the lower tiers' white gutters and margin, framing
+    # two panels with a person in each, were taken for one balloon touching both people.
+    image = Image.new("RGB", (400, 500), "white");draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 399, 360), fill=(160, 180, 190), outline="black", width=3)  # bleeds top, left, right
+    protected = Image.new("L", image.size)
+    for x0 in (20, 210):
+        draw.rectangle((x0, 380, x0 + 170, 485), fill=(160, 180, 190), outline="black", width=3)
+        for x in range(x0 + 30, x0 + 150, 12):draw.line((x, 395, x, 470), fill="black", width=3)  # drawn art
+        ImageDraw.Draw(protected).rectangle((x0 + 20, 390, x0 + 150, 480), fill=255)
+    assert hybrid.balloon_mask(image, protected).getbbox() is None
+    draw.ellipse((60, 60, 200, 200), fill="white", outline="black", width=3)  # a balloon in the bled frame
+    for x in (90, 120, 150):draw.rectangle((x, 120, x + 10, 140), fill="black")
+    assert hybrid.balloon_mask(image, protected).getpixel((130, 100)) == 255
+
+
 def test_cleanup_that_would_touch_a_person_requires_review():
     protected = Image.new("L", (400, 500));ImageDraw.Draw(protected).rectangle((100, 100, 200, 220), fill=255)
     with pytest.raises(hybrid.Review, match="protected person"):

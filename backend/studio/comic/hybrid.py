@@ -486,6 +486,10 @@ def balloon_mask(image: Image.Image, protected: Image.Image) -> Image.Image:
         x, y, cw, ch = cv2.boundingRect(contour);area = cv2.contourArea(contour)
         if tree[0, i, 3] != -1 or area < w * h * .001 or area > w * h * .3 or min(cw, ch) < min(w, h) * .025:
             continue
+        # White reaching the canvas edge is the page's margin and gutters (live: a top frame bled to
+        # three edges, cutting the lower tiers' gutters off as one region under the area cap).
+        if x == 0 or y == 0 or x + cw == w or y + ch == h:
+            continue
         holes, child = [], int(tree[0, i, 2])
         while child != -1:
             if cv2.contourArea(contours[child]) >= 3:
