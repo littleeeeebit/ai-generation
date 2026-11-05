@@ -513,20 +513,13 @@ def cover(drawn, size, faces=()):
     return scaled, (x, y, x + size[0], y + size[1])
 
 
-def pad(image: Image.Image, canvas) -> Image.Image:
-    """`image` scaled uniformly into the centre of `canvas`, where cover(canvas, image.size) cuts it
-    back out; the margins repeat its edge pixels, so no figure is mirrored into them. An ink outline
-    (outer lines at least SHARED_BORDER ink, within STRIP_BAND of the edge) is not repeated: the
-    margins repeat the first line inside it. Live: a frame's 6 px border repeated into black bars
-    beside it, and MOSS drew them as pillars the cut kept."""
-    k = max(image.width / canvas[0], image.height / canvas[1])
-    inner = (min(canvas[0], round(image.width / k)), min(canvas[1], round(image.height / k)))
-    x, y = (canvas[0] - inner[0]) // 2, (canvas[1] - inner[1]) // 2
-    a = np.asarray(image.convert("RGB").resize(inner, Image.Resampling.LANCZOS))
+def outline(a: np.ndarray) -> tuple[int, int, int, int]:
+    """The depth of a frame's ink outline on its top, bottom, left and right (0 where it has none):
+    outer lines at least SHARED_BORDER ink within STRIP_BAND of the edge, starting within SOFT_ROWS
+    of it, plus the SOFT_ROWS anti-aliased each side."""
     ink = a.max(axis=2) < INK
 
-    def outline(shares) -> int:
-        """The lines from the edge through its ink outline and the SOFT_ROWS anti-aliased each side."""
+    def depth(shares) -> int:
         band = int(len(shares) * STRIP_BAND)
         lines = [i for i in range(band) if shares[i] >= SHARED_BORDER]
         if not lines or lines[0] > SOFT_ROWS:
@@ -537,7 +530,20 @@ def pad(image: Image.Image, canvas) -> Image.Image:
         return min(n + 1 + SOFT_ROWS, band) if n + 1 < band else 0
 
     rows, cols = ink.mean(axis=1), ink.mean(axis=0)
-    t, b, l, r = outline(rows), outline(rows[::-1]), outline(cols), outline(cols[::-1])
+    return depth(rows), depth(rows[::-1]), depth(cols), depth(cols[::-1])
+
+
+def pad(image: Image.Image, canvas) -> Image.Image:
+    """`image` scaled uniformly into the centre of `canvas`, where cover(canvas, image.size) cuts it
+    back out; the margins repeat its edge pixels, so no figure is mirrored into them. An ink outline
+    (outer lines at least SHARED_BORDER ink, within STRIP_BAND of the edge) is not repeated: the
+    margins repeat the first line inside it. Live: a frame's 6 px border repeated into black bars
+    beside it, and MOSS drew them as pillars the cut kept."""
+    k = max(image.width / canvas[0], image.height / canvas[1])
+    inner = (min(canvas[0], round(image.width / k)), min(canvas[1], round(image.height / k)))
+    x, y = (canvas[0] - inner[0]) // 2, (canvas[1] - inner[1]) // 2
+    a = np.asarray(image.convert("RGB").resize(inner, Image.Resampling.LANCZOS))
+    t, b, l, r = outline(a)
     core = a[t:inner[1] - b, l:inner[0] - r]
     out = np.pad(core, ((y + t, canvas[1] - inner[1] - y + b), (x + l, canvas[0] - inner[0] - x + r), (0, 0)), mode="edge")
     out[y:y + inner[1], x:x + inner[0]] = a

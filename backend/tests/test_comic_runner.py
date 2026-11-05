@@ -608,7 +608,7 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
         return real(im,*args,**kwargs)
     monkeypatch.setattr(detector,name,detect)
     ep=run_to(w,episode(w))
-    assert ep['run']['status']=='done',ep['run']
+    assert ep['run']['status']=='done',ep['run'].get('error')
     assert len(w.t2i.requests)==2
     composition,redraw=w.t2i.requests
     # The page's reference picture stays on the page: a frame redraw pasted it as a second person.
@@ -643,6 +643,13 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert not any(a.pipeline=='comic.page_scaffold' and json.loads(a.request_json)['size']==[box[2]-box[0],box[3]-box[1]]
                    for a in made.values())
     assert any(a.pipeline=='comic.hybrid_crop' and json.loads(a.request_json).get('box')==box for a in made.values())
+    # The redraw is pasted inside the frame's own ink outline, which stays on the page.
+    composite=next(a for a in made.values() if a.pipeline=='comic.hybrid_composite')
+    [piece]=json.loads(composite.request_json)['pieces']
+    inside=piece['box']
+    assert box[0]<inside[0] and box[1]<inside[1] and inside[2]<box[2] and inside[3]<box[3]
+    page=Image.open(io.BytesIO(w.c.get(f'/artifacts/{composite.id}/file').content)).convert('L')
+    assert page.getpixel((box[0]+1,(box[1]+box[3])//2))<60
 
 
 @pytest.mark.parametrize('failure',['count','pose'])

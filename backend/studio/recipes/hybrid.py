@@ -209,12 +209,19 @@ class ComicHybrid:
                 if 'drawn_faces' not in receipt:
                     receipt['drawn_faces']=[list(b) for b,_ in self.faces.detect(self._image(ctx,redrawn))]
                 scaled,cut_box=hybrid.cover((w,h),(fw,fh),receipt['drawn_faces'])
+                # Only the inside of the frame's own ink outline is replaced: the redraw is drawn edge to
+                # edge, and pasted over the whole box it erased the border (live: every redrawn frame of
+                # a page borderless).
+                t,b,l,r=hybrid.outline(np.asarray(self._image(ctx,init)))
+                inside=[frame[0]+l,frame[1]+t,frame[2]-r,frame[3]-b]
                 [resized]=self._step(req,ctx,f'redraw-resize:{pi}:{attempt}','comic.page_cut',
-                    {'source':redrawn,'size':list(scaled),'boxes':[list(cut_box)]})
+                    {'source':redrawn,'size':list(scaled),'boxes':[[cut_box[0]+l,cut_box[1]+t,cut_box[2]-r,cut_box[3]-b]]})
+                [before]=self._step(req,ctx,f'redraw-inside:{pi}','comic.hybrid_crop',
+                    {'source':original,'box':inside,'resize':False})
                 [mask]=self._step(req,ctx,f'redraw-mask:{pi}','comic.hybrid_mask',
-                    {'source':init,'polygons':[[(0,0),(fw-1,0),(fw-1,fh-1),(0,fh-1)]]})
+                    {'source':before,'polygons':[[(0,0),(fw-l-r-1,0),(fw-l-r-1,fh-t-b-1),(0,fh-t-b-1)]]})
                 [source]=self._step(req,ctx,f'redraw-composite:{pi}:{attempt}','comic.hybrid_composite',
-                    {'source':original,'pieces':[{'before':init,'corrected':resized,'mask':mask,'box':list(frame)}]})
+                    {'source':original,'pieces':[{'before':before,'corrected':resized,'mask':mask,'box':inside}]})
                 ctx.engine.lend_if_cheap()
             cut=self._image(ctx,source).crop(frame)
             if receipt.get('source')!=source or 'detected_faces' not in receipt:

@@ -190,6 +190,9 @@ first.
   frame centred in the bucket with the edges repeated (`hybrid.pad`) and is cut back
   (`hybrid.cover`). A person's crop grows to the nearest bucket shape inside its frame, or the
   page where the frame cannot hold it (`hybrid.bucket_box`).
+- A redraw replaces only the inside of its frame's ink outline (`hybrid.outline`); the outline stays
+  on the page. Live, the redraw was drawn edge to edge and pasted over the whole frame box, and
+  every redrawn frame of a page lost its border.
 - A redraw's margins repeat the inside of its frame's ink outline, not the outline (`hybrid.pad`):
   outer lines at least `SHARED_BORDER` ink within `STRIP_BAND` of the edge, with `SOFT_ROWS`
   anti-aliased lines each side, are skipped. Live, a scaffold frame's 6 px border repeated into

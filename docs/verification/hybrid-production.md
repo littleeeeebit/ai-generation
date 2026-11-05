@@ -1366,3 +1366,24 @@ smaller than speech at 44 px.
 Pages 7 to 9 passed on their first run: the shared umbrella, the rain and each lead's side held
 from frame to frame, with close shots and a wide establishing shot of the library. Page 8's top
 frame still shows the outline padding's bars (drawn before `04bfb5b`).
+
+## Fourth run: a fresh episode on the fixes (2026-11-05)
+
+A new episode, "비 오는 날의 도서관", was built in the editor:
+- style `@wagashi \(dagashiya\)`;
+- 태준, made into a sheet from candidate 3 of three (black hair, blue sweater, black pants);
+- 소라, the youthful heroine, from candidate 1 (red ponytail, brown cardigan, grey pleated skirt);
+- the same situation with the new names, and 10 pages.
+
+Both sheets came out with one hair colour and coloured garments (`616cb5e`, `97f43da`). The
+height words (`average height`, `petite, short`) were added on the Characters screen. One press
+of `끝까지 실행` wrote the script, chose the layouts and started drawing.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Pages 1 and 3: every redrawn frame had no black frame outline | The redraw is drawn edge to edge and was pasted over the whole frame box, border included | Only the inside of the frame's own ink outline is replaced (`hybrid.outline`, shared with `hybrid.pad`); the backend was restarted on it at page 4 and the run resumed |
+
+Page 1 held her outfit across three frames. Its top-right frame (her full-body reach, 192×330)
+meets the close-up beside it at a single ink line instead of a white gutter. Page 2 kept one
+library and both outfits through the book hand-off. Page 3 has her pointing at him down an
+aisle with one-point perspective.
