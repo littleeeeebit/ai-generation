@@ -174,6 +174,7 @@ class ComicHybrid:
         for attempt in range(hybrid.FRAME_REDRAWS+1):
             if attempt>=len(attempts):attempts.append({'attempt':attempt,'artifact':source})
             receipt=attempts[attempt]
+            if not attempt and analysis.get('assembled'):continue  # the scaffold's empty frame: drawn first
             if attempt:
                 [init]=self._step(req,ctx,f'redraw-init:{pi}','comic.hybrid_crop',
                     {'source':record['init_source'],'box':list(frame),'resize':False})
@@ -308,7 +309,14 @@ class ComicHybrid:
                 polygons=hybrid.frame_polygons(drawn,len(req.panels),req.frames);break
             except hybrid.Review as e:
                 redrawn.append({'raw':raw,'review':str(e)})
-                if attempt==hybrid.PAGE_REDRAWS:raise hybrid.Review(f'{e} after {attempt} page redraws')
+                if attempt<hybrid.PAGE_REDRAWS:continue
+                if req.frames is None:raise hybrid.Review(f'{e} after {attempt} page redraws')
+                # Live: a page of four full-width rows (289, 250, 191 and 484 px) was drawn three times
+                # with its rows evened out or merged. Its scaffold is then the page, and every frame
+                # is drawn into it the way a failed frame is redrawn (_frame_people, `assembled`).
+                raw=scaffold;drawn=self._image(ctx,raw)
+                polygons=hybrid.frame_polygons(drawn,len(req.panels),req.frames)
+        assembled=raw==image.get('init') and req.frames is not None
         image=drawn
         if receipt and receipt['v']==1 and receipt['analysis']['raw']==raw:
             analysis=copy.deepcopy(receipt['analysis'])
@@ -332,7 +340,7 @@ class ComicHybrid:
         else:
             previous=cached[2]['hybrid'].get('analysis',{})
             source=raw
-            analysis={'raw':raw,'frames':[],'panels':[],**({'redrawn':redrawn} if redrawn else {})}
+            analysis={'raw':raw,'frames':[],'panels':[],**({'redrawn':redrawn} if redrawn else {}),**({'assembled':True} if assembled else {})}
             self._progress(req,ctx,'validate-frames',analysis=analysis)
             frames=[(min(x for x,y in poly),min(y for x,y in poly),max(x for x,y in poly),max(y for x,y in poly)) for poly in polygons]
             ctx.engine.lend_if_cheap()

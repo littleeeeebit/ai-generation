@@ -670,22 +670,34 @@ def test_people_failures_stop_after_the_frame_redraws_and_retry_never_resamples(
 
 
 @pytest.mark.parametrize('unreadable',[1,1+hybrid.PAGE_REDRAWS])
-def test_a_composition_whose_frames_cannot_be_read_is_redrawn_and_a_resume_reuses_the_drawings(world,monkeypatch,unreadable):
+def test_a_composition_whose_frames_cannot_be_read_is_redrawn_then_assembled_frame_by_frame(world,monkeypatch,unreadable):
     w=world;real=hybrid.frame_polygons;calls=[]
     def found(image,count,requested=None):
         calls.append(image.size)
         if len(calls)<=unreadable:raise hybrid.Review(f'found {count-1} readable frames for {count} scripted panels')
         return real(image,count,requested)
     monkeypatch.setattr(hybrid,'frame_polygons',found)
+    from studio.comic import service
+    from studio.jobs.store import Episode
+
     ep=run_to(w,episode(w))
+    assert ep['run']['status']=='done',ep['run']
     drawn=min(unreadable+1,1+hybrid.PAGE_REDRAWS)
-    assert len(w.t2i.requests)==len({r['seed'] for r in w.t2i.requests})==drawn
+    pages=[r for r in w.t2i.requests if 'Exactly TWO panels' in r['prompt']]
+    assert len(pages)==len({r['seed'] for r in pages})==drawn
+    st=service.state(w.c.app.state.store.get(Episode,ep['id']))
+    run=next(r for r in st['runs'].values() if r['stage']=='page')
+    analysis=run['hybrid']['analysis'];made={a.id:a for a in w.c.app.state.store.job_artifacts(run['job_id'])}
     if unreadable>hybrid.PAGE_REDRAWS:
-        assert ep['run']['status']=='stopped' and f'after {hybrid.PAGE_REDRAWS} page redraws' in ep['run']['error']
-        ep=resume(w,ep)  # the saved drawings are read again (this time readable), none drawn anew
-        assert ep['run']['status']=='done' and len(w.t2i.requests)==drawn
+        # No drawing could be read: the scaffold is the page, and every frame is drawn into it as a
+        # failed frame is redrawn, from its own scaffold; the empty frame is never checked.
+        assert analysis['assembled'] and made[analysis['raw']].pipeline=='comic.page_scaffold'
+        assert len(analysis['redrawn'])==1+hybrid.PAGE_REDRAWS and len(w.t2i.requests)==drawn+len(analysis['panels'])
+        for record in analysis['panels']:
+            assert [a['attempt'] for a in record['attempts']]==[0,1] and 'source' not in record['attempts'][0]
+            assert record['people'] and all(p['source']!=analysis['raw'] for p in record['people'])
     else:
-        assert ep['run']['status']=='done',ep['run']
+        assert 'assembled' not in analysis and len(w.t2i.requests)==drawn
 
 
 @pytest.mark.parametrize('saved_state',['pending','checkpoint'])
