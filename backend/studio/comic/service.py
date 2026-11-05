@@ -2579,7 +2579,7 @@ def sync_balloon_art(page: Page, settings_: EpisodeSettings | None = None, sourc
                 # Older documents retained the contour and confidence even during a fit fallback.
                 b.generated.interior_detection = "manual" if b.generated.detection == "manual" or b.generated.confidence == 1 else "accepted"
             room = bubbles.generated_room(b.generated.interior_polygon)
-            if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room, *lettering.text_px(p)) is None:
+            if lettering.fit_text(line.text, (fid := b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion]), room, *lettering.text_px(p, fid)) is None:
                 b.generated.detection = "fallback_vector"
                 b.generated.reason = "the line does not fit the stored interior at the minimum font size"
             else:
@@ -2705,7 +2705,7 @@ def manual_interior(store: Store, ep: Episode, revision: int, bubble_id: str, po
                 if im.size != (art.width, art.height) or not np.asarray(im.convert("L"))[mask > 0].all():
                     raise Invalid("the interior polygon must stay inside the generated artwork mask")
             room = bubbles.generated_room(polygon)
-            if lettering.fit_text(line.text, b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion], room, *lettering.text_px(p)) is None:
+            if lettering.fit_text(line.text, (fid := b.style_overrides.font_id or lettering.EMOTION_FONT[line.emotion]), room, *lettering.text_px(p, fid)) is None:
                 raise Invalid("the line does not fit this interior at the minimum font size")
             g.interior_polygon, g.interior, g.detection, g.reason, g.confidence = polygon, room, "manual", None, 1
             g.interior_detection = "manual"
@@ -3952,11 +3952,11 @@ def unfinished(page: Page) -> str | None:
     owners = page.owners()
     for b in page.bubbles:
         panel_, line = owners[b.line_id]
-        if line.text.strip() and lettering.bubble(b, line, panel_).overflow:
+        if line.text.strip() and (lay := lettering.bubble(b, line, panel_)).overflow:
             n = panel_.lines.index(line) + 1
             return (
                 f"page {page.index + 1}, panel {panel_.order + 1}: line {n} does not fit its balloon even at "
-                f"{lettering.text_px(panel_)[0]} px; shorten it, add a break or make the balloon larger"
+                f"{lay.font_px} px; shorten it, add a break or make the balloon larger"
             )
     return None
 

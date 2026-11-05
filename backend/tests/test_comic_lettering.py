@@ -266,3 +266,11 @@ def test_scale_follows_area_not_aspect():
     # A balloon in a reference panel letters from DEFAULT_PX; one in four times the area from twice it.
     assert L.text_px(ref) == (L.MIN_PX, L.DEFAULT_PX)
     assert L.text_px(models.Panel(polygon=models.rect(0.05, 0.05, 2 * 0.2**0.5, 2 * 0.2**0.5))) == (2 * L.MIN_PX, 2 * L.DEFAULT_PX)
+    # Live: a thought in Gaegu at the 24 px floor drew its syllables like speech at 17 px. Each font's
+    # range is scaled by how much smaller it draws them, so every emotion reaches one drawn floor.
+    for kind, font_id in L.EMOTION_FONT.items():
+        lo, hi = L.text_px(ref, font_id)
+        drawn = lo * L.font(font_id).size
+        assert abs(drawn - L.MIN_PX * L.font(L.FALLBACK).size) <= L.font(font_id).size, kind
+        assert lo >= L.MIN_PX and hi >= L.DEFAULT_PX
+    assert L.text_px(ref, "gaegu")[0] > L.text_px(ref)[0] * 1.3

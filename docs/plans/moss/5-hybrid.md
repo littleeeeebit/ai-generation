@@ -190,6 +190,10 @@ first.
   frame centred in the bucket with the edges repeated (`hybrid.pad`) and is cut back
   (`hybrid.cover`). A person's crop grows to the nearest bucket shape inside its frame, or the
   page where the frame cannot hold it (`hybrid.bucket_box`).
+- A person whose segmentation mask covers at least `MASK_REACH` (0.1) of a crop side lying inside
+  the frame is cropped again out to that frame edge and segmented once more (`hybrid.reach`).
+  Live, a close-up's body box stopped 124 px above the frame's bottom while the sweater ran on,
+  and the correction's blue ended in a straight seam at the crop's edge.
 - A redraw replaces only the inside of its frame's ink outline (`hybrid.outline`); the outline stays
   on the page. Live, the redraw was drawn edge to edge and pasted over the whole frame box, and
   every redrawn frame of a page lost its border.

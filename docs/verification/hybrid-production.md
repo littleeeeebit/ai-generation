@@ -1405,4 +1405,30 @@ redrawn frames were again rendered more painterly than its composition.
 
 | What was seen | Cause | Fix (commit) |
 | --- | --- | --- |
-| Page 9, his close-up: the sweater's blue changed along a straight line across his chest | The body box stopped 124 px above the frame's bottom while the sweater ran on. The crop built from it ended there, the mask covered 86% of the crop's bottom line, and the correction's blue ended at that edge | A person whose mask covers at least `MASK_REACH` (0.1) of a crop side inside the frame is cropped again to that frame edge and segmented once more (`hybrid.reach`). Replayed over the run's 57 people, 6 crops grow, the others are unchanged |
+| Page 9, his close-up: the sweater's blue changed along a straight line across his chest | The body box stopped 124 px above the frame's bottom while the sweater ran on. The crop built from it ended there, the mask covered 86% of the crop's bottom line, and the correction's blue ended at that edge | A person whose mask covers at least `MASK_REACH` (0.1) of a crop side inside the frame is cropped again to that frame edge and segmented once more (`hybrid.reach`, `641b05c`). Replayed over the run's 57 people, 6 crops grow, the others are unchanged |
+
+### Fourth run: outcome
+
+The run ended `done` with no attention raised. One press of `끝까지 실행` wrote the script, chose
+the layouts, drew all 10 pages, placed the lettering and exported. The backend was restarted
+once, at page 4, onto the outline fix, and the run resumed with `다시 시도`. The run panel's
+exports were downloaded through the app into `artifacts/oneclick/exports/`:
+- 10 PNG pages at 1702×2400;
+- the PDF;
+- the CBZ;
+- the layered ZIP.
+
+Page 10 closes the story: the umbrella face-off drawn as a full-bleed frame, then the walk away
+and the two close-ups.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Thought balloons read smaller than speech; page 1's narrow top-right frame held a four-line thought at the floor | Gaegu draws its syllables 0.59 em against Noto Sans KR's 0.82, so at the 24 px floor a thought read as speech at 17 px | Each font's px range is scaled by the fallback's drawn size over its own (`Font.size`, `SIZE_SAMPLE`, `lettering.text_px(panel, font_id)`). Re-placing all 10 pages' balloons through `이 쪽 › 말풍선 놓기` on the restarted backend raised no stop; thoughts now read at the size of speech (`exports/replaced-p1..10.png`) |
+
+Residuals:
+- Frames drawn from text are more painterly than their page's composition.
+- Hair drifts between frames (page 8's ponytail down), and so does relative height (page 8 top).
+- Narration is written as a reader's question ("소라의 다음 대사는 무엇일까요?"), a habit of the
+  script stage.
+- A thin coloured fringe runs along page 9's top frame edges.
+- Page 9's sweater seam was drawn before `641b05c`.

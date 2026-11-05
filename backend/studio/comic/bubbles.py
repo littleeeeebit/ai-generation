@@ -726,7 +726,7 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
                     b.tail = _point(tail((x, y, x + w, y + h), point, line.emotion, occ[p.id].faces, others, b.rotation))
                     auto = b.tail and list(b.tail)
             else:
-                (x, y, w, h), px, explain, flag = search(f, line, font_id, point, placed, later, lettering.text_px(p))
+                (x, y, w, h), px, explain, flag = search(f, line, font_id, point, placed, later, lettering.text_px(p, font_id))
                 b.box, b.rotation = _box(x, y, w, h), 0.0  # placed upright: a turn left by Reset placement goes with the box
                 b.tail = _point(tail(box := _rect(b.box), point, line.emotion, occ[p.id].faces, others))
                 auto = b.tail and list(b.tail)
