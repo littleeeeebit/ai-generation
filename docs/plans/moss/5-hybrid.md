@@ -169,6 +169,10 @@ first.
   frame centred in the bucket with the edges repeated (`hybrid.pad`) and is cut back
   (`hybrid.cover`). A person's crop grows to the nearest bucket shape inside its frame, or the
   page where the frame cannot hold it (`hybrid.bucket_box`).
+- A redraw's margins repeat the inside of its frame's ink outline, not the outline (`hybrid.pad`):
+  outer lines at least `SHARED_BORDER` ink within `STRIP_BAND` of the edge, with `SOFT_ROWS`
+  anti-aliased lines each side, are skipped. Live, a scaffold frame's 6 px border repeated into
+  105 px black bars, and MOSS drew them as pillars beside the picture.
 - A redraw is cut back where its faces are (`hybrid.cover`): the cut starts centred and moves
   along the cut side just enough to hold every face found on the whole drawing. A face longer
   than a too-short cut keeps its top, brows and eyes, as manga's eye strip does. Live, a

@@ -414,6 +414,22 @@ def test_a_redraw_is_cut_back_where_its_faces_are_and_a_close_up_too_tall_keeps_
     assert box[0] + 150 == round(500 * 1000 / 1024)
 
 
+def test_a_redraw_start_repeats_the_inside_of_its_frames_ink_outline_not_the_outline():
+    # Live: a scaffold frame's 6 px border, anti-aliased on its outer column, repeated into black
+    # bars beside it; MOSS drew them as pillars and the cut kept them.
+    frame = Image.new("RGB", (906, 436), (146, 146, 146))
+    ImageDraw.Draw(frame).rectangle((0, 0, 905, 435), outline=(0, 0, 0), width=6)
+    frame.paste((120, 120, 120), (905, 0, 906, 436))  # the soft outer column
+    a = np.asarray(hybrid.pad(frame, (1536, 640))).mean(axis=2)
+    assert a[:, :90].mean() > 140 and a[:, -90:].mean() > 140
+    scaled, box = hybrid.cover((1536, 640), frame.size)
+    back = np.asarray(Image.fromarray(a.astype(np.uint8)).resize(scaled).crop(box))
+    assert back[:, :3].mean() < 60, "the outline itself stays where the cut takes the frame back"
+    # A dark scene is not an outline: its edge is repeated as before.
+    night = Image.new("RGB", (906, 436), (10, 10, 30))
+    assert np.asarray(hybrid.pad(night, (1536, 640)))[:, :90].max() < 40
+
+
 def test_crop_contains_associated_head_and_working_size_fits_budget():
     box = hybrid.crop_box((50, 80, 120, 300), [((62, 38, 108, 92), .9)], (180, 320))
     assert box[0] < 50 and box[1] < 38 and box[2] > 120 and box[3] > 300

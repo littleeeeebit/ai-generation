@@ -58,6 +58,7 @@ FRAME_REDRAWS = 4
 PAGE_REDRAWS = 2
 
 MIN_FRAME = layouts.DRAWN  # a frame's least width and height as shares of the page's
+INK = 90  # a pixel whose brightest channel is under this is ink: borders and line art
 
 
 def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, int, int, int]]:
@@ -69,7 +70,7 @@ def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, in
     w, h = image.size
     pixels = np.asarray(image.convert("RGB"))
     white = pixels.min(axis=2) >= 244
-    ink = pixels.max(axis=2) < 90
+    ink = pixels.max(axis=2) < INK
     gap = max(2, round(min(w, h) * .003))
     rows = _gutters(white.mean(axis=1), ink.mean(axis=1), gap)
     tiers, start = [], 0
@@ -159,7 +160,7 @@ def inner_border(image: Image.Image, bodies):
     pictures side by side with a border between them. An unbroken line with people centred on both
     sides shows separate views; a shelf's edge or a door frame beside the people does not. Centres,
     not whole boxes: the boy's outstretched arm reached the border, his box past it."""
-    ink = np.asarray(image.convert("RGB")).max(axis=2) < 90
+    ink = np.asarray(image.convert("RGB")).max(axis=2) < INK
     for _, axis, s, e in _border_lines(ink, INNER_BORDER):
         lo, hi = (0, 2) if axis == 0 else (1, 3)  # axis 0: a column line, people left and right of it
         centres = [(b[lo] + b[hi]) / 2 for b in bodies]
@@ -291,7 +292,7 @@ def frame_polygons(image: Image.Image, count: int, requested=None) -> list[list[
     except Review as original:
         from studio.comic import layouts
 
-        ink = (np.asarray(image.convert('RGB')).max(axis=2) < 90).astype(np.uint8)
+        ink = (np.asarray(image.convert('RGB')).max(axis=2) < INK).astype(np.uint8)
         contours, _ = cv2.findContours(ink, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         polygons = []
         for contour in contours:
@@ -488,13 +489,33 @@ def cover(drawn, size, faces=()):
 
 def pad(image: Image.Image, canvas) -> Image.Image:
     """`image` scaled uniformly into the centre of `canvas`, where cover(canvas, image.size) cuts it
-    back out; the margins repeat its edge pixels, so no figure is mirrored into them."""
+    back out; the margins repeat its edge pixels, so no figure is mirrored into them. An ink outline
+    (outer lines at least SHARED_BORDER ink, within STRIP_BAND of the edge) is not repeated: the
+    margins repeat the first line inside it. Live: a frame's 6 px border repeated into black bars
+    beside it, and MOSS drew them as pillars the cut kept."""
     k = max(image.width / canvas[0], image.height / canvas[1])
     inner = (min(canvas[0], round(image.width / k)), min(canvas[1], round(image.height / k)))
     x, y = (canvas[0] - inner[0]) // 2, (canvas[1] - inner[1]) // 2
     a = np.asarray(image.convert("RGB").resize(inner, Image.Resampling.LANCZOS))
-    a = np.pad(a, ((y, canvas[1] - inner[1] - y), (x, canvas[0] - inner[0] - x), (0, 0)), mode="edge")
-    return Image.fromarray(a)
+    ink = a.max(axis=2) < INK
+
+    def outline(shares) -> int:
+        """The lines from the edge through its ink outline and the SOFT_ROWS anti-aliased each side."""
+        band = int(len(shares) * STRIP_BAND)
+        lines = [i for i in range(band) if shares[i] >= SHARED_BORDER]
+        if not lines or lines[0] > SOFT_ROWS:
+            return 0
+        n = lines[0]
+        while n + 1 < band and shares[n + 1] >= SHARED_BORDER:
+            n += 1
+        return min(n + 1 + SOFT_ROWS, band) if n + 1 < band else 0
+
+    rows, cols = ink.mean(axis=1), ink.mean(axis=0)
+    t, b, l, r = outline(rows), outline(rows[::-1]), outline(cols), outline(cols[::-1])
+    core = a[t:inner[1] - b, l:inner[0] - r]
+    out = np.pad(core, ((y + t, canvas[1] - inner[1] - y + b), (x + l, canvas[0] - inner[0] - x + r), (0, 0)), mode="edge")
+    out[y:y + inner[1], x:x + inner[0]] = a
+    return Image.fromarray(out)
 
 
 def bucket_box(box, *bounds):
