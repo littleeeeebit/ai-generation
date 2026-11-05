@@ -1262,6 +1262,41 @@ Findings and the shared fixes made for them, in the order they appeared:
 | Second fresh run, page 5: "found 3 readable frames for 4" on a drawable layout (`mz-969a7dc34fa6`) | MOSS ignored the scaffold: it drew the requested top strip and the row below it as one panel. Detection was right | A composition whose frames cannot be read is drawn again from the same scaffold with the next seed, at most `PAGE_REDRAWS` (2) times, each its own resumable step (`874d59b`) |
 | Second fresh run, page 5 (redrawn): "balloon placement needs review (collision)" in panel 3 | An extreme close-up: its face box (bangs and braids, grown for protection) covered the whole frame, so no balloon position was clean | A face the pose outlines is protected brows to jaw; the hair stays a body the balloon may cover (`a55d55f`) |
 | Second fresh run, page 9: "found 1 foreground people for 2 scripted people after 4 frame redraws" | The script listed both leads as drawn in "close up on the boy's surprised face"; every drawing rightly showed his face alone | A `close_up` frame must show at least one of its scripted people, each still identified among the whole cast (`dfdbfe6`) |
+| Second fresh run, page 5 (resumed after `a55d55f`): still "collision" | The protected head was the outline, but the detector's face box still reached placement as a face | The largest face's detection is replaced by the outline, so placement and protection see the same head (`0e92b27`) |
+| Second fresh run, exports: page 6 lettered "혼자서도 할 / 수 / 있었거든요?!"; page 3's rain sound covered the walking couple | Greedy wrapping at a narrow balloon left one short eojeol alone. A sound with no maker was weighted like an anchored SFX, which may cover its maker's body, so it went to the art's centre | Lines stay as many as greedy wrapping makes, broken as evenly as they go. A sound nobody makes avoids bodies as a balloon does (`AMBIENT_WEIGHTS`) (`d8bd678`) |
+
+### Second fresh run: outcome
+
+**끝까지 실행** on "우산 하나" finished all 10 pages (run panel: `끝남 · 142분`)
+with no blocking attention. Its earlier stops each became one row above and were
+resumed through the editor; no value was set by hand. The run's exports were
+downloaded through the run panel's links: 10 PNG pages at 1702×2400, a 10-page
+PDF, a CBZ of 11 entries, and a layered ZIP of 69 files.
+
+`d8bd678` was checked live without a GPU redraw: pages 6 and 3 got
+**이 쪽 › 말풍선 놓기** and a PNG re-export. Page 6 now reads
+"혼자서도 할 수 / 있었거든요?!". Page 3's rain sound sits in the sky, clear of
+both people.
+
+Stamp polling was checked on the same episode. Idle for 30 s, the open editor
+sent only `/health` (6), `/models` (1) and one run-to-end preflight: no stamp
+and no episode read. After a queued balloon placement on page 6, it asked the
+stamp once and read the episode once. Over the following 40 s it sent neither
+again.
+
+Residuals, recorded and not blocking:
+
+- MOSS often ignores left/right staging (21 non-blocking notes).
+- Frame redraws drift in clothing colour and lighting: page 8's green shirt, a
+  warm frame on page 9, and a night frame on page 10.
+- 유나 is not always drawn shorter than 민준.
+- Page 3's background is blurred.
+- A speaker the close-up leaves out would still stop at lettering
+  (`unknown_speaker`). No such page appeared.
+
+Screenshots and exports are in `artifacts/oneclick/shots` and
+`artifacts/oneclick/exports` (git-ignored): `exports-sheet.png`,
+`p6-before-after.png`, `p3-before-after.png`, `s18-drawn.png`.
 
 One change was tried and reverted. Adopting a same-seed redraw with its edited
 groups would have kept `petite, short`. The cast tests pin the deliberate
