@@ -8,7 +8,7 @@ export function Dependencies({ state }: { state: ReturnType<typeof useDependenci
   const charref = data?.dependencies.find((d) => d.name === 'moss-charref')
   return <section aria-label="만화 모델 준비" className="flex min-w-0 flex-col gap-2 rounded-[10px] border bg-card p-3 text-sm">
     <h2 className="text-sm font-medium">만화 모델 준비 · {checking ? '확인 중…' : data?.ready ? '준비됨' : '확인 필요'}</h2>
-    <p className="text-xs text-muted-foreground">모델을 준비한 뒤 새 후보를 그릴 수 있습니다. 기존 후보 선택과 시트 저장은 계속할 수 있습니다.</p>
+    {data && !data.ready && <p className="text-xs text-muted-foreground">새 후보 그리기만 막힘</p>}
     {data && <p className="break-all text-xs text-muted-foreground">모델 폴더: {data.models_directory}</p>}
     {data?.dependencies.filter((d) => !d.ready).map((d) => <p key={d.name} className="break-all text-xs text-destructive">{d.name} · 없거나 올바르지 않음<br />설치 위치: {d.destination}</p>)}
     {active && <div role="status" className="flex flex-col gap-1 text-xs tabular-nums">

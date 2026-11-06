@@ -25,15 +25,13 @@ const ADVANCED = new Set([
 ])
 
 /** The video form, Wan's or H3's (by the schema): what moves and, for H3, what is heard (written,
- *  or an idea the LLM writes it from), the LoRAs, and the clip's knobs. `children` ends the knob
- *  row (the bar's Generate). */
-export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = false, children }: {
+ *  or an idea the LLM writes it from), the LoRAs, and the clip's knobs. */
+export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = false }: {
   schema: RequestSchema
   values: Values
   onChange: (v: Values) => void
   onSubmit: () => void
   recipe?: boolean // inside Text to video, under the image's fields
-  children?: React.ReactNode
 }) {
   const [advanced, setAdvanced] = useState(false)
   const set = (k: string, v: unknown) => onChange({ ...values, [k]: v })
@@ -118,7 +116,6 @@ export function AnimatePanel({ schema, values, onChange, onSubmit, recipe = fals
             ≈ {minutes}분
           </span>
         )}
-        {children}
       </div>
       {advanced && (<>
         <div className="flex flex-wrap items-end gap-3">

@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, errorText, inTauri, onEvent, restartBackend, type Setting } from './api'
 import { Button } from './components/ui/button'
@@ -32,14 +33,17 @@ export function Settings() {
     }
   }
   const pending = rows.filter((r) => r.pending).length
+  const row = (s: Setting) => <Row key={s.name} setting={s} error={errors[s.name]} onSave={(v) => void save(s.name, v)} />
+  const tuned = rows.filter((s) => !once(s))
+  const installed = rows.filter(once)
 
   return (
     <div className="h-full overflow-y-auto px-4 pb-8">
-      <div className="mx-auto max-w-[960px] space-y-6">
+      <div className="space-y-6">
         <div aria-live="polite">
           {(pending > 0 || restart.error) && (
             <section className="flex min-h-9 flex-wrap items-center gap-3 rounded-[10px] border bg-card p-3">
-              <p className="flex-1 text-sm">바뀐 설정 {pending}개는 백엔드를 다시 시작하면 적용된다.</p>
+              <p className="flex-1 text-sm">바뀐 설정 {pending}개 · 백엔드를 다시 시작해야 적용</p>
               {inTauri && (
                 <Button size="sm" disabled={pending === 0 || restart.busy} onClick={() => void doRestart()}>
                   {restart.busy ? '다시 시작하는 중…' : '백엔드 다시 시작'}
@@ -49,21 +53,32 @@ export function Settings() {
             </section>
           )}
         </div>
-        <ul className="divide-y">
-          {rows.map((s) => (
-            <Row key={s.name} setting={s} error={errors[s.name]} onSave={(v) => void save(s.name, v)} />
-          ))}
-        </ul>
-        <Backfill />
+        <ul className="grid gap-x-8 xl:grid-cols-2">{tuned.map(row)}</ul>
+        {/* Set once per install (keys, addresses, the data folder, diagnostics, the tag backfill):
+            folded, so the settings that get tuned stay at the top. */}
+        <details className="group space-y-3">
+          <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <ChevronRight className="size-3.5 group-open:rotate-90" />
+            설치할 때 한 번 · {installed.length}개
+          </summary>
+          <ul className="mt-3 grid gap-x-8 xl:grid-cols-2">{installed.map(row)}</ul>
+          <Backfill />
+        </details>
       </div>
     </div>
   )
 }
 
+// Names set once and left alone beyond what their kind says (keys, paths, addresses).
+const ONCE = new Set(['STUDIO_MICA_PORT', 'GELBOORU_USER_ID'])
+const once = (s: Setting) => !s.editable || ['secret', 'path', 'file', 'url'].includes(s.kind) || ONCE.has(s.name)
+
 function Row({ setting: s, error, onSave }: { setting: Setting; error?: string; onSave: (v: string | boolean | null) => void }) {
   const env = s.source === 'environment'
   return (
-    <li className="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,480px)]">
+    // Name and help over the control, which gets the cell's width up to 560px: a long model name in
+    // a select is never cut.
+    <li className="flex flex-col gap-2 border-b py-3">
       <div className="min-w-0 space-y-1">
         <label htmlFor={s.name} className="block font-mono text-xs font-medium break-all">{s.name}</label>
         <p className="text-sm text-muted-foreground">{s.help}</p>
@@ -75,7 +90,7 @@ function Row({ setting: s, error, onSave }: { setting: Setting; error?: string; 
         )}
         {error && <p className="text-xs font-medium text-destructive">{error}</p>}
       </div>
-      <div className="flex items-start gap-2">{control(s, onSave)}</div>
+      <div className="flex max-w-[560px] items-start gap-2">{control(s, onSave)}</div>
     </li>
   )
 }
@@ -111,6 +126,8 @@ function control(s: Setting, onSave: (v: string | boolean | null) => void) {
   return <TextSetting key={s.value ?? ''} setting={s} onSave={onSave} />
 }
 
+const NUMBER = new Set(['int', 'float', 'threshold']) // never wider than 112px (DESIGN.md)
+
 /** Saved on Enter or leaving the field; blank goes back to the default. */
 function TextSetting({ setting: s, onSave }: { setting: Setting; onSave: (v: string | null) => void }) {
   const [text, setText] = useState(s.value ?? '')
@@ -121,7 +138,8 @@ function TextSetting({ setting: s, onSave }: { setting: Setting; onSave: (v: str
       value={text}
       placeholder={s.default || '없음'}
       spellCheck={false}
-      className="h-9 text-sm"
+      inputMode={NUMBER.has(s.kind) ? 'decimal' : undefined}
+      className={`h-9 text-sm ${NUMBER.has(s.kind) ? 'w-28 tabular-nums' : ''}`}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}

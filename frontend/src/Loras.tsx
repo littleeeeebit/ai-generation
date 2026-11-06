@@ -19,9 +19,7 @@ export function Loras({ onUse, refuse }: { onUse: (lora: Lora) => void; refuse: 
 
   if (isSuccess && loras.length === 0) {
     return (
-      <p className="pt-24 text-center text-sm text-muted-foreground">
-        LoRA가 없음. models/loras에 .safetensors 파일을 둔다.
-      </p>
+      <p className="pt-24 text-center text-sm text-muted-foreground">LoRA 없음 · models/loras</p>
     )
   }
   return (
@@ -84,7 +82,7 @@ function Card({ lora: l, refused, onPatch, onUse }: { lora: Lora; refused: strin
         </p>
         <TriggerWords value={l.trigger_words} onSave={(trigger_words) => onPatch({ trigger_words })} />
         {l.top_tags.length > 0 && (
-          <p className="line-clamp-2 text-xs font-medium text-muted-foreground" title={l.top_tags.join(', ')}>{l.top_tags.join(', ')}</p>
+          <p className="text-xs font-medium break-words text-muted-foreground" title={l.top_tags.join(', ')}>{l.top_tags.join(', ')}</p>
         )}
         <div className="mt-auto space-y-1">
           {refused && <p className="text-xs font-medium text-muted-foreground">{refused}</p>}

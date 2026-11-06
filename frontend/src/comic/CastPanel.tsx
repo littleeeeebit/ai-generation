@@ -135,14 +135,18 @@ export function CastPanel({ episode, onServer, onReload, beforeAction, generatio
           value={slots.filter((s) => s.gender === gender).length} disabled={locked || busy}
           onChange={(event) => { if (event.target.validity.valid && event.target.value !== '') void counts(gender, Number(event.target.value)) }} />
       </label>)}
-      <span className="text-xs text-muted-foreground">최대 8명</span>
     </div>
-    {(['male', 'female'] as const).map((gender) => <label key={gender} className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-      {gender === 'male' ? '남' : '여'} 기본 프롬프트
-      <Input aria-label={`${gender === 'male' ? '남' : '여'} 기본 프롬프트`} maxLength={500} value={baselines[gender]} disabled={locked}
-        className="h-8 text-sm text-foreground" onChange={(e) => onBaseline(gender, e.target.value)} />
-    </label>)}
-    {slots.length === 0 && <p className="text-sm text-muted-foreground">인원수를 정하고 후보를 골라 인물 시트로 저장하세요.</p>}
+    <div className="grid gap-3 min-[1440px]:grid-cols-2">
+      {(['male', 'female'] as const).map((gender) => <label key={gender} className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
+        {gender === 'male' ? '남' : '여'} 기본 프롬프트
+        {/* A line that wraps instead of scrolling out of sight: the whole prompt stays readable. */}
+        <Textarea aria-label={`${gender === 'male' ? '남' : '여'} 기본 프롬프트`} maxLength={500} rows={1} value={baselines[gender]} disabled={locked}
+          className="resize-none text-sm text-foreground"
+          onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} onChange={(e) => onBaseline(gender, e.target.value.replace(/\n/g, ' '))} />
+      </label>)}
+    </div>
+    {/* Two cards a row from 1440px, where the column is wide enough for a card's candidates in one row. */}
+    {slots.length > 0 && <div className="grid items-start gap-4 min-[1440px]:grid-cols-2">
     {slots.map((slot, i) => <SlotCard key={slot.id} slot={slot} index={i} locked={locked} generationBlocked={generationBlocked} busy={busy} nameError={nameErrors[slot.id]} onEdit={edit} onPick={pick} onSave={saveSheet}
       onGenerate={(name, count) => enqueue(async (e, current) => {
         e = await persist(e, slot, name, count)
@@ -159,6 +163,7 @@ export function CastPanel({ episode, onServer, onReload, beforeAction, generatio
         return check(await api.POST('/comics/{id}/cast/{slot_id}/redraw', { params: paths(e, slot.id), body: { expected_revision: Math.max(rev, e.revision), request_id: crypto.randomUUID(), groups } }))
       })}
       onRemove={() => enqueue(async (e) => check(await api.POST('/comics/{id}/cast/{slot_id}/remove', { params: paths(e, slot.id), body: { expected_revision: e.revision } })))} />)}
+    </div>}
     {busy && <p role="status" className="text-xs text-muted-foreground">인물 저장 중…</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
   </section>
@@ -190,32 +195,36 @@ function SlotCard({ slot, index, locked, generationBlocked, busy, nameError, onE
   const error = [...(slot.candidates ?? []), ...(slot.redraws ?? [])].findLast((c) => c.error)?.error
   const fieldError = name.trim() === slot.name?.trim() ? nameError : undefined
   return <article aria-label={`인물 ${index + 1}`} className="flex min-w-0 flex-col gap-3 rounded-[10px] border bg-card p-3">
-    <div className="flex flex-wrap items-end gap-3">
-      <label className="flex min-w-40 flex-1 flex-col gap-1.5 text-xs font-medium text-muted-foreground">
-        {slot.gender === 'male' ? '남' : '여'} · 이름
-        <Input aria-label={`인물 ${index + 1} 이름`} title={name} maxLength={100} value={name} className="h-8 text-sm text-foreground" disabled={disabled}
-          aria-invalid={!!fieldError} aria-describedby={fieldError ? `name-error-${slot.id}` : undefined} onChange={(e) => setName(e.target.value)}
-          onBlur={() => { if (name !== slot.name) void onEdit(slot, name, count) }} />
-        {fieldError && <span id={`name-error-${slot.id}`} role="alert" className="text-xs text-destructive">{fieldError}</span>}
-      </label>
-      <label className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">후보 수
-        <Input aria-label={`인물 ${index + 1} 후보 수`} type="number" min={1} max={8} className="h-8 w-16 text-sm text-foreground tabular-nums" value={count} disabled={disabled}
-          onChange={(e) => { if (e.target.validity.valid && e.target.value !== '') setCount(Number(e.target.value)) }}
-          onBlur={() => { if (count !== slot.candidate_count) void onEdit(slot, name, count) }} />
-      </label>
+    <div className="flex flex-wrap items-end gap-2">
+      {/* Name and 후보 수 share a line that never breaks; the buttons wrap under it when narrow. */}
+      <div className="flex min-w-0 flex-1 basis-56 items-end gap-2">
+        <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-xs font-medium text-muted-foreground">
+          {slot.gender === 'male' ? '남' : '여'} · 이름
+          <Input aria-label={`인물 ${index + 1} 이름`} title={name} maxLength={100} value={name} className="h-8 text-sm text-foreground" disabled={disabled}
+            aria-invalid={!!fieldError} aria-describedby={fieldError ? `name-error-${slot.id}` : undefined} onChange={(e) => setName(e.target.value)}
+            onBlur={() => { if (name !== slot.name) void onEdit(slot, name, count) }} />
+        </label>
+        <label className="flex shrink-0 flex-col gap-1.5 text-xs font-medium text-muted-foreground">후보 수
+          <Input aria-label={`인물 ${index + 1} 후보 수`} type="number" min={1} max={8} className="h-8 w-16 text-sm text-foreground tabular-nums" value={count} disabled={disabled}
+            onChange={(e) => { if (e.target.validity.valid && e.target.value !== '') setCount(Number(e.target.value)) }}
+            onBlur={() => { if (count !== slot.candidate_count) void onEdit(slot, name, count) }} />
+        </label>
+      </div>
       <Button size="sm" variant="secondary" className="text-sm" disabled={disabled || busy || generationBlocked} onClick={() => void onGenerate(name, count)}>후보 뽑기</Button>
       <Button size="sm" variant="ghost" className="text-sm" disabled={locked || busy} onClick={() => void onRemove()}>삭제</Button>
     </div>
-    {slot.candidates && slot.candidates.length > 0 && <div aria-label="후보 목록" className="flex flex-wrap gap-2">
+    {fieldError && <span id={`name-error-${slot.id}`} role="alert" className="text-xs text-destructive">{fieldError}</span>}
+    {/* One row of 2:3 thumbnails 180px tall; more candidates than fit scroll sideways inside the card. */}
+    {slot.candidates && slot.candidates.length > 0 && <div aria-label="후보 목록" className="flex gap-2 overflow-x-auto pb-1">
       {slot.candidates.map((c, i) => <button key={c.id} type="button" aria-label={`후보 ${i + 1} 선택`} aria-pressed={slot.chosen_id === c.id}
-        className="flex w-24 flex-col gap-1 rounded-[6px] border p-1 text-xs tabular-nums aria-pressed:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="flex w-32 shrink-0 flex-col gap-1 rounded-[6px] border p-1 text-xs tabular-nums aria-pressed:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         disabled={disabled || busy || c.artifact_id == null} onClick={() => void onPick(slot, c.id)}>
         {c.artifact_id != null ? <img src={posterUrl(c.artifact_id)} alt={`후보 ${i + 1}`} className="aspect-[2/3] w-full rounded object-contain" /> : <span className="grid aspect-[2/3] place-items-center">{c.status === 'failed' ? '실패' : c.status === 'cancelled' ? '취소됨' : '그리는 중…'}</span>}
         <span className="break-all text-muted-foreground">시드 {c.seed}</span>
       </button>)}
     </div>}
     {chosen?.artifact_id != null && <div className="flex flex-col gap-3 sm:flex-row">
-      <img src={posterUrl(chosen.artifact_id)} alt="고른 인물" className="max-h-72 w-full rounded-[6px] object-contain sm:w-40 sm:self-start" />
+      <img src={posterUrl(chosen.artifact_id)} alt="고른 인물" className="max-h-72 w-full rounded-[6px] object-contain sm:w-40 sm:shrink-0 sm:self-start" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((key) => <label key={key} className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
           {GROUPS[key]}<Textarea aria-label={`${GROUPS[key]} 태그`} rows={2} maxLength={500} value={groups[key] ?? ''} className="min-h-14 text-sm text-foreground" disabled={disabled || busy}

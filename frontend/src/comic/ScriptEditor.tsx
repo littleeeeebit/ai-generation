@@ -136,7 +136,7 @@ function BeatsStage({ episode, jobs, onServer, onReload, beatsDraft: draft, setB
                     <button type="button" aria-pressed={on} title={l.tags}
                       className="flex h-7 max-w-48 items-center rounded-[6px] border px-2 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-primary aria-pressed:text-foreground"
                       onClick={() => set({ location_ids: on ? form.location_ids!.filter((x) => x !== l.id) : [...(form.location_ids ?? []), l.id] })}>
-                      <span className="truncate">{l.name}</span>
+                      <span className="min-w-0 wrap-anywhere">{l.name}</span>
                     </button>
                   </li>
                 )
@@ -294,7 +294,7 @@ function RunRow({ run, jobs, doc, kept, writing, stale, onRetry }: {
     <div className="flex flex-col gap-2">
       <div className={`relative flex h-7 items-center gap-2 overflow-hidden rounded-[6px] border pl-3 text-xs font-medium ${run.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
         {running && <span aria-hidden className="absolute inset-y-0 left-0 w-1/3 animate-pulse bg-primary/25" />}
-        <span role="status" className="relative truncate" title={status}>{status}</span>
+        <span role="status" className="relative min-w-0 wrap-anywhere" title={status}>{status}</span>
         {running && !run.cancelling && (
           <button type="button" aria-label={`작업 ${run.job_id} 취소`} className="relative ml-auto grid h-7 w-7 place-items-center hover:text-foreground"
             onClick={() => void doc.cancel(run)}>
@@ -330,7 +330,7 @@ function ReplacedList({ label, items, doc }: {
       <ul aria-label={label} className="flex flex-col">
         {items.map((r) => (
           <li key={r.at} className="flex h-7 items-center gap-2 text-xs text-muted-foreground">
-            <span className="truncate">{SOURCES[r.source]} · {r.size} · {new Date(r.at).toLocaleTimeString()}</span>
+            <span className="min-w-0 wrap-anywhere">{SOURCES[r.source]} · {r.size} · {new Date(r.at).toLocaleTimeString()}</span>
             <Button type="button" size="sm" variant="ghost" className="ml-auto h-7 text-xs" onClick={() => doc.openJson(pretty(r.doc))}>
               <FileJson />열기
             </Button>

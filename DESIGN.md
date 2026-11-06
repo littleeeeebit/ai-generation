@@ -31,30 +31,43 @@ rounded:
   control: 6px
   surface: 10px
   thumb: 6px
+layout-rules:  # every screen, PC window first (pc-layout-pass, 2026-11-06)
+  sentences: 'no explanatory sentences in the UI; a how-to goes in a title attribute, an empty state or a disabled reason is one short phrase; the one exception is a settings row''s backend help, since an env name says nothing alone'
+  one-control: 'one control per function, never two ways to the same action on one screen'
+  defaults: 'no toggle whose only job is to switch a default on; the default is simply in effect'
+  numbers: 'number inputs at most 112px wide, tabular-nums; never full width'
+  truncation: 'nothing truncated or line-clamped: names, tags and statuses wrap (wrap-anywhere for file names)'
+  columns: 'forms and cards in two or more columns from 1280px; one column stacked below 1024px'
+  frequent-first: 'the most used action first, at the top-left of its screen'
+  once-per-install: 'settings set once per install sit under a closed fold with their count'
+  no-floating: 'no floating sheets or bars over content: side panels dock beside it from 1024px, and cover the screen below it with a close button and Esc'
+  overflow: 'no horizontal page scroll at 1280px'
 components:
   gallery-grid: { layout: 'square tiles, auto-fill columns of at least 200px', gap: 8px, crop: 'centre (object-cover); the drawer shows the whole' }
-  generate-bar: { position: bottom, max-width: 960px }
-  detail-drawer: { side: right, width: 420px }
+  generate-panel: { position: 'fixed column at the right window edge (user, 2026-11-06), 400px, full height under the header', scroll: 'fields scroll inside; job chips, errors and 생성 stay in a footer', order: 'mode · engine · source chips · prompt · expansion · character/LoRA/sketch chips · ratios · knobs · 네거티브 / 얼굴 다듬기 / 터보 toggles · 생성', narrow: 'stacked above the gallery below 1024px' }
+  side-panel: { position: 'docked right column from 1024px, beside the content and never over it; full screen below 1024px', focus: 'docked: left where it was; full screen (on open, or when the window narrows under an open panel): modal, focus moves in, Tab stays inside, focus sent behind it comes back; on close at any width focus returns to the opener (or to what held it when the panel came to cover it)', close: 'x button and Esc', header: 'sticky title + one line of facts', saves: 'a late save answer closes only the editor that sent it' }
+  detail-drawer: { side: 'right, docked between the gallery and the generate panel', width: 420px, actions: 'top row 이 설정 불러오기 · 참조로 쓰기 · 컨트롤로 쓰기; then labelled groups 다시 그리기 · 추출 · 영상 of sm buttons that wrap' }
   job-chip: { height: 28px }
   ratio-chip: { height: 28px, selected: primary fill }
   lora-chip: { height: 28px, strengths: inline number inputs }
   lora-card: { min-column: 240px, preview-aspect: '4:5' }
-  expansion-box: { place: 'directly under the prompt box', rows: 2, min-width: 240px, picker: 'one select at the row end, max 256px, wraps under the box when narrow' }
+  expansion-box: { place: 'directly under the prompt box', rows: 3, resize: vertical, picker: 'one select under the box, max 256px, left-aligned' }
   mode-switch: { height: 28px, segment-height: 24px, selected: card fill on muted track, modes: 'text modes only: 텍스트→그림 · 텍스트→영상' }
   back-to-text: { variant: 'ghost sm', label: '← 텍스트→그림', place: 'first in the first row, in an image mode only' }
   source-chip: { height: 28px, thumb: 20px, clear: 'none: the way out is the back control' }
   upload-badge: { position: 'top-left 6px', fill: 'background at 80%' }
   mask-editor: { layout: full screen, toolbar: top, canvas: 'source resolution, fit to window' }
-  animate-panel: { knob-row: one line at 960px, advanced: 'second row + negative prompt' }
+  animate-panel: { knob-row: 'wraps in the 400px panel, 112px fields', advanced: 'second row + negative prompt' }
   wan-lora-chip: { height: 28px, strengths: 'H and L, only for the experts a file exists for' }
   job-group: { chip-height: 28px, thumb: 20px, label: 'step #id ← #parent' }
   tag-search: { max-width: 720px, height: 36px, chips: '24px, excluded in destructive at 15%', suggestions: 'dictionary, by post count' }
   tag-chip: { height: 28px, label: 'tag + score', action: 'search for it' }
-  settings-row: { max-width: 960px, columns: '1fr 480px', name: 'mono label, wraps (never truncated)', secret: 'write-only, shows set / not set', restart: 'a bar only while a change waits', help: 'Korean, served by the backend' }
-  model-row: { max-width: 960px, status-dot: 'primary loaded, muted present, destructive missing', badge: 'Ollama' }
-  character-card: { min-column: 200px, thumb: 'square, first reference', preview: '2 lines of tags', counts: 'Anima n · Wan n · H3 n · n refs' }
+  settings-row: { grid: 'two columns from 1280px', stack: 'name above its control, control at most 560px, numbers 112px', fold: '설치할 때 한 번 · n: secrets, paths, files, URLs and ports', name: 'mono label, wraps (never truncated)', secret: 'write-only, shows set / not set', restart: 'a bar only while a change waits', help: 'Korean, served by the backend' }
+  model-row: { card: 'bordered card, two columns from 1280px', order: 'loaded first (unloading is the frequent action), then missing, then present', status-dot: 'primary loaded, muted present, destructive missing', badge: 'Ollama' }
+  character-card: { min-column: 200px, thumb: 'square, first reference', preview: 'all tags, wrapping', new: '새 캐릭터 first, top-left', editor: 'side-panel 480px, 720px with a two-column form from 1280px', counts: 'Anima n · Wan n · H3 n · n refs' }
   character-chip: { height: 28px, thumb: 20px, name-max: 160px, deleted: destructive, picker: '320px popover, search name and tags' }
-  comic-editor: { columns: 'pages 160px · canvas 1fr · settings column 440px, stacked below 1024px', canvas: 'fit to column and window height less 120px' }
+  comic-editor: { columns: 'pages 160px · canvas 1fr · settings column 440px, stacked below 1024px', canvas: 'fit to column and window height less 120px', left-column: '768px centred below 1440px, full width from 1440px' }
+  comic-cast-grid: { columns: 'slot cards two across from 1440px', head: 'name and 후보 수 (112px) on one line, then 후보 뽑기 · 삭제', candidates: 'one row, 128px wide 2:3 thumbs (about 190px tall), scrolls sideways past the row', chosen: 'picture beside its tag groups from 640px', baselines: '남 / 여 기본 프롬프트 side by side from 1440px, wrapping text' }
   comic-page-item: { thumb: '28 × 40px, the first panel''s art', label: 'n · left/right' }
   comic-stage-row: { height: 28px, fill: 'progress at primary 25%, as the job chip', cancel: 'x at the right end' }
   comic-toolbar: { position: 'sticky at the inspector top, background fill', buttons: '28px: Save, Export PNG, Undo, Redo', status: 'saved · rev n / unsaved' }
@@ -67,7 +80,7 @@ components:
   comic-generated-balloon: { place: 'line inspector, before dialogue', mode: '32px native select, Vector default', actions: '28px Generate / Retry / Draw interior / Use vector / Cancel', repair: 'raw artwork in a page preview, magenta polygon, page-percent keyboard coordinates', status: 'note level, wrapping, progress tabular' }
   comic-fit-status: { level: label, text: 'Fits at N px · balloon grown to fit / overflow sentence in destructive', place: 'under the line text, 16px always reserved' }
   comic-overflow-ring: { stroke: 'destructive, 2px at screen size', on: 'a balloon whose line fits at no size, unless selected' }
-  location-card: { min-column: 200px, thumb: '4:3, first reference', preview: '2 lines of tags', counts: 'Anima n · n refs' }
+  location-card: { min-column: 200px, thumb: '4:3, first reference', preview: 'all tags, wrapping', editor: 'side-panel as the character editor', counts: 'Anima n · n refs' }
   comic-scene-list: { row-height: 28px, label: 'n · location (copy name first)', add: '+ icon button', place: 'left column, under Episode limits' }
   comic-sheet-list: { row-height: 28px, state: 'changed / deleted at the right end, label', action: 'Refresh sheets… (sm button, full width)' }
   comic-renders-with: { border: 'border, 6px radius, 8px padding', text: 'resolved prompt, note level, 4 lines', loras: 'name ×strength', error: 'destructive, disables Render' }
@@ -108,22 +121,28 @@ decides most of what follows.
 ## Layout
 
 ```
-┌──────────────────────────────────────────────────────────┬──────────────┐
-│ studio                         ● ready · sage · RTX 3080  │              │
-├──────────────────────────────────────────────────────────┤  detail      │
-│                                                          │  drawer      │
-│   gallery grid, newest first, infinite scroll            │  (on click)  │
-│                                                          │              │
-│             [#12 그림 ▓▓▓░ 60% ✕] [#13 대기 1 ✕]        │  image or    │
-│   ┌──────────────────────────────────────────────────┐   │  video, whole│
-│   │ [텍스트→그림|텍스트→영상]  [Anima|MOSS …]          │   │  parameters  │
-│   │ prompt: tags …                                    │   │  mode buttons│
-│   │ expansion: an idea, any language …   [DeepSeek ▾] │   │              │
-│   │ [+ 캐릭터] [LoRA chips] [+ LoRA] [✎ 스케치]        │   │              │
-│   │ ratios · knobs                    네거티브 ▸ [생성] │   │              │
-│   └──────────────────────────────────────────────────┘   │              │
-└──────────────────────────────────────────────────────────┴──────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│ studio  갤러리 만화 캐릭터 LoRA 모델 설정            준비됨 · RTX 3080   [개발자] │
+├──────────────────────────────────┬──────────────────────┬────────────────────────────┤
+│ [tag search …]                   │ 그림 #72          ✕ │ [텍스트→그림|텍스트→영상]   │
+│                                  │ t2i.moss · 896 × 928 │ [Anima|MOSS Base|MOSS SFT] │
+│  gallery grid, newest first,     │ ┌──────────────────┐ │ prompt: tags …             │
+│  infinite scroll; fills all      │ │ image or video,  │ │ expansion: an idea …       │
+│  the width the panels leave      │ │ whole            │ │ [DeepSeek ▾]               │
+│                                  │ └──────────────────┘ │ [+ 캐릭터] [+ LoRA] [✎]     │
+│  ▢ ▢ ▢ ▢ ▢                       │ [이 설정 불러오기]    │ 1:1 4:5 … 21:9 ⤮ ~1.0 MP   │
+│  ▢ ▢ ▢ ▢ ▢                       │ 다시 그리기          │ knobs, 112px each, wrap    │
+│                                  │  [다시][부분][얼굴]   │ [네거티브][얼굴 다듬기][터보]│
+│                                  │ 추출 [포즈][깊이][선] │ ─────────────────────────  │
+│                                  │ 영상 [움직이기] …     │ [#12 그림 ▓▓░ 60% ✕]       │
+│                                  │ parameters, tags     │ [          생성          ] │
+└──────────────────────────────────┴──────────────────────┴────────────────────────────┘
+   gallery 1fr                        drawer 420px            generate panel 400px
+                                      (only while open)       (always)
 ```
+
+Below 1024px the generate panel stacks above the gallery and the page scrolls as one; the drawer
+covers the screen with ✕ and Esc.
 
 - The UI is Korean, written directly in the components (no string table): one reader, one
   language. Tags, model, sampler and file names stay as they are; so do backend error texts.
@@ -135,14 +154,48 @@ decides most of what follows.
   (steps, CFG, sampler, scheduler, shift, seed, batch) stay visible because they are small and
   read at a glance; they are drawn from the pipeline's request schema, so their order is the
   schema's and new fields appear without frontend work.
-- Leftover whitespace (design pass step 5): above the bar with few images there is nothing worth
-  putting; it stays empty. An empty gallery says one line and points at the prompt.
-- The generate bar floats over the grid's bottom edge with a max width; the grid scrolls under it
-  and gets bottom padding equal to the bar height so the last row is reachable.
-- Job chips sit directly above the bar: they are the consequence of pressing generate, so they
-  appear where the eye already is. No chips when nothing is queued or running.
-- The drawer overlays from the right and closes with Esc or the close button. The gallery keeps
-  its scroll position.
+- Leftover whitespace (design pass step 5): with few images the gallery's empty area stays empty.
+  An empty gallery says one short phrase.
+- The generate panel is a fixed 400px column at the right window edge (user, 2026-11-06; it
+  replaced a bar that floated over the grid's bottom third). The gallery, which is the content,
+  is never covered. Its fields scroll inside the panel; the job chips and 생성 sit in a footer
+  that never scrolls away.
+- Job chips sit directly above 생성: they are the consequence of pressing it, so they appear
+  where the eye already is. No chips when nothing is queued or running.
+- The drawer docks between the gallery and the panel, narrowing the grid instead of covering it,
+  and closes with Esc or the close button. The gallery keeps its scroll position.
+
+## Layout rules: a PC window
+
+Every screen is laid out for a maximized PC window first (1280–1920px) and stacks into one column
+below 1024px. The rules are in the front matter under `layout-rules`; the screens they shape:
+
+```
+Comics list                                Characters / Locations
+┌─────────────────────────────────────┐    ┌───────────────────────────┬────────────────────────┐
+│ [에피소드|장소|레이아웃|포즈]          │    │ [+ 새 캐릭터]              │ 도윤                 ✕ │
+│ [title][+ 새 에피소드]    [가져오기]  │    │ ▢ 도윤   ▢ 서아   ▢ …     │ 이름     │ 참고 그림 1/9 │
+│ ┌─────────┐ ┌─────────┐ ┌─────────┐ │    │ tags wrap in full          │ 태그     │ ▢ ▢ [+]       │
+│ │ title   │ │ title   │ │ title   │ │    │                            │ 메모     │ LoRA          │
+│ │ n쪽 …  🗑│ │ …      🗑│ │ …      🗑│ │    │                            │ (two columns from 1280)│
+│ └─────────┘ └─────────┘ └─────────┘ │    └───────────────────────────┴────────────────────────┘
+└─────────────────────────────────────┘
+
+Episode editor, cast (from 1440px)          Settings                   Models
+┌─────────────────────┬─────────────────────┐  ┌──────────┬──────────┐  ┌──────────┬──────────┐
+│ 남·이름 [도윤] 후보 [3] │ 여·이름 [서아] 후보 [3] │  │ name     │ name     │  │ ● loaded │ ● loaded │
+│ [후보 뽑기] [삭제]      │ [후보 뽑기] [삭제]      │  │ [control]│ [ 112 ]  │  │ ● missing│ ○ present│
+│ ▯ ▯ ▯  (one row)     │ ▯ ▯ ▯                │  ├──────────┴──────────┤  └──────────┴──────────┘
+│ ▣ chosen │ 머리 …     │ ▣ chosen │ 머리 …     │  │ ▸ 설치할 때 한 번 · 9  │
+│          │ 눈 · 옷 …  │          │ 눈 · 옷 …  │  └─────────────────────┘
+└─────────────────────┴─────────────────────┘
+```
+
+- The delete on an episode card is a muted ghost 🗑 삭제 at its right end: it is rare and
+  destructive, so it does not compete with opening the episode.
+- Once-per-install settings are secrets, paths, files, URLs and ports. They sit under one closed
+  fold so the tuned settings come first.
+- Models list what is loaded first: freeing VRAM is the thing people come to this screen for.
 
 ## Typography
 

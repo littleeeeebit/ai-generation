@@ -228,11 +228,11 @@ export default function App() {
   // Why the LoRA screen's "Use" cannot put this file in the bar as it is now; null: it can.
   function refuse(l: Lora): string | null {
     if (l.family === 'h3') {
-      if (!h3Bar) return 'H3 LoRA는 H3로 움직이기나 텍스트→영상에서 씀'
+      if (!h3Bar) return 'H3 모드 전용'
       return h3Chosen.length >= MAX_H3_LORAS ? `H3 LoRA가 이미 ${MAX_H3_LORAS}개` : null
     }
     if (l.family === 'wan') {
-      if (pipeline !== I2V && pipeline !== T2V) return 'Wan LoRA는 Wan으로 움직이기나 텍스트→영상에서 씀'
+      if (pipeline !== I2V && pipeline !== T2V) return 'Wan 움직이기 · 텍스트→영상 전용'
       return wanChosen.length >= MAX_WAN_LORAS ? `Wan LoRA가 이미 ${MAX_WAN_LORAS}개` : null
     }
     if (pipeline === I2V) return '움직이기는 Wan LoRA를 씀'
@@ -305,22 +305,11 @@ export default function App() {
             {devView === 'PoseBenchmark' ? <PoseBenchmark /> : <ChoiceCompare />}
           </div>
         ) : view === 'Gallery' ? (
-          <>
-            <Gallery
-              onCopy={copy}
-              onRedraw={redraw}
-              onSuggest={suggest}
-              actions={{
-                onExtract: (id, type) => void extract(id, type),
-                onDetail: detailFaces,
-                onControl: (a) => addControl({ type: controlType(JSON.parse(a.request_json)), map: a.id! }),
-                onUpscale: (source, scale) => void queue('upscale.seedvr2', { source, scale }),
-                onAnimate: animate,
-                onLastFrame: lastFrame,
-                onReference: reference,
-                onHold: (source, mode) => void queue('video.retime', { source, mode }),
-              }}
-            />
+          // The generate panel is a fixed 400px column at the right edge (user, 2026-11-06); the
+          // gallery fills the rest and the drawer docks between them. Below lg the panel stacks over
+          // the gallery and both scroll.
+          <div className="relative flex h-full flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+            <div className="shrink-0 border-b lg:order-last lg:w-[400px] lg:border-b-0 lg:border-l lg:bg-card">
             {leaving ? null : pipeline === I2V || H3_FORMS.has(pipeline) ? (
               videoForm && (
                 <GenerateBar
@@ -355,6 +344,22 @@ export default function App() {
                 }}
               />
             )}
+            </div>
+            <Gallery
+              onCopy={copy}
+              onRedraw={redraw}
+              onSuggest={suggest}
+              actions={{
+                onExtract: (id, type) => void extract(id, type),
+                onDetail: detailFaces,
+                onControl: (a) => addControl({ type: controlType(JSON.parse(a.request_json)), map: a.id! }),
+                onUpscale: (source, scale) => void queue('upscale.seedvr2', { source, scale }),
+                onAnimate: animate,
+                onLastFrame: lastFrame,
+                onReference: reference,
+                onHold: (source, mode) => void queue('video.retime', { source, mode }),
+              }}
+            />
             {editor?.kind === 'mask' && source !== undefined && (
               <MaskEditor
                 source={source}
@@ -384,7 +389,7 @@ export default function App() {
                 onClose={() => setEditor(null)}
               />
             )}
-          </>
+          </div>
         ) : view === 'Comics' ? (
           <Comics />
         ) : view === 'Characters' ? (

@@ -34,13 +34,14 @@ export function Expansion({ value, onChange, onSubmit, placeholder }: {
   placeholder: string
 }) {
   return (
-    <div className="flex flex-wrap items-start gap-2">
+    // The panel is 400px: the box takes the width and the model select sits under it.
+    <div className="flex flex-col gap-2">
       <Textarea
         aria-label="확장 아이디어"
-        rows={2}
+        rows={3}
         value={value.idea}
         placeholder={placeholder}
-        className="max-h-48 min-h-14 min-w-60 flex-1 resize-none text-sm"
+        className="max-h-60 min-h-16 resize-y text-sm"
         onChange={(e) => onChange({ ...value, idea: e.target.value })}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSubmit() } }}
       />
@@ -60,7 +61,7 @@ function LlmChoice({ value, onChange }: {
   const say = sends(llm?.local.translates_with ?? undefined)
   const current = llm?.[value.provider]
   return (
-    <div className="flex max-w-full flex-col items-end gap-1">
+    <div className="flex max-w-full flex-col items-start gap-1">
       <Select
         value={`${value.provider}|${value.model ?? DEFAULT}`}
         onOpenChange={(open) => open && refetch()}
@@ -72,7 +73,7 @@ function LlmChoice({ value, onChange }: {
         <SelectTrigger aria-label="확장 모델" title={say[value.provider]} className="max-w-64">
           <SelectValue>{NAMES[value.provider]}{value.model ? ` · ${modelLabel(value.model)}` : ''}</SelectValue>
         </SelectTrigger>
-        <SelectContent position="popper" align="end" className="max-w-[calc(100vw-2rem)]">
+        <SelectContent position="popper" align="start" className="max-w-[calc(100vw-2rem)]">
           {(Object.keys(NAMES) as Provider[]).map((p) => {
             const off = llm !== undefined && !llm[p].ready
             // The default model is its own item ("기본"), not listed again; a restored model that is
