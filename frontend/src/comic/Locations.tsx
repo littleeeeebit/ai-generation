@@ -3,6 +3,7 @@ import { MapPin, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, locationsQuery, MAX_REFERENCES, posterUrl, type Location, type LoraRef } from '../api'
 import { Field, References } from '../Characters'
+import { useMounted } from '../useMounted'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -72,6 +73,7 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
   const [d, setD] = useState(initial)
   const [error, setError] = useState<string | null>(null)
   const set = (patch: Partial<Draft>) => setD((v) => ({ ...v, ...patch }))
+  const mounted = useMounted()
   async function save() {
     setError(null)
     const body = { name: d.name, tags: d.tags, note: d.note, references: d.references, loras: { anima: d.anima } }
@@ -80,12 +82,13 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
       : await api.PATCH('/locations/{lid}', { params: { path: { lid: d.id } }, body })
     if (r.error) return setError(errorText((r.error as { detail?: unknown }).detail))
     qc.invalidateQueries({ queryKey: locationsQuery.queryKey })
-    onDone()
+    // The cards stay clickable while a save is out: a late answer must not close another sheet.
+    if (mounted.current) onDone()
   }
   async function remove() {
     await api.DELETE('/locations/{lid}', { params: { path: { lid: d.id! } } })
     qc.invalidateQueries({ queryKey: locationsQuery.queryKey })
-    onDone()
+    if (mounted.current) onDone()
   }
   return (
     // Two columns from 1280px: what the sheet says (name, tags, note) beside what it carries.

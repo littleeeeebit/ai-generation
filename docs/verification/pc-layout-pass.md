@@ -60,9 +60,28 @@ At 980 px, stacked (`narrow-*-980.png`), every screen had no horizontal overflow
 - The drawer and the character editor cover the screen with ✕ and Esc.
 - Cast cards are one column, with the tags still beside the picture.
 
+## Review round 1: full-screen focus and late saves
+
+`frontend/tests/side-panel.test.mjs` drives the production side panel, the Characters screen and
+the Locations screen against synthetic API responses. It uses headless windows 980 and 1920 px
+wide; headless Chrome ignores a device scale factor for page width.
+
+- Below 1024 px, three cases are tested: a bare panel, the character editor and the location
+  editor. In each, focus moves into the panel on open, and 12 Tab plus 12 Shift+Tab presses never
+  leave it. Esc returns focus to the opener.
+- At 1920 px the docked panel neither takes nor holds focus.
+- The late-save case is tested for both characters and locations. A slow save of sheet A answers
+  after sheet B has been opened and edited, and B's editor stays open with the unsaved edit. B's
+  own save still closes it.
+
+On the code before the fix, five of the six tests failed. The docked test passed there too, as it
+should. In the running app at 979 px (visible Chrome, scale 1.95), Enter on the first gallery
+tile opened its drawer. Fifteen Tab presses all stayed in the drawer, and Esc put focus back on
+`그림 72 열기`.
+
 ## Tests
 
 - `npx tsc -b`: no errors.
 - `npm run lint`: exit 0; the warnings were already on main.
 - `npm test`: 85 pass.
-- `npm run test:browser`: 13 pass.
+- `npm run test:browser`: 19 pass, including the 6 above.

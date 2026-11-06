@@ -9,6 +9,7 @@ import { Input } from './components/ui/input'
 import { Textarea } from './components/ui/textarea'
 import { H3LoraChips, LoraChips, WanLoraChips } from './LoraChips'
 import { SidePanel } from './SidePanel'
+import { useMounted } from './useMounted'
 
 /** A sheet as the editor holds it; no id is a new one. */
 type Draft = { id?: number; name: string; tags: string; note: string; references: number[]; loras: CharacterLoras }
@@ -87,12 +88,14 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
   const [error, setError] = useState<string | null>(null)
   const set = (patch: Partial<Draft>) => setD((v) => ({ ...v, ...patch }))
   const setLoras = (family: keyof CharacterLoras, v: unknown[]) => set({ loras: { ...d.loras, [family]: v } })
+  const mounted = useMounted()
   async function save() {
     setError(null)
     try {
       await saveCharacter(d)
       qc.invalidateQueries({ queryKey: charactersQuery.queryKey })
-      onDone()
+      // The cards stay clickable while a save is out: a late answer must not close another sheet.
+      if (mounted.current) onDone()
     } catch (e) {
       setError((e as Error).message)
     }
@@ -100,7 +103,7 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
   async function remove() {
     await api.DELETE('/characters/{id}', { params: { path: { id: d.id! } } })
     qc.invalidateQueries({ queryKey: charactersQuery.queryKey })
-    onDone()
+    if (mounted.current) onDone()
   }
   return (
     // Two columns from 1280px: what the sheet says (name, tags, note) beside what it carries.
