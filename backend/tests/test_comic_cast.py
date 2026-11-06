@@ -12,7 +12,7 @@ from test_lora import kohya, write
 
 from studio.api.app import create_app
 from studio.comic import cast_stage as cast, service
-from studio.comic.models import Beats
+from studio.comic.models import REFERENCE, Beats
 from studio.engine.registry import ModelRegistry
 from studio.engine.tagger import Tag
 from studio.engine.tags import GENERAL
@@ -183,7 +183,7 @@ def test_portraits_always_use_anima_with_style_and_portrait_ratio_including_lega
         job = c.get(f"/jobs/{item['job_id']}").json()
         r = json.loads(job["request_json"])
         assert job["pipeline"] == "t2i.anima"
-        assert r["prompt"].startswith("watercolor, ink, 1girl") and cast.REFERENCE in r["prompt"] and "adult" not in r["prompt"]
+        assert r["prompt"].startswith("watercolor, ink, 1girl") and REFERENCE in r["prompt"] and "adult" not in r["prompt"]
         assert item["tags"] in r["prompt"] and item["seed"] == r["seed"]
         assert r["ratios"] == ["2:3"] and r["batch"] == 1 and r["megapixels"] == 1
         assert r["loras"] == [{"name": "style.safetensors", "strength_model": 0.6, "strength_te": 0.8}]
@@ -191,6 +191,26 @@ def test_portraits_always_use_anima_with_style_and_portrait_ratio_including_lega
     ep = saved_sheet(c, ep)
     sheet = c.get("/characters").json()[0]
     assert sheet["references"] == [ep["cast"][0]["candidates"][0]["artifact_id"]]
+
+
+def test_each_genders_baseline_reaches_its_candidates_and_redraws_and_old_episodes_default(c):
+    ep = counts(c, new_episode(c, page_count=1))
+    row = c.app.state.store.get(Episode, ep["id"])
+    assert "male_baseline" not in json.loads(row.stage_state_json) | json.loads(row.settings_json)
+    assert (ep["settings"]["male_baseline"], ep["settings"]["female_baseline"]) == (REFERENCE, REFERENCE)
+    baseline = "faceless male, solo, full body, standing, white background"
+    ep = save(c, ep, settings={**ep["settings"], "male_baseline": baseline}).json()
+    assert get(c, ep)["settings"]["male_baseline"] == baseline
+    assert save(c, ep, settings={**ep["settings"], "female_baseline": "x" * 501}).status_code == 422
+    ep = edit(c, edit(c, ep), name="Cast Mina", index=1)
+    ep = action(c, ep, "generate", request_id=str(uuid.uuid4()))
+    ep = finished(c, action(c, ep, "generate", index=1, request_id=str(uuid.uuid4())))
+    ep = finished(c, action(c, picked(c, ep), "redraw", request_id=str(uuid.uuid4()), groups={"hair": "silver hair"}))
+    prompt = lambda item: json.loads(c.get(f"/jobs/{item['job_id']}").json()["request_json"])["prompt"]
+    male, female = ep["cast"]
+    assert all(prompt(x).startswith(f"1boy, male focus, {baseline}, ") for x in [*male["candidates"], *male["redraws"]])
+    assert male["redraws"][0]["seed"] == male["candidates"][0]["seed"]
+    assert prompt(female["candidates"][0]).startswith(f"1girl, {REFERENCE}, ") and "faceless" not in prompt(female["candidates"][0])
 
 
 def test_a_male_candidates_random_hair_style_is_never_a_long_or_tied_one():

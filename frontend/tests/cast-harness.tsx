@@ -19,7 +19,8 @@ export async function mount(initial: Episode) {
         const result = await api.GET('/comics/{id}', { params: { path: { id: initial.id } } })
         if (result.data) { setEpisode(result.data); setShown(true) }
       }}>Reopen cast</button>
-      {shown && <CastPanel episode={episode} onServer={setEpisode} onReload={async () => {}} beforeAction={async (revision) => revision} />}
+      {shown && <CastPanel episode={episode} onServer={setEpisode} onReload={async () => {}} beforeAction={async (revision) => revision}
+        baselines={{ male: '', female: '' }} onBaseline={() => {}} />}
     </QueryClientProvider>
   }
   createRoot(document.getElementById('root')!).render(<StrictMode><Harness /></StrictMode>)

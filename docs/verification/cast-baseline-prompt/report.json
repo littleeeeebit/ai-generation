@@ -1,0 +1,36 @@
+{
+  "title": "Cast baseline 1793926670412",
+  "pageErrors": [],
+  "prompts": {
+    "candidate": "1boy, male focus, faceless male, solo, full body, standing, white background, silver hair, messy hair, green eyes, hoodie",
+    "redraw": "1boy, male focus, faceless male, solo, full body, standing, white background, silver hair, short hair, green eyes, hoodie, shoes, black pants, green shoes, black hoodie, pants, long sleeves, green hoodie, sleeves past wrists, hood, black hood, hood down, glasses"
+  },
+  "episode": "1219be99-683d-4772-b6a4-b790ee5375a3",
+  "defaults": [
+    "solo, full body, standing, looking at viewer, white background, simple background",
+    "solo, full body, standing, looking at viewer, white background, simple background"
+  ],
+  "header": [
+    {
+      "label": "남 기본 프롬프트",
+      "width": 768,
+      "height": 32,
+      "font": "14px"
+    },
+    {
+      "label": "여 기본 프롬프트",
+      "width": 768,
+      "height": 32,
+      "font": "14px"
+    }
+  ],
+  "window": {
+    "inner": 1920,
+    "screen": 1920,
+    "document": 1920
+  },
+  "drawer": {
+    "candidate": "1boy, male focus, faceless male, solo, full body, standing, white background, silver hair, messy hair, green eyes, hoodie",
+    "redraw": "1boy, male focus, faceless male, solo, full body, standing, white background, silver hair, short hair, green eyes, hoodie, shoes, black pants, green shoes, black hoodie, pants, long sleeves, green hoodie, sleeves past wrists, hood, black hood, hood down, glasses"
+  }
+}

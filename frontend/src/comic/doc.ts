@@ -128,6 +128,8 @@ export type Settings = {
   max_chars: number; bubbles_per_panel: number; colour_mode: ColourMode
   style_tags: string
   style_loras: Required<LoraRef>[]
+  male_baseline: string // each gender's cast candidates and redraws only, never a panel
+  female_baseline: string
   expand?: { provider: 'gemini' | 'deepseek' | 'local'; model?: string | null } | null
   candidates: number // phase 13: images a render makes, 1 unscored (default 2)
   detail_faces: boolean // phase 14: the kept candidate's faces redrawn (default on)
@@ -744,7 +746,7 @@ export type Difference = { label: string; mine: string; theirs: string }
 
 /** The words a conflict's labels are made of; the screens pass KO. */
 const EN = {
-  style_tags: 'Style tags', style_loras: 'Style LoRAs',
+  style_tags: 'Style tags', style_loras: 'Style LoRAs', male_baseline: 'Male baseline prompt', female_baseline: 'Female baseline prompt',
   title: 'Title', max_chars: 'Characters per line', bubbles_per_panel: 'Lines per panel', renderer: 'Renderer', colour_mode: 'Colour mode',
   expand: 'Expansion', candidates: 'Candidates per render', colour_match: 'Colour matching', unify: 'Unifying pass', upscale: 'Panel upscale',
   scene: (n: number) => `Scene ${n}`, sceneColour: 'colour match', page: (n: number) => `Page ${n}`, position: 'position', layout: 'layout',
@@ -753,7 +755,7 @@ const EN = {
   field: (f: string) => ({ polygon: 'frame', bleed_edges: 'bleed', scene_id: 'scene', colour_mode: 'colour mode', style_overrides: 'style' } as Record<string, string>)[f] ?? f,
 }
 export const KO: typeof EN = {
-  style_tags: '화풍 태그', style_loras: '화풍 LoRA',
+  style_tags: '화풍 태그', style_loras: '화풍 LoRA', male_baseline: '남 기본 프롬프트', female_baseline: '여 기본 프롬프트',
   title: '제목', max_chars: '대사 한 줄 글자 수', bubbles_per_panel: '컷당 대사 수', renderer: '렌더러', colour_mode: '색 모드',
   expand: '프롬프트 확장', candidates: '그리기당 후보 수', colour_match: '장면 색 맞춤', unify: '톤 통일', upscale: '컷 업스케일',
   scene: (n) => `장면 ${n}`, sceneColour: '색 맞춤', page: (n) => `${n}쪽`, position: '위치', layout: '레이아웃',
@@ -775,6 +777,8 @@ function entries(d: Snapshot, w: typeof EN): Map<string, [string, string]> {
   out.set('settings:renderer', [w.renderer, show(d.settings.renderer ?? 'anima')])
   out.set('settings:style_tags', [w.style_tags, d.settings.style_tags ?? ''])
   out.set('settings:style_loras', [w.style_loras, show(d.settings.style_loras ?? [])])
+  out.set('settings:male_baseline', [w.male_baseline, d.settings.male_baseline ?? ''])
+  out.set('settings:female_baseline', [w.female_baseline, d.settings.female_baseline ?? ''])
   out.set('settings:colour_mode', [w.colour_mode, show(d.settings.colour_mode)])
   out.set('settings:expand', [w.expand, show(d.settings.expand ?? 'off')])
   out.set('settings:candidates', [w.candidates, show(d.settings.candidates)])

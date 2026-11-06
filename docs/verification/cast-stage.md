@@ -255,3 +255,50 @@ uses live job state. The subsequent focused run and scratch browser check cover 
 after that final guard, with the IDs recorded above. One attempted focused rerun never reached
 pytest because simultaneous conda activation collided on a temporary file; launching it after
 backend activation completed resolved that transport failure.
+
+## Per-gender baseline prompt
+
+Each episode holds `male_baseline` and `female_baseline` in `EpisodeSettings` (at most 500
+characters each). Both default to `models.REFERENCE`, `solo, full body, standing, looking at
+viewer, white background, simple background`, the constant the cast stage used before. Like the
+style fields they are kept in the episode's stage metadata, and only when they differ from that
+default, so an episode saved before this change and the older reader both load unchanged.
+`cast_stage.image_request` joins style tags, the gender tag, that gender's baseline, then the
+appearance tags. Only candidates and same-seed redraws read it; panel renders, face correction
+and the hybrid page path do not. The negative prompt remains the model default.
+
+The cast header shows 남 기본 프롬프트 and 여 기본 프롬프트 under the count row. They edit
+the episode draft and are saved by the same pre-generation save as the style tags; both are
+disabled while the beats are accepted or a run is active. A save conflict names either field.
+
+Focused checks:
+
+| Command | Result |
+| --- | --- |
+| `conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_cast.py -q` | 43 passed in 73.58 s |
+| `conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic.py -q -k line_limits` | 1 passed (complete settings shape with both defaults) |
+| `conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_style.py backend/tests/test_comic_export.py backend/tests/test_comic_rollback.py -q` | style 16 passed with the settings-shape run; export and rollback 30 passed in 340.09 s |
+| `node --test src/comic/doc.test.ts src/comic/cast.test.ts` in `frontend/` | 45 passed, 0 failed |
+| `node --test tests/cast.test.mjs` in `frontend/` | 5 passed, 0 failed |
+| `npm run gen:api`, `npm run build`, `npm run lint` in `frontend/` | regenerated from the scratch backend; build passed; lint exit 0 with six existing warnings outside changed files |
+
+`test_each_genders_baseline_reaches_its_candidates_and_redraws_and_old_episodes_default` checks
+that a fresh episode stores nothing and reads both defaults, that 501 characters are refused,
+and that the male baseline `faceless male, solo, full body, standing, white background` begins
+the male candidate's and same-seed redraw's submitted prompts after `1boy, male focus`, while
+the female slot's prompt carries the default instead.
+
+Running app: `node tools/cast_baseline_check.mjs` with the normal backend on 8765
+(`STUDIO_COMPILE=0`, scratch data `artifacts/cast-baseline-prompt/data`, model junctions, the
+CharRef file hard-linked into its otherwise empty LoRA folder) and Vite on 5173. The visible
+Chromium window is maximized with no emulated viewport (1920 px on this screen). It creates an
+episode, sets one male slot, types the male baseline, presses 후보 뽑기, then picks the
+candidate, edits the hair tags and presses 같은 시드로 다시 그리기. For both finished images it
+compares the stored job prompt with the 프롬프트 row of the gallery drawer's request list. Result
+for episode `1219be99-683d-4772-b6a4-b790ee5375a3`: `PASS: candidate and same-seed redraw prompts
+carry the edited male baseline, shown in the drawer`, no page errors. The header inputs measure
+768 × 32 px at 14 px text. The drawer shows the request under its settings list; its 만든 재료
+section lists parent images only, and a text-to-image candidate has none.
+`cast-baseline-prompt/header.png`, `candidate-drawer.png`, `redraw-drawer.png` and
+`report.json` in this folder are that run's outputs. The baseline changes the prompt; whether
+`faceless male` changes the picture is the model's response, and both portraits still drew a face.

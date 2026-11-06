@@ -5,7 +5,7 @@ import {
   addLine, addPanel, blankPage, craftLine, DEFAULT_POSE,bounds, clampBox, differences, dirty, draftHash, editLine, emptyHistory, grid, GUTTER, HISTORY, inOrder, land, lineLength,
   linesToRemoveFirst, moveLine, owners, panelState, rebase, rectangle, remember, removeLine, removePanel, removeScene, renderInputs, renumber, reorderPanel,
   step, TIER_GUTTER, withOwned, applyLayout, panelsBeyond, withFrame, setBleed, movePolygon, fitPolygon, insertVertex, type Doc, type Panel, type Point,
-  type StageView, estimateText, seconds, unlink, upscaleTargets, outdatedPlacement, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
+  type StageView, estimateText, seconds, KO, unlink, upscaleTargets, outdatedPlacement, artRect, onArt, ofArt, speakers, cast, W, H, staged, prune, previewBalloon, type Bubble,
 } from './doc.ts'
 
 const settings = { max_chars: 40, bubbles_per_panel: 3, colour_mode: 'colour' as const, expand: null, candidates: 2, detail_faces: true, detail_strength: 0.4 }
@@ -35,6 +35,14 @@ test('episode style edits invalidate the preview inputs and appear in conflicts'
     assert.equal(draftHash(panel, panel, null, [], [], changed.settings, base.settings), '')
     assert.equal(differences(changed, base).length, 1)
   }
+})
+
+test('a cast baseline edit is named in conflicts but leaves panel render inputs alone', () => {
+  const base = doc('hello', 1)
+  const panel = base.pages[0].panels[0]
+  const changed = { ...base, settings: { ...base.settings, male_baseline: 'faceless male' } }
+  assert.equal(renderInputs(panel, [], base.settings), renderInputs(panel, [], changed.settings))
+  assert.deepEqual(differences(changed, base, KO).map((d) => d.label), ['남 기본 프롬프트'])
 })
 const doc = (text: string, image: number | null, revision = 1, prompt = 'cafe'): Doc => ({
   title: 'Scratch',

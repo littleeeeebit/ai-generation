@@ -14,10 +14,6 @@ from studio.jobs.store import Artifact, Character, Episode, Job
 
 MAX_SLOTS = 8
 MAX_REDRAWS = 4
-# A reference shows the whole figure: MOSS CharRef and Anima SnapRef draw from it, and a bust left
-# every panel's body to guess (cut off, or redrawn as a close-up). No age word: the sheet's own tags
-# and the situation decide how old someone looks (`adult` made a petite heroine look mature).
-REFERENCE = "solo, full body, standing, looking at viewer, white background, simple background"
 GENDER = {"male": "1boy, male focus", "female": "1girl"}
 # A candidate's random look, a word per row. Hair styles are per gender: the shared row drew three
 # long-haired boys a style already draws androgynous (live).
@@ -132,7 +128,8 @@ def active(store, slot: Slot) -> bool:
 
 
 def image_request(es: EpisodeSettings, gender: str, tags: str, seed: int) -> tuple[str, dict]:
-    prompt = prompts.join(es.style_tags, GENDER[gender], REFERENCE, tags)
+    baseline = es.male_baseline if gender == "male" else es.female_baseline
+    prompt = prompts.join(es.style_tags, GENDER[gender], baseline, tags)
     image = {"prompt": prompt, "seed": seed, "batch": 1, "ratios": ["2:3"], "megapixels": 1.0}
     return "t2i.anima", {**image, "engine": 2, "steps": 30, "cfg_end": es.cfg_end,
                          "loras": [r.model_dump() for r in es.style_loras]}

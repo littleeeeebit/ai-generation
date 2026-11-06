@@ -172,6 +172,7 @@ from studio.comic.models import (
     MAX_PANELS,
     MAX_SCENES,
     MIN_SIDE,
+    REFERENCE,
     SCHEMA_VERSION,
     SERVER_FIELDS,
     Beats,
@@ -334,9 +335,12 @@ def _page_storage(raw: list[dict], st: dict) -> dict:
     return {"pages_json": json.dumps(raw, ensure_ascii=False), "stage_state_json": json.dumps(st)}
 
 
+BASELINES = ("male_baseline", "female_baseline")
+
+
 def _settings_storage(raw: dict, st: dict) -> dict:
     """Keep the settings readable by the phase 19.5 base, whose settings forbid unknown fields:
-    per-panel upscaling (phase 21), the renderer (MOSS 3), the CFG end (speed 2) and episode style are held in the
+    per-panel upscaling (phase 21), the renderer (MOSS 3), the CFG end (speed 2), episode style and the cast baselines are held in the
     stage metadata, and only when they are not the default."""
     up = raw.pop("upscale", None)
     if up is not None and UpscaleSettings.model_validate(up) != UpscaleSettings():
@@ -353,6 +357,11 @@ def _settings_storage(raw: dict, st: dict) -> dict:
         st.pop("cfg_end", None)
     for key in ("style_tags", "style_loras"):
         if value := raw.pop(key, None):
+            st[key] = value
+        else:
+            st.pop(key, None)
+    for key in BASELINES:
+        if (value := raw.pop(key, REFERENCE)) != REFERENCE:
             st[key] = value
         else:
             st.pop(key, None)
@@ -510,7 +519,7 @@ def settings(ep: Episode) -> EpisodeSettings:
         raw["renderer"] = held["renderer"]
     if "cfg_end" in held:
         raw["cfg_end"] = held["cfg_end"]
-    for key in ("style_tags", "style_loras"):
+    for key in ("style_tags", "style_loras", *BASELINES):
         if key in held:
             raw[key] = held[key]
     return EpisodeSettings.model_validate(raw)

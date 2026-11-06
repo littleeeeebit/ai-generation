@@ -1614,6 +1614,8 @@ cast slots retain their selected sheets. The PR #63 no-lead checks remain in the
 ← Comics · episode title
 MOSS models · missing dependency / destination  [Install CharRef] [Recheck]
 Cast                 Male [1]  Female [1]    Up to 8 total
+Male baseline prompt   [solo, full body, standing, looking at viewer, white background, …]
+Female baseline prompt [solo, full body, standing, looking at viewer, white background, …]
 ┌ Male · Name [____________]  Candidates [1–8] [Generate candidates] [Remove]
 │ [candidate / seed] [candidate / seed] …
 │ [chosen portrait]   Hair   [tags]
@@ -1632,6 +1634,17 @@ The count row creates episode-owned slots, with one candidate by default. At mos
 and eight candidates per generation; GPU work uses the existing serial queue. The episode's
 renderer draws every portrait: Anima receives its style tags and style LoRAs, while both MOSS
 renderers use MOSS Base with style tags. MOSS style LoRAs are skipped as elsewhere in the editor.
+
+Under the count row, two full-width 32 px inputs (label level above, body text, 500 characters)
+hold the episode's baseline prompts: 남 기본 프롬프트 and 여 기본 프롬프트
+(`EpisodeSettings.male_baseline` and `female_baseline`). Both default to `models.REFERENCE`,
+`solo, full body, standing, looking at viewer, white background, simple background`, and an
+episode saved before them reads that default. They are draft settings saved with the episode, as
+the style tags are, and are disabled while the beats are accepted or a run is active.
+`cast_stage.image_request` joins style tags, the gender tag (`1boy, male focus` or `1girl`), that
+gender's baseline, then the appearance tags, for every candidate and same-seed redraw. Panels,
+face correction and the hybrid page path never read them. The negative prompt stays the model
+default and is not shown here.
 
 Either MOSS renderer shows dependency recovery above the cast, using the existing card, button
 and typography tokens. The card names missing models and the running backend's resolved
