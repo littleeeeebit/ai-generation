@@ -25,7 +25,14 @@ async function open(width, screen, hold = null) {
   })
   await page.goto('http://localhost:5173/tests/panels-harness.html')
   await page.addScriptTag({ type: 'module', content: `import {mount} from '/tests/panels-harness.tsx'; mount(${JSON.stringify(screen)})` })
-  return { browser, page }
+  // A real window resize, as a user dragging the window edge; the page lays out at the new width.
+  const cdp = await page.context().newCDPSession(page)
+  const { windowId } = await cdp.send('Browser.getWindowForTarget')
+  const resize = async (to) => {
+    await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: to, height: 1080 } })
+    await page.waitForFunction((w) => innerWidth === w, to)
+  }
+  return { browser, page, resize }
 }
 
 const opener = (page, screen) => screen === 'bare'
@@ -49,6 +56,53 @@ for (const screen of ['bare', 'characters', 'locations']) {
       }
       await page.keyboard.press('Escape')
       await page.getByRole('complementary').waitFor({ state: 'detached' })
+      assert.ok(await from.evaluate((el) => el === document.activeElement), 'focus returned to the opener')
+    } finally {
+      await browser.close()
+    }
+  })
+}
+
+for (const screen of ['bare', 'characters', 'locations']) {
+  test(`an open docked panel that comes to cover the screen takes focus and gives it back: ${screen}`, async () => {
+    const { browser, page, resize } = await open(WIDE, screen)
+    try {
+      const from = opener(page, screen)
+      await from.focus()
+      await page.keyboard.press('Enter')
+      const panel = page.getByRole('complementary')
+      await panel.waitFor()
+      const title = await panel.getAttribute('aria-label')
+      // Focus left on a background control, as on a gallery tile after opening its drawer; Enter
+      // there would open the other sheet.
+      const behind = screen === 'bare' ? page.getByRole('button', { name: 'behind 1' }) : page.locator('ul button').nth(1)
+      await behind.focus()
+      await resize(NARROW)
+      await page.waitForFunction(() => !!document.activeElement?.closest('aside'))
+      await page.keyboard.press('Enter')
+      assert.equal(await panel.getAttribute('aria-label'), title, 'Enter reached no control behind the panel')
+      await behind.evaluate((el) => el.focus())
+      assert.ok(await focusInPanel(page), 'focus sent behind the panel came back into it')
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'detached' })
+      assert.ok(await behind.evaluate((el) => el === document.activeElement), 'focus returned to where it was before the panel covered it')
+    } finally {
+      await browser.close()
+    }
+  })
+
+  test(`a full-screen panel that becomes docked still returns focus on close: ${screen}`, async () => {
+    const { browser, page, resize } = await open(NARROW, screen)
+    try {
+      const from = opener(page, screen)
+      await from.focus()
+      await page.keyboard.press('Enter')
+      const panel = page.getByRole('complementary')
+      await panel.waitFor()
+      await resize(WIDE)
+      assert.ok(await focusInPanel(page))
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'detached' })
       assert.ok(await from.evaluate((el) => el === document.activeElement), 'focus returned to the opener')
     } finally {
       await browser.close()

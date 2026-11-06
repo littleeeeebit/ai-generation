@@ -79,9 +79,26 @@ should. In the running app at 979 px (visible Chrome, scale 1.95), Enter on the 
 tile opened its drawer. Fifteen Tab presses all stayed in the drawer, and Esc put focus back on
 `그림 72 열기`.
 
+## Review round 2: crossing the 1024 px breakpoint while open
+
+`side-panel.test.mjs` now resizes the real headless window over CDP
+(`Browser.setWindowBounds`) while a panel is open. It covers the bare panel, the character
+editor and the location editor.
+
+- Opened docked at 1920 px with focus put back on a background control, the window narrowed to
+  980 px. Focus moved into the panel.
+- Enter then reached nothing behind the panel: the open sheet stayed the same.
+- Focus sent to a background control came back into the panel.
+- Esc returned focus to the control that held it when the panel came to cover the screen.
+- Opened full screen at 980 px and widened to 1920 px, Esc still returned focus to the opener.
+
+On the previous `SidePanel.tsx`, the three narrowing cases failed and the other nine tests
+passed. No live check was run for this case: a window resize mid-check would break the rule that
+live checks run full screen.
+
 ## Tests
 
 - `npx tsc -b`: no errors.
 - `npm run lint`: exit 0; the warnings were already on main.
 - `npm test`: 85 pass.
-- `npm run test:browser`: 19 pass, including the 6 above.
+- `npm run test:browser`: 25 pass, including the 12 side-panel tests.

@@ -14,9 +14,9 @@ function tabbable(root: HTMLElement) {
 
 /** A docked right column (lg and up) beside the screen's content, never over it; below lg it
  *  covers the screen, since a stacked column would open far from the card that opened it. While
- *  it covers the screen it is modal: focus moves in when it opens, Tab stays inside, and focus
- *  goes back to what opened it when it closes. Esc inside it, or anywhere outside a field,
- *  closes it. `width` is a Tailwind lg width class. */
+ *  it covers the screen it is modal: focus moves in when it opens or when the window narrows
+ *  under it, and Tab stays inside. Closing it at any width puts focus back on what opened it.
+ *  Esc inside it, or anywhere outside a field, closes it. `width` is a Tailwind lg width class. */
 export function SidePanel({ title, description, onClose, width = 'lg:w-[420px]', children }: {
   title: React.ReactNode
   description?: React.ReactNode
@@ -31,10 +31,22 @@ export function SidePanel({ title, description, onClose, width = 'lg:w-[420px]',
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => {
     const panel = ref.current!
+    const covers = matchMedia(COVERS)
     // Popovers and selects opened from the panel render in a portal outside it; they are its own.
-    const ours = (el: Element | null) => !!el && (panel.contains(el) || !!el.closest('[data-radix-popper-content-wrapper]'))
+    const ours = (el: EventTarget | null) => el instanceof Element && (panel.contains(el) || !!el.closest('[data-radix-popper-content-wrapper]'))
+    // Where focus goes on close: the opener, or what held focus when the panel came to cover it.
+    let back = opener
+    // Whenever the panel covers the screen (on open, or when the window narrows past lg while it
+    // is open), focus is inside it; nothing behind it can be reached by Tab, Enter or a click.
+    const enter = () => {
+      const active = document.activeElement
+      if (!covers.matches || ours(active)) return
+      if (active instanceof HTMLElement && active !== document.body) back = active
+      panel.focus()
+    }
+    const onFocus = (e: FocusEvent) => { if (covers.matches && !ours(e.target)) panel.focus() }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Tab' && matchMedia(COVERS).matches) {
+      if (e.key === 'Tab' && covers.matches) {
         const items = tabbable(panel)
         const active = document.activeElement
         if (!items.length) return e.preventDefault()
@@ -50,11 +62,17 @@ export function SidePanel({ title, description, onClose, width = 'lg:w-[420px]',
       if (panel.contains(t) || !field) close.current()
     }
     window.addEventListener('keydown', onKey)
-    if (!matchMedia(COVERS).matches) return () => window.removeEventListener('keydown', onKey)
-    if (!panel.contains(document.activeElement)) panel.focus()
+    document.addEventListener('focusin', onFocus)
+    covers.addEventListener('change', enter)
+    enter()
     return () => {
       window.removeEventListener('keydown', onKey)
-      if (opener?.isConnected) opener.focus()
+      document.removeEventListener('focusin', onFocus)
+      covers.removeEventListener('change', enter)
+      // At either width: focus inside the closing panel (or dropped with it) goes back; focus the
+      // user already moved elsewhere, such as to another card, stays where it is.
+      const active = document.activeElement
+      if ((!active || active === document.body || ours(active)) && back?.isConnected) back.focus()
     }
   }, [opener])
   return (
