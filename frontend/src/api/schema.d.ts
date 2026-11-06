@@ -2518,7 +2518,8 @@ export interface components {
          *     (MOSS 4), a whole page at once (docs/plans/moss/4-page-layout.md); (speed 2) the fraction
          *     of an Anima render's steps CFG runs on: 1 for an episode without it, the image default for a
          *     new one (service.create). The episode's style tags and Anima LoRAs join every render,
-         *     face detail and unifying pass; MOSS keeps the tags and reports the LoRAs as skipped.
+         *     face detail and unifying pass; MOSS keeps the tags and reports the LoRAs as skipped. Each gender's
+         *     baseline joins only that gender's cast candidates and redraws, never a panel.
          */
         EpisodeSettings: {
             /**
@@ -2547,6 +2548,16 @@ export interface components {
              * @default []
              */
             style_loras: components["schemas"]["StyleLora"][];
+            /**
+             * Male Baseline
+             * @default solo, full body, standing, looking at viewer, white background, simple background
+             */
+            male_baseline: string;
+            /**
+             * Female Baseline
+             * @default solo, full body, standing, looking at viewer, white background, simple background
+             */
+            female_baseline: string;
             expand?: components["schemas"]["RenderExpand"] | null;
             /**
              * Candidates

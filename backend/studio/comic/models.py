@@ -206,6 +206,12 @@ class StyleLora(Doc):
     strength_te: float = Field(1.0, ge=-4.0, le=4.0)
 
 
+# A cast candidate's default baseline (cast_stage.image_request): the whole figure, since MOSS CharRef and
+# Anima SnapRef draw from it and a bust left every panel's body to guess. No age word: the sheet's own
+# tags and the situation decide how old someone looks (`adult` made a petite heroine look mature).
+REFERENCE = "solo, full body, standing, looking at viewer, white background, simple background"
+
+
 class EpisodeSettings(Doc):
     """The episode's lettering limits (decision log: 40 and 3, both the user's to change) and its
     render defaults (phase 8): colour or monochrome, which a panel may override, and expansion;
@@ -217,13 +223,16 @@ class EpisodeSettings(Doc):
     (MOSS 4), a whole page at once (docs/plans/moss/4-page-layout.md); (speed 2) the fraction
     of an Anima render's steps CFG runs on: 1 for an episode without it, the image default for a
     new one (service.create). The episode's style tags and Anima LoRAs join every render,
-    face detail and unifying pass; MOSS keeps the tags and reports the LoRAs as skipped."""
+    face detail and unifying pass; MOSS keeps the tags and reports the LoRAs as skipped. Each gender's
+    baseline joins only that gender's cast candidates and redraws, never a panel."""
 
     max_chars: int = Field(40, ge=1, le=MAX_CHARS)
     bubbles_per_panel: int = Field(3, ge=1, le=MAX_LINES)
     colour_mode: ColourMode = "colour"
     style_tags: Tags = ""
     style_loras: list[StyleLora] = Field([], max_length=8)
+    male_baseline: Tags = REFERENCE
+    female_baseline: Tags = REFERENCE
     expand: RenderExpand | None = None
     candidates: int = Field(2, ge=1, le=MAX_CANDIDATES)
     detail_faces: bool = True

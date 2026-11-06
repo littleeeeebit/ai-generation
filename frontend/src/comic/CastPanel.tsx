@@ -14,9 +14,11 @@ const check = (r: { data?: unknown; error?: unknown }): Episode => {
 
 /** Requests belong to this local episode, captured at mount. Retired screens never enqueue a
  * write or adopt a late response; accepted server jobs keep their stored results independently. */
-export function CastPanel({ episode, onServer, onReload, beforeAction, generationBlocked = false }: {
+export function CastPanel({ episode, onServer, onReload, beforeAction, generationBlocked = false, baselines, onBaseline }: {
   episode: Episode; onServer: (e: Episode) => void; onReload: () => Promise<void>; beforeAction: (revision: number) => Promise<number | null>
   generationBlocked?: boolean
+  /** The draft's per-gender baseline prompts, saved with the episode before a generate or redraw (beforeAction). */
+  baselines: Record<'male' | 'female', string>; onBaseline: (gender: 'male' | 'female', value: string) => void
 }) {
   const qc = useQueryClient()
   const latest = useRef(episode)
@@ -135,6 +137,11 @@ export function CastPanel({ episode, onServer, onReload, beforeAction, generatio
       </label>)}
       <span className="text-xs text-muted-foreground">최대 8명</span>
     </div>
+    {(['male', 'female'] as const).map((gender) => <label key={gender} className="flex flex-col gap-1.5 text-xs font-medium text-muted-foreground">
+      {gender === 'male' ? '남' : '여'} 기본 프롬프트
+      <Input aria-label={`${gender === 'male' ? '남' : '여'} 기본 프롬프트`} maxLength={500} value={baselines[gender]} disabled={locked}
+        className="h-8 text-sm text-foreground" onChange={(e) => onBaseline(gender, e.target.value)} />
+    </label>)}
     {slots.length === 0 && <p className="text-sm text-muted-foreground">인원수를 정하고 후보를 골라 인물 시트로 저장하세요.</p>}
     {slots.map((slot, i) => <SlotCard key={slot.id} slot={slot} index={i} locked={locked} generationBlocked={generationBlocked} busy={busy} nameError={nameErrors[slot.id]} onEdit={edit} onPick={pick} onSave={saveSheet}
       onGenerate={(name, count) => enqueue(async (e, current) => {

@@ -908,6 +908,7 @@ def test_line_limits_are_the_episodes_settings(client):
     ep = new_episode(client, page_count=1)
     assert ep["settings"] == {"max_chars": 40, "bubbles_per_panel": 3, "colour_mode": "colour", "expand": None, "candidates": 1,
                               "style_tags": "", "style_loras": [],
+                              "male_baseline": models.REFERENCE, "female_baseline": models.REFERENCE,
                               "detail_faces": False, "detail_strength": 0.4, "colour_match": False, "scene_colour": {},
                               "unify": {"enabled": False, "strength": 0.25, "steps": 30, "retain_pose": False, "original": []},
                               "upscale": {"enabled": False, "panels": {}, "original": []}, "renderer": "hybrid",

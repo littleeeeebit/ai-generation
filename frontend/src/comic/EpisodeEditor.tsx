@@ -941,7 +941,9 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           )}
 
           <Dependencies state={dependencies} />
-          <CastPanel key={id} episode={base} onServer={absorb} onReload={reload} generationBlocked={dependencies.blocked} beforeAction={(revision) => save(draft, revision)} />
+          <CastPanel key={id} episode={base} onServer={absorb} onReload={reload} generationBlocked={dependencies.blocked} beforeAction={(revision) => save(draft, revision)}
+            baselines={{ male: draft.settings.male_baseline ?? '', female: draft.settings.female_baseline ?? '' }}
+            onBaseline={(gender, value) => setSettings({ [`${gender}_baseline`]: value }, `${gender}_baseline`)} />
 
           <section aria-label="상황" className="flex flex-col gap-2">
             <div className="flex items-baseline">
