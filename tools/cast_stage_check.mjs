@@ -33,18 +33,17 @@ try {
   report.episode = ep.id
   }
   const read = () => api(`/comics/${ep.id}`)
-  const details = page.locator('details[aria-label="세부 설정"]')
+  // The settings column's one fold; its sections (에피소드 among them) are headings inside it.
+  const advanced = page.getByRole('complementary', { name: '설정' }).locator('details')
   if (!resume) {
   await page.getByRole('spinbutton', { name: '남 인원' }).fill('1')
   await page.getByRole('article', { name: '인물 1', exact: true }).waitFor()
   await page.getByRole('spinbutton', { name: '여 인원' }).fill('1')
   await page.getByRole('article', { name: '인물 2', exact: true }).waitFor()
   assert.equal(await page.getByText('외모', { exact: true }).count(), 0)
-  await details.locator(':scope > summary').click()
-  const episodeSettings = details.locator('details').filter({ has: page.locator('summary', { hasText: /^에피소드$/ }) })
-  await episodeSettings.locator(':scope > summary').click()
-  await page.getByRole('textbox', { name: '화풍 태그', exact: true }).fill('watercolor, soft pastel colors')
-  await details.locator(':scope > summary').click()
+  await advanced.locator(':scope > summary').click()
+  await advanced.getByRole('region', { name: '에피소드', exact: true }).getByRole('textbox', { name: '화풍 태그', exact: true }).fill('watercolor, soft pastel colors')
+  await advanced.locator(':scope > summary').click()
   const waitJob = async (job) => {
     const end = Date.now() + 15 * 60_000
     let row
@@ -135,12 +134,9 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.getByRole('textbox', { name: '상황', exact: true }).fill('Two adult friends meet in a quiet cafe and return a lost book.')
-  await details.locator(':scope > summary').click()
-  const script = details.locator('details').filter({ has: page.locator('summary', { hasText: /^대본$/ }) })
-  await script.locator(':scope > summary').click()
+  await page.getByRole('tab', { name: '대본', exact: true }).click()
   await page.getByRole('combobox', { name: '쓰는 모델', exact: true }).click()
   await page.getByRole('option', { name: '로컬 (이 PC 안에서)', exact: true }).click()
-  await details.locator(':scope > summary').click()
   const runButton = page.getByRole('button', { name: '끝까지 실행', exact: true })
   await runButton.waitFor()
   await page.waitForFunction(() => ![...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '끝까지 실행')?.disabled)
