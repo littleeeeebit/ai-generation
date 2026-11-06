@@ -689,14 +689,15 @@
   "docs/research/review-secondary-screens-korean-f2-1.md",
   "docs/research/review-tag-adherence-f1-1.md",
   "docs/research/review-tag-expansion-repair-f3-1.md",
+  "docs/verification/comic-settings-two-tier.md",
   "docs/verification/delete-episode.md",
   "docs/verification/episode-style-layer.md"
  ],
  "counts": {
-  "docs": 63,
+  "docs": 64,
   "linked": 39,
   "read": 8,
-  "orphans": 16,
+  "orphans": 17,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11
