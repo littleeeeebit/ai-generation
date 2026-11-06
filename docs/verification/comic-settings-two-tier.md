@@ -59,3 +59,22 @@ The driver scripts remain under the ignored `artifacts/comic-settings-two-tier/`
 - No control opens the episode's attention notes. They are read in 고급 › 실행.
 - Run states were injected, not produced by a real run. A real run would have called script
   providers and the GPU.
+
+## Review repair: tab changes after scrolling into 고급
+
+Review found that switching tabs, or selecting an object, while the column was scrolled deep into
+고급 left the new tab's controls above the visible part. Every tab change now goes through one
+function: a click, the arrow keys, and a selection from the page, the object list, a stop's `보기`
+or the refresh review's jump. If the tab's first control starts above what is visible, the
+function scrolls the column back to it. The openers keep their own scroll to a tab or a 고급
+section. Below `lg`, a selection made on the page leaves the editor where it is.
+
+`frontend/tests/settings-column.test.mjs` serves a one-page fixture episode
+(`frontend/tests/fixtures/episode-settings.json`) and mocks every API response. It states the rule
+as a property: after scrolling the column to its end with 고급 open, each way of changing tabs
+must leave the active tab's controls starting in view. The table has six ways: a click on each of
+the three tabs, the arrow key, an object-list row, and a frame on the page canvas. Each case first
+asserts that the column really starts deep in 고급. A second case checks the exception below `lg`.
+
+Against the previous editor, the first case failed on its first row: a click on the 대본 tab left
+the tab's controls hidden. With the repair, both cases pass.

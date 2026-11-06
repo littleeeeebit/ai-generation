@@ -1586,6 +1586,10 @@ pass` and `Keep poses in the pass` switches are gone.
 
   - The tabs are a mode-switch, sticky at the column's top. 고른 것 is the default, and
     selecting an object on the page or in the object list selects it.
+  - Every tab change brings the column back to the tab's first control if it starts above
+    what is visible. This covers a click, the arrow keys and a selection. Otherwise a switch
+    made deep in 고급 left the new tab hidden above (found in review). Below `lg`, a selection
+    made on the page does not pull the editor down to the column.
   - 고급 is one fold at the column's bottom, closed by default. Its sections are headings, not
     folds of their own.
   - The pose strength, start, end, depth and line controls no longer exist; the hybrid

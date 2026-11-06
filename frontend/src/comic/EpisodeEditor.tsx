@@ -130,6 +130,25 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const column = useRef<HTMLElement>(null)
   const advanced = useRef<HTMLDetailsElement>(null)
   const sections = useRef<Record<string, HTMLElement | null>>({})
+  // Scrolls only the column (the whole editor below lg) so `target` starts at its top: scrollIntoView
+  // would move the app's header too. `onlyUp`: only when `target` starts above what is visible.
+  const scrollColumnTo = useCallback((target: (box: HTMLElement) => Element | null | undefined, onlyUp = false) => {
+    requestAnimationFrame(() => {
+      const box = column.current
+      const s = box && target(box)
+      if (!box || !s) return
+      const scroller = box.scrollHeight > box.clientHeight ? box : box.parentElement!
+      const by = s.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      if (!onlyUp || by < 0) scroller.scrollBy({ top: by, behavior: 'smooth' })
+    })
+  }, [])
+  // Every tab change goes through here: a tab's controls start at the column's top, so switching
+  // never leaves them above the visible part while 고급 stays in view. A selection made on the page
+  // below lg, with the column still under the pages, does not pull the editor down to it.
+  const showTab = useCallback((name: Tab) => {
+    setTab(name)
+    scrollColumnTo((box) => box.firstElementChild, true)
+  }, [scrollColumnTo])
   const pagesRef = useRef<HTMLElement>(null)
   const [tool, setTool] = useState<'pick' | 'lines' | null>(null) // what the selected panel's actions show on the page
   // The Beats form's draft: the situation region and the 대본 tab edit it; a run (phase 23) starts from it.
@@ -142,8 +161,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [placing, setPlacing] = useState<string | null>(null) // the speaker whose anchor the next click on the page places
   const setSelected = useCallback((t: Target | null) => {
     setSelectedObject(t); setSceneId(null); setRefresh(null); setPicking(null); setPlacing(null); setTool(t?.kind === 'bubble' ? 'lines' : null)
-    if (t) setTab('selected')
-  }, [])
+    if (t) showTab('selected')
+  }, [showTab])
   const showScene = (sid: string) => { setSelectedObject(null); setRefresh(null); setPicking(null); setSceneId(sid) }
   const { data: locations = [] } = useQuery(locationsQuery)
   // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale),
@@ -806,14 +825,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     const tabbed = TABS.some(([t]) => t === name)
     if (tabbed) setTab(name as Tab)
     else if (advanced.current) advanced.current.open = true
-    // Only the column scrolls (the whole editor below lg): scrollIntoView would move the app's header too.
-    requestAnimationFrame(() => {
-      const box = column.current
-      const s = tabbed ? box?.firstElementChild : sections.current[name]
-      if (!box || !s) return
-      const scroller = box.scrollHeight > box.clientHeight ? box : box.parentElement!
-      scroller.scrollBy({ top: s.getBoundingClientRect().top - scroller.getBoundingClientRect().top, behavior: 'smooth' })
-    })
+    // An opener on the page brings the column into view even below lg.
+    scrollColumnTo((box) => (tabbed ? box.firstElementChild : sections.current[name]))
   }
   const toPages = () => pagesRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   // Where a run's stage is reviewed and edited.
@@ -829,11 +842,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     const at = draft.pages.findIndex((pg) => pg.id === target || pg.panels.some((p) => p.id === target))
     if (at < 0) return
     showPage(at)
-    if (draft.pages[at].id !== target) {
-      setSelected({ kind: 'panel', id: target })
-      const box = column.current
-      if (box && box.scrollHeight > box.clientHeight) box.scrollTo({ top: 0, behavior: 'smooth' })
-    }
+    if (draft.pages[at].id !== target) setSelected({ kind: 'panel', id: target })
     toPages()
   }
   const section = (name: string, title: string, body: ReactNode) => (
@@ -1057,13 +1066,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
                 if (!by) return
                 const next = TABS[(TABS.findIndex(([t]) => t === tab) + by + TABS.length) % TABS.length][0]
-                setTab(next)
+                showTab(next)
                 document.getElementById(`tab-${next}-label`)?.focus()
               }}>
               {TABS.map(([t, label]) => (
                 <button key={t} type="button" role="tab" id={`tab-${t}-label`} aria-controls={`tab-${t}`} aria-selected={tab === t} tabIndex={tab === t ? 0 : -1}
                   className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-selected:bg-card aria-selected:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  onClick={() => setTab(t)}>
+                  onClick={() => showTab(t)}>
                   {label}
                 </button>
               ))}
