@@ -54,7 +54,7 @@ components:
   model-row: { max-width: 960px, status-dot: 'primary loaded, muted present, destructive missing', badge: 'Ollama' }
   character-card: { min-column: 200px, thumb: 'square, first reference', preview: '2 lines of tags', counts: 'Anima n · Wan n · H3 n · n refs' }
   character-chip: { height: 28px, thumb: 20px, name-max: 160px, deleted: destructive, picker: '320px popover, search name and tags' }
-  comic-editor: { columns: 'pages 160px · canvas 1fr · inspector 320px, stacked below 1024px', canvas: 'fit to column and window height less 120px' }
+  comic-editor: { columns: 'pages 160px · canvas 1fr · settings column 440px, stacked below 1024px', canvas: 'fit to column and window height less 120px' }
   comic-page-item: { thumb: '28 × 40px, the first panel''s art', label: 'n · left/right' }
   comic-stage-row: { height: 28px, fill: 'progress at primary 25%, as the job chip', cancel: 'x at the right end' }
   comic-toolbar: { position: 'sticky at the inspector top, background fill', buttons: '28px: Save, Export PNG, Undo, Redo', status: 'saved · rev n / unsaved' }
@@ -1497,47 +1497,50 @@ Run, right (≤ 720 px):
 ```
 Who:      a creator opening an episode for the first time, with a situation and a cast
 To do:    write the situation, pick the cast, press 끝까지 실행, and fix single panels on the page
-Success:  a first page exports without opening anything else; every stage control is one fold away
+Success:  a first page exports without opening anything else; frequent edits are one tab away,
+          everything else one fold away
 ```
 
 This layout replaces the editor sketches in the phase sections above. Those sections still
-describe what each control does, but the controls now sit in the 세부 설정 fold. The phase 23
+describe what each control does, but the controls now sit in the settings column: three tabs for
+frequent work and one 고급 fold for the rest (user, 2026-11-06). The phase 23
 views `Pages | Script | Run` and the episode-wide `Detail faces`, `Scene colours`, `Unifying
 pass` and `Keep poses in the pass` switches are gone.
 
 ```
-│ ← 만화  비 오는 날의 재회                                        │ [⚙ 세부 설정 ⌄]          │
-│ 상황                                                 109/2000   │  (closed by default)      │
-│ [situation textarea]                                            │                           │
-│ (하나 ×) (미나 ×) (+ 캐릭터)                                     │  open, 440 px, scrolls:   │
-│ ┌ [▷ 끝까지 실행]  4쪽 · 컷 8개 · 약 1분 7초–4분 13초 ─────────┐ │  ▸ 실행                   │
-│ │ (running) 그리기 · 4/12단계 ▬▬▬▬▬──────          [⊘ 취소] │ │  ▸ 대본                   │
-│ │ (done) 끝남 · 2분 16초  PNG: 1쪽 2쪽 … PDF CBZ 레이어      │ │  ▸ 에피소드               │
-│ └────────────────────────────────────────────────────────────┘ │  ▸ 이 쪽 · 1쪽            │
-│ [▣ 1쪽] [▣ 2쪽] …                       ↶ ↷ [저장] 저장됨 · 148판 │  ▸ 고른 것                │
-│ (inline ask while a run waits on this page)                     │  ▸ 장면과 시트            │
-│ [−] 100% [+] [⤢]                                                │  ▸ 내보내기               │
+│ ← 만화  비 오는 날의 재회                                        │ [고른 것 | 이 쪽 | 대본]    │
+│ 상황                                                 109/2000   │  (sticky; always open     │
+│ [situation textarea]                                            │   from lg, 440 px,        │
+│ (하나 ×) (미나 ×) (+ 캐릭터)                                     │   scrolls on its own)     │
+│ ┌ [▷ 끝까지 실행]  4쪽 · 컷 8개 · 약 1분 7초–4분 13초 ─────────┐ │  1컷 프롬프트             │
+│ │ (running) 그리기 · 4/12단계 ▬▬▬▬▬──────          [⊘ 취소] │ │  [prompt textarea]        │
+│ │ (done) 끝남 · 2분 16초  PNG: 1쪽 2쪽 … PDF CBZ 레이어      │ │  장면 [select]            │
+│ └────────────────────────────────────────────────────────────┘ │  주요 인물 (하나 ×) (+)   │
+│ [▣ 1쪽] [▣ 2쪽] …                       ↶ ↷ [저장] 저장됨 · 148판 │  색 모드 [select]         │
+│ (inline ask while a run waits on this page)                     │  그릴 때 쓰는 것 …        │
+│ [−] 100% [+] [⤢]                                                │  …                        │
 │ ┌──────────── page canvas ────────────┐                         │                           │
-│ └─────────────────────────────────────┘                         │                           │
-│ ┌ 1컷 확정        [↻ 다시 그리기] [후보 고르기] [말풍선 고치기] ┐ │  (sticky at the bottom)   │
+│ └─────────────────────────────────────┘                         │ [⚙ 고급 ⌄] (closed)       │
+│ ┌ 1컷 확정        [↻ 다시 그리기] [후보 고르기] [말풍선 고치기] ┐ │  실행 · 에피소드 · 장면과 │
+│                                                                 │  시트 · 내보내기 · 고른 컷 │
 ```
 
 - **Three regions, top to bottom:**
   - The situation, with its character chips. It edits the same beats input that
-    세부 설정 › 대본 edits.
+    the 대본 tab edits.
   - The one 끝까지 실행 control: start, the preflight's counts and estimate, the stage and step
     count with a bar while running, and the export links when the run is done.
   - The pages: the page tabs with thumbnails, undo, redo, save and the revision, then the
     canvas.
 
-  Nothing else shows until the fold opens. On a wide screen the fold is a 440 px column on the
-  right that scrolls on its own. Below `lg` it stacks under the pages.
-- **The run defaults to `to_end`.** 세부 설정 › 실행 can switch it to `단계마다 검토`. That
+  On a wide screen the settings column sits on the right: 440 px, always open, scrolling on its
+  own, with no summary to click. Below `lg` it stacks under the pages.
+- **The run defaults to `to_end`.** 고급 › 실행 can switch it to `단계마다 검토`. That
   section also holds the export formats, the preflight defaults and notices, and each stage's
   `다시 검토` and `이전으로`.
 - **A run waiting at a page gate asks on the page, above the canvas, with one 계속:**
   - Layout: a thumbnail of the chosen frames, the chooser and its confidence, `[이대로 계속]`
-    and `[다른 레이아웃]`. The second button opens 세부 설정 › 이 쪽 with the layout picker.
+    and `[다른 레이아웃]`. The second button selects the 이 쪽 tab and opens the layout picker.
   - Render: a candidate picker for each panel in review on this page, and buttons to the other
     pages with panels to pick.
   - Balloons: one line, then 계속.
@@ -1552,7 +1555,8 @@ pass` and `Keep poses in the pass` switches are gone.
     review).
 
   A script gate (beats, page split, panels) shows `대본 열기` beside 계속 in the run control,
-  and that button opens 세부 설정 › 대본. A stop names its page or panel, and `보기` selects it.
+  and that button selects the 대본 tab. A stop names its page or panel, and `보기` selects it; a
+  panel also selects the 고른 것 tab.
 - **Selecting a panel shows a bar fixed to the bottom of the page column:**
   - the panel number and its state;
   - `다시 그리기`, which shows the candidate estimate in its title;
@@ -1566,25 +1570,39 @@ pass` and `Keep poses in the pass` switches are gone.
   - Balloons are placed from the top-right because the page reads right to left. A badge in
     the top-right corner, as in phase 2, covered them: `확정` on every finished panel, and
     `배치 확인` in the first-time run.
-- **The 세부 설정 sections, each its own fold:**
+- **The settings column has two tiers, placed by how often a control is used** (user,
+  2026-11-06). Seven equal folds hid the prompt behind the same click as polygon numbers.
 
-  | Section | Contents |
-  |---|---|
-  | 실행 | the run's details |
-  | 대본 | the script stages |
-  | 에피소드 | title, style tags (after the panel prompt, before camera and leads), Anima style LoRAs (generate-bar chips; episode strengths win over sheets; skipped on MOSS), renderer, colour mode, prompt expansion, candidates, CFG tail, face detail strength, 톤 통일 strength and run, 컷 업스케일, limits |
-  | 이 쪽 | the page list, the layout picker, balloon style, the page's object list |
-  | 고른 것 | the selected panel's prompt, scene, crop, pose, speakers, mirror, own pass and upscale; or the selected line or SFX |
-  | 장면과 시트 | scenes, location sheets with `시트 새로 고침`, the refresh review |
-  | 내보내기 | the export panel |
+  | Tier | Place | Contents |
+  |---|---|---|
+  | Tabs | 고른 것 | the selected panel's prompt, scene, cast chips, colour mode and continuation, its render record, crop, border and bleed, speakers; or the selected line or SFX |
+  | Tabs | 이 쪽 | the page group, the layout line and picker, balloons, the page's object list |
+  | Tabs | 대본 | the script editor |
+  | 고급 | 실행 | the run's details and the episode's attention notes |
+  | 고급 | 에피소드 | title, style tags (after the panel prompt, before camera and leads), Anima style LoRAs (generate-bar chips; episode strengths win over sheets; skipped on MOSS), colour mode, 컷 업스케일, limits |
+  | 고급 | 장면과 시트 | scenes, location sheets with `시트 새로 고침`, the refresh review |
+  | 고급 | 내보내기 | the export panel |
+  | 고급 | 고른 컷 · n컷 | the selected panel's frame X, Y, width and height and its corners, mirror, own pass and per-panel upscale |
 
-  A control on the page that needs one of these, such as `다른 레이아웃`, a script gate or a
-  stop's target, opens the fold and scrolls only the fold's column. `scrollIntoView` also
-  moved the app's header (found in the live check).
+  - The tabs are a mode-switch, sticky at the column's top. 고른 것 is the default, and
+    selecting an object on the page or in the object list selects it.
+  - Every tab change brings the column back to the tab's first control if it starts above
+    what is visible. This covers a click, the arrow keys and a selection. Otherwise a switch
+    made deep in 고급 left the new tab hidden above (found in review). Below `lg`, a selection
+    made on the page does not pull the editor down to the column.
+  - 고급 is one fold at the column's bottom, closed by default. Its sections are headings, not
+    folds of their own.
+  - The pose strength, start, end, depth and line controls no longer exist; the hybrid
+    workflow retired them, so nothing moved for them.
+
+  A control that needs one of these selects its tab or opens 고급 at its section: `다른
+  레이아웃`, a script gate, a stop's target, and the refresh review. Only the column scrolls.
+  `scrollIntoView` also moved the app's header (found in the live check). The episode's
+  attention notes have no opener; they are read in 고급 › 실행.
 - **The removed switches** (user, 2026-10-31): Detail faces, Scene colours, Unifying pass and
   Keep poses in the pass. Each existed only to turn a phase default off, so episodes now run
   with the defaults.
-  - An older episode saved with one of them off shows a single line in 세부 설정 › 에피소드,
+  - An older episode saved with one of them off shows a single line in 고급 › 에피소드,
     for example `얼굴 보정 꺼짐 (이 에피소드) [켜기]`, which puts the default back.
   - The per-panel opt-outs stay: `원래 그림 쓰기` for the pass, `빼기` in scene colours and
     the pose `끔` segment.

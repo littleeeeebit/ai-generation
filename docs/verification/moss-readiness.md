@@ -32,11 +32,16 @@ the existing models query.
 
 ## Isolated browser acceptance
 
-Run `node tools/moss_readiness_check.mjs moss` and
+The acceptance ran `node tools/moss_readiness_check.mjs moss` and
 `node tools/moss_readiness_check.mjs moss_page` with the corresponding scratch backend on
-8765 and Vite on 5173. The tool drives visible Chromium, stores reports under
-`artifacts/moss-readiness/results/{moss,moss_page}/`, and calls no paid script/layout
+8765 and Vite on 5173. The tool drove visible Chromium, stored reports under
+`artifacts/moss-readiness/results/{moss,moss_page}/`, and called no paid script/layout
 provider. The manual scene/layout fixture and all generated outputs stay outside Git.
+
+The tool was removed on 2026-11-06. It picked a renderer in the episode settings, a switch
+that #72 retired with the MOSS-only renderers. It also navigated the 세부 설정 fold, which the
+two-tier settings column replaced. Its recorded results stand as evidence for that time; it
+cannot be rerun against the current editor.
 
 The first backend uses `artifacts/moss-readiness/data`; the second uses `data-page`.
 Only model directories are joined to the repository's models, excluding LoRAs. Each

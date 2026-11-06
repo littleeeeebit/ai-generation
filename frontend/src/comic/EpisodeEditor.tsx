@@ -76,6 +76,8 @@ const HYBRID_PHASE: Record<string, string> = {
   verify: '보정된 인물을 확인하는 중', 'verify-identities': '인물 확인 완료', cuts: '쪽을 컷으로 나누는 중', lettering: '대사를 배치하는 중',
 }
 // How comic.crop placed a continuation's cut (service.crop_box), as the last-source row says it.
+type Tab = 'selected' | 'page' | 'script'
+const TABS: [Tab, string][] = [['selected', '고른 것'], ['page', '이 쪽'], ['script', '대본']]
 const CROP_PLACED: Record<string, string> = { faces: '얼굴 둘레로 ', focus: '고른 점에 맞춰 ', centre: '가운데로(얼굴 없음) ' }
 const CANDIDATE_READ_MS = 3000 // how often a running render's episode is re-read for its candidates
 const MAX_CAST = 8 // ScriptEditor's leads limit (script.MAX_CAST)
@@ -123,11 +125,33 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const [shownPage, setPageIx] = useState(0)
   const [scriptStep, setScriptStep] = useState<ScriptStep>('beats')
-  const inspector = useRef<HTMLDetailsElement>(null) // 세부 설정
-  const sections = useRef<Record<string, HTMLDetailsElement | null>>({}) // its sections, by name
+  // The settings column: frequent work in tabs, the rest in one 고급 fold, its sections by name.
+  const [tab, setTab] = useState<Tab>('selected')
+  const column = useRef<HTMLElement>(null)
+  const advanced = useRef<HTMLDetailsElement>(null)
+  const sections = useRef<Record<string, HTMLElement | null>>({})
+  // Scrolls only the column (the whole editor below lg) so `target` starts at its top: scrollIntoView
+  // would move the app's header too. `onlyUp`: only when `target` starts above what is visible.
+  const scrollColumnTo = useCallback((target: (box: HTMLElement) => Element | null | undefined, onlyUp = false) => {
+    requestAnimationFrame(() => {
+      const box = column.current
+      const s = box && target(box)
+      if (!box || !s) return
+      const scroller = box.scrollHeight > box.clientHeight ? box : box.parentElement!
+      const by = s.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      if (!onlyUp || by < 0) scroller.scrollBy({ top: by, behavior: 'smooth' })
+    })
+  }, [])
+  // Every tab change goes through here: a tab's controls start at the column's top, so switching
+  // never leaves them above the visible part while 고급 stays in view. A selection made on the page
+  // below lg, with the column still under the pages, does not pull the editor down to it.
+  const showTab = useCallback((name: Tab) => {
+    setTab(name)
+    scrollColumnTo((box) => box.firstElementChild, true)
+  }, [scrollColumnTo])
   const pagesRef = useRef<HTMLElement>(null)
   const [tool, setTool] = useState<'pick' | 'lines' | null>(null) // what the selected panel's actions show on the page
-  // The Beats form's draft: the situation region and 세부 설정 › 대본 edit it; a run (phase 23) starts from it.
+  // The Beats form's draft: the situation region and the 대본 tab edit it; a run (phase 23) starts from it.
   const [beatsDraft, setBeatsDraft] = useState<components['schemas']['BeatsInput'] | null>(null)
   const [selected, setSelectedObject] = useState<Target | null>(null)
   // The inspector shows the selected object, or a scene, or a sheet refresh to confirm: one at a time.
@@ -137,7 +161,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [placing, setPlacing] = useState<string | null>(null) // the speaker whose anchor the next click on the page places
   const setSelected = useCallback((t: Target | null) => {
     setSelectedObject(t); setSceneId(null); setRefresh(null); setPicking(null); setPlacing(null); setTool(t?.kind === 'bubble' ? 'lines' : null)
-  }, [])
+    if (t) showTab('selected')
+  }, [showTab])
   const showScene = (sid: string) => { setSelectedObject(null); setRefresh(null); setPicking(null); setSceneId(sid) }
   const { data: locations = [] } = useQuery(locationsQuery)
   // The last preview that drew, with its panels' input hashes (what an unsaved edit makes stale),
@@ -597,6 +622,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     setSceneId(null)
     setPicking(null)
     setRefresh(data)
+    reveal('scenes')
   })
   const applyRefresh = (r: Refresh) => act(async () => {
     const { data, error } = await api.POST('/comics/{id}/refresh-sheets', {
@@ -794,18 +820,13 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const setSettings = (patch: Partial<Settings>, key: string | null = null) => change((d) => ({ ...d, settings: { ...d.settings, ...patch } }), key)
   const overrides = draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.colour_mode && p.colour_mode !== draft.settings.colour_mode).length, 0)
   const inScene = (sid: string) => draft.pages.reduce((n, pg) => n + pg.panels.filter((p) => p.scene_id === sid).length, 0)
-  // 세부 설정: one fold; a section opens itself when something needs it (a script gate, a layout to pick).
+  // A tab, or a 고급 section, shows itself when something needs it (a script gate, a layout to pick).
   const reveal = (name: string) => {
-    const s = sections.current[name]
-    if (inspector.current) inspector.current.open = true
-    if (!s) return
-    s.open = true
-    // Only the fold scrolls (the whole column below lg): scrollIntoView would move the app's header too.
-    requestAnimationFrame(() => {
-      const box = inspector.current!
-      const scroller = box.scrollHeight > box.clientHeight ? box : box.parentElement!
-      scroller.scrollBy({ top: s.getBoundingClientRect().top - scroller.getBoundingClientRect().top, behavior: 'smooth' })
-    })
+    const tabbed = TABS.some(([t]) => t === name)
+    if (tabbed) setTab(name as Tab)
+    else if (advanced.current) advanced.current.open = true
+    // An opener on the page brings the column into view even below lg.
+    scrollColumnTo((box) => (tabbed ? box.firstElementChild : sections.current[name]))
   }
   const toPages = () => pagesRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   // Where a run's stage is reviewed and edited.
@@ -824,16 +845,21 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     if (draft.pages[at].id !== target) setSelected({ kind: 'panel', id: target })
     toPages()
   }
-  const section = (name: string, title: ReactNode, body: ReactNode) => (
-    <details ref={(el) => { sections.current[name] = el }} className="group/s border-t">
-      <summary className="flex h-9 cursor-pointer list-none items-center gap-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-        {title}<ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open/s:rotate-180" />
-      </summary>
-      <div className="flex flex-col gap-4 pt-1 pb-4">{body}</div>
-    </details>
+  const section = (name: string, title: string, body: ReactNode) => (
+    <section ref={(el) => { sections.current[name] = el }} aria-label={title} className="flex flex-col gap-4 border-t pt-1 pb-4">
+      <h3 className="flex h-9 items-center text-sm font-medium">{title}</h3>
+      {body}
+    </section>
   )
+  const tabPanel = (name: Tab, body: ReactNode) => (
+    <div role="tabpanel" id={`tab-${name}`} aria-labelledby={`tab-${name}-label`} hidden={tab !== name} className="flex flex-col gap-4">{body}</div>
+  )
+  const chosenPanel = selected?.kind === 'panel' && chosen && 'polygon' in chosen ? chosen as Panel : null
+  const editChosen = (patch: PanelPatch, key: string | null) => editPage((p) => ({
+    ...p, panels: p.panels.map((q) => (q.id === chosenPanel?.id ? { ...q, ...(typeof patch === 'function' ? patch(q) : patch) } : q)),
+  }), key)
 
-  // The situation region edits the Beats form's situation and leads; 세부 설정 › 대본 the rest.
+  // The situation region edits the Beats form's situation and leads; the 대본 tab the rest.
   const form = beatsForm(base, beatsDraft)
   const setForm = (patch: Partial<components['schemas']['BeatsInput']>) => setBeatsDraft((f) => ({ ...(f ?? form), ...patch }))
   const situationLength = [...form.situation.normalize('NFC')].length
@@ -850,7 +876,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   })
   const pickHere = toPick(page)
   const pickElsewhere = draft.pages.flatMap((pg, i) => (i !== pageIx && toPick(pg).length ? [i] : []))
-  // A run paused at a page gate asks here, on the page; a script gate opens 세부 설정 › 대본. So does
+  // A run paused at a page gate asks here, on the page; a script gate opens the 대본 tab. So does
   // a run that stopped at renders with candidates still in review: to_end could not accept a group
   // none of whose candidates was scored, and the stop names no panel.
   // Continue accepts every group in review, which fails while one has no kept candidate.
@@ -1031,79 +1057,103 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
         </div>
       </div>
 
-      {/* Every stage's controls, folded: their defaults apply without opening it. */}
-      <details ref={inspector} aria-label="세부 설정" className="group/i relative shrink-0 lg:overflow-y-auto lg:open:w-[440px]">
-        <summary className="flex h-8 w-fit cursor-pointer list-none items-center gap-1.5 rounded-[6px] px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-open/i:text-foreground [&::-webkit-details-marker]:hidden">
-          <Settings2 className="size-4" />세부 설정<ChevronDown className="size-4 transition-transform group-open/i:rotate-180" />
-        </summary>
-        <div className="flex flex-col pt-2 lg:pr-1 lg:pb-8">
-          {section('run', '실행', <>
-            <RunDetails r={runner} onOpen={openStage} />
-            {base.attention.length > 0 && (
-              <ul aria-label="에피소드에서 살펴볼 것" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium text-muted-foreground break-words">
-                {base.attention.map((a) => <li key={a.target + a.message}>{a.message}</li>)}
-              </ul>
+      {/* Frequent work in three tabs; everything rarely touched under one 고급 fold, whose defaults apply unopened. */}
+      <aside ref={column} aria-label="설정" className="relative shrink-0 lg:w-[440px] lg:overflow-y-auto">
+        <div className="flex min-h-full flex-col gap-3 lg:pr-1 lg:pb-8">
+          <div className="sticky top-0 z-10 bg-background pb-1">
+            <div role="tablist" aria-label="설정" className="flex h-7 rounded-[6px] bg-muted p-0.5"
+              onKeyDown={(e) => {
+                const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+                if (!by) return
+                const next = TABS[(TABS.findIndex(([t]) => t === tab) + by + TABS.length) % TABS.length][0]
+                showTab(next)
+                document.getElementById(`tab-${next}-label`)?.focus()
+              }}>
+              {TABS.map(([t, label]) => (
+                <button key={t} type="button" role="tab" id={`tab-${t}-label`} aria-controls={`tab-${t}`} aria-selected={tab === t} tabIndex={tab === t ? 0 : -1}
+                  className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-selected:bg-card aria-selected:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  onClick={() => showTab(t)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {tabPanel('selected', <>
+            {!chosen && <p className="text-xs text-muted-foreground">고른 것 없음</p>}
+            {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
+              <PanelInspector
+                key={chosen.id}
+                panel={chosen}
+                scenes={draft.scenes}
+                sceneLabel={sceneLabel}
+                resolved={resolvedOf(chosen)}
+                episodeMode={draft.settings.colour_mode}
+                count={page.panels.length}
+                linesFirst={linesToRemoveFirst(chosen as Panel)}
+                stage={base.panels[chosen.id]}
+                state={states[chosen.id]}
+                busy={busy}
+                onChange={editChosen}
+                onReorder={(by) => editPage((p) => reorderPanel(p, chosen.id, by))}
+                onDelete={() => { editPage((p) => removePanel(p, chosen.id)); setSelected(null) }}
+                onImport={(f) => void importImage(chosen.id, f)}
+              />
+            )}
+            {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
+              <PanelSpeakers
+                key={`speakers-${chosen.id}`}
+                panel={chosen}
+                view={base.occupancy[chosen.id]}
+                who={who}
+                placing={placing}
+                onPlace={setPlacing}
+                onChange={(fn, key) => editPanel(chosen.id, fn, key)}
+                staging={base.staging[chosen.id]}
+                busy={busy}
+                generationBlocked={dependencies.blocked}
+                onMirror={() => void mirrorPanel(chosen.id, !(chosen as Panel).mirror)}
+                onRender={() => void renderPanel(chosen.id)}
+              />
+            )}
+            {chosen && chosenLine && selected?.kind === 'bubble' && (
+              <LineInspector
+                key={chosen.id}
+                bubble={previewBalloon(chosen as Bubble, previewKey, previewError ? null : preview)}
+                artworkChecking={preview?.key !== previewKey || !!previewError}
+                artworkError={previewError}
+                artworkBusy={busy || base.balloon_art_run?.status === 'running'}
+                artworkStatus={base.balloon_art_run?.targets.includes(chosen.id) ? base.balloon_art_run : null}
+                artworkJob={base.balloon_art_run ? jobs.get(base.balloon_art_run.job_id) : undefined}
+                onCancelArt={() => base.balloon_art_run && void cancelRun(base.balloon_art_run.id)}
+                pageSvg={preview?.svg ?? ''}
+                onGenerate={() => void generateBalloon(chosen.id)}
+                onInterior={(polygon) => void saveInterior(chosen.id, polygon)}
+                line={chosenLine.line}
+                owner={chosenLine.panel}
+                panels={panels}
+                limits={limits}
+                lettered={lettered[chosen.id]}
+                who={who}
+                placement={placement?.placements[chosen.id]}
+                placementStatus={placement?.status ?? 'none'}
+                onLine={(patch, key) => editPage((p) => editLine(p, chosenLine.line.id, patch), key)}
+                onBubble={(patch, key) => editBubble(chosen.id, patch, key)}
+                onMove={(panelId) => editPage((p) => moveLine(p, chosenLine.line.id, panelId))}
+                onDelete={() => { editPage((p) => removeLine(p, chosenLine.line.id)); setSelected(null) }}
+              />
+            )}
+            {chosen && selected?.kind === 'sfx' && 'font_px' in chosen && (
+              <SfxInspector
+                key={chosen.id}
+                sfx={chosen}
+                placement={placement?.placements[chosen.id]}
+                placementStatus={placement?.status ?? 'none'}
+                onChange={(patch, key) => editSfx(chosen.id, patch, key)}
+                onDelete={() => { editPage((p) => ({ ...p, sfx: p.sfx.filter((q) => q.id !== chosen.id) })); setSelected(null) }}
+              />
             )}
           </>)}
-          {section('script', '대본', (
-            <ScriptEditor episode={base} jobs={jobs} onServer={absorb} onReload={reload} step={scriptStep} setStep={setScriptStep}
-              beatsDraft={beatsDraft} setBeatsDraft={setBeatsDraft} />
-          ))}
-          {section('episode', '에피소드', <>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">제목</span>
-              <Input value={draft.title} className="h-8 text-sm" onChange={(e) => change((d) => ({ ...d, title: e.target.value }), 'title')} />
-            </label>
-            <fieldset className="flex min-w-0 flex-col gap-2">
-              <legend className="pb-1.5 text-xs font-medium text-muted-foreground">그리기</legend>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">화풍 태그</span>
-                <Textarea rows={2} maxLength={500} value={draft.settings.style_tags ?? ''} className="min-h-16 resize-none text-sm"
-                  placeholder="watercolor, soft lines, …"
-                  onChange={(e) => setSettings({ style_tags: e.target.value }, 'style_tags')} />
-              </label>
-              <fieldset className="flex min-w-0 flex-col gap-2">
-                <legend className="pb-1.5 text-xs font-medium text-muted-foreground">화풍 LoRA · Anima</legend>
-                <LoraChips value={draft.settings.style_loras ?? []} prompt={draft.settings.style_tags ?? ''}
-                  onChange={(refs) => setSettings({ style_loras: refs.map((ref) => ({ strength_model: 1, strength_te: 1, ...ref })) })}
-                  onPrompt={(style_tags) => setSettings({ style_tags }, 'style_tags')} />
-                <p className="text-xs text-muted-foreground">Anima 인물 후보와 인물 보정에 화풍 태그와 LoRA를 적용합니다.</p>
-              </fieldset>
-              <p className="text-xs text-muted-foreground">MOSS로 쪽 전체 구도를 그리고, 인물마다 자기 참고 그림으로 Anima 보정 후 대사를 배치합니다. 불확실한 단계는 저장한 상태로 검토를 기다립니다.</p>
-              <div role="group" aria-label="색 모드" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
-                {(['colour', 'monochrome'] as const).map((m) => (
-                  <button key={m} type="button" aria-pressed={draft.settings.colour_mode === m}
-                    className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    onClick={() => setSettings({ colour_mode: m })}>
-                    {MODE_LABEL[m]}
-                  </button>
-                ))}
-              </div>
-              {overrides > 0 && <p className="text-xs text-muted-foreground tabular-nums">컷 {overrides}개는 자기 색 모드</p>}
-              <p className="text-xs text-muted-foreground">쪽마다 한 번 생성하고 인물을 보정합니다. 별도의 얼굴 보정·이어 그리기·톤 통일은 적용하지 않습니다.</p>
-              <UpscaleControls
-                settings={draft.settings.upscale}
-                views={base.upscale}
-                order={order}
-                run={base.upscale_run}
-                estimate={base.upscale_estimate}
-                job={base.upscale_run?.job_id != null ? jobs.get(base.upscale_run.job_id) : undefined}
-                unsaved={JSON.stringify(draft.settings.upscale) !== JSON.stringify(base.settings.upscale)}
-                busy={busy}
-                onChange={(patch) => setSettings({ upscale: { ...draft.settings.upscale, ...patch } })}
-                onRun={() => void upscalePanels()}
-                onCancel={(runId) => void cancelRun(runId)}
-              />
-            </fieldset>
-            <fieldset className="grid grid-cols-2 gap-2">
-              <legend className="pb-1.5 text-xs font-medium text-muted-foreground">제한 (저장할 때 확인)</legend>
-              <Num label="대사 한 줄 글자 수" value={limits.max_chars} min={1} max={200}
-                onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, max_chars: Math.round(v) } }), 'max_chars')} />
-              <Num label="컷당 대사 수" value={limits.bubbles_per_panel} min={1} max={8}
-                onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, bubbles_per_panel: Math.round(v) } }), 'bubbles_per_panel')} />
-            </fieldset>
-          </>)}
-          {section('page', `이 쪽 · ${pageIx + 1}쪽`, <>
+          {tabPanel('page', <>
             <div role="group" aria-label={`${pageIx + 1}쪽`} className="flex flex-wrap items-center gap-1">
               <Button size="icon" variant="ghost" className="size-7" aria-label="뒤에 쪽 추가" title="뒤에 쪽 추가" disabled={draft.pages.length >= MAX_PAGES} onClick={addPage}><Plus /></Button>
               <Button size="icon" variant="ghost" className="size-7" aria-label="앞으로" title="앞으로" disabled={pageIx === 0} onClick={() => movePage(-1)}><ArrowUp /></Button>
@@ -1156,198 +1206,199 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               onAddSound={page.sfx.length < MAX_SFX ? addSound : undefined}
             />
           </>)}
-          {section('selected', '고른 것', <>
-            {!chosen && <p className="text-xs text-muted-foreground">고른 것 없음</p>}
-            {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
-              <PanelInspector
-                key={chosen.id}
-                panel={chosen}
-                scenes={draft.scenes}
-                sceneLabel={sceneLabel}
-                resolved={resolvedOf(chosen)}
-                episodeMode={draft.settings.colour_mode}
-                count={page.panels.length}
-                linesFirst={linesToRemoveFirst(chosen as Panel)}
-                stage={base.panels[chosen.id]}
-                state={states[chosen.id]}
-                busy={busy}
-                onChange={(patch, key) => editPage((p) => ({
-                  ...p, panels: p.panels.map((q) => (q.id === chosen.id ? { ...q, ...(typeof patch === 'function' ? patch(q) : patch) } : q)),
-                }), key)}
-                onReorder={(by) => editPage((p) => reorderPanel(p, chosen.id, by))}
-                onDelete={() => { editPage((p) => removePanel(p, chosen.id)); setSelected(null) }}
-                onImport={(f) => void importImage(chosen.id, f)}
-              />
-            )}
-            {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
-              <PanelSpeakers
-                key={`speakers-${chosen.id}`}
-                panel={chosen}
-                view={base.occupancy[chosen.id]}
-                who={who}
-                placing={placing}
-                onPlace={setPlacing}
-                onChange={(fn, key) => editPanel(chosen.id, fn, key)}
-                staging={base.staging[chosen.id]}
-                busy={busy}
-                generationBlocked={dependencies.blocked}
-                onMirror={() => void mirrorPanel(chosen.id, !(chosen as Panel).mirror)}
-                onRender={() => void renderPanel(chosen.id)}
-              />
-            )}
-            {chosen && selected?.kind === 'panel' && 'polygon' in chosen && chosen.image_id != null && (
-              <MirrorControl
-                key={`mirror-${chosen.id}`}
-                panel={chosen}
-                view={base.mirror[chosen.id]}
-                mono={monoOf(chosen as Panel)}
-                busy={busy}
-                onMirror={(on) => void mirrorPanel(chosen.id, on)}
-              />
-            )}
-            {chosen && selected?.kind === 'panel' && base.unify[chosen.id]?.result && (
-              <PanelPass
-                key={`pass-${chosen.id}`}
-                view={base.unify[chosen.id]}
-                settings={draft.settings.unify}
-                original={draft.settings.unify.original.includes(chosen.id)}
-                mono={monoOf(chosen as Panel)}
-                onOriginal={(on) => setSettings({ unify: { ...draft.settings.unify,
-                  original: on ? [...draft.settings.unify.original, chosen.id] : draft.settings.unify.original.filter((x) => x !== chosen.id) } })}
-              />
-            )}
-            {chosen && selected?.kind === 'panel' && base.upscale[chosen.id] && (
-              <PanelUpscaleControl
-                key={`upscale-${chosen.id}`}
-                view={base.upscale[chosen.id]}
-                settings={draft.settings.upscale}
-                panelId={chosen.id}
-                unsaved={JSON.stringify(draft.settings.upscale) !== JSON.stringify(base.settings.upscale)}
-                mono={monoOf(chosen as Panel)}
-                busy={busy || base.upscale_run?.status === 'running'}
-                onChange={(patch) => setSettings({ upscale: { ...draft.settings.upscale, ...patch } })}
-                onRun={() => void upscalePanels([chosen.id])}
-              />
-            )}
-            {chosen && chosenLine && selected?.kind === 'bubble' && (
-              <LineInspector
-                key={chosen.id}
-                bubble={previewBalloon(chosen as Bubble, previewKey, previewError ? null : preview)}
-                artworkChecking={preview?.key !== previewKey || !!previewError}
-                artworkError={previewError}
-                artworkBusy={busy || base.balloon_art_run?.status === 'running'}
-                artworkStatus={base.balloon_art_run?.targets.includes(chosen.id) ? base.balloon_art_run : null}
-                artworkJob={base.balloon_art_run ? jobs.get(base.balloon_art_run.job_id) : undefined}
-                onCancelArt={() => base.balloon_art_run && void cancelRun(base.balloon_art_run.id)}
-                pageSvg={preview?.svg ?? ''}
-                onGenerate={() => void generateBalloon(chosen.id)}
-                onInterior={(polygon) => void saveInterior(chosen.id, polygon)}
-                line={chosenLine.line}
-                owner={chosenLine.panel}
-                panels={panels}
-                limits={limits}
-                lettered={lettered[chosen.id]}
-                who={who}
-                placement={placement?.placements[chosen.id]}
-                placementStatus={placement?.status ?? 'none'}
-                onLine={(patch, key) => editPage((p) => editLine(p, chosenLine.line.id, patch), key)}
-                onBubble={(patch, key) => editBubble(chosen.id, patch, key)}
-                onMove={(panelId) => editPage((p) => moveLine(p, chosenLine.line.id, panelId))}
-                onDelete={() => { editPage((p) => removeLine(p, chosenLine.line.id)); setSelected(null) }}
-              />
-            )}
-            {chosen && selected?.kind === 'sfx' && 'font_px' in chosen && (
-              <SfxInspector
-                key={chosen.id}
-                sfx={chosen}
-                placement={placement?.placements[chosen.id]}
-                placementStatus={placement?.status ?? 'none'}
-                onChange={(patch, key) => editSfx(chosen.id, patch, key)}
-                onDelete={() => { editPage((p) => ({ ...p, sfx: p.sfx.filter((q) => q.id !== chosen.id) })); setSelected(null) }}
-              />
-            )}
-          </>)}
-          {section('scenes', '장면과 시트', <>
-            <nav aria-label="장면" className="flex flex-col gap-1">
-              <div className="flex items-center">
-                <span className="text-xs font-medium text-muted-foreground">장면</span>
-                <Button size="icon" variant="ghost" className="ml-auto size-7" aria-label="장면 추가" title="장면 추가"
-                  disabled={draft.scenes.length >= MAX_SCENES} onClick={addScene}><Plus /></Button>
-              </div>
-              <ul className="flex flex-col gap-0.5">
-                {draft.scenes.map((s) => (
-                  <li key={s.id}>
-                    <button type="button" aria-pressed={sceneId === s.id} title={[s.lighting_tags, s.time_tags].filter(Boolean).join(', ')}
-                      className="flex min-h-7 w-full items-center rounded-[6px] px-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:text-foreground"
-                      onClick={() => (sceneId === s.id ? setSceneId(null) : showScene(s.id))}>
-                      <span className="break-words">{sceneLabel(s)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {draft.scenes.length === 0 && <p className="text-xs text-muted-foreground">장면 없음</p>}
-            </nav>
-            {chosenScene && (
-              <SceneInspector
-                key={chosenScene.id}
-                scene={chosenScene}
-                label={sceneLabel(chosenScene)}
-                locations={locations}
-                panels={inScene(chosenScene.id)}
-                staging={staged(chosenScene, draft.pages.flatMap((pg) => inOrder(pg.panels)).filter((p) => p.scene_id === chosenScene.id))}
-                who={who}
-                onChange={(patch, key) => editScene(chosenScene.id, patch, key)}
-                onDelete={() => { change((d) => removeScene(d, chosenScene.id)); setSceneId(null) }}
-                colour={{
-                  settings: draft.settings.scene_colour[chosenScene.id] ?? DEFAULT_SCENE_COLOUR,
-                  enabled: draft.settings.colour_match,
-                  members: draft.pages.flatMap((pg) => inOrder(pg.panels).filter((p) => p.scene_id === chosenScene.id)
-                    .map((p) => ({ panel: p, label: `${pg.index + 1}쪽 ${p.order + 1}컷`, mono: monoOf(p) }))),
-                  view: base.colour_scenes[chosenScene.id],
-                  tints: base.colour,
-                  job: (() => { const j = base.colour_scenes[chosenScene.id]?.run?.job_id; return j != null ? jobs.get(j) : undefined })(),
-                  unsaved: changed,
-                  busy,
-                  onChange: (patch, key) => setSettings({ scene_colour: {
-                    ...draft.settings.scene_colour, [chosenScene.id]: { ...(draft.settings.scene_colour[chosenScene.id] ?? DEFAULT_SCENE_COLOUR), ...patch },
-                  } }, key && `${chosenScene.id}:colour-${key}`),
-                  onMatch: () => void matchColours(chosenScene.id),
-                  onCancel: (runId) => void cancelRun(runId),
-                }}
-              />
-            )}
-            {base.sheets.length > 0 && (
-              <nav aria-label="에피소드가 쓰는 시트" className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-muted-foreground">시트 (에피소드의 복사본)</span>
-                <ul className="flex flex-col gap-0.5">
-                  {base.sheets.map((s) => (
-                    <li key={`${s.kind}-${s.id}`} className="flex min-h-7 items-center gap-2 px-2 text-xs font-medium text-muted-foreground" title={s.tags}>
-                      <span className="break-words">{s.name}</span>
-                      {s.live !== 'same' && <span className="ml-auto shrink-0 text-foreground">{LIVE[s.live] ?? s.live}</span>}
-                    </li>
-                  ))}
-                </ul>
-                <Button size="sm" variant="ghost" className="self-start text-sm" disabled={busy} onClick={() => void reviewRefresh()}>
-                  <RefreshCw />시트 새로 고침
-                </Button>
-              </nav>
-            )}
-            {refresh && (
-              <RefreshReview refresh={refresh} busy={busy} onApply={() => void applyRefresh(refresh)} onCancel={() => setRefresh(null)}
-                onShow={(pid) => {
-                  const at = draft.pages.findIndex((pg) => pg.panels.some((p) => p.id === pid))
-                  if (at >= 0) setPageIx(at)
-                  setSelected({ kind: 'panel', id: pid })
-                  toPages()
-                }} />
-            )}
-          </>)}
-          {section('export', '내보내기', (
-            <ExportPanel id={id} pageId={page.id} pageIndex={pageIx} pages={draft.pages} exports={base.exports} revision={base.revision}
-              disabled={busy} save={save} onExported={reload} />
+          {tabPanel('script', (
+            <ScriptEditor episode={base} jobs={jobs} onServer={absorb} onReload={reload} step={scriptStep} setStep={setScriptStep}
+              beatsDraft={beatsDraft} setBeatsDraft={setBeatsDraft} />
           ))}
+          <details ref={advanced} className="group/a mt-auto border-t">
+            <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-open/a:text-foreground [&::-webkit-details-marker]:hidden">
+              <Settings2 className="size-4" />고급<ChevronDown className="ml-auto size-4 transition-transform group-open/a:rotate-180" />
+            </summary>
+            <div className="flex flex-col">
+              {section('run', '실행', <>
+                <RunDetails r={runner} onOpen={openStage} />
+                {base.attention.length > 0 && (
+                  <ul aria-label="에피소드에서 살펴볼 것" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium text-muted-foreground break-words">
+                    {base.attention.map((a) => <li key={a.target + a.message}>{a.message}</li>)}
+                  </ul>
+                )}
+              </>)}
+              {section('episode', '에피소드', <>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">제목</span>
+                  <Input value={draft.title} className="h-8 text-sm" onChange={(e) => change((d) => ({ ...d, title: e.target.value }), 'title')} />
+                </label>
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                  <legend className="pb-1.5 text-xs font-medium text-muted-foreground">그리기</legend>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-muted-foreground">화풍 태그</span>
+                    <Textarea rows={2} maxLength={500} value={draft.settings.style_tags ?? ''} className="min-h-16 resize-none text-sm"
+                      placeholder="watercolor, soft lines, …"
+                      onChange={(e) => setSettings({ style_tags: e.target.value }, 'style_tags')} />
+                  </label>
+                  <fieldset className="flex min-w-0 flex-col gap-2">
+                    <legend className="pb-1.5 text-xs font-medium text-muted-foreground">화풍 LoRA · Anima</legend>
+                    <LoraChips value={draft.settings.style_loras ?? []} prompt={draft.settings.style_tags ?? ''}
+                      onChange={(refs) => setSettings({ style_loras: refs.map((ref) => ({ strength_model: 1, strength_te: 1, ...ref })) })}
+                      onPrompt={(style_tags) => setSettings({ style_tags }, 'style_tags')} />
+                    <p className="text-xs text-muted-foreground">Anima 인물 후보와 인물 보정에 화풍 태그와 LoRA를 적용합니다.</p>
+                  </fieldset>
+                  <p className="text-xs text-muted-foreground">MOSS로 쪽 전체 구도를 그리고, 인물마다 자기 참고 그림으로 Anima 보정 후 대사를 배치합니다. 불확실한 단계는 저장한 상태로 검토를 기다립니다.</p>
+                  <div role="group" aria-label="색 모드" className="flex h-7 w-full rounded-[6px] bg-muted p-0.5">
+                    {(['colour', 'monochrome'] as const).map((m) => (
+                      <button key={m} type="button" aria-pressed={draft.settings.colour_mode === m}
+                        className="flex-auto rounded-[4px] px-1.5 text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        onClick={() => setSettings({ colour_mode: m })}>
+                        {MODE_LABEL[m]}
+                      </button>
+                ))}
+                  </div>
+                  {overrides > 0 && <p className="text-xs text-muted-foreground tabular-nums">컷 {overrides}개는 자기 색 모드</p>}
+                  <p className="text-xs text-muted-foreground">쪽마다 한 번 생성하고 인물을 보정합니다. 별도의 얼굴 보정·이어 그리기·톤 통일은 적용하지 않습니다.</p>
+                  <UpscaleControls
+                    settings={draft.settings.upscale}
+                    views={base.upscale}
+                    order={order}
+                    run={base.upscale_run}
+                    estimate={base.upscale_estimate}
+                    job={base.upscale_run?.job_id != null ? jobs.get(base.upscale_run.job_id) : undefined}
+                    unsaved={JSON.stringify(draft.settings.upscale) !== JSON.stringify(base.settings.upscale)}
+                    busy={busy}
+                    onChange={(patch) => setSettings({ upscale: { ...draft.settings.upscale, ...patch } })}
+                    onRun={() => void upscalePanels()}
+                    onCancel={(runId) => void cancelRun(runId)}
+                  />
+                </fieldset>
+                <fieldset className="grid grid-cols-2 gap-2">
+                  <legend className="pb-1.5 text-xs font-medium text-muted-foreground">제한 (저장할 때 확인)</legend>
+                  <Num label="대사 한 줄 글자 수" value={limits.max_chars} min={1} max={200}
+                    onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, max_chars: Math.round(v) } }), 'max_chars')} />
+                  <Num label="컷당 대사 수" value={limits.bubbles_per_panel} min={1} max={8}
+                    onChange={(v) => change((d) => ({ ...d, settings: { ...d.settings, bubbles_per_panel: Math.round(v) } }), 'bubbles_per_panel')} />
+                </fieldset>
+              </>)}
+              {section('scenes', '장면과 시트', <>
+                <nav aria-label="장면" className="flex flex-col gap-1">
+                  <div className="flex items-center">
+                    <span className="text-xs font-medium text-muted-foreground">장면</span>
+                    <Button size="icon" variant="ghost" className="ml-auto size-7" aria-label="장면 추가" title="장면 추가"
+                      disabled={draft.scenes.length >= MAX_SCENES} onClick={addScene}><Plus /></Button>
+                  </div>
+                  <ul className="flex flex-col gap-0.5">
+                    {draft.scenes.map((s) => (
+                      <li key={s.id}>
+                        <button type="button" aria-pressed={sceneId === s.id} title={[s.lighting_tags, s.time_tags].filter(Boolean).join(', ')}
+                          className="flex min-h-7 w-full items-center rounded-[6px] px-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-muted aria-pressed:text-foreground"
+                          onClick={() => (sceneId === s.id ? setSceneId(null) : showScene(s.id))}>
+                          <span className="break-words">{sceneLabel(s)}</span>
+                        </button>
+                      </li>
+                ))}
+                  </ul>
+                  {draft.scenes.length === 0 && <p className="text-xs text-muted-foreground">장면 없음</p>}
+                </nav>
+                {chosenScene && (
+                  <SceneInspector
+                    key={chosenScene.id}
+                    scene={chosenScene}
+                    label={sceneLabel(chosenScene)}
+                    locations={locations}
+                    panels={inScene(chosenScene.id)}
+                    staging={staged(chosenScene, draft.pages.flatMap((pg) => inOrder(pg.panels)).filter((p) => p.scene_id === chosenScene.id))}
+                    who={who}
+                    onChange={(patch, key) => editScene(chosenScene.id, patch, key)}
+                    onDelete={() => { change((d) => removeScene(d, chosenScene.id)); setSceneId(null) }}
+                    colour={{
+                      settings: draft.settings.scene_colour[chosenScene.id] ?? DEFAULT_SCENE_COLOUR,
+                      enabled: draft.settings.colour_match,
+                      members: draft.pages.flatMap((pg) => inOrder(pg.panels).filter((p) => p.scene_id === chosenScene.id)
+                        .map((p) => ({ panel: p, label: `${pg.index + 1}쪽 ${p.order + 1}컷`, mono: monoOf(p) }))),
+                      view: base.colour_scenes[chosenScene.id],
+                      tints: base.colour,
+                      job: (() => { const j = base.colour_scenes[chosenScene.id]?.run?.job_id; return j != null ? jobs.get(j) : undefined })(),
+                      unsaved: changed,
+                      busy,
+                      onChange: (patch, key) => setSettings({ scene_colour: {
+                        ...draft.settings.scene_colour, [chosenScene.id]: { ...(draft.settings.scene_colour[chosenScene.id] ?? DEFAULT_SCENE_COLOUR), ...patch },
+                      } }, key && `${chosenScene.id}:colour-${key}`),
+                      onMatch: () => void matchColours(chosenScene.id),
+                      onCancel: (runId) => void cancelRun(runId),
+                    }}
+                  />
+                )}
+                {base.sheets.length > 0 && (
+                  <nav aria-label="에피소드가 쓰는 시트" className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">시트 (에피소드의 복사본)</span>
+                    <ul className="flex flex-col gap-0.5">
+                      {base.sheets.map((s) => (
+                        <li key={`${s.kind}-${s.id}`} className="flex min-h-7 items-center gap-2 px-2 text-xs font-medium text-muted-foreground" title={s.tags}>
+                          <span className="break-words">{s.name}</span>
+                          {s.live !== 'same' && <span className="ml-auto shrink-0 text-foreground">{LIVE[s.live] ?? s.live}</span>}
+                        </li>
+                  ))}
+                    </ul>
+                    <Button size="sm" variant="ghost" className="self-start text-sm" disabled={busy} onClick={() => void reviewRefresh()}>
+                      <RefreshCw />시트 새로 고침
+                    </Button>
+                  </nav>
+                )}
+                {refresh && (
+                  <RefreshReview refresh={refresh} busy={busy} onApply={() => void applyRefresh(refresh)} onCancel={() => setRefresh(null)}
+                    onShow={(pid) => {
+                      const at = draft.pages.findIndex((pg) => pg.panels.some((p) => p.id === pid))
+                      if (at >= 0) setPageIx(at)
+                      setSelected({ kind: 'panel', id: pid })
+                      toPages()
+                    }} />
+                )}
+              </>)}
+              {section('export', '내보내기', (
+                <ExportPanel id={id} pageId={page.id} pageIndex={pageIx} pages={draft.pages} exports={base.exports} revision={base.revision}
+                  disabled={busy} save={save} onExported={reload} />
+              ))}
+              {chosenPanel && section('frame', `고른 컷 · ${chosenPanel.order + 1}컷`, <>
+                <BoxFields label="틀" box={bounds(chosenPanel.polygon)}
+                  onChange={(box, f) => editChosen(withFrame(chosenPanel, fitPolygon(chosenPanel.polygon, box)), `${chosenPanel.id}:${f}`)} />
+                <Vertices polygon={chosenPanel.polygon} onChange={(polygon, k) => editChosen(withFrame(chosenPanel, polygon), k && `${chosenPanel.id}:${k}`)} />
+                {chosenPanel.image_id != null && (
+                  <MirrorControl
+                    key={`mirror-${chosenPanel.id}`}
+                    panel={chosenPanel}
+                    view={base.mirror[chosenPanel.id]}
+                    mono={monoOf(chosenPanel)}
+                    busy={busy}
+                    onMirror={(on) => void mirrorPanel(chosenPanel.id, on)}
+                  />
+                )}
+                {base.unify[chosenPanel.id]?.result && (
+                  <PanelPass
+                    key={`pass-${chosenPanel.id}`}
+                    view={base.unify[chosenPanel.id]}
+                    settings={draft.settings.unify}
+                    original={draft.settings.unify.original.includes(chosenPanel.id)}
+                    mono={monoOf(chosenPanel)}
+                    onOriginal={(on) => setSettings({ unify: { ...draft.settings.unify,
+                      original: on ? [...draft.settings.unify.original, chosenPanel.id] : draft.settings.unify.original.filter((x) => x !== chosenPanel.id) } })}
+                  />
+                )}
+                {base.upscale[chosenPanel.id] && (
+                  <PanelUpscaleControl
+                    key={`upscale-${chosenPanel.id}`}
+                    view={base.upscale[chosenPanel.id]}
+                    settings={draft.settings.upscale}
+                    panelId={chosenPanel.id}
+                    unsaved={JSON.stringify(draft.settings.upscale) !== JSON.stringify(base.settings.upscale)}
+                    mono={monoOf(chosenPanel)}
+                    busy={busy || base.upscale_run?.status === 'running'}
+                    onChange={(patch) => setSettings({ upscale: { ...draft.settings.upscale, ...patch } })}
+                    onRun={() => void upscalePanels([chosenPanel.id])}
+                  />
+                )}
+              </>)}
+            </div>
+          </details>
         </div>
-      </details>
+      </aside>
     </div>
       )}
     </WithRunner>
@@ -1650,7 +1701,6 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
   const redetail = !!stage?.detail_stale && (shown === 'review' || shown === 'accepted') // a stale run is rendered again instead
   // Before phase 13 a run's last output was its image; a candidate run shows all of them below.
   const late = stage && !group && stage.outputs.length > 0 && stage.outputs.at(-1) !== panel.image_id ? stage.outputs.at(-1) : undefined
-  const b = bounds(panel.polygon)
   const key = (f: string) => `${panel.id}:${f}`
   const mono = (panel.colour_mode ?? episodeMode) === 'monochrome'
   // An expanding render's final prompt is known once its job expanded it (service.record_expansion).
@@ -1825,8 +1875,6 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
         <Button size="sm" variant="ghost" className="ml-auto text-sm" disabled={panel.order === 0} onClick={() => onReorder(-1)}>앞으로</Button>
         <Button size="sm" variant="ghost" className="text-sm" disabled={panel.order === count - 1} onClick={() => onReorder(1)}>뒤로</Button>
       </div>
-      <BoxFields label="틀" box={b} onChange={(box, f) => onChange(withFrame(panel, fitPolygon(panel.polygon, box)), key(f))} />
-      <Vertices polygon={panel.polygon} onChange={(polygon, k) => onChange(withFrame(panel, polygon), k && key(k))} />
       <fieldset className="flex flex-col gap-2">
         <legend className="pb-1.5 text-xs font-medium text-muted-foreground">테두리와 블리드 (다시 그리지 않음)</legend>
         <div className="flex items-end gap-2">
@@ -2135,7 +2183,7 @@ function SceneColours({ c }: { c: ColourProps }) {
     : stale ? `맞출 컷 ${stale}개` : withArt.length ? '모든 컷 맞춤' : '그림 있는 컷 없음'
   return (
     <fieldset className="flex flex-col gap-2" disabled={!c.enabled}>
-      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">장면 색 맞춤{c.enabled ? '' : ' · 이 에피소드는 꺼짐 (세부 설정 › 에피소드)'}</legend>
+      <legend className="pb-1.5 text-xs font-medium text-muted-foreground">장면 색 맞춤{c.enabled ? '' : ' · 이 에피소드는 꺼짐 (고급 › 에피소드)'}</legend>
       <label className="flex min-w-0 flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">기준</span>
         <select className={SELECT} value={c.settings.reference_panel_id ?? ''} onChange={(e) => c.onChange({ reference_panel_id: e.target.value || null }, null)}>
