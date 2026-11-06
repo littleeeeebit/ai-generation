@@ -60,7 +60,7 @@ function NumberInput({ name, prop, value, onChange }: { name: string; prop: Sche
       // No default: the backend draws one (seed). A null default: the source decides (megapixels).
       placeholder={prop.default === undefined ? '무작위' : prop.default === null ? '원본' : undefined}
       value={value}
-      className={`tabular-nums ${wide ? 'w-32' : 'w-20'}`}
+      className={`tabular-nums ${wide ? 'w-28' : 'w-20'}`} // never wider than 112px (DESIGN.md)
       onChange={(e) => onChange(e.target.value)}
     />
   )

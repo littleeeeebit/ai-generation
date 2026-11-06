@@ -32,14 +32,16 @@ export function Models() {
   }
   return (
     <div className="h-full overflow-y-auto px-4 pb-8">
-      <div className="mx-auto max-w-[960px] space-y-6">
+      <div className="space-y-6">
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
         {FAMILIES.map(([family, label]) => {
-          const rows = models.filter((m) => m.family === family)
+          // What is done here most is unloading, then fetching: loaded models first, then missing ones.
+          const rank = (m: ModelInfo) => (m.residency === 'gpu' || m.residency === 'ram' ? 0 : m.present ? 2 : 1)
+          const rows = models.filter((m) => m.family === family).sort((a, b) => rank(a) - rank(b))
           return rows.length > 0 && (
             <section key={family} className="space-y-2">
               <h2 className="text-xs font-medium text-muted-foreground">{label}</h2>
-              <ul className="divide-y rounded-[10px] border bg-card">
+              <ul className="grid items-start gap-2 xl:grid-cols-2">
                 {rows.map((m) => <Row key={m.name} model={m} onUnload={() => void unload(m.resident!)} />)}
               </ul>
             </section>
@@ -59,7 +61,7 @@ function Row({ model: m, onUnload }: { model: ModelInfo; onUnload: () => void })
   }
   const loaded = m.residency === 'gpu' || m.residency === 'ram'
   return (
-    <li className="space-y-2 p-3">
+    <li className="space-y-2 rounded-[10px] border bg-card p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span
           aria-hidden
@@ -88,7 +90,7 @@ function Row({ model: m, onUnload }: { model: ModelInfo; onUnload: () => void })
         </div>
       )}
       {!m.present && !m.fetch && m.location !== 'ollama' && (
-        <p className="text-xs font-medium text-muted-foreground">받는 명령이 없어 아래 파일을 직접 둔다.</p>
+        <p className="text-xs font-medium text-muted-foreground">받는 명령 없음</p>
       )}
       {m.files.length > 0 && (
         <details className="group">

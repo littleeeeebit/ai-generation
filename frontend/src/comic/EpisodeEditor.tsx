@@ -934,7 +934,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     // <main>, which it stretched into a second, document-wide scrollbar (found in the live check)
     <div className="relative flex h-full flex-col gap-4 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden lg:pb-0">
       <div className="relative flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 lg:pb-8">
+        {/* From 1440px the column takes the width the settings column leaves; narrower, a centred 768. */}
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 lg:pb-8 min-[1440px]:max-w-none">
           <header className="flex items-center gap-2">
             <Button variant="ghost" size="sm" className="text-sm" onClick={onBack}><ArrowLeft />만화</Button>
             <h1 className="min-w-0 text-base font-semibold break-words">{draft.title}</h1>
@@ -1808,7 +1809,7 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
       {sent && (
         <div className="flex flex-col gap-1 rounded-[6px] border p-2" aria-label="지난 그리기가 보낸 것">
           <span className="text-xs font-medium text-muted-foreground">지난 그리기가 보낸 확장 프롬프트</span>
-          <span className="line-clamp-4 text-xs break-words" title={sent.prompt}>{sent.prompt}</span>
+          <span className="text-xs break-words" title={sent.prompt}>{sent.prompt}</span>
           {sent.mono.enabled && sent.mono.removed_tags.length > 0 && (
             <span className="text-xs text-muted-foreground break-words">흑백: {sent.mono.removed_tags.join(' · ')} 뺌</span>
           )}

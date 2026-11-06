@@ -6,9 +6,9 @@ import { api, awaitJob, charactersQuery, errorText, MAX_REFERENCES, posterUrl, t
 import { CharacterThumb } from './CharacterChips'
 import { Button } from './components/ui/button'
 import { Input } from './components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet'
 import { Textarea } from './components/ui/textarea'
 import { H3LoraChips, LoraChips, WanLoraChips } from './LoraChips'
+import { SidePanel } from './SidePanel'
 
 /** A sheet as the editor holds it; no id is a new one. */
 type Draft = { id?: number; name: string; tags: string; note: string; references: number[]; loras: CharacterLoras }
@@ -19,15 +19,13 @@ const FAMILIES = [['anima', 'Anima'], ['wan', 'Wan'], ['h3', 'H3']] as const
 export function Characters() {
   const { data: characters = [], isSuccess } = useQuery(charactersQuery)
   const [editing, setEditing] = useState<Draft | null>(null)
+  // The cards fill the width; an open sheet docks at the right in its own column.
   return (
-    <div className="h-full space-y-3 overflow-y-auto px-4 pb-8">
-      <div className="flex justify-end">
-        <Button size="sm" className="text-sm" onClick={() => setEditing(EMPTY)}><Plus />새 캐릭터</Button>
-      </div>
+    <div className="flex h-full">
+    <div className="min-w-0 flex-1 space-y-3 overflow-y-auto px-4 pb-8">
+      <Button size="sm" className="text-sm" onClick={() => setEditing(EMPTY)}><Plus />새 캐릭터</Button>
       {isSuccess && characters.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">
-          캐릭터가 없음. 갤러리 그림의 '캐릭터 만들기'나 새 캐릭터로 만든다.
-        </p>
+        <p className="pt-24 text-center text-sm text-muted-foreground">캐릭터 없음</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
           {characters.map((c) => (
@@ -40,7 +38,7 @@ export function Characters() {
                 <CharacterThumb character={c} className="aspect-square w-full" />
                 <span className="flex flex-1 flex-col gap-1 p-3">
                   <span className="text-sm break-words">{c.name}</span>
-                  {c.tags && <span className="line-clamp-2 text-xs font-medium text-muted-foreground" title={c.tags}>{c.tags}</span>}
+                  {c.tags && <span className="text-xs font-medium break-words text-muted-foreground" title={c.tags}>{c.tags}</span>}
                   <span className="mt-auto text-xs font-medium text-muted-foreground tabular-nums">
                     {[
                       ...FAMILIES.map(([k, label]) => [`${label} LoRA`, (c.loras[k] ?? []).length] as const),
@@ -58,18 +56,17 @@ export function Characters() {
           ))}
         </ul>
       )}
-      <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-[480px] data-[side=right]:max-w-full data-[side=right]:sm:max-w-[480px]">
-          {editing && (
-            <Editor
-              key={editing.id ?? 'new'}
-              initial={editing}
-              warnings={characters.find((c) => c.id === editing.id)?.warnings ?? []}
-              onDone={() => setEditing(null)}
-            />
-          )}
-        </SheetContent>
-      </Sheet>
+    </div>
+      {editing && (
+        <SidePanel title={editing.id === undefined ? '새 캐릭터' : editing.name} width="lg:w-[480px] xl:w-[720px]" onClose={() => setEditing(null)}>
+          <Editor
+            key={editing.id ?? 'new'}
+            initial={editing}
+            warnings={characters.find((c) => c.id === editing.id)?.warnings ?? []}
+            onDone={() => setEditing(null)}
+          />
+        </SidePanel>
+      )}
     </div>
   )
 }
@@ -106,43 +103,47 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
     onDone()
   }
   return (
+    // Two columns from 1280px: what the sheet says (name, tags, note) beside what it carries.
     <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }}>
-      <SheetHeader>
-        <SheetTitle className="text-base font-semibold">{d.id === undefined ? '새 캐릭터' : initial.name}</SheetTitle>
-        <SheetDescription className="sr-only">캐릭터 시트 편집</SheetDescription>
-      </SheetHeader>
-      <div className="space-y-4 px-4 pb-4">
-        <Field label="이름">
-          <Input autoFocus value={d.name} className="h-8 text-sm" onChange={(e) => set({ name: e.target.value })} />
-        </Field>
-        <Field label="태그">
-          <Textarea
-            rows={3}
-            value={d.tags}
-            placeholder="aoi \(character\), blue hair, red eyes, school uniform, …"
-            className="max-h-48 min-h-16 resize-none text-sm"
-            onChange={(e) => set({ tags: e.target.value })}
-          />
-        </Field>
-        <Field label={`참고 그림 (${d.references.length}/${MAX_REFERENCES}, 끌어서 순서 바꿈)`}>
-          <References value={d.references} onChange={(references) => set({ references })} />
-          {d.id !== undefined && (
-            <MakeReference id={d.id} unsaved={d.tags !== initial.tags}
-              onMade={(art) => setD((v) => ({ ...v, references: [art, ...v.references.filter((r) => r !== art)].slice(0, MAX_REFERENCES) }))} />
-          )}
-        </Field>
-        <Field label="Anima LoRA">
-          <LoraChips value={(d.loras.anima ?? []) as LoraRef[]} prompt={d.tags} onChange={(v) => setLoras('anima', v)} onPrompt={(tags) => set({ tags })} />
-        </Field>
-        <Field label="Wan LoRA">
-          <WanLoraChips value={(d.loras.wan ?? []) as WanLoraRef[]} onChange={(v) => setLoras('wan', v)} />
-        </Field>
-        <Field label="H3 LoRA">
-          <H3LoraChips value={(d.loras.h3 ?? []) as H3LoraRef[]} onChange={(v) => setLoras('h3', v)} />
-        </Field>
-        <Field label="메모">
-          <Textarea rows={2} value={d.note} className="max-h-32 min-h-12 resize-none text-sm" onChange={(e) => set({ note: e.target.value })} />
-        </Field>
+      <div className="space-y-4">
+        <div className="grid gap-4 xl:grid-cols-2 xl:gap-x-6">
+          <div className="space-y-4">
+            <Field label="이름">
+              <Input autoFocus aria-label="이름" value={d.name} className="h-8 text-sm" onChange={(e) => set({ name: e.target.value })} />
+            </Field>
+            <Field label="태그">
+              <Textarea
+                aria-label="태그"
+                rows={5}
+                value={d.tags}
+                placeholder="aoi \(character\), blue hair, red eyes, school uniform, …"
+                className="max-h-60 min-h-24 resize-y text-sm"
+                onChange={(e) => set({ tags: e.target.value })}
+              />
+            </Field>
+            <Field label="메모">
+              <Textarea aria-label="메모" rows={2} value={d.note} className="max-h-32 min-h-12 resize-y text-sm" onChange={(e) => set({ note: e.target.value })} />
+            </Field>
+          </div>
+          <div className="space-y-4">
+            <Field label={`참고 그림 ${d.references.length}/${MAX_REFERENCES}`}>
+              <References value={d.references} onChange={(references) => set({ references })} />
+              {d.id !== undefined && (
+                <MakeReference id={d.id} unsaved={d.tags !== initial.tags}
+                  onMade={(art) => setD((v) => ({ ...v, references: [art, ...v.references.filter((r) => r !== art)].slice(0, MAX_REFERENCES) }))} />
+              )}
+            </Field>
+            <Field label="Anima LoRA">
+              <LoraChips value={(d.loras.anima ?? []) as LoraRef[]} prompt={d.tags} onChange={(v) => setLoras('anima', v)} onPrompt={(tags) => set({ tags })} />
+            </Field>
+            <Field label="Wan LoRA">
+              <WanLoraChips value={(d.loras.wan ?? []) as WanLoraRef[]} onChange={(v) => setLoras('wan', v)} />
+            </Field>
+            <Field label="H3 LoRA">
+              <H3LoraChips value={(d.loras.h3 ?? []) as H3LoraRef[]} onChange={(v) => setLoras('h3', v)} />
+            </Field>
+          </div>
+        </div>
         {warnings.length > 0 && (
           <ul className="space-y-1 text-xs font-medium break-all text-destructive">
             {warnings.map((w) => <li key={w}>{w}</li>)}
@@ -207,7 +208,7 @@ export function MakeCharacter({ artifact, loras, onDone }: { artifact: number; l
                     checked={kept.includes(l.name)}
                     onChange={(e) => setKept(e.target.checked ? [...kept, l.name] : kept.filter((k) => k !== l.name))}
                   />
-                  <span className="truncate" title={l.name}>{l.name.replace(/\.safetensors$/, '')}</span>
+                  <span className="min-w-0 wrap-anywhere" title={l.name}>{l.name.replace(/\.safetensors$/, '')}</span>
                   <span className="ml-auto shrink-0 text-xs font-medium text-muted-foreground tabular-nums">M {l.strength_model ?? 1} · TE {l.strength_te ?? 1}</span>
                 </label>
               </li>
@@ -257,10 +258,10 @@ function MakeReference({ id, unsaved, onMade }: { id: number; unsaved: boolean; 
   }
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="secondary" className="text-sm" disabled={busy} onClick={() => void start()}>
+      <Button type="button" size="sm" variant="secondary" className="text-sm" disabled={busy} title="흰 배경 · 전신 · 정면, 첫 참고 그림이 됨" onClick={() => void start()}>
         {busy ? '그리는 중…' : '참고 그림 만들기'}
       </Button>
-      <span className="text-xs text-muted-foreground">{unsaved ? '저장한 태그로 그림' : '흰 배경 · 전신 · 정면, 첫 참고 그림이 됨'}</span>
+      {unsaved && <span className="text-xs font-medium text-muted-foreground">저장한 태그로 그림</span>}
       {error && <span role="alert" className="text-xs text-destructive break-words">{error}</span>}
     </div>
   )
@@ -276,7 +277,7 @@ export function References({ value, onChange }: { value: number[]; onChange: (v:
     onChange(next)
   }
   return (
-    <ul className="flex flex-wrap gap-2">
+    <ul className="flex flex-wrap gap-2" title="끌어서 순서 바꿈">
       {value.map((id, i) => (
         <li
           key={`${i}-${id}`}

@@ -26,9 +26,9 @@ export function CharacterChips({ value, onChange, max = MAX_CHARACTERS }: { valu
         const c = byId.get(id)
         const name = c?.name ?? `삭제됨 #${id}`
         return (
-          <li key={id} title={c?.tags} className={`flex h-7 items-center rounded-[6px] border pl-1 text-xs font-medium ${c ? '' : 'text-destructive'}`}>
+          <li key={id} title={c?.tags} className={`flex min-h-7 items-center rounded-[6px] border pl-1 text-xs font-medium ${c ? '' : 'text-destructive'}`}>
             <CharacterThumb character={c} className="mr-1.5 size-5 rounded-[3px]" />
-            <span className="max-w-40 truncate">{name}</span>
+            <span className="min-w-0 wrap-anywhere">{name}</span>
             <button
               type="button"
               aria-label={`${name} 빼기`}
@@ -74,7 +74,7 @@ function AddCharacter({ characters, onPick }: { characters: Character[]; onPick:
           <ul className="max-h-72 overflow-y-auto">
             {shown.length === 0 && (
               <li className="px-2 py-1.5 text-xs text-muted-foreground">
-                {characters.length === 0 && !q ? '캐릭터가 없습니다.' : '맞는 캐릭터가 없습니다.'}
+                {characters.length === 0 && !q ? '캐릭터 없음' : '맞는 캐릭터 없음'}
               </li>
             )}
             {shown.map((c) => (
@@ -85,7 +85,7 @@ function AddCharacter({ characters, onPick }: { characters: Character[]; onPick:
                   onClick={() => { onPick(c.id); setOpen(false) }}
                 >
                   <CharacterThumb character={c} className="size-6 shrink-0 rounded-[4px]" />
-                  <span className="truncate">{c.name}</span>
+                  <span className="min-w-0 wrap-anywhere">{c.name}</span>
                   {c.warnings.length > 0 && <span className="ml-auto shrink-0 text-xs font-medium text-destructive">{c.warnings.length}개 없음</span>}
                 </button>
               </li>

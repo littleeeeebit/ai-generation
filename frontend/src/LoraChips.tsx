@@ -30,8 +30,8 @@ export function LoraChips(props: {
     <>
       <ul className="flex flex-wrap items-center gap-2">
         {value.map((r, i) => (
-          <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
-            <span className="max-w-48 truncate" title={r.name}>{loraLabel(r.name)}</span>
+          <li key={r.name} className="flex min-h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
+            <span className="min-w-0 wrap-anywhere" title={r.name}>{loraLabel(r.name)}</span>
             <Strength label={`${loraLabel(r.name)} 모델 강도`} short="M" value={r.strength_model ?? 1} onChange={(v) => set(i, { strength_model: v })} />
             <Strength label={`${loraLabel(r.name)} 텍스트 인코더 강도`} short="TE" value={r.strength_te ?? 1} onChange={(v) => set(i, { strength_te: v })} />
             <button
@@ -127,8 +127,8 @@ export function WanLoraChips({ value, onChange }: { value: WanLoraRef[]; onChang
       {value.map((r, i) => {
         const k = kind(r.name)
         return (
-          <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
-            <span className="max-w-48 truncate" title={r.name}>{k.label}</span>
+          <li key={r.name} className="flex min-h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
+            <span className="min-w-0 wrap-anywhere" title={r.name}>{k.label}</span>
             {k.high && <Strength label={`${k.label} 고노이즈 강도`} short="H" value={r.strength_high ?? 1} onChange={(v) => set(i, { strength_high: v })} />}
             {k.low && <Strength label={`${k.label} 저노이즈 강도`} short="L" value={r.strength_low ?? 1} onChange={(v) => set(i, { strength_low: v })} />}
             <button
@@ -158,8 +158,8 @@ export function H3LoraChips({ value, onChange }: { value: H3LoraRef[]; onChange:
   return (
     <ul className="flex flex-wrap items-center gap-2">
       {value.map((r, i) => (
-        <li key={r.name} className="flex h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
-          <span className="max-w-48 truncate" title={r.name}>{loraLabel(r.name)}</span>
+        <li key={r.name} className="flex min-h-7 items-center gap-1 rounded-[6px] border pl-2 text-xs font-medium">
+          <span className="min-w-0 wrap-anywhere" title={r.name}>{loraLabel(r.name)}</span>
           <Strength label={`${loraLabel(r.name)} 강도`} short="강도" value={r.strength ?? 1} onChange={(v) => set(i, v)} />
           <button
             type="button"
@@ -213,7 +213,7 @@ function AddLora({ loras, onPick, badge, label = (l) => loraLabel(l.name) }: {
             onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); onPick(shown[0].name); setOpen(false) } }}
           />
           <ul className="max-h-72 overflow-y-auto">
-            {shown.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">맞는 LoRA가 없습니다.</li>}
+            {shown.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">맞는 LoRA 없음</li>}
             {shown.map((l) => (
               <li key={l.name}>
                 <button
@@ -222,7 +222,7 @@ function AddLora({ loras, onPick, badge, label = (l) => loraLabel(l.name) }: {
                   onClick={() => { onPick(l.name); setOpen(false) }}
                 >
                   {l.favourite ? <Star className="size-3.5 shrink-0 fill-current" /> : <span className="size-3.5 shrink-0" />}
-                  <span className="truncate">{label(l)}</span>
+                  <span className="min-w-0 wrap-anywhere">{label(l)}</span>
                   <span className="ml-auto shrink-0 text-xs text-muted-foreground">{badge(l)}</span>
                 </button>
               </li>

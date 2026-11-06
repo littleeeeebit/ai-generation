@@ -152,15 +152,6 @@ export function GenerateBar(props: {
     }
   }
 
-  // Generate, and beside it why it cannot run when a model it needs is missing.
-  const go = (<>
-    {blocked && (
-      <button type="button" className="ml-auto h-6 px-1 text-xs font-medium text-destructive underline-offset-2 hover:underline" onClick={onModels}>
-        {blocked} 없음: 모델 화면
-      </button>
-    )}
-    <Button type="submit" className={blocked ? '' : 'ml-auto'} disabled={!ready}>생성</Button>
-  </>)
 
   const cancel = (id: number, status: string) =>
     status === 'failed'
@@ -168,29 +159,16 @@ export function GenerateBar(props: {
       : api.DELETE('/jobs/{id}', { params: { path: { id } } })
 
   return (
-    // Spans the main area, so a tall bar scrolls inside it and never covers the header (whose
-    // height grows as it wraps).
-    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-2 px-4 pt-2 pb-4">
-      {jobs.size > 0 && (
-        <ul className="pointer-events-auto flex w-full max-w-[960px] shrink-0 flex-wrap gap-2">
-          {[...jobs].sort(([a], [b]) => a - b).map(([id, j], _, all) => (
-            <JobChip
-              key={id}
-              id={id}
-              job={j}
-              // 1 = runs next
-              place={j.status === 'queued' ? all.filter(([k, o]) => o.status === 'queued' && k <= id).length : undefined}
-              onCancel={() => cancel(id, j.status)}
-            />
-          ))}
-        </ul>
-      )}
-      <form
-        // Text to video is tall: in a short window the bar scrolls inside rather than losing its top.
-        className="pointer-events-auto min-h-0 w-full max-w-[960px] space-y-3 overflow-y-auto rounded-[10px] border bg-card p-3 shadow-lg"
-        noValidate // the backend validates and its message is shown below
-        onSubmit={(e) => { e.preventDefault(); submit() }}
-      >
+    // The left panel: the form scrolls inside it, and the footer (the queue, Generate) stays at its
+    // bottom. Below lg the panel stacks over the gallery and scrolls with it.
+    <form
+      className="flex flex-col lg:h-full"
+      noValidate // the backend validates and its message is shown below
+      onSubmit={(e) => { e.preventDefault(); submit() }}
+    >
+      {/* `relative`: Radix's hidden native select inside takes this scroller as its containing
+          block, instead of the page, which it stretched into a document scrollbar. */}
+      <div className="relative space-y-3 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <div className="flex flex-wrap items-center gap-2">
           {text ? (
             <div role="radiogroup" aria-label="모드" className="flex flex-wrap rounded-[6px] bg-muted p-0.5">
@@ -217,9 +195,9 @@ export function GenerateBar(props: {
               {modeLabel(T2I)}
             </Button>
             <span className="text-sm font-medium">{modeLabel(mode)}</span>
-            {source !== undefined && <Chip label={`${animate ? '첫 프레임 ' : ''}#${source}`} src={fileUrl(source)} />}
           </>)}
-          {ENGINES[mode] && (
+        </div>
+        {ENGINES[mode] && (
             <div role="radiogroup" aria-label="모델" className="flex flex-wrap gap-0.5">
               {ENGINES[mode].map((e) => (
                 <button
@@ -237,6 +215,8 @@ export function GenerateBar(props: {
               ))}
             </div>
           )}
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {source !== undefined && <Chip label={`${animate ? '첫 프레임 ' : ''}#${source}`} src={fileUrl(source)} />}
           {'last' in schema.properties && last !== undefined && (
             <Chip label={`마지막 프레임 #${last}`} src={fileUrl(last)} onClear={() => onChange({ ...values, last: '' })} />
           )}
@@ -271,9 +251,7 @@ export function GenerateBar(props: {
           )}
         </div>
         {panel ? (
-          <AnimatePanel schema={schema} values={values} onChange={onChange} onSubmit={submit}>
-            {go}
-          </AnimatePanel>
+          <AnimatePanel schema={schema} values={values} onChange={onChange} onSubmit={submit} />
         ) : (<>
         {pictured && !prompt.startsWith(MOSS_PREFIX) && (
           <p className="text-xs text-muted-foreground" title="실행할 때 프롬프트 앞에 한 번 붙음">
@@ -283,15 +261,16 @@ export function GenerateBar(props: {
         <Textarea
           aria-label="프롬프트"
           autoFocus
-          rows={2}
+          rows={4}
           value={prompt}
+          title={faces ? '비우면 그림에서 태그를 읽음' : undefined}
           placeholder={
-            faces ? '그림의 프롬프트 (비우면 그림에서 태그를 읽음)'
+            faces ? '그림의 프롬프트: 1girl, smile, …'
               : canExpand && expand.idea.trim() ? '고정 태그 (선택): masterpiece, score_7, @artist, …'
                 : tagged ? '캐릭터 태그 앞에 붙일 태그 (선택): 1girl, sitting, cherry blossoms, …'
                   : '1girl, silver hair, cherry blossoms, …'
           }
-          className="max-h-48 min-h-14 resize-none text-sm"
+          className="max-h-72 min-h-24 resize-y text-sm"
           onChange={(e) => set('prompt', e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }}
         />
@@ -301,15 +280,6 @@ export function GenerateBar(props: {
             placeholder="확장할 아이디어, 어떤 언어로든 (선택): 비 오는 밤 버스를 기다리는 소녀"
             onChange={(v) => set('expand', v)}
             onSubmit={submit}
-          />
-        )}
-        {showNegative && (
-          <Textarea
-            aria-label="네거티브 프롬프트"
-            rows={2}
-            value={String(values.negative_prompt ?? '')}
-            className="max-h-32 min-h-12 resize-none text-sm"
-            onChange={(e) => set('negative_prompt', e.target.value)}
           />
         )}
         {faces && (
@@ -356,6 +326,8 @@ export function GenerateBar(props: {
         )}
         <div className="flex flex-wrap items-end gap-3">
           <Knobs schema={schema} values={values} keys={(k) => !PLACED.has(k) && (k !== 'reference_strength' || pictured)} onChange={set} />
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
           <Button type="button" variant="ghost" size="sm" className="text-sm" aria-expanded={showNegative} onClick={() => setShowNegative((s) => !s)}>
             <ChevronRight className={showNegative ? 'rotate-90' : ''} />
             네거티브
@@ -407,21 +379,49 @@ export function GenerateBar(props: {
               업스케일 ×2
             </Button>
           )}
-          {!video && go}
         </div>
-        {video && (
-          <AnimatePanel recipe schema={video.schema} values={video.values} onChange={video.onChange} onSubmit={submit}>
-            {go}
-          </AnimatePanel>
+        {showNegative && (
+          <Textarea
+            aria-label="네거티브 프롬프트"
+            rows={3}
+            value={String(values.negative_prompt ?? '')}
+            className="max-h-48 min-h-16 resize-y text-sm"
+            onChange={(e) => set('negative_prompt', e.target.value)}
+          />
         )}
+        {video && <AnimatePanel recipe schema={video.schema} values={video.values} onChange={video.onChange} onSubmit={submit} />}
         </>)}
+      </div>
+      {/* What pressing Generate leads to sits with it: the queue above the button, then why it
+          cannot run, then the request's error. */}
+      <div className="shrink-0 space-y-2 border-t p-3">
+        {jobs.size > 0 && (
+          <ul aria-label="작업" className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">
+            {[...jobs].sort(([a], [b]) => a - b).map(([id, j], _, all) => (
+              <JobChip
+                key={id}
+                id={id}
+                job={j}
+                // 1 = runs next
+                place={j.status === 'queued' ? all.filter(([k, o]) => o.status === 'queued' && k <= id).length : undefined}
+                onCancel={() => cancel(id, j.status)}
+              />
+            ))}
+          </ul>
+        )}
         {/* The drawer's queued actions (upscale, hold) report here where there are no control chips. */}
         {!('controls' in schema.properties) && controls.error && (
           <p role="alert" className="text-xs font-medium text-destructive">{controls.error}</p>
         )}
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
-      </form>
-    </div>
+        {blocked && (
+          <button type="button" className="h-6 text-xs font-medium text-destructive underline-offset-2 hover:underline" onClick={onModels}>
+            {blocked} 없음: 모델 화면
+          </button>
+        )}
+        <Button type="submit" className="w-full" disabled={!ready}>생성</Button>
+      </div>
+    </form>
   )
 }
 
@@ -463,7 +463,7 @@ function JobChip({ id, job, place, onCancel }: { id: number; job: JobState; plac
   return (
     <li
       title={job.error ?? undefined}
-      className="relative flex h-7 max-w-full items-center gap-2 overflow-hidden rounded-[6px] border bg-card pl-3 text-xs font-medium tabular-nums shadow"
+      className="relative flex min-h-7 max-w-full items-center gap-2 overflow-hidden rounded-[6px] border bg-card pl-3 text-xs font-medium tabular-nums shadow"
     >
       <span
         aria-hidden
@@ -471,7 +471,7 @@ function JobChip({ id, job, place, onCancel }: { id: number; job: JobState; plac
         style={{ width: `${job.progress * 100}%` }}
       />
       <span className="relative text-muted-foreground">#{id} {kind && (JOB[kind] ?? kind)}</span>
-      <span className={`relative truncate ${failed ? 'text-destructive' : ''}`}>{label}</span>
+      <span className={`relative min-w-0 wrap-anywhere ${failed ? 'text-destructive' : ''}`}>{label}</span>
       <button
         type="button"
         aria-label={failed ? `작업 ${id} 닫기` : `작업 ${id} 취소`}

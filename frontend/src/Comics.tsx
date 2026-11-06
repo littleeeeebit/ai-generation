@@ -29,9 +29,10 @@ export function Comics() {
   const [tab, setTab] = useState<'episodes' | 'locations' | 'layouts' | 'poses'>('episodes')
   const [filters, setFilters] = useState<Filters>({ count: null, shape: null, order: null })
   if (open) return <EpisodeEditor key={open} id={open} onBack={() => setOpen(null)} />
+  // The tab row stays put; each tab scrolls on its own, so the locations editor can dock beside its list.
   return (
-    <div className="h-full space-y-3 overflow-y-auto px-4 pb-8">
-      <div role="group" aria-label="만화" className="flex w-fit max-w-full flex-wrap rounded-[6px] bg-muted p-0.5">
+    <div className="flex h-full flex-col gap-3">
+      <div role="group" aria-label="만화" className="mx-4 flex w-fit max-w-full shrink-0 flex-wrap rounded-[6px] bg-muted p-0.5">
         {(['episodes', 'locations', 'layouts', 'poses'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tab === t}
             className="h-6 rounded-[4px] px-2.5 text-xs whitespace-nowrap font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -40,13 +41,17 @@ export function Comics() {
           </button>
         ))}
       </div>
-      {tab === 'poses' ? <PoseLibrary /> : tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} /> : tab === 'locations' ? <Locations /> : <>
+      {tab === 'locations' ? <Locations /> : <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-8">
+      {tab === 'poses' ? <PoseLibrary /> : tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} /> : <>
+      {/* The everyday action first, at the left; importing a package is rare, so it sits at the far right. */}
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <NewEpisode onCreated={setOpen} />
-        <ImportEpisode onImported={(episodeId, warnings) => {
-          void qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
-          setImported({ id: episodeId, warnings })
-        }} />
+        <div className="ml-auto">
+          <ImportEpisode onImported={(episodeId, warnings) => {
+            void qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
+            setImported({ id: episodeId, warnings })
+          }} />
+        </div>
       </div>
       {imported && (
         <div role="status" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium">
@@ -68,6 +73,7 @@ export function Comics() {
         </ul>
       )}
       </>}
+      </div>}
     </div>
   )
 }
@@ -97,12 +103,13 @@ function EpisodeCard({ episode: e, onOpen }: { episode: Summary; onOpen: () => v
           {e.page_count}쪽 · {new Date(e.updated_at).toLocaleString()}
         </span>
       </button>
-      <div className="px-3 pb-3">
-        <Button size="sm" variant="destructive" aria-label={`${e.title} 삭제`} disabled={removal.isPending}
+      {/* Rare and destructive: small, at the card's end, behind a confirmation. */}
+      <div className="flex flex-col items-end px-3 pb-2">
+        <Button size="sm" variant="ghost" className="text-sm text-muted-foreground hover:text-destructive" aria-label={`${e.title} 삭제`} disabled={removal.isPending}
           onClick={() => {
             if (window.confirm(`“${e.title}” 에피소드를 삭제할까요?\n삭제한 에피소드는 되돌릴 수 없습니다.`)) removal.mutate()
           }}><Trash2 />{removal.isPending ? '삭제 중…' : '삭제'}</Button>
-        {removal.error && <p role="alert" className="mt-2 text-xs font-medium text-destructive">{removal.error.message}</p>}
+        {removal.error && <p role="alert" className="mt-1 self-stretch text-xs font-medium text-destructive">{removal.error.message}</p>}
       </div>
     </li>
   )

@@ -37,7 +37,7 @@ try {
   const drawer = async (artifact, name) => {
     await nav('갤러리')
     await page.getByRole('button', { name: `그림 ${artifact} 열기` }).click()
-    const sheet = page.getByRole('dialog')
+    const sheet = page.getByRole('complementary', { name: `그림 #${artifact}` })
     const row = sheet.locator('dl > div').filter({ has: page.locator('dt', { hasText: /^프롬프트$/ }) })
     const shown = await row.locator('dd').innerText()
     await row.scrollIntoViewIfNeeded()
