@@ -8,11 +8,11 @@ import { castLeads } from './cast'
 type BeatsInput = components['schemas']['BeatsInput']
 type Preflight = components['schemas']['RunPreflightOut']
 export type Gate = 'beats' | 'pages' | 'panels' | 'layout' | 'render' | 'bubbles'
-/** The gates the page itself asks at (EpisodeEditor's inline asks); the script gates ask in 세부 설정 › 대본. */
+/** The gates the page itself asks at (EpisodeEditor's inline asks); the script gates ask in the 대본 tab. */
 export const PAGE_GATES: string[] = ['layout', 'render', 'bubbles']
 
 /** The Beats form as it stands: the user's draft, else the latest beats run's input, else empty.
- *  The editor's situation region edits its situation and leads; 세부 설정 › 대본 the rest. */
+ *  The editor's situation region edits its situation and leads; the 대본 tab the rest. */
 export const beatsForm = (episode: Episode, draft: BeatsInput | null): BeatsInput => {
   const form = draft ?? episode.script.beats_run?.input ?? {
     situation: '', page_count: episode.pages.length, lead_ids: [], location_ids: [], provider: 'gemini', model: null,
@@ -23,7 +23,7 @@ export const beatsForm = (episode: Episode, draft: BeatsInput | null): BeatsInpu
 
 const POLL_MS = 1500 // ponytail: a running run is re-read on a timer; a run event on the socket if this shows
 
-/** Run to end (phase 23) as the editor holds it: the mode and formats 세부 설정 sets, the preflight
+/** Run to end (phase 23) as the editor holds it: the mode and formats 고급 › 실행 sets, the preflight
  *  for the episode as it stands, and start, continue, cancel, reopen and reset. `beatsDraft`: the
  *  situation as typed, sent (else the last beats run's input) when it holds one; `save` saves the
  *  page draft first and gives the revision to start against. */
@@ -39,7 +39,7 @@ export function useRunner({ episode, beatsDraft, save, onServer, onReload, onSen
 }) {
   const id = episode.id
   const run = episode.run
-  // Run to end is the default; 세부 설정 › 실행 can make a run pause at every gate instead.
+  // Run to end is the default; 고급 › 실행 can make a run pause at every gate instead.
   const [mode, setMode] = useState<'review' | 'to_end'>('to_end')
   const [formats, setFormats] = useState<Format[]>(FORMATS.map((f) => f.id))
   const [pre, setPre] = useState<{ key: string; data: Preflight } | null>(null)

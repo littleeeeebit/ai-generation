@@ -20,7 +20,7 @@ const range = (low: number, high: number) => (Math.round(low) === Math.round(hig
 
 /** The one 끝까지 실행 control: start, the run's progress, and where it waits or stopped. A pause
  *  at a page gate (layout, render, balloons) is answered on the page; a script gate opens
- *  세부 설정 › 대본 (`onScript`). `onTarget` shows the page or panel a stop names. `asked`: the page
+ *  the 대본 tab (`onScript`). `onTarget` shows the page or panel a stop names. `asked`: the page
  *  asks for this stop (candidates to keep) with its own 계속, so the retry here would be a second one. `shown`:
  *  blocking lines the page already shows beside their cause, not repeated here. */
 export function RunControl({ r, asked = false, shown = [], onScript, onTarget }: {
@@ -94,7 +94,7 @@ export function RunControl({ r, asked = false, shown = [], onScript, onTarget }:
   )
 }
 
-/** 세부 설정 › 실행: the mode, the formats, what the preflight found, and each stage of the last run
+/** 고급 › 실행: the mode, the formats, what the preflight found, and each stage of the last run
  *  with its own Reopen review and Reset to previous output (Retry is the run control's 다시 시도).
  *  A gate's name opens where it is reviewed (`onOpen`). */
 export function RunDetails({ r, onOpen }: { r: Runner; onOpen: (stage: string) => void }) {
