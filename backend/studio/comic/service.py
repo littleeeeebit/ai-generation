@@ -2997,11 +2997,14 @@ def doc_hash(doc) -> str | None:
         return None
     raw = doc.model_dump(mode="json")
     # A field added later hashes as before it existed while empty, so accepted scripts stay so:
-    # a scene's staging (phase 19.5) and setting, a panel's prose (TEXT_HELD).
+    # a scene's staging (phase 19.5) and setting, a panel's prose (TEXT_HELD), the panel script's
+    # settled changes.
     for items, field in (("scenes", "staging"), *TEXT_HELD):
         for item in raw.get(items, []):
             if field in item and not item[field]:
                 del item[field]
+    if "settled" in raw and not raw["settled"]:
+        del raw["settled"]
     return _hash(raw)
 
 

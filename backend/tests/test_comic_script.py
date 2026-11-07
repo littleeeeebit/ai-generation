@@ -826,6 +826,7 @@ def test_a_craft_refusal_goes_back_once_with_its_rule_then_is_put_right():
     doc, usage = script.generate_panels(Scripted(same, same), snap, [], [], "gemini", "m", lambda: None, None)
     assert [(p.shot, p.angle) for p in doc.panels] == [("wide", "eye_level"), ("bust", "eye_level"), ("bust", "eye_level"), ("bust", "above")]
     assert len(usage) == 2 and "refused" not in usage[1]
+    assert [(c.page, c.panel, c.field, c.rule) for c in doc.settled] == [(1, 4, "angle", "shots")]
 
 
 CUT_SHORT = "A girl sits by the window. " + "rain " * 140  # over PROSE[1], its only sentence end early
@@ -865,6 +866,28 @@ def test_settling_puts_every_refused_craft_rule_right_and_drops_a_broken_continu
     assert good.panels[1].continues_from is None  # its source was widened: no longer the same shot
     assert good.panels[3].shot == "bust"  # the second talking close-up widens
     assert good.panels[7].angle != "eye_level"  # the third bust running on page 2 turns its angle
+    # Every change is recorded with the script, in reading order, from its first value to its last.
+    # Page 2's opener widens, turns bust for the talking close-up across the page turn, then widens
+    # again; meanwhile its bust run reached panel 3, which turned too.
+    assert [(c.page, c.panel, c.field, c.before, c.after, c.rule) for c in good.settled] == [
+        (1, 1, "shot", "bust", "wide", "opens_wide"),
+        (1, 1, "emphasis", 0.5, 0.8, "dominant"),
+        (1, 2, "continues_from", str(good.panels[0].id), None, "continuation"),
+        (1, 4, "shot", "close_up", "bust", "close_ups"),
+        (2, 1, "shot", "close_up", "wide", "opens_wide"),
+        (2, 1, "emphasis", 0.5, 0.8, "dominant"),
+        (2, 3, "angle", "eye_level", "above", "shots"),
+        (2, 4, "angle", "eye_level", "above", "shots"),
+    ]
+    assert [c.panel_id for c in good.settled][:4] == [good.panels[i].id for i in (0, 0, 1, 3)]
+    # The person may still change a settled shot: the record stays as written and refuses nothing.
+    edited = good.model_copy(deep=True)
+    edited.panels[3].shot = "cowboy"
+    edited = models.PanelsScript.model_validate(edited.model_dump(mode="json"))
+    assert script.check_panels(edited, script.frame(snap), EpisodeSettings(), {7}) == [] and edited.settled == good.settled
+    # A script needing no repair records none, settled or not.
+    tidy = script.PanelsDraft.model_validate_json(panels_answer(*GOOD4, scenes=ONE))
+    assert script.build_panels(tidy, psnap(counts=(4,)), [], [], settle=True).settled == []
     # The prompts teach the rules the checks refuse on.
     assert "never the same shot and angle three panels running" in script.PANEL_INSTRUCTIONS
     assert "4 to 6 by default" in script.PAGE_INSTRUCTIONS and "dominant panel" in script.PAGE_INSTRUCTIONS

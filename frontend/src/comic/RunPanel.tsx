@@ -2,7 +2,7 @@ import { Ban, Play, RotateCcw, Undo2 } from 'lucide-react'
 import type { components } from '../api/schema'
 import { Button } from '../components/ui/button'
 import { HOSTED } from '../ExpandControls'
-import { RUN_STAGES, 초 } from './doc'
+import { RUN_STAGES, settledLine, 초 } from './doc'
 import { ExportLinks } from './ExportPanel'
 import { FORMAT_LABEL, FORMATS, type Format } from './exports'
 import { PAGE_GATES, type Gate, type Runner } from './runner'
@@ -103,7 +103,9 @@ export function RunDetails({ r, onOpen }: { r: Runner; onOpen: (stage: string) =
   // a script stage's earlier versions: none, nothing to reset to
   const kept: Record<string, number> = { beats: episode.script.beats_replaced.length, pages: episode.script.split_replaced.length, panels: episode.script.panels_replaced.length }
   const idle = run?.status !== 'running'
-  const notices = run?.attention.filter((a) => !a.blocking) ?? []
+  // what settle_craft changed in the panel script is a script-stage notice too
+  const settled = (episode.script.panels?.settled ?? []).map((c) => ({ stage: 'panels', message: settledLine(c) }))
+  const notices = run ? [...settled, ...run.attention.filter((a) => !a.blocking)] : []
   const d = pre?.defaults as { candidates: number; detail_faces: boolean; colour_match: boolean; unify: boolean; upscale: boolean; colour_mode: string } | undefined
   return (
     <div className="flex flex-col gap-3">
