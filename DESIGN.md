@@ -1515,7 +1515,7 @@ Run, right (≤ 720 px):
    stands. Open Layouts"
   ┌ Beats          done                4 s     [Reopen review] [Reset to previous] [↗] ┐
   │ Layouts        to review           2 s                                         [↗] │
-  │ Renders        stopped · page 1, panel 2 failed: …              [↻ Retry]     [↗] │
+  │ Renders        stopped · 1쪽에서 멈췄습니다. '다시 시도'를 … (…)  [↻ Retry]     [↗] │
   │ Scene colours  waiting                                                             │
   └ …                                                                                  ┘
   To look at (the run did not stop for these)
@@ -1665,6 +1665,15 @@ pass` and `Keep poses in the pass` switches are gone.
   - Left in English on purpose: text the backend sends. That covers preflight notices, run
     attention messages, pose reasons, layout hint notes, layout library descriptions and the
     scorer message. The backend was out of this change, as in developer mode.
+  - Amended (user, 2026-11-08): the stop text of a render that stops the run is Korean
+    (`runner.hybrid_stop`). It is the one backend text that tells the person which button to
+    press, and the old English sentence was wrong after the frame redraw and the narrow-frame
+    guard. Short sentences, one fact each, the button name first. It says what `다시 시도`
+    and `다시 그리기` each do for this failure. One case: a people check failed with redraws
+    left. Another: a frame's redraws are spent (`hybrid.FRAME_REDRAWS`), so 다시 시도 only
+    rechecks the saved page. The last: Draw is refused (`hybrid_service.cramped`) until
+    another layout is chosen in 이 쪽 › 레이아웃 고르기. The failure's own reason follows in
+    parentheses, still English; the 2026-10-31 choice was about scope, not preference.
   - Also left in English: model and provider names, and prompt tags.
 - **Reviewed against the five slop criteria:**
   - The `view` switch, the separate Export PNG button and the render and accept buttons
