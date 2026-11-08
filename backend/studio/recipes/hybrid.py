@@ -495,14 +495,16 @@ class ComicHybrid:
                 bounds=field.getbbox();bodies.append({'box':[v/s for v,s in zip(bounds,(cut.width,cut.height,cut.width,cut.height))],
                                                       'score':max([person['confidence'],*(s for _,s in faces)])})
                 det_faces.extend({'box':[v/s for v,s in zip(box,(cut.width,cut.height,cut.width,cut.height))],'score':score} for box,score in faces if score>=.5)
-            # A fragment has no head to protect: its visible part is protected instead, and it
-            # anchors its speaker's tail when it can only be the one cast member not identified.
+            # A fragment has no head to protect: it is a body balloons may cover (bubbles.occupancy,
+            # its detection's `fragments`), and it anchors its speaker's tail when it can only be
+            # the one cast member not identified.
             spare=[k for k in panel.cast if k not in {p['cast'] for p in people}]
             fragments=record.get('fragment_boxes',[])
             for box in fragments:
                 heads.append({'cast':spare[0] if len(spare)==len(fragments)==1 else None,'head':box,'source':'fragment'})
             annotations.append(heads);detections[panel.id]={'size':list(cut.size),'faces':det_faces,'bodies':bodies,'errors':{},
-                                                           'identified_people':identified}
+                                                           'identified_people':identified,
+                                                           'fragments':[[v/s for v,s in zip(box,(cut.width,cut.height,cut.width,cut.height))] for box in fragments]}
         self._progress(req,ctx,'lettering',analysis=analysis,composite=composite)
         got=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
         if got is None:raise Cancelled

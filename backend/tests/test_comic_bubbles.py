@@ -541,6 +541,20 @@ def test_a_missing_or_weak_detection_is_flagged_never_called_safe():
     assert "1 people" in bubbles.occupancy(page.panels[0], rec()).uncertain
 
 
+def test_a_fragment_filling_its_frame_is_a_body_its_speakers_balloon_may_cover():
+    # Fifth run, page 1: a hands close-up whose fragment box held three quarters of the frame was
+    # protected as a head, no position was clean, and lettering stopped on `collision`.
+    hands = (0.08, 0.05, 0.92, 0.95)
+    page = page_of(say(), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.5), confirmed=True)])
+    r = rec() | {"fragments": [list(hands)]}
+    occ = bubbles.occupancy(page.panels[0], r)
+    assert occ.faces == [] and len(occ.bodies) == 1 and occ.uncertain is None  # one of the people shown
+    out, [record] = placed(page, r)
+    assert record["attention"] == [] and record["explain"]["body"] > 0 and out.bubbles[0].tail is not None
+    # Only where the panel shows it: one the crop cuts off counts for nobody.
+    assert "1 people" in bubbles.occupancy(page.panels[0], rec() | {"fragments": [[0.0, 0.2, 0.02, 0.4]]}).uncertain
+
+
 def test_occupancy_follows_the_crop_and_survives_a_larger_copy_of_the_art():
     r = rec(faces=[(0.1, 0.2, 0.3, 0.5)])
     page = page_of(say())

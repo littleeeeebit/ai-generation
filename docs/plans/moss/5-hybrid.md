@@ -81,8 +81,12 @@ shared rules. None of them looks up a page, frame or coordinate.
   compositions, it moves only the one frame it was found on.
 - People: a near figure with no face, no reliable head landmarks and no reliable torso
   landmark is a fragment, such as hands or feet. It is left as drawn and counted out of
-  assignment. Its visible part is protected, and it anchors the tail of the one
-  unidentified speaker.
+  assignment. It anchors the tail of the one unidentified speaker and counts as one of the
+  people the panel shows. In placement it is a body, not a head: a balloon may cover it at
+  `WEIGHTS["body"]`, as manga letters over a hands close-up (`fragments` in its detection,
+  `bubbles.occupancy`). Live (fifth run, page 1), a hands close-up's fragment box held three
+  quarters of its frame. Protected as a head, it left no clean position, and lettering
+  stopped on `collision`.
 - Close-ups: a body box under `BODY_SCORE` but at least `FACE_BODY` still counts when it
   alone would hold a detected face that no confident body holds. In a close-up the body
   lies below the frame, so its box scores weakly while the face does not.

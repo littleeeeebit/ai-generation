@@ -196,10 +196,13 @@ def occupancy(p: Panel, rec: dict | None) -> Occupancy:
     if rec is None:
         return Occupancy(protected, [], art, "not detected on the image the page shows: Place balloons detects it")
     faces = [_grow(_on_page(f["box"], art), FACE_GROW) for f in rec["faces"]]
-    bodies = [_grow(_on_page(b["box"], art), BODY_GROW) for b in rec["bodies"]]
+    # A fragment (a person drawn as hands or feet, hybrid.fragment) is a body: a balloon may cover it,
+    # as manga letters over a hands close-up, and it is one of the people shown.
+    fragments = rec.get("fragments", [])
+    bodies = [_grow(_on_page(b, art), BODY_GROW) for b in (*(b["box"] for b in rec["bodies"]), *fragments)]
     low = sum(d["score"] < UNCERTAIN for d in (*rec["faces"], *rec["bodies"]))
     people = head_count(p)
-    kept = sum(_shown(p, art, [(r.x, r.y, r.x + r.w, r.y + r.h) for r in p.protected]))  # protected areas it shows
+    kept = sum(_shown(p, art, [(r.x, r.y, r.x + r.w, r.y + r.h) for r in p.protected] + fragments))  # protected areas and fragments it shows
     why = (
         "; ".join(rec["errors"].values()) if rec["errors"]
         else f"{low} detection{'s' if low != 1 else ''} under {UNCERTAIN:.0%} confidence" if low
