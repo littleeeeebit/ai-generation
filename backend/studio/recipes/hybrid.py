@@ -534,7 +534,7 @@ class ComicHybrid:
             if any(max(0,min(x+w,c)-max(x,a))*max(0,min(y+h,d)-max(y,bb))>1 for a,bb,c,d in occ.faces):
                 raise hybrid.Review(f'panel {owner.order+1}: the fitted dialogue overlaps a protected head')
             if line.speaker_ref and line.emotion!='narration':
-                if b.tail is None and records[str(b.id)]['explain'].get('beside'):continue  # theirs: bubbles.BESIDE
+                if b.tail is None and records[str(b.id)]['explain'].get('tailless'):continue  # bubbles.BESIDE, UNSEEN_SHOTS
                 if b.tail is None:raise hybrid.Review(f'panel {owner.order+1}: the speaker has no visible balloon tail')
                 tip=(b.tail[0]*1702,b.tail[1]*2400)
                 if lay.shape is not None and cv2.pointPolygonTest(np.asarray(lay.shape.body,np.float32),tip,False)>=0:

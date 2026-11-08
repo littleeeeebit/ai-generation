@@ -49,7 +49,9 @@ One is proposed (`single_face`, unconfirmed) only while the panel shows exactly 
 inside the frame: one the crop cuts off is nobody's), the panel
 names at most one person and one speaker of its cast speaks; a confirmed anchor is the user's. A
 speaker with no anchor, a line naming no speaker, or a speaker outside the panel's cast gets no
-tail and `unknown_speaker`: the largest face is never taken for anyone. The tail leaves the balloon
+tail and `unknown_speaker`: the largest face is never taken for anyone. In a close-up
+(UNSEEN_SHOTS) a speaker of the cast with no anchor is an off-panel voice: no tail, no flag. The
+tail leaves the balloon
 toward the anchor, stops TAIL_GAP short of a face the anchor is on and short of any other balloon,
 and reaches at most TAIL_REACH of the balloon's shorter side. Narration has none; a thought's tail
 is drawn as dots (lettering.shape).
@@ -109,9 +111,13 @@ TAIL_GAP = 12  # px a tail stops short of its speaker's face, or of another ball
 TAIL_REACH = 0.6  # the longest tail past the balloon's edge, of its shorter side
 MIN_TAIL = 12  # px: a shorter tail is not drawn
 # A balloon with no room for a tail, set against the head of the only person its panel shows, is
-# theirs without one (`beside` in its explanation). Live (fifth run, page 1): a thought over a
+# theirs without one (`tailless` "beside" in its explanation). Live (fifth run, page 1): a thought over a
 # close-up girl's hair, her head filling the narrow frame, had no position with room at any size.
 BESIDE = TAIL_GAP + 2 * MIN_TAIL  # px: the farthest from that head such a balloon may lie
+# Shots that need show only one of their people (hybrid.least_people): a speaker of the cast with no
+# anchor there is an off-panel voice, with no tail and no question (`tailless` "unseen"). Live (fifth
+# run, page 3): a close-up of both players' fists held a thought of hers, and lettering stopped.
+UNSEEN_SHOTS = ("close_up",)
 OUTSIDE = 0.2  # the most of a balloon's box that may lie outside its frame (manga-craft §6)
 
 Rect = tuple[float, float, float, float]  # x0, y0, x1, y1 in page px
@@ -205,7 +211,7 @@ def occupancy(p: Panel, rec: dict | None) -> Occupancy:
     fragments = rec.get("fragments", [])
     bodies = [_grow(_on_page(b, art), BODY_GROW) for b in (*(b["box"] for b in rec["bodies"]), *fragments)]
     low = sum(d["score"] < UNCERTAIN for d in (*rec["faces"], *rec["bodies"]))
-    people = head_count(p)
+    people = min(head_count(p), 1) if p.shot in UNSEEN_SHOTS else head_count(p)
     kept = sum(_shown(p, art, [(r.x, r.y, r.x + r.w, r.y + r.h) for r in p.protected] + fragments))  # protected areas and fragments it shows
     why = (
         "; ".join(rec["errors"].values()) if rec["errors"]
@@ -263,6 +269,8 @@ def speaker(line: Line, p: Panel, points: dict) -> tuple[tuple[float, float] | N
         return None, f"{line.speaker_ref} is not in the panel (offscreen): no tail"
     if (at := points.get(line.speaker_ref)) is not None:
         return at, None
+    if p.shot in UNSEEN_SHOTS:  # an off-panel voice: no tail
+        return None, None
     return None, f"{line.speaker_ref} has no anchor in this panel: place one"
 
 
@@ -750,7 +758,9 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
             attention = [a for a, on in (("unknown_speaker", why is not None), ("collision", flag == "collision"),
                                          ("overflow", flag == "overflow"), ("uncertain_detection", occ[p.id].uncertain is not None)) if on]  # fmt: skip
             explain |= {"speaker": why, "detection": occ[p.id].uncertain, "weights": WEIGHTS,
-                        "beside": b.tail is None and line.emotion != "narration" and beside(p, recs.get(str(p.id)), box, point, occ[p.id].faces)}
+                        "tailless": None if b.tail is not None or line.emotion == "narration" or not line.speaker_ref
+                        else "unseen" if point is None and why is None
+                        else "beside" if beside(p, recs.get(str(p.id)), box, point, occ[p.id].faces) else None}
             out[str(b.id)] = {"cost": explain["cost"], "attention": attention, "explain": explain, "px": px, "anchor": anchor,
                               "locked": b.position_locked, "tail": auto}  # fmt: skip
             taken[str(b.id)] = box

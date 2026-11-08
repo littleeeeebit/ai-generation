@@ -112,14 +112,18 @@ shared rules. None of them looks up a page, frame or coordinate.
 - Close-ups: a frame whose shot is `close_up` must show at least one of its scripted people,
   not all of them (`least_people`): its face fills the frame. Whoever it shows is identified
   among the whole cast with the same evidence margin. A line spoken by a lead it does not show
-  still has no tail anchor, and lettering stops on it as before.
+  has no tail anchor and is an off-panel voice: no tail and no question (`bubbles.UNSEEN_SHOTS`,
+  `tailless` "unseen" in its explanation). Lettering's people count asks the same one person of
+  it. Live (fifth run, page 3), a close-up of both players' fists was one fragment and nobody was
+  identified. Her thought there stopped lettering on `unknown_speaker` and "0 faces found for 2
+  people".
 - Tails: a balloon's position needs room for its tail (it lies at least `TAIL_GAP` + 2·`MIN_TAIL`
   from its speaker's face) before any other preference; the search steps down a size before it
   sets a balloon against the head. Live, a long thought of a small far figure was set against her
   head at the largest size and lettering stopped on the missing tail.
   When no size has such a position, a balloon within `BESIDE` (`TAIL_GAP` + 2·`MIN_TAIL`) of
   its speaker's head is theirs without a tail, provided the panel shows only that person: one
-  face, at most one body and no fragment (`bubbles.beside`, `beside` in its explanation).
+  face, at most one body and no fragment (`bubbles.beside`, `tailless` "beside" in its explanation).
   Lettering accepts it. Live (fifth run, page 1), a thought over a close-up girl's hair, her
   head filling a narrow frame, had 23 clean positions at its size, all within that distance.
 - Lettering: a balloon's lines are as many as greedy wrapping makes, broken as evenly as they

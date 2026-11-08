@@ -561,7 +561,7 @@ def test_a_balloon_against_the_head_of_the_only_person_shown_is_theirs_without_a
     page = page_of(say(), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.6), confirmed=True)])
     alone = rec(faces=[(0.1, 0.22, 0.9, 0.95)], bodies=[(0.0, 0.1, 1.0, 1.0)])
     out, [record] = placed(page, alone)
-    assert out.bubbles[0].tail is None and record["explain"]["beside"]
+    assert out.bubbles[0].tail is None and record["explain"]["tailless"] == "beside"
     p, (face,) = page.panels[0], bubbles.occupancy(page.panels[0], alone).faces
     point = ((face[0] + face[2]) / 2, (face[1] + face[3]) / 2)
     above = (face[0], face[1] - 100 - bubbles.BESIDE, face[2], face[1] - bubbles.BESIDE)
@@ -572,7 +572,22 @@ def test_a_balloon_against_the_head_of_the_only_person_shown_is_theirs_without_a
     for other in ({"faces": det((0.1, 0.22, 0.9, 0.95), (0.45, 0.02, 0.55, 0.12))}, {"bodies": det((0.0, 0.1, 1.0, 1.0), (0.0, 0.0, 0.1, 0.3))},
                   {"fragments": [[0.0, 0.0, 0.1, 0.3]]}):  # fmt: skip
         assert not bubbles.beside(p, alone | other, above, point, [face])
-        assert not placed(page, alone | other)[1][0]["explain"]["beside"]
+        assert placed(page, alone | other)[1][0]["explain"]["tailless"] is None
+
+
+def test_a_close_ups_speaker_it_does_not_show_is_an_off_panel_voice():
+    # Fifth run, page 3: a close-up of both players' fists (one fragment, nobody identified) held
+    # her thought; lettering stopped on `unknown_speaker` and "0 faces found for 2 people".
+    fists = rec() | {"fragments": [[0.05, 0.0, 1.0, 0.99]]}
+    page = page_of(say(who="lead:2", emotion="thought"), leads=(1, 2))
+    page.panels[0].shot = "close_up"
+    out, [record] = placed(page, fists)
+    assert out.bubbles[0].tail is None and record["attention"] == [] and record["explain"]["tailless"] == "unseen"
+    # A close-up needs show only one of its people; nobody shown is still uncertain.
+    assert bubbles.occupancy(page.panels[0], rec()).uncertain == "0 faces found for 1 people: protect what was missed"
+    page.panels[0].shot = "bust"  # any other shot still asks for the anchor
+    _, [record] = placed(page, fists)
+    assert record["attention"] == ["unknown_speaker", "uncertain_detection"] and record["explain"]["tailless"] is None
 
 
 def test_occupancy_follows_the_crop_and_survives_a_larger_copy_of_the_art():
