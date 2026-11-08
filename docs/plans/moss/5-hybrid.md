@@ -151,6 +151,16 @@ shared rules. None of them looks up a page, frame or coordinate.
   and tagged with the wrong count tag) is redrawn as well, at most `FRAME_REDRAWS` (4)
   times; the person raised it from 2 after a hard frame failed three drawings. An attempt that
   failed this way (`failed: cast`) never becomes a later redraw's starting drawing.
+- Prose length (fifth run): before an answer is judged, each prose under `PROSE[0]` is lengthened
+  by sentences the model writes to append (`script.lengthen`), at most `PROSE_PASSES` (3) calls,
+  each asking only for the proses still short and how far short each is. The result is cut at
+  `PROSE[1]` on a sentence end (`trim_prose`), and `build_panels` judges it as before. Asked for
+  500 to 700 characters, Gemini left 38 or 39 of 39 panels short in each of 13 replayed first
+  answers (medians 129 to 359). The whole-answer repair then left up to 32 short or ran past
+  `PROSE_CEILING`, and the fourth run's own request, replayed, failed the same way. Stating the
+  length in words or sentences, or as the range's middle, did not lengthen the first answer, and
+  asking for the proses rewritten whole stopped at about 450. Appending reached `PROSE` in two
+  calls in 3 of 3 replays.
 
 ## Prompt, negative and drawing size (2026-11-05)
 

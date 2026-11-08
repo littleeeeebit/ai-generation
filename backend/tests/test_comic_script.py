@@ -804,13 +804,16 @@ def test_craft_rules_refuse_with_paths_the_repair_can_act_on():
 
 
 class Scripted:
-    """An expander answering from a list, recording what each call was sent."""
+    """An expander answering from a list, recording what each call was sent. A call lengthening
+    proses (script.MoreDraft) answers from `more`, else with nothing to append."""
 
-    def __init__(self, *answers):
-        self.answers, self.sent = list(answers), []
+    def __init__(self, *answers, more=()):
+        self.answers, self.more, self.sent = list(answers), list(more), []
 
     def generate_structured(self, messages, provider, model, schema, context):
         self.sent.append(messages)
+        if schema is script.MoreDraft:
+            return schema.model_validate_json(self.more.pop(0) if self.more else '{"panels": []}'), {"tokens_out": 1}
         return schema.model_validate_json(self.answers.pop(0)), {"tokens_out": 1}
 
 
@@ -848,7 +851,29 @@ def test_a_repaired_panel_script_still_needs_every_prose_and_setting_as_it_is_st
     kept = PROSE[:models.PROSE[0]]
     repaired = panels_answer({**pnl("p1", 1), "prose": kept}, *TWO[1:])
     doc, usage = script.generate_panels(Scripted(answer, repaired), psnap(), [], [], "gemini", "m", lambda: None, None)
-    assert len(usage) == 2 and doc.panels[0].prose == kept and all(s.setting for s in doc.scenes)
+    assert len([u for u in usage if "lengthened" not in u]) == 2 and doc.panels[0].prose == kept and all(s.setting for s in doc.scenes)
+
+
+def test_short_proses_are_lengthened_by_appended_sentences_before_the_answer_is_judged():
+    short = PROSE[:200]
+    answer = panels_answer({**pnl("p1", 1), "prose": short}, {**TWO[1], "prose": PROSE[:450]}, *TWO[2:])
+    more = lambda *xs: json.dumps({"panels": [{"key": k, "sentences": s} for k, s in xs]})
+    add = " The rain runs down the tall window behind them in thin silver lines."  # 69 characters
+    fake = Scripted(answer, more=[
+        more(("p1", add * 2), ("p2", add)),  # p2 reaches PROSE[0]; p1 stays short
+        "not json",  # a refused answer spends the pass
+        more(("p1", add * 9), ("p9", add)),  # past PROSE[1]: cut at a sentence end; an unknown key is ignored
+    ])
+    doc, usage = script.generate_panels(fake, psnap(), [], [], "gemini", "m", lambda: None, None)
+    assert len(fake.sent) == 1 + script.PROSE_PASSES  # no repair: the lengthened answer passed
+    first = doc.panels[0].prose
+    assert first.startswith(short + add) and models.PROSE[0] <= len(first) <= models.PROSE[1] and first.endswith(".")
+    assert doc.panels[1].prose == f"{PROSE[:450]}{add}"
+    assert [u.get("lengthened") for u in usage] == [None, 2, 1, 1] and "refused" in usage[2]
+    # Each call is sent only the proses still short, with how far short each is.
+    asked = [[json.loads(x)["key"] for x in s[1]["content"].splitlines()] for s in fake.sent[1:]]
+    assert asked == [["p1", "p2"], ["p1"], ["p1"]]
+    assert json.loads(fake.sent[1][1]["content"].splitlines()[0])["too short by"] == models.PROSE[0] - 200
 
 
 def test_settling_puts_every_refused_craft_rule_right_and_drops_a_broken_continuation():

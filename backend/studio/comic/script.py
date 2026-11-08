@@ -1031,13 +1031,72 @@ def frame(snap: dict) -> PageSplit:
     ]})  # fmt: skip
 
 
+class DraftMore(BaseModel):
+    key: Key
+    sentences: English(PROSE[1])
+
+
+class MoreDraft(BaseModel):
+    """What the model answers when asked to lengthen short proses: sentences to append, by panel key."""
+
+    panels: list[DraftMore]
+
+
+# The calls one answer gets to bring its short proses up to PROSE[0]. Asked for 500 to 700
+# characters, Gemini writes a 39-panel answer at a median of 130 to 360 (fifth run: every panel
+# short in 9 of 9 first answers, and the whole-answer repair then left up to 32 short or overran
+# PROSE_CEILING). Asked for sentences to append, it reached PROSE in two calls in 3 of 3 replays.
+PROSE_PASSES = 3
+MORE = (
+    "You add to the prose descriptions of manga panels for an illustrator. Each prose below is too short by the number "
+    "of characters given. For each, write only the new sentences to append after it, at least that many characters of "
+    "English prose, on what it does not yet say: the camera and the depth (foreground, middle ground, background, the "
+    "perspective of the floor and walls), where each person stands and how far from the camera, their pose, gesture and "
+    "expression, what each wears with its colours, and how tall each is beside the other. Never repeat what it says. "
+    "People are named by what they are, never by their names. Answer every key given."
+)
+
+
+def lengthen(expander, draft: PanelsDraft, provider: str, model: str, check_cancel, context: int | None) -> list[dict]:
+    """The draft's proses under PROSE[0] lengthened in place: the model writes sentences to append
+    and they are appended, cut at PROSE[1] (trim_prose), in at most PROSE_PASSES calls, each asking
+    only for the proses still short. A prose stays as the model last left it; build_panels judges
+    it. One usage entry per call (`lengthened`: how many proses it was asked for)."""
+    usage = []
+    for _ in range(PROSE_PASSES):
+        short = {p.key.strip(): p for p in draft.panels if len(p.prose.strip()) < PROSE[0]}
+        if not short:
+            break
+        check_cancel()
+        listing = "\n".join(json.dumps({"key": k, "shot": p.shot, "angle": p.angle, "composition": p.composition, "prose": p.prose.strip(),
+                                        "too short by": PROSE[0] - len(p.prose.strip())}) for k, p in short.items())  # fmt: skip
+        try:
+            more, used = expander.generate_structured([{"role": "system", "content": MORE}, {"role": "user", "content": listing}],
+                                                      provider, model, MoreDraft, context)  # fmt: skip
+        except ValidationError as e:  # a refused answer spends the pass; the next one asks again
+            usage.append({**(getattr(expander, "last_usage", None) or {}), "lengthened": len(short), "refused": reasons(e)})
+            continue
+        usage.append({**used, "lengthened": len(short)})
+        for x in more.panels if more else []:
+            if (p := short.get(x.key.strip())) and x.sentences.strip():
+                p.prose = trim_prose(f"{p.prose.strip()} {x.sentences.strip()}")
+    return usage
+
+
 def generate_panels(expander, snap: dict, layout: list[dict], scene_ids: list[str], provider: str, model: str,
                     check_cancel, context: int | None) -> tuple[PanelsScript, list[dict]]:
     # The repaired answer gets the craft rules put right instead of a refusal: one craft slip must
     # not stop a whole episode, and the first refusal still lets the model choose its own fix.
-    make = lambda d: build_panels(d, snap, layout, scene_ids)
-    last = lambda d: build_panels(d, snap, layout, scene_ids, settle=True)
-    return generate(expander, panel_messages(snap), PanelsDraft, make, "panel script", provider, model, check_cancel, context, last)
+    # Each answer's short proses are lengthened before it is judged.
+    more: list[dict] = []
+
+    def built(d: PanelsDraft, settle: bool = False) -> PanelsScript:
+        more.extend(lengthen(expander, d, provider, model, check_cancel, context))
+        return build_panels(d, snap, layout, scene_ids, settle)
+
+    doc, usage = generate(expander, panel_messages(snap), PanelsDraft, built, "panel script", provider, model, check_cancel,
+                          context, lambda d: built(d, settle=True))  # fmt: skip
+    return doc, usage + more
 
 
 # The response budget. No tokenizer is at hand, so the count is a deliberate overestimate: every
