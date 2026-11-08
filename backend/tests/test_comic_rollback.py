@@ -107,6 +107,34 @@ def test_base_startup_reads_current_episode(generated_app, settings, base_backen
     assert all(b["mode"] == "vector" and "generated" not in b for p in old["pages"] for b in p["bubbles"])
 
 
+@pytest.mark.parametrize("repaired", [False, True], ids=["no change recorded", "changes recorded"])
+def test_a_panel_scripts_settled_record_is_held_from_the_base_and_comes_back(world, tmp_path, base_backend, repaired):
+    """The base's PanelsScript forbids `settled`: no stored panel script carries it, empty or not, the
+    base opens and saves the episode, and the record reads back as written."""
+    c = world.c
+    ep, _ = ready(world)
+    answer = panels_answer(dict(TWO[0], shot="bust"), *TWO[1:]) if repaired else panels_answer()  # a bust opener, twice: settled
+    world.gemini_answers.extend([(200, answer)] * (2 if repaired else 1))
+    ep = finished(world, ep, run_panels(c, ep))
+    recorded = ep["script"]["panels"]["settled"]
+    assert [(x["page"], x["panel"], x["field"], x["rule"]) for x in recorded] == ([(1, 1, "shot", "opens_wide")] if repaired else [])
+    ep = accept_panels(c, ep).json()  # the base's edit changes a line the accepted script put on the page
+    world.gemini_answers.append((200, panels_answer(dict(TWO[0], emphasis=0.6), *TWO[1:], extras=())))  # the first is kept
+    ep = finished(world, ep, run_panels(c, ep))
+    row = c.app.state.store.get(Episode, ep["id"])
+    st = json.loads(row.stage_state_json)
+    stored = [json.loads(row.script_json)["panels"], *(r["result"] for r in st["runs"].values() if r["stage"] == "panels"),
+              *(e["panels"] for e in st["script"]["panels"]["replaced"])]
+    assert len(stored) == 4 and not any("settled" in d for d in stored)
+
+    result = start_reader(base_backend, type("S", (), {"data_dir": tmp_path / "data"}), ep["id"], edit=True)
+    assert result.returncode == 0, result.stderr
+    s = get(c, ep)["script"]
+    [first] = s["panels_replaced"]
+    assert first["source"] == "accepted" and first["panels"]["settled"] == recorded
+    assert s["panels"]["settled"] == [] == s["panels_run"]["result"]["settled"]
+
+
 def test_sound_placement_fields_survive_the_base_and_a_sound_it_moves_or_adds_is_kept(world, tmp_path, base_backend):
     """The base's Sfx and ScriptSfx forbid size, anchor, rotation_hint and position_locked: they are held in
     the stage state for the pages, the script, the panel run's result and the kept panel scripts."""
@@ -130,7 +158,8 @@ def test_sound_placement_fields_survive_the_base_and_a_sound_it_moves_or_adds_is
                   *(s for r in st["runs"].values() if r["stage"] == "panels" for p in r["result"]["panels"] for s in p["sfx"]),
                   *(s for e in st["script"]["panels"]["replaced"] for p in e["panels"]["panels"] for s in p["sfx"])]
     assert len(on_pages) == 1 and not any(k in s for s in on_pages for k in service.PAGE_SFX_HELD)
-    assert len(in_scripts) == 4 and not any(k in s for s in in_scripts for k in service.SCRIPT_SFX_HELD)
+    # the script, both runs' results, and two kept: the generated draft the hand edit overwrote, the accepted one
+    assert len(in_scripts) == 5 and not any(k in s for s in in_scripts for k in service.SCRIPT_SFX_HELD)
 
     result = start_reader(base_backend, type("S", (), {"data_dir": tmp_path / "data"}), ep["id"], edit=True)
     assert result.returncode == 0, result.stderr

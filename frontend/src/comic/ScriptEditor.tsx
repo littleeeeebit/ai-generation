@@ -8,9 +8,10 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { LlmPicker } from '../ExpandControls'
 import type { JobState } from '../jobState'
-import { craftLine, MAX_PAGES, MAX_PANELS, NO_LEAD, SFX_SIZES, SHOTS, type CraftRow, type CraftTone, type SfxSize } from './doc'
+import { ANGLES, craftLine, MAX_PAGES, MAX_PANELS, NO_LEAD, SFX_SIZES, SHOTS, type CraftRow, type CraftTone, type SfxSize } from './doc'
 import type { Episode } from './EpisodeEditor'
 import { beatsForm } from './runner'
+import { SettledNotices } from './settled'
 import { carried, handSplit, sideOf, turns, type Split, type SplitPage } from './split'
 
 type BeatsInput = components['schemas']['BeatsInput']
@@ -592,7 +593,6 @@ function SplitCards({ pages, beats, onBeat, onPage }: {
 }
 
 const PICK = 'h-8 min-w-0 rounded-lg border border-input bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
-const ANGLES: Record<PanelScript['angle'], string> = { eye_level: '눈높이', above: '위에서', below: '아래에서', dutch: '기울임' }
 const SIDE: Record<string, string> = { left: '왼쪽', right: '오른쪽' }
 const EMOTION: Record<string, string> = { normal: '보통', shout: '외침', thought: '생각', whisper: '속삭임', narration: '내레이션' }
 
@@ -625,7 +625,7 @@ function handPanels(episode: Episode): PanelsDoc | null {
       continues_from: null, lines: [], sfx: [], prose: '',
     }))
   })
-  return { version: 1, scenes: [{ ...scene, staging: scene.staging ?? [], setting: scene.setting ?? '' }], extras: [], panels }
+  return { version: 1, scenes: [{ ...scene, staging: scene.staging ?? [], setting: scene.setting ?? '' }], extras: [], panels, settled: [] }
 }
 
 /** The script's third stage: the accepted split to every panel of the episode in one call, with
@@ -723,6 +723,7 @@ function PanelsStage({ episode, jobs, onServer, onReload, className }: StageProp
             {s.panels_errors.map((e) => <li key={e} className="break-words">{e}</li>)}
           </ul>
         )}
+        {!edited && <SettledNotices changes={s.panels?.settled ?? []} />}
         {!edited && <CraftReport craft={s.craft} />}
         {mode === 'list' ? (
           <>

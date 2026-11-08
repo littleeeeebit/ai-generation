@@ -209,6 +209,36 @@ export function craftLine(r: CraftRow): { label: string; text: string; tone: Cra
   const tone: CraftTone = r.status === 'na' ? 'na' : r.status === 'pass' ? 'pass' : r.refuses ? 'refused' : 'notice'
   return { label, text: r.status === 'na' ? na : value(r), tone }
 }
+export const ANGLES: Record<string, string> = { eye_level: '눈높이', above: '위에서', below: '아래에서', dutch: '기울임' }
+/** One change script.settle_craft made to a repaired panel script (PanelsScript.settled). */
+export type CraftChange = { page: number; panel: number; field: string; before: string | number | null; after: string | number | null; rule: string }
+const DIGIT_RO = ['으로', '로', '로', '으로', '로', '로', '으로', '로', '로', '로'] // 영 일 이 삼 사 오 육 칠 팔 구
+/** 으로 or 로 after `word`, by how its last syllable (or digit) is read: 로 after a vowel or ㄹ. */
+const ro = (word: string) => {
+  const c = word.charCodeAt(word.length - 1)
+  if (c >= 0x30 && c <= 0x39) return DIGIT_RO[c - 0x30]
+  const tail = c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 : 0
+  return tail === 0 || tail === 8 ? '로' : '으로'
+}
+const SETTLE_WHY: Record<string, string> = {
+  opens_wide: '장면의 첫 컷은 장소가 보이도록',
+  shots: '같은 구도와 앵글이 세 컷 연달아 나오지 않도록',
+  close_ups: '말하는 클로즈업이 연달아 나오지 않도록',
+  dominant: '한 쪽에 두드러지는 컷이 하나 있도록',
+  continuation: '이어 그릴 앞 컷과 구도나 앵글이 달라져서',
+}
+/** A settled change as one Korean line, e.g. 3쪽 2컷: 구도를 클로즈업에서 가슴 위로 바꿨습니다 (…). */
+export function settledLine(c: CraftChange): string {
+  const word = (v: string | number | null) =>
+    typeof v === 'number' ? String(Math.round(v * 100) / 100) : c.field === 'shot' ? SHOTS[v as Shot] ?? String(v) : ANGLES[String(v)] ?? String(v)
+  const swap = (what: string, quote = '') => {
+    const [b, a] = [word(c.before), word(c.after)]
+    return `${what} ${quote}${b}${quote}에서 ${quote}${a}${quote}${ro(a)} 바꿨습니다`
+  }
+  const what = c.field === 'continues_from' ? '앞 컷에서 이어 그리기를 풀었습니다'
+    : c.field === 'shot' ? swap('구도를') : c.field === 'angle' ? swap('앵글을', "'") : swap('강조를')
+  return `${c.page}쪽 ${c.panel}컷: ${what} (${SETTLE_WHY[c.rule] ?? c.rule})`
+}
 export const MAX_SCENES = 32
 
 /** JSON with sorted keys: objects the client makes and the server's dumps compare equal. */

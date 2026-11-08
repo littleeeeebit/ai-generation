@@ -1006,16 +1006,32 @@ class PanelScript(Doc):
         return self
 
 
+class CraftChange(Doc):
+    """One change script.settle_craft made to a repaired panel script, shown to the person: page
+    `page`, panel `panel` (1-based, reading order) had `field` go from `before` to `after`, forced
+    by `rule` (craft_report's rule names; `continuation`: its source's shot or angle moved)."""
+
+    panel_id: uuid.UUID
+    page: int = Field(ge=1, le=MAX_PAGES)
+    panel: int = Field(ge=1, le=MAX_PANELS)
+    field: Literal["shot", "angle", "emphasis", "continues_from"]
+    before: str | float | None
+    after: str | float | None
+    rule: Literal["opens_wide", "shots", "close_ups", "dominant", "continuation"]
+
+
 class PanelsScript(Doc):
     """The third script call's result (phase 7), editable: its scenes, the episode's extras and
     every panel of the split's pages. What it names across objects is checked where it is saved
-    (studio.comic.script.check_panels); accepting writes it into the pages (service)."""
+    (studio.comic.script.check_panels); accepting writes it into the pages (service). `settled`:
+    what settle_craft changed in the model's answer, a record the person reads, kept as written."""
 
     version: Literal[1] = 1
     scenes: list[Scene] = Field(min_length=1, max_length=MAX_SCENES)
     extras: list[Extra] = Field([], max_length=MAX_EXTRAS)
     panels: list[PanelScript] = Field(min_length=1, max_length=MAX_SCRIPT_PANELS)
     source_snapshot_hash: str | None = None
+    settled: list[CraftChange] = Field([], max_length=4 * MAX_SCRIPT_PANELS)  # four fields a panel
 
     @model_validator(mode="after")
     def _unique(self):

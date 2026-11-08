@@ -47,6 +47,7 @@ from studio.comic.models import (
     SETTING,
     Angle,
     Beats,
+    CraftChange,
     Emotion,
     EpisodeSettings,
     PageSplit,
@@ -794,41 +795,58 @@ def craft_errors(doc: PanelsScript, split: PageSplit) -> list[str]:
     return errors
 
 
-def settle_craft(doc: PanelsScript, split: PageSplit) -> PanelsScript:
+def settle_craft(doc: PanelsScript, split: PageSplit) -> tuple[PanelsScript, list[CraftChange]]:
     """`doc` with what craft_errors refuses put right, each by the smallest change in camera or
     emphasis: a scene opens on its panel widened to `wide`; the panel completing a shot run takes
     another angle; the second of two talking close-ups widens to `bust`; a page's top emphasis is
     raised to LEAD_MARGIN over the median (capped at 1, then the median lowered to keep the margin).
     A continuation whose shot or angle no longer matches its source loses the link. Repeats until
-    nothing is left or a pass changes nothing."""
+    nothing is left or a pass changes nothing. Beside it, every field that ended up changed, in
+    reading order: its first value, its last, and the rule that set the last."""
     doc = doc.model_copy(deep=True)
+    moved: dict = {}  # (panel id, field) -> [before, after, rule]
+
+    def put(p, name: str, value, rule: str) -> bool:
+        if getattr(p, name) == value:
+            return False
+        moved.setdefault((p.id, name), [getattr(p, name), None, None])[1:] = [value, rule]
+        setattr(p, name, value)
+        return True
+
     for _ in range(4 * max(1, len(doc.panels))):
         changed = False
         for m in _measure(doc, split):
             for _, _, p in m["opens"]:
                 if p.shot not in OPENING_SHOTS:
-                    p.shot, changed = "wide", True
+                    changed |= put(p, "shot", "wide", "opens_wide")
             for _, k, p in m["repeats"]:
-                p.angle = next(a for a in ("above", "below", "eye_level") if a != m["panels"][k - 1][1].angle)
-                changed = True
+                changed |= put(p, "angle", next(a for a in ("above", "below", "eye_level") if a != m["panels"][k - 1][1].angle), "shots")
             for i, _, _, _ in m["close_ups"]:
-                doc.panels[i].shot, changed = "bust", True
+                changed |= put(doc.panels[i], "shot", "bust", "close_ups")
             if m["lead"] and m["lead"][0] < LEAD_MARGIN - 1e-9:
                 _, i, _, top, med = m["lead"]
                 ps = [p for _, p in m["panels"]]
-                doc.panels[i].emphasis = min(1.0, med + LEAD_MARGIN)
+                changed |= put(doc.panels[i], "emphasis", min(1.0, med + LEAD_MARGIN), "dominant")
                 for p in ps:
                     if p is not doc.panels[i]:
-                        p.emphasis = min(p.emphasis, round(doc.panels[i].emphasis - LEAD_MARGIN, 4))
-                changed = True
+                        changed |= put(p, "emphasis", min(p.emphasis, round(doc.panels[i].emphasis - LEAD_MARGIN, 4)), "dominant")
         by_id = {p.id: p for p in doc.panels}
         for p in doc.panels:
             t = by_id.get(p.continues_from)
             if t is not None and (t.shot, t.angle) != (p.shot, p.angle):
-                p.continues_from, changed = None, True
+                changed |= put(p, "continues_from", None, "continuation")
         if not changed:
             break
-    return doc
+    plain = lambda v: str(v) if isinstance(v, uuid.UUID) else v
+    changes = []
+    for sp, ps in _pages(doc, split):
+        for k, (_, p) in enumerate(ps):
+            for name in ("shot", "angle", "emphasis", "continues_from"):
+                was, now, rule = moved.get((p.id, name), (None, None, None))
+                if rule is not None and was != now:  # moved away and back: nothing changed
+                    changes.append(CraftChange(panel_id=p.id, page=sp.index + 1, panel=k + 1, field=name,
+                                               before=plain(was), after=plain(now), rule=rule))  # fmt: skip
+    return doc, changes
 
 
 def craft_report(doc: PanelsScript | None, split: PageSplit | None, limits: EpisodeSettings,
@@ -892,7 +910,8 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
     ids), line k of a panel that panel's line k, and the page's sounds its sound ids in order, so
     accepting updates those objects; scene i takes the episode's scene i (`scene_ids`). The listed
     extras keep their ids; new ones get new ids. `settle`: the craft rules are put right
-    (settle_craft) before the check rather than refused."""
+    (settle_craft) before the check rather than refused, and what that changed is stored as the
+    script's `settled`."""
     pages, errors = snap["pages"], []
     fixed = {f"x{i}": f"extra:{e['id']}" for i, e in enumerate(snap["extras"], 1)}
     locs = {f"l{i}": l["id"] for i, l in enumerate(snap["locations"], 1)}
@@ -997,7 +1016,8 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
     except ValidationError as e:
         raise ValueError(reasons(e)) from None
     if settle:
-        out = settle_craft(out, frame(snap))
+        out, changes = settle_craft(out, frame(snap))
+        out.settled = changes
     if errors := check_panels(out, frame(snap), EpisodeSettings.model_validate(snap["limits"]), {c["id"] for c in snap["leads"]}):
         raise ValueError(errors)
     return out

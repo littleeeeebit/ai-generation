@@ -3,7 +3,7 @@ agents = ["claude", "codex"]
 
 [slots]
 review_dir = "artifacts/review"
-gate_cmd = '"%USERPROFILE%\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest'
+gate_cmd = '"C:\Users\dasdk\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest'
 live_cmd = 'Use PowerShell. Start the backend with STUDIO_DATA_DIR set to an absolute scratch directory under artifacts/, STUDIO_ENV_FILE set to an agent-owned scratch environment file, and STUDIO_COMPILE=0. Run "%USERPROFILE%\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m studio.server --port 8765. Start npm --prefix frontend run dev on port 5173. Open http://localhost:5173 in a visible browser, operate the production controls and inspect agent-generated outputs. Use synthetic or agent-owned records; do not read private galleries, episodes, logs, secrets or user LoRA metadata, and do not invoke paid providers without explicit authorization.'
 server_stop = 'In PowerShell, find listeners with Get-NetTCPConnection -LocalPort 8765,5173 -State Listen. Inspect each OwningProcess with Get-CimInstance Win32_Process and verify its CommandLine identifies the studio.server or Vite process started for this check. Stop only those verified processes with Stop-Process -Id <verified_pid>. Stopping an npm shell alone may leave the Vite node.exe listening.'
 scratch_dirs = "artifacts/"

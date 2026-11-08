@@ -237,3 +237,29 @@ passed, `tsc -b` clean.
 - No local-model panel run was made: the VRAM of `num_ctx` 32768 was measured for this default
   (6.05 GiB Gemma-4-E4B, 8.49 GiB Qwen3.5-9B, 1.1 GiB desktop), and the context reaching Ollama is
   under test.
+
+## Settled craft changes (2026-11-08)
+
+When the repaired answer still breaks a craft rule, `script.settle_craft` changes the panel script
+itself instead of refusing it. It returns the settled script and a list of `models.CraftChange`.
+Each change holds `panel_id`, `page` and `panel` (1-based, reading order), `field` (`shot`,
+`angle`, `emphasis`, `continues_from`), `before`, `after` and `rule` (`opens_wide`, `shots`,
+`close_ups`, `dominant`, or `continuation` for a dropped link). A field changed more than once
+records its first and last value and the rule behind the last; a field that ends where it began
+records nothing. `build_panels(..., settle=True)` stores the list as `PanelsScript.settled`. A
+script that needed no repair stores `[]`.
+
+No check and no run stage reads the record, so a changed shot stays editable and Run to end never
+stops on one. `doc.settledLine` words each change as one Korean line, such as
+`3쪽 2컷: 구도를 클로즈업에서 가슴 위로 바꿨습니다 (말하는 클로즈업이 연달아 나오지 않도록)`, using the
+shot and angle names the panel cards use. The lines appear in the script stage (컷 대본, as
+`SettledNotices` above the craft report) and in the run panel's 살펴볼 것 list under 컷 대본.
+
+Stored, the record leaves every panel script document: the episode's script, each panel run's
+result and each kept script. It is held in the stage state's `sfx.settled` by document name, as
+prose and settings are, because the phase 19.5 reader forbids the field. It is given back on read,
+and a document the old reader writes without it keeps what was held. A document hashes the same
+whether it comes from a run's stored result or from the loaded script (`service.raw_hash`), with
+the later-added fields dropped while empty. So a generation that needed no repair, or has no
+staging, is still recognised as generated. Its first hand edit then keeps it in the 바뀌기 전
+list as generated.

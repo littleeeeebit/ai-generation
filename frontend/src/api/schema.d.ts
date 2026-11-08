@@ -2250,6 +2250,37 @@ export interface components {
             };
         };
         /**
+         * CraftChange
+         * @description One change script.settle_craft made to a repaired panel script, shown to the person: page
+         *     `page`, panel `panel` (1-based, reading order) had `field` go from `before` to `after`, forced
+         *     by `rule` (craft_report's rule names; `continuation`: its source's shot or angle moved).
+         */
+        CraftChange: {
+            /**
+             * Panel Id
+             * Format: uuid
+             */
+            panel_id: string;
+            /** Page */
+            page: number;
+            /** Panel */
+            panel: number;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "shot" | "angle" | "emphasis" | "continues_from";
+            /** Before */
+            before: string | number | null;
+            /** After */
+            after: string | number | null;
+            /**
+             * Rule
+             * @enum {string}
+             */
+            rule: "opens_wide" | "shots" | "close_ups" | "dominant" | "continuation";
+        };
+        /**
          * CraftRow
          * @description One manga-craft checklist row of a page (script.craft_report).
          */
@@ -4075,7 +4106,8 @@ export interface components {
          * PanelsScript
          * @description The third script call's result (phase 7), editable: its scenes, the episode's extras and
          *     every panel of the split's pages. What it names across objects is checked where it is saved
-         *     (studio.comic.script.check_panels); accepting writes it into the pages (service).
+         *     (studio.comic.script.check_panels); accepting writes it into the pages (service). `settled`:
+         *     what settle_craft changed in the model's answer, a record the person reads, kept as written.
          */
         PanelsScript: {
             /**
@@ -4095,6 +4127,11 @@ export interface components {
             panels: components["schemas"]["PanelScript"][];
             /** Source Snapshot Hash */
             source_snapshot_hash?: string | null;
+            /**
+             * Settled
+             * @default []
+             */
+            settled: components["schemas"]["CraftChange"][];
         };
         /** PipelineInfo */
         PipelineInfo: {
