@@ -254,3 +254,12 @@ stops on one. `doc.settledLine` words each change as one Korean line, such as
 `3쪽 2컷: 구도를 클로즈업에서 가슴 위로 바꿨습니다 (말하는 클로즈업이 연달아 나오지 않도록)`, using the
 shot and angle names the panel cards use. The lines appear in the script stage (컷 대본, as
 `SettledNotices` above the craft report) and in the run panel's 살펴볼 것 list under 컷 대본.
+
+Stored, the record leaves every panel script document: the episode's script, each panel run's
+result and each kept script. It is held in the stage state's `sfx.settled` by document name, as
+prose and settings are, because the phase 19.5 reader forbids the field. It is given back on read,
+and a document the old reader writes without it keeps what was held. A document hashes the same
+whether it comes from a run's stored result or from the loaded script (`service.raw_hash`), with
+the later-added fields dropped while empty. So a generation that needed no repair, or has no
+staging, is still recognised as generated. Its first hand edit then keeps it in the 바뀌기 전
+list as generated.

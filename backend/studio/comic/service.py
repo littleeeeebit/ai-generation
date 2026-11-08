@@ -450,6 +450,28 @@ def _text_docs(pages_raw: list[dict] | None, st: dict, script_raw: dict | None) 
     return docs
 
 
+# A panel script's `settled` (what script.settle_craft changed), which the phase 19.5 base's
+# PanelsScript forbids: held in the stage state's `sfx.settled` per panel script document (the
+# episode's, each panel run's result, each kept one), by the name _text_docs gives it. A document
+# written without it (by the base) keeps what was held.
+
+
+def _settled_docs(st: dict, script_raw: dict | None) -> dict:
+    return {k: v for k, v in _text_docs(None, st, script_raw).items() if k == "script_panels" or k.startswith(("run:", "replaced:"))}
+
+
+def _settled_hold(doc: dict | None, old: list | None) -> list | None:
+    if doc is None:
+        return None
+    return doc.pop("settled") if "settled" in doc else old
+
+
+def _settled_give(docs: dict, held: dict) -> None:
+    for name, doc in docs.items():
+        if doc is not None and "settled" not in doc and name in held:
+            doc["settled"] = held[name]
+
+
 def _removed_sounds(st: dict) -> list[dict]:
     return [s for e in st.get("script", {}).get("pages", {}).get("removed", []) for p in e["pages"] for s in p["sfx"]]
 
@@ -486,6 +508,9 @@ def _sfx_storage(values: dict, row: Episode | None = None) -> dict:
     old_text = old.get("text", {})
     held["text"] = {name: h for name, doc in _text_docs(pages_raw, st, script_raw).items()
                     if (h := _text_hold(doc, old_text.get(name, {})))}
+    old_settled = old.get("settled", {})
+    held["settled"] = {name: v for name, doc in _settled_docs(st, script_raw).items()
+                       if (v := _settled_hold(doc, old_settled.get(name)))}
     out = dict(values)
     if "pages_json" in values:
         out["pages_json"] = json.dumps(pages_raw, ensure_ascii=False)
@@ -536,6 +561,7 @@ def state(ep: Episode) -> dict:
             _sfx_give(_script_sounds(e["panels"]), held["replaced"].get(e["hash"], {}), SCRIPT_SFX_HELD)
         for name, doc in _text_docs(None, st, None).items():
             _text_give(doc, held.get("text", {}).get(name, {}))
+        _settled_give(_settled_docs(st, None), held.get("settled", {}))
     _candidate_give(st)
     return st
 
@@ -547,6 +573,7 @@ def script(ep: Episode) -> Script:
     _sfx_give(_script_sounds(raw.get("panels")), held["script"], SCRIPT_SFX_HELD)
     for name in ("script", "script_panels"):
         _text_give(_text_docs(None, {}, raw)[name], held.get("text", {}).get(name, {}))
+    _settled_give(_settled_docs({}, raw), held.get("settled", {}))
     return Script.model_validate(raw)
 
 
@@ -2993,12 +3020,15 @@ PREV = {"pages": "beats", "panels": "pages"}  # the stage whose accepted documen
 
 
 def doc_hash(doc) -> str | None:
-    if doc is None:
-        return None
-    raw = doc.model_dump(mode="json")
-    # A field added later hashes as before it existed while empty, so accepted scripts stay so:
-    # a scene's staging (phase 19.5) and setting, a panel's prose (TEXT_HELD), the panel script's
-    # settled changes.
+    return None if doc is None else raw_hash(doc.model_dump(mode="json"))
+
+
+def raw_hash(raw: dict) -> str:
+    """A script document's hash from its JSON (a dump, or a run's stored result): every document
+    hash goes through here, so a stored result and the same document loaded hash alike. A field
+    added later hashes as before it existed while empty, so accepted scripts stay so: a scene's
+    staging (phase 19.5) and setting, a panel's prose (TEXT_HELD), the panel script's settled."""
+    raw = json.loads(json.dumps(raw))  # never the caller's
     for items, field in (("scenes", "staging"), *TEXT_HELD):
         for item in raw.get(items, []):
             if field in item and not item[field]:
@@ -3150,7 +3180,7 @@ MAX_REPLACED = 10
 
 def _generated(st: dict, stage: str) -> set[str]:
     """The hashes of every result of the stage's runs."""
-    return {_hash(r["result"]) for r in st["runs"].values() if r.get("stage") == stage and r.get("result")}
+    return {raw_hash(r["result"]) for r in st["runs"].values() if r.get("stage") == stage and r.get("result")}
 
 
 def _keep_replaced(st: dict, stage: str, doc, run_id: str | None) -> None:

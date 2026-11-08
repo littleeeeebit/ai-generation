@@ -893,6 +893,42 @@ def test_settling_puts_every_refused_craft_rule_right_and_drops_a_broken_continu
     assert "4 to 6 by default" in script.PAGE_INSTRUCTIONS and "dominant panel" in script.PAGE_INSTRUCTIONS
 
 
+def _blank(doc, field):
+    """`doc`'s JSON with one later-added field left empty, as a generation can store it."""
+    raw = doc.model_dump(mode="json")
+    if field == "settled":
+        raw["settled"] = []
+    elif field == "staging":
+        raw["scenes"][0]["staging"] = []
+    elif field == "setting":
+        raw["scenes"][0]["setting"] = ""
+    elif field == "prose":
+        raw["panels"][0]["prose"] = ""
+    return raw
+
+
+@pytest.mark.parametrize("field", ["as generated", "settled", "staging", "setting", "prose"])  # as generated: no staging
+@pytest.mark.parametrize("settled", [False, True], ids=["no change recorded", "changes recorded"])
+def test_a_stored_generation_hashes_as_its_document_so_an_edit_keeps_it_as_generated(field, settled):
+    # Property: a panel run's stored result and the same document loaded hash alike, whichever
+    # later-added field is empty, so the first hand edit keeps the draft labelled as generated.
+    snap = psnap(counts=(4, 4))
+    if settled:
+        answer = panels_answer(pnl("a", 1, shot="bust"), *(pnl(k, 1, shot=s) for k, s in (("b", "bust"), ("c", "wide"), ("d", "bust"))),
+                               *(pnl(k, 2, scene="s2", shot=s, emphasis=e) for k, s, e in (("e", "wide", 0.8), ("f", "bust", 0.5), ("g", "wide", 0.5), ("h", "bust", 0.5))))
+        doc = script.build_panels(script.PanelsDraft.model_validate_json(answer), snap, [], [], settle=True)
+        assert doc.settled
+    else:
+        doc = build_panels(psnap(), *TWO)
+        assert doc.settled == []
+    result = _blank(doc, field)
+    loaded = models.PanelsScript.model_validate(result)
+    st = {"runs": {"r1": {"stage": "panels", "result": result}}, "script": {}}
+    assert service.doc_hash(loaded) in service._generated(st, "panels")
+    service._keep_replaced(st, "panels", loaded, None)
+    assert st["script"]["panels"]["replaced"][0]["source"] == "generated"
+
+
 def test_craft_report_lists_every_judgeable_row_per_page():
     snap = psnap(counts=(4, 2))
     doc = build_panels(snap, *GOOD4, pnl("p5", 2, scene="s2", lines=[]), pnl("p6", 2, scene="s2", shot="close_up", angle="below"))
