@@ -466,7 +466,10 @@ def test_a_failed_composition_stops_at_its_page_and_resume_renders_only_it(world
     second = min(ep["pages"][1]["panels"], key=lambda p: p["order"])["id"]
     assert run["status"] == "stopped" and run["current_stage"] == "render"
     [stop] = [a for a in run["attention"] if a["blocking"]]
-    assert stop["target"] == second and stop["message"].startswith("2쪽에서 멈췄습니다.") and "out of memory" in stop["message"]
+    # Redraws left: the runner's stop says what both buttons do now, then the failure's own reason.
+    assert stop["target"] == second and stop["message"].startswith(
+        "2쪽에서 멈췄습니다. '다시 시도'를 누르면 저장된 그림부터 이어서 그립니다. 인물이 맞지 않는 칸은 그 칸만 다시 그립니다. "
+        "'다시 그리기'를 누르면 쪽 전체를 새로 그립니다. (") and "out of memory" in stop["message"]
     assert len(w.t2i.requests) == 2  # never tried again on its own
     ep = resume(w, ep)
     assert ep["run"]["status"] == "done", ep["run"]
@@ -508,6 +511,21 @@ def test_hybrid_stop_on_a_too_narrow_frame_says_draw_is_refused_until_another_la
         assert runner.hybrid_stop(page, page_run) == (
             "1쪽에서 멈췄습니다. 두 사람이 들어갈 칸이 너무 좁습니다. '다시 시도'를 누르면 저장된 그림부터 이어서 그립니다. "
             "'다시 그리기'는 지금 막혀 있습니다. 먼저 '이 쪽 › 레이아웃 고르기'에서 다른 레이아웃을 고르세요.")
+
+
+def test_a_stopped_page_whose_draw_is_refused_says_choose_another_layout(world, monkeypatch):
+    # The run's stop asks hybrid_service.cramped of the stopped page; the run's own preflight and Draw keep the real one.
+    w = world
+    asked = []
+    monkeypatch.setattr(runner, "hybrid_service", SimpleNamespace(
+        cramped=lambda page: asked.append(page.index) or [f"Page {page.index + 1}: too small"]))
+    w.t2i.fail_at = 0  # the page's composition: CUDA OOM
+    ep = run_to(w, episode(w))
+    [stop] = [a for a in ep["run"]["attention"] if a["blocking"]]
+    assert asked == [0]
+    assert stop["message"].startswith(
+        "1쪽에서 멈췄습니다. 그리기에는 칸이 너무 작습니다. '다시 시도'를 누르면 저장된 그림부터 이어서 그립니다. "
+        "'다시 그리기'는 지금 막혀 있습니다. 먼저 '이 쪽 › 레이아웃 고르기'에서 다른 레이아웃을 고르세요. (")
 
 
 def test_a_provider_failure_stops_at_its_stage_within_the_clients_retries(world):
