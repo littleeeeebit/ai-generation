@@ -114,7 +114,8 @@ shared rules. None of them looks up a page, frame or coordinate.
   among the whole cast with the same evidence margin. A line spoken by a lead it does not show
   has no tail anchor and is an off-panel voice: no tail and no question (`bubbles.UNSEEN_SHOTS`,
   `tailless` "unseen" in its explanation). Lettering's people count asks the same one person of
-  it. Live (fifth run, page 3), a close-up of both players' fists was one fragment and nobody was
+  it. A close-up showing fewer than two of them has no left-to-right order, so its staging is
+  `not_staged`, not `unverified` (`staging.check`). Live (fifth run, page 3), a close-up of both players' fists was one fragment and nobody was
   identified. Her thought there stopped lettering on `unknown_speaker` and "0 faces found for 2
   people".
 - Tails: a balloon's position needs room for its tail (it lies at least `TAIL_GAP` + 2·`MIN_TAIL`

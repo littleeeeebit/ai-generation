@@ -277,6 +277,11 @@ def test_the_check_reads_staged_reversed_unverified_and_not_staged():
     assert got["reason"] == "the first face from the left is no one's: it shows nothing that tells Mina and Hana apart (no hair or eye tag)"
     got = checked(sc, p, faces((RIGHT, mina)))
     assert got["status"] == "unverified" and got["reason"] == "1 face found for 2 people"
+    # Fifth run, page 3: a close-up may show one of its people (bubbles.UNSEEN_SHOTS), so it has no order to stand in.
+    p.shot = "close_up"
+    assert checked(sc, p, faces((RIGHT, mina)))["status"] == checked(sc, p, rec())["status"] == "not_staged"
+    assert checked(sc, p, faces((RIGHT, hana), (LEFT, mina)))["status"] == "reversed"  # both shown: still checked
+    p.shot = None
     assert checked(sc, p, None)["status"] == "unverified"
     sc, p = two_leads(staging=["lead:2", "lead:1"])  # the scene's own staging wins over the speaking order
     assert checked(sc, p, faces((RIGHT, hana), (LEFT, mina)))["status"] == "staged"

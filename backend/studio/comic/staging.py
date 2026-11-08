@@ -183,6 +183,8 @@ def check(p: Panel, staging: list[str], rec: dict | None, ids: list[dict], who: 
     order = out["order"] = [i["identified"] for _, i in faces]
     people = len(p.cast())
     if len(faces) < people:
+        if p.shot in bubbles.UNSEEN_SHOTS and len(faces) < 2:  # it may show one of them: no order to stand in
+            return out | {"status": "not_staged"}
         return out | {"status": "unverified", "reason": f"{len(faces)} face{'s' if len(faces) != 1 else ''} found for {people} people"}
     known = [person for person in order if person is not None]
     if len(set(known)) != len(known):
