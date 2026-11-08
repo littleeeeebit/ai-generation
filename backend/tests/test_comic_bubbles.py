@@ -477,14 +477,19 @@ def test_a_sound_nobody_makes_stays_off_the_bodies_its_makers_sound_may_cover():
     assert bubbles.place(made, rs, {})[1][str(made.sfx[0].id)]["explain"]["weights"] == bubbles.SFX_WEIGHTS
 
 
-def test_a_locked_sound_or_one_in_no_panel_keeps_its_box():
+def test_a_locked_sound_keeps_its_box_and_one_in_a_gutter_moves_into_the_nearest_frame():
+    # Fifth run, page 10: a sound set in the requested layout's blank band stayed between the frames.
     locked = Sfx(text="쾅", x=0.3, y=0.4, font_px=200, rotation=7, position_locked=True)
     gutter = Sfx(text="휙", x=0.99, y=0.99)  # outside the frame
     page = sound_page(locked, gutter, Sfx(text="톡", x=0.5, y=0.5), leads=())
     out, records = bubbles.place(page, {}, {})
-    assert out.sfx[:2] == page.sfx[:2] and out.sfx[2] != page.sfx[2]
-    assert overlap(inset(bubbles.sound_footprint(out.sfx[2])), bubbles.sound_footprint(locked)) == 0
-    assert set(records) == {str(b.id) for b in out.bubbles} | {str(out.sfx[2].id)}
+    assert out.sfx[0] == page.sfx[0] and out.sfx[1] != page.sfx[1] and out.sfx[2] != page.sfx[2]
+    assert bubbles.home(out, out.sfx[1]) is out.panels[0]
+    x0, y0, w, h = out.panels[0].bounds
+    assert x0 < out.sfx[1].x < x0 + w and y0 < out.sfx[1].y < y0 + h  # its centre now inside
+    for s in out.sfx[1:]:
+        assert overlap(inset(bubbles.sound_footprint(s)), bubbles.sound_footprint(locked)) == 0
+    assert set(records) == {str(b.id) for b in out.bubbles} | {str(s.id) for s in out.sfx[1:]}
 
 
 def test_a_turned_sound_shrinks_until_its_turned_box_fits_its_panel_or_is_flagged():

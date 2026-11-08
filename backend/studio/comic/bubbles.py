@@ -69,11 +69,12 @@ lettering.SFX_PX's floor); its turn is the script's hint, else the bearing from 
 centre, folded to read left to right and clamped to ±MAX_TURN.
 Positions are a GRID × GRID lattice of centres over the panel's bounding box, each scored at its
 own turn's bounds, wholly inside the frame (0.97 of it) and the page. Sounds go after the
-balloons, panel by panel in reading order, each in the panel whose frame holds its centre: clean
+balloons, panel by panel in reading order, each in the panel whose frame holds its centre (else
+the nearest frame: a sound left in a gutter is moved into it): clean
 positions (no face, balloon or sound covered) first, else the cheapest that fits, flagged
 `collision`; ties are broken by a generator seeded with the panel's and the sound's ids, so a
 placement is the same every time and two sounds of a page are not stamped alike. A sound the user
-placed (position_locked), or in no panel, keeps its box, and the others avoid it.
+placed (position_locked), or on a page with no panel, keeps its box, and the others avoid it.
 """
 
 import hashlib
@@ -601,12 +602,17 @@ def _point(pt) -> tuple[float, float] | None:
 
 
 def home(page: Page, s: Sfx) -> Panel | None:
-    """The panel a sound sits in: the first in reading order whose frame holds its centre."""
+    """The panel a sound sits in: the first in reading order whose frame holds its centre, else the
+    nearest frame (None: the page has none). Live (fifth run, page 10): a sound set at accept time
+    in the requested layout's blank band stayed in the gutter between the frames as drawn."""
+    best, gap = None, -math.inf
     for p in page.in_order():
         frame = np.array([(u * W, v * H) for u, v in p.polygon], np.float32)
-        if cv2.pointPolygonTest(frame, (s.x * W, s.y * H), False) >= 0:
+        if (d := cv2.pointPolygonTest(frame, (s.x * W, s.y * H), True)) >= 0:
             return p
-    return None
+        if d > gap:
+            best, gap = p, d
+    return best
 
 
 def _centre(r) -> tuple[float, float]:

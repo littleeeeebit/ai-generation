@@ -136,7 +136,10 @@ shared rules. None of them looks up a page, frame or coordinate.
 - Lettering: a balloon's lines are as many as greedy wrapping makes, broken as evenly as they
   go (`lettering._even`), so no short eojeol stands alone ("할 / 수"). A sound nobody makes
   (rain, wind) avoids bodies as a balloon does (`bubbles.AMBIENT_WEIGHTS`); a sound its maker
-  makes may still lie on a body.
+  makes may still lie on a body. A sound whose centre lies in no frame belongs to the nearest
+  frame (`bubbles.home`), so placement moves it in; only a locked sound stays where the user put
+  it. Live (fifth run, page 10), a sound set at accept time in the requested layout's blank band
+  stayed in the gutter between the frames as drawn.
 - Head protection: a face the pose outlines (at least `FACE_SEEN` of its 68 face landmarks
   reliable inside the face box) is protected brows to jaw, not by the face box. A close-up's
   face box holds its bangs and braids and can fill the frame; manga letters it over the hair.
