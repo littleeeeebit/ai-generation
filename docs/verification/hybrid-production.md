@@ -1667,3 +1667,47 @@ Evidence stays outside Git in `artifacts/fifth-run/`:
 - each stop's retained record (`stop2`…`stop5-hybrid.json`) and its panel renders in `shots/fifth/`;
 - the prose replays in `results/`;
 - `timings.py`, `dump_hybrid.py` and `show_panel.py`.
+
+### Fifth run: the person's verdict (2026-11-09)
+
+The person viewed the ten pages and judged them not watchable, for three things that never
+stopped the run:
+- page 10's sound in the gutter;
+- dialogue that is cringeworthy translationese (오글거림, 번역체);
+- inconsistent proportions: the male lead suddenly drawn about ten heads tall. This is not the
+  scripted height gap between the leads.
+
+The fixes:
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Page 10's "노을" in the blank gutter between two frames | `bubbles.home` kept a sound whose centre lay in no frame where it was | A sound in no frame moves into the nearest frame (`49e4b2d`); replayed on page 10's record, it moved into the bottom frame and the page validated |
+| Dialogue as translationese | The lines are written inside the English panel script, in the same answer as the prose | `script.speak`: one more call under the Korean instructions `script.SPOKEN` rewrites every line and narration as spoken Korean, within `max_chars` (`eb778f7`) |
+| Page 4's top frame: the boy with a broom drawn long-legged, 8.5 face heights tall | The prose rule asked "how tall each is beside the other", and the prose made the gap the subject ("towering a full head above the short girl"). Nothing measured a figure | `script.HEIGHTS` gives heights only as the tags do. `hybrid.heads_tall` measures each person whose face and ankle show; over `HEADS_MAX` (8.0) the frame is redrawn (`eb778f7`) |
+
+`HEADS_MAX` was tuned on the fifth run's retained records (`artifacts/fifth-run/measure_heads.py`):
+- every standing figure whose ankle showed measured 6.1 to 7.5 face heights;
+- page 4's boy measured 8.5;
+- seated, cut and foreshortened figures measured lower.
+
+The grid of the full-figure frames is `results/heads-grid.png`. Page 2's top frame, a high angle,
+measured 5.4 though it read tall; its prose was the "towering" one.
+
+`SPOKEN` was replayed three times on the fifth run's 47 lines (`replay_speak.py`,
+`results/replay-speak-1.json`, `-2.json`, `replay-speak.json`):
+- The first wording cut meaning ("내기에서 진 건 진 거고..." lost its reason) and dropped question
+  and exclamation marks. It kept one 존댓말 slip to a classmate ("왜 보를 내요") and left the
+  closing narration a question.
+- The third, with rules on meaning, register between peers, punctuation and plain narration,
+  rewrote 28 of 47 lines without those slips. Examples: "치사하게 왜 보를 내고 그래!" and
+  "석양이 지는 골목에 비가 갠다."
+
+Focused runs on `eb778f7`:
+- `test_comic_hybrid.py` and `test_comic_script.py`: 146 passed;
+- `test_comic_hybrid_api.py`: 26 passed;
+- `test_comic_runner.py`: 51 passed, run on the dialogue pass before `HEIGHTS`, the proportion
+  check and the `SPOKEN` tuning. Its fakes answer the dialogue pass by `SPOKEN`'s unchanged
+  opening, and its fake pose has no ankle, so the proportion check never measures;
+- `test_comic_script.py` after the last `SPOKEN` wording: 52 passed.
+
+The person chose a fresh full run to prove the fixes: the sixth run below.
