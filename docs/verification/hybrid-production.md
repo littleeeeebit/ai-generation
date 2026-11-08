@@ -1448,3 +1448,89 @@ Residuals:
 - `641b05c` and `be6d2cd` came after the run's pages were drawn. `hybrid.reach` is checked by
   its unit test and by the replay over the run's 57 people, not by a fresh drawing. The
   lettering size is checked by re-placing all 10 pages.
+
+## Retry on the retained page after the guard (2026-11-08)
+
+The narrow-column guard section above recorded the Draw refusal, the layout suggestion and
+the accepted Draw (job 62) on the person's page. No record showed what the editor's resume
+does there once the guard is in. This check covers that and nothing else: one page, episode
+`ade42e1c-2fe3-46c6-9b27-6da6de5da9ec`, page 1 (`90707532-…`). No other episode, gallery,
+log, environment file or record was read. The episode was neither accepted nor exported.
+
+Setup. No backend was running. The person chose to have the agent start one on current main
+(`57d946a`) and stop it afterwards. It ran as `python -m studio.server --port 8765` in the
+`ai-generation` env with the default repo-root data dir; the editor read revision 85 of the
+episode from it. Vite served 5173. A visible, maximized Chrome (window 1920 × 953, profile under
+`artifacts/retry-after-guard/`) was driven over CDP 9224 with Playwright page-level events
+only, never OS pointer or keyboard input. At the person's request, a Chrome left from an
+earlier check (PID 71852, CDP 9222) was confirmed by command line and stopped first.
+
+Before the press, read-only from the store and through `hybrid_service`:
+
+| Panel (reading order) | Frame wide to tall | People | Needs |
+| --- | --- | --- | --- |
+| 1 | 1.91 | 2 | 0.90 |
+| 2 | 0.92 | 1 | none |
+| 3 | 0.96 | 1 | none |
+| 4 | 3.26 | 2 | 0.90 |
+
+Layout `mz-88c0a6dc0530`, the suggestion applied in the guard check. `hybrid_service.cramped`
+returned `[]`: Draw would not be refused on this page now. The attempt the resume matches
+(same input hash, `8fb46a27…`, under current main) is run `b1ab06d9-…`, job 62, `failed` with
+`person mask misses a verified foreground point`. Its checkpoints hold composition 98 and
+the crops and masks of the first two frames' people; it paused at segmentation.
+
+The control. The `다시 시도` label now belongs to the run control (`RunPanel`). On this
+episode that control would resume the cancelled four-page Run to end, whose target is export.
+That is outside this check. The page's own resume is the 1컷 card's `저장한 단계부터 검사·처리`
+button (`EpisodeEditor.tsx`, `onResume`). It is the control that sends `resume: true` to
+`hybrid_service.start`, past the guard. Selecting panel 1 on the canvas and pressing it sent:
+
+```json
+POST /comics/ade42e1c-2fe3-46c6-9b27-6da6de5da9ec/runs
+{"expected_revision": 85, "request_id": "f520002f-1d48-4be3-b72f-29dd3a045c24", "stage": "render",
+ "panel_ids": ["d1116717-e169-44f6-927f-848912ed7807"], "resume": true}
+
+202 {"run_id": "8381b3bc-af6a-4a10-bdcf-7b30c6b28b8d", "job_id": 63, "revision": 86}
+```
+
+Job 63 ran to its end: `done` in 766.054 s (model load 204.8, text encode 23.3, reference
+encode 8.5, sampling 294.4, VAE 12.3, model move 4.7, other 217.9). It peaked at 7.49 GiB
+allocated VRAM and 8676 MiB sampled whole-card memory (every 5 s, desktop and Chrome included).
+The page run `bf34e9e9-…` records `resumed_from b1ab06d9-…` and keeps composition 98 as its raw
+source. No new page composition was drawn.
+
+- On composition 98, current main's segmentation passed the panel that had paused: panel 1's
+  two people were masked as 108 and 110 (crops 107 and 109). Panels 2 and 3 gave masks 112 and 114.
+- Panel 4's first attempt failed identification (`the masked person's tags do not uniquely
+  identify one scripted character`). Its frame alone was redrawn once: init crop 119
+  (1024 × 461), MOSS 121 at 1536 × 640 (attempt 274.14 s, including a 183 s cold MOSS load and
+  68.6 s of sampling), cut back 122, mask 124, working page 125. Its people became masks 129
+  and 131.
+- Six Anima corrections, 132–137, then composite 138 and page cuts 139–142.
+
+All four page-1 panels reached normal `review` at revision 87, with no attention entry. The
+1컷 card reads `검토`, and the inspector says character correction and dialogue placement are
+complete. Composite 138 was inspected beside 98. Panels 1–3 keep 98's drawing with the corrected
+people. Panel 4's redrawn frame shows both scripted people, but its classroom is lighter and has
+lockers the other frames lack. Faces stay faceless, as the sheets ask. That background drift is
+recorded, not repaired.
+
+What this did and did not show about the guard. The page's geometry is not one the guard
+refuses, so this live check does not show the resume bypassing a refusal. It shows that after
+the guard, the resume on the retained attempt is accepted (202, not 422) and carries the real
+page into render review. The bypass on a too-narrow frame rests on
+`test_resume_of_a_retained_attempt_on_a_too_narrow_frame_is_accepted`
+(`backend/tests/test_comic_hybrid_api.py:396`). It was rerun for this record: 1 passed.
+
+Also seen, not investigated. While the run control was idle it showed a preflight line for
+page 3: `the top left panel (panel 3) is 0.63 wide to tall, too narrow for its 2 people`.
+Page 3 is outside this check.
+
+Evidence stays outside Git in `artifacts/retry-after-guard/`: `before.png`, `retry.png`,
+`after.png`, `compare-98-138.png` (98 left, 138 right), `before.json`, `retry.json`, `job63.json`,
+`job63-watch.log`, the controller `live.mjs`, the read-only probe `before.py` and `stop.log`.
+Afterwards the backend (PID 73212, `python -m studio.server --port 8765`), the Vite `node.exe`
+on 5173 (PID 98564) and the check's Chrome (PID 76968, CDP 9224) were confirmed by command
+line and stopped by PID. No listener remains on 8765, 5173 or 9224, and no backend of the
+person's was running before or after.
