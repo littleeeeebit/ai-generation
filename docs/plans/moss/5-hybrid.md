@@ -117,6 +117,11 @@ shared rules. None of them looks up a page, frame or coordinate.
   from its speaker's face) before any other preference; the search steps down a size before it
   sets a balloon against the head. Live, a long thought of a small far figure was set against her
   head at the largest size and lettering stopped on the missing tail.
+  When no size has such a position, a balloon within `BESIDE` (`TAIL_GAP` + 2·`MIN_TAIL`) of
+  its speaker's head is theirs without a tail, provided the panel shows only that person: one
+  face, at most one body and no fragment (`bubbles.beside`, `beside` in its explanation).
+  Lettering accepts it. Live (fifth run, page 1), a thought over a close-up girl's hair, her
+  head filling a narrow frame, had 23 clean positions at its size, all within that distance.
 - Lettering: a balloon's lines are as many as greedy wrapping makes, broken as evenly as they
   go (`lettering._even`), so no short eojeol stands alone ("할 / 수"). A sound nobody makes
   (rain, wind) avoids bodies as a balloon does (`bubbles.AMBIENT_WEIGHTS`); a sound its maker

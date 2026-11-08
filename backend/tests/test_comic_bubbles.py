@@ -555,6 +555,26 @@ def test_a_fragment_filling_its_frame_is_a_body_its_speakers_balloon_may_cover()
     assert "1 people" in bubbles.occupancy(page.panels[0], rec() | {"fragments": [[0.0, 0.2, 0.02, 0.4]]}).uncertain
 
 
+def test_a_balloon_against_the_head_of_the_only_person_shown_is_theirs_without_a_tail():
+    # Fifth run, page 1: a thought over a close-up girl's hair, her head filling the narrow frame,
+    # had no position with room for a tail at any size, and lettering stopped on the missing tail.
+    page = page_of(say(), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.6), confirmed=True)])
+    alone = rec(faces=[(0.1, 0.22, 0.9, 0.95)], bodies=[(0.0, 0.1, 1.0, 1.0)])
+    out, [record] = placed(page, alone)
+    assert out.bubbles[0].tail is None and record["explain"]["beside"]
+    p, (face,) = page.panels[0], bubbles.occupancy(page.panels[0], alone).faces
+    point = ((face[0] + face[2]) / 2, (face[1] + face[3]) / 2)
+    above = (face[0], face[1] - 100 - bubbles.BESIDE, face[2], face[1] - bubbles.BESIDE)
+    assert bubbles.beside(p, alone, above, point, [face])
+    assert not bubbles.beside(p, alone, (above[0], above[1] - 1, above[2], above[3] - 1), point, [face])  # farther: not theirs
+    assert not bubbles.beside(p, alone, above, None, [face])
+    # Anyone else shown, a face, a body or a fragment, could be the one speaking.
+    for other in ({"faces": det((0.1, 0.22, 0.9, 0.95), (0.45, 0.02, 0.55, 0.12))}, {"bodies": det((0.0, 0.1, 1.0, 1.0), (0.0, 0.0, 0.1, 0.3))},
+                  {"fragments": [[0.0, 0.0, 0.1, 0.3]]}):  # fmt: skip
+        assert not bubbles.beside(p, alone | other, above, point, [face])
+        assert not placed(page, alone | other)[1][0]["explain"]["beside"]
+
+
 def test_occupancy_follows_the_crop_and_survives_a_larger_copy_of_the_art():
     r = rec(faces=[(0.1, 0.2, 0.3, 0.5)])
     page = page_of(say())

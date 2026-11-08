@@ -108,6 +108,10 @@ GROW, GROW_STEPS = 1.06, 40  # a balloon too small for its text grows by this, a
 TAIL_GAP = 12  # px a tail stops short of its speaker's face, or of another balloon
 TAIL_REACH = 0.6  # the longest tail past the balloon's edge, of its shorter side
 MIN_TAIL = 12  # px: a shorter tail is not drawn
+# A balloon with no room for a tail, set against the head of the only person its panel shows, is
+# theirs without one (`beside` in its explanation). Live (fifth run, page 1): a thought over a
+# close-up girl's hair, her head filling the narrow frame, had no position with room at any size.
+BESIDE = TAIL_GAP + 2 * MIN_TAIL  # px: the farthest from that head such a balloon may lie
 OUTSIDE = 0.2  # the most of a balloon's box that may lie outside its frame (manga-craft §6)
 
 Rect = tuple[float, float, float, float]  # x0, y0, x1, y1 in page px
@@ -538,6 +542,16 @@ def tail(box: Rect, point, kind: str, faces: list[Rect], others: list[Rect], rot
     return min(max(cx + ux * reach, 0.0), float(W)), min(max(cy + uy * reach, 0.0), float(H))
 
 
+def beside(p: Panel, rec: dict | None, box: Rect, point, faces: list[Rect]) -> bool:
+    """Whether a balloon at `box` whose speaker is at `point` is theirs with no tail: the panel shows
+    one person (one face, at most one body, no fragment) and the balloon lies within BESIDE of the
+    head `point` is on."""
+    if point is None or rec is None or len(seen(p, rec)) != 1 or len(rec["bodies"]) + len(rec.get("fragments", [])) > 1:
+        return False
+    on = [r for r in faces if r[0] <= point[0] <= r[2] and r[1] <= point[1] <= r[3]]
+    return any(math.hypot(max(r[0] - box[2], 0, box[0] - r[2]), max(r[1] - box[3], 0, box[1] - r[3])) <= BESIDE for r in on)
+
+
 # --- a page ---------------------------------------------------------------------------------
 
 
@@ -735,7 +749,8 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
                 auto = b.tail and list(b.tail)
             attention = [a for a, on in (("unknown_speaker", why is not None), ("collision", flag == "collision"),
                                          ("overflow", flag == "overflow"), ("uncertain_detection", occ[p.id].uncertain is not None)) if on]  # fmt: skip
-            explain |= {"speaker": why, "detection": occ[p.id].uncertain, "weights": WEIGHTS}
+            explain |= {"speaker": why, "detection": occ[p.id].uncertain, "weights": WEIGHTS,
+                        "beside": b.tail is None and line.emotion != "narration" and beside(p, recs.get(str(p.id)), box, point, occ[p.id].faces)}
             out[str(b.id)] = {"cost": explain["cost"], "attention": attention, "explain": explain, "px": px, "anchor": anchor,
                               "locked": b.position_locked, "tail": auto}  # fmt: skip
             taken[str(b.id)] = box
