@@ -127,6 +127,12 @@ shared rules. None of them looks up a page, frame or coordinate.
   face, at most one body and no fragment (`bubbles.beside`, `tailless` "beside" in its explanation).
   Lettering accepts it. Live (fifth run, page 1), a thought over a close-up girl's hair, her
   head filling a narrow frame, had 23 clean positions at its size, all within that distance.
+- Balloon shape: when the usual text block (`ASPECT`, 1.8 wide to tall) is clean nowhere at any
+  size, the search runs again for a block `WIDE` (4.0) times as wide as tall. A collision is
+  flagged only after that. Live (fifth run, page 4), a long thought in a narrow 437×512 bust
+  frame was 394×328 px at its floor and overlapped her head everywhere. The wide shape put it
+  at 426×138 under her chin, clean and with a tail. Replayed over pages 1, 3 and 4, every other
+  balloon kept its box.
 - Lettering: a balloon's lines are as many as greedy wrapping makes, broken as evenly as they
   go (`lettering._even`), so no short eojeol stands alone ("할 / 수"). A sound nobody makes
   (rain, wind) avoids bodies as a balloon does (`bubbles.AMBIENT_WEIGHTS`); a sound its maker

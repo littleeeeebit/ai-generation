@@ -37,7 +37,8 @@ MIN_PX, only those count, and among them first those with room for a tail (not w
 TAIL_GAP + 2·MIN_TAIL of the speaker's face), then those whose line to the speaker's anchor crosses
 no one else's face or body (a tail pointing over a face, or ending on a body, reads as that
 person's; phase 19.5 added the bodies) and no earlier balloon's
-line to its speaker (tails never cross), at the largest size that has one. Otherwise the cheapest position that fits is taken and flagged
+line to its speaker (tails never cross), at the largest size that has one. With none at any size, the
+same again for a wider text block (WIDE). Otherwise the cheapest position that fits is taken and flagged
 `collision`; with none, the balloon is kept at MIN_PX size, capped to the panel, at the cheapest
 place, and flagged `overflow`: it is never shrunk below the minimum. Ties go to the upper row, then
 the right. A balloon the user placed (position_locked) keeps its box; it is scored, and the others
@@ -106,6 +107,10 @@ SIGMA = 0.25  # the attraction's σ, of the panel's diagonal
 MAX_TURN = 45  # degrees: the steepest bearing a sound takes
 SFX_SHRINK = 0.92  # a sound's px step down while its turned box fits nowhere in its panel
 ASPECT = 1.8  # a text block's width to height before its balloon is sized
+# The text block's width to height tried when no position at any size has a clean place for the
+# ASPECT one. Live (fifth run, page 4): a long thought in a narrow bust frame was 394×328 px at its
+# floor and overlapped the head; at 4.0 it was 426×138 under her chin, clean, with a tail.
+WIDE = 4.0
 GROW, GROW_STEPS = 1.06, 40  # a balloon too small for its text grows by this, at most this often
 TAIL_GAP = 12  # px a tail stops short of its speaker's face, or of another balloon
 TAIL_REACH = 0.6  # the longest tail past the balloon's edge, of its shorter side
@@ -277,16 +282,17 @@ def speaker(line: Line, p: Panel, points: dict) -> tuple[tuple[float, float] | N
 # --- sizing ---------------------------------------------------------------------------------
 
 
-def size(line: Line, font_id: str, px: int, max_w: float = math.inf, max_h: float = math.inf):
+def size(line: Line, font_id: str, px: int, max_w: float = math.inf, max_h: float = math.inf, aspect: float = ASPECT):
     """The smallest balloon of the line's shape whose interior holds its text at `px` or more:
-    (w, h, its interior as x, y, w, h from the box's corner), grown from the text block's size.
-    None when that interior would be wider or taller than max_w, max_h (the panel)."""
+    (w, h, its interior as x, y, w, h from the box's corner), grown from the text block's size
+    (`aspect` its width to height). None when that interior would be wider or taller than max_w,
+    max_h (the panel)."""
     text = line.text
     paras = text.split("\n")
     words = [w for para in paras for w in para.split()] or [text]
     longest = max(lettering.width(w, font_id, px) for w in words)
     total = sum(lettering.width(" ".join(para.split()), font_id, px) for para in paras)
-    target = max(longest, min(total, math.sqrt(total * px * lettering.LEADING * ASPECT)))
+    target = max(longest, min(total, math.sqrt(total * px * lettering.LEADING * aspect)))
     rows = lettering.wrap(text, font_id, px, target, force=True)
     k = 1.0 if line.emotion == "narration" else math.sqrt(2)  # an ellipse's inner rectangle is 1/√2 of it
     w = max(lettering.width(t, font_id, px) for t in rows) * k * 1.1 + 16
@@ -467,29 +473,32 @@ def search(f: Field, line: Line, font_id: str, point, earlier: list[Rect], later
     `px_range`: the panel's (lettering.text_px), tried from the top in steps of 2 px."""
     lo, hi = px_range
     tried = []
-    for px in dict.fromkeys([*range(hi, lo - 1, -2), lo]):
-        sized = size(line, font_id, px, f.w, f.h)
-        if sized is None:
-            continue
-        w, h, room = sized
-        w,h=(min(math.ceil(side/page_side*10000)/10000,1)*page_side for side,page_side in ((w,W),(h,H)))
-        room=lettering.interior(lettering.shape(line.emotion,(0,0,w,h),None).body,(0,0,w,h))
-        if (at := f.positions(w, h, room)) is None:
-            continue
-        at=tuple(np.clip(np.round(values/page_side,4),0,1-side/page_side)*page_side
-                 for values,page_side,side in zip(at,(W,H),(w,h)))
-        m = f.measure(*at, w, h, room, point, earlier, later)
-        clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0) & ~m["inverted"]
-        tried.append((px, w, h, at, m, clean))
-    # Clean with room for a tail and the way to the speaker clear of other faces, at the largest size
-    # that has one; then with room for a tail; then clean. Live: a thought balloon beside a far shot's
-    # small head cost no more than the panel's far corner, was taken, and had no tail to draw.
-    for pool in (lambda m, clean: clean & ~m["near"] & ~m["crosses"], lambda m, clean: clean & ~m["near"],
-                 lambda m, clean: clean & ~m["crosses"], lambda m, clean: clean):
-        for px, w, h, at, m, clean in tried:
-            if (ok := pool(m, clean)).any():
-                i = _pick(m, ok)
-                return (at[0][i], at[1][i], w, h), px, _explain(m, i, px=px, fits=int(m["fits"].sum()), clean=int(clean.sum())), None
+    for aspect in (ASPECT, WIDE):  # the wide shape only when the usual one is clean nowhere
+        shaped = []
+        for px in dict.fromkeys([*range(hi, lo - 1, -2), lo]):
+            sized = size(line, font_id, px, f.w, f.h, aspect)
+            if sized is None:
+                continue
+            w, h, room = sized
+            w,h=(min(math.ceil(side/page_side*10000)/10000,1)*page_side for side,page_side in ((w,W),(h,H)))
+            room=lettering.interior(lettering.shape(line.emotion,(0,0,w,h),None).body,(0,0,w,h))
+            if (at := f.positions(w, h, room)) is None:
+                continue
+            at=tuple(np.clip(np.round(values/page_side,4),0,1-side/page_side)*page_side
+                     for values,page_side,side in zip(at,(W,H),(w,h)))
+            m = f.measure(*at, w, h, room, point, earlier, later)
+            clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0) & ~m["inverted"]
+            shaped.append((px, w, h, at, m, clean))
+        tried += shaped
+        # Clean with room for a tail and the way to the speaker clear of other faces, at the largest size
+        # that has one; then with room for a tail; then clean. Live: a thought balloon beside a far shot's
+        # small head cost no more than the panel's far corner, was taken, and had no tail to draw.
+        for pool in (lambda m, clean: clean & ~m["near"] & ~m["crosses"], lambda m, clean: clean & ~m["near"],
+                     lambda m, clean: clean & ~m["crosses"], lambda m, clean: clean):
+            for px, w, h, at, m, clean in shaped:
+                if (ok := pool(m, clean)).any():
+                    i = _pick(m, ok)
+                    return (at[0][i], at[1][i], w, h), px, _explain(m, i, px=px, fits=int(m["fits"].sum()), clean=int(clean.sum())), None
     for px, w, h, at, m, _ in tried:  # nothing clean at any size: the largest that fits, flagged
         if m["fits"].any():
             i = _pick(m, m["fits"])
@@ -554,7 +563,7 @@ def beside(p: Panel, rec: dict | None, box: Rect, point, faces: list[Rect]) -> b
     """Whether a balloon at `box` whose speaker is at `point` is theirs with no tail: the panel shows
     one person (one face, at most one body, no fragment) and the balloon lies within BESIDE of the
     head `point` is on."""
-    if point is None or rec is None or len(seen(p, rec)) != 1 or len(rec["bodies"]) + len(rec.get("fragments", [])) > 1:
+    if point is None or rec is None or len(seen(p, rec)) != 1 or len(rec["bodies"]) > 1 or rec.get("fragments"):
         return False
     on = [r for r in faces if r[0] <= point[0] <= r[2] and r[1] <= point[1] <= r[3]]
     return any(math.hypot(max(r[0] - box[2], 0, box[0] - r[2]), max(r[1] - box[3], 0, box[1] - r[3])) <= BESIDE for r in on)
