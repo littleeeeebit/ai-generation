@@ -64,13 +64,24 @@ def servers():
         s.close()
 
 
+def spoken(body) -> bool:
+    """Whether a provider call is the dialogue pass (script.SpokenDraft): the fakes answer it with
+    nothing rewritten unless a test queues an answer."""
+    return script.SPOKEN[:20] in str((body or {}).get("messages", [{}])[0].get("content", ""))
+
+
+def scripted(calls) -> list:
+    """The recorded provider calls of the scripts themselves: the dialogue pass aside."""
+    return [c for c in calls if not spoken(c[1])]
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch, servers):
     """An app whose Gemini answers `gemini_answers` in turn and whose Ollama answers `local_answers`
     (status, content) in turn; both record their calls."""
     monkeypatch.setenv("GEMINI_API_KEY", "sk-test-secret-123")
     w = type("World", (), {})()
-    w.gemini_answers, w.local_answers = [], []
+    w.gemini_answers, w.local_answers, w.spoken_answers = [], [], []
     w.loaded = []  # what Ollama's /api/ps reports, whatever it is asked to unload
 
     w.gate = threading.Event()
@@ -78,6 +89,8 @@ def world(tmp_path, monkeypatch, servers):
 
     def gemini(path, body):
         w.gate.wait(10)
+        if spoken(body):
+            return 200, completion(w.spoken_answers.pop(0) if w.spoken_answers else '{"lines": []}')
         status, content = w.gemini_answers.pop(0)
         return status, completion(content) if status == 200 else {"error": {"message": content}}
 
@@ -88,6 +101,8 @@ def world(tmp_path, monkeypatch, servers):
             return 200, {"models": w.loaded}
         if path == "/api/generate":  # an unload request
             return 200, {}
+        if spoken(body):
+            return 200, {"message": {"content": '{"lines": []}'}, "prompt_eval_count": 1, "eval_count": 2}
         status, content = w.local_answers.pop(0)
         return status, {"message": {"content": content}, "prompt_eval_count": 1, "eval_count": 2}
 
@@ -803,17 +818,25 @@ def test_craft_rules_refuse_with_paths_the_repair_can_act_on():
     assert "panels.2.shot: close-up run: page 2, page 1's last panel and panel 1 are both close_up with lines" in turn
 
 
+def answers(usage):
+    """The usage entries of the panel script's own answers: the lengthening and dialogue passes aside."""
+    return [u for u in usage if not {"lengthened", "spoken"} & u.keys()]
+
+
 class Scripted:
     """An expander answering from a list, recording what each call was sent. A call lengthening
-    proses (script.MoreDraft) answers from `more`, else with nothing to append."""
+    proses (script.MoreDraft) answers from `more`, else with nothing to append; the dialogue pass
+    (script.SpokenDraft) from `spoken`, else with nothing rewritten."""
 
-    def __init__(self, *answers, more=()):
-        self.answers, self.more, self.sent = list(answers), list(more), []
+    def __init__(self, *answers, more=(), spoken=()):
+        self.answers, self.more, self.spoken, self.sent = list(answers), list(more), list(spoken), []
 
     def generate_structured(self, messages, provider, model, schema, context):
         self.sent.append(messages)
         if schema is script.MoreDraft:
             return schema.model_validate_json(self.more.pop(0) if self.more else '{"panels": []}'), {"tokens_out": 1}
+        if schema is script.SpokenDraft:
+            return schema.model_validate_json(self.spoken.pop(0) if self.spoken else '{"lines": []}'), {"tokens_out": 1}
         return schema.model_validate_json(self.answers.pop(0)), {"tokens_out": 1}
 
 
@@ -828,7 +851,7 @@ def test_a_craft_refusal_goes_back_once_with_its_rule_then_is_put_right():
     # The repaired answer repeats the slip: the run's third panel takes another angle, nothing else moves.
     doc, usage = script.generate_panels(Scripted(same, same), snap, [], [], "gemini", "m", lambda: None, None)
     assert [(p.shot, p.angle) for p in doc.panels] == [("wide", "eye_level"), ("bust", "eye_level"), ("bust", "eye_level"), ("bust", "above")]
-    assert len(usage) == 2 and "refused" not in usage[1]
+    assert len(answers(usage)) == 2 and "refused" not in usage[1]
     assert [(c.page, c.panel, c.field, c.rule) for c in doc.settled] == [(1, 4, "angle", "shots")]
 
 
@@ -851,7 +874,7 @@ def test_a_repaired_panel_script_still_needs_every_prose_and_setting_as_it_is_st
     kept = PROSE[:models.PROSE[0]]
     repaired = panels_answer({**pnl("p1", 1), "prose": kept}, *TWO[1:])
     doc, usage = script.generate_panels(Scripted(answer, repaired), psnap(), [], [], "gemini", "m", lambda: None, None)
-    assert len([u for u in usage if "lengthened" not in u]) == 2 and doc.panels[0].prose == kept and all(s.setting for s in doc.scenes)
+    assert len(answers(usage)) == 2 and doc.panels[0].prose == kept and all(s.setting for s in doc.scenes)
 
 
 def test_short_proses_are_lengthened_by_appended_sentences_before_the_answer_is_judged():
@@ -865,15 +888,38 @@ def test_short_proses_are_lengthened_by_appended_sentences_before_the_answer_is_
         more(("p1", add * 9), ("p9", add)),  # past PROSE[1]: cut at a sentence end; an unknown key is ignored
     ])
     doc, usage = script.generate_panels(fake, psnap(), [], [], "gemini", "m", lambda: None, None)
-    assert len(fake.sent) == 1 + script.PROSE_PASSES  # no repair: the lengthened answer passed
+    assert len(fake.sent) == 1 + script.PROSE_PASSES + 1  # no repair: the lengthened answer passed (then the dialogue pass)
     first = doc.panels[0].prose
     assert first.startswith(short + add) and models.PROSE[0] <= len(first) <= models.PROSE[1] and first.endswith(".")
     assert doc.panels[1].prose == f"{PROSE[:450]}{add}"
-    assert [u.get("lengthened") for u in usage] == [None, 2, 1, 1] and "refused" in usage[2]
+    assert [u.get("lengthened") for u in usage[:-1]] == [None, 2, 1, 1] and "refused" in usage[2]
     # Each call is sent only the proses still short, with how far short each is.
-    asked = [[json.loads(x)["key"] for x in s[1]["content"].splitlines()] for s in fake.sent[1:]]
+    asked = [[json.loads(x)["key"] for x in s[1]["content"].splitlines()] for s in fake.sent[1:-1]]
     assert asked == [["p1", "p2"], ["p1"], ["p1"]]
     assert json.loads(fake.sent[1][1]["content"].splitlines()[0])["too short by"] == models.PROSE[0] - 200
+
+
+def test_the_lines_are_rewritten_as_spoken_korean_within_the_limits_in_one_more_call():
+    # Fifth run, 2026-11-09: the person found the lines translationese. One call instructed in
+    # Korean (script.SPOKEN) rewrites them; who speaks, how, the order and the limits stay.
+    snap = psnap()
+    said = lambda *xs: json.dumps({"lines": [{"key": k, "text": t} for k, t in xs]}, ensure_ascii=False)
+    first = script.generate_panels(Scripted(panels_answer()), snap, [], [], "gemini", "m", lambda: None, None)[0]
+    before = [(x.speaker_ref, x.emotion, x.text) for p in first.panels for x in p.lines]
+    over = "가" * (snap["limits"]["max_chars"] + 1)
+    fake = Scripted(panels_answer(), spoken=[said(("L1", " 오랜만. "), ("L2", over), ("L9", "없는 키"))])
+    doc, usage = script.generate_panels(fake, snap, [], [], "gemini", "m", lambda: None, None)
+    after = [(x.speaker_ref, x.emotion, x.text) for p in doc.panels for x in p.lines]
+    assert after[0] == (*before[0][:2], "오랜만.") and after[1:] == before[1:]  # over the limit or unknown: kept
+    assert usage[-1] == {"tokens_out": 1, "spoken": len(before), "rewritten": 1}
+    system, user = fake.sent[-1]
+    assert system["content"] == script.SPOKEN.format(max_chars=snap["limits"]["max_chars"])
+    listed = [json.loads(x) for x in user["content"].splitlines() if x.startswith("{")]
+    assert [x["key"] for x in listed] == [f"L{i}" for i in range(1, len(before) + 1)] and listed[0]["text"] == before[0][2]
+    # A refused answer keeps every line, and the script still comes back.
+    refused = Scripted(panels_answer(), spoken=["not json"])
+    doc, usage = script.generate_panels(refused, snap, [], [], "gemini", "m", lambda: None, None)
+    assert [(x.speaker_ref, x.emotion, x.text) for p in doc.panels for x in p.lines] == before and "refused" in usage[-1]
 
 
 def test_settling_puts_every_refused_craft_rule_right_and_drops_a_broken_continuation():
@@ -1175,7 +1221,7 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     assert doc["panels"][0]["lines"][0]["text"] == "오랜만이야." and doc["panels"][0]["sfx"][0]["text"] == "쏴아"
     run = s["panels_run"]
     assert run["budget"]["panels"] == 4 and run["usage"]["budget"] == run["budget"]
-    [(_, body)] = world.gemini.calls  # one call for the whole episode, nothing translated
+    [(_, body)] = scripted(world.gemini.calls)  # one call for the whole episode, nothing translated
     sent = body["messages"][1]["content"]
     assert "Page 1 (left, ends before a page turn): 2 panels. Beats b1, b2, b3, b4, b5. 1쪽" in sent
     assert "c1: 수아 (1girl, short hair)" in sent and "at most 40 characters a line, 3 lines a panel" in sent
@@ -1279,8 +1325,9 @@ def test_hand_edits_are_checked_whole(world):
     short = [dict(p, lines=[line("응.")] if p["lines"] else []) for p in TWO]
     world.gemini_answers += [(200, panels_answer()), (200, panels_answer(*short))]
     ep = finished(world, ep, run_panels(c, ep))
-    assert "at most 5 characters a line" in world.gemini.calls[-1][1]["messages"][1]["content"]
-    assert "a line holds at most 5" in world.gemini.calls[-1][1]["messages"][-1]["content"]  # the repair names the limit
+    assert "at most 5 characters a line" in scripted(world.gemini.calls)[-1][1]["messages"][1]["content"]
+    assert "a line holds at most 5" in scripted(world.gemini.calls)[-1][1]["messages"][-1]["content"]  # the repair names the limit
+    assert "5자 이내" in world.gemini.calls[-1][1]["messages"][0]["content"]  # and the dialogue pass keeps it
     assert ep["script"]["panels_errors"] == [] and ep["script"]["panels"]["panels"][0]["lines"][0]["text"] == "응."
 
 

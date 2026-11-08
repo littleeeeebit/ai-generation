@@ -620,6 +620,22 @@ def test_a_distant_figure_without_landmarks_is_seeded_from_its_body_box():
         hybrid.seeds(body, [], points, scores, [], (400, 600, 600, 900))
 
 
+def test_a_person_drawn_over_heads_max_tall_is_off_model_and_one_without_ankles_is_not_measured():
+    # Fifth run, page 4's first frame: a boy with a broom, face box 91 px, his foot 785 px below its top.
+    points, scores = np.zeros((133, 2)), np.zeros(133)
+    face = [((470, 91, 560, 182), .9)]
+    assert hybrid.heads_tall(face, points, scores, (900, 900)) is None  # no ankle: a bust or a seated figure
+    points[15], scores[15] = (500, 860), 4
+    points[20], scores[20] = (505, 876), 4  # a heel below the ankle is the lowest foot point
+    assert hybrid.heads_tall(face, points, scores, (900, 900)) == pytest.approx(785 / 91)
+    with pytest.raises(hybrid.Review, match='8.6 heads tall'):
+        hybrid.proportion(face, points, scores, (900, 900))
+    assert hybrid.heads_tall(face, points, scores, (900, 850)) is None  # the ankle past the frame is not shown
+    assert hybrid.heads_tall([], points, scores, (900, 900)) is None
+    points[15], points[20] = (500, 700), (505, 710)  # 6.8 face heights: the leads' usual standing figure
+    hybrid.proportion(face, points, scores, (900, 900))
+
+
 def test_a_near_body_part_close_up_is_a_fragment_left_out_of_assignment():
     # Live: a close-up of her feet on tiptoe, legs only, no face or torso landmark in the frame.
     points, scores = np.zeros((133, 2)), np.zeros(133)
@@ -895,6 +911,19 @@ def test_a_frame_whose_people_pass_but_are_not_the_cast_is_redrawn(monkeypatch):
     def never(*args):raise hybrid.Review('two detected people identify as the same character')
     with pytest.raises(hybrid.Review,match=f'TOP RIGHT PANEL: two detected people identify as the same character after {hybrid.FRAME_REDRAWS} frame redraws'):
         recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},{},never)
+    # Drawn nine face heights tall, the first drawing is off model: redrawn, and marked as one whose
+    # people were not the cast, so it never starts a later redraw (the not_the_cast case above).
+    recipe.faces=SimpleNamespace(detect=lambda im:[((60,20,90,50),.9)])
+    feet=iter([290,200])
+    def raw(im,boxes):
+        posed=points.copy();posed[0,15]=(80,next(feet));scores[0,15]=4
+        return posed,scores,np.asarray(boxes)
+    recipe.bodies=SimpleNamespace(persons=lambda im:detected,raw=raw)
+    tried.clear();record={}
+    assert recipe._frame_people(req,ctx,0,(20,30,220,330),1,{},record,accept)==(6,'identified')
+    first,second=record['attempts']
+    assert tried==[6] and first['failed']=='cast' and '9.0 heads tall' in first['review']
+    assert record['init_source']==1 and 'failed' not in second
 
 
 def test_a_frame_drawn_as_two_pictures_with_its_people_apart_is_divided():

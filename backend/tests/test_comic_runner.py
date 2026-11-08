@@ -26,7 +26,7 @@ from test_comic_script import page as split_page
 from test_expand import FakeServer, completion
 
 from studio.api.app import create_app
-from studio.comic import choice, export, hybrid, runner, scoring
+from studio.comic import choice, export, hybrid, runner, scoring, script
 from studio.comic import layouts as L
 from studio.comic.models import turns
 from studio.engine.llm import Expander
@@ -124,6 +124,8 @@ def world(tmp_path, monkeypatch, settings, comic_hybrid_models):
     w.answers = []  # Gemini's contents, in turn
 
     def gemini(path, body):
+        if script.SPOKEN[:20] in str(body["messages"][0]["content"]):  # the dialogue pass: nothing rewritten
+            return 200, completion('{"lines": []}')
         if not w.answers:
             return 500, {"error": {"message": "no answer queued"}}
         return 200, completion(w.answers.pop(0))

@@ -184,6 +184,29 @@ shared rules. None of them looks up a page, frame or coordinate.
   length in words or sentences, or as the range's middle, did not lengthen the first answer, and
   asking for the proses rewritten whole stopped at about 450. Appending reached `PROSE` in two
   calls in 3 of 3 replays.
+- Spoken Korean (fifth run, the person's verdict): the panel script's lines read as
+  translationese (번역체) and were cringeworthy, though none stopped the run. After the panels
+  are written, one more call (`script.speak`) sends every line and narration with its page
+  summary, shot, speaker and emotion under the Korean instructions `script.SPOKEN`. The
+  instructions ask for colloquial short speech, one register per character, plain narration, and
+  the story, speaker and order unchanged. A rewrite replaces a line only when its key is known,
+  its text is not blank and it stays within the episode's `max_chars`; a refused answer leaves
+  the lines as written and is recorded in the usage entry (`spoken`, `rewritten`, `refused`).
+  Replayed on the fifth run's 47 lines, a first wording ("구어체로 짧게") cut lines' meaning and
+  their question and exclamation marks, kept one line's 존댓말 to a classmate and left the closing
+  narration a question. `SPOKEN` therefore also asks to keep every line's meaning, peers to speak
+  반말 to each other, punctuation as spoken, and narration as plain statements; the third replay
+  rewrote 28 of 47 lines with none of those slips.
+- Proportions (fifth run, the person's verdict): the male lead was drawn suddenly about ten heads
+  tall in one frame, though nothing stopped. A person whose face and a reliable ankle the frame
+  shows is measured from the face box's top to the lowest reliable ankle or foot landmark, in
+  face-box heights (`hybrid.heads_tall`). Over `HEADS_MAX` (8.0) the frame is redrawn like a frame
+  whose people are not the cast (`failed: cast`, at most `FRAME_REDRAWS`). Over the fifth run's
+  standing figures the leads measured 6.1 to 7.5 and the lanky frame 8.5; a seated, cut or
+  foreshortened figure only measures shorter. The prose no longer asks "how tall each is beside
+  the other", which made the gap the subject ("towering a full head above the short girl"): it
+  gives heights only as the tags do, never one person towering over the other (`script.HEIGHTS`,
+  in the panel instructions and the lengthening call).
 
 ## Prompt, negative and drawing size (2026-11-05)
 

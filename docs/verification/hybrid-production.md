@@ -1617,7 +1617,7 @@ agent's task runner: at its two-hour limit the runner stops a task's whole proce
 it had already taken the first Chrome.
 
 The run panel's links downloaded the exports through the app into
-`artifacts/fifth-run/exports/`:
+`artifacts/fifth-run/exports-fifth/` (moved there from `exports/` before the sixth run):
 - 10 PNG pages at 1702×2400;
 - the PDF;
 - the CBZ;
@@ -1625,7 +1625,7 @@ The run panel's links downloaded the exports through the app into
 
 Each was opened and viewed:
 - the 10 PNG pages: 9 and 10 one by one, 1 to 8 on two contact sheets of four
-  (`shots/export-sheet-1-4.png`, `-5-8.png`);
+  (`shots/fifth/export-sheet-1-4.png`, `-5-8.png`);
 - the PDF in Chrome's viewer: 10 pages;
 - the CBZ: `0001..0010.png` and `ComicInfo.xml`, with page 6 extracted and viewed;
 - the layered ZIP: `pages/0001..0010.json` and `.svg`, `assets/`, `fonts/`, `episode.json` and
@@ -1664,6 +1664,6 @@ Evidence stays outside Git in `artifacts/fifth-run/`:
 - the controller `drive.mjs` and its steps `s1`…`s11`;
 - `restart.sh`, `watch.py`, `watch.log` and `watch-cur.log`;
 - `backend.log`, which starts each backend with its commit;
-- each stop's retained record (`stop2`…`stop5-hybrid.json`) and its panel renders in `shots/`;
+- each stop's retained record (`stop2`…`stop5-hybrid.json`) and its panel renders in `shots/fifth/`;
 - the prose replays in `results/`;
 - `timings.py`, `dump_hybrid.py` and `show_panel.py`.

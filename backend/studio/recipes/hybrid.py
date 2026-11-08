@@ -164,7 +164,7 @@ class ComicHybrid:
             record['init_source']=original
             for candidate in reversed(attempts):
                 if not all(key in candidate for key in ('source','detected_bodies','detected_faces')):continue
-                if candidate.get('failed')=='cast':continue  # its people passed, but were not the cast
+                if candidate.get('failed')=='cast':continue  # its people passed, but were not the cast or off model
                 try:
                     candidate_bodies=hybrid.foreground(candidate['detected_bodies'],len(req.panels[pi].cast),(fw,fh),
                                                        candidate['detected_faces'],least)
@@ -255,11 +255,13 @@ class ComicHybrid:
                 record['fragment_boxes']=[list(bodies[i][0]) for i in range(len(bodies)) if i not in keep]
                 if keep:keypoints,scores=keypoints[keep],scores[keep]
                 checked=True
+                for bi,i in enumerate(keep):hybrid.proportion(owned[i],keypoints[bi],scores[bi],cut.size)
                 accepted=accept(source,cut,[bodies[i] for i in keep],[owned[i] for i in keep],keypoints,scores)
             except hybrid.Review as e:
                 receipt['review']=str(e)
                 # Live: a boy shown only as an eye at the frame's corner was masked as that eye and
-                # tagged 1girl. A frame whose people pass but cannot be identified is redrawn too.
+                # tagged 1girl. A frame whose people pass but cannot be identified is redrawn too, and
+                # so is one whose person is drawn off model (hybrid.HEADS_MAX); neither starts a redraw.
                 if checked:receipt['failed']='cast'
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
                 if attempt==hybrid.FRAME_REDRAWS:raise hybrid.Review(f'{label}: {e} after {attempt} frame redraws') from e

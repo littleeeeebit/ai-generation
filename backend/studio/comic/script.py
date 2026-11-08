@@ -476,6 +476,11 @@ def panels_snapshot(sc: Script, limits: EpisodeSettings) -> dict:
 
 # Phase 19.5 (docs/knowledge/manga-craft.md §5): a scene's staging, in the model's words.
 STAGING_RULE = "for each scene, list who stands on the right first; the first to speak stands right unless the story puts the stronger side there"
+# How the prose speaks of height. Asked for "how tall each is beside the other", the fifth run's prose
+# made the gap the subject ("towering a full head above the short girl", "easily reaching the top
+# shelf") and MOSS drew the boy with stretched legs, about ten heads tall to the person's eye.
+HEIGHTS = ("their heights only as their tags give them, in ordinary proportions, never one person towering "
+           "over, looming above or reaching far over the other")
 PANEL_TEMPLATE = f"""\
 You write the panel script of a short Japanese-style manga episode, read right to left: every \
 panel of every page, with its camera, what is drawn as image tags, and its dialogue. The beats \
@@ -504,7 +509,7 @@ looking at another, smile").
   - composition: in English, a few words on where things sit in the frame, people named by what \
 they are ("the girl on the right, the boy by the door"), never by their names.
   - visual_tags: English Danbooru tags for the rest: objects, background details, effects.
-  - prose: {PROSE[0]} to {PROSE[1]} characters of English prose, the panel as the illustrator draws it: the camera and the depth (what is in the foreground, middle ground and background, the perspective of the floor and walls), where each person stands (on the side the scene's staging gives them: its first key on the right) and how far from the camera, their pose, gesture and expression, what each wears with its colours (the colours their tags give, or when the tags give none one you choose and keep in every panel), and how tall each is beside the other. People are named by what they are ("the short girl", "the boy"), never by their names. The scene's setting is added for you: do not repeat it.
+  - prose: {PROSE[0]} to {PROSE[1]} characters of English prose, the panel as the illustrator draws it: the camera and the depth (what is in the foreground, middle ground and background, the perspective of the floor and walls), where each person stands (on the side the scene's staging gives them: its first key on the right) and how far from the camera, their pose, gesture and expression, what each wears with its colours (the colours their tags give, or when the tags give none one you choose and keep in every panel), and {HEIGHTS}. People are named by what they are ("the short girl", "the boy"), never by their names. The scene's setting is added for you: do not repeat it.
   - emphasis: 0 to 1, how much room the panel deserves on its page.
   - continues_from: null, or the key of an earlier panel this one continues directly: the same \
 scene, the same shot and the same angle, a moment later.
@@ -1052,7 +1057,7 @@ MORE = (
     "of characters given. For each, write only the new sentences to append after it, at least that many characters of "
     "English prose, on what it does not yet say: the camera and the depth (foreground, middle ground, background, the "
     "perspective of the floor and walls), where each person stands and how far from the camera, their pose, gesture and "
-    "expression, what each wears with its colours, and how tall each is beside the other. Never repeat what it says. "
+    f"expression, what each wears with its colours, and {HEIGHTS}. Never repeat what it says. "
     "People are named by what they are, never by their names. Answer every key given."
 )
 
@@ -1083,6 +1088,70 @@ def lengthen(expander, draft: PanelsDraft, provider: str, model: str, check_canc
     return usage
 
 
+class SpokenLine(BaseModel):
+    key: Key
+    text: str
+
+
+class SpokenDraft(BaseModel):
+    """What the model answers when asked to rewrite the lines as spoken Korean, by line key."""
+
+    lines: list[SpokenLine]
+
+
+# The dialogue pass: written inside the English panel script, the Korean lines came out as
+# translationese the person could not read (fifth run, 2026-11-09). One more call, instructed in
+# Korean, rewrites every line as said aloud; who says it, how, and what it tells stay the same.
+SPOKEN = """\
+너는 한국 만화의 대사를 다듬는 작가다. 아래 대사는 영어로 생각하고 옮긴 번역투라 어색하다. \
+각 대사를 그 장면에서 그 인물이 실제로 입 밖에 낼 말로 다시 써라.
+- 구어체로. 문어체 어미, 번역투 표현("그것은", "~하는 중이다", "~하지 않을 수 없다", "정말로", "매우"), \
+굳이 없어도 되는 주어와 대명사("나는", "너는", "그녀는")는 빼라.
+- 대사가 전하는 뜻(정보, 감정, 의도)은 하나도 빼지 마라. 줄이려고 뜻을 잘라내지 말고, 어색하지 않으면 원래 길이 그대로 둬도 된다.
+- 감정을 설명하지 말고 말투로 드러내라. 오글거리는 표현, 상투적인 명대사, 느끼한 고백조는 쓰지 마라.
+- 인물마다 말투(반말·존댓말, 성격, 나이)를 처음부터 끝까지 같게 지켜라. 또래끼리는 서로 반말이다. \
+존댓말은 줄거리가 윗사람이나 손님에게 하는 말일 때만 쓰고, 한 인물이 같은 상대에게 반말과 존댓말을 섞지 마라.
+- 문장부호는 말투대로 살려라. 묻는 말은 물음표로, 외치거나 놀란 말은 느낌표로 끝내고, 말끝을 흐리면 말줄임표를 써라.
+- 생각(thought)은 혼잣말처럼, 외침(shout)은 짧고 세게, 속삭임(whisper)은 낮게.
+- 내레이션은 담백한 평서문 한두 마디. 물음표로 끝나는 내레이션, 독자에게 묻는 질문, 교훈조 마무리는 쓰지 마라.
+- 줄거리, 정보, 말하는 사람, 대사 순서는 바꾸지 마라. 대사 하나는 공백과 문장부호를 포함해 {max_chars}자 이내.
+- 받은 key마다 하나씩 답하라."""
+
+
+def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, check_cancel, context: int | None) -> dict | None:
+    """The script's lines rewritten in place as spoken Korean (SPOKEN), in one call. A line takes
+    its rewrite only when it is not blank and within the episode's max_chars; otherwise, or when the
+    answer is refused, it keeps its text. The usage entry (`spoken`: lines asked, `rewritten`: lines
+    changed), or None when the script has no lines."""
+    names = {f"lead:{c['id']}": c["name"] for c in snap["leads"]} | {f"extra:{e.id}": e.name for e in doc.extras}
+    limit = snap["limits"]["max_chars"]
+    summary = {p["id"]: p["summary"] for p in snap["pages"]}
+    keyed, listing, pages = {}, [], []
+    for p in doc.panels:
+        if p.page_id not in pages:
+            pages.append(p.page_id)
+            listing.append(f"[{len(pages)}쪽] {summary.get(str(p.page_id), '')}")
+        for line in p.lines:
+            keyed[k := f"L{len(keyed) + 1}"] = line
+            listing.append(json.dumps({"key": k, "shot": p.shot, "who": [names.get(r, r) for r in p.cast_refs],
+                                       "speaker": names.get(line.speaker_ref, line.speaker_ref) if line.speaker_ref else "내레이션",
+                                       "emotion": line.emotion, "text": line.text}, ensure_ascii=False))  # fmt: skip
+    if not keyed:
+        return None
+    check_cancel()
+    sent = [{"role": "system", "content": SPOKEN.format(max_chars=limit)},
+            {"role": "user", "content": "줄거리: " + " ".join(b["summary"] for b in snap["beats"]) + "\n" + "\n".join(listing)}]
+    try:
+        spoken, used = expander.generate_structured(sent, provider, model, SpokenDraft, context)
+    except ValidationError as e:
+        return {**(getattr(expander, "last_usage", None) or {}), "spoken": len(keyed), "rewritten": 0, "refused": reasons(e)}
+    changed = 0
+    for x in spoken.lines if spoken else []:
+        if (line := keyed.get(x.key.strip())) and (t := x.text.strip()) and length(t) <= limit and t != line.text:
+            line.text, changed = t, changed + 1
+    return {**used, "spoken": len(keyed), "rewritten": changed}
+
+
 def generate_panels(expander, snap: dict, layout: list[dict], scene_ids: list[str], provider: str, model: str,
                     check_cancel, context: int | None) -> tuple[PanelsScript, list[dict]]:
     # The repaired answer gets the craft rules put right instead of a refusal: one craft slip must
@@ -1096,7 +1165,8 @@ def generate_panels(expander, snap: dict, layout: list[dict], scene_ids: list[st
 
     doc, usage = generate(expander, panel_messages(snap), PanelsDraft, built, "panel script", provider, model, check_cancel,
                           context, lambda d: built(d, settle=True))  # fmt: skip
-    return doc, usage + more
+    said = speak(expander, doc, snap, provider, model, check_cancel, context)
+    return doc, usage + more + ([said] if said else [])
 
 
 # The response budget. No tokenizer is at hand, so the count is a deliberate overestimate: every
