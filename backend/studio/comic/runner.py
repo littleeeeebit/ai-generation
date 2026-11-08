@@ -54,7 +54,7 @@ from collections.abc import Callable
 
 from pydantic import ValidationError
 
-from studio.comic import cast_stage, export, layouts, lettering, mica, poses, scoring, service
+from studio.comic import cast_stage, export, hybrid, hybrid_service, layouts, lettering, mica, poses, scoring, service
 from studio.comic.models import Page
 from studio.comic.script import NO_LEAD, BeatsInput, PagesInput, PanelsInput
 from studio.engine import llm
@@ -1109,9 +1109,16 @@ class Runner:
                 return "cancelled", None, None
             if ended is None or ended["status"] not in ("review", "accepted"):
                 why = (ended or {}).get("attention") or (ended or {}).get("error") or "it did not finish"
-                recovery = ("Saved page work is retained. Retry resumes it; Draw starts a new composition."
-                            if ((ended or {}).get('snapshot') or {}).get('renderer') == 'hybrid' else 'Retry renders it again')
-                return "stopped", f"{where} failed: {why}. {recovery}", pid
+                # The reason stays the backend's English (DESIGN.md); what to press is Korean.
+                ep, snap = self._ep(episode_id), (ended or {}).get("snapshot") or {}
+                if (p := service.panel(service.pages(ep), pid)) is None:  # removed since: no button to describe
+                    return "stopped", f"{where} failed: {why}", pid
+                page = service.page_with(service.pages(ep), p)
+                if snap.get("renderer") == "hybrid":
+                    page_run = service.state(ep)["runs"].get(snap.get("page_run"), {})
+                    return "stopped", f"{hybrid_stop(page, page_run)} ({why})", pid
+                return "stopped", (f"{page.index + 1}쪽 {p.order + 1}번째 칸에서 멈췄습니다. "
+                                   f"'다시 시도'를 누르면 그 칸을 다시 그립니다. ({why})"), pid
         found = [n for n in notices(self._ep(episode_id)) if n["stage"] == "render"]
         self._attend(episode_id, run_id, "render", found)
         moss = sum("skipped on MOSS" in n["message"] for n in found)
@@ -1295,6 +1302,32 @@ class Runner:
                 return "stopped", f"the {fmt} export failed: {e.get('error')}", None
             made.append(fmt)
         return "done", ", ".join(made), None
+
+
+# A panel's people in plain Korean counting words; more are counted in digits.
+_PEOPLE = {2: "두 사람", 3: "세 사람", 4: "네 사람"}
+
+
+def hybrid_stop(page: Page, page_run: dict) -> str:
+    """What 다시 시도 (the run's resume) and 다시 그리기 (the panel's Draw) each do now for a hybrid
+    page that stopped the run, in plain Korean (the person's decision, 2026-11-08; DESIGN.md).
+    Draw is refused when hybrid_service.cramped refuses a fresh composition; the frame redraws are
+    spent when a frame of the run's saved analysis failed the last of its hybrid.FRAME_REDRAWS."""
+    head = f"{page.index + 1}쪽에서 멈췄습니다."
+    draw = "'다시 그리기'를 누르면 쪽 전체를 새로 그립니다."
+    if hybrid_service.cramped(page):
+        tight = layouts.cramped(page)
+        n = tight[0]["people"] if tight else 0
+        why = f"{_PEOPLE.get(n, f'{n}명')}이 들어갈 칸이 너무 좁습니다." if tight else "그리기에는 칸이 너무 작습니다."
+        return (f"{head} {why} '다시 시도'를 누르면 저장된 그림부터 이어서 그립니다. '다시 그리기'는 지금 막혀 있습니다. "
+                "먼저 '이 쪽 › 레이아웃 고르기'에서 다른 레이아웃을 고르세요.")
+    frames = ((page_run.get("hybrid") or {}).get("analysis") or {}).get("panels") or []
+    spent = [i for i, f in enumerate(frames)
+             if len(a := f.get("attempts") or []) > hybrid.FRAME_REDRAWS and "review" in a[-1]]
+    if spent:
+        return (f"{head} {spent[0] + 1}번째 칸을 {hybrid.FRAME_REDRAWS}번 다시 그렸습니다. 그래도 인물이 맞지 않습니다. "
+                f"'다시 시도'를 누르면 저장된 그림을 다시 확인합니다. 그 칸은 더 그리지 않습니다. 그림을 보고 직접 정하세요. {draw}")
+    return (f"{head} '다시 시도'를 누르면 저장된 그림부터 이어서 그립니다. 인물이 맞지 않는 칸은 그 칸만 다시 그립니다. {draw}")
 
 
 def _where(ep: Episode, pid: str) -> str:
