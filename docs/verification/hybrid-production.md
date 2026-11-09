@@ -1711,3 +1711,106 @@ Focused runs on `eb778f7`:
 - `test_comic_script.py` after the last `SPOKEN` wording: 52 passed.
 
 The person chose a fresh full run to prove the fixes: the sixth run below.
+
+## Sixth run: a fresh episode on the verdict's fixes (2026-11-09)
+
+This run built a fresh episode on `eb778f7`, which carries the three fixes above. The store, the
+scratch backend on 8765 and the visible, maximized Chrome on CDP 9225 were the fifth run's, and
+the editor was again driven with page-level events only. The only paid calls were Gemini's, for
+the script and the layout.
+
+Setup, all in the editor:
+- a new episode, "소나기 그친 다과점";
+- style `@wagashi \(dagashiya\)`;
+- two cast slots of three candidates each:
+  - 태오 (male): candidate 3 (red hair, green eyes, hoodie) was saved as sheet #3;
+  - 유나 (female): candidate 1 (brown hair, long hair, green eyes, blue sweater) was saved as
+    sheet #4;
+- height words on the Characters screen: `average height` for 태오, `petite, short` for 유나;
+- the fifth run's Korean situation with the leads renamed: an old alley sweet shop, the last bag
+  of marbles on the top shelf, rock-paper-scissors, recognition, a shower under the eaves, and
+  her offer to come back tomorrow;
+- 10 pages, with Gemini as the script provider.
+
+`끝까지 실행` was pressed once, at 07:12.
+
+No stop: the run raised no attention, so there is no stop table and no fix. Once, the backend was
+stopped for the person's use of the GPU. That was at 08:56, while page 6 was being drawn: its
+job 41 is recorded `failed: interrupted` after 1,483 s. The backend restarted at 09:12 on `a1158be`,
+which adds only the verdict record to `eb778f7`. The run panel reported `interrupted` ("the app
+stopped while this run was running: resume it"). One press of `다시 시도` resumed it, and page 6
+was drawn again from its start.
+
+Script stages: beats 6 s, pages 4 s, panels 82 s (with its lengthen and `SPOKEN` calls), layout
+10 s.
+
+Drawing time per page (the `comic.hybrid` job that drew it; peak VRAM 7.5 to 7.6 GiB on every
+page):
+
+| Page | Seconds | What the composition needed |
+| --- | --- | --- |
+| 1 | 553 | composed on the first drawing |
+| 2 | 1189 | two drawings unreadable (3 and 2 frames for 4); the third composed. A frame with nobody found was redrawn |
+| 3 | 1687 | all three drawings unreadable (3 frames for 4): assembled, every frame drawn from text |
+| 4 | 1028 | one drawing unreadable (3 for 4); the second composed |
+| 5 | 1187 | one drawing read as 5 frames for 4; the second composed. A frame with an extra person was redrawn |
+| 6 | 1532 | composed. Two frames were redrawn after pose found no head or torso landmark. The interrupted attempt before it took 1,483 s |
+| 7 | 1285 | one drawing unreadable (2 for 3). Three frames were redrawn: a person in the people-less frame, and two two-shots with nobody found |
+| 8 | 1145 | composed. Redrawn: a frame with a duplicated head, and a two-shot with one person found |
+| 9 | 1058 | one drawing read as 5 frames for 4; the second composed |
+| 10 | 744 | composed on the first drawing |
+
+No frame was refused by `HEADS_MAX`: no record carries a "heads tall" review.
+
+### Sixth run: outcome
+
+The run ended `done` at 10:56 with no attention raised: none on the run, none on the episode, no
+staging flag and no balloon flag. Rendering took 11,408 s across the ten pages' jobs; the
+interrupted attempt added 1,483 s. Export took 128 s.
+
+The run panel's links downloaded the exports through the app into
+`artifacts/fifth-run/exports-sixth/`:
+- 10 PNG pages at 1702×2400;
+- the PDF;
+- the CBZ;
+- the layered ZIP.
+
+Each was opened and viewed:
+- the 10 PNG pages, one by one (`shots/sixth/export-p01.jpg` … `-p10.jpg`);
+- the PDF in Chrome's viewer: 10 pages (`shots/sixth/open-pdf.png`);
+- the CBZ: `0001..0010.png` and `ComicInfo.xml` (`YesAndRightToLeft`), with page 3 extracted and
+  viewed;
+- the layered ZIP: `pages/0001..0010.json` and `.svg`, `assets/`, `fonts/`, `episode.json` and
+  `manifest.json`. Page 7's SVG, opened in place in Chrome, draws the art, the narration box and
+  the sounds with the bundled fonts (`shots/sixth/open-svg-p7.png`).
+
+What the fifth run's verdict asked for, as seen on these pages:
+- Sounds in gutters: every sound lies in a frame, including page 9, whose gutter between its
+  second and third frames is wide.
+- Translationese: the lines read as spoken Korean between classmates. Examples: "키도 작으면서.
+  내가 꺼내줄게.", "졌으면 약속대로 가게 정리 도와야지.", "그치? 일부러 찾아둔 거라구.". The
+  narration is plain: "갑자기 하늘이 어두워진다.", "여름날의 추억이 반짝이기 시작한다.".
+- Proportions: no figure is drawn far taller than the others. The tallest standing figures
+  (page 5's bottom frame, page 9's top right) read about seven heads.
+
+Residuals seen (none stopped the run):
+- Two lines misuse the auxiliary of 도와주다, both 유나's:
+  - page 3, "누가 작대? 안 도와주거든!" (for "안 도와줘도 되거든!");
+  - page 9, "저기, 내일도 와서 도와주면 안 돼?" asks him to come help, while she is the one
+    offering ("도와줘도 돼?"). His "응? 내일도?" and her "응! 내일 꼭 올게!" follow her meaning.
+- Page 6, "그걸 네가 어떻게 알어?": a spoken spelling of 알아.
+- Page 5's composition has frames out to the page edge (0.4% margins) where the other pages keep
+  the layout's 5–6%. Its bottom frame holds a row border MOSS drew inside it, visible as two
+  short ticks at the frame's left and right edges.
+- Page 7's top two frames carry a strip of MOSS's own gutter and the next panel's edge along
+  their bottom border.
+- Page 3 was assembled: its frames, drawn from text, are softer and more painterly than the
+  composed pages, and its third frame sets her small and far behind his close head.
+- Clothing drift: 유나's sweater is pale blue in page 10's top frames, and the pale shading on
+  its chest reads oddly. 태오's hoodie ranges from navy to cyan across pages 1, 4 and 8.
+
+Evidence stays outside Git in `artifacts/fifth-run/`:
+- `watch.log`, from `=== sixth run`;
+- `backend.log`, whose starts give each commit;
+- `exports-sixth/` and `shots/sixth/`;
+- `ep6.json`, the episode as the API returned it after the run.
