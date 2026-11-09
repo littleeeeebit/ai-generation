@@ -1534,3 +1534,288 @@ Afterwards the backend (PID 73212, `python -m studio.server --port 8765`), the V
 on 5173 (PID 98564) and the check's Chrome (PID 76968, CDP 9224) were confirmed by command
 line and stopped by PID. No listener remains on 8765, 5173 or 9224, and no backend of the
 person's was running before or after.
+
+## Fifth run: a fresh episode from the cast screens (2026-11-08)
+
+This run built a fresh episode on `main` at `86f62e8`, which has the cast and sheet screens of
+PRs #75 and #77, and the fixes `641b05c` and `be6d2cd`. It looped as the fourth run did: each
+stop was fixed in shared code, the backend restarted on the commit, and the run resumed with
+`다시 시도`. The store was a scratch one, `artifacts/fifth-run/data`, served by a scratch backend
+on 8765. The editor ran in a visible, maximized Chrome driven over CDP 9225, with page-level
+events only. The only paid calls were Gemini's, for the script and the layout.
+
+Setup, all in the editor:
+- a new episode, "골목 끝 다과점";
+- style `@wagashi \(dagashiya\)` under 고급 › 에피소드 › 화풍 태그;
+- two cast slots made from candidates:
+  - 준호 (male): candidate 1 was saved as sheet #1. Of his three candidates, the third never
+    finished: the backend exited with a segmentation fault (139) right after offloading
+    `anima-2.9b` to system RAM, with no traceback and no Windows event entry. A restart with
+    `PYTHONFAULTHANDLER=1` never saw it again, and the job is recorded `failed: interrupted`.
+  - 서아 (female): candidate 1 of three was saved as sheet #2.
+- height words on the Characters screen: `average height` for 준호, `petite, short` for 서아;
+- a Korean situation: a summer-vacation romantic comedy in an old alley sweet shop, ending in a
+  rain shower shared under the eaves;
+- 10 pages, with Gemini as the script provider.
+
+`끝까지 실행` was pressed once, at 16:38.
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Script, panels stage: the panel script was refused for short proses | Gemini's first answer had nearly every prose under `PROSE[0]` (13 replayed answers: 38–39 of 39 short). The one repair left up to 32 short or overran `PROSE_CEILING`, and the fourth run's own request replayed on current code failed the same way | Before an answer is judged, each short prose is lengthened by sentences the model writes to append, at most `PROSE_PASSES` (3) calls (`script.lengthen`, `d465495`). On the resume the stage passed with one answer and two lengthen calls |
+| Page 1, panel 1: `balloon placement needs review (collision)`; 3,984 positions fit, none clean | A hands close-up's fragment box held three quarters of the frame and was protected as a head | A fragment is a body in placement: balloons may cover it at `WEIGHTS["body"]` (`fragments` in its detection, `bubbles.occupancy`, `b312fc8`) |
+| Page 1, panel 2: `the speaker has no visible balloon tail` | A thought over the close-up girl's hair, her head filling a narrow frame: its 23 clean positions all lay within `TAIL_GAP` + 2·`MIN_TAIL` of her head, so `bubbles.tail` drew none | A balloon within `BESIDE` of the head of the only person its panel shows is theirs without a tail (`bubbles.beside`, `tailless` "beside", `46fa1e1`) |
+| Page 3, panel 3: `unknown_speaker, uncertain_detection` | A close-up of both players' fists was one fragment, so nobody was identified. Her thought had no anchor, and "0 faces found for 2 people" was counted against both leads | In `UNSEEN_SHOTS` (`close_up`) a cast speaker with no anchor is an off-panel voice: no tail and no question. The people count asks for one person (`70333be`). The same panel's staging is `not_staged`, not `unverified` (`62cf50f`) |
+| Page 4, panel 2: `balloon placement needs review (collision)`, no clean position | A long thought in a narrow 437×512 bust frame was 394×328 px at its floor (`ASPECT` 1.8) and overlapped her head wherever it went | When the usual block is clean nowhere at any size, the search runs again at `WIDE` (4.0): 426×138 under her chin, clean, with a tail (`3586030`, which also counts a fragment as another person in `beside`) |
+
+Each fix has its unit test in the file that owns it:
+- `test_comic_script.py`: `test_short_proses_are_lengthened_by_appended_sentences_before_the_answer_is_judged`;
+- `test_comic_bubbles.py`:
+  - `test_a_fragment_filling_its_frame_is_a_body_its_speakers_balloon_may_cover`;
+  - `test_a_balloon_against_the_head_of_the_only_person_shown_is_theirs_without_a_tail`;
+  - `test_a_close_ups_speaker_it_does_not_show_is_an_off_panel_voice`;
+  - `test_a_balloon_clean_nowhere_in_its_usual_shape_is_tried_wider_before_it_collides`;
+- `test_comic_staging.py`: `test_the_check_reads_staged_reversed_unverified_and_not_staged`, extended.
+
+Before each restart, the stopped page's retained record was replayed through `bubbles.place`
+and the lettering check: pages 1, 3 and 4 validated. The `WIDE` replay moved only the stuck
+balloon; every other balloon of those pages kept its box. Focused runs:
+- `test_comic_bubbles.py` and `test_comic_staging.py`: 108 passed;
+- `test_comic_staging.py`, `test_comic_hybrid.py` and `test_comic_hybrid_api.py`: 156 passed.
+
+Each resume drew no new composition. It lettered the retained drawing again: 15 s and 18 s for
+page 1, 41 s for page 3, 56 s for page 4.
+
+Drawing time per page (the `comic.hybrid` job that drew it; peak VRAM 7.5 GiB on every page):
+
+| Page | Seconds | Note |
+| --- | --- | --- |
+| 1 | 869 | stopped twice in lettering, resumed on the retained drawing |
+| 2 | 1862 | all three compositions unreadable: assembled, every frame drawn from text |
+| 3 | 1114 | stopped in lettering, resumed |
+| 4 | 1068 | stopped in lettering, resumed |
+| 5 | 927 | |
+| 6 | 982 | |
+| 7 | 1074 | |
+| 8 | 885 | |
+| 9 | 812 | |
+| 10 | 1278 | |
+
+### Fifth run: outcome
+
+The run ended `done` at 21:38 with no attention raised: none on the run, none on the episode,
+no staging flag and no balloon flag. One press of `끝까지 실행` did the whole run:
+- wrote the beats, pages and panels;
+- chose the layouts;
+- drew all 10 pages;
+- placed the balloons and lettered them;
+- exported.
+
+The run records 11,567 s of stage time, 11,219 s of it rendering. The backend restarted five
+times on fixes, at the five stops. After the third restart it was launched detached from the
+agent's task runner: at its two-hour limit the runner stops a task's whole process tree, and
+it had already taken the first Chrome.
+
+The run panel's links downloaded the exports through the app into
+`artifacts/fifth-run/exports-fifth/` (moved there from `exports/` before the sixth run):
+- 10 PNG pages at 1702×2400;
+- the PDF;
+- the CBZ;
+- the layered ZIP.
+
+Each was opened and viewed:
+- the 10 PNG pages: 9 and 10 one by one, 1 to 8 on two contact sheets of four
+  (`shots/fifth/export-sheet-1-4.png`, `-5-8.png`);
+- the PDF in Chrome's viewer: 10 pages;
+- the CBZ: `0001..0010.png` and `ComicInfo.xml`, with page 6 extracted and viewed;
+- the layered ZIP: `pages/0001..0010.json` and `.svg`, `assets/`, `fonts/`, `episode.json` and
+  `manifest.json`. Page 7's SVG, opened in place in Chrome, draws the art, the balloons and the
+  sound with the bundled fonts.
+
+The story reads through the 10 pages:
+- the reach for the last bag of marbles;
+- the rock-paper-scissors bet and the sweeping;
+- the recognition: they played in the same alley as children;
+- the downpour and the shared candy under the eaves;
+- her offer to come back tomorrow, and the sunset close.
+
+Fixes that landed after a page was already drawn:
+- `b312fc8` and `46fa1e1` re-lettered page 1, `70333be` page 3 and `3586030` page 4, each on its
+  retained drawing; none of those pages was drawn again.
+- `3586030`'s `WIDE` shape and its `beside` correction came after pages 1 to 3 were lettered.
+  The replay shows their balloons unchanged under it.
+- `62cf50f` changes a read-time view: page 3's staging flag cleared once the backend ran it.
+- `d465495` landed before any page was drawn and wrote every page's panel script.
+
+Residuals seen (none stopped the run):
+- Hair and clothing drift in redrawn frames:
+  - page 4's last close-up draws her hair black, page 5's second-row two-shot brown;
+  - page 8's last frame puts her in a school blazer;
+  - his grey-green hoodie turns teal on pages 6, 7 and 10.
+- Page 2 was assembled: its frames, drawn from text, are more painterly than the composed pages.
+- Page 1's last frame draws her straining face oddly puffed. Page 7's top-right frame sets a
+  giant first-person hand before a tiny her.
+- Page 9's bottom-left thought trails its dots toward his hoodie rather than toward her.
+- Page 10's sound "노을" sits in the wide blank gutter between its two frames, in no frame.
+  Page 4's gutter under its top frame is as wide.
+- Page 10's closing narration is a reader's question ("내일은 어떤 이야기가 기다리고 있을까.").
+
+Evidence stays outside Git in `artifacts/fifth-run/`:
+- the controller `drive.mjs` and its steps `s1`…`s11`;
+- `restart.sh`, `watch.py`, `watch.log` and `watch-cur.log`;
+- `backend.log`, which starts each backend with its commit;
+- each stop's retained record (`stop2`…`stop5-hybrid.json`) and its panel renders in `shots/fifth/`;
+- the prose replays in `results/`;
+- `timings.py`, `dump_hybrid.py` and `show_panel.py`.
+
+### Fifth run: the person's verdict (2026-11-09)
+
+The person viewed the ten pages and judged them not watchable, for three things that never
+stopped the run:
+- page 10's sound in the gutter;
+- dialogue that is cringeworthy translationese (오글거림, 번역체);
+- inconsistent proportions: the male lead suddenly drawn about ten heads tall. This is not the
+  scripted height gap between the leads.
+
+The fixes:
+
+| What was seen | Cause | Fix (commit) |
+| --- | --- | --- |
+| Page 10's "노을" in the blank gutter between two frames | `bubbles.home` kept a sound whose centre lay in no frame where it was | A sound in no frame moves into the nearest frame (`49e4b2d`); replayed on page 10's record, it moved into the bottom frame and the page validated |
+| Dialogue as translationese | The lines are written inside the English panel script, in the same answer as the prose | `script.speak`: one more call under the Korean instructions `script.SPOKEN` rewrites every line and narration as spoken Korean, within `max_chars` (`eb778f7`) |
+| Page 4's top frame: the boy with a broom drawn long-legged, 8.5 face heights tall | The prose rule asked "how tall each is beside the other", and the prose made the gap the subject ("towering a full head above the short girl"). Nothing measured a figure | `script.HEIGHTS` gives heights only as the tags do. `hybrid.heads_tall` measures each person whose face and ankle show; over `HEADS_MAX` (8.0) the frame is redrawn (`eb778f7`) |
+
+`HEADS_MAX` was tuned on the fifth run's retained records (`artifacts/fifth-run/measure_heads.py`):
+- every standing figure whose ankle showed measured 6.1 to 7.5 face heights;
+- page 4's boy measured 8.5;
+- seated, cut and foreshortened figures measured lower.
+
+The grid of the full-figure frames is `results/heads-grid.png`. Page 2's top frame, a high angle,
+measured 5.4 though it read tall; its prose was the "towering" one.
+
+`SPOKEN` was replayed three times on the fifth run's 47 lines (`replay_speak.py`,
+`results/replay-speak-1.json`, `-2.json`, `replay-speak.json`):
+- The first wording cut meaning ("내기에서 진 건 진 거고..." lost its reason) and dropped question
+  and exclamation marks. It kept one 존댓말 slip to a classmate ("왜 보를 내요") and left the
+  closing narration a question.
+- The third, with rules on meaning, register between peers, punctuation and plain narration,
+  rewrote 28 of 47 lines without those slips. Examples: "치사하게 왜 보를 내고 그래!" and
+  "석양이 지는 골목에 비가 갠다."
+
+Focused runs on `eb778f7`:
+- `test_comic_hybrid.py` and `test_comic_script.py`: 146 passed;
+- `test_comic_hybrid_api.py`: 26 passed;
+- `test_comic_runner.py`: 51 passed, run on the dialogue pass before `HEIGHTS`, the proportion
+  check and the `SPOKEN` tuning. Its fakes answer the dialogue pass by `SPOKEN`'s unchanged
+  opening, and its fake pose has no ankle, so the proportion check never measures;
+- `test_comic_script.py` after the last `SPOKEN` wording: 52 passed.
+
+The person chose a fresh full run to prove the fixes: the sixth run below.
+
+## Sixth run: a fresh episode on the verdict's fixes (2026-11-09)
+
+This run built a fresh episode on `eb778f7`, which carries the three fixes above. The store, the
+scratch backend on 8765 and the visible, maximized Chrome on CDP 9225 were the fifth run's, and
+the editor was again driven with page-level events only. The only paid calls were Gemini's, for
+the script and the layout.
+
+Setup, all in the editor:
+- a new episode, "소나기 그친 다과점";
+- style `@wagashi \(dagashiya\)`;
+- two cast slots of three candidates each:
+  - 태오 (male): candidate 3 (red hair, green eyes, hoodie) was saved as sheet #3;
+  - 유나 (female): candidate 1 (brown hair, long hair, green eyes, blue sweater) was saved as
+    sheet #4;
+- height words on the Characters screen: `average height` for 태오, `petite, short` for 유나;
+- the fifth run's Korean situation with the leads renamed: an old alley sweet shop, the last bag
+  of marbles on the top shelf, rock-paper-scissors, recognition, a shower under the eaves, and
+  her offer to come back tomorrow;
+- 10 pages, with Gemini as the script provider.
+
+`끝까지 실행` was pressed once, at 07:12.
+
+No stop: the run raised no attention, so there is no stop table and no fix. Once, the backend was
+stopped for the person's use of the GPU. That was at 08:56, while page 6 was being drawn: its
+job 41 is recorded `failed: interrupted` after 1,483 s. The backend restarted at 09:12 on `a1158be`,
+which adds only the verdict record to `eb778f7`. The run panel reported `interrupted` ("the app
+stopped while this run was running: resume it"). One press of `다시 시도` resumed it, and page 6
+was drawn again from its start.
+
+Script stages: beats 6 s, pages 4 s, panels 82 s (with its lengthen and `SPOKEN` calls), layout
+10 s.
+
+Drawing time per page (the `comic.hybrid` job that drew it; peak VRAM 7.5 to 7.6 GiB on every
+page):
+
+| Page | Seconds | What the composition needed |
+| --- | --- | --- |
+| 1 | 553 | composed on the first drawing |
+| 2 | 1189 | two drawings unreadable (3 and 2 frames for 4); the third composed. A frame with nobody found was redrawn |
+| 3 | 1687 | all three drawings unreadable (3 frames for 4): assembled, every frame drawn from text |
+| 4 | 1028 | one drawing unreadable (3 for 4); the second composed |
+| 5 | 1187 | one drawing read as 5 frames for 4; the second composed. A frame with an extra person was redrawn |
+| 6 | 1532 | composed. Two frames were redrawn after pose found no head or torso landmark. The interrupted attempt before it took 1,483 s |
+| 7 | 1285 | one drawing unreadable (2 for 3). Three frames were redrawn: a person in the people-less frame, and two two-shots with nobody found |
+| 8 | 1145 | composed. Redrawn: a frame with a duplicated head, and a two-shot with one person found |
+| 9 | 1058 | one drawing read as 5 frames for 4; the second composed |
+| 10 | 744 | composed on the first drawing |
+
+No frame was refused by `HEADS_MAX`: no record carries a "heads tall" review.
+
+### Sixth run: outcome
+
+The run ended `done` at 10:56 with no attention raised: none on the run, none on the episode, no
+staging flag and no balloon flag. Rendering took 11,408 s across the ten pages' jobs; the
+interrupted attempt added 1,483 s. Export took 128 s.
+
+The run panel's links downloaded the exports through the app into
+`artifacts/fifth-run/exports-sixth/`:
+- 10 PNG pages at 1702×2400;
+- the PDF;
+- the CBZ;
+- the layered ZIP.
+
+Each was opened and viewed:
+- the 10 PNG pages, one by one (`shots/sixth/export-p01.jpg` … `-p10.jpg`);
+- the PDF in Chrome's viewer: 10 pages (`shots/sixth/open-pdf.png`);
+- the CBZ: `0001..0010.png` and `ComicInfo.xml` (`YesAndRightToLeft`), with page 3 extracted and
+  viewed;
+- the layered ZIP: `pages/0001..0010.json` and `.svg`, `assets/`, `fonts/`, `episode.json` and
+  `manifest.json`. Page 7's SVG, opened in place in Chrome, draws the art, the narration box and
+  the sounds with the bundled fonts (`shots/sixth/open-svg-p7.png`).
+
+What the fifth run's verdict asked for, as seen on these pages:
+- Sounds in gutters: every sound lies in a frame, including page 9, whose gutter between its
+  second and third frames is wide.
+- Translationese: the lines read as spoken Korean between classmates. Examples: "키도 작으면서.
+  내가 꺼내줄게.", "졌으면 약속대로 가게 정리 도와야지.", "그치? 일부러 찾아둔 거라구.". The
+  narration is plain: "갑자기 하늘이 어두워진다.", "여름날의 추억이 반짝이기 시작한다.".
+- Proportions: no figure is drawn far taller than the others. The tallest standing figures
+  (page 5's bottom frame, page 9's top right) read about seven heads.
+
+Residuals seen (none stopped the run):
+- Two lines misuse the auxiliary of 도와주다, both 유나's:
+  - page 3, "누가 작대? 안 도와주거든!" (for "안 도와줘도 되거든!");
+  - page 9, "저기, 내일도 와서 도와주면 안 돼?" asks him to come help, while she is the one
+    offering ("도와줘도 돼?"). His "응? 내일도?" and her "응! 내일 꼭 올게!" follow her meaning.
+- Page 6, "그걸 네가 어떻게 알어?": a spoken spelling of 알아.
+- Page 5's composition has frames out to the page edge (0.4% margins) where the other pages keep
+  the layout's 5–6%. Its bottom frame holds a row border MOSS drew inside it, visible as two
+  short ticks at the frame's left and right edges.
+- Page 7's top two frames carry a strip of MOSS's own gutter and the next panel's edge along
+  their bottom border.
+- Page 3 was assembled: its frames, drawn from text, are softer and more painterly than the
+  composed pages, and its third frame sets her small and far behind his close head.
+- Clothing drift: 유나's sweater is pale blue in page 10's top frames, and the pale shading on
+  its chest reads oddly. 태오's hoodie ranges from navy to cyan across pages 1, 4 and 8.
+
+Evidence stays outside Git in `artifacts/fifth-run/`:
+- `watch.log`, from `=== sixth run`;
+- `backend.log`, whose starts give each commit;
+- `exports-sixth/` and `shots/sixth/`;
+- `ep6.json`, the episode as the API returned it after the run.
+
+### Sixth run: the person's verdict (2026-11-09)
+
+The person viewed the ten pages, with the residuals above named to them, and judged them
+watchable. The residuals stay recorded and unfixed.

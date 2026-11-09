@@ -361,6 +361,33 @@ def fragment(body, faces, keypoints, scores, far: bool = False) -> bool:
     return reliable((5, 6, 11, 12)) == 0 and reliable(range(5)) < 2
 
 
+# A figure's height from its face box's top to its lowest foot landmark, in its face box's heights.
+# Fifth run, every standing figure whose ankles showed: the leads measured 6.1 to 7.5; the one the
+# person saw as a sudden ten-heads-tall boy (a broom over his shoulder) measured 8.5.
+HEADS_MAX = 8.0
+ANKLES_AND_FEET = range(15, 23)  # the whole-body pose's ankles, then its six foot points
+
+
+def heads_tall(faces, keypoints, scores, size) -> float | None:
+    """How many face heights tall a person is drawn, when the frame shows a face and a reliable
+    ankle; None otherwise. A seated or foreshortened figure only measures shorter."""
+    if not faces:
+        return None
+    (x0, y0, x1, y1), _ = max(faces, key=lambda f: (f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
+    shown = {k: keypoints[k][1] for k in ANKLES_AND_FEET
+             if scores[k] >= RTMW_THRESHOLD and 0 <= keypoints[k][0] < size[0] and 0 <= keypoints[k][1] < size[1]}
+    if not shown.keys() & {15, 16} or y1 <= y0:
+        return None
+    return (max(shown.values()) - y0) / (y1 - y0)
+
+
+def proportion(faces, keypoints, scores, size) -> None:
+    """Refuse a figure drawn taller than HEADS_MAX face heights: off model, it is redrawn."""
+    tall = heads_tall(faces, keypoints, scores, size)
+    if tall is not None and tall > HEADS_MAX:
+        raise Review(f'a person is drawn {tall:.1f} heads tall, over {HEADS_MAX}')
+
+
 EDGE = .03  # a landmark this close to its crop's edge (a share of its size) is not shown in it
 
 

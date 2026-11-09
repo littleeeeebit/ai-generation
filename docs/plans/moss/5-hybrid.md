@@ -81,8 +81,12 @@ shared rules. None of them looks up a page, frame or coordinate.
   compositions, it moves only the one frame it was found on.
 - People: a near figure with no face, no reliable head landmarks and no reliable torso
   landmark is a fragment, such as hands or feet. It is left as drawn and counted out of
-  assignment. Its visible part is protected, and it anchors the tail of the one
-  unidentified speaker.
+  assignment. It anchors the tail of the one unidentified speaker and counts as one of the
+  people the panel shows. In placement it is a body, not a head: a balloon may cover it at
+  `WEIGHTS["body"]`, as manga letters over a hands close-up (`fragments` in its detection,
+  `bubbles.occupancy`). Live (fifth run, page 1), a hands close-up's fragment box held three
+  quarters of its frame. Protected as a head, it left no clean position, and lettering
+  stopped on `collision`.
 - Close-ups: a body box under `BODY_SCORE` but at least `FACE_BODY` still counts when it
   alone would hold a detected face that no confident body holds. In a close-up the body
   lies below the frame, so its box scores weakly while the face does not.
@@ -108,15 +112,34 @@ shared rules. None of them looks up a page, frame or coordinate.
 - Close-ups: a frame whose shot is `close_up` must show at least one of its scripted people,
   not all of them (`least_people`): its face fills the frame. Whoever it shows is identified
   among the whole cast with the same evidence margin. A line spoken by a lead it does not show
-  still has no tail anchor, and lettering stops on it as before.
+  has no tail anchor and is an off-panel voice: no tail and no question (`bubbles.UNSEEN_SHOTS`,
+  `tailless` "unseen" in its explanation). Lettering's people count asks the same one person of
+  it. A close-up showing fewer than two of them has no left-to-right order, so its staging is
+  `not_staged`, not `unverified` (`staging.check`). Live (fifth run, page 3), a close-up of both players' fists was one fragment and nobody was
+  identified. Her thought there stopped lettering on `unknown_speaker` and "0 faces found for 2
+  people".
 - Tails: a balloon's position needs room for its tail (it lies at least `TAIL_GAP` + 2·`MIN_TAIL`
   from its speaker's face) before any other preference; the search steps down a size before it
   sets a balloon against the head. Live, a long thought of a small far figure was set against her
   head at the largest size and lettering stopped on the missing tail.
+  When no size has such a position, a balloon within `BESIDE` (`TAIL_GAP` + 2·`MIN_TAIL`) of
+  its speaker's head is theirs without a tail, provided the panel shows only that person: one
+  face, at most one body and no fragment (`bubbles.beside`, `tailless` "beside" in its explanation).
+  Lettering accepts it. Live (fifth run, page 1), a thought over a close-up girl's hair, her
+  head filling a narrow frame, had 23 clean positions at its size, all within that distance.
+- Balloon shape: when the usual text block (`ASPECT`, 1.8 wide to tall) is clean nowhere at any
+  size, the search runs again for a block `WIDE` (4.0) times as wide as tall. A collision is
+  flagged only after that. Live (fifth run, page 4), a long thought in a narrow 437×512 bust
+  frame was 394×328 px at its floor and overlapped her head everywhere. The wide shape put it
+  at 426×138 under her chin, clean and with a tail. Replayed over pages 1, 3 and 4, every other
+  balloon kept its box.
 - Lettering: a balloon's lines are as many as greedy wrapping makes, broken as evenly as they
   go (`lettering._even`), so no short eojeol stands alone ("할 / 수"). A sound nobody makes
   (rain, wind) avoids bodies as a balloon does (`bubbles.AMBIENT_WEIGHTS`); a sound its maker
-  makes may still lie on a body.
+  makes may still lie on a body. A sound whose centre lies in no frame belongs to the nearest
+  frame (`bubbles.home`), so placement moves it in; only a locked sound stays where the user put
+  it. Live (fifth run, page 10), a sound set at accept time in the requested layout's blank band
+  stayed in the gutter between the frames as drawn.
 - Head protection: a face the pose outlines (at least `FACE_SEEN` of its 68 face landmarks
   reliable inside the face box) is protected brows to jaw, not by the face box. A close-up's
   face box holds its bangs and braids and can fill the frame; manga letters it over the hair.
@@ -151,6 +174,41 @@ shared rules. None of them looks up a page, frame or coordinate.
   and tagged with the wrong count tag) is redrawn as well, at most `FRAME_REDRAWS` (4)
   times; the person raised it from 2 after a hard frame failed three drawings. An attempt that
   failed this way (`failed: cast`) never becomes a later redraw's starting drawing.
+- Prose length (fifth run): before an answer is judged, each prose under `PROSE[0]` is lengthened
+  by sentences the model writes to append (`script.lengthen`), at most `PROSE_PASSES` (3) calls,
+  each asking only for the proses still short and how far short each is. The result is cut at
+  `PROSE[1]` on a sentence end (`trim_prose`), and `build_panels` judges it as before. Asked for
+  500 to 700 characters, Gemini left 38 or 39 of 39 panels short in each of 13 replayed first
+  answers (medians 129 to 359). The whole-answer repair then left up to 32 short or ran past
+  `PROSE_CEILING`, and the fourth run's own request, replayed, failed the same way. Stating the
+  length in words or sentences, or as the range's middle, did not lengthen the first answer, and
+  asking for the proses rewritten whole stopped at about 450. Appending reached `PROSE` in two
+  calls in 3 of 3 replays.
+- Spoken Korean (fifth run, the person's verdict): the panel script's lines read as
+  translationese (번역체) and were cringeworthy, though none stopped the run. After the panels
+  are written, one more call (`script.speak`) sends every line and narration with its page
+  summary, shot, speaker and emotion under the Korean instructions `script.SPOKEN`. The
+  instructions ask for colloquial short speech, one register per character, plain narration, and
+  the story, speaker and order unchanged. A rewrite replaces a line only when its key is known,
+  its text is not blank, it stays within the episode's `max_chars`, and it is a valid `Line`
+  (at most `MAX_BREAKS` breaks, no control character), so the stored script always reads back.
+  A refused answer leaves
+  the lines as written and is recorded in the usage entry (`spoken`, `rewritten`, `refused`).
+  Replayed on the fifth run's 47 lines, a first wording ("구어체로 짧게") cut lines' meaning and
+  their question and exclamation marks, kept one line's 존댓말 to a classmate and left the closing
+  narration a question. `SPOKEN` therefore also asks to keep every line's meaning, peers to speak
+  반말 to each other, punctuation as spoken, and narration as plain statements; the third replay
+  rewrote 28 of 47 lines with none of those slips.
+- Proportions (fifth run, the person's verdict): the male lead was drawn suddenly about ten heads
+  tall in one frame, though nothing stopped. A person whose face and a reliable ankle the frame
+  shows is measured from the face box's top to the lowest reliable ankle or foot landmark, in
+  face-box heights (`hybrid.heads_tall`). Over `HEADS_MAX` (8.0) the frame is redrawn like a frame
+  whose people are not the cast (`failed: cast`, at most `FRAME_REDRAWS`). Over the fifth run's
+  standing figures the leads measured 6.1 to 7.5 and the lanky frame 8.5; a seated, cut or
+  foreshortened figure only measures shorter. The prose no longer asks "how tall each is beside
+  the other", which made the gap the subject ("towering a full head above the short girl"): it
+  gives heights only as the tags do, never one person towering over the other (`script.HEIGHTS`,
+  in the panel instructions and the lengthening call).
 
 ## Prompt, negative and drawing size (2026-11-05)
 

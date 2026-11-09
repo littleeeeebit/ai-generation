@@ -477,14 +477,19 @@ def test_a_sound_nobody_makes_stays_off_the_bodies_its_makers_sound_may_cover():
     assert bubbles.place(made, rs, {})[1][str(made.sfx[0].id)]["explain"]["weights"] == bubbles.SFX_WEIGHTS
 
 
-def test_a_locked_sound_or_one_in_no_panel_keeps_its_box():
+def test_a_locked_sound_keeps_its_box_and_one_in_a_gutter_moves_into_the_nearest_frame():
+    # Fifth run, page 10: a sound set in the requested layout's blank band stayed between the frames.
     locked = Sfx(text="쾅", x=0.3, y=0.4, font_px=200, rotation=7, position_locked=True)
     gutter = Sfx(text="휙", x=0.99, y=0.99)  # outside the frame
     page = sound_page(locked, gutter, Sfx(text="톡", x=0.5, y=0.5), leads=())
     out, records = bubbles.place(page, {}, {})
-    assert out.sfx[:2] == page.sfx[:2] and out.sfx[2] != page.sfx[2]
-    assert overlap(inset(bubbles.sound_footprint(out.sfx[2])), bubbles.sound_footprint(locked)) == 0
-    assert set(records) == {str(b.id) for b in out.bubbles} | {str(out.sfx[2].id)}
+    assert out.sfx[0] == page.sfx[0] and out.sfx[1] != page.sfx[1] and out.sfx[2] != page.sfx[2]
+    assert bubbles.home(out, out.sfx[1]) is out.panels[0]
+    x0, y0, w, h = out.panels[0].bounds
+    assert x0 < out.sfx[1].x < x0 + w and y0 < out.sfx[1].y < y0 + h  # its centre now inside
+    for s in out.sfx[1:]:
+        assert overlap(inset(bubbles.sound_footprint(s)), bubbles.sound_footprint(locked)) == 0
+    assert set(records) == {str(b.id) for b in out.bubbles} | {str(s.id) for s in out.sfx[1:]}
 
 
 def test_a_turned_sound_shrinks_until_its_turned_box_fits_its_panel_or_is_flagged():
@@ -539,6 +544,73 @@ def test_a_missing_or_weak_detection_is_flagged_never_called_safe():
     assert bubbles.occupancy(page.panels[0], rec()).uncertain is None
     page.panels[0].protected = [Region(x=0.0, y=0.2, w=0.02, h=0.2)]  # cut off by the crop
     assert "1 people" in bubbles.occupancy(page.panels[0], rec()).uncertain
+
+
+def test_a_fragment_filling_its_frame_is_a_body_its_speakers_balloon_may_cover():
+    # Fifth run, page 1: a hands close-up whose fragment box held three quarters of the frame was
+    # protected as a head, no position was clean, and lettering stopped on `collision`.
+    hands = (0.08, 0.05, 0.92, 0.95)
+    page = page_of(say(), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.5), confirmed=True)])
+    r = rec() | {"fragments": [list(hands)]}
+    occ = bubbles.occupancy(page.panels[0], r)
+    assert occ.faces == [] and len(occ.bodies) == 1 and occ.uncertain is None  # one of the people shown
+    out, [record] = placed(page, r)
+    assert record["attention"] == [] and record["explain"]["body"] > 0 and out.bubbles[0].tail is not None
+    # Only where the panel shows it: one the crop cuts off counts for nobody.
+    assert "1 people" in bubbles.occupancy(page.panels[0], rec() | {"fragments": [[0.0, 0.2, 0.02, 0.4]]}).uncertain
+
+
+def test_a_balloon_against_the_head_of_the_only_person_shown_is_theirs_without_a_tail():
+    # Fifth run, page 1: a thought over a close-up girl's hair, her head filling the narrow frame,
+    # had no position with room for a tail at any size, and lettering stopped on the missing tail.
+    page = page_of(say(), leads=(1,), anchors=[SpeakerAnchor(speaker_ref="lead:1", point=(0.5, 0.6), confirmed=True)])
+    alone = rec(faces=[(0.1, 0.2, 0.9, 0.95)])
+    out, [record] = placed(page, alone)
+    assert out.bubbles[0].tail is None and record["attention"] == [] and record["explain"]["clean"] > 0
+    assert record["explain"]["tailless"] == "beside"
+    p, (face,) = page.panels[0], bubbles.occupancy(page.panels[0], alone).faces
+    point = ((face[0] + face[2]) / 2, (face[1] + face[3]) / 2)
+    above = (face[0], face[1] - 100 - bubbles.BESIDE, face[2], face[1] - bubbles.BESIDE)
+    assert bubbles.beside(p, alone, above, point, [face])
+    assert not bubbles.beside(p, alone, (above[0], above[1] - 1, above[2], above[3] - 1), point, [face])  # farther: not theirs
+    assert not bubbles.beside(p, alone, above, None, [face])
+    # Anyone else shown, a face, a body or a fragment, could be the one speaking.
+    for other in ({"faces": det((0.1, 0.2, 0.9, 0.95), (0.45, 0.02, 0.55, 0.12))}, {"bodies": det((0.0, 0.1, 1.0, 1.0), (0.0, 0.0, 0.1, 0.3))},
+                  {"fragments": [[0.0, 0.0, 0.1, 0.3]]}):  # fmt: skip
+        assert not bubbles.beside(p, alone | other, above, point, [face])
+        assert placed(page, alone | other)[1][0]["explain"]["tailless"] is None
+
+
+def test_a_close_ups_speaker_it_does_not_show_is_an_off_panel_voice():
+    # Fifth run, page 3: a close-up of both players' fists (one fragment, nobody identified) held
+    # her thought; lettering stopped on `unknown_speaker` and "0 faces found for 2 people".
+    fists = rec() | {"fragments": [[0.05, 0.0, 1.0, 0.99]]}
+    page = page_of(say(who="lead:2", emotion="thought"), leads=(1, 2))
+    page.panels[0].shot = "close_up"
+    out, [record] = placed(page, fists)
+    assert out.bubbles[0].tail is None and record["attention"] == [] and record["explain"]["tailless"] == "unseen"
+    # A close-up needs show only one of its people; nobody shown is still uncertain.
+    assert bubbles.occupancy(page.panels[0], rec()).uncertain == "0 faces found for 1 people: protect what was missed"
+    page.panels[0].shot = "bust"  # any other shot still asks for the anchor
+    _, [record] = placed(page, fists)
+    assert record["attention"] == ["unknown_speaker", "uncertain_detection"] and record["explain"]["tailless"] is None
+
+
+def test_a_balloon_clean_nowhere_in_its_usual_shape_is_tried_wider_before_it_collides(monkeypatch):
+    # Fifth run, page 4: a long thought in a narrow bust frame was 394×328 px at its floor and
+    # overlapped her head wherever it went; four times as wide as tall it lies under her chin.
+    page = page_of(say("내 사탕이었는데... 진짜 억울해 죽겠네.", who="lead:2", emotion="thought"), frame=(0.6836, 0.7313, 0.2568, 0.2132),
+                   leads=(2,), size=(438, 512), anchors=[SpeakerAnchor(speaker_ref="lead:2", point=(0.45, 0.3), confirmed=True)])  # fmt: skip
+    r = rec(faces=[(0.22, 0.13, 0.68, 0.48)], bodies=[(0.0, 0.01, 0.92, 0.99)], size=(438, 512))
+    out, [record] = placed(page, r)
+    (box,) = out.bubbles
+    assert record["attention"] == [] and record["explain"]["face"] == 0 and box.tail is not None
+    assert box.box.w * W > 2.5 * box.box.h * H  # the wide shape
+    monkeypatch.setattr(bubbles, "WIDE", bubbles.ASPECT)  # without it: the usual shape, over her head
+    assert placed(page, r)[1][0]["attention"] == ["collision"]
+    # A balloon clean in its usual shape keeps it.
+    usual = placed(page_of(say()), rec())[0].bubbles[0].box
+    assert usual.w * W < 2.5 * usual.h * H
 
 
 def test_occupancy_follows_the_crop_and_survives_a_larger_copy_of_the_art():

@@ -37,7 +37,8 @@ MIN_PX, only those count, and among them first those with room for a tail (not w
 TAIL_GAP + 2·MIN_TAIL of the speaker's face), then those whose line to the speaker's anchor crosses
 no one else's face or body (a tail pointing over a face, or ending on a body, reads as that
 person's; phase 19.5 added the bodies) and no earlier balloon's
-line to its speaker (tails never cross), at the largest size that has one. Otherwise the cheapest position that fits is taken and flagged
+line to its speaker (tails never cross), at the largest size that has one. With none at any size, the
+same again for a wider text block (WIDE). Otherwise the cheapest position that fits is taken and flagged
 `collision`; with none, the balloon is kept at MIN_PX size, capped to the panel, at the cheapest
 place, and flagged `overflow`: it is never shrunk below the minimum. Ties go to the upper row, then
 the right. A balloon the user placed (position_locked) keeps its box; it is scored, and the others
@@ -49,7 +50,9 @@ One is proposed (`single_face`, unconfirmed) only while the panel shows exactly 
 inside the frame: one the crop cuts off is nobody's), the panel
 names at most one person and one speaker of its cast speaks; a confirmed anchor is the user's. A
 speaker with no anchor, a line naming no speaker, or a speaker outside the panel's cast gets no
-tail and `unknown_speaker`: the largest face is never taken for anyone. The tail leaves the balloon
+tail and `unknown_speaker`: the largest face is never taken for anyone. In a close-up
+(UNSEEN_SHOTS) a speaker of the cast with no anchor is an off-panel voice: no tail, no flag. The
+tail leaves the balloon
 toward the anchor, stops TAIL_GAP short of a face the anchor is on and short of any other balloon,
 and reaches at most TAIL_REACH of the balloon's shorter side. Narration has none; a thought's tail
 is drawn as dots (lettering.shape).
@@ -66,11 +69,12 @@ lettering.SFX_PX's floor); its turn is the script's hint, else the bearing from 
 centre, folded to read left to right and clamped to ±MAX_TURN.
 Positions are a GRID × GRID lattice of centres over the panel's bounding box, each scored at its
 own turn's bounds, wholly inside the frame (0.97 of it) and the page. Sounds go after the
-balloons, panel by panel in reading order, each in the panel whose frame holds its centre: clean
+balloons, panel by panel in reading order, each in the panel whose frame holds its centre (else
+the nearest frame: a sound left in a gutter is moved into it): clean
 positions (no face, balloon or sound covered) first, else the cheapest that fits, flagged
 `collision`; ties are broken by a generator seeded with the panel's and the sound's ids, so a
 placement is the same every time and two sounds of a page are not stamped alike. A sound the user
-placed (position_locked), or in no panel, keeps its box, and the others avoid it.
+placed (position_locked), or on a page with no panel, keeps its box, and the others avoid it.
 """
 
 import hashlib
@@ -104,10 +108,22 @@ SIGMA = 0.25  # the attraction's σ, of the panel's diagonal
 MAX_TURN = 45  # degrees: the steepest bearing a sound takes
 SFX_SHRINK = 0.92  # a sound's px step down while its turned box fits nowhere in its panel
 ASPECT = 1.8  # a text block's width to height before its balloon is sized
+# The text block's width to height tried when no position at any size has a clean place for the
+# ASPECT one. Live (fifth run, page 4): a long thought in a narrow bust frame was 394×328 px at its
+# floor and overlapped the head; at 4.0 it was 426×138 under her chin, clean, with a tail.
+WIDE = 4.0
 GROW, GROW_STEPS = 1.06, 40  # a balloon too small for its text grows by this, at most this often
 TAIL_GAP = 12  # px a tail stops short of its speaker's face, or of another balloon
 TAIL_REACH = 0.6  # the longest tail past the balloon's edge, of its shorter side
 MIN_TAIL = 12  # px: a shorter tail is not drawn
+# A balloon with no room for a tail, set against the head of the only person its panel shows, is
+# theirs without one (`tailless` "beside" in its explanation). Live (fifth run, page 1): a thought over a
+# close-up girl's hair, her head filling the narrow frame, had no position with room at any size.
+BESIDE = TAIL_GAP + 2 * MIN_TAIL  # px: the farthest from that head such a balloon may lie
+# Shots that need show only one of their people (hybrid.least_people): a speaker of the cast with no
+# anchor there is an off-panel voice, with no tail and no question (`tailless` "unseen"). Live (fifth
+# run, page 3): a close-up of both players' fists held a thought of hers, and lettering stopped.
+UNSEEN_SHOTS = ("close_up",)
 OUTSIDE = 0.2  # the most of a balloon's box that may lie outside its frame (manga-craft §6)
 
 Rect = tuple[float, float, float, float]  # x0, y0, x1, y1 in page px
@@ -196,10 +212,13 @@ def occupancy(p: Panel, rec: dict | None) -> Occupancy:
     if rec is None:
         return Occupancy(protected, [], art, "not detected on the image the page shows: Place balloons detects it")
     faces = [_grow(_on_page(f["box"], art), FACE_GROW) for f in rec["faces"]]
-    bodies = [_grow(_on_page(b["box"], art), BODY_GROW) for b in rec["bodies"]]
+    # A fragment (a person drawn as hands or feet, hybrid.fragment) is a body: a balloon may cover it,
+    # as manga letters over a hands close-up, and it is one of the people shown.
+    fragments = rec.get("fragments", [])
+    bodies = [_grow(_on_page(b, art), BODY_GROW) for b in (*(b["box"] for b in rec["bodies"]), *fragments)]
     low = sum(d["score"] < UNCERTAIN for d in (*rec["faces"], *rec["bodies"]))
-    people = head_count(p)
-    kept = sum(_shown(p, art, [(r.x, r.y, r.x + r.w, r.y + r.h) for r in p.protected]))  # protected areas it shows
+    people = min(head_count(p), 1) if p.shot in UNSEEN_SHOTS else head_count(p)
+    kept = sum(_shown(p, art, [(r.x, r.y, r.x + r.w, r.y + r.h) for r in p.protected] + fragments))  # protected areas and fragments it shows
     why = (
         "; ".join(rec["errors"].values()) if rec["errors"]
         else f"{low} detection{'s' if low != 1 else ''} under {UNCERTAIN:.0%} confidence" if low
@@ -256,22 +275,25 @@ def speaker(line: Line, p: Panel, points: dict) -> tuple[tuple[float, float] | N
         return None, f"{line.speaker_ref} is not in the panel (offscreen): no tail"
     if (at := points.get(line.speaker_ref)) is not None:
         return at, None
+    if p.shot in UNSEEN_SHOTS:  # an off-panel voice: no tail
+        return None, None
     return None, f"{line.speaker_ref} has no anchor in this panel: place one"
 
 
 # --- sizing ---------------------------------------------------------------------------------
 
 
-def size(line: Line, font_id: str, px: int, max_w: float = math.inf, max_h: float = math.inf):
+def size(line: Line, font_id: str, px: int, max_w: float = math.inf, max_h: float = math.inf, aspect: float = ASPECT):
     """The smallest balloon of the line's shape whose interior holds its text at `px` or more:
-    (w, h, its interior as x, y, w, h from the box's corner), grown from the text block's size.
-    None when that interior would be wider or taller than max_w, max_h (the panel)."""
+    (w, h, its interior as x, y, w, h from the box's corner), grown from the text block's size
+    (`aspect` its width to height). None when that interior would be wider or taller than max_w,
+    max_h (the panel)."""
     text = line.text
     paras = text.split("\n")
     words = [w for para in paras for w in para.split()] or [text]
     longest = max(lettering.width(w, font_id, px) for w in words)
     total = sum(lettering.width(" ".join(para.split()), font_id, px) for para in paras)
-    target = max(longest, min(total, math.sqrt(total * px * lettering.LEADING * ASPECT)))
+    target = max(longest, min(total, math.sqrt(total * px * lettering.LEADING * aspect)))
     rows = lettering.wrap(text, font_id, px, target, force=True)
     k = 1.0 if line.emotion == "narration" else math.sqrt(2)  # an ellipse's inner rectangle is 1/√2 of it
     w = max(lettering.width(t, font_id, px) for t in rows) * k * 1.1 + 16
@@ -452,29 +474,32 @@ def search(f: Field, line: Line, font_id: str, point, earlier: list[Rect], later
     `px_range`: the panel's (lettering.text_px), tried from the top in steps of 2 px."""
     lo, hi = px_range
     tried = []
-    for px in dict.fromkeys([*range(hi, lo - 1, -2), lo]):
-        sized = size(line, font_id, px, f.w, f.h)
-        if sized is None:
-            continue
-        w, h, room = sized
-        w,h=(min(math.ceil(side/page_side*10000)/10000,1)*page_side for side,page_side in ((w,W),(h,H)))
-        room=lettering.interior(lettering.shape(line.emotion,(0,0,w,h),None).body,(0,0,w,h))
-        if (at := f.positions(w, h, room)) is None:
-            continue
-        at=tuple(np.clip(np.round(values/page_side,4),0,1-side/page_side)*page_side
-                 for values,page_side,side in zip(at,(W,H),(w,h)))
-        m = f.measure(*at, w, h, room, point, earlier, later)
-        clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0) & ~m["inverted"]
-        tried.append((px, w, h, at, m, clean))
-    # Clean with room for a tail and the way to the speaker clear of other faces, at the largest size
-    # that has one; then with room for a tail; then clean. Live: a thought balloon beside a far shot's
-    # small head cost no more than the panel's far corner, was taken, and had no tail to draw.
-    for pool in (lambda m, clean: clean & ~m["near"] & ~m["crosses"], lambda m, clean: clean & ~m["near"],
-                 lambda m, clean: clean & ~m["crosses"], lambda m, clean: clean):
-        for px, w, h, at, m, clean in tried:
-            if (ok := pool(m, clean)).any():
-                i = _pick(m, ok)
-                return (at[0][i], at[1][i], w, h), px, _explain(m, i, px=px, fits=int(m["fits"].sum()), clean=int(clean.sum())), None
+    for aspect in (ASPECT, WIDE):  # the wide shape only when the usual one is clean nowhere
+        shaped = []
+        for px in dict.fromkeys([*range(hi, lo - 1, -2), lo]):
+            sized = size(line, font_id, px, f.w, f.h, aspect)
+            if sized is None:
+                continue
+            w, h, room = sized
+            w,h=(min(math.ceil(side/page_side*10000)/10000,1)*page_side for side,page_side in ((w,W),(h,H)))
+            room=lettering.interior(lettering.shape(line.emotion,(0,0,w,h),None).body,(0,0,w,h))
+            if (at := f.positions(w, h, room)) is None:
+                continue
+            at=tuple(np.clip(np.round(values/page_side,4),0,1-side/page_side)*page_side
+                     for values,page_side,side in zip(at,(W,H),(w,h)))
+            m = f.measure(*at, w, h, room, point, earlier, later)
+            clean = m["fits"] & (m["face"] == 0) & (m["bubble"] == 0) & ~m["inverted"]
+            shaped.append((px, w, h, at, m, clean))
+        tried += shaped
+        # Clean with room for a tail and the way to the speaker clear of other faces, at the largest size
+        # that has one; then with room for a tail; then clean. Live: a thought balloon beside a far shot's
+        # small head cost no more than the panel's far corner, was taken, and had no tail to draw.
+        for pool in (lambda m, clean: clean & ~m["near"] & ~m["crosses"], lambda m, clean: clean & ~m["near"],
+                     lambda m, clean: clean & ~m["crosses"], lambda m, clean: clean):
+            for px, w, h, at, m, clean in shaped:
+                if (ok := pool(m, clean)).any():
+                    i = _pick(m, ok)
+                    return (at[0][i], at[1][i], w, h), px, _explain(m, i, px=px, fits=int(m["fits"].sum()), clean=int(clean.sum())), None
     for px, w, h, at, m, _ in tried:  # nothing clean at any size: the largest that fits, flagged
         if m["fits"].any():
             i = _pick(m, m["fits"])
@@ -535,6 +560,16 @@ def tail(box: Rect, point, kind: str, faces: list[Rect], others: list[Rect], rot
     return min(max(cx + ux * reach, 0.0), float(W)), min(max(cy + uy * reach, 0.0), float(H))
 
 
+def beside(p: Panel, rec: dict | None, box: Rect, point, faces: list[Rect]) -> bool:
+    """Whether a balloon at `box` whose speaker is at `point` is theirs with no tail: the panel shows
+    one person (one face, at most one body, no fragment) and the balloon lies within BESIDE of the
+    head `point` is on."""
+    if point is None or rec is None or len(seen(p, rec)) != 1 or len(rec["bodies"]) > 1 or rec.get("fragments"):
+        return False
+    on = [r for r in faces if r[0] <= point[0] <= r[2] and r[1] <= point[1] <= r[3]]
+    return any(math.hypot(max(r[0] - box[2], 0, box[0] - r[2]), max(r[1] - box[3], 0, box[1] - r[3])) <= BESIDE for r in on)
+
+
 # --- a page ---------------------------------------------------------------------------------
 
 
@@ -567,12 +602,17 @@ def _point(pt) -> tuple[float, float] | None:
 
 
 def home(page: Page, s: Sfx) -> Panel | None:
-    """The panel a sound sits in: the first in reading order whose frame holds its centre."""
+    """The panel a sound sits in: the first in reading order whose frame holds its centre, else the
+    nearest frame (None: the page has none). Live (fifth run, page 10): a sound set at accept time
+    in the requested layout's blank band stayed in the gutter between the frames as drawn."""
+    best, gap = None, -math.inf
     for p in page.in_order():
         frame = np.array([(u * W, v * H) for u, v in p.polygon], np.float32)
-        if cv2.pointPolygonTest(frame, (s.x * W, s.y * H), False) >= 0:
+        if (d := cv2.pointPolygonTest(frame, (s.x * W, s.y * H), True)) >= 0:
             return p
-    return None
+        if d > gap:
+            best, gap = p, d
+    return best
 
 
 def _centre(r) -> tuple[float, float]:
@@ -732,7 +772,10 @@ def place(page: Page, recs: dict[str, dict | None], prior: dict[str, dict],
                 auto = b.tail and list(b.tail)
             attention = [a for a, on in (("unknown_speaker", why is not None), ("collision", flag == "collision"),
                                          ("overflow", flag == "overflow"), ("uncertain_detection", occ[p.id].uncertain is not None)) if on]  # fmt: skip
-            explain |= {"speaker": why, "detection": occ[p.id].uncertain, "weights": WEIGHTS}
+            explain |= {"speaker": why, "detection": occ[p.id].uncertain, "weights": WEIGHTS,
+                        "tailless": None if b.tail is not None or line.emotion == "narration" or not line.speaker_ref
+                        else "unseen" if point is None and why is None
+                        else "beside" if beside(p, recs.get(str(p.id)), box, point, occ[p.id].faces) else None}
             out[str(b.id)] = {"cost": explain["cost"], "attention": attention, "explain": explain, "px": px, "anchor": anchor,
                               "locked": b.position_locked, "tail": auto}  # fmt: skip
             taken[str(b.id)] = box

@@ -164,7 +164,7 @@ class ComicHybrid:
             record['init_source']=original
             for candidate in reversed(attempts):
                 if not all(key in candidate for key in ('source','detected_bodies','detected_faces')):continue
-                if candidate.get('failed')=='cast':continue  # its people passed, but were not the cast
+                if candidate.get('failed')=='cast':continue  # its people passed, but were not the cast or off model
                 try:
                     candidate_bodies=hybrid.foreground(candidate['detected_bodies'],len(req.panels[pi].cast),(fw,fh),
                                                        candidate['detected_faces'],least)
@@ -255,11 +255,13 @@ class ComicHybrid:
                 record['fragment_boxes']=[list(bodies[i][0]) for i in range(len(bodies)) if i not in keep]
                 if keep:keypoints,scores=keypoints[keep],scores[keep]
                 checked=True
+                for bi,i in enumerate(keep):hybrid.proportion(owned[i],keypoints[bi],scores[bi],cut.size)
                 accepted=accept(source,cut,[bodies[i] for i in keep],[owned[i] for i in keep],keypoints,scores)
             except hybrid.Review as e:
                 receipt['review']=str(e)
                 # Live: a boy shown only as an eye at the frame's corner was masked as that eye and
-                # tagged 1girl. A frame whose people pass but cannot be identified is redrawn too.
+                # tagged 1girl. A frame whose people pass but cannot be identified is redrawn too, and
+                # so is one whose person is drawn off model (hybrid.HEADS_MAX); neither starts a redraw.
                 if checked:receipt['failed']='cast'
                 self._progress(req,ctx,f'validate-people:{pi+1}',analysis=analysis)
                 if attempt==hybrid.FRAME_REDRAWS:raise hybrid.Review(f'{label}: {e} after {attempt} frame redraws') from e
@@ -495,14 +497,16 @@ class ComicHybrid:
                 bounds=field.getbbox();bodies.append({'box':[v/s for v,s in zip(bounds,(cut.width,cut.height,cut.width,cut.height))],
                                                       'score':max([person['confidence'],*(s for _,s in faces)])})
                 det_faces.extend({'box':[v/s for v,s in zip(box,(cut.width,cut.height,cut.width,cut.height))],'score':score} for box,score in faces if score>=.5)
-            # A fragment has no head to protect: its visible part is protected instead, and it
-            # anchors its speaker's tail when it can only be the one cast member not identified.
+            # A fragment has no head to protect: it is a body balloons may cover (bubbles.occupancy,
+            # its detection's `fragments`), and it anchors its speaker's tail when it can only be
+            # the one cast member not identified.
             spare=[k for k in panel.cast if k not in {p['cast'] for p in people}]
             fragments=record.get('fragment_boxes',[])
             for box in fragments:
                 heads.append({'cast':spare[0] if len(spare)==len(fragments)==1 else None,'head':box,'source':'fragment'})
             annotations.append(heads);detections[panel.id]={'size':list(cut.size),'faces':det_faces,'bodies':bodies,'errors':{},
-                                                           'identified_people':identified}
+                                                           'identified_people':identified,
+                                                           'fragments':[[v/s for v,s in zip(box,(cut.width,cut.height,cut.width,cut.height))] for box in fragments]}
         self._progress(req,ctx,'lettering',analysis=analysis,composite=composite)
         got=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
         if got is None:raise Cancelled
@@ -532,6 +536,7 @@ class ComicHybrid:
             if any(max(0,min(x+w,c)-max(x,a))*max(0,min(y+h,d)-max(y,bb))>1 for a,bb,c,d in occ.faces):
                 raise hybrid.Review(f'panel {owner.order+1}: the fitted dialogue overlaps a protected head')
             if line.speaker_ref and line.emotion!='narration':
+                if b.tail is None and records[str(b.id)]['explain'].get('tailless'):continue  # bubbles.BESIDE, UNSEEN_SHOTS
                 if b.tail is None:raise hybrid.Review(f'panel {owner.order+1}: the speaker has no visible balloon tail')
                 tip=(b.tail[0]*1702,b.tail[1]*2400)
                 if lay.shape is not None and cv2.pointPolygonTest(np.asarray(lay.shape.body,np.float32),tip,False)>=0:
