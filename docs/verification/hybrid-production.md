@@ -1814,3 +1814,8 @@ Evidence stays outside Git in `artifacts/fifth-run/`:
 - `backend.log`, whose starts give each commit;
 - `exports-sixth/` and `shots/sixth/`;
 - `ep6.json`, the episode as the API returned it after the run.
+
+### Sixth run: the person's verdict (2026-11-09)
+
+The person viewed the ten pages, with the residuals above named to them, and judged them
+watchable. The residuals stay recorded and unfixed.
