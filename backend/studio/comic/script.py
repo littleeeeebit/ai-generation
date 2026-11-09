@@ -50,6 +50,7 @@ from studio.comic.models import (
     CraftChange,
     Emotion,
     EpisodeSettings,
+    Line,
     PageSplit,
     PanelsScript,
     Script,
@@ -1120,7 +1121,8 @@ SPOKEN = """\
 
 def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, check_cancel, context: int | None) -> dict | None:
     """The script's lines rewritten in place as spoken Korean (SPOKEN), in one call. A line takes
-    its rewrite only when it is not blank and within the episode's max_chars; otherwise, or when the
+    its rewrite only when it is not blank, within the episode's max_chars and a valid Line (at most
+    MAX_BREAKS breaks); otherwise, or when the
     answer is refused, it keeps its text. The usage entry (`spoken`: lines asked, `rewritten`: lines
     changed), or None when the script has no lines."""
     names = {f"lead:{c['id']}": c["name"] for c in snap["leads"]} | {f"extra:{e.id}": e.name for e in doc.extras}
@@ -1148,7 +1150,11 @@ def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, ch
     changed = 0
     for x in spoken.lines if spoken else []:
         if (line := keyed.get(x.key.strip())) and (t := x.text.strip()) and length(t) <= limit and t != line.text:
-            line.text, changed = t, changed + 1
+            try:  # assignment skips Line's validators: a rewrite they refuse would be stored and fail the next read
+                line.text = Line.model_validate({**line.model_dump(), "text": t}).text
+            except ValidationError:
+                continue
+            changed += 1
     return {**used, "spoken": len(keyed), "rewritten": changed}
 
 

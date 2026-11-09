@@ -190,7 +190,9 @@ shared rules. None of them looks up a page, frame or coordinate.
   summary, shot, speaker and emotion under the Korean instructions `script.SPOKEN`. The
   instructions ask for colloquial short speech, one register per character, plain narration, and
   the story, speaker and order unchanged. A rewrite replaces a line only when its key is known,
-  its text is not blank and it stays within the episode's `max_chars`; a refused answer leaves
+  its text is not blank, it stays within the episode's `max_chars`, and it is a valid `Line`
+  (at most `MAX_BREAKS` breaks, no control character), so the stored script always reads back.
+  A refused answer leaves
   the lines as written and is recorded in the usage entry (`spoken`, `rewritten`, `refused`).
   Replayed on the fifth run's 47 lines, a first wording ("구어체로 짧게") cut lines' meaning and
   their question and exclamation marks, kept one line's 존댓말 to a classmate and left the closing

@@ -1372,6 +1372,25 @@ def test_two_invalid_panel_answers_keep_the_accepted_script(world):
     assert ep["script"]["panels"]["panels"][0]["lines"][0]["text"] == "오랜만이야."
 
 
+@pytest.mark.parametrize("rewrite, stored", [
+    ("가\n" * 11 + "나", "오랜만이야."),  # within max_chars, over MAX_BREAKS: refused, the line keeps its text
+    ("가\x07나", "오랜만이야."),        # a control character: refused
+    ("오랜만.\r\n잘 지냈어?", "오랜만.\n잘 지냈어?"),  # valid: stored as Line normalises it
+], ids=["over_max_breaks", "control_character", "valid_crlf"])
+def test_a_dialogue_rewrite_is_stored_only_as_a_valid_line_and_the_episode_reopens(world, rewrite, stored):
+    # Review round 1: the dialogue pass assigned its rewrite past Line's validators, so a rewrite
+    # within max_chars but over MAX_BREAKS was stored and every later read of the episode failed.
+    c = world.c
+    ep, _ = ready(world)
+    world.gemini_answers.append((200, panels_answer()))
+    world.spoken_answers.append(json.dumps({"lines": [{"key": "L1", "text": rewrite}]}, ensure_ascii=False))
+    ep = finished(world, ep, run_panels(c, ep))
+    assert ep["script"]["panels_status"] == "review" and ep["script"]["panels"]["panels"][0]["lines"][0]["text"] == stored
+    reopened = c.get(f"/comics/{ep['id']}")  # read back from the store
+    assert reopened.status_code == 200 and reopened.json()["script"]["panels"]["panels"][0]["lines"][0]["text"] == stored
+    assert accept_panels(c, reopened.json()).status_code == 200
+
+
 def test_an_oversized_panel_request_fails_before_the_model_is_called(world):
     c = world.c
     ep, _ = ready(world, pages=12, counts=(8,) * 12)
