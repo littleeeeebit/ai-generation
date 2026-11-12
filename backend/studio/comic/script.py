@@ -14,7 +14,7 @@ import json
 import statistics
 import unicodedata
 import uuid
-from typing import Annotated, get_args
+from typing import Annotated, Literal, get_args
 
 from pydantic import (
     AfterValidator,
@@ -1089,9 +1089,23 @@ def lengthen(expander, draft: PanelsDraft, provider: str, model: str, check_canc
     return usage
 
 
+class SpokenMeaning(BaseModel):
+    """The model's separate readings of the source and candidate, within the same call."""
+
+    actor: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    recipient: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)] | None
+    action: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    speech_act: Literal["offer", "request", "refusal", "question", "statement", "other"]
+    negated: bool
+    register_level: Literal["informal", "polite", "formal", "mixed", "neutral"]
+
+
 class SpokenLine(BaseModel):
     key: Key
     text: str
+    source_text: str
+    source_meaning: SpokenMeaning | None
+    rewritten_meaning: SpokenMeaning | None
 
 
 class SpokenDraft(BaseModel):
@@ -1110,22 +1124,33 @@ SPOKEN = """\
 굳이 없어도 되는 주어와 대명사("나는", "너는", "그녀는")는 빼라.
 - 대사가 전하는 뜻(정보, 감정, 의도)은 하나도 빼지 마라. 줄이려고 뜻을 잘라내지 말고, 어색하지 않으면 원래 길이 그대로 둬도 된다.
 - 감정을 설명하지 말고 말투로 드러내라. 오글거리는 표현, 상투적인 명대사, 느끼한 고백조는 쓰지 마라.
-- 인물마다 말투(반말·존댓말, 성격, 나이)를 처음부터 끝까지 같게 지켜라. 또래끼리는 서로 반말이다. \
-존댓말은 줄거리가 윗사람이나 손님에게 하는 말일 때만 쓰고, 한 인물이 같은 상대에게 반말과 존댓말을 섞지 마라.
+- 원문의 반말·존댓말, 성격, 나이를 지켜라. 또래라는 이유로 존댓말을 반말로 바꾸지 마라.
 - 문장부호는 말투대로 살려라. 묻는 말은 물음표로, 외치거나 놀란 말은 느낌표로 끝내고, 말끝을 흐리면 말줄임표를 써라.
 - 생각(thought)은 혼잣말처럼, 외침(shout)은 짧고 세게, 속삭임(whisper)은 낮게.
 - 내레이션은 담백한 평서문 한두 마디. 물음표로 끝나는 내레이션, 독자에게 묻는 질문, 교훈조 마무리는 쓰지 마라.
 - 줄거리, 정보, 말하는 사람, 대사 순서는 바꾸지 마라. 대사 하나는 공백과 문장부호를 포함해 {max_chars}자 이내.
-- 받은 key마다 하나씩 답하라."""
+- 문맥은 생략된 주체를 파악하는 데만 써라. 원문과 장면이 모순되면 대사로 사건을 고치지 말고 원문을 그대로 답하라.
+- 도움을 주겠다는 제안과 도움을 달라는 부탁, 도움을 받지 않겠다는 거절을 구분하라. \
+행동하는 사람과 받는 사람, 부정의 범위를 바꾸지 마라. 확신할 수 없으면 원문을 그대로 답하라.
+- 받은 key마다 하나씩 답하라. source_text에는 원문을 그대로 복사하라.
+- source_meaning은 원문에서 먼저, rewritten_meaning은 완성된 text에서 별도로 읽어라. \
+actor(실제로 행동할 사람), recipient(그 행동을 받는 사람, 없으면 null)는 주어진 인물 ref를 써라. \
+사물이나 날씨는 짧은 고유 명칭을 쓰고, 행동이 없으면 actor는 none으로 써라. \
+action은 행동과 대상을 짧은 기본형으로, 같은 행동은 같은 표현으로 써라. \
+speech_act는 offer(제안), request(부탁), refusal(거절), question(질문), statement(서술), other 중 하나다. \
+negated는 그 행동을 부정하는지, register_level은 informal, polite, formal, mixed, neutral 중 하나다. \
+여러 행동이나 중의성 때문에 이 한 묶음으로 뜻을 다 담을 수 없으면 두 meaning을 null로 쓰고 원문을 유지하라. \
+두 meaning이 다르면 text를 원문으로 되돌리고 다시 읽어라."""
 
 
 def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, check_cancel, context: int | None) -> dict | None:
     """The script's lines rewritten in place as spoken Korean (SPOKEN), in one call. A line takes
-    its rewrite only when it is not blank, within the episode's max_chars and a valid Line (at most
-    MAX_BREAKS breaks); otherwise, or when the
+    its rewrite only when its separate source/candidate readings agree, punctuation is kept,
+    it is not blank, within max_chars and a valid Line (at most MAX_BREAKS breaks); otherwise, or when the
     answer is refused, it keeps its text. The usage entry (`spoken`: lines asked, `rewritten`: lines
     changed), or None when the script has no lines."""
     names = {f"lead:{c['id']}": c["name"] for c in snap["leads"]} | {f"extra:{e.id}": e.name for e in doc.extras}
+    tags = {f"lead:{c['id']}": c.get("tags", "") for c in snap["leads"]} | {f"extra:{e.id}": e.tags for e in doc.extras}
     limit = snap["limits"]["max_chars"]
     summary = {p["id"]: p["summary"] for p in snap["pages"]}
     keyed, listing, pages = {}, [], []
@@ -1133,29 +1158,58 @@ def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, ch
         if p.page_id not in pages:
             pages.append(p.page_id)
             listing.append(f"[{len(pages)}쪽] {summary.get(str(p.page_id), '')}")
+        listing.append(json.dumps({"panel": str(p.id), "cast": {r: {"name": names.get(r, r), "tags": tags.get(r, "")} for r in p.cast_refs},
+                                   "action": p.action_tags, "composition": p.composition, "prose": p.prose},
+                                  ensure_ascii=False))
         for line in p.lines:
             keyed[k := f"L{len(keyed) + 1}"] = line
             listing.append(json.dumps({"key": k, "shot": p.shot, "who": [names.get(r, r) for r in p.cast_refs],
-                                       "speaker": names.get(line.speaker_ref, line.speaker_ref) if line.speaker_ref else "내레이션",
+                                       "speaker": line.speaker_ref,
                                        "emotion": line.emotion, "text": line.text}, ensure_ascii=False))  # fmt: skip
     if not keyed:
         return None
     check_cancel()
     sent = [{"role": "system", "content": SPOKEN.format(max_chars=limit)},
             {"role": "user", "content": "줄거리: " + " ".join(b["summary"] for b in snap["beats"]) + "\n" + "\n".join(listing)}]
+    # The richer answer must still fit the selected model; never split it into extra calls.
+    capacity, answer_limit = HOSTED_LIMITS.get(provider, (context or 32768, context or 32768))
+    output = tokens('{"lines": []}') + sum(SPOKEN_LINE_FRAME + limit + MAX_BREAKS * 4
+                                          + tokens(json.dumps(line.text, ensure_ascii=False)) for line in keyed.values())
+    if output > answer_limit or output + sum(tokens(m["content"]) + 8 for m in sent) > capacity:
+        return {"spoken": len(keyed), "rewritten": 0, "refused": ["dialogue meaning check exceeds the model token budget"]}
     try:
         spoken, used = expander.generate_structured(sent, provider, model, SpokenDraft, context)
     except ValidationError as e:
         return {**(getattr(expander, "last_usage", None) or {}), "spoken": len(keyed), "rewritten": 0, "refused": reasons(e)}
-    changed = 0
+    changed, retained = 0, []
+    counts = {x.key.strip(): 0 for x in spoken.lines} if spoken else {}
     for x in spoken.lines if spoken else []:
-        if (line := keyed.get(x.key.strip())) and (t := x.text.strip()) and length(t) <= limit and t != line.text:
-            try:  # assignment skips Line's validators: a rewrite they refuse would be stored and fail the next read
-                line.text = Line.model_validate({**line.model_dump(), "text": t}).text
+        counts[x.key.strip()] += 1
+    for x in spoken.lines if spoken else []:
+        key = x.key.strip()
+        if not (line := keyed.get(key)):
+            continue
+        t = x.text.strip()
+        reason = None
+        if counts[key] != 1 or x.source_text != line.text:
+            reason = "source_identity"
+        elif x.source_meaning is None or x.source_meaning != x.rewritten_meaning:
+            reason = "meaning"
+        elif [c for c in t if c in ".,?!…"] != [c for c in line.text if c in ".,?!…"]:
+            reason = "punctuation"
+        else:
+            try:  # assignment skips Line's validators; validate before storing
+                t = Line.model_validate({**line.model_dump(), "text": t}).text
+                if not t or length(t) > limit:
+                    reason = "format"
             except ValidationError:
-                continue
+                reason = "format"
+        if reason:
+            retained.append({"key": key, "reason": reason})
+        elif t != line.text:
+            line.text = t
             changed += 1
-    return {**used, "spoken": len(keyed), "rewritten": changed}
+    return {**used, "spoken": len(keyed), "rewritten": changed, **({"retained": retained} if retained else {})}
 
 
 def generate_panels(expander, snap: dict, layout: list[dict], scene_ids: list[str], provider: str, model: str,
@@ -1201,6 +1255,9 @@ SFX_FRAME = _frame(DraftSfx(text="", size=_K, anchor=_K, rotation=_NUM), 4)
 SCENE_FRAME = _frame(DraftScene(key=_K, location=_K, staging=[_K] * MAX_STAGED), 2)
 EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
 ANSWER_FRAME = _frame(PanelsDraft(scenes=[], extras=[], panels=[]), 0)
+_MEANING = SpokenMeaning(actor="가" * 64, recipient="가" * 64, action="가" * 200,
+                         speech_act="statement", negated=False, register_level="informal")
+SPOKEN_LINE_FRAME = _frame(SpokenLine(key=_K, text="", source_text="", source_meaning=_MEANING, rewritten_meaning=_MEANING), 2)
 
 
 def budget(snap: dict, provider: str, local_context: int) -> dict:
