@@ -1,7 +1,8 @@
 # Dialogue action roles
 
 Status: implementation, bounded paid verification, browser save/reopen and the lettered example
-are complete. The person's acceptance is pending. This is not a completion receipt.
+are complete. The person accepted the wording and lettered example on 2026-11-13.
+The server-owned repository gate remains pending.
 
 ## Shared path and reproduced failure
 
@@ -290,4 +291,8 @@ returned `18 passed in 7.67s`, without warnings:
 Frontend product code, HTTP contracts and persisted document schemas did not change, so API
 type generation and a frontend rebuild were unnecessary. The actual browser flow and export
 were checked instead. No repository-wide pytest command or hosted CI dispatch was run.
-User judgment and the server-owned repository gate remain pending.
+The person selected `Accept wording (Recommended)` after seeing the five before/after lines,
+the actual lettered PNG link, the 0/15 final semantic/format failure counts and the actual
+11-request spend. This explicitly accepts the demonstrated wording and exported example.
+It does not authorize merging or an independent review. No further paid call was made.
+The server-owned repository gate remains pending.
