@@ -11,6 +11,7 @@ The situation and the answer stay Korean: nothing here goes through the image-id
 
 import itertools
 import json
+import re
 import statistics
 import unicodedata
 import uuid
@@ -47,6 +48,7 @@ from studio.comic.models import (
     SETTING,
     Angle,
     Beats,
+    CastRef,
     CraftChange,
     Emotion,
     EpisodeSettings,
@@ -1089,12 +1091,17 @@ def lengthen(expander, draft: PanelsDraft, provider: str, model: str, check_canc
     return usage
 
 
+SpokenActor = CastRef | Annotated[str, StringConstraints(pattern=r"^entity:.{1,48}$")] | Literal["none"]
+
+
 class SpokenMeaning(BaseModel):
     """The model's separate readings of the source and candidate, within the same call."""
 
-    actor: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
-    recipient: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)] | None
+    actor: SpokenActor
+    recipient: SpokenActor | None
     action: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    qualifiers: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+    tense: Literal["past", "present", "future", "unspecified"]
     speech_act: Literal["offer", "request", "refusal", "question", "statement", "other"]
     negated: bool
     register_level: Literal["informal", "polite", "formal", "mixed", "neutral"]
@@ -1134,13 +1141,30 @@ SPOKEN = """\
 행동하는 사람과 받는 사람, 부정의 범위를 바꾸지 마라. 확신할 수 없으면 원문을 그대로 답하라.
 - 받은 key마다 하나씩 답하라. source_text에는 원문을 그대로 복사하라.
 - source_meaning은 원문에서 먼저, rewritten_meaning은 완성된 text에서 별도로 읽어라. \
-actor(실제로 행동할 사람), recipient(그 행동을 받는 사람, 없으면 null)는 주어진 인물 ref를 써라. \
-사물이나 날씨는 짧은 고유 명칭을 쓰고, 행동이 없으면 actor는 none으로 써라. \
+actor(실제로 행동할 사람), recipient(그 행동을 받는 사람, 없으면 null)는 이름이 아니라 주어진 인물 ref(예: lead:1)를 그대로 써라. \
+사물이나 날씨는 entity:로 시작하는 고유 명칭(예: entity:rain)을 쓰고, 행동이 없으면 actor는 none으로 써라. \
 action은 행동과 대상을 짧은 기본형으로, 같은 행동은 같은 표현으로 써라. \
+qualifiers에는 소유자, 이유, 조건, 능력, 대상의 한정 등 action만으로 담지 못한 정보를 모두 써라. 없으면 빈 문자열이다. \
+tense는 past, present, future, unspecified 중 하나로 사건의 시제를 각각 읽어라. 내레이션도 과거를 현재로 바꾸지 마라. \
+원문과 완성된 text에서 각각 읽고 같은 정보만 같은 표현으로 써라. 문맥에서 잃어버린 정보를 채워 넣어 같다고 하지 마라. \
+특히 내 짐이 무거워서 남을 못 돕는 말과 남의 짐이 무거워서 못 드는 말을 구분하고, 도움을 주는 뜻의 주다·드리다를 지워 뜻을 흐리지 마라. \
 speech_act는 offer(제안), request(부탁), refusal(거절), question(질문), statement(서술), other 중 하나다. \
 negated는 그 행동을 부정하는지, register_level은 informal, polite, formal, mixed, neutral 중 하나다. \
 여러 행동이나 중의성 때문에 이 한 묶음으로 뜻을 다 담을 수 없으면 두 meaning을 null로 쓰고 원문을 유지하라. \
 두 meaning이 다르면 text를 원문으로 되돌리고 다시 읽어라."""
+
+
+def narration_past(text: str) -> tuple[bool, ...] | None:
+    """Past markers in plain Korean declaratives; unknown endings keep their original wording."""
+    # shortcut: only plain -다 narration is parsed; keep other forms until broader grammar is justified.
+    out = []
+    for sentence in filter(None, (s.strip() for s in re.split(r"[.!?…]+", text))):
+        if len(sentence) < 2 or not sentence.endswith("다"):
+            return None
+        ending = sentence[-2]
+        # Korean past -았/었- also contracts to 갔/왔/했/렸; present 있다 and future -겠다 are exceptions.
+        out.append("가" <= ending <= "힣" and (ord(ending) - ord("가")) % 28 == 20 and ending not in ("있", "겠"))
+    return tuple(out) or None
 
 
 def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, check_cancel, context: int | None) -> dict | None:
@@ -1195,8 +1219,15 @@ def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, ch
             reason = "source_identity"
         elif x.source_meaning is None or x.source_meaning != x.rewritten_meaning:
             reason = "meaning"
+        elif any(r and r.startswith(("lead:", "extra:")) and r not in names
+                 for r in (x.source_meaning.actor, x.source_meaning.recipient)):
+            reason = "meaning"
         elif [c for c in t if c in ".,?!…"] != [c for c in line.text if c in ".,?!…"]:
             reason = "punctuation"
+        elif (line.emotion == "narration" or line.speaker_ref is None) and (
+            narration_past(line.text) is None or narration_past(t) != narration_past(line.text)
+        ):
+            reason = "narration_time"
         else:
             try:  # assignment skips Line's validators; validate before storing
                 t = Line.model_validate({**line.model_dump(), "text": t}).text
@@ -1255,8 +1286,8 @@ SFX_FRAME = _frame(DraftSfx(text="", size=_K, anchor=_K, rotation=_NUM), 4)
 SCENE_FRAME = _frame(DraftScene(key=_K, location=_K, staging=[_K] * MAX_STAGED), 2)
 EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
 ANSWER_FRAME = _frame(PanelsDraft(scenes=[], extras=[], panels=[]), 0)
-_MEANING = SpokenMeaning(actor="가" * 64, recipient="가" * 64, action="가" * 200,
-                         speech_act="statement", negated=False, register_level="informal")
+_MEANING = SpokenMeaning(actor="entity:" + "가" * 48, recipient="entity:" + "가" * 48, action="가" * 200,
+                         qualifiers="가" * 200, tense="unspecified", speech_act="statement", negated=False, register_level="informal")
 SPOKEN_LINE_FRAME = _frame(SpokenLine(key=_K, text="", source_text="", source_meaning=_MEANING, rewritten_meaning=_MEANING), 2)
 
 

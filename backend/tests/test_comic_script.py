@@ -902,7 +902,7 @@ def test_short_proses_are_lengthened_by_appended_sentences_before_the_answer_is_
 
 DIALOGUE_CASES = json.loads((Path(__file__).parent / "fixtures" / "dialogue_roles.json").read_text(encoding="utf-8"))
 GREETING_MEANING = {"actor": "none", "recipient": None, "action": "인사하다", "speech_act": "other",
-                    "negated": False, "register_level": "informal"}
+                    "qualifiers": "", "tense": "unspecified", "negated": False, "register_level": "informal"}
 
 
 def spoken_line(key, text, source="오랜만이야.", meaning=GREETING_MEANING, rewritten_meaning=None):
@@ -948,11 +948,13 @@ def test_dialogue_meaning_survives_generation_save_and_reopen(world, case, rever
 
 @pytest.mark.parametrize("field, value", [
     ("actor", "lead:8"), ("recipient", "lead:7"), ("action", "짐을 버리다"),
+    ("qualifiers", "다른 사람의 짐"),
     ("speech_act", "request"), ("negated", True), ("register_level", "polite"),
 ])
 def test_each_changed_meaning_field_retains_the_source(field, value):
     case = DIALOGUE_CASES[0]
     snap = psnap()
+    snap["leads"].append({"id": 8, "name": "준", "tags": "1boy"})
     doc = build_panels(snap, pnl("p1", 1, lines=[line(case["source"])]), *TWO[1:])
     before = doc.model_dump(mode="json")
     result = spoken_line("L1", case["expected"], case["source"], case["meaning"], {**case["meaning"], field: value})
@@ -963,7 +965,43 @@ def test_each_changed_meaning_field_retains_the_source(field, value):
     assert len(fake.sent) == 1
 
 
-@pytest.mark.parametrize("problem", ["duplicate", "wrong_source", "uncertain", "missing_meaning", "punctuation", "blank", "over_limit"])
+def test_a_lost_cause_or_beneficiary_in_the_actual_live_candidate_keeps_the_source():
+    snap = psnap()
+    snap["leads"].append({"id": 8, "name": "준", "tags": "1boy"})
+    source = "나도 내 상자가 무거워서 못 들어 줘."
+    doc = build_panels(snap, pnl("p1", 1, lines=[line(source)]), *TWO[1:])
+    meaning = {"actor": "lead:7", "recipient": "lead:8", "action": "상자를 들어 주다", "speech_act": "statement",
+               "qualifiers": "내 상자가 무거워서 상대의 상자를 더 들 수 없음", "tense": "present", "negated": True, "register_level": "informal"}
+    candidate = spoken_line("L1", "상자가 무거워서 못 들어.", source, meaning,
+                            {**meaning, "recipient": None, "qualifiers": "그 상자가 무거워서 들 수 없음"})
+    fake = Scripted(spoken=[json.dumps({"lines": [candidate]}, ensure_ascii=False)])
+    result = script.speak(fake, doc, snap, "gemini", "m", lambda: None, None)
+    assert doc.panels[0].lines[0].text == source and result["rewritten"] == 0
+    assert result["retained"] == [{"key": "L1", "reason": "meaning"}]
+
+
+def test_the_live_narration_candidate_cannot_change_past_tense_to_present():
+    snap = psnap()
+    case = DIALOGUE_CASES[7]
+    doc = build_panels(snap, pnl("p1", 1, lines=[{"speaker": None, "emotion": "narration", "text": case["source"]}]), *TWO[1:])
+    # The actual model labelled both readings past, even though its candidate was present tense.
+    candidate = spoken_line("L1", "비가 내린다.", case["source"], case["meaning"])
+    fake = Scripted(spoken=[json.dumps({"lines": [candidate]}, ensure_ascii=False)])
+    result = script.speak(fake, doc, snap, "gemini", "m", lambda: None, None)
+    assert doc.panels[0].lines[0].text == case["source"] and result["rewritten"] == 0
+    assert result["retained"] == [{"key": "L1", "reason": "narration_time"}]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("비가 내렸다.", (True,)), ("비가 왔다. 문은 닫혀 있었다.", (True, True)),
+    ("문이 닫혀 있다.", (False,)), ("곧 비가 오겠다.", (False,)),
+    ("비가 내린다.", (False,)), ("비 오는 오후.", None), ("", None),
+])
+def test_narration_past_markers_include_contractions_and_exclude_lexical_itda(text, expected):
+    assert script.narration_past(text) == expected
+
+
+@pytest.mark.parametrize("problem", ["duplicate", "wrong_source", "uncertain", "missing_meaning", "unknown_actor", "named_actor", "punctuation", "blank", "over_limit"])
 def test_untrusted_dialogue_answers_keep_the_original_without_retry(problem):
     snap = psnap()
     doc = build_panels(snap, *TWO)
@@ -975,6 +1013,9 @@ def test_untrusted_dialogue_answers_keep_the_original_without_retry(problem):
         item["source_meaning"] = item["rewritten_meaning"] = None
     elif problem == "missing_meaning":
         del item["source_meaning"]
+    elif problem in ("unknown_actor", "named_actor"):
+        item["source_meaning"] = item["rewritten_meaning"] = {**GREETING_MEANING,
+            "actor": "lead:999" if problem == "unknown_actor" else "수아"}
     elif problem == "punctuation":
         item["text"] = "오랜만?"
     elif problem == "blank":
