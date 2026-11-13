@@ -34,6 +34,15 @@ check runs after the frontend build, in the backend child before its imports, an
 before writing or printing the receipt. Backend imports must resolve to this checkout; child
 processes receive its explicit backend import path. A failed check produces no passing receipt.
 
+The guard also rejects untracked files under `backend/`, `tools/`, `frontend/` and `assets/`,
+including ignored files. It inventories names without importing the extra code. Installed
+frontend dependencies, editable-install metadata, lint/test caches and generated frontend or
+native build outputs are excluded from that source inventory. Python uses a fresh bytecode
+cache in the attempt directory for both the runner's production imports and the backend
+child; checkout bytecode caches do not supply those imports. Loose untracked bytecode and
+native Python modules in source directories are rejected like source files. Local wiki
+metadata remains outside the runtime scope. No extra files are deleted or staged.
+
 The frontend is built into the attempt's artifact directory from that checked checkout.
 Its generated HTML records the measured source commit; each browser stage reads that marker
 from the served document. The receipt cannot substitute the requested commit for a missing

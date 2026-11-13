@@ -1,6 +1,7 @@
 """Registered, credential-free editor flow; provider replies are deterministic test fixtures."""
 
 import argparse
+import importlib.util
 import json
 import os
 import runpy
@@ -25,6 +26,13 @@ def assert_reviewed_tree(head):
     result = subprocess.run(["git", "diff", "--quiet", head, "--", ".", ":(exclude).wiki/"],
                             cwd=REPO, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
     assert result.returncode == 0, "Runtime inputs differ from the reviewed commit"
+    # Include ignored files: ignore rules do not prevent imports or asset loading.
+    extra = subprocess.check_output([
+        "git", "ls-files", "--others", "-z", "--", "backend", "tools", "frontend", "assets",
+        ":!**/__pycache__/**", ":!**/*.egg-info/**", ":!**/.ruff_cache/**", ":!**/.pytest_cache/**",
+        ":!frontend/node_modules/**", ":!frontend/dist/**", ":!frontend/src-tauri/target/**", ":!frontend/src-tauri/gen/**",
+    ], cwd=REPO, timeout=30)
+    assert not extra, "Untracked runtime inputs are absent from the reviewed commit"
 
 
 def emit_receipt(root, receipt):
@@ -45,6 +53,7 @@ def cases():
 
 def serve(root):
     assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"])
+    assert sys.pycache_prefix == str(root / "pycache"), "Backend bytecode cache must be isolated"
     sys.path.insert(0, str(REPO / "backend"))
     from studio.comic import script
     from studio.engine import llm
@@ -104,20 +113,24 @@ def run_flow():
     assert not artifact.is_relative_to(REPO), "Artifacts must be outside the checkout"
     assert_reviewed_tree(head)
     sys.path.insert(0, str(REPO / "backend"))
+    package = importlib.util.find_spec("studio")
+    assert package and Path(package.origin).resolve() == REPO / "backend/studio/__init__.py", "Backend imports must come from the reviewed checkout"
+    artifact.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="comic-dialogue-", dir=artifact))
+    sys.pycache_prefix = str(root / "pycache")
     from studio import settings
     from studio.comic import script
 
     assert Path(settings.__file__).resolve() == REPO / "backend/studio/settings.py", "Backend imports must come from the reviewed checkout"
     assert Path(script.__file__).resolve() == REPO / "backend/studio/comic/script.py", "Backend imports must come from the reviewed checkout"
-    artifact.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix="comic-dialogue-", dir=artifact))
     (root / "data/models").mkdir(parents=True)
     (root / "provider.env").write_text("GEMINI_API_KEY=offline-verification-placeholder\n", encoding="utf-8")
     env = dict(os.environ)
     for key in settings.KNOWN:
         env.pop(key, None)
     env.update(STUDIO_DATA_DIR=str(root / "data"), STUDIO_ENV_FILE=str(root / "provider.env"), STUDIO_COMPILE="0",
-               STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root), PYTHONPATH=str(REPO / "backend"))
+               STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root), PYTHONPATH=str(REPO / "backend"),
+               PYTHONPYCACHEPREFIX=str(root / "pycache"))
     node = "node"
     processes, logs, stages = [], [], []
     command_count = 0

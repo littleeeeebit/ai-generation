@@ -3,7 +3,9 @@
 import importlib.util
 import json
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from studio.comic import dialogue
@@ -107,6 +109,82 @@ def test_dirty_tracked_inputs_cannot_start_or_certify_a_run(reviewed_repo, monke
         local.emit_receipt(tmp_path, {"head": head})
     assert not (tmp_path / "receipt.json").exists()
     assert "```local-evidence" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["backend/dependency.py", "backend/dependency/__init__.py",
+                                  "backend/dependency.pyc", "backend/dependency.pyd", "backend/studio/plugin.py",
+                                  "tools/dependency.py", "frontend/src/dependency.ts",
+                                  "frontend/vite.config.local.ts", "assets/comic/fonts/local.json"])
+@pytest.mark.parametrize("ignored", [False, True], ids=["untracked", "ignored"])
+def test_untracked_runtime_inputs_cannot_start_or_certify_a_run(reviewed_repo, monkeypatch, tmp_path, capsys, name, ignored):
+    """Runtime source and data must belong to the commit, regardless of Git ignore rules."""
+    repo, head = reviewed_repo
+    file = repo / name
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("unreviewed fixture\n", encoding="utf-8")
+    if ignored:
+        with (repo / ".git/info/exclude").open("a", encoding="utf-8") as excludes:
+            excludes.write("\n/" + name + "\n")
+    assert subprocess.run(["git", "check-ignore", "-q", name], cwd=repo, check=False).returncode == (0 if ignored else 1)
+    assert subprocess.run(["git", "diff", "--quiet", head], cwd=repo, check=False).returncode == 0
+    artifact = tmp_path / "attempt"
+    monkeypatch.setenv("WIKI_VERIFICATION_ARTIFACTS", str(artifact))
+    monkeypatch.setattr(local.tempfile, "mkdtemp", lambda **kw: pytest.fail("No runtime resources may be prepared"))
+    with pytest.raises(AssertionError, match="Untracked runtime inputs"):
+        local.assert_reviewed_tree(head)
+    with pytest.raises(AssertionError, match="Untracked runtime inputs"):
+        local.run_flow()
+    with pytest.raises(AssertionError, match="Untracked runtime inputs"):
+        local.serve(tmp_path)
+    assert not artifact.exists()
+    with pytest.raises(AssertionError, match="Untracked runtime inputs"):
+        local.emit_receipt(tmp_path, {"head": head})
+    assert not (tmp_path / "receipt.json").exists()
+    assert "```local-evidence" not in capsys.readouterr().out
+
+
+def test_generated_outputs_and_installed_dependencies_do_not_contaminate_source_inventory(reviewed_repo):
+    repo, head = reviewed_repo
+    for name in ["backend/__pycache__/runtime.cpython-312.pyc", "tools/__pycache__/fixture.cpython-312.pyc",
+                 "backend/.ruff_cache/index", "backend/.pytest_cache/index", "backend/example.egg-info/PKG-INFO",
+                 "frontend/node_modules/example/index.js", "frontend/dist/index.html",
+                 "frontend/src-tauri/target/state", "frontend/src-tauri/gen/state"]:
+        file = repo / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("generated fixture\n", encoding="utf-8")
+    local.assert_reviewed_tree(head)
+
+
+@pytest.mark.parametrize("prefix", [None, "outside/cache"], ids=["default-cache", "foreign-cache"])
+def test_backend_child_refuses_a_cache_outside_its_attempt(reviewed_repo, monkeypatch, tmp_path, prefix):
+    monkeypatch.setattr(local.sys, "pycache_prefix", prefix)
+    with pytest.raises(AssertionError, match="Backend bytecode cache must be isolated"):
+        local.serve(tmp_path)
+
+
+def test_runtime_uses_a_fresh_external_bytecode_cache(monkeypatch, tmp_path):
+    importlib.import_module("studio.comic.script")
+    identity(monkeypatch)
+    monkeypatch.setenv("WIKI_VERIFICATION_ARTIFACTS", str(tmp_path / "attempt"))
+    monkeypatch.setattr(local, "assert_reviewed_tree", lambda head: None)
+    monkeypatch.setattr(local.sys, "path", list(local.sys.path))
+    monkeypatch.setattr(local.sys, "pycache_prefix", None)
+    monkeypatch.setattr(local.socket, "socket", lambda: nullcontext(SimpleNamespace(bind=lambda address: None)))
+    run = local.subprocess.run
+
+    def inspect_cache(args, **kwargs):
+        if args[0] == "git":
+            return run(args, **kwargs)
+        cache = Path(local.sys.pycache_prefix)
+        assert cache.parent.parent == tmp_path / "attempt"
+        assert not cache.is_relative_to(local.REPO)
+        assert kwargs["env"]["PYTHONPYCACHEPREFIX"] == str(cache)
+        assert kwargs["env"]["PYTHONPATH"] == str(local.REPO / "backend")
+        raise RuntimeError("Cache boundary inspected before runtime commands")
+
+    monkeypatch.setattr(local.subprocess, "run", inspect_cache)
+    with pytest.raises(RuntimeError, match="Cache boundary inspected"):
+        local.run_flow()
 
 
 def test_clean_runtime_can_emit_evidence_with_unrelated_wiki_metadata(reviewed_repo, tmp_path, capsys):

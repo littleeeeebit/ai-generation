@@ -1178,3 +1178,42 @@ This failed attempt is retained under
 After this helper adjustment, the focused tests above passed again and
 `node --check tools/verify_dialogue_roles.mjs` returned code 0. The test cleanup audit still
 requires no removals.
+
+## Review round 4: reject untracked runtime inputs
+
+Finding F2 exposed an incomplete input inventory in the previous repair. Comparing tracked
+files with a commit cannot establish that all local import candidates belong to it: new
+modules can shadow installed dependencies without changing a tracked diff. Re-analysis
+therefore followed the actual Python import roots, the frontend build inputs and the receipt
+exit, rather than adding more selected-module path assertions.
+
+The property `test_untracked_runtime_inputs_cannot_start_or_certify_a_run` failed all 18 table
+cases before the fix, with an unchanged tracked diff in every temporary repository. The
+table covers ordinary and ignored additions, module/package source, loose bytecode, native
+Python modules, nested backend modules, tool imports, frontend source/configuration and
+asset data. Its fixture files contain inert text and are never imported. After the fix,
+each case refuses the shared guard, runner startup, backend-child startup and both receipt
+outputs. It does not reproduce the finding by installing or executing a shadow dependency.
+
+The shared guard now inventories all untracked paths, including ignored paths, under the
+four runtime source roots before the existing lifecycle boundaries. In addition to backend
+inputs, the audit counts three other affected source areas: tools, frontend and assets.
+Installed dependencies and generated caches/build outputs remain environment artifacts;
+the command neither removes nor stages them. Python's cache directory is instead created
+fresh outside the checkout and passed to the backend child before imports. Child startup
+refuses the default cache or a foreign cache, so excluding checkout bytecode caches does not
+allow them to supply the registered runtime. The existing tracked-file and source-origin
+checks remain in place. The single guarded emitter still owns both receipt outputs.
+
+Test cleanup audited every case in `backend/tests/test_dialogue_local_verification.py` and
+the unchanged spending guards in `backend/tests/test_dialogue_verification.py`. The earlier
+tracked-change table and the new untracked-input table guard distinct regressions; the
+positive generated-output case and cache-boundary cases remain necessary. No obsolete tests,
+duplicates, skips or xfails required removal. Through the required conda environment,
+`python -m pytest backend/tests/test_dialogue_local_verification.py -q --tb=short` returned
+`51 passed in 60.98s (0:01:00)`. The same environment's
+`python -m ruff check tools/verify_dialogue_local.py backend/tests/test_dialogue_local_verification.py`
+returned `All checks passed!`. Production dialogue rules, accepted wording and paid-call
+limits are unchanged. The registered API/browser command runs after committing these inputs;
+its current-commit receipt remains outside Git. Final repository verification and receipt
+judgment remain server-owned.
