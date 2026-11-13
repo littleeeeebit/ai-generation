@@ -2,8 +2,9 @@
 
 Status: the primary generation prompt now leads with native Korean dialogue guidance, and
 the secondary Kiwi/BM25 check permits contextually recoverable personal-pronoun ellipsis.
-This latest prompt has not yet completed paid app/export verification. The previous explicit
-subject examples were not accepted for this requirement, and no completion report is issued.
+The latest prompt completed paid app verification from story-only input, save/reopen and two
+focused lettered previews on 2026-11-13. The person's judgment of this wording remains pending;
+the previous explicit-subject examples are not substituted for that acceptance.
 
 ## Current requirement: native Korean first, secondary keyword checks
 
@@ -754,3 +755,159 @@ request, before any prose-lengthening or repair work. The verifier's request lim
 twelve. Increasing that limit requires the person's decision; no ledger reset, automatic
 provider fallback, additional runtime semantic-model stage or increased repair limit is used.
 The new primary output, export and wording acceptance remain pending.
+
+## Native Korean app verification and final review repair, 2026-11-13
+
+The person selected `Raise total to 20 (Recommended)`: Google Gemini API,
+`gemini-3.5-flash-lite`, an estimated additional $0.02–$0.08, twenty cumulative physical
+requests including SDK retries, and the unchanged cumulative $0.50 cap. The existing ledger
+was retained with its eleven requests; it was neither reset nor copied into a fresh budget.
+Only the scratch verifier's request cap changed. Runtime generation and repair limits did not.
+
+### Actual primary output, then the secondary check
+
+The visible editor opened episode `c6f979e1-8c3f-48a7-b45b-a05423822f6c` from the separate
+`review-r1/korean-first-data` store. The browser selected Script, Panel script, Gemini and
+the approved model, then clicked Generate. Its input contained descriptive events, help
+directions and visual context, without dialogue to copy or a forced pronoun-heavy draft.
+The raw primary response already used these five lines:
+
+| Speaker and scene intent | Primary dialogue | Saved dialogue |
+| --- | --- | --- |
+| Mina offers to share Jun's load | 짐 나눠 들까? | 짐 나눠 들까? |
+| Mina asks Jun to hold her visible bag | 이거 좀 들어 줄래? | 이거 좀 들어 줄래? |
+| Mina declines receiving Jun's help | 안 들어 줘도 돼. | 안 들어 줘도 돼. |
+| Jun cannot help because his hands are full | 손이 꽉 차서 못 들어. | 손이 꽉 차서 못 들어. |
+| Jun privately recalls ongoing carrying in the past | 계속 나르고 있었잖아. | 계속 나르고 있었잖아. |
+
+The app made one primary request, one existing prose-lengthening request and one dialogue
+request. There was no schema repair, extra semantic-model stage or additional dialogue call.
+The dialogue pass kept all five lines unchanged. The browser clicked Accept, reloaded and
+reopened the script; all speaker references, emotions and saved page lines agreed with the
+run result. The first browser attempt timed out before submitting a provider request; its
+failure screenshot was retained. The completed attempt recorded no page or HTTP errors.
+
+### A local ambiguity found and closed
+
+The contextual omission guard previously treated a bare present ending as sufficient evidence
+of a first-person statement. Removing its personal subject and object can instead produce a
+command asking the listener for help. The denial property
+`test_keyword_filter_keeps_role_and_meaning_changes_out_after_ellipsis` reproduced three
+failures for informal, polite and progressive forms before the fix. It now passes all
+nineteen cases. The guard requires a verified offer/request ending, a clear declarative
+ending, or past/ability evidence for the otherwise ambiguous endings. An ordinary question,
+reported speech or potentially imperative omission keeps the original wording.
+
+This change is in the one shared local acceptance helper. The production audit found one
+candidate-text assignment in `script.speak`, one caller in `generate_panels` and one recipe
+caller of that generator. The two user entry points, manual script generation and Run to end,
+therefore share the same boundary; there is no second rewrite assignment to repair. The
+Unicode punctuation check is also at that boundary. Its twenty-two punctuation/symbol forms
+remain covered in both removal-denied and preservation-accepted cases (forty-four cases).
+Nineteen inaccurate equal-certificate cases still deny changed meanings, and thirty-eight
+generation/save/reopen cases cover accepted reductions and rejected reversals.
+
+The primary app run preceded this final local tightening. After restarting the backend on
+the same isolated store, an offline replay passed its captured actual response through the
+final production dialogue function. All five texts and the complete script remained identical
+to saved readback, with zero network calls. Primary instructions were unchanged. This is an
+explicit reuse of unchanged model output, not a second claimed paid generation run.
+
+### Actual secondary output and lettered examples
+
+After that repair, one approved request exercised the production dialogue function with the
+nineteen-case pack. Twelve lines changed. The following are actual source and saved results:
+
+| Source | Saved result |
+| --- | --- |
+| 내가 너를 도와줄까? | 도와줄까? |
+| 네가 나를 도와줄래? | 도와줄래? |
+| 나는 네 짐을 들어 줄 수가 없어. | 네 짐 들어 줄 수 없어. |
+| 나는 네 짐을 들어 주고 있는 중이었어. | 네 짐 들어 주고 있었어. |
+| 나는 짐을 들어 주고 있는 중이었어. | 짐 들어 주고 있었어. |
+
+The source's offer, request, inability, past tense, ongoing aspect and register survived.
+The alternate narration proposal `비가 내리고 있었다.` was semantically safe, but outside
+the verified reduction rules for its source `비가 내리는 중이었다.`, so the source stayed.
+This is one conservative retention, not a semantic or format failure.
+
+The first preview exported the unprimed five-panel app result. A second, explicitly manual
+preview saved five actual secondary-pass outputs through the normal panel-script API in
+episode `f90ed423-87b5-4781-b827-bed9af7bb688`. Its first acceptance attempt was refused
+because newly assigned panel IDs did not match the existing frames. The fixture was corrected
+to use the split's frame IDs; the production check stayed intact. Save, acceptance and GET
+readback then agreed with the actual paid response. No model call or text edit was used to
+prepare this second preview, and it is not claimed as another primary-generation result.
+
+Both previews use agent-authored simple fixture artwork and manual balloon positions. The
+visible editor opened each episode and clicked Advanced, Export PNG. Both export preflights
+had no blocking or attention entries; both exports were ready and current. Canonical SVG
+text matched every saved line. Visual inspection of both actual 1702 × 2400 PNGs found
+readable fitted text and tails to the intended speakers; the final private thought retained
+its thought style. Artwork, page layout and automatic balloon placement are not acceptance
+claims of this dialogue task.
+
+Results remain ignored under `artifacts/dialogue-action-roles/review-r1/results/korean-first/`:
+
+- `serve-calls.json`, `episode-generated.json`, `episode-reopened.json`, browser receipts,
+  `export-readback.json`, the PNG/SVG and `final-guard-replay.json` retain the primary flow.
+- `current-calls.json` and `current-final.json` retain all nineteen raw secondary proposals,
+  final lines and usage. `rewrite-preview/` holds its separate manual preview and receipts.
+- Primary PNG SHA-256: `3b998a46dc8fcfdf84b6af5885c627f3a9769102e640267c9b19790054e77504`.
+- Secondary preview PNG SHA-256: `f64215c8b63d54d07b1fe968298d43f6e1b6b662a806471dfe0c08272672a4a3`.
+
+### Counts and checks after the final code change
+
+| Evaluated output | Lines | Semantic failures | Format failures |
+| --- | ---: | ---: | ---: |
+| Raw primary app draft | 5 | 0 | 0 |
+| Raw app dialogue proposals | 5 | 0 | 0 |
+| Raw nineteen-case dialogue proposals | 19 | 0 | 0 |
+| Final app and case-pack lines | 24 | 0 | 0 |
+
+Raw output observations total 29: semantic failures 0/29 and separately format failures 0/29.
+Final evaluated lines total 24, with 0/24 for each. The manual preview repeats five of those
+lines and does not inflate the denominator. One safe unsupported narration proposal was
+retained separately as described above. These focused observations do not establish general
+Korean semantic equivalence.
+
+Four new physical requests used 9,281 input and 2,962 output tokens, at rounded cost $0.010190.
+The shared ledger now records fifteen successful requests, 28,890 input and 10,470 output
+tokens, and $0.034849 cumulative cost; no usage is unknown. Five approved physical requests
+remain, but verification stopped because the required observations were obtained.
+
+The test cleanup audit covered both dialogue test files, the dialogue/prompt/persistence
+checks in `test_comic_script.py`, its nineteen-case fixture and the existing one-page
+Run to end caller. The hardcoded twelve-request test was folded into the stronger configured
+cap table for one, twelve and twenty requests, reopening the transport on every request to
+prove the ledger survives client lifetimes. All original twelve-request coverage remains.
+Current grammar properties, live-failure regressions, Unicode punctuation, false certificates,
+API persistence, line limits and runtime-budget checks remain enabled. No skip or xfail was
+removed or weakened.
+
+The final production code and audit were followed by the same focused node list from the
+generation-first checkpoint, including both full affected dialogue files, the nineteen
+false-certificate cases, generation/readback, actual lost-cause/narration regressions,
+untrusted answers, token-budget refusal, line validation, no-lead prompts, hosted/local
+prompt budgets and the one-page Run to end export caller:
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_dialogue_integrity.py backend/tests/test_dialogue_verification.py backend/tests/test_comic_script.py::test_an_inaccurate_equal_certificate_cannot_authorize_a_meaning_change backend/tests/test_comic_script.py::test_dialogue_meaning_survives_generation_save_and_reopen backend/tests/test_comic_script.py::test_a_lost_cause_or_beneficiary_in_the_actual_live_candidate_keeps_the_source backend/tests/test_comic_script.py::test_the_live_narration_candidate_cannot_change_past_tense_to_present backend/tests/test_comic_script.py::test_untrusted_dialogue_answers_keep_the_original_without_retry backend/tests/test_comic_script.py::test_a_dialogue_pass_that_cannot_fit_keeps_the_source_without_extra_calls backend/tests/test_comic_script.py::test_the_lines_are_rewritten_as_spoken_korean_within_the_limits_in_one_more_call backend/tests/test_comic_script.py::test_a_dialogue_rewrite_is_stored_only_as_a_valid_line_and_the_episode_reopens backend/tests/test_comic_script.py::test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys backend/tests/test_comic_script.py::test_panel_budget_is_checked_before_anything_is_sent backend/tests/test_comic_script.py::test_a_local_panel_call_asks_for_the_configured_context 'backend/tests/test_comic_runner.py::test_run_to_end_goes_from_the_situation_through_every_export[1]' -q
+```
+
+Result: `210 passed in 298.09s (0:04:58)`. Cleanup then combined nested resource contexts in
+the spending tests without changing their assertions. Their affected rerun,
+`python -m pytest backend/tests/test_dialogue_verification.py -q` in the same conda environment,
+returned `12 passed in 1.58s`. An earlier concurrent conda invocation failed during environment
+activation because its temporary file was locked, before tests ran; the sequential rerun
+above resolved that transport issue. `python -m ruff check backend/studio/comic/dialogue.py
+backend/tests/test_comic_dialogue_integrity.py backend/tests/test_dialogue_verification.py`
+returned `All checks passed!`. The older unrelated lint findings recorded above remain.
+
+No HTTP contract changed, so API type regeneration was unnecessary. No repository gate,
+full-directory test run, CI dispatch or independent review was started. The server owns
+final verification. The latest before/after wording and both exported examples still need
+the person's explicit judgment before completion; no done report or new PR publication is
+claimed here.
+The backend and Vite listeners were stopped by their verified process IDs after both exports;
+the scratch evidence and cumulative ledger remain available for inspection.

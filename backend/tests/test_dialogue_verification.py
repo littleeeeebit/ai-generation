@@ -12,20 +12,23 @@ verifier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verifier)
 
 
-def test_physical_requests_including_retries_stop_at_twelve(tmp_path):
+@pytest.mark.parametrize("cap", [1, 12, 20])
+def test_physical_requests_including_retries_stop_at_the_configured_cap(tmp_path, monkeypatch, cap):
+    monkeypatch.setattr(verifier, "CAP_REQUESTS", cap)
     seen = []
 
     def reply(request):
         seen.append(request)
         return httpx.Response(200, json={"usage": {"prompt_tokens": 100, "completion_tokens": 20}})
 
-    with httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(reply))) as client:
-        for _ in range(12):
+    for _ in range(cap):
+        with httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(reply))) as client:
             assert client.post(verifier.llm.GEMINI_URL + "chat/completions", json={"model": verifier.MODEL}).status_code == 200
-        with pytest.raises(RuntimeError, match="cap reached"):
-            client.post(verifier.llm.GEMINI_URL + "chat/completions", json={"model": verifier.MODEL})
+    with (httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(reply))) as client,
+          pytest.raises(RuntimeError, match="cap reached")):
+        client.post(verifier.llm.GEMINI_URL + "chat/completions", json={"model": verifier.MODEL})
     entries = json.loads((tmp_path / "usage.json").read_text())
-    assert len(seen) == len(entries) == 12
+    assert len(seen) == len(entries) == cap
     assert all(e["micro_usd"] == 80 and e["usage"] == "actual" for e in entries)
 
 
@@ -45,9 +48,9 @@ def test_unknown_usage_keeps_reservations_and_stops_before_fifty_cents(tmp_path,
                 client.post(verifier.llm.GEMINI_URL + "chat/completions", json={"model": verifier.MODEL})
             except httpx.ConnectError:
                 assert failure == "transport_error"
-    with httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(reply))) as client:
-        with pytest.raises(RuntimeError, match="cap reached"):
-            client.post(verifier.llm.GEMINI_URL + "chat/completions", json={"model": verifier.MODEL})
+    with (httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(reply))) as client,
+          pytest.raises(RuntimeError, match="cap reached")):
+        client.post(verifier.llm.GEMINI_URL + "chat/completions", json={"model": verifier.MODEL})
     entries = json.loads((tmp_path / "usage.json").read_text())
     assert len(seen) == len(entries) == 3
     assert 0 < sum(e["micro_usd"] for e in entries) <= verifier.CAP_MICRO_USD
@@ -60,16 +63,16 @@ def test_unknown_usage_keeps_reservations_and_stops_before_fifty_cents(tmp_path,
                                         (verifier.llm.GEMINI_URL + "chat/completions", "other-model")])
 def test_unapproved_destination_or_model_never_reaches_the_transport(tmp_path, url, model):
     seen = []
-    with httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(lambda r: seen.append(r)))) as client:
-        with pytest.raises(RuntimeError, match="approved Gemini"):
-            client.post(url, json={"model": model})
+    with (httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(lambda r: seen.append(r)))) as client,
+          pytest.raises(RuntimeError, match="approved Gemini")):
+        client.post(url, json={"model": model})
     assert seen == [] and not (tmp_path / "usage.json").exists()
 
 
 @pytest.mark.parametrize("field", ["max_tokens", "max_completion_tokens"])
 def test_a_request_cannot_raise_the_reserved_output_bound(tmp_path, field):
     seen = []
-    with httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(lambda r: seen.append(r)))) as client:
-        with pytest.raises(RuntimeError, match="output limit"):
-            client.post(verifier.llm.GEMINI_URL + "chat/completions", json={"model": verifier.MODEL, field: verifier.GEMINI_OUTPUT + 1})
+    with (httpx.Client(transport=verifier.CappedTransport(tmp_path, httpx.MockTransport(lambda r: seen.append(r)))) as client,
+          pytest.raises(RuntimeError, match="output limit")):
+        client.post(verifier.llm.GEMINI_URL + "chat/completions", json={"model": verifier.MODEL, field: verifier.GEMINI_OUTPUT + 1})
     assert seen == [] and not (tmp_path / "usage.json").exists()

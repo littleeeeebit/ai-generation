@@ -142,16 +142,20 @@ def discourse_actor(text, kiwi, context):
             return None
         question = any("QUESTION" in unicodedata.name(c, "") or "INTERROBANG" in unicodedata.name(c, "") for c in text)
         asking = endings[0] in ("ᆯ래", "ᆯ래요") and question
+        past = any(t.tag == "EP" and t.form in ("었", "았", "였") for t in tokens)
+        ability = any(t.form in ("있", "없") and auxiliary(tokens, i)
+                      and i and tokens[i - 1].tag in ("NNB", "JKS") for i, t in enumerate(tokens))
         if asking and context.get("emotion") == "thought":
             return None
         if asking:
             actor = "너"
-        elif endings[0] in ("ᆯ까", "ᆯ까요", "ᆯ게", "ᆯ게요") or not question and endings[0] in (
-            "어", "어요", "다", "ᆫ다", "는다", "습니다", "ᆸ니다", "야", "지", "죠", "네", "네요", "는데", "는데요"
+        elif endings[0] in ("ᆯ까", "ᆯ까요", "ᆯ게", "ᆯ게요") or not question and (
+            endings[0] in ("다", "ᆫ다", "는다", "습니다", "ᆸ니다")
+            or (past or ability) and endings[0] in ("어", "어요", "지", "죠", "네", "네요", "는데", "는데요")
         ):
             actor = "나"
         else:
-            return None  # an ordinary question or reported speech need not have the speaker as actor
+            return None  # bare present endings can become imperatives when their subject disappears
         explicit = [p for i in range(len(tokens)) if (p := subject(tokens, i)) is not None]
         if len(explicit) > 1 or any(("나" if p == "저" else p) != actor for p in explicit):
             return None

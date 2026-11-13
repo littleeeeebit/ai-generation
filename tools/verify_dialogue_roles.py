@@ -29,7 +29,7 @@ ROOT = REPO_ROOT / "artifacts/dialogue-action-roles/review-r1"
 RESULTS = ROOT / "results/korean-first"
 LEDGER = ROOT / "results/live"
 CAP_MICRO_USD = 500_000
-CAP_REQUESTS = 12
+CAP_REQUESTS = 20
 
 
 class CappedTransport(httpx.BaseTransport):

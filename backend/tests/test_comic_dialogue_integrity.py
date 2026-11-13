@@ -192,6 +192,9 @@ def test_korean_ellipsis_preserves_the_contextual_speaker_and_listener(source, c
     pytest.param("내가 너를 도와줄 거야？", "도와줄 거야？", id="fullwidth_question_actor"),
     pytest.param("내가 너를 도와주고 있니.", "도와주고 있니.", id="interrogative_ending_without_mark"),
     pytest.param("내가 너를 도와준대.", "도와준대.", id="reported_actor"),
+    pytest.param("내가 너를 도와줘.", "도와줘.", id="statement_to_imperative"),
+    pytest.param("제가 너를 도와줘요.", "도와줘요.", id="polite_statement_to_imperative"),
+    pytest.param("내가 너를 도와주고 있어.", "도와주고 있어.", id="progressive_to_instruction"),
 ])
 def test_keyword_filter_keeps_role_and_meaning_changes_out_after_ellipsis(source, candidate):
     assert dialogue.surface_edits({"L1": source}, {"L1": candidate}, {"L1": CONVERSATION}) == set()
