@@ -105,3 +105,56 @@ def test_identical_bm25_keyword_scores_cannot_authorize_exchanged_roles(monkeypa
     assert dialogue.surface_edits({"L1": source, "L2": reversed_roles}, {"L1": reversed_roles}) == set()
     assert len(seen) == 1 and seen[0][0] == seen[0][1] and seen[0][0] > 0
 
+
+@pytest.mark.parametrize("source, candidate, recipient", [
+    pytest.param("제가 상자를 들고 있는 중입니다.", "제가 상자를 들고 있습니다.", None, id="formal_progressive"),
+    pytest.param("제가 상자를 들고 있는 중이에요.", "제가 상자를 들고 있어요.", None, id="polite_progressive"),
+    pytest.param("나는 네 상자를 들어 줄 수가 없어.", "난 네 상자 들어 줄 수 없어.", "lead:8", id="live_modal_chain"),
+    pytest.param("나는 네 짐을 들어 주고 있는 중이었어.", "난 네 짐 들어 주고 있었어.", "lead:8", id="live_progressive_chain"),
+])
+def test_formal_and_actual_model_reductions_preserve_the_line_metadata(source, candidate, recipient):
+    snap = psnap()
+    snap["leads"].append({"id": 8, "name": "준", "tags": "1boy"})
+    doc = build_panels(snap, pnl("p1", 1, cast=("c1", "c2"), lines=[line(source)]), *TWO[1:])
+    intended = {"actor": "lead:7", "recipient": recipient, "speech_act": "statement"}
+    fake = Scripted(spoken=[json.dumps({"lines": [spoken_line("L1", candidate, source, intended)]}, ensure_ascii=False)])
+    before = doc.panels[0].lines[0].model_dump()
+    result = script.speak(fake, doc, snap, "gemini", "m", lambda: None, None)
+    assert doc.panels[0].lines[0].model_dump() == {**before, "text": candidate}
+    assert result["rewritten"] == 1 and len(fake.sent) == 1
+
+
+@pytest.mark.parametrize("source, candidate", [
+    pytest.param("내가 네 짐을 들어 줄까?", "네가 내 짐 들어 줄까?", id="reversed_roles"),
+    pytest.param("내가 네 짐을 들어 줄까?", "내가 네 짐 들어 줄래?", id="request_for_offer"),
+    pytest.param("내가 네 짐을 들어 줄까?", "내가 네 짐 들까?", id="lost_beneficiary"),
+    pytest.param("내가 네 짐을 들어 줄까?", "네 짐 들어 줄까?", id="lost_actor"),
+    pytest.param("네 짐을 들어 줄까?", "네 짐 들어 줄까?", id="implicit_actor"),
+    pytest.param("내가 네 짐을 들면 준이 웃어.", "내가 네 짐 들면 준이 웃어.", id="multiple_clauses"),
+    pytest.param("나는 네 짐을 들어 줄 수가 없어.", "난 네 짐을 들어 줄 수 있어.", id="lost_negation"),
+    pytest.param("나는 네 짐을 들어 줄 수도 있어.", "난 네 짐을 들어 줄 수 있어.", id="lost_additive"),
+    pytest.param("나는 네 짐을 들어 줄 수만 있어.", "난 네 짐을 들어 줄 수 있어.", id="lost_restriction"),
+    pytest.param("내가 네 짐을 들어 줄 수밖에 없어.", "내가 네 짐을 들어 줄 수 있어.", id="lost_obligation"),
+    pytest.param("제가 상자를 들고 있는 중이었습니다.", "제가 상자를 들고 있습니다.", id="lost_past"),
+    pytest.param("제가 상자를 들고 있는 중입니다.", "제가 상자를 들고 있어.", id="lost_register"),
+    pytest.param("내가 네 짐을 들어 주고 있는 중이야.", "내가 네 짐을 들어 주려고 해.", id="progressive_to_intention"),
+    pytest.param("내가 네 짐을 들어 주는 것이 사실이야.", "내가 네 짐을 들어 줘.", id="assertion_frame"),
+    pytest.param("내가 '너를' 적는다.", "내가 '너' 적는다.", id="quoted_literal_object"),
+])
+def test_particle_and_predicate_reduction_cannot_remove_required_meaning(source, candidate):
+    assert dialogue.surface_edits({"L1": source}, {"L1": candidate}) == set()
+
+
+@pytest.mark.parametrize("source, candidate", [
+    ("그가 기다리고 있는 중이다.", "그가 기다리고 있다."),
+    ("그가 일하고 있는 중이야.", "그가 일하고 있어."),
+    ("그가 쉬고 있는 중이에요.", "그가 쉬고 있어요."),
+    ("그가 공부하고 있는 중입니다.", "그가 공부하고 있습니다."),
+    ("그가 달리고 있는 중이었다.", "그가 달리고 있었다."),
+    ("그가 걷고 있는 중이었어.", "그가 걷고 있었어."),
+    ("그가 먹고 있는 중이었어요.", "그가 먹고 있었어요."),
+    ("그가 청소하고 있는 중이었습니다.", "그가 청소하고 있었습니다."),
+])
+def test_progressive_reductions_keep_tense_and_register_for_unfamiliar_actions(source, candidate):
+    assert dialogue.surface_edits({"L1": source}, {"L1": candidate}) == {"L1"}
+

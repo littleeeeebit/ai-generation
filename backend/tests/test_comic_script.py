@@ -940,8 +940,9 @@ def test_dialogue_meaning_survives_generation_save_and_reopen(world, case, rever
     assert ep["script"]["panels_status"] == "review"
     doc = ep["script"]["panels"]
     actual = doc["panels"][0]["lines"][0]
-    # Even meaning-preserving paraphrases exceed the approved surface-edit contract.
-    assert actual["text"] == case["source"]
+    # Only verified reductions may replace the source; broad paraphrases still retain it.
+    expected = case["expected"] if not reversed_roles and case.get("accept_expected") else case["source"]
+    assert actual["text"] == expected
     assert actual["emotion"] == case.get("emotion", "normal")
     assert actual["speaker_ref"] == (None if case["speaker"] is None else doc["panels"][0]["cast_refs"][
         0 if case["speaker"] == "lead:7" else 1])

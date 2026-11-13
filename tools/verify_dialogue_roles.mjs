@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
-const root = fileURLToPath(new URL('../artifacts/dialogue-action-roles/review-r1/results/live/', import.meta.url))
+const root = fileURLToPath(new URL('../artifacts/dialogue-action-roles/review-r1/results/grammar/', import.meta.url))
 await mkdir(root, { recursive: true })
 const action = process.argv[2]
 assert(['seed', 'inspect', 'generate', 'accept', 'export'].includes(action))
@@ -24,11 +24,11 @@ if (action === 'seed') {
     : await api('/characters', 'POST', { name: '준', tags: '1boy, black hair, blue hoodie' })
   let ep = held ? await api(`/comics/${held.id}`) : await api('/comics', 'POST', { title: '짐을 들어 줄까?', page_count: 1 })
   const summaries = [
-    '가게 앞에서 미나는 준이 든 상자를 보며 자신이 준의 상자를 들어 주겠다고 제안한다. 미나의 대사는 "내가 네 상자를 들어 줄까?"라는 뜻의 의문문이다. 준에게 자기 짐을 들어 달라는 부탁이 아니다.',
-    '이번에는 미나가 자기 가방을 가리키며 준에게 자신의 가방을 들어 달라고 부탁한다. 미나가 말하며 준이 행동하고 미나가 도움을 받는다.',
+    '가게 앞에서 미나는 준이 든 상자를 보며 자신이 준의 상자를 들어 주겠다고 제안한다. 컷 대본 초안에는 "내가 네 상자를 들어 줄까?"를 그대로 쓴다. 준에게 자기 짐을 들어 달라는 부탁이 아니다.',
+    '이번에는 미나가 자기 가방을 가리키며 준에게 자신의 가방을 들어 달라고 부탁한다. 컷 대본 초안에는 "네가 내 가방을 들어 줄래?"를 그대로 쓴다. 미나가 말하며 준이 행동하고 미나가 도움을 받는다.',
     '준이 손을 내밀자 미나는 준이 자기 가방을 들어 줄 필요는 없다고 거절한다. 미나가 도움을 받지 않겠다는 말이며 준을 돕지 않겠다는 말이 아니다.',
-    '준은 무거운 상자를 가리키며 자신은 미나의 상자를 들어 줄 수 없다고 말한다. 준이 행동할 수 없고 미나가 도움을 받지 못한다. 부정을 유지한다.',
-    '마지막에는 준이 미나의 작은 봉투를 보며 자신이 미나의 봉투를 들어 주겠다고 제안한다. 준이 말하고 행동하며 미나가 도움을 받는다. 앞의 제안과 화자가 바뀐다.',
+    '준은 무거운 상자를 가리키며 자신은 미나의 상자를 들어 줄 수 없다고 말한다. 컷 대본 초안에는 "나는 네 상자를 들어 줄 수가 없어."를 그대로 쓴다. 준이 행동할 수 없고 미나가 도움을 받지 못한다. 부정을 유지한다.',
+    '준은 조금 전 미나를 도왔던 일을 회상한다. 컷 대본 초안에는 "나는 네 짐을 들어 주고 있는 중이었어."를 그대로 쓴다. 준이 행동하고 미나가 도움을 받았으며, 과거에 계속 돕고 있었다는 뜻이다.',
   ]
   ep = await api(`/comics/${ep.id}/beats`, 'PUT', { expected_revision: ep.revision,
     beats: { beats: summaries.map((summary) => ({ summary, scene_hint: '가게 앞 오후', purpose: '도움의 방향을 분명히 함', cast_refs: [mina.id, jun.id] })) } })
@@ -36,7 +36,7 @@ if (action === 'seed') {
   await writeFile(`${root}/episode.json`, JSON.stringify(ep, null, 2))
   ep = await api(`/comics/${ep.id}/page-split`, 'PUT', { expected_revision: ep.revision, split: { pages: [{
     id: ep.pages[0].id, index: 0, side: 'left', beat_ids: ep.script.beats.beats.map((b) => b.id),
-    summary: '가게 앞에서 두 친구 미나와 준이 짐을 옮긴다. 다섯 비트를 각각 한 컷씩 그려 순서대로 제안, 부탁, 거절, 불가능, 화자를 바꾼 제안을 보여 준다. 둘은 서로 반말을 쓴다.',
+    summary: '가게 앞에서 두 친구 미나와 준이 짐을 옮긴다. 다섯 비트를 각각 한 컷씩 그려 제안, 부탁, 거절, 불가능, 준이 과거에 미나를 돕고 있었던 회상을 보여 준다. 둘은 서로 반말을 쓴다.',
     target_panel_count: 5,
   }] } })
   ep = await api(`/comics/${ep.id}/stages/pages/accept`, 'POST', { expected_revision: ep.revision, input_hash: ep.script.split_hash })

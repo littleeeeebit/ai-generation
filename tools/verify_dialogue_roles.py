@@ -1,8 +1,8 @@
 """Approved dialogue verification only; production server and replays share a durable spend cap.
 
 Run through the ai-generation conda environment, with STUDIO_DATA_DIR set to the isolated
-artifacts/dialogue-action-roles/review-r1/data directory. `serve` runs studio.server on 8765;
-`baseline` and `current` each replay the tracked ten-case input once. Results stay ignored.
+artifacts/dialogue-action-roles/review-r1/grammar-data directory. `serve` runs studio.server on
+8765; replays use the tracked case pack. This continuation shares the original approved ledger.
 """
 
 import argparse
@@ -26,7 +26,8 @@ from studio.settings import GEMINI_OUTPUT, REPO_ROOT, load
 
 MODEL = "gemini-3.5-flash-lite"
 ROOT = REPO_ROOT / "artifacts/dialogue-action-roles/review-r1"
-RESULTS = ROOT / "results/live"
+RESULTS = ROOT / "results/grammar"
+LEDGER = ROOT / "results/live"
 CAP_MICRO_USD = 500_000
 CAP_REQUESTS = 12
 
@@ -93,7 +94,7 @@ class CappedTransport(httpx.BaseTransport):
 def case_pack():
     cases = json.loads((REPO_ROOT / "backend/tests/fixtures/dialogue_roles.json").read_text(encoding="utf-8"))
     scene = models.Scene(setting="A shop doorway on a rainy afternoon.")
-    pages = [uuid.uuid4(), uuid.uuid4()]
+    pages = [uuid.uuid4() for _ in range(math.ceil(len(cases) / 5))]
     doc = models.PanelsScript(scenes=[scene], panels=[models.PanelScript(
         page_id=pages[i // 5], order=i % 5, scene_id=scene.id, cast_refs=["lead:7", "lead:8"],
         shot="wide", angle="eye_level", prose=c["context"],
@@ -135,16 +136,13 @@ def artwork():
                 draw.ellipse((x + 10, y - 5, x + 15, y), fill="#30343b")
                 draw.arc((x - 10, y, x + 10, y + 18), 10, 170, fill="#725546", width=2)
                 draw.text((x - 26, y + 212), name, font=font, fill="#3a3935")
-            if i in (0, 3):
+            if i in (0, 3, 4):
                 x, y = width * .28, height * .54
                 draw.rectangle((x - 67, y + 60, x + 67, y + 135), fill="#cca676", outline="#775b3d", width=4)
                 draw.line((x, y + 62, x, y + 132), fill="#f0d7a9", width=10)
             if i in (1, 2):
                 x, y = width * .72, height * .54
                 draw.rounded_rectangle((x + 25, y + 95, x + 85, y + 165), radius=8, fill="#9a714e", outline="#674f37", width=3)
-            if i == 4:
-                x, y = width * .72, height * .54
-                draw.rectangle((x - 37, y + 75, x + 37, y + 117), fill="white", outline="#77736d", width=2)
             path = RESULTS / f"manual-panel-{i + 1}.png"
             image.save(path)
             ep = api.post(f"/comics/{ep['id']}/imports", data={"panel_id": panel["id"], "expected_revision": ep["revision"]},
@@ -174,11 +172,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("action", choices=("serve", "baseline", "current", "artwork"))
     args = ap.parse_args()
-    if Path(os.environ.get("STUDIO_DATA_DIR", "")).resolve() != (ROOT / "data").resolve():
+    if Path(os.environ.get("STUDIO_DATA_DIR", "")).resolve() != (ROOT / "grammar-data").resolve():
         raise SystemExit("verification requires its isolated STUDIO_DATA_DIR")
     load()  # The app loads credentials normally; never print or copy them to a command or file.
     # Settings edits in the scratch browser must not write the installation's environment file.
-    scratch_env = ROOT / "provider.env"
+    scratch_env = ROOT / "grammar-provider.env"
     scratch_env.parent.mkdir(parents=True, exist_ok=True)
     scratch_env.touch(exist_ok=True)
     os.environ["STUDIO_ENV_FILE"] = str(scratch_env)
@@ -187,7 +185,7 @@ def main():
     if args.action == "artwork":
         artwork()
         return
-    transport = CappedTransport(RESULTS, httpx.HTTPTransport())
+    transport = CappedTransport(LEDGER, httpx.HTTPTransport())
     with openai.OpenAI(api_key=os.environ.get("GEMINI_API_KEY") or "missing", base_url=llm.GEMINI_URL,
                        timeout=llm.TIMEOUTS["gemini"], max_retries=2,
                        http_client=httpx.Client(transport=transport)) as client:

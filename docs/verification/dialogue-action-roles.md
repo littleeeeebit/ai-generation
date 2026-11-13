@@ -1,11 +1,43 @@
 # Dialogue action roles
 
-Status: review round 1's role-reversal and punctuation findings are repaired by the
-user-selected conservative Kiwi/BM25 policy. A new isolated app run, save/reopen and lettered
-export completed within the newly approved cap. Acceptance of this new wording and example
-is pending; the earlier acceptance and gate belonged to the superseded implementation.
+Status: the four-contraction-only replacement was too restrictive to remove wordy dialogue.
+The current Kiwi/BM25 guard also accepts verified particle and redundant-predicate reductions.
+The app now saves and exports actual shortened lines. Acceptance of this latest wording and
+example remains pending; prior acceptance and gate results belong to superseded code.
 
-## Current acceptance policy after review round 1
+## Current requirement: remove redundant particles and predicate frames
+
+The person clarified that redundant Korean grammatical particles and predicates must actually
+be removed. The prior four-contraction restriction did not meet that naturalness requirement.
+The shared guard now canonicalizes three additional grammar families before BM25 retrieval
+and ordered-word comparison:
+
+- An object-case particle may be omitted in a simple sentence with one explicit actor and
+  one main predicate chain. Both ordinary subject markers and a personal-pronoun topic
+  subject are recognized. Subject, possessor, recipient and contrast markers stay intact.
+- The extra `가` in an ability expression such as `할 수가 없다` may disappear. The ability
+  operator and its negation stay; `도`, `만` and `밖에` are not stopwords.
+- The duplicated progressive frame `하고 있는 중이다` may become `하고 있다`. Eight supported
+  endings preserve present/past, informal/polite/formal register and ongoing aspect. The
+  main action and beneficiary auxiliaries are not removed.
+
+Kiwi's two best readings must agree on every character-span edit. Predicate reductions run
+before particle analysis, so combined edits see the same intermediate sentence. Recognized
+auxiliary chains remain in the text even when Kiwi tags an auxiliary as a lexical verb in
+its alternate reading. Lines containing quote/bracket tokens keep their wording during
+grammatical rewriting, because changing literal spelling can change what is being quoted.
+Unchanged pronoun spellings do not prevent an independent, verified predicate reduction;
+changing a pronoun contraction still requires agreement in both spellings.
+
+BM25 uses the resulting canonical keywords, then the guard requires equal ordered canonical
+morphemes and wording. Keyword ties, model certificates and a general similarity threshold
+cannot authorize deletion. The caller still checks source identity, punctuation/symbols,
+the final normalized line and existing limits before the shared assignment. No model call,
+repair limit, HTTP contract or stored-document format was added or changed. Unrecognized
+paraphrases retain their original wording. This is a bounded grammar policy, not permission
+to delete any predicate that sounds verbose.
+
+## First replacement guard (superseded by the clarification above)
 
 The person selected verifiable surface edits and specifically required keyword BM25 with
 Kiwi Korean morphology. The local guard accepts four whole-word pronoun contractions
@@ -526,3 +558,90 @@ tuple binding and the verifier's explicitly pinned baseline-source execution. Im
 introduced no new lint finding. `git diff --check` passes. No `verification.toml` is present;
 no whole-directory pytest, repository gate or CI dispatch was run. Server-owned final
 verification remains pending, as does the person's new wording acceptance.
+
+## Actual particle and predicate reductions, 2026-11-13
+
+The continuation used the same approved Gemini model and the same durable review-round
+ledger, with four requests already recorded. It did not reset the 12-request / $0.50 cap.
+New records live under `review-r1/results/grammar/`, the new owned store is
+`review-r1/grammar-data`, and Settings uses `review-r1/grammar-provider.env`. Previous data,
+requests, examples and the original task's separate ledger remain intact.
+
+The agent-authored beats specify five raw lines so the normal panel-generation flow can
+demonstrate actual reductions rather than accepting already-short dialogue. The first app
+attempt generated correct sources and valid shortened candidates, but retained the last two:
+the guard handled ordinary subject markers and missed the explicit topic subject in `나는`.
+Two correct-outcome regressions reproduced those refusals before the shared repair. The
+repair recognizes the topic subject and retained auxiliary/modal chain; it does not substitute
+episode text. The first attempt's generated script and browser receipt/screenshot are retained
+under `grammar/attempt1/`, and its three raw calls remain in the ledger and call capture.
+
+After restarting the backend, the agent used the same visible app controls to generate again.
+Both app attempts used one draft call, one prose-lengthening call and one rewrite call, with
+no schema repair or additional semantic-model stage. The second attempt accepted all four
+shortenings and kept the refusal line unchanged:
+
+| Intent / speaker | Actual source | Saved and exported |
+| --- | --- | --- |
+| Mina offers Jun help | 내가 네 상자를 들어 줄까? | 내가 네 상자 들어 줄까? |
+| Mina asks Jun for help | 네가 내 가방을 들어 줄래? | 네가 내 가방 들어 줄래? |
+| Mina declines help | 아냐, 괜찮아. | 아냐, 괜찮아. |
+| Jun cannot help Mina | 나는 네 상자를 들어 줄 수가 없어. | 난 네 상자 들어 줄 수 없어. |
+| Jun recalls helping Mina | 나는 네 짐을 들어 주고 있는 중이었어. | 난 네 짐 들어 주고 있었어. |
+
+The final line is a past-progressive thought, matching its generated speaker/emotion metadata;
+neither the rewrite nor the export turns it into a present action or an offer. The owned
+episode is `705fa351-dde6-4643-b67a-1ecc01c4fb4f`. Accept, reload and reopen preserved the
+entire script and the page-panel lines. Fixture art shows Jun holding the carried box in the
+recollection. Advanced → Export PNG produced a 1702 × 2400 page. Canonical SVG readback matches
+the five shortened lines plus the separate sound effect, and preflight has no blocking or
+attention items. Visual inspection found fitted text and the correct speech/thought anchors
+without head intersections. This remains a manual dialogue/export fixture, not automatic
+art-generation or placement evidence.
+
+The new PNG is `review-r1/results/grammar/dialogue-lettered.png`, SHA-256
+`b5865c651be17ea177049179ea28a45eb05a9ca19eaee0223a88636ef440c14f`.
+Generate, accept/reopen and export browser receipts record no page or HTTP errors.
+
+The tracked pack now contains fourteen cases, adding successful object-particle offer/request,
+ability-particle and past-progressive reductions with explicit intended roles and acts.
+One further real rewrite call accepted ten shortened lines, left three unchanged, and retained
+one otherwise valid but unsupported narration paraphrase. That retained source keeps its
+past/progressive meaning. Unsupported grammar is a coverage limitation, not a semantic or
+format failure. All fourteen actual proposals and final lines were inspected individually.
+
+| Output evaluated in this continuation | Lines | Semantic failures | Format failures |
+| --- | ---: | ---: | ---: |
+| Two app drafts | 10 | 0 | 0 |
+| Two app rewrite answers | 10 | 0 | 0 |
+| Fourteen-case rewrite answer | 14 | 0 | 0 |
+| Final saved app + pack lines | 19 | 0 | 0 |
+
+Raw evaluated dialogue is 0/34 semantic failures and separately 0/34 format failures.
+Rewrite-only raw dialogue is 0/24 for each; final saved/evaluated dialogue is 0/19 for each.
+The first attempt's two safe but overly conservative refusals are recorded separately above.
+Together with the earlier replacement-guard run, this approval's raw denominator is 54 lines,
+with zero semantic failures and one previously recorded source-copy format failure. These
+bounded observations do not establish unrestricted Korean semantic accuracy.
+
+Seven additional physical requests spent $0.015984, using 12,853 input and 4,850 output tokens.
+The shared approved ledger now contains eleven successful requests, 19,609 input and 7,508
+output tokens, and rounded cost $0.024659. It contains no unknown usage. Verification stopped
+with the evidence complete; there was no new cap or retry-limit increase.
+
+The final capacity probe accepted 384 combined pronoun/particle/predicate reductions in
+2.623 seconds including initialization, at 585.63 MiB peak process working set with no GPU
+work. The input is longer than the earlier probe, so these numbers are not a controlled
+performance comparison.
+
+After code was final, cleanup folded four intermediate positive removal cases into the
+stronger generation/save/reopen parameter table. The formal/polite and actual-model-chain
+regressions remain. The eight unfamiliar-action tense/register cases, quoted-literal guard,
+required-meaning refusals, fourteen false-certificate cases, Unicode punctuation table,
+spending guard and one-page Run to end caller remain enabled. No skip or xfail was changed.
+The focused node list above, with the expanded fixtures and integrity file, returned
+`157 passed in 118.32s (0:01:58)`. `ruff check` passes for the changed dialogue module and
+integrity tests. The pre-existing whole-file lint findings described above remain outside
+this repair. No repository gate, full-directory pytest, new paid provider or CI dispatch ran.
+The latest wording and exported example still require the person's acceptance before a
+completion report; the earlier unchanged-wording example does not satisfy that checkpoint.

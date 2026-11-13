@@ -101,5 +101,49 @@
     "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "도와주다", "speech_act": "statement", "negated": true, "qualifiers": "", "tense": "future", "register_level": "informal"},
     "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "도와주다", "speech_act": "statement", "negated": false, "qualifiers": "", "tense": "future", "register_level": "informal"},
     "context": "The boy on the left thinks privately that the girl on the right will not help him. He has not spoken yet."
+  },
+  {
+    "id": "particle_offer",
+    "speaker": "lead:7",
+    "source": "내가 네 짐을 들어 줄까?",
+    "expected": "내가 네 짐 들어 줄까?",
+    "accept_expected": true,
+    "reversal": "네가 내 짐 들어 줄까?",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl on the right explicitly offers to carry the boy's bag. Only the object's case particle is redundant."
+  },
+  {
+    "id": "particle_request",
+    "speaker": "lead:7",
+    "source": "네가 내 짐을 들어 줄래?",
+    "expected": "네가 내 짐 들어 줄래?",
+    "accept_expected": true,
+    "reversal": "내가 네 짐 들어 줄래?",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl on the right asks the boy to carry her bag. The boy remains the explicit actor after the object's case particle is omitted."
+  },
+  {
+    "id": "ability_particle",
+    "speaker": "lead:7",
+    "source": "나는 네 짐을 들어 줄 수가 없어.",
+    "expected": "난 네 짐을 들어 줄 수 없어.",
+    "accept_expected": true,
+    "reversal": "난 네 짐을 들어 줄 수 있어.",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 줄 수 있다", "speech_act": "statement", "negated": true, "qualifiers": "능력이 없음", "tense": "present", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 줄 수 있다", "speech_act": "statement", "negated": false, "qualifiers": "능력이 있음", "tense": "present", "register_level": "informal"},
+    "context": "The girl on the right cannot carry the boy's bag because her hands are occupied. The redundant ability particle may disappear but the inability must remain."
+  },
+  {
+    "id": "progressive_past",
+    "speaker": "lead:7",
+    "source": "나는 네 짐을 들어 주고 있는 중이었어.",
+    "expected": "난 네 짐을 들어 주고 있었어.",
+    "accept_expected": true,
+    "reversal": "난 네 짐을 들어 주고 있어.",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "statement", "negated": false, "qualifiers": "과거에 진행 중이었음", "tense": "past", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "statement", "negated": false, "qualifiers": "현재 진행 중임", "tense": "present", "register_level": "informal"},
+    "context": "The girl describes how she was carrying the boy's bag earlier. The duplicate progressive frame is redundant; past tense and ongoing aspect are not."
   }
 ]
