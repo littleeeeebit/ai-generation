@@ -1422,3 +1422,14 @@ obsolete test, duplicate observation, skip or xfail required removal.
 Result: `42 passed in 2.49s`. The affected three-file Ruff check returned
 `All checks passed!`; `git diff --check` found no whitespace errors. The source-content guard,
 model behavior and complete repository gate were not changed or rerun by these focused checks.
+
+One post-commit diagnostic run of the registered command against
+`e029d4216fbba4124e8c559d5cd53f1134909e23` exited 0. With the declared isolated environment,
+scope and browser labels, it used a new artifact root at
+`C:/Users/dasdk/AppData/Local/Temp/dialogue-readiness-flow-20261114-a/`.
+The output contained exactly one evidence block, all six observations passed, and source and
+served-build identities matched that commit. The browser recorded 92 HTTP requests and
+three action groups covering generation, acceptance/reopening and lettered PNG export.
+Both owned processes and their logs closed; neither fixed port retained a listener. Its
+error output was empty. The run used offline provider fixtures and no paid requests.
+This diagnostic result does not replace the server's official verification or authorize review.
