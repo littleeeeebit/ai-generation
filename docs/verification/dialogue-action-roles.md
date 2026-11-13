@@ -934,3 +934,31 @@ evidence remain applicable. The cleanup audit and superseded cap-test consolidat
 recorded above. Unrelated pre-existing wiki metadata changes remain untouched. No repository
 gate, CI dispatch, independent review or merge was initiated; final verification belongs
 to the server.
+
+## Formatting gate repair, 2026-11-13
+
+The server's round at `e62fd69` exited with code 2 before running tests. Its recorded command
+was the base-to-HEAD whitespace check; its sole diagnostic was
+`backend/tests/test_comic_dialogue_integrity.py:211: new blank line at EOF.` The earlier local
+`git diff --check` inspected only uncommitted changes and therefore missed a blank line
+already committed by this branch. This was a verification-scope mistake, not a pytest result.
+
+The repair removes that one trailing blank line. A scoped whitespace check of the affected
+test file against base `345edf6a4f2056dd4ca0350d78792f4bf9b6d398` reproduced the diagnostic
+before the edit and returned code 0 afterward. The test cleanup audit retains every current
+test and assertion; only the file-ending blank line is removed. An AST comparison confirms
+that the test program is identical to the accepted implementation. No production behavior,
+accepted dialogue, export, provider call or runtime limit changed.
+
+Subsequent repair checks compare affected files with the branch base, including already
+committed changes; a clean working diff alone is not evidence that the branch has clean
+formatting. The server-owned round and final verification remain pending. The acceptance
+and focused runtime checks above remain valid for this formatting-only repair.
+
+The repair check was `git -c core.whitespace=cr-at-eol diff --check
+345edf6a4f2056dd4ca0350d78792f4bf9b6d398 -- backend/tests/test_comic_dialogue_integrity.py
+docs/verification/dialogue-action-roles.md`; it returned code 0 with no whitespace diagnostic.
+A standard-library check through `conda run --no-capture-output -n ai-generation python -`
+compared the test's AST with HEAD and checked every task-branch file's encoding and ending:
+`PASS: identical test AST; 10 branch files are UTF-8 without BOM and have one final newline`.
+No runtime test was removed, renamed, skipped or weakened, and no full-suite retry was run.

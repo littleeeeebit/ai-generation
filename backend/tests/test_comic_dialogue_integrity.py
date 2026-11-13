@@ -208,4 +208,3 @@ def test_keyword_filter_keeps_role_and_meaning_changes_out_after_ellipsis(source
 ])
 def test_pronouns_are_retained_when_the_dialogue_context_cannot_bind_them(context):
     assert dialogue.surface_edits({"L1": "내가 너를 도와줄까?"}, {"L1": "도와줄까?"}, {"L1": context}) == set()
-
