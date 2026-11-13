@@ -1,11 +1,55 @@
 # Dialogue action roles
 
-Status: the four-contraction-only replacement was too restrictive to remove wordy dialogue.
-The current Kiwi/BM25 guard also accepts verified particle and redundant-predicate reductions.
-The app now saves and exports actual shortened lines. Acceptance of this latest wording and
-example remains pending; prior acceptance and gate results belong to superseded code.
+Status: the primary generation prompt now leads with native Korean dialogue guidance, and
+the secondary Kiwi/BM25 check permits contextually recoverable personal-pronoun ellipsis.
+This latest prompt has not yet completed paid app/export verification. The previous explicit
+subject examples were not accepted for this requirement, and no completion report is issued.
 
-## Current requirement: remove redundant particles and predicate frames
+## Current requirement: native Korean first, secondary keyword checks
+
+The person clarified that repeated first/second-person subjects also create translationese.
+Korean can leave a speaker, listener or possessor implicit when the scene supplies the referent;
+its natural topic/focus order does not require an English-style subject at the start. The
+implementation therefore changes both stages, rather than preserving those words through a
+literal comparison and only shortening particles later.
+
+The primary panel-generation system message now starts with Korean writing guidance and
+role-distinct examples: a subjectless offer, a subjectless request, a refusal and a contrast
+that legitimately keeps an explicit subject. It tells the writer to understand the scene's
+action and help direction, omit recoverable references and use Korean topic/focus order.
+Contrast, third parties, ambiguous references, register and event information remain explicit
+when needed. The English image/schema instructions follow as a separate section. The
+existing dialogue pass reviews the result without assuming it must be translated from English,
+and does not add pronouns to an already concise line.
+
+The primary guide is 194 estimated tokens. The existing 18-panel local-budget regression
+still fits 32,768 tokens; neither context size nor runtime call/repair limits increased.
+The same primary instructions reach hosted and local transports, including the no-lead case.
+No persistent or HTTP model changed.
+
+The secondary boundary receives the actual line speaker, panel cast and emotion from the
+stored script. For a simple two-person helping predicate, Kiwi's two readings must support
+the same speaker/listener binding. It can then compare an omitted first-person subject,
+an omitted listener subject in a request, and a recoverable personal object. Named actors,
+contradictory actors, contrast markers, ambiguous casts, narration viewpoint and unverified
+possessors remain protected. It also handles an object before the subject; it does not require
+English subject-first order. A candidate cannot add more redundant personal references than
+its source. These checks use caller context and grammatical evidence, not a model certificate.
+
+BM25 retrieves matching canonical keywords; ordered action words, helping relation, endings,
+negation, tense, punctuation and valid-line constraints still decide whether a rewrite is
+safe. The earlier particle and progressive reductions remain. Primary generation can naturally
+omit an already established owner; the secondary rewrite keeps an explicit possessor when
+its local checks cannot verify that omission. This is bounded contextual rewriting, not a
+claim that keyword similarity proves arbitrary Korean semantic equivalence.
+
+The old app fixture explicitly required pronoun-heavy draft sentences. Those directives have
+been removed: the prepared app flow now supplies only events, roles and visual context, with
+no sample dialogue to copy. The next paid check must inspect raw primary dialogue separately
+from rewrite proposals, then save/reopen and export the result. Earlier PNGs remain historical
+evidence and do not establish acceptance of this generation-first requirement.
+
+## Previous particle/predicate repair (before the generation-first clarification)
 
 The person clarified that redundant Korean grammatical particles and predicates must actually
 be removed. The prior four-contraction restriction did not meet that naturalness requirement.
@@ -645,3 +689,68 @@ integrity tests. The pre-existing whole-file lint findings described above remai
 this repair. No repository gate, full-directory pytest, new paid provider or CI dispatch ran.
 The latest wording and exported example still require the person's acceptance before a
 completion report; the earlier unchanged-wording example does not satisfy that checkpoint.
+
+## Generation-first implementation checkpoint (live verification pending)
+
+Both requested layers are implemented. The primary system text starts with native Korean
+writing guidance instead of an English story-writing introduction. Its examples distinguish
+an offer from a request without explicit first/second-person subjects, while retaining an
+explicit subject for contrast. The review pass no longer labels every source as translated
+English. Caller context reaches the secondary guard through the actual speaker, cast and
+emotion, with no model-authored semantic certificate.
+
+Offline cases now accept `내가 너를 도와줄까?` → `도와줄까?` and
+`네가 나를 도와줄래?` → `도와줄래?`, including exchanged speakers. Object-before-subject
+order, first-person inability and past-progressive self-report are also accepted when the
+context supports them. Missing/ambiguous listeners, named third parties, contrasts, meaningful
+possessors and narration remain protected. A concise source cannot acquire extra redundant
+personal references merely because they would be semantically compatible.
+
+During the audit, ordinary questions exposed a separate ambiguity: removing a first-person
+subject can make a question address the listener. Correct-outcome tests reproduced this before
+the guard was tightened. Only recognized offer/request question endings or supported
+declarative endings now permit contextual role omission. Fullwidth question punctuation,
+interrogative endings without a question mark and reported speech are covered separately;
+they do not silently become first-person statements.
+
+The first expanded prompt exceeded the existing synthetic 18-panel local-context budget.
+The guide and redundant English introduction were compacted instead of raising the context
+limit or weakening the test. The 194-token Korean guide retains its native-order, implicit
+reference, contrasting-subject, offer/request, register and event-preservation instructions.
+The budget test and hosted/local caller contracts remain enabled.
+
+The pack has nineteen entries, including native subjectless source dialogue and contextual
+offer/request/past ellipsis. Generation/save/reopen tests check that the primary transport
+actually receives Korean guidance first. All nineteen inaccurate-equal-certificate cases
+remain, including role reversals whose source has no explicit actor words. The property tables
+exercise successful ellipsis, rejected role/meaning changes, exchanged speakers, incomplete
+context, quoted literals, Unicode punctuation and the unchanged line limits.
+
+The test cleanup audit retained the current property tables and API persistence checks;
+they cover local canonicalization and the production transport/storage boundary respectively.
+No test, skip or xfail was removed or weakened. The affected node list from the earlier repair
+was extended with `test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys`,
+`test_panel_budget_is_checked_before_anything_is_sent` and
+`test_a_local_panel_call_asks_for_the_configured_context` from `test_comic_script.py`.
+The final invocation returned `205 passed in 158.56s (0:02:38)` after code and cleanup were
+final. `ruff check` passes for the dialogue module and integrity tests. This is focused
+evidence, not a repository gate or final verification run.
+
+The final 384-line contextual-ellipsis probe accepted all 384 reductions in 2.908 seconds
+including initialization, with a 585.70 MiB peak process working set and no GPU work. It uses
+the same one-worker lazy CPU analyzer and temporary per-call keyword index; no text cache or
+new runtime model call was added.
+
+The prepared visible-browser flow uses `review-r1/korean-first-data` and writes new results
+under `review-r1/results/korean-first/`. It supplies descriptive story beats only; the former
+instructions to copy pronoun-heavy draft sentences are removed. It will capture raw primary
+dialogue separately from rewrite proposals and inspect the reopened script and lettered export.
+Old images and receipts remain unchanged and cannot substitute for this check.
+
+No paid request has been made for this implementation checkpoint. The approved cumulative
+ledger remains at eleven requests and $0.024659 against limits of twelve requests and $0.50.
+Only one physical request remains, whereas a normal app run needs at least a draft and rewrite
+request, before any prose-lengthening or repair work. The verifier's request limit remains
+twelve. Increasing that limit requires the person's decision; no ledger reset, automatic
+provider fallback, additional runtime semantic-model stage or increased repair limit is used.
+The new primary output, export and wording acceptance remain pending.

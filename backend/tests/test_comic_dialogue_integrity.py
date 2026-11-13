@@ -158,3 +158,51 @@ def test_particle_and_predicate_reduction_cannot_remove_required_meaning(source,
 def test_progressive_reductions_keep_tense_and_register_for_unfamiliar_actions(source, candidate):
     assert dialogue.surface_edits({"L1": source}, {"L1": candidate}) == {"L1"}
 
+
+CONVERSATION = {"speaker": "lead:7", "cast": ["lead:7", "lead:8"], "emotion": "normal"}
+
+
+@pytest.mark.parametrize("source, candidate", [
+    pytest.param("내가 너를 도와줄까?", "도와줄까?", id="speaker_offer"),
+    pytest.param("네가 나를 도와줄래?", "도와줄래?", id="listener_request"),
+    pytest.param("나는 짐을 들어 줄 수가 없어.", "짐 들어 줄 수 없어.", id="speaker_inability"),
+    pytest.param("나는 짐을 들어 주고 있는 중이었어.", "짐 들어 주고 있었어.", id="speaker_past_progressive"),
+    pytest.param("짐을 내가 들어 줄까?", "짐 들어 줄까?", id="object_before_subject"),
+])
+@pytest.mark.parametrize("speaker", ["lead:7", "lead:8"], ids=["first_speaker", "exchanged_speaker"])
+def test_korean_ellipsis_preserves_the_contextual_speaker_and_listener(source, candidate, speaker):
+    context = {"L1": {**CONVERSATION, "speaker": speaker}}
+    assert dialogue.surface_edits({"L1": source}, {"L1": candidate}, context) == {"L1"}
+
+
+@pytest.mark.parametrize("source, candidate", [
+    pytest.param("내가 너를 도와줄까?", "도와줄래?", id="offer_to_request"),
+    pytest.param("네가 나를 도와줄래?", "도와줄까?", id="request_to_offer"),
+    pytest.param("내가 너를 도와줄까?", "네가 도와줄까?", id="contradictory_actor"),
+    pytest.param("나는 짐을 들어 줄 수가 없어.", "짐 들어 줄 수 있어.", id="lost_negation"),
+    pytest.param("나는 짐을 들어 주고 있었어.", "짐 들어 주고 있어.", id="lost_past"),
+    pytest.param("민수가 너를 도와줄까?", "도와줄까?", id="third_party_actor"),
+    pytest.param("나만 너를 도와줄까?", "도와줄까?", id="contrastive_actor"),
+    pytest.param("내가 민수를 도와줄까?", "도와줄까?", id="third_party_recipient"),
+    pytest.param("내가 네 동생을 도와줄까?", "동생 도와줄까?", id="meaningful_possessor"),
+    pytest.param("내가 너를 들어 줄까?", "들까?", id="lost_helping_relation"),
+    pytest.param("도와줄까?", "내가 도와줄까?", id="added_redundant_subject"),
+    pytest.param("내가 너를 도와줄 거야?", "도와줄 거야?", id="future_question_actor"),
+    pytest.param("내가 너를 도와주고 있어?", "도와주고 있어?", id="present_question_actor"),
+    pytest.param("내가 너를 도와줄 거야？", "도와줄 거야？", id="fullwidth_question_actor"),
+    pytest.param("내가 너를 도와주고 있니.", "도와주고 있니.", id="interrogative_ending_without_mark"),
+    pytest.param("내가 너를 도와준대.", "도와준대.", id="reported_actor"),
+])
+def test_keyword_filter_keeps_role_and_meaning_changes_out_after_ellipsis(source, candidate):
+    assert dialogue.surface_edits({"L1": source}, {"L1": candidate}, {"L1": CONVERSATION}) == set()
+
+
+@pytest.mark.parametrize("context", [
+    pytest.param(None, id="missing_context"),
+    pytest.param({**CONVERSATION, "cast": ["lead:7"]}, id="missing_listener"),
+    pytest.param({**CONVERSATION, "cast": ["lead:7", "lead:8", "lead:9"]}, id="ambiguous_listener"),
+    pytest.param({**CONVERSATION, "speaker": None, "emotion": "narration"}, id="narration_viewpoint"),
+])
+def test_pronouns_are_retained_when_the_dialogue_context_cannot_bind_them(context):
+    assert dialogue.surface_edits({"L1": "내가 너를 도와줄까?"}, {"L1": "도와줄까?"}, {"L1": context}) == set()
+

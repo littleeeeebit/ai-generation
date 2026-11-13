@@ -1,7 +1,7 @@
 """Approved dialogue verification only; production server and replays share a durable spend cap.
 
 Run through the ai-generation conda environment, with STUDIO_DATA_DIR set to the isolated
-artifacts/dialogue-action-roles/review-r1/grammar-data directory. `serve` runs studio.server on
+artifacts/dialogue-action-roles/review-r1/korean-first-data directory. `serve` runs studio.server on
 8765; replays use the tracked case pack. This continuation shares the original approved ledger.
 """
 
@@ -26,7 +26,7 @@ from studio.settings import GEMINI_OUTPUT, REPO_ROOT, load
 
 MODEL = "gemini-3.5-flash-lite"
 ROOT = REPO_ROOT / "artifacts/dialogue-action-roles/review-r1"
-RESULTS = ROOT / "results/grammar"
+RESULTS = ROOT / "results/korean-first"
 LEDGER = ROOT / "results/live"
 CAP_MICRO_USD = 500_000
 CAP_REQUESTS = 12
@@ -172,11 +172,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("action", choices=("serve", "baseline", "current", "artwork"))
     args = ap.parse_args()
-    if Path(os.environ.get("STUDIO_DATA_DIR", "")).resolve() != (ROOT / "grammar-data").resolve():
+    if Path(os.environ.get("STUDIO_DATA_DIR", "")).resolve() != (ROOT / "korean-first-data").resolve():
         raise SystemExit("verification requires its isolated STUDIO_DATA_DIR")
     load()  # The app loads credentials normally; never print or copy them to a command or file.
     # Settings edits in the scratch browser must not write the installation's environment file.
-    scratch_env = ROOT / "grammar-provider.env"
+    scratch_env = ROOT / "korean-first-provider.env"
     scratch_env.parent.mkdir(parents=True, exist_ok=True)
     scratch_env.touch(exist_ok=True)
     os.environ["STUDIO_ENV_FILE"] = str(scratch_env)

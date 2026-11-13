@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
-const root = fileURLToPath(new URL('../artifacts/dialogue-action-roles/review-r1/results/grammar/', import.meta.url))
+const root = fileURLToPath(new URL('../artifacts/dialogue-action-roles/review-r1/results/korean-first/', import.meta.url))
 await mkdir(root, { recursive: true })
 const action = process.argv[2]
 assert(['seed', 'inspect', 'generate', 'accept', 'export'].includes(action))
@@ -24,11 +24,11 @@ if (action === 'seed') {
     : await api('/characters', 'POST', { name: '준', tags: '1boy, black hair, blue hoodie' })
   let ep = held ? await api(`/comics/${held.id}`) : await api('/comics', 'POST', { title: '짐을 들어 줄까?', page_count: 1 })
   const summaries = [
-    '가게 앞에서 미나는 준이 든 상자를 보며 자신이 준의 상자를 들어 주겠다고 제안한다. 컷 대본 초안에는 "내가 네 상자를 들어 줄까?"를 그대로 쓴다. 준에게 자기 짐을 들어 달라는 부탁이 아니다.',
-    '이번에는 미나가 자기 가방을 가리키며 준에게 자신의 가방을 들어 달라고 부탁한다. 컷 대본 초안에는 "네가 내 가방을 들어 줄래?"를 그대로 쓴다. 미나가 말하며 준이 행동하고 미나가 도움을 받는다.',
+    '가게 앞에서 준이 커다란 상자를 든 채 잠시 멈춘다. 미나가 무거워 보이는 짐을 나눠 들어 주겠다고 제안한다. 미나가 행동하고 준이 도움을 받는 장면이며, 준에게 자기 짐을 들어 달라는 부탁이 아니다.',
+    '미나가 바닥에 내려놓은 가방을 가리키며 준에게 잠깐 들어 달라고 부탁한다. 준이 행동하고 미나가 도움을 받는다. 둘 다 어떤 가방을 말하는지 보고 있으므로 대사로 물건의 소유자를 설명할 필요는 없다.',
     '준이 손을 내밀자 미나는 준이 자기 가방을 들어 줄 필요는 없다고 거절한다. 미나가 도움을 받지 않겠다는 말이며 준을 돕지 않겠다는 말이 아니다.',
-    '준은 무거운 상자를 가리키며 자신은 미나의 상자를 들어 줄 수 없다고 말한다. 컷 대본 초안에는 "나는 네 상자를 들어 줄 수가 없어."를 그대로 쓴다. 준이 행동할 수 없고 미나가 도움을 받지 못한다. 부정을 유지한다.',
-    '준은 조금 전 미나를 도왔던 일을 회상한다. 컷 대본 초안에는 "나는 네 짐을 들어 주고 있는 중이었어."를 그대로 쓴다. 준이 행동하고 미나가 도움을 받았으며, 과거에 계속 돕고 있었다는 뜻이다.',
+    '준은 커다란 상자 때문에 두 손이 꽉 차서 미나의 짐까지 맡을 수 없다고 말한다. 준이 행동할 수 없고 미나가 도움을 받지 못한다. 못 돕는다는 뜻과 손이 차 있다는 이유를 유지한다.',
+    '준은 조금 전까지 미나의 짐을 계속 나르고 있던 일을 속으로 회상한다. 준이 행동하고 미나가 도움을 받았으며, 과거에 계속 돕고 있었다는 뜻이다. 화자는 준이며 속말로 쓴다.',
   ]
   ep = await api(`/comics/${ep.id}/beats`, 'PUT', { expected_revision: ep.revision,
     beats: { beats: summaries.map((summary) => ({ summary, scene_hint: '가게 앞 오후', purpose: '도움의 방향을 분명히 함', cast_refs: [mina.id, jun.id] })) } })

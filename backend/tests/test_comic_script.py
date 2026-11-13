@@ -951,6 +951,8 @@ def test_dialogue_meaning_survives_generation_save_and_reopen(world, case, rever
     assert reopened["script"]["panels"] == doc
     assert reopened["pages"][0]["panels"][0]["lines"][0] == actual
     assert len([call for call in world.gemini.calls if spoken(call[1])]) == 1
+    primary = scripted(world.gemini.calls)[0][1]["messages"][0]["content"]
+    assert primary.startswith(script.KOREAN_DIALOGUE)  # native dialogue is written before image instructions
 
 
 def test_a_lost_cause_or_beneficiary_in_the_actual_live_candidate_keeps_the_source():
