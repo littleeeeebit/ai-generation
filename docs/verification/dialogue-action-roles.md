@@ -1,8 +1,10 @@
 # Dialogue action roles
 
-Status: implementation, bounded paid verification, browser save/reopen and the lettered example
-are complete. The person accepted the wording and lettered example on 2026-11-13.
-The server-owned repository gate remains pending.
+Status: the person accepted the demonstrated wording and lettered example on 2026-11-13 and
+the repository gate passed. Independent review round 1 subsequently found that equal model
+readings cannot independently authorize meaning-changing rewrites. F1 remains open pending
+a decision about verifiable surface edits versus another model check. F2's punctuation repair
+is described below; the task is not ready to merge.
 
 ## Shared path and reproduced failure
 
@@ -296,3 +298,45 @@ the actual lettered PNG link, the 0/15 final semantic/format failure counts and 
 11-request spend. This explicitly accepts the demonstrated wording and exported example.
 It does not authorize merging or an independent review. No further paid call was made.
 The server-owned repository gate remains pending.
+
+## Review round 1: punctuation repair and open semantic decision
+
+Both findings reproduced with tests that assert rejection, without paid calls or executing
+any finding text as a command. The new
+`test_an_inaccurate_equal_certificate_cannot_authorize_a_meaning_change` fails for all ten
+case-pack entries on the reviewed implementation. Its two supplied certificates deliberately
+agree with the source while the text changes meaning. Those failures demonstrate that the
+earlier equal-certificate tests do not establish independent semantic protection.
+
+F2 is fixed at the shared assignment boundary: `punctuation` preserves every character in
+Unicode's punctuation and symbol categories, in order. Quotation marks, parentheses, dashes,
+colons, brackets and symbols are no longer omitted by a five-character list. The property
+`test_every_punctuation_or_symbol_is_preserved_in_the_accepted_rewrite` covers removal and
+preservation across a table of forms, with identical certificates in both cases. Its positive
+cases retain each mark while permitting the same ordinary pronoun contraction.
+
+Scope count: one production assignment of rewritten line text and one shared acceptance
+function. The production caller is `generate_panels`, reached through `ComicPanels.generate`
+by two entry flows (manual generation and Run to end). There is one additional diagnostic
+replay call site in the verifier. All use this same boundary; there is no second production
+rewrite acceptance implementation to patch. The narration sentence splitter identifies
+sentence endings; it does not authorize punctuation deletion.
+
+F1 needs an explicit behavior decision. Keeping the existing call count permits a conservative
+policy that accepts only mechanically verified surface equivalents and retains other proposals
+as original text. It would no longer accept arbitrary shortening or paraphrases merely because
+the model says they are equivalent. Keeping unrestricted model paraphrases instead requires
+a separate, independent model check and a concrete change to the agreed runtime-call limit;
+that alternative still cannot promise perfect language understanding. No such change or paid
+call has been made during this repair.
+
+Focused F2 validation after cleanup:
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_dialogue_integrity.py backend/tests/test_comic_script.py::test_the_lines_are_rewritten_as_spoken_korean_within_the_limits_in_one_more_call backend/tests/test_comic_script.py::test_a_dialogue_rewrite_is_stored_only_as_a_valid_line_and_the_episode_reopens -q
+```
+
+Result: `48 passed in 23.97s`. The cleanup audit covered the new punctuation property table,
+the changed script tests and their case-pack input, and the unchanged caller fakes. No test,
+skip or xfail was removed. The ten red equal-certificate cases remain intentionally enabled
+to guard the unresolved F1 requirement; this is a partial repair, not a passing task report.

@@ -911,6 +911,22 @@ def spoken_line(key, text, source="오랜만이야.", meaning=GREETING_MEANING, 
 
 
 @pytest.mark.parametrize("case", DIALOGUE_CASES, ids=lambda c: c["id"])
+def test_an_inaccurate_equal_certificate_cannot_authorize_a_meaning_change(case):
+    """A candidate must not change roles or intent merely because its writer approves it."""
+    snap = psnap()
+    snap["leads"].append({"id": 8, "name": "준", "tags": "1boy"})
+    speaker = None if case["speaker"] is None else "c1" if case["speaker"] == "lead:7" else "c2"
+    doc = build_panels(snap, pnl("p1", 1, cast=("c1", "c2"), lines=[
+        {"speaker": speaker, "emotion": case.get("emotion", "normal"), "text": case["source"]}]), *TWO[1:])
+    before = doc.model_dump(mode="json")
+    candidate = spoken_line("L1", case["reversal"], case["source"], case["meaning"])
+    fake = Scripted(spoken=[json.dumps({"lines": [candidate]}, ensure_ascii=False)])
+    usage = script.speak(fake, doc, snap, "gemini", "m", lambda: None, None)
+    assert doc.model_dump(mode="json") == before
+    assert usage["rewritten"] == 0 and len(fake.sent) == 1
+
+
+@pytest.mark.parametrize("case", DIALOGUE_CASES, ids=lambda c: c["id"])
 @pytest.mark.parametrize("reversed_roles", [False, True], ids=["preserved", "reversed"])
 def test_dialogue_meaning_survives_generation_save_and_reopen(world, case, reversed_roles):
     c = world.c

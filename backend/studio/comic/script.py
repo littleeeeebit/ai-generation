@@ -1167,6 +1167,11 @@ def narration_past(text: str) -> tuple[bool, ...] | None:
     return tuple(out) or None
 
 
+def punctuation(text: str) -> tuple[str, ...]:
+    """Keep all Unicode punctuation and symbols, including quotation and narration marks."""
+    return tuple(c for c in text if unicodedata.category(c)[0] in "PS")
+
+
 def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, check_cancel, context: int | None) -> dict | None:
     """The script's lines rewritten in place as spoken Korean (SPOKEN), in one call. A line takes
     its rewrite only when its separate source/candidate readings agree, punctuation is kept,
@@ -1222,7 +1227,7 @@ def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, ch
         elif any(r and r.startswith(("lead:", "extra:")) and r not in names
                  for r in (x.source_meaning.actor, x.source_meaning.recipient)):
             reason = "meaning"
-        elif [c for c in t if c in ".,?!…"] != [c for c in line.text if c in ".,?!…"]:
+        elif punctuation(t) != punctuation(line.text):
             reason = "punctuation"
         elif (line.emotion == "narration" or line.speaker_ref is None) and (
             narration_past(line.text) is None or narration_past(t) != narration_past(line.text)
