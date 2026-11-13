@@ -1326,3 +1326,7 @@ returned `99 passed in 93.68s (0:01:33)`. The affected three-file Ruff check ret
 `All checks passed!`; branch-base formatting checks passed. The research Result records
 these observations but remains a draft. The complete post-commit registered flow and final
 repository verification are left to the server, as the prescribed experiment requires.
+
+The fix and updated research draft were committed together as
+`eaeef93ab7a43a62c956278f136ea9566512af16`. This follow-up records that exact source identity;
+it changes only documentation and does not turn the draft into a verified conclusion.
