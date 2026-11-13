@@ -1278,3 +1278,51 @@ catalog digest while retaining the existing environment and scratch-data scope; 
 showed matching current/saved digests and no catalog problem. No raw configuration file,
 task record or review result was edited. The committed registered command still needs its
 current-head runtime receipt, kept outside Git; final verification remains server-owned.
+
+## Review round 6: declare the complete child environment
+
+The required recurrence research draft was read before implementation. Its positive controls
+and pre-fix registered-flow experiment ran against `a068801792a62dfacbea5a9d41aea3f9aabadbc3`
+with clean application sources. Installed Node was `C:/Program Files/nodejs/node.exe`,
+version `v24.18.0`. Both proposed preload mechanisms executed the harmless external fixture,
+including paths containing spaces; both exit variants stopped before their requested entry.
+The marker-only full flow emitted a receipt reporting six passes while the external fixture
+ran seven times. That is an invalid negative control and supplies no acceptance evidence.
+Its transcript and explicit invalidity record remain outside Git under
+`C:/Users/dasdk/AppData/Local/Temp/dialogue-node-inputs-20261114/`.
+
+The execution boundary now distinguishes reviewed sources, trusted installed tooling and
+caller-controlled launch inputs. One runtime owner constructs the environment for both
+synchronous commands and long-lived children. Only named platform settings and five host
+verification fields are inherited; scratch paths, fixture model and compile-off settings are
+added explicitly. Runtime hooks, import/search overrides, browser/build overrides, credentials,
+proxies and unrelated values are excluded by default. Tool lookup uses declared absolute
+Node/Git paths, and the search path is constructed from the approved installation. The same
+platform policy applies to all four Git measurement call sites.
+
+The launch audit covers six synchronous invocations and two long-lived children: seven Node
+processes and one isolated Python backend. In addition to the browser/API helper's four
+stages, three other Node purposes use the policy: TypeScript, the Vite build and the Vite
+server. The Python backend and Git measurements were counted separately. The existing
+command logs, failure propagation and process cleanup remain; the runtime owner closes logs
+even when child creation or process cleanup fails. No new provider call, model selection,
+dialogue acceptance rule or generation retry was introduced.
+
+Removing inherited Git configuration initially exposed a real platform dependency: a clean
+CRLF fixture passed with installed Git settings, failed with isolated settings, and passed
+again with explicit newline conversion. Windows Git reads now pin the existing conversion;
+system/global configuration, filesystem monitor callbacks, external diff and text conversion
+do not supply execution inputs. The regression retains the earlier source-denial assertions.
+
+After the final code change, test cleanup audited
+`backend/tests/test_dialogue_runtime_environment.py`,
+`backend/tests/test_dialogue_local_verification.py` and the unchanged spending guards in
+`backend/tests/test_dialogue_verification.py`. The eight real launch-path cases and nineteen
+undeclared-variable cases cover distinct properties. Failure/log/active-child cleanup and
+the platform newline regression remain necessary. No obsolete tests, duplicates, skips or
+xfails required removal. Through the required conda environment,
+`python -m pytest backend/tests/test_dialogue_runtime_environment.py backend/tests/test_dialogue_local_verification.py -q --tb=short`
+returned `99 passed in 93.68s (0:01:33)`. The affected three-file Ruff check returned
+`All checks passed!`; branch-base formatting checks passed. The research Result records
+these observations but remains a draft. The complete post-commit registered flow and final
+repository verification are left to the server, as the prescribed experiment requires.

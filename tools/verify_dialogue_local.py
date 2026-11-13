@@ -22,21 +22,82 @@ import httpx
 REPO = Path(__file__).resolve().parents[1]
 FLOW = "comic-dialogue-editor"
 MODEL = "gemini-3.5-flash-lite"
+NODE = Path("C:/Program Files/nodejs/node.exe" if os.name == "nt" else "/usr/bin/node")
+GIT = Path("C:/Program Files/Git/cmd/git.exe" if os.name == "nt" else "/usr/bin/git")
+GIT_COMMAND = (str(GIT), "-c", "core.autocrlf=true" if os.name == "nt" else "core.autocrlf=false",
+               "-c", "core.fsmonitor=false")
+PLATFORM_ENV = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
+                "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOME", "HOMEDRIVE", "HOMEPATH", "OS",
+                "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "LANG", "LC_ALL"}
+VERIFICATION_ENV = ("HEAD", "ENVIRONMENT", "SCOPE", "BROWSER", "ARTIFACTS")
+
+
+def tool_environment():
+    # Only declared platform settings cross into tools; PATH is built from trusted installations.
+    env = {name.upper(): value for name, value in os.environ.items() if name.upper() in PLATFORM_ENV}
+    prefix = Path(sys.prefix)
+    paths = [NODE.parent, GIT.parent, Path(sys.executable).parent, prefix / "Library/bin", prefix / "Scripts", prefix / "DLLs"]
+    paths += [Path(env["SYSTEMROOT"]) / "System32", Path(env["SYSTEMROOT"])] if os.name == "nt" else [Path("/usr/bin"), Path("/bin")]
+    env.update(PATH=os.pathsep.join(map(str, paths)), CONDA_PREFIX=str(prefix),
+               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    return env
+
+
+class Runtime:
+    def __init__(self, root):
+        self.root = root
+        self.env = tool_environment()
+        self.env.update({"WIKI_VERIFICATION_" + name: os.environ["WIKI_VERIFICATION_" + name] for name in VERIFICATION_ENV})
+        self.env.update(STUDIO_DATA_DIR=str(root / "data"), STUDIO_ENV_FILE=str(root / "provider.env"), STUDIO_COMPILE="0",
+                        STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root))
+        self.processes, self.logs = [], []
+        self.command_count = 0
+        self.kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+
+    def command(self, args, cwd=REPO):
+        self.command_count += 1
+        result = subprocess.run(args, cwd=cwd, env=self.env, check=False, capture_output=True, text=True,
+                                encoding="utf-8", timeout=180, **self.kwargs)
+        (self.root / f"command-{self.command_count}.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
+        if result.returncode:
+            raise RuntimeError(f"Command failed ({result.returncode}): {args}; {result.stderr[-3000:]}")
+        return result
+
+    def start(self, args, name, cwd=REPO):
+        log = (self.root / name).open("w", encoding="utf-8")
+        self.logs.append(log)
+        child = subprocess.Popen(args, cwd=cwd, env=self.env, stdout=log, stderr=subprocess.STDOUT, **self.kwargs)
+        self.processes.append(child)
+        return child
+
+    def close(self):
+        try:
+            for child in reversed(self.processes):
+                if child.poll() is None:
+                    child.terminate()
+                try:
+                    child.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=5)
+        finally:
+            for log in self.logs:
+                log.close()
 
 
 def assert_reviewed_tree(head):
-    current = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True, timeout=30).strip()
+    current = subprocess.check_output([*GIT_COMMAND, "rev-parse", "HEAD"], cwd=REPO, env=tool_environment(), text=True, timeout=30).strip()
     assert current == head, "Requested commit differs from the checkout"
     # Wiki indexes are unrelated local metadata; every other tracked input must match HEAD.
-    result = subprocess.run(["git", "diff", "--quiet", head, "--", ".", ":(exclude).wiki/"],
-                            cwd=REPO, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
+    result = subprocess.run([*GIT_COMMAND, "diff", "--no-ext-diff", "--no-textconv", "--quiet", head, "--", ".", ":(exclude).wiki/"],
+                            cwd=REPO, env=tool_environment(), check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
     assert result.returncode == 0, "Runtime inputs differ from the reviewed commit"
     # Include ignored files: ignore rules do not prevent imports or asset loading.
     extra = subprocess.check_output([
-        "git", "ls-files", "--others", "-z", "--", "backend", "tools", "frontend", "assets",
+        *GIT_COMMAND, "ls-files", "--others", "-z", "--", "backend", "tools", "frontend", "assets",
         ":!**/__pycache__/**", ":!**/*.egg-info/**", ":!**/.ruff_cache/**", ":!**/.pytest_cache/**",
         ":!frontend/node_modules/**", ":!frontend/dist/**", ":!frontend/src-tauri/target/**", ":!frontend/src-tauri/gen/**",
-    ], cwd=REPO, timeout=30)
+    ], cwd=REPO, env=tool_environment(), timeout=30)
     assert not extra, "Untracked runtime inputs are absent from the reviewed commit"
 
 
@@ -105,7 +166,7 @@ def serve(root):
 
 
 def run_flow():
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    head = subprocess.check_output([*GIT_COMMAND, "rev-parse", "HEAD"], cwd=REPO, env=tool_environment(), text=True, timeout=30).strip()
     identity = {"head": head, "flow": FLOW,
                 "environment_id": os.environ["WIKI_VERIFICATION_ENVIRONMENT"],
                 "test_scope": os.environ["WIKI_VERIFICATION_SCOPE"],
@@ -130,34 +191,8 @@ def run_flow():
     assert Path(script.__file__).resolve() == REPO / "backend/studio/comic/script.py", "Backend imports must come from the reviewed checkout"
     (root / "data/models").mkdir(parents=True)
     (root / "provider.env").write_text("GEMINI_API_KEY=offline-verification-placeholder\n", encoding="utf-8")
-    env = dict(os.environ)
-    for key in settings.KNOWN:
-        env.pop(key, None)
-    env.pop("PYTHONPATH", None)
-    env.pop("PYTHONPYCACHEPREFIX", None)
-    env.update(STUDIO_DATA_DIR=str(root / "data"), STUDIO_ENV_FILE=str(root / "provider.env"), STUDIO_COMPILE="0",
-               STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root))
-    node = "node"
-    processes, logs, stages = [], [], []
-    command_count = 0
-    kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
-
-    def command(args, cwd=REPO):
-        nonlocal command_count
-        command_count += 1
-        result = subprocess.run(args, cwd=cwd, env=env, check=False, capture_output=True, text=True,
-                                encoding="utf-8", timeout=180, **kwargs)
-        (root / f"command-{command_count}.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
-        if result.returncode:
-            raise RuntimeError(f"Command failed ({result.returncode}): {args}; {result.stderr[-3000:]}")
-        return result
-
-    def start(args, name, cwd=REPO):
-        log = (root / name).open("w", encoding="utf-8")
-        logs.append(log)
-        child = subprocess.Popen(args, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT, **kwargs)
-        processes.append(child)
-        return child
+    runtime, stages = Runtime(root), []
+    node = str(NODE)
 
     def ready(url, child):
         deadline = time.monotonic() + 45
@@ -176,23 +211,23 @@ def run_flow():
         for port in (8765, 5173):
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", port))  # refuse occupied ports; never stop another process
-        command([node, "node_modules/typescript/bin/tsc", "-b"], REPO / "frontend")
+        runtime.command([node, "node_modules/typescript/bin/tsc", "-b"], REPO / "frontend")
         dist = root / "dist"
-        command([node, "node_modules/vite/bin/vite.js", "build", "--outDir", str(dist)], REPO / "frontend")
+        runtime.command([node, "node_modules/vite/bin/vite.js", "build", "--outDir", str(dist)], REPO / "frontend")
         assert_reviewed_tree(head)
         index = dist / "index.html"
         index.write_text(index.read_text(encoding="utf-8").replace("</head>",
                          f'<meta name="verification-head" content="{head}"></head>'), encoding="utf-8")
-        backend = start([sys.executable, "-I", "-X", f"pycache_prefix={root / 'pycache'}",
+        backend = runtime.start([sys.executable, "-I", "-X", f"pycache_prefix={root / 'pycache'}",
                          str(Path(__file__).resolve()), "--serve", str(root)], "backend.txt")
         ready("http://127.0.0.1:8765/pipelines", backend)
-        vite = start([node, "node_modules/vite/bin/vite.js", str(dist), "--host", "localhost",
+        vite = runtime.start([node, "node_modules/vite/bin/vite.js", str(dist), "--host", "localhost",
                       "--port", "5173", "--strictPort"], "vite.txt", REPO / "frontend")
         ready("http://localhost:5173", vite)
         browser = [node, "tools/verify_dialogue_roles.mjs"]
-        command([*browser, "seed"])
+        runtime.command([*browser, "seed"])
         for action in ("generate", "accept"):
-            command([*browser, action])
+            runtime.command([*browser, action])
             stages.append(json.loads((root / f"browser-{action}.json").read_text(encoding="utf-8")))
         ep = json.loads((root / "episode-reopened.json").read_text(encoding="utf-8"))
         lines = [p["lines"][0] for p in ep["script"]["panels"]["panels"]]
@@ -209,7 +244,7 @@ def run_flow():
         helper_spec.loader.exec_module(helper)
         helper.RESULTS = root
         helper.artwork()
-        command([*browser, "export"])
+        runtime.command([*browser, "export"])
         stages.append(json.loads((root / "browser-export.json").read_text(encoding="utf-8")))
         assert all(s["buildHead"] == head and not s["errors"] for s in stages)
         actuals = {"rewrite-rules": "Four safe reductions stored; the fifth candidate retained its original recipient boundary",
@@ -218,17 +253,8 @@ def run_flow():
                    "lettered-export": "PNG export was current and canonical SVG text matched all five saved lines",
                    "served-build": f"Three browser stages loaded build {head}; backend imports used the same reviewed checkout; no page or HTTP errors"}
     finally:
-        for child in reversed(processes):
-            if child.poll() is None:
-                child.terminate()
-            try:
-                child.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait(timeout=5)
-        for log in logs:
-            log.close()
-    assert processes and all(child.poll() is not None for child in processes)
+        runtime.close()
+    assert runtime.processes and all(child.poll() is not None for child in runtime.processes)
     actuals["isolated-cleanup"] = "Disposable scratch store used; both owned server processes exited and their handles closed"
     flow = next(f for f in json.loads((REPO / "verification.json").read_text(encoding="utf-8"))["flows"] if f["id"] == FLOW)
     assert set(actuals) == {a["id"] for a in flow["assertions"]}

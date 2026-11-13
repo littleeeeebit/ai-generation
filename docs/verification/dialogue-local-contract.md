@@ -20,9 +20,32 @@ The host supplies `WIKI_VERIFICATION_HEAD`, `WIKI_VERIFICATION_ENVIRONMENT`,
 `WIKI_VERIFICATION_SCOPE`, `WIKI_VERIFICATION_BROWSER` and `WIKI_VERIFICATION_ARTIFACTS`.
 The artifact directory must be absolute and outside the checkout. The command creates a
 new disposable studio store and synthetic provider environment there. It does not read the
-installation's database, gallery, prompts or environment file. Known studio/provider variables
-are removed from child environments. A fixture adapter disables external provider access;
+installation's database, gallery, prompts or environment file. Child environments are built
+from the declared platform settings below. A fixture adapter disables external provider access;
 there are no paid requests, model downloads or GPU generation steps.
+
+All synchronous commands and long-lived children share one constructed environment. It
+accepts only named OS location, user-directory, temporary-directory, locale and CPU settings
+from the approved installation, preserving Windows `SystemRoot`. It constructs `PATH` from
+the trusted Node/Git installations, the running Python/conda directories and OS binary
+directories. It explicitly adds only the five host verification fields, the scratch data/env
+paths, compile-off and fixture model settings, and the fixture result path. Other inherited
+variables, including runtime initialization, module-search, browser overrides, build variables,
+proxies and credentials, do not cross into children.
+
+The supported Windows executables are `C:/Program Files/nodejs/node.exe` and
+`C:/Program Files/Git/cmd/git.exe`; the system equivalents on POSIX are `/usr/bin/node` and
+`/usr/bin/git`. Python uses the running conda interpreter. These absolute paths cannot be
+selected by an inherited `PATH`. Git checks use the same platform environment, ignore
+system/global configuration, pin platform newline conversion, disable filesystem-monitor
+callbacks, and prohibit external diff/text conversion. The runtime owner closes every
+started process and log handle in the existing finalizer, including failed starts.
+
+The trusted boundary includes these installed tools, frontend packages, Playwright Chromium,
+the conda environment and declared OS/user-directory settings. This is not a container or an
+attestation of binary integrity, and does not defend against a compromised installation or
+concurrent host/filesystem modification. The research draft records a pre-fix contaminated
+negative control; its emitted receipt is invalid and must never be reused as acceptance.
 
 The flow uses the production HTTP server, queue, script generation and rewrite code, editor,
 manual-art import, SVG lettering and PNG exporter. Deterministic provider replies contain

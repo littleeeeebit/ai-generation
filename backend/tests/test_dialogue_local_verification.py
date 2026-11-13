@@ -176,7 +176,7 @@ def test_runtime_uses_a_fresh_external_bytecode_cache(monkeypatch, tmp_path):
     run = local.subprocess.run
 
     def inspect_cache(args, **kwargs):
-        if args[0] == "git":
+        if args[0] == str(local.GIT):
             return run(args, **kwargs)
         cache = Path(local.sys.pycache_prefix)
         assert cache.parent.parent == tmp_path / "attempt"
@@ -198,6 +198,17 @@ def test_clean_runtime_can_emit_evidence_with_unrelated_wiki_metadata(reviewed_r
     local.emit_receipt(tmp_path, {"head": head})
     assert json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))["head"] == head
     assert "```local-evidence" in capsys.readouterr().out
+
+
+def test_reviewed_tree_uses_declared_newline_rules_without_global_configuration(reviewed_repo, tmp_path, monkeypatch):
+    repo, head = reviewed_repo
+    config = tmp_path / "startup.rc"
+    config.write_text("[core]\n\tautocrlf = false\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    file = repo / "backend/runtime.py"
+    stamp = file.stat().st_mtime + 2
+    os.utime(file, (stamp, stamp))
+    local.assert_reviewed_tree(head)
 
 
 def test_a_changed_head_cannot_certify_an_earlier_run(reviewed_repo, tmp_path, capsys):
