@@ -163,11 +163,35 @@ CONVERSATION = {"speaker": "lead:7", "cast": ["lead:7", "lead:8"], "emotion": "n
 
 
 @pytest.mark.parametrize("source, candidate", [
+    pytest.param("나는 아이를 학교 앞까지 데려다줄게.", "나는 아이 학교 앞까지 데려다줄게.", id="destination_phrase"),
+    pytest.param("나는 동생을 병원 앞까지 데려다줄게.", "나는 동생 병원 앞까지 데려다줄게.", id="other_recipient"),
+    pytest.param("나는 책을 도서관 앞까지 가져다줄게.", "나는 책 도서관 앞까지 가져다줄게.", id="other_object"),
+    pytest.param("나는 아이를 빨리 학교 앞까지 데려다줄게.", "나는 아이 빨리 학교 앞까지 데려다줄게.", id="adverb_before_noun"),
+    pytest.param("나는 아이를 그 학교까지 데려다줄게.", "나는 아이 그 학교까지 데려다줄게.", id="modified_destination"),
+    pytest.param("나는 책을 아이에게 건넬게.", "나는 책 아이에게 건넬게.", id="recipient_phrase"),
+    pytest.param("내가 너를 학교 앞에서 도와줄게.", "내가 너 학교 앞에서 도와줄게.", id="personal_object"),
+])
+@pytest.mark.parametrize("context", [None, CONVERSATION], ids=["unbound", "bound"])
+def test_object_particle_deletion_cannot_join_an_object_to_a_later_noun_phrase(source, candidate, context):
+    """A case boundary stays when a later nominal phrase could absorb the bare object."""
+    assert dialogue.surface_edits({"L1": source}, {"L1": candidate}, {"L1": context}) == set()
+
+
+@pytest.mark.parametrize("source, candidate", [
+    pytest.param("나는 아이를 데려다줄게.", "나는 아이 데려다줄게.", id="direct_predicate"),
+    pytest.param("나는 네 짐을 좀 들어 줄게.", "나는 네 짐 좀 들어 줄게.", id="adverbial_predicate"),
+])
+def test_object_particle_reduction_still_accepts_direct_or_adverbial_predicates(source, candidate):
+    assert dialogue.surface_edits({"L1": source}, {"L1": candidate}) == {"L1"}
+
+
+@pytest.mark.parametrize("source, candidate", [
     pytest.param("내가 너를 도와줄까?", "도와줄까?", id="speaker_offer"),
     pytest.param("네가 나를 도와줄래?", "도와줄래?", id="listener_request"),
     pytest.param("나는 짐을 들어 줄 수가 없어.", "짐 들어 줄 수 없어.", id="speaker_inability"),
     pytest.param("나는 짐을 들어 주고 있는 중이었어.", "짐 들어 주고 있었어.", id="speaker_past_progressive"),
     pytest.param("짐을 내가 들어 줄까?", "짐 들어 줄까?", id="object_before_subject"),
+    pytest.param("내가 너를 학교 앞에서 도와줄게.", "학교 앞에서 도와줄게.", id="whole_personal_object"),
 ])
 @pytest.mark.parametrize("speaker", ["lead:7", "lead:8"], ids=["first_speaker", "exchanged_speaker"])
 def test_korean_ellipsis_preserves_the_contextual_speaker_and_listener(source, candidate, speaker):

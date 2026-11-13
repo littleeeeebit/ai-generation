@@ -101,7 +101,13 @@ def grammar_edits(text, tokens, particles, contextual_actor=False):
                 and not any(x.tag.startswith("E") for x in clause[:verbs[0]])):
             for i, x in enumerate(clause):
                 if x.tag == "JKO" and i < verbs[0] and (contextual_actor or subjects[0] < i):
-                    edits[x.start, x.end] = ""
+                    tail = clause[i + 1:verbs[0]]
+                    if contextual_actor and subjects and i < subjects[0]:
+                        tail = [t for j, t in enumerate(clause[i + 1:verbs[0]], i + 1)
+                                if j not in (subjects[0] - 1, subjects[0])]
+                    # A following noun phrase could absorb the bare object as its possessor.
+                    if all(t.tag == "MAG" for t in tail):
+                        edits[x.start, x.end] = ""
         start = end + 1
     return edits
 

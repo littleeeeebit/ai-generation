@@ -955,6 +955,29 @@ def test_dialogue_meaning_survives_generation_save_and_reopen(world, case, rever
     assert primary.startswith(script.KOREAN_DIALOGUE)  # native dialogue is written before image instructions
 
 
+@pytest.mark.parametrize("source, candidate", [
+    pytest.param("나는 아이를 학교 앞까지 데려다줄게.", "나는 아이 학교 앞까지 데려다줄게.", id="nominal_object"),
+    pytest.param("내가 너를 학교 앞에서 도와줄게.", "내가 너 학교 앞에서 도와줄게.", id="personal_object"),
+])
+def test_object_boundaries_survive_generation_save_and_reopen(world, source, candidate):
+    c = world.c
+    ep, _ = ready(world)
+    first = pnl("p1", 1, cast=("c1", "x1"), lines=[line(source)])
+    world.gemini_answers.append((200, panels_answer(first, *TWO[1:])))
+    world.spoken_answers.append(json.dumps({"lines": [spoken_line("L1", candidate, source)]}, ensure_ascii=False))
+    ep = finished(world, ep, run_panels(c, ep))
+    assert ep["script"]["panels_status"] == "review"
+    doc = ep["script"]["panels"]
+    assert doc["panels"][0]["lines"][0]["text"] == source
+    usage = ep["script"]["panels_run"]["usage"]["calls"][-1]
+    assert usage["rewritten"] == 0 and usage["retained"] == [{"key": "L1", "reason": "surface"}]
+    ep = accept_panels(c, ep).json()
+    reopened = get(c, ep)
+    assert reopened["script"]["panels"] == doc
+    assert reopened["pages"][0]["panels"][0]["lines"] == doc["panels"][0]["lines"]
+    assert len([call for call in world.gemini.calls if spoken(call[1])]) == 1
+
+
 def test_a_lost_cause_or_beneficiary_in_the_actual_live_candidate_keeps_the_source():
     snap = psnap()
     snap["leads"].append({"id": 8, "name": "준", "tags": "1boy"})

@@ -962,3 +962,94 @@ A standard-library check through `conda run --no-capture-output -n ai-generation
 compared the test's AST with HEAD and checked every task-branch file's encoding and ending:
 `PASS: identical test AST; 10 branch files are UTF-8 without BOM and have one final newline`.
 No runtime test was removed, renamed, skipped or weakened, and no full-suite retry was run.
+
+## Review repair: object boundaries before later noun phrases, 2026-11-13
+
+The independent review found that an object-case particle could be deleted before another
+noun phrase. The remaining adjacent nouns could be read as a possessor and its noun rather
+than the original action's object. Canonicalizing both strings the same way then admitted
+the uncertain rewrite. This repair agrees with the finding and tightens the shared rule.
+
+The denial property is
+`test_object_particle_deletion_cannot_join_an_object_to_a_later_noun_phrase`: a later nominal
+phrase keeps the object's case boundary. Its seven neutral case IDs cover different objects,
+destinations, an intervening adverb, a modified destination, a separate recipient and a
+personal object. Each runs both without dialogue context and with a bound two-person context.
+All fourteen denial cases failed before the fix. The two
+`test_object_boundaries_survive_generation_save_and_reopen` cases also failed before the fix,
+demonstrating that the unsafe candidate reached the stored script, not only an internal helper.
+
+The object-particle rule now permits only adverbs between the object and the main predicate.
+An explicitly verified personal subject may occur there too, preserving the existing
+object-before-subject case. A noun, determiner, case-marked destination, foreign word or other
+unverified intervening material keeps the particle. The same rule still needs agreement
+between Kiwi's two readings and applies to source and candidate canonicalization alike.
+The new direct/adverbial positive cases prevent the repair from disabling ordinary safe
+particle reductions.
+
+The audit found one object-particle deletion site in `grammar_edits`. One additional deletion
+path, `ellipsis_edits`, can remove an entire contextually bound personal-object reference.
+It does not leave a bare noun to join the following phrase, so that path remains unchanged;
+its positive coverage now includes a following location phrase for both speakers. The
+personal-object denial cases cover marker-only removal in that same context. The four
+existing pronoun contractions preserve the case marker rather than deleting it. There is
+one canonicalization helper, called on both source and candidate, and one production
+candidate-text assignment in `script.speak`; no parallel rewrite path requires a second fix.
+
+### Isolated editor check without provider spending
+
+A separate store under `artifacts/dialogue-action-roles/review-r2/data` used a synthetic
+provider placeholder and an offline reply adapter. It reused the earlier agent-owned draft
+structure and injected the nominal-boundary regression into the first draft line and its
+rewrite response. External provider access was disabled. This is a deterministic production
+editor/persistence check, not a new paid-model quality observation.
+
+The visible browser opened the agent episode, selected Script, Panel script, the provider
+and model controls, and clicked Generate. The production rewrite boundary recorded one
+surface refusal and zero rewrites. Accept, reload and reopen preserved the full original
+line and its metadata. A separate inspection scrolled to the actual text field and asserted
+its value; all three browser receipts recorded no page or HTTP errors. Image models were
+absent in this text-only store; no rendering, model download or paid request was attempted.
+
+Commands: `node artifacts/dialogue-action-roles/review-r2/browser.mjs seed`, then `generate`,
+`accept` and `inspect` with the same script. Its isolated backend was launched through the
+required conda environment on 8765; Vite used 5173. Both listeners were stopped by their
+verified process IDs afterward. The inspection screenshot SHA-256 is
+`d1b95954d512e8df57a8870560ff6a8d192ea5264805bf8687af021eaaabcfd6`.
+Browser receipts, source/candidate answers and reopened documents remain ignored under
+`artifacts/dialogue-action-roles/review-r2/results/`.
+
+The accepted nineteen-line paid case pack was replayed through the repaired production
+dialogue function without making a provider request:
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python artifacts/dialogue-action-roles/review-r2/check_accepted.py
+```
+
+Result: `19 accepted case-pack lines unchanged; 12 verified reductions retained; 0 provider requests`.
+The previously accepted wording and lettered examples therefore remain unchanged. The paid
+ledger remains at fifteen requests and $0.034849; this repair used no additional budget.
+
+The test cleanup audit retained the new noun-boundary property, its direct/adverbial positive
+controls, the existing context/grammar/punctuation properties, the two new API persistence
+cases, the existing nineteen semantic fixtures and the Run to end caller. Local grammar and
+API persistence assert different boundaries. No test, assertion, skip or xfail was removed
+or weakened. No request/response schema, prompt, dependency or runtime retry limit changed.
+
+After production code and the cleanup audit were final, the affected checks were:
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_dialogue_integrity.py backend/tests/test_comic_script.py::test_object_boundaries_survive_generation_save_and_reopen backend/tests/test_comic_script.py::test_dialogue_meaning_survives_generation_save_and_reopen backend/tests/test_comic_script.py::test_an_inaccurate_equal_certificate_cannot_authorize_a_meaning_change 'backend/tests/test_comic_runner.py::test_run_to_end_goes_from_the_situation_through_every_export[1]' -q
+```
+
+Result: `203 passed in 135.42s (0:02:15)`. This includes fourteen noun-boundary denials,
+two new save/reopen cases, twelve contextual-ellipsis positives, the retained punctuation
+and grammar properties, nineteen inaccurate-certificate cases, thirty-eight semantic
+generation/readback cases and the existing one-page Run to end export caller.
+
+`python -m ruff check backend/studio/comic/dialogue.py backend/tests/test_comic_dialogue_integrity.py
+backend/tests/test_comic_script.py` through the same conda environment returned
+`All checks passed!`. Formatting checks compare the four changed files against the original
+branch base, including previously committed changes. No full-directory pytest, repository
+round command, CI dispatch or independent review was started by the implementation session;
+the server owns subsequent review and final verification.
