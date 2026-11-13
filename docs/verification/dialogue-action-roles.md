@@ -1053,3 +1053,75 @@ backend/tests/test_comic_script.py` through the same conda environment returned
 branch base, including previously committed changes. No full-directory pytest, repository
 round command, CI dispatch or independent review was started by the implementation session;
 the server owns subsequent review and final verification.
+
+## Registered API/browser verification preparation, 2026-11-13
+
+The review stopped because the repository had no `verification.json` catalog. Historical
+browser screenshots and test results were not registered executable flows, so neither the
+required API evidence nor browser evidence had a selectable flow. This was a missing
+verification contract, not a new dialogue failure.
+
+`verification.json` now registers `comic-dialogue-editor` with six assertions and impact paths
+covering the dialogue implementation, its HTTP/queue callers, frontend, fonts and supporting
+scripts. One browser flow supplies both evidence kinds because it measures actual production
+HTTP requests as well as visible browser actions; the host explicitly accepts browser flows
+for its API floor. `docs/verification/dialogue-local-contract.md` defines the API/data scope,
+required tools, lifecycle, fixture limits and receipt format. It does not claim coverage of
+unrelated studio features.
+
+The registered command is:
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python tools/verify_dialogue_local.py
+```
+
+The host provides the requested commit, environment/scope/browser labels and an artifact
+directory outside the checkout. The command builds the clean frontend into that directory,
+records the measured source commit in the generated HTML and checks the marker actually
+loaded by each browser stage. It starts the production backend and Vite on their fixed
+loopback ports with a new disposable data store. Provider replies are explicit offline
+fixtures; the adapter forbids external provider access. Four safe reductions and one unsafe
+recipient-boundary edit exercise production generation, acceptance, reload/reopen and
+lettered PNG export. The existing browser helper now records actual HTTP responses and the
+served build marker, and accepts a runner-owned output directory. Its earlier default
+directory and paid-verification entry points remain unchanged.
+
+Each receipt names the actual assertions by stable ID, the observed request methods/URLs/
+statuses, browser actions and loaded build. It is printed only after assertions and owned
+process cleanup succeed. Artifacts, command logs, scratch records and screenshots remain
+outside Git. Both successful and failed attempts close their owned servers; occupied ports
+are refused rather than cleared. No public API, saved document, dialogue prompt or generation
+limit changed.
+
+The first development run stopped because its synthetic drawing description was 421
+characters, below the production minimum of 500. The saved backend traceback showed the
+existing prose-lengthening stage requesting another fixture reply; production limits stayed
+unchanged. The fixture description was corrected, and command output is now retained beside
+the attempt. That failed run cleaned up both servers. A subsequent full development run
+passed all six assertions, recorded 91 actual API responses and three browser stages, and
+verified the served frontend commit. Its artifact directory is
+`C:/Users/dasdk/AppData/Local/Temp/dialogue-registration-20261113-b/`.
+
+Read-only validation with the host's actual `manifest` and `receipt` parsers returned
+`PASS: host manifest and receipt validation; 6 assertions; 91 API responses; 3 browser stages`.
+This validates the contract and receipt structure; it is not an independent review verdict.
+
+Project-local settings were saved through wiki-agent's official verification configuration
+API, scoped explicitly to `ai-generation`. The environment is `agent-dialogue-isolated`,
+the dataset scope is `Agent-owned disposable dialogue fixtures only`, the browser tool is
+`playwright-chromium`, and the permitted test API origin is `http://127.0.0.1:8765`.
+The saved manifest digest is
+`5d7ddc833ab1c3b732aadcfd3381adad01075440c28d6eabbf1172180735e398`.
+The local configuration is Git-ignored. A configuration readback returned an empty problem,
+one registered browser flow and matching current/saved manifest digests. No raw task state,
+review result, GitHub protection or review-loop dispatch was edited or invoked.
+
+After the final code change, test cleanup audited the five new fixture/isolation checks and
+the existing twelve spending-guard checks. No obsolete tests, duplicate assertions, skips or
+xfails required removal. The focused command
+`python -m pytest backend/tests/test_dialogue_local_verification.py backend/tests/test_dialogue_verification.py -q`
+through the required conda environment returned `17 passed in 5.35s`.
+`python -m ruff check tools/verify_dialogue_local.py backend/tests/test_dialogue_local_verification.py`
+returned `All checks passed!`; `node --check tools/verify_dialogue_roles.mjs` returned code 0.
+The accepted wording and all earlier production-code checks remain applicable. The server
+still owns current-head collection, receipt judgment, independent review and final verification.

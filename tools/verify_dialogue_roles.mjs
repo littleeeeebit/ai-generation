@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
-const root = fileURLToPath(new URL('../artifacts/dialogue-action-roles/review-r1/results/korean-first/', import.meta.url))
+const root = process.env.DIALOGUE_VERIFICATION_RESULTS ?? fileURLToPath(new URL('../artifacts/dialogue-action-roles/review-r1/results/korean-first/', import.meta.url))
 await mkdir(root, { recursive: true })
 const action = process.argv[2]
 assert(['seed', 'inspect', 'generate', 'accept', 'export'].includes(action))
@@ -48,12 +48,16 @@ if (action === 'seed') {
 let ep = JSON.parse(await readFile(`${root}/episode.json`, 'utf8'))
 const browser = await chromium.launch({ headless: false })
 const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, acceptDownloads: true })
-const errors = [], clicks = []
+const errors = [], clicks = [], requests = []
 page.on('pageerror', (e) => errors.push(e.message))
-page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`) })
+page.on('response', (r) => {
+  if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`)
+  if (r.url().startsWith('http://127.0.0.1:8765/')) requests.push({ method: r.request().method(), url: r.url(), status: r.status() })
+})
 const click = async (target, label) => { await target.click(); clicks.push(label) }
 try {
   await page.goto('http://localhost:5173', { waitUntil: 'domcontentloaded', timeout: 60000 })
+  const buildHead = await page.locator('meta[name="verification-head"]').getAttribute('content', { timeout: 1000 }).catch(() => null)
   await click(page.getByRole('button', { name: '만화', exact: true }), 'Comics')
   await click(page.getByRole('button', { name: new RegExp(`^${RegExp.escape(ep.title)}\\s+1쪽`) }), 'Open scratch episode')
   await click(page.getByRole('tab', { name: '대본', exact: true }), 'Script tab')
@@ -135,7 +139,7 @@ try {
   }
   await page.screenshot({ path: `${root}/browser-${action}.png`, fullPage: true })
   await writeFile(`${root}/browser-${action}.txt`, await page.locator('body').innerText())
-  await writeFile(`${root}/browser-${action}.json`, JSON.stringify({ clicks, errors }, null, 2))
+  await writeFile(`${root}/browser-${action}.json`, JSON.stringify({ clicks, errors, requests, buildHead }, null, 2))
   assert.deepEqual(errors, [])
   console.log((await page.locator('body').innerText()).slice(-9000))
 } catch (error) {

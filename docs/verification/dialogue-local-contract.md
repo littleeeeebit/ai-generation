@@ -1,0 +1,46 @@
+# Registered comic dialogue verification
+
+`verification.json` registers `comic-dialogue-editor` as one browser flow. Its actual HTTP
+requests also supply API evidence, as the host's verification contract permits. This catalog
+entry covers this dialogue change; it does not claim coverage of unrelated studio features.
+
+The command runs in the existing `ai-generation` conda environment. Node, the installed
+frontend dependencies and Playwright Chromium are prerequisites. Ports 8765 and 5173 must
+be free. The flow refuses an occupied port rather than stopping another service.
+
+The host supplies `WIKI_VERIFICATION_HEAD`, `WIKI_VERIFICATION_ENVIRONMENT`,
+`WIKI_VERIFICATION_SCOPE`, `WIKI_VERIFICATION_BROWSER` and `WIKI_VERIFICATION_ARTIFACTS`.
+The artifact directory must be absolute and outside the checkout. The command creates a
+new disposable studio store and synthetic provider environment there. It does not read the
+installation's database, gallery, prompts or environment file. Known studio/provider variables
+are removed from child environments. A fixture adapter disables external provider access;
+there are no paid requests, model downloads or GPU generation steps.
+
+The flow uses the production HTTP server, queue, script generation and rewrite code, editor,
+manual-art import, SVG lettering and PNG exporter. Deterministic provider replies contain
+four safe Korean reductions and one ambiguous noun-boundary edit that must retain its source.
+The fixture checks runtime behavior and persistence; it does not replace the separately
+recorded paid-model output inspection and explicit wording acceptance.
+
+The browser opens Comics, selects the scratch episode and script stage, generates the panel
+script, accepts it, reloads and reopens it, and exports a lettered PNG. Readback checks source
+retention, safe reductions, speaker/line identity, punctuation, length limits and SVG text.
+No public API or persisted-document format is added for verification.
+
+The frontend is built into the attempt's artifact directory from a clean frontend checkout.
+Its generated HTML records the measured source commit; each browser stage reads that marker
+from the served document. The receipt cannot substitute the requested commit for a missing
+build marker. Vite serves that disposable build on 5173. Both owned server processes and file
+handles are closed in a finalizer, including on a failed command or assertion. Scratch outputs
+remain outside Git for diagnosis; no installation data is deleted.
+
+The command prints exactly one compact `local-evidence` block after successful assertions and
+cleanup. It includes the actual requests, observed browser actions, served-build commit and
+every registered assertion. The server remains responsible for receipt judgment and final
+verification; running the command manually does not authorize a review or merge.
+
+Local verification settings are approved through wiki-agent, not committed by this branch.
+The supported test API origin is `http://127.0.0.1:8765`; the browser opens
+`http://localhost:5173`. The browser-tool label must describe Playwright Chromium. The scope
+is agent-owned disposable dialogue fixtures, with no production account or external dataset.
+Changing the manifest requires the host's approval of its new digest.
