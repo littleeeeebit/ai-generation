@@ -18,6 +18,21 @@ FLOW = "comic-dialogue-editor"
 MODEL = "gemini-3.5-flash-lite"
 
 
+def assert_reviewed_tree(head):
+    current = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True, timeout=30).strip()
+    assert current == head, "Requested commit differs from the checkout"
+    # Wiki indexes are unrelated local metadata; every other tracked input must match HEAD.
+    result = subprocess.run(["git", "diff", "--quiet", head, "--", ".", ":(exclude).wiki/"],
+                            cwd=REPO, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
+    assert result.returncode == 0, "Runtime inputs differ from the reviewed commit"
+
+
+def emit_receipt(root, receipt):
+    assert_reviewed_tree(receipt["head"])
+    (root / "receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+    print("```local-evidence\n" + json.dumps(receipt) + "\n```")
+
+
 def cases():
     corpus = json.loads((REPO / "backend/tests/fixtures/dialogue_roles.json").read_text(encoding="utf-8"))
     selected = [next(c for c in corpus if c["id"] == key) for key in (
@@ -29,9 +44,13 @@ def cases():
 
 
 def serve(root):
+    assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"])
+    sys.path.insert(0, str(REPO / "backend"))
     from studio.comic import script
     from studio.engine import llm
 
+    assert Path(script.__file__).resolve() == REPO / "backend/studio/comic/script.py", "Backend imports must come from the reviewed checkout"
+    assert Path(llm.__file__).resolve() == REPO / "backend/studio/engine/llm.py", "Backend imports must come from the reviewed checkout"
     assert Path(os.environ["STUDIO_DATA_DIR"]).resolve() == root / "data"
     assert Path(os.environ["STUDIO_ENV_FILE"]).resolve() == root / "provider.env"
     rows, records = cases(), []
@@ -72,9 +91,6 @@ def serve(root):
 
 
 def run_flow():
-    from studio import settings
-    from studio.comic import script
-
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     identity = {"head": head, "flow": FLOW,
                 "environment_id": os.environ["WIKI_VERIFICATION_ENVIRONMENT"],
@@ -86,6 +102,13 @@ def run_flow():
     assert artifact.is_absolute(), "Artifacts must be absolute"
     artifact = artifact.resolve()
     assert not artifact.is_relative_to(REPO), "Artifacts must be outside the checkout"
+    assert_reviewed_tree(head)
+    sys.path.insert(0, str(REPO / "backend"))
+    from studio import settings
+    from studio.comic import script
+
+    assert Path(settings.__file__).resolve() == REPO / "backend/studio/settings.py", "Backend imports must come from the reviewed checkout"
+    assert Path(script.__file__).resolve() == REPO / "backend/studio/comic/script.py", "Backend imports must come from the reviewed checkout"
     artifact.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="comic-dialogue-", dir=artifact))
     (root / "data/models").mkdir(parents=True)
@@ -94,7 +117,7 @@ def run_flow():
     for key in settings.KNOWN:
         env.pop(key, None)
     env.update(STUDIO_DATA_DIR=str(root / "data"), STUDIO_ENV_FILE=str(root / "provider.env"), STUDIO_COMPILE="0",
-               STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root))
+               STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root), PYTHONPATH=str(REPO / "backend"))
     node = "node"
     processes, logs, stages = [], [], []
     command_count = 0
@@ -134,11 +157,10 @@ def run_flow():
         for port in (8765, 5173):
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", port))  # refuse occupied ports; never stop another process
-        command(["git", "diff", "--exit-code", "HEAD", "--", "frontend"])
         command([node, "node_modules/typescript/bin/tsc", "-b"], REPO / "frontend")
         dist = root / "dist"
         command([node, "node_modules/vite/bin/vite.js", "build", "--outDir", str(dist)], REPO / "frontend")
-        assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip() == head
+        assert_reviewed_tree(head)
         index = dist / "index.html"
         index.write_text(index.read_text(encoding="utf-8").replace("</head>",
                          f'<meta name="verification-head" content="{head}"></head>'), encoding="utf-8")
@@ -172,7 +194,7 @@ def run_flow():
                    "identity-and-limits": "All five speakers, line positions, punctuation and 40-character limits matched",
                    "saved-readback": "Accept, reload and reopen preserved the validated script and page lines",
                    "lettered-export": "PNG export was current and canonical SVG text matched all five saved lines",
-                   "served-build": f"Three visible-browser stages loaded served build {head} without page or HTTP errors"}
+                   "served-build": f"Three browser stages loaded build {head}; backend imports used the same reviewed checkout; no page or HTTP errors"}
     finally:
         for child in reversed(processes):
             if child.poll() is None:
@@ -193,8 +215,7 @@ def run_flow():
                "requests": [request for stage in stages for request in stage["requests"]],
                "actions": [{"action": " / ".join(stage["clicks"]), "expected": actuals[key], "actual": actuals[key]}
                            for stage, key in zip(stages, ("rewrite-rules", "saved-readback", "lettered-export"), strict=True)]}
-    (root / "receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
-    print("```local-evidence\n" + json.dumps(receipt) + "\n```")
+    emit_receipt(root, receipt)
 
 
 if __name__ == "__main__":

@@ -27,7 +27,14 @@ script, accepts it, reloads and reopens it, and exports a lettered PNG. Readback
 retention, safe reductions, speaker/line identity, punctuation, length limits and SVG text.
 No public API or persisted-document format is added for verification.
 
-The frontend is built into the attempt's artifact directory from a clean frontend checkout.
+Before importing production code or preparing an attempt, the command requires the requested
+commit to match the checkout and every tracked file outside `.wiki/` to match that commit,
+including staged changes and deletions. Local wiki metadata is not a runtime input. The same
+check runs after the frontend build, in the backend child before its imports, and immediately
+before writing or printing the receipt. Backend imports must resolve to this checkout; child
+processes receive its explicit backend import path. A failed check produces no passing receipt.
+
+The frontend is built into the attempt's artifact directory from that checked checkout.
 Its generated HTML records the measured source commit; each browser stage reads that marker
 from the served document. The receipt cannot substitute the requested commit for a missing
 build marker. Vite serves that disposable build on 5173. Both owned server processes and file

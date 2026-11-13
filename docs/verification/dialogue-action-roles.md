@@ -1125,3 +1125,44 @@ through the required conda environment returned `17 passed in 5.35s`.
 returned `All checks passed!`; `node --check tools/verify_dialogue_roles.mjs` returned code 0.
 The accepted wording and all earlier production-code checks remain applicable. The server
 still owns current-head collection, receipt judgment, independent review and final verification.
+
+## Review round 3: bind runtime receipts to the reviewed checkout
+
+Finding F2 identified a real gap: the registered command checked the requested commit and
+frontend changes, but could import modified backend code and label its receipt with that
+commit. The denial property `test_dirty_tracked_inputs_cannot_start_or_certify_a_run`
+reproduced the missing early guard in all 21 table cases before the repair. It uses temporary
+Git repositories and refuses runtime-resource creation; no production file was modified to
+perform the reproduction.
+
+The shared guard now compares the requested commit and every tracked file outside `.wiki/`
+with the checkout, including staged edits and deletions. In addition to backend code, the
+table covers six other input groups: frontend code, verification helpers, fixtures, the
+manifest, dependencies and the verification contract. Unrelated local wiki metadata remains
+untouched and does not block the flow. The guard runs before production imports, after the
+frontend build, in the backend child before imports, and at the sole receipt exit before
+either its file or console block is written. Backend import paths are pinned to this checkout
+and checked against the loaded modules, preventing an editable installation elsewhere from
+supplying the backend.
+
+The exit audit found one receipt-file write and one console block, now both inside the
+guarded emitter. The browser helper records subordinate observations; it does not emit a
+registered receipt. The separate paid-verification helper does not claim current-head
+registered evidence. No production dialogue behavior, provider call budget or accepted
+wording changed in this repair.
+
+After the final code change, test cleanup audited every case in
+`backend/tests/test_dialogue_local_verification.py` and read the existing spending-guard tests
+in `backend/tests/test_dialogue_verification.py`. The original fixture/isolation cases remain
+necessary. The new table checks both startup refusal and receipt refusal; additional cases
+check a changed commit, a foreign backend import and allowed unrelated wiki metadata.
+No obsolete tests, duplicates, skips or xfails required removal.
+
+The focused command, through the required conda environment,
+`python -m pytest backend/tests/test_dialogue_local_verification.py -q --tb=short`, returned
+`29 passed in 51.25s`. The same environment's
+`python -m ruff check tools/verify_dialogue_local.py backend/tests/test_dialogue_local_verification.py`
+returned `All checks passed!`. The registered API/browser flow must run after committing
+these inputs: the repaired guard deliberately refuses this uncommitted implementation.
+Its current-commit receipt remains outside Git. The server owns receipt judgment and final
+repository verification.

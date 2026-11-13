@@ -61,3 +61,81 @@ def test_artifacts_cannot_be_relative_or_inside_the_checkout(monkeypatch, artifa
     monkeypatch.setenv("WIKI_VERIFICATION_ARTIFACTS", artifact)
     with pytest.raises(AssertionError, match="Artifacts must be"):
         local.run_flow()
+
+
+@pytest.fixture
+def reviewed_repo(tmp_path, monkeypatch):
+    repo = tmp_path / "checkout"
+    repo.mkdir()
+    files = ["backend/runtime.py", "frontend/src/view.ts", "tools/fixture.py",
+             "backend/tests/fixtures/case.json", "verification.json", "requirements.txt",
+             "docs/verification/contract.md", ".wiki/graph.json"]
+    for name in files:
+        file = repo / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("fixture\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-qm", "Fixture"], cwd=repo, check=True)
+    monkeypatch.setattr(local, "REPO", repo)
+    head = identity(monkeypatch)
+    return repo, head
+
+
+@pytest.mark.parametrize("name", ["backend/runtime.py", "frontend/src/view.ts", "tools/fixture.py",
+                                  "backend/tests/fixtures/case.json", "verification.json", "requirements.txt",
+                                  "docs/verification/contract.md"])
+@pytest.mark.parametrize("change", ["working-tree", "staged", "deleted"])
+def test_dirty_tracked_inputs_cannot_start_or_certify_a_run(reviewed_repo, monkeypatch, tmp_path, capsys, name, change):
+    """Every tracked executable/contract input must match the requested commit at both boundaries."""
+    repo, head = reviewed_repo
+    file = repo / name
+    if change == "deleted":
+        file.unlink()
+    else:
+        file.write_text("changed fixture\n", encoding="utf-8")
+        if change == "staged":
+            subprocess.run(["git", "add", name], cwd=repo, check=True)
+    artifact = tmp_path / "attempt"
+    monkeypatch.setenv("WIKI_VERIFICATION_ARTIFACTS", str(artifact))
+    monkeypatch.setattr(local.tempfile, "mkdtemp", lambda **kw: pytest.fail("No runtime resources may be prepared"))
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.run_flow()
+    assert not artifact.exists()
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.emit_receipt(tmp_path, {"head": head})
+    assert not (tmp_path / "receipt.json").exists()
+    assert "```local-evidence" not in capsys.readouterr().out
+
+
+def test_clean_runtime_can_emit_evidence_with_unrelated_wiki_metadata(reviewed_repo, tmp_path, capsys):
+    repo, head = reviewed_repo
+    (repo / ".wiki/graph.json").write_text("local metadata\n", encoding="utf-8")
+    (repo / ".wiki/local.md").write_text("untracked local metadata\n", encoding="utf-8")
+    local.assert_reviewed_tree(head)
+    local.emit_receipt(tmp_path, {"head": head})
+    assert json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))["head"] == head
+    assert "```local-evidence" in capsys.readouterr().out
+
+
+def test_a_changed_head_cannot_certify_an_earlier_run(reviewed_repo, tmp_path, capsys):
+    repo, head = reviewed_repo
+    local.assert_reviewed_tree(head)
+    (repo / "backend/runtime.py").write_text("new committed fixture\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-qm", "Next fixture"], cwd=repo, check=True)
+    with pytest.raises(AssertionError, match="Requested commit"):
+        local.emit_receipt(tmp_path, {"head": head})
+    assert not (tmp_path / "receipt.json").exists()
+    assert "```local-evidence" not in capsys.readouterr().out
+
+
+def test_backend_imports_from_another_checkout_cannot_start_a_run(reviewed_repo, monkeypatch, tmp_path):
+    artifact = tmp_path / "attempt"
+    monkeypatch.setenv("WIKI_VERIFICATION_ARTIFACTS", str(artifact))
+    monkeypatch.setattr(local.sys, "path", list(local.sys.path))
+    with pytest.raises(AssertionError, match="Backend imports must come from the reviewed checkout"):
+        local.run_flow()
+    assert not artifact.exists()
