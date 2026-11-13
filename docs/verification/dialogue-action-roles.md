@@ -1217,3 +1217,14 @@ returned `All checks passed!`. Production dialogue rules, accepted wording and p
 limits are unchanged. The registered API/browser command runs after committing these inputs;
 its current-commit receipt remains outside Git. Final repository verification and receipt
 judgment remain server-owned.
+
+The first committed run of this repair stopped without a receipt during browser generation.
+The saved backend trace ended at the editor's preflight request; its fresh cache showed
+dependency compilation continuing past the browser's 30-second response deadline. The
+generation form was busy, and no generation response had reached the browser. The helper now
+waits for the response within its existing three-minute operation bound and observes that
+wait together with the click. It does not add a provider call, change a generation retry
+limit, or suppress a failed response. The failed attempt remains under
+`C:/Users/dasdk/AppData/Local/Temp/dialogue-untracked-20261113-a/`. The helper's syntax check and
+the subsequent committed runtime check cover this wait change; test cleanup found no test
+to remove.

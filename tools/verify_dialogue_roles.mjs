@@ -71,9 +71,10 @@ try {
     await click(page.getByRole('option', { name: /^Gemini \(/ }), 'Gemini')
     await click(form.getByRole('combobox', { name: 'Model', exact: true }), 'Choose model')
     await click(page.getByRole('option', { name: 'gemini-3.5-flash-lite', exact: true }), 'gemini-3.5-flash-lite')
-    const started = page.waitForResponse((r) => r.url().endsWith(`/comics/${ep.id}/runs`) && r.request().method() === 'POST')
-    await click(form.getByRole('button', { name: /^(컷 대본 만들기|다시 만들기)$/ }), 'Generate panel script with approved model')
-    const response = await started
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith(`/comics/${ep.id}/runs`) && r.request().method() === 'POST', { timeout: 180000 }),
+      click(form.getByRole('button', { name: /^(컷 대본 만들기|다시 만들기)$/ }), 'Generate panel script with approved model'),
+    ])
     assert.equal(response.status(), 202)
     const { run_id: runId } = await response.json()
     const deadline = Date.now() + 180000
