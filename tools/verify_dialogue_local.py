@@ -8,10 +8,12 @@ if __name__ == "__main__" and not sys.flags.isolated:
 
 import argparse
 import importlib.util
+import io
 import json
 import os
 import runpy
 import socket
+import stat
 import subprocess
 import tempfile
 import time
@@ -24,8 +26,9 @@ FLOW = "comic-dialogue-editor"
 MODEL = "gemini-3.5-flash-lite"
 NODE = Path("C:/Program Files/nodejs/node.exe" if os.name == "nt" else "/usr/bin/node")
 GIT = Path("C:/Program Files/Git/cmd/git.exe" if os.name == "nt" else "/usr/bin/git")
-GIT_COMMAND = (str(GIT), "-c", "core.autocrlf=true" if os.name == "nt" else "core.autocrlf=false",
+GIT_COMMAND = (str(GIT), "--no-replace-objects", "-c", "core.autocrlf=true" if os.name == "nt" else "core.autocrlf=false",
                "-c", "core.fsmonitor=false")
+PINNED_DIRS = tuple(f"assets/comic/{name}/" for name in ("fonts", "layouts", "choice", "pose"))
 PLATFORM_ENV = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
                 "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOME", "HOMEDRIVE", "HOMEPATH", "OS",
                 "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "LANG", "LC_ALL"}
@@ -85,20 +88,95 @@ class Runtime:
                 log.close()
 
 
+def git_output(*args, input=None):
+    return subprocess.check_output([*GIT_COMMAND, *args], cwd=REPO, env=tool_environment(), input=input,
+                                   stderr=subprocess.PIPE, timeout=30)
+
+
+def scoped_entries(output, index=False):
+    entries = {}
+    for record in output.split(b"\0"):
+        if not record:
+            continue
+        metadata, encoded = record.split(b"\t", 1)
+        relative = encoded.decode("utf-8")
+        if relative.startswith(".wiki/"):
+            continue
+        path = Path(relative)
+        assert not path.is_absolute() and not path.drive and ".." not in path.parts and "\\" not in relative, "Unsupported tracked path"
+        if index:
+            mode, oid, stage = metadata.split()
+            assert stage == b"0", "Runtime inputs differ from the reviewed commit: unmerged index"
+        else:
+            mode, kind, oid = metadata.split()
+            assert kind == b"blob", "Runtime inputs differ from the reviewed commit: unsupported entry"
+        assert mode in (b"100644", b"100755"), "Runtime inputs differ from the reviewed commit: unsupported file type"
+        assert relative not in entries, "Runtime inputs differ from the reviewed commit: duplicate entry"
+        entries[relative] = (mode, oid)
+    return entries
+
+
+def worktree_bytes(relative):
+    file = REPO / relative
+    try:
+        assert file.resolve() == file and stat.S_ISREG(file.lstat().st_mode), "Runtime inputs differ from the reviewed commit: unsupported file type"
+        return file.read_bytes()
+    except OSError as exc:
+        raise AssertionError("Runtime inputs differ from the reviewed commit: unreadable file") from exc
+
+
+def checkout_matches(actual, expected, relative):
+    if actual == expected:
+        return True
+    if os.name != "nt" or relative.startswith(PINNED_DIRS) or b"\0" in expected or b"\r" in expected:
+        return False
+    try:
+        expected.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return actual.replace(b"\r\n", b"\n") == expected
+
+
 def assert_reviewed_tree(head):
-    current = subprocess.check_output([*GIT_COMMAND, "rev-parse", "HEAD"], cwd=REPO, env=tool_environment(), text=True, timeout=30).strip()
-    assert current == head, "Requested commit differs from the checkout"
-    # Wiki indexes are unrelated local metadata; every other tracked input must match HEAD.
-    result = subprocess.run([*GIT_COMMAND, "diff", "--no-ext-diff", "--no-textconv", "--quiet", head, "--", ".", ":(exclude).wiki/"],
-                            cwd=REPO, env=tool_environment(), check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
-    assert result.returncode == 0, "Runtime inputs differ from the reviewed commit"
-    # Include ignored files: ignore rules do not prevent imports or asset loading.
-    extra = subprocess.check_output([
-        *GIT_COMMAND, "ls-files", "--others", "-z", "--", "backend", "tools", "frontend", "assets",
-        ":!**/__pycache__/**", ":!**/*.egg-info/**", ":!**/.ruff_cache/**", ":!**/.pytest_cache/**",
-        ":!frontend/node_modules/**", ":!frontend/dist/**", ":!frontend/src-tauri/target/**", ":!frontend/src-tauri/gen/**",
-    ], cwd=REPO, env=tool_environment(), timeout=30)
-    assert not extra, "Untracked runtime inputs are absent from the reviewed commit"
+    assert git_output("rev-parse", "HEAD").decode("ascii").strip() == head, "Requested commit differs from the checkout"
+    attributes = Path(git_output("rev-parse", "--git-path", "info/attributes").decode("utf-8").strip())
+    attributes = attributes if attributes.is_absolute() else REPO / attributes
+    assert not attributes.exists() and not attributes.is_symlink(), "Unsupported checkout conversion policy"
+    filters = subprocess.run([*GIT_COMMAND, "config", "--local", "--get-regexp", r"^(filter\.|core\.attributesfile$)"],
+                             cwd=REPO, env=tool_environment(), check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
+    assert filters.returncode == 1, "Unsupported checkout conversion policy"
+    # HEAD defines the inputs; the index only enforces the separate no-staged-changes contract.
+    tree = scoped_entries(git_output("ls-tree", "-r", "-z", "--full-tree", head))
+    assert scoped_entries(git_output("ls-files", "--stage", "-z"), index=True) == tree, "Runtime inputs differ from the reviewed commit: staged changes"
+    with io.BytesIO(git_output("cat-file", "--batch", input=b"".join(oid + b"\n" for _, oid in tree.values()))) as blobs:
+        for relative, (_, oid) in tree.items():
+            header = blobs.readline().split()
+            assert len(header) == 3 and header[:2] == [oid, b"blob"], "Invalid committed blob response"
+            size = int(header[2])
+            expected = blobs.read(size)
+            assert len(expected) == size and blobs.read(1) == b"\n", "Invalid committed blob response"
+            if Path(relative).name == ".gitattributes":
+                rules = [tuple(line.split()) for line in expected.decode("utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")]
+                assert relative == ".gitattributes" and all(rule in {(prefix + "*", "-text") for prefix in PINNED_DIRS} for rule in rules), "Unsupported checkout conversion policy"
+            assert checkout_matches(worktree_bytes(relative), expected, relative), "Runtime inputs differ from the reviewed commit"
+        assert blobs.read(1) == b"", "Unexpected committed blob response"
+    generated = {"__pycache__", ".ruff_cache", ".pytest_cache"}
+    installed = {"frontend/node_modules", "frontend/dist", "frontend/src-tauri/target", "frontend/src-tauri/gen"}
+
+    def unreadable_directory(exc):
+        raise AssertionError("Untracked runtime inputs cannot be inventoried") from exc
+
+    for name in ("backend", "tools", "frontend", "assets"):
+        root = REPO / name
+        if not root.exists() and not root.is_symlink():
+            continue
+        assert root.resolve() == root and root.is_dir(), "Untracked runtime inputs are absent from the reviewed commit"
+        for directory, dirs, files in os.walk(root, followlinks=False, onerror=unreadable_directory):
+            base = Path(directory)
+            dirs[:] = [name for name in dirs if name not in generated and not name.endswith(".egg-info")
+                       and (base / name).relative_to(REPO).as_posix() not in installed]
+            assert all((base / name).resolve() == base / name for name in dirs), "Untracked runtime inputs are absent from the reviewed commit"
+            assert all((base / name).relative_to(REPO).as_posix() in tree for name in files), "Untracked runtime inputs are absent from the reviewed commit"
 
 
 def emit_receipt(root, receipt):
@@ -166,7 +244,7 @@ def serve(root):
 
 
 def run_flow():
-    head = subprocess.check_output([*GIT_COMMAND, "rev-parse", "HEAD"], cwd=REPO, env=tool_environment(), text=True, timeout=30).strip()
+    head = git_output("rev-parse", "HEAD").decode("ascii").strip()
     identity = {"head": head, "flow": FLOW,
                 "environment_id": os.environ["WIKI_VERIFICATION_ENVIRONMENT"],
                 "test_scope": os.environ["WIKI_VERIFICATION_SCOPE"],

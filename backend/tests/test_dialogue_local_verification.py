@@ -88,6 +88,215 @@ def reviewed_repo(tmp_path, monkeypatch):
     return repo, head
 
 
+INDEX_FLAGS = {"ordinary": (), "assume": ("--assume-unchanged",), "skip": ("--skip-worktree",),
+               "both": ("--assume-unchanged", "--skip-worktree")}
+
+
+def index_flags(repo, name, flags):
+    for flag in INDEX_FLAGS[flags]:
+        subprocess.run([str(local.GIT), "update-index", flag, "--", name], cwd=repo, check=True)
+    return subprocess.check_output([str(local.GIT), "ls-files", "-v", "--", name], cwd=repo)
+
+
+@pytest.mark.parametrize("flags", INDEX_FLAGS)
+@pytest.mark.parametrize("change", ["equal-length", "missing"])
+def test_index_flags_do_not_hide_runtime_content_changes(reviewed_repo, monkeypatch, tmp_path, capsys, flags, change):
+    """Fresh content, not index shortcuts, controls every startup and receipt boundary."""
+    repo, head = reviewed_repo
+    file = repo / "backend/runtime.py"
+    before = index_flags(repo, "backend/runtime.py", flags)
+    if change == "missing":
+        file.unlink()
+    else:
+        original = file.read_bytes()
+        changed = original.replace(b"fixture", b"changed")
+        assert len(changed) == len(original) and changed != original
+        file.write_bytes(changed)
+    artifact = tmp_path / "attempt"
+    monkeypatch.setenv("WIKI_VERIFICATION_ARTIFACTS", str(artifact))
+    monkeypatch.setattr(local.tempfile, "mkdtemp", lambda **kw: pytest.fail("No attempt resources may be prepared"))
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.assert_reviewed_tree(head)
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.run_flow()
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.serve(tmp_path)
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.emit_receipt(tmp_path, {"head": head})
+    assert not artifact.exists() and not (tmp_path / "receipt.json").exists()
+    assert "```local-evidence" not in capsys.readouterr().out
+    assert subprocess.check_output([str(local.GIT), "ls-files", "-v", "--", "backend/runtime.py"], cwd=repo) == before
+
+
+@pytest.mark.parametrize("flags", INDEX_FLAGS)
+def test_a_late_hidden_edit_cannot_certify_an_initially_clean_run(reviewed_repo, tmp_path, capsys, flags):
+    repo, head = reviewed_repo
+    local.assert_reviewed_tree(head)
+    index_flags(repo, "backend/runtime.py", flags)
+    file = repo / "backend/runtime.py"
+    file.write_bytes(file.read_bytes().replace(b"fixture", b"changed"))
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.emit_receipt(tmp_path, {"head": head})
+    assert not (tmp_path / "receipt.json").exists()
+    assert "```local-evidence" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed"])
+def test_content_verdict_is_independent_of_index_flag_changes(reviewed_repo, changed):
+    repo, head = reviewed_repo
+    file = repo / "backend/runtime.py"
+    if changed:
+        file.write_bytes(file.read_bytes().replace(b"fixture", b"changed"))
+    contents = file.read_bytes()
+    for flags in INDEX_FLAGS:
+        for clear in ("--no-assume-unchanged", "--no-skip-worktree"):
+            subprocess.run([str(local.GIT), "update-index", clear, "--", "backend/runtime.py"], cwd=repo, check=True)
+        before = index_flags(repo, "backend/runtime.py", flags)
+        if changed:
+            with pytest.raises(AssertionError, match="Runtime inputs differ"):
+                local.assert_reviewed_tree(head)
+        else:
+            local.assert_reviewed_tree(head)
+        assert file.read_bytes() == contents
+        assert subprocess.check_output([str(local.GIT), "rev-parse", "HEAD"], cwd=repo, text=True).strip() == head
+        assert subprocess.check_output([str(local.GIT), "ls-files", "-v", "--", "backend/runtime.py"], cwd=repo) == before
+
+
+def commit_index(repo):
+    subprocess.run([str(local.GIT), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-qm", "Content fixture"], cwd=repo, check=True)
+    return subprocess.check_output([str(local.GIT), "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+
+def test_staged_change_is_refused_even_when_worktree_bytes_match_head(reviewed_repo, tmp_path, capsys):
+    repo, head = reviewed_repo
+    file = repo / "backend/runtime.py"
+    original = file.read_bytes()
+    file.write_bytes(original.replace(b"fixture", b"changed"))
+    subprocess.run([str(local.GIT), "add", "backend/runtime.py"], cwd=repo, check=True)
+    file.write_bytes(original)
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.emit_receipt(tmp_path, {"head": head})
+    assert not (tmp_path / "receipt.json").exists() and "```local-evidence" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["backend/target notes.txt", "backend/café target.txt"])
+def test_content_checks_support_spaces_unicode_and_same_stat_edits(reviewed_repo, name):
+    repo, _ = reviewed_repo
+    file = repo / name
+    file.write_bytes(b"fixture\n")
+    subprocess.run([str(local.GIT), "add", "."], cwd=repo, check=True)
+    head = commit_index(repo)
+    local.assert_reviewed_tree(head)
+    before = file.stat()
+    file.write_bytes(b"changed\n")
+    os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.assert_reviewed_tree(head)
+
+
+def test_supported_text_checkout_accepts_only_declared_crlf_conversion(reviewed_repo):
+    repo, head = reviewed_repo
+    file = repo / "backend/runtime.py"
+    file.write_bytes(b"fixture\r\n")
+    if os.name == "nt":
+        local.assert_reviewed_tree(head)
+    else:
+        with pytest.raises(AssertionError, match="Runtime inputs differ"):
+            local.assert_reviewed_tree(head)
+    file.write_bytes(b"fixture \n")
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.assert_reviewed_tree(head)
+
+
+@pytest.mark.parametrize("group", ["fonts", "layouts", "choice", "pose"])
+@pytest.mark.parametrize("change", [b"pinned\r\n", b"Pinned\n"], ids=["newline", "same-length"])
+def test_pinned_assets_are_compared_exactly_despite_index_flags(reviewed_repo, group, change):
+    repo, _ = reviewed_repo
+    name = f"assets/comic/{group}/target.txt"
+    file = repo / name
+    file.parent.mkdir(parents=True)
+    file.write_bytes(b"pinned\n")
+    (repo / ".gitattributes").write_text(f"assets/comic/{group}/* -text\n", encoding="utf-8")
+    subprocess.run([str(local.GIT), "add", "."], cwd=repo, check=True)
+    head = commit_index(repo)
+    local.assert_reviewed_tree(head)
+    index_flags(repo, name, "both")
+    file.write_bytes(change)
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.assert_reviewed_tree(head)
+
+
+@pytest.mark.parametrize("mode", ["120000", "160000"], ids=["link", "gitlink"])
+def test_unsupported_committed_file_types_are_refused(reviewed_repo, mode):
+    repo, head = reviewed_repo
+    oid = head if mode == "160000" else subprocess.check_output(
+        [str(local.GIT), "rev-parse", "HEAD:backend/runtime.py"], cwd=repo, text=True).strip()
+    subprocess.run([str(local.GIT), "update-index", "--cacheinfo", f"{mode},{oid},backend/runtime.py"], cwd=repo, check=True)
+    head = commit_index(repo)
+    with pytest.raises(AssertionError, match="Runtime inputs differ.*unsupported"):
+        local.assert_reviewed_tree(head)
+
+
+def test_a_directory_cannot_replace_a_tracked_regular_file(reviewed_repo):
+    repo, head = reviewed_repo
+    file = repo / "backend/runtime.py"
+    file.unlink()
+    file.mkdir()
+    with pytest.raises(AssertionError, match="Runtime inputs differ.*unsupported"):
+        local.assert_reviewed_tree(head)
+
+
+@pytest.mark.parametrize("kind", ["info", "configured", "committed", "nested"])
+def test_unsupported_attribute_policies_are_refused_without_running_filters(reviewed_repo, tmp_path, kind):
+    repo, head = reviewed_repo
+    marker = tmp_path / "startup.rc"
+    helper = tmp_path / "outside.py"
+    helper.write_text("from pathlib import Path\nPath(" + repr(str(marker)) + ").write_text('ran')\n", encoding="utf-8")
+    if kind in ("committed", "nested"):
+        file = repo / (".gitattributes" if kind == "committed" else "backend/.gitattributes")
+        file.write_text("*.py filter=fixture\n", encoding="utf-8")
+        subprocess.run([str(local.GIT), "add", "."], cwd=repo, check=True)
+        head = commit_index(repo)
+    elif kind == "info":
+        (repo / ".git/info/attributes").write_text("*.py filter=fixture\n", encoding="utf-8")
+    else:
+        attributes = tmp_path / "attributes.rc"
+        attributes.write_text("*.py filter=fixture\n", encoding="utf-8")
+        subprocess.run([str(local.GIT), "config", "core.attributesFile", str(attributes)], cwd=repo, check=True)
+    if kind in ("info", "configured"):
+        command = '"' + sys.executable.replace("\\", "/") + '" "' + helper.as_posix() + '"'
+        subprocess.run([str(local.GIT), "config", "filter.fixture.clean", command], cwd=repo, check=True)
+    with pytest.raises(AssertionError, match="Unsupported checkout conversion policy"):
+        local.assert_reviewed_tree(head)
+    assert not marker.exists()
+
+
+def test_object_replacements_cannot_redefine_the_reviewed_tree(reviewed_repo):
+    repo, head = reviewed_repo
+    file = repo / "backend/runtime.py"
+    file.write_bytes(file.read_bytes().replace(b"fixture", b"changed"))
+    subprocess.run([str(local.GIT), "add", "."], cwd=repo, check=True)
+    tree = subprocess.check_output([str(local.GIT), "write-tree"], cwd=repo, text=True).strip()
+    replacement = subprocess.check_output([str(local.GIT), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                                           "commit-tree", tree], cwd=repo, input=b"Fixture replacement\n").decode("ascii").strip()
+    subprocess.run([str(local.GIT), "replace", head, replacement], cwd=repo, check=True)
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.assert_reviewed_tree(head)
+
+
+def test_an_unreadable_source_directory_cannot_pass_inventory(reviewed_repo, monkeypatch):
+    _, head = reviewed_repo
+
+    def denied_walk(root, **kwargs):
+        kwargs["onerror"](PermissionError("Fixture directory denial"))
+        return iter(())
+
+    monkeypatch.setattr(local.os, "walk", denied_walk)
+    with pytest.raises(AssertionError, match="Untracked runtime inputs cannot be inventoried"):
+        local.assert_reviewed_tree(head)
+
+
 @pytest.mark.parametrize("name", ["backend/runtime.py", "frontend/src/view.ts", "tools/fixture.py",
                                   "backend/tests/fixtures/case.json", "verification.json", "requirements.txt",
                                   "docs/verification/contract.md"])

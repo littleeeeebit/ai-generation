@@ -59,14 +59,28 @@ retention, safe reductions, speaker/line identity, punctuation, length limits an
 No public API or persisted-document format is added for verification.
 
 Before importing production code or preparing an attempt, the command requires the requested
-commit to match the checkout and every tracked file outside `.wiki/` to match that commit,
-including staged changes and deletions. Local wiki metadata is not a runtime input. The same
+commit to match the checkout and every tracked file outside `.wiki/` to match that commit.
+The expected paths, modes and raw blobs come from the committed tree, with object replacement
+disabled. Every current regular file is read afresh and compared with its blob. Index flags
+and cached file timestamps do not authorize content; unchanged flagged files may pass after
+comparison, and changed or missing ones fail. A separate index-entry comparison rejects
+staged changes even when the worktree has been restored. The verifier never clears flags or
+rewrites the index. Local wiki metadata is not a runtime input. The same
 check runs after the frontend build, in the backend child before its imports, and immediately
 before writing or printing the receipt. Backend imports must resolve to this checkout; child
 processes receive its explicit backend import path. A failed check produces no passing receipt.
 
+The supported checkout conversion is narrow: ordinary valid UTF-8 text stored with LF may
+use CRLF in a Windows checkout. Other bytes and all files under the four pinned comic asset
+groups compare exactly. Supported root attributes are only the existing pinned `-text` rules;
+nested attributes, local attribute overrides and configured filter drivers are refused without
+running them. Linked/redirected paths, unsupported committed types and unreadable inputs are
+also refused. Whitespace, encoding and Unicode normalization are never used to repair a mismatch.
+
 The guard also rejects untracked files under `backend/`, `tools/`, `frontend/` and `assets/`,
-including ignored files. It inventories names without importing the extra code. Installed
+including ignored files. A fresh filesystem walk compares names with the committed manifest,
+independently of index metadata, without importing or reading extra code. Unreadable directories
+stop the check. Installed
 frontend dependencies, editable-install metadata, lint/test caches and generated frontend or
 native build outputs are excluded from that source inventory. Python uses a fresh bytecode
 cache in the attempt directory for both the runner's production imports and the backend

@@ -1330,3 +1330,55 @@ repository verification are left to the server, as the prescribed experiment req
 The fix and updated research draft were committed together as
 `eaeef93ab7a43a62c956278f136ea9566512af16`. This follow-up records that exact source identity;
 it changes only documentation and does not turn the draft into a verified conclusion.
+
+## Review round 7: measure current contents independently of index flags
+
+The cycle-two research draft was read before the experiment and correction. On
+`f6f8e0c66da48117e7a058e76ffb3f06635ce587`, installed Git 2.41.0.windows.1 reproduced all six
+flag/edit and flag/deletion controls in the existing disposable fixture. Assume-unchanged,
+skip-worktree and combined flags produced tags `h`, `S` and `s`. Each exact production diff
+returned 0 while fresh reads showed changed or missing data, and the old guard and unit
+emitter accepted each case. Those emitter outputs are invalid unit controls, not runtime
+acceptance. The record remains outside Git under
+`C:/Users/dasdk/AppData/Local/Temp/dialogue-index-inputs-20261114/`.
+
+The guard now obtains paths, file modes and object identities from the requested committed
+tree, with object replacement disabled. Raw blobs are retrieved in one batch, and each
+regular worktree file is freshly read and compared. Index entries enforce the separate
+no-staged-changes contract; neither their flags nor cached timestamps decide content equality.
+A filesystem walk checks unexpected runtime inputs independently of the index and refuses
+unreadable directories. No index flags are cleared and no source files or metadata are
+rewritten. The shared check still protects all five lifecycle points: runner startup, backend
+startup, after the frontend build, before helper loading and before both receipt outputs.
+
+The declared conversion permits only ordinary UTF-8 LF text to use CRLF in a Windows
+checkout. The four pinned asset groups compare exactly. Unexpected local/nested attributes,
+filter drivers, unsupported modes, redirected files and unreadable inputs stop verification;
+no conversion helper executes. Local wiki metadata and declared installed/generated outputs
+retain their existing exclusions. The baseline payload was 518 blobs totaling about 64 MB;
+batching avoids one Git process per file and fits comfortably within the declared RAM budget.
+The installed-toolchain and concurrent-modification limits remain unchanged.
+
+After the final production-code change, the two affected test files completed with
+`136 passed in 514.38s (0:08:34)`. The diagnostic invocation was:
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -c "import faulthandler, pytest; faulthandler.dump_traceback_later(90); raise SystemExit(pytest.main(['backend/tests/test_dialogue_local_verification.py', 'backend/tests/test_dialogue_runtime_environment.py', '-q', '--tb=short', '--basetemp=C:/Users/dasdk/AppData/Local/Temp/dialogue-content-checks-20261114-a']))"
+```
+
+Two preliminary selected runs stalled after case output and were interrupted; they supply no
+completed verdict. The fresh explicit temporary base above completed normally. Test cleanup
+audited both affected files and folded the four intermediate unchanged-flag cases into the
+stronger two-case `test_content_verdict_is_independent_of_index_flag_changes`. It preserves
+their clean flagged-file observations and additionally holds HEAD and current bytes fixed
+while changing all four flag states. Its post-cleanup command was:
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -m pytest backend/tests/test_dialogue_local_verification.py::test_content_verdict_is_independent_of_index_flag_changes -q --tb=short --basetemp=C:/Users/dasdk/AppData/Local/Temp/dialogue-content-cleanup-20261114-a
+```
+
+Result: `2 passed in 3.74s`. The other test cases and production code were unchanged by that
+fold. No current regression, skip or xfail was discarded. The three-file affected Ruff check
+returned `All checks passed!`. The research Result records these observations and remains a
+draft. The server owns post-commit affected checks, the complete registered API/browser flow
+and final repository verification; none is claimed passed by this implementation report.
