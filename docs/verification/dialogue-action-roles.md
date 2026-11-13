@@ -3,8 +3,9 @@
 Status: the primary generation prompt now leads with native Korean dialogue guidance, and
 the secondary Kiwi/BM25 check permits contextually recoverable personal-pronoun ellipsis.
 The latest prompt completed paid app verification from story-only input, save/reopen and two
-focused lettered previews on 2026-11-13. The person's judgment of this wording remains pending;
-the previous explicit-subject examples are not substituted for that acceptance.
+focused lettered previews on 2026-11-13. The person explicitly accepted both the newly generated
+dialogue and the actual rewrite examples at implementation commit `918009c`. The receipt below
+records that judgment; repository final verification remains server-owned.
 
 ## Current requirement: native Korean first, secondary keyword checks
 
@@ -911,3 +912,25 @@ the person's explicit judgment before completion; no done report or new PR publi
 claimed here.
 The backend and Vite listeners were stopped by their verified process IDs after both exports;
 the scratch evidence and cumulative ledger remain available for inspection.
+
+## Acceptance of the native Korean wording, 2026-11-13
+
+After receiving links to both actual lettered PNGs and the before/after table, the person
+selected `Accept wording (Recommended)`. The question explicitly covered both the primary
+generation and the actual pronoun, particle and predicate reductions at implementation
+commit `918009c404682ab159da5da25bfc40c882b6e848`. This is the acceptance for the generation-first
+requirement, rather than reuse of an earlier wording judgment.
+
+The accepted primary preview has SHA-256
+`3b998a46dc8fcfdf84b6af5885c627f3a9769102e640267c9b19790054e77504`; the accepted secondary
+preview has SHA-256 `f64215c8b63d54d07b1fe968298d43f6e1b6b662a806471dfe0c08272672a4a3`.
+Both remain in the ignored evidence directory named above. No wording, production code,
+fixture, export or spending limit changed after this acceptance. The ledger remains at
+fifteen physical requests and $0.034849, with no further paid verification.
+
+This acceptance receipt changes documentation only. The final implementation's 210 passing
+focused tests, the twelve spending-guard tests after cleanup, lint and actual app/export
+evidence remain applicable. The cleanup audit and superseded cap-test consolidation are
+recorded above. Unrelated pre-existing wiki metadata changes remain untouched. No repository
+gate, CI dispatch, independent review or merge was initiated; final verification belongs
+to the server.
