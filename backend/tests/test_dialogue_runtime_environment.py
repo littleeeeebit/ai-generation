@@ -6,6 +6,7 @@ import os
 import subprocess
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -124,3 +125,74 @@ def test_runtime_closes_an_owned_running_child_and_its_log(runtime_root, tmp_pat
         assert child.poll() is None
     assert child.poll() is not None and all(log.closed for log in runtime.logs)
     assert not (runtime_root / "receipt.json").exists()
+
+
+@pytest.mark.parametrize("available_after", [0, 46, 147, 179])
+def test_backend_readiness_accepts_a_cold_start_within_its_bound(monkeypatch, available_after):
+    """A healthy cold start may exceed 45s; success still requires an actual HTTP 200."""
+    clock = SimpleNamespace(now=0, closed=False, requests=0)
+    child = SimpleNamespace(poll=lambda: None)
+
+    class Client:
+        def __init__(self, **kwargs):
+            assert kwargs == {"trust_env": False, "timeout": 1}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            clock.closed = True
+
+        def get(self, url):
+            clock.requests += 1
+            assert url == "http://127.0.0.1:8765/pipelines"
+            if clock.now < available_after:
+                raise local.httpx.ConnectError("Fixture cold start")
+            return SimpleNamespace(status_code=200)
+
+    monkeypatch.setattr(local.httpx, "Client", Client)
+    monkeypatch.setattr(local.time, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(local.time, "sleep", lambda seconds: setattr(clock, "now", clock.now + 1))
+    local.ready("http://127.0.0.1:8765/pipelines", child, timeout=180)
+    assert clock.now == available_after and clock.requests == available_after + 1
+    assert clock.closed
+
+
+@pytest.mark.parametrize("response", ["connection", "unavailable", "exited"])
+@pytest.mark.parametrize("timeout", [45, 180])
+def test_failed_readiness_is_bounded_closes_resources_and_emits_no_receipt(runtime_root, monkeypatch, capsys, response, timeout):
+    clock = SimpleNamespace(now=0, closed=False, requests=0)
+    child = SimpleNamespace(poll=lambda: 73 if response == "exited" else None, returncode=73)
+
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            clock.closed = True
+
+        def get(self, url):
+            clock.requests += 1
+            if response == "connection":
+                raise local.httpx.ConnectError("Fixture unavailable server")
+            return SimpleNamespace(status_code=503)
+
+    monkeypatch.setattr(local.httpx, "Client", Client)
+    monkeypatch.setattr(local.time, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(local.time, "sleep", lambda seconds: setattr(clock, "now", clock.now + 1))
+    with closing(local.Runtime(runtime_root)) as runtime:
+        runtime.processes.append(child)
+        runtime.logs.append((runtime_root / "backend.txt").open("w", encoding="utf-8"))
+        child.terminate = lambda: setattr(child, "poll", lambda: 73)
+        child.wait = lambda timeout: 73
+        error, message = (AssertionError, "Owned server exited.*73") if response == "exited" else (RuntimeError, f"within {timeout}s")
+        with pytest.raises(error, match=message):
+            local.ready("http://127.0.0.1:8765/pipelines", child, timeout=timeout)
+    assert clock.now == (0 if response == "exited" else timeout)
+    assert clock.requests == (0 if response == "exited" else timeout)
+    assert clock.closed and all(log.closed for log in runtime.logs) and child.poll() == 73
+    assert not (runtime_root / "receipt.json").exists()
+    assert "```local-evidence" not in capsys.readouterr().out

@@ -95,6 +95,13 @@ build marker. Vite serves that disposable build on 5173. Both owned server proce
 handles are closed in a finalizer, including on a failed command or assertion. Scratch outputs
 remain outside Git for diagnosis; no installation data is deleted.
 
+Backend readiness allows 180 seconds for the fresh isolated bytecode cache and production
+imports; a measured cold start on this installation took 146.891 seconds. Frontend readiness
+retains its 45-second bound. Both waits require HTTP 200, stop immediately if their owned
+process exits, and close their HTTP client on success or failure. A timeout names the URL and
+the elapsed limit; it does not retry startup or emit passing evidence. The existing finalizer
+still stops owned children and closes their logs when readiness fails.
+
 The command prints exactly one compact `local-evidence` block after successful assertions and
 cleanup. It includes the actual requests, observed browser actions, served-build commit and
 every registered assertion. The server remains responsible for receipt judgment and final

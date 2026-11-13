@@ -243,6 +243,20 @@ def serve(root):
     runpy.run_module("studio.server", run_name="__main__")
 
 
+def ready(url, child, timeout):
+    deadline = time.monotonic() + timeout
+    with httpx.Client(trust_env=False, timeout=1) as client:
+        while time.monotonic() < deadline:
+            assert child.poll() is None, f"Owned server exited ({child.returncode}): {url}"
+            try:
+                if client.get(url).status_code == 200:
+                    return
+            except httpx.HTTPError:
+                pass
+            time.sleep(.2)
+    raise RuntimeError(f"Owned server did not become ready within {timeout}s: {url}")
+
+
 def run_flow():
     head = git_output("rev-parse", "HEAD").decode("ascii").strip()
     identity = {"head": head, "flow": FLOW,
@@ -272,19 +286,6 @@ def run_flow():
     runtime, stages = Runtime(root), []
     node = str(NODE)
 
-    def ready(url, child):
-        deadline = time.monotonic() + 45
-        with httpx.Client(trust_env=False, timeout=1) as client:
-            while time.monotonic() < deadline:
-                assert child.poll() is None, f"Owned server exited: {child.returncode}"
-                try:
-                    if client.get(url).status_code == 200:
-                        return
-                except httpx.HTTPError:
-                    pass
-                time.sleep(.2)
-        raise RuntimeError(f"Owned server did not become ready: {url}")
-
     try:
         for port in (8765, 5173):
             with socket.socket() as probe:
@@ -298,10 +299,11 @@ def run_flow():
                          f'<meta name="verification-head" content="{head}"></head>'), encoding="utf-8")
         backend = runtime.start([sys.executable, "-I", "-X", f"pycache_prefix={root / 'pycache'}",
                          str(Path(__file__).resolve()), "--serve", str(root)], "backend.txt")
-        ready("http://127.0.0.1:8765/pipelines", backend)
+        # Fresh isolated bytecode compilation took 147s on the supported Windows installation.
+        ready("http://127.0.0.1:8765/pipelines", backend, timeout=180)
         vite = runtime.start([node, "node_modules/vite/bin/vite.js", str(dist), "--host", "localhost",
                       "--port", "5173", "--strictPort"], "vite.txt", REPO / "frontend")
-        ready("http://localhost:5173", vite)
+        ready("http://localhost:5173", vite, timeout=45)
         browser = [node, "tools/verify_dialogue_roles.mjs"]
         runtime.command([*browser, "seed"])
         for action in ("generate", "accept"):

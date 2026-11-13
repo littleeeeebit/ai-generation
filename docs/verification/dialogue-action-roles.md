@@ -1387,3 +1387,38 @@ The implementation and updated draft were committed together as
 `d6f292356d418034d1e98d3c224c14ca06872ecd`. A read-only check of that actual committed
 checkout passed in 11.095 seconds. This follow-up records its source identity and timing;
 it changes only documentation and does not provide the server's pending runtime verdict.
+
+## Registered startup timeout: allow the measured cold import
+
+The registered attempt against `3039966b7e3014e4143a7f891d15b8007ef38fc5` failed while waiting
+for the backend's pipelines endpoint. The missing evidence block was a consequence of that
+failure. Its supplied artifact directory was empty when inspected, so no retained backend
+output could establish a crash or its cause.
+
+A new agent-owned startup probe used that same committed verifier, its constructed child
+environment, a fresh external bytecode cache and disposable data directory. It observed the
+child still alive beyond 45 seconds while cache files progressed through installed provider
+and tensor-library imports. The actual production endpoint returned HTTP 200 after
+146.891 seconds; the probe then stopped its own child. Its record is outside Git at
+`C:/Users/Public/Documents/ESTsoft/CreatorTemp/dialogue-startup-diagnosis-stvsb9bb/`.
+This establishes a healthy cold start that the previous 45-second limit would interrupt;
+it does not recover the unavailable log of the original attempt.
+
+Only backend readiness now allows 180 seconds. Frontend readiness keeps 45 seconds, and
+process exits still stop waiting immediately. No startup retry, provider call, source-check
+exception or bytecode-cache reuse was added. A shared testable readiness wait retains the
+HTTP client's context manager and reports the URL, timeout or exit code on failure.
+
+After production code was final, test cleanup audited both runtime verification test files.
+The new table covers immediate and delayed HTTP success, persistent connection failures,
+non-ready HTTP replies and exited processes at both existing frontend and revised backend
+limits. Those observations complement the real-process environment and cleanup tests; no
+obsolete test, duplicate observation, skip or xfail required removal.
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -m pytest backend/tests/test_dialogue_runtime_environment.py backend/tests/test_dialogue_local_verification.py::test_runtime_uses_a_fresh_external_bytecode_cache -q --tb=short --basetemp=C:/Users/dasdk/AppData/Local/Temp/dialogue-readiness-tests-20261114-b
+```
+
+Result: `42 passed in 2.49s`. The affected three-file Ruff check returned
+`All checks passed!`; `git diff --check` found no whitespace errors. The source-content guard,
+model behavior and complete repository gate were not changed or rerun by these focused checks.
