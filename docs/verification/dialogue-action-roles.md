@@ -1382,3 +1382,8 @@ fold. No current regression, skip or xfail was discarded. The three-file affecte
 returned `All checks passed!`. The research Result records these observations and remains a
 draft. The server owns post-commit affected checks, the complete registered API/browser flow
 and final repository verification; none is claimed passed by this implementation report.
+
+The implementation and updated draft were committed together as
+`d6f292356d418034d1e98d3c224c14ca06872ecd`. A read-only check of that actual committed
+checkout passed in 11.095 seconds. This follow-up records its source identity and timing;
+it changes only documentation and does not provide the server's pending runtime verdict.
