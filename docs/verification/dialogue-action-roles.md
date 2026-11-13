@@ -1160,9 +1160,21 @@ No obsolete tests, duplicates, skips or xfails required removal.
 
 The focused command, through the required conda environment,
 `python -m pytest backend/tests/test_dialogue_local_verification.py -q --tb=short`, returned
-`29 passed in 51.25s`. The same environment's
+`29 passed in 14.27s`. The same environment's
 `python -m ruff check tools/verify_dialogue_local.py backend/tests/test_dialogue_local_verification.py`
 returned `All checks passed!`. The registered API/browser flow must run after committing
 these inputs: the repaired guard deliberately refuses this uncommitted implementation.
 Its current-commit receipt remains outside Git. The server owns receipt judgment and final
 repository verification.
+
+The first committed repair run withheld its receipt: generation, save/reopen and export
+completed, but the export browser stage recorded a null build marker. The generated HTML
+contained the correct commit and the other two stages read it successfully; the helper had
+silently converted any marker-read error after one second into null. Registered runs now
+require that read to succeed using the normal browser timeout, retaining the actual error
+if it fails. The optional marker behavior for earlier standalone checks remains unchanged.
+This failed attempt is retained under
+`C:/Users/dasdk/AppData/Local/Temp/dialogue-binding-20261113-a/`; no passing receipt was emitted.
+After this helper adjustment, the focused tests above passed again and
+`node --check tools/verify_dialogue_roles.mjs` returned code 0. The test cleanup audit still
+requires no removals.

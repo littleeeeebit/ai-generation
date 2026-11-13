@@ -57,7 +57,10 @@ page.on('response', (r) => {
 const click = async (target, label) => { await target.click(); clicks.push(label) }
 try {
   await page.goto('http://localhost:5173', { waitUntil: 'domcontentloaded', timeout: 60000 })
-  const buildHead = await page.locator('meta[name="verification-head"]').getAttribute('content', { timeout: 1000 }).catch(() => null)
+  const marker = page.locator('meta[name="verification-head"]')
+  const buildHead = process.env.DIALOGUE_VERIFICATION_RESULTS
+    ? await marker.getAttribute('content')
+    : await marker.getAttribute('content', { timeout: 1000 }).catch(() => null)
   await click(page.getByRole('button', { name: '만화', exact: true }), 'Comics')
   await click(page.getByRole('button', { name: new RegExp(`^${RegExp.escape(ep.title)}\\s+1쪽`) }), 'Open scratch episode')
   await click(page.getByRole('tab', { name: '대본', exact: true }), 'Script tab')
