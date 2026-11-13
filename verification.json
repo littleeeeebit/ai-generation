@@ -7,7 +7,7 @@
       "id": "comic-dialogue-editor",
       "title": "Generate, validate, save, reopen and export comic dialogue in the editor",
       "kind": "browser",
-      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python tools/verify_dialogue_local.py",
+      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python -I tools/verify_dialogue_local.py",
       "paths": [
         "backend/studio/comic/*", "backend/studio/api/comic*", "backend/studio/api/app.py",
         "backend/studio/recipes/comic.py", "backend/studio/jobs/*", "backend/studio/engine/llm.py",

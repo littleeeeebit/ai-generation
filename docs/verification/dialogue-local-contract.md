@@ -8,6 +8,14 @@ The command runs in the existing `ai-generation` conda environment. Node, the in
 frontend dependencies and Playwright Chromium are prerequisites. Ports 8765 and 5173 must
 be free. The flow refuses an occupied port rather than stopping another service.
 
+The registered Python command uses `-I`. Interpreter isolation removes the script directory
+and inherited Python import paths before the verifier imports its measurement libraries.
+The backend child also starts with `-I`; its attempt-owned bytecode cache is supplied with
+`-X pycache_prefix=...`, because isolation ignores Python environment variables. A direct
+launch without isolation stops using only the built-in `sys` module, before any path-resolved
+imports. Backend source paths are added only after the inventory check. The artwork helper
+is loaded by its checked file path, without adding `tools/` to the import path.
+
 The host supplies `WIKI_VERIFICATION_HEAD`, `WIKI_VERIFICATION_ENVIRONMENT`,
 `WIKI_VERIFICATION_SCOPE`, `WIKI_VERIFICATION_BROWSER` and `WIKI_VERIFICATION_ARTIFACTS`.
 The artifact directory must be absolute and outside the checkout. The command creates a

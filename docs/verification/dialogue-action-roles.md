@@ -1228,3 +1228,53 @@ limit, or suppress a failed response. The failed attempt remains under
 `C:/Users/dasdk/AppData/Local/Temp/dialogue-untracked-20261113-a/`. The helper's syntax check and
 the subsequent committed runtime check cover this wait change; test cleanup found no test
 to remove.
+
+## Review round 5: isolate the checker before its imports
+
+Finding F2 identified a bootstrap trust problem left by the inventory repair. The process
+loaded its checker dependencies from a path that still included local files, then used those
+dependencies to decide whether the same files were reviewed. No later inventory can repair
+an already replaced measurement mechanism. Re-analysis therefore starts at interpreter
+launch, before the verifier's first path-resolved import.
+
+`test_registered_startup_denies_unreviewed_inputs_without_importing_shadow_modules` starts
+fresh interpreter processes from the catalog's actual Python arguments. Before the repair,
+11 of its 12 cases failed the required denial outcome. It covers six early imports in the
+script directory and in an inherited import path. Benign replacement fixtures only raise a
+recognizable exception if imported; the correct outcome is inventory refusal with none of
+those fixtures loaded, no attempt directory and no receipt. The earlier tests still cover
+runtime additions after verifier import; these new cases cover interpreter startup itself.
+
+The registered command now uses Python's `-I` isolation before any verifier code runs.
+A non-isolated direct invocation stops using only the built-in `sys` module, before the
+remaining imports. This closes the startup-path gap rather than trusting a custom path
+filter or another selected-module assertion. Five early import families beyond the reported
+measurement dependency are covered by the table. Two other launch/loading sites were audited
+separately: the backend child now also uses `-I` with an explicit attempt-owned cache flag,
+and the artwork helper loads by its checked file path without restoring the tools directory
+to the import path. Inherited Python import/cache variables are removed from child environments.
+The installed conda environment remains the trusted source of standard and third-party
+libraries; this repair does not reinstall or change those dependencies.
+
+The same single registered flow, six assertions, scratch-data scope and offline provider
+fixtures remain. The catalog command changes its manifest digest to
+`62c3cccc5f1243a23ebeec488b2ad5c5c182759b357925d36a1bd4cbb753e650`.
+The host's local configuration must acknowledge that catalog through its configuration API;
+no local record or review result is edited directly. Paid-call limits and accepted production
+wording remain unchanged.
+
+Test cleanup audited every case in `backend/tests/test_dialogue_local_verification.py` and
+the existing spending guards in `backend/tests/test_dialogue_verification.py`. The startup
+property, direct-entry denials, tracked/untracked input properties and cache checks protect
+different boundaries. No obsolete tests, duplicates, skips or xfails require removal.
+
+After the final code change, the required conda environment's
+`python -m pytest backend/tests/test_dialogue_local_verification.py -q --tb=short` returned
+`67 passed in 93.42s (0:01:33)`. This includes all 12 fresh-process startup cases and four
+non-isolated direct-entry denials. The same environment's
+`python -m ruff check tools/verify_dialogue_local.py backend/tests/test_dialogue_local_verification.py`
+returned `All checks passed!`. The app's official configuration API acknowledged the new
+catalog digest while retaining the existing environment and scratch-data scope; readback
+showed matching current/saved digests and no catalog problem. No raw configuration file,
+task record or review result was edited. The committed registered command still needs its
+current-head runtime receipt, kept outside Git; final verification remains server-owned.

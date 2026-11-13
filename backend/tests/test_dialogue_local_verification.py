@@ -2,7 +2,10 @@
 
 import importlib.util
 import json
+import os
+import shlex
 import subprocess
+import sys
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -178,8 +181,8 @@ def test_runtime_uses_a_fresh_external_bytecode_cache(monkeypatch, tmp_path):
         cache = Path(local.sys.pycache_prefix)
         assert cache.parent.parent == tmp_path / "attempt"
         assert not cache.is_relative_to(local.REPO)
-        assert kwargs["env"]["PYTHONPYCACHEPREFIX"] == str(cache)
-        assert kwargs["env"]["PYTHONPATH"] == str(local.REPO / "backend")
+        assert "PYTHONPYCACHEPREFIX" not in kwargs["env"]
+        assert "PYTHONPATH" not in kwargs["env"]
         raise RuntimeError("Cache boundary inspected before runtime commands")
 
     monkeypatch.setattr(local.subprocess, "run", inspect_cache)
@@ -216,4 +219,55 @@ def test_backend_imports_from_another_checkout_cannot_start_a_run(reviewed_repo,
     monkeypatch.setattr(local.sys, "path", list(local.sys.path))
     with pytest.raises(AssertionError, match="Backend imports must come from the reviewed checkout"):
         local.run_flow()
+    assert not artifact.exists()
+
+
+@pytest.mark.parametrize("module", ["subprocess", "argparse", "json", "pathlib", "httpx", "socket"])
+@pytest.mark.parametrize("location", ["tools", "outside"], ids=["script-directory", "python-path"])
+def test_registered_startup_denies_unreviewed_inputs_without_importing_shadow_modules(reviewed_repo, tmp_path, module, location):
+    """A fresh registered process must measure the checkout without loading local checker replacements."""
+    repo, _ = reviewed_repo
+    runner = repo / "tools/verify_dialogue_local.py"
+    runner.write_bytes(Path(local.__file__).read_bytes())
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-qm", "Verification fixture"], cwd=repo, check=True)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    shadow = (runner.parent if location == "tools" else outside) / (module + ".py")
+    shadow.write_text("raise RuntimeError('Unreviewed startup module was imported')\n", encoding="utf-8")
+    (repo / "backend/dependency.py").write_text("unreviewed fixture\n", encoding="utf-8")
+    manifest = json.loads((Path(local.__file__).parents[1] / "verification.json").read_text(encoding="utf-8"))
+    flow = next(f for f in manifest["flows"] if f["id"] == local.FLOW)
+    args = shlex.split(flow["command"].split(" python ", 1)[1])
+    artifact = tmp_path / "attempt"
+    env = {**os.environ, "WIKI_VERIFICATION_HEAD": head, "WIKI_VERIFICATION_ENVIRONMENT": "isolated-test",
+           "WIKI_VERIFICATION_SCOPE": "synthetic-dialogue", "WIKI_VERIFICATION_BROWSER": "playwright-chromium",
+           "WIKI_VERIFICATION_ARTIFACTS": str(artifact), "PYTHONPATH": str(outside)}
+    result = subprocess.run([sys.executable, *args], cwd=repo, env=env, check=False,
+                            capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert result.returncode != 0
+    assert "Untracked runtime inputs" in result.stderr
+    assert "Unreviewed startup module was imported" not in result.stderr
+    assert "```local-evidence" not in result.stdout
+    assert not artifact.exists()
+
+
+@pytest.mark.parametrize("module", ["subprocess", "httpx"])
+@pytest.mark.parametrize("child", [False, True], ids=["runner", "backend-child"])
+def test_nonisolated_entry_refuses_before_path_resolved_imports(tmp_path, module, child):
+    runner = tmp_path / "tools/check.py"
+    runner.parent.mkdir()
+    runner.write_bytes(Path(local.__file__).read_bytes())
+    (runner.parent / (module + ".py")).write_text(
+        "raise RuntimeError('Unreviewed startup module was imported')\n", encoding="utf-8")
+    artifact = tmp_path / "attempt"
+    args = ["--serve", str(artifact)] if child else []
+    result = subprocess.run([sys.executable, str(runner), *args], cwd=tmp_path, check=False,
+                            capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert result.returncode != 0
+    assert "Isolated startup required" in result.stderr
+    assert "Unreviewed startup module was imported" not in result.stderr
+    assert "```local-evidence" not in result.stdout
     assert not artifact.exists()

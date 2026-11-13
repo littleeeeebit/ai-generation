@@ -1,5 +1,11 @@
 """Registered, credential-free editor flow; provider replies are deterministic test fixtures."""
 
+# The interpreter boundary must be checked before any path-resolved imports.
+import sys
+
+if __name__ == "__main__" and not sys.flags.isolated:
+    raise SystemExit("Isolated startup required: run this verifier with python -I")
+
 import argparse
 import importlib.util
 import json
@@ -7,7 +13,6 @@ import os
 import runpy
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -128,9 +133,10 @@ def run_flow():
     env = dict(os.environ)
     for key in settings.KNOWN:
         env.pop(key, None)
+    env.pop("PYTHONPATH", None)
+    env.pop("PYTHONPYCACHEPREFIX", None)
     env.update(STUDIO_DATA_DIR=str(root / "data"), STUDIO_ENV_FILE=str(root / "provider.env"), STUDIO_COMPILE="0",
-               STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root), PYTHONPATH=str(REPO / "backend"),
-               PYTHONPYCACHEPREFIX=str(root / "pycache"))
+               STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root))
     node = "node"
     processes, logs, stages = [], [], []
     command_count = 0
@@ -177,7 +183,8 @@ def run_flow():
         index = dist / "index.html"
         index.write_text(index.read_text(encoding="utf-8").replace("</head>",
                          f'<meta name="verification-head" content="{head}"></head>'), encoding="utf-8")
-        backend = start([sys.executable, str(Path(__file__).resolve()), "--serve", str(root)], "backend.txt")
+        backend = start([sys.executable, "-I", "-X", f"pycache_prefix={root / 'pycache'}",
+                         str(Path(__file__).resolve()), "--serve", str(root)], "backend.txt")
         ready("http://127.0.0.1:8765/pipelines", backend)
         vite = start([node, "node_modules/vite/bin/vite.js", str(dist), "--host", "localhost",
                       "--port", "5173", "--strictPort"], "vite.txt", REPO / "frontend")
@@ -196,10 +203,12 @@ def run_flow():
         calls = ep["script"]["panels_run"]["usage"]["calls"]
         assert calls[-1]["rewritten"] == 4 and calls[-1]["retained"] == [{"key": "L5", "reason": "surface"}]
         assert len(calls) == 2 and all(c["offline_fixture"] for c in calls)
-        import verify_dialogue_roles
-
-        verify_dialogue_roles.RESULTS = root
-        verify_dialogue_roles.artwork()
+        assert_reviewed_tree(head)
+        helper_spec = importlib.util.spec_from_file_location("dialogue_artwork", REPO / "tools/verify_dialogue_roles.py")
+        helper = importlib.util.module_from_spec(helper_spec)
+        helper_spec.loader.exec_module(helper)
+        helper.RESULTS = root
+        helper.artwork()
         command([*browser, "export"])
         stages.append(json.loads((root / "browser-export.json").read_text(encoding="utf-8")))
         assert all(s["buildHead"] == head and not s["errors"] for s in stages)
