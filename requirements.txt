@@ -76,6 +76,11 @@ openai==3.19.2
 anthropic==1.8.0
 typesafe-sdk==0.7.1
 
+# --- local Korean dialogue surface verification (CPU only)
+kiwipiepy==0.24.1
+kiwipiepy_model==0.24.0
+rank-bm25==0.2.2
+
 # --- backend
 fastapi==0.141.1
 uvicorn[standard]==0.53.0

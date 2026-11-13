@@ -1,7 +1,7 @@
 """Approved dialogue verification only; production server and replays share a durable spend cap.
 
 Run through the ai-generation conda environment, with STUDIO_DATA_DIR set to the isolated
-artifacts/dialogue-action-roles/data directory. `serve` runs studio.server on 8765;
+artifacts/dialogue-action-roles/review-r1/data directory. `serve` runs studio.server on 8765;
 `baseline` and `current` each replay the tracked ten-case input once. Results stay ignored.
 """
 
@@ -20,13 +20,12 @@ from pathlib import Path
 
 import httpx
 import openai
-
 from studio.comic import models, script
 from studio.engine import llm
 from studio.settings import GEMINI_OUTPUT, REPO_ROOT, load
 
 MODEL = "gemini-3.5-flash-lite"
-ROOT = REPO_ROOT / "artifacts/dialogue-action-roles"
+ROOT = REPO_ROOT / "artifacts/dialogue-action-roles/review-r1"
 RESULTS = ROOT / "results/live"
 CAP_MICRO_USD = 500_000
 CAP_REQUESTS = 12
@@ -177,7 +176,13 @@ def main():
     args = ap.parse_args()
     if Path(os.environ.get("STUDIO_DATA_DIR", "")).resolve() != (ROOT / "data").resolve():
         raise SystemExit("verification requires its isolated STUDIO_DATA_DIR")
-    settings = load()  # The backend loads the key; it is never printed or copied to a command.
+    load()  # The app loads credentials normally; never print or copy them to a command or file.
+    # Settings edits in the scratch browser must not write the installation's environment file.
+    scratch_env = ROOT / "provider.env"
+    scratch_env.parent.mkdir(parents=True, exist_ok=True)
+    scratch_env.touch(exist_ok=True)
+    os.environ["STUDIO_ENV_FILE"] = str(scratch_env)
+    settings = load()
     RESULTS.mkdir(parents=True, exist_ok=True)
     if args.action == "artwork":
         artwork()

@@ -11,11 +11,10 @@ The situation and the answer stay Korean: nothing here goes through the image-id
 
 import itertools
 import json
-import re
 import statistics
 import unicodedata
 import uuid
-from typing import Annotated, Literal, get_args
+from typing import Annotated, get_args
 
 from pydantic import (
     AfterValidator,
@@ -28,7 +27,7 @@ from pydantic import (
     model_validator,
 )
 
-from studio.comic import layouts, prompts
+from studio.comic import dialogue, layouts, prompts
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_BEATS,
@@ -48,7 +47,6 @@ from studio.comic.models import (
     SETTING,
     Angle,
     Beats,
-    CastRef,
     CraftChange,
     Emotion,
     EpisodeSettings,
@@ -1091,28 +1089,10 @@ def lengthen(expander, draft: PanelsDraft, provider: str, model: str, check_canc
     return usage
 
 
-SpokenActor = CastRef | Annotated[str, StringConstraints(pattern=r"^entity:.{1,48}$")] | Literal["none"]
-
-
-class SpokenMeaning(BaseModel):
-    """The model's separate readings of the source and candidate, within the same call."""
-
-    actor: SpokenActor
-    recipient: SpokenActor | None
-    action: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-    qualifiers: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
-    tense: Literal["past", "present", "future", "unspecified"]
-    speech_act: Literal["offer", "request", "refusal", "question", "statement", "other"]
-    negated: bool
-    register_level: Literal["informal", "polite", "formal", "mixed", "neutral"]
-
-
 class SpokenLine(BaseModel):
     key: Key
     text: str
     source_text: str
-    source_meaning: SpokenMeaning | None
-    rewritten_meaning: SpokenMeaning | None
 
 
 class SpokenDraft(BaseModel):
@@ -1126,45 +1106,14 @@ class SpokenDraft(BaseModel):
 # Korean, rewrites every line as said aloud; who says it, how, and what it tells stay the same.
 SPOKEN = """\
 너는 한국 만화의 대사를 다듬는 작가다. 아래 대사는 영어로 생각하고 옮긴 번역투라 어색하다. \
-각 대사를 그 장면에서 그 인물이 실제로 입 밖에 낼 말로 다시 써라.
-- 구어체로. 문어체 어미, 번역투 표현("그것은", "~하는 중이다", "~하지 않을 수 없다", "정말로", "매우"), \
-굳이 없어도 되는 주어와 대명사("나는", "너는", "그녀는")는 빼라.
-- 대사가 전하는 뜻(정보, 감정, 의도)은 하나도 빼지 마라. 줄이려고 뜻을 잘라내지 말고, 어색하지 않으면 원래 길이 그대로 둬도 된다.
-- 감정을 설명하지 말고 말투로 드러내라. 오글거리는 표현, 상투적인 명대사, 느끼한 고백조는 쓰지 마라.
-- 원문의 반말·존댓말, 성격, 나이를 지켜라. 또래라는 이유로 존댓말을 반말로 바꾸지 마라.
-- 문장부호는 말투대로 살려라. 묻는 말은 물음표로, 외치거나 놀란 말은 느낌표로 끝내고, 말끝을 흐리면 말줄임표를 써라.
-- 생각(thought)은 혼잣말처럼, 외침(shout)은 짧고 세게, 속삭임(whisper)은 낮게.
-- 내레이션은 담백한 평서문 한두 마디. 물음표로 끝나는 내레이션, 독자에게 묻는 질문, 교훈조 마무리는 쓰지 마라.
+뜻을 다시 쓰지 말고 검증 가능한 줄임말만 사용하라.
+- 허용하는 변경은 독립된 단어 나는→난, 너는→넌, 나를→날, 너를→널 및 공백 정리뿐이다.
+- 단어를 빼거나 더하거나 순서를 바꾸지 마라. 주어, 소유자, 대상, 도움을 주는 관계, 부정, 이유, 조건을 모두 유지하라.
+- 제안과 부탁, 거절을 구분하고 원문의 어미, 시제, 반말·존댓말, 내레이션 형식을 그대로 유지하라.
+- 따옴표, 괄호, 줄임표, 기호를 포함한 모든 문장부호와 그 위치를 그대로 유지하라.
 - 줄거리, 정보, 말하는 사람, 대사 순서는 바꾸지 마라. 대사 하나는 공백과 문장부호를 포함해 {max_chars}자 이내.
-- 문맥은 생략된 주체를 파악하는 데만 써라. 원문과 장면이 모순되면 대사로 사건을 고치지 말고 원문을 그대로 답하라.
-- 도움을 주겠다는 제안과 도움을 달라는 부탁, 도움을 받지 않겠다는 거절을 구분하라. \
-행동하는 사람과 받는 사람, 부정의 범위를 바꾸지 마라. 확신할 수 없으면 원문을 그대로 답하라.
-- 받은 key마다 하나씩 답하라. source_text에는 원문을 그대로 복사하라.
-- source_meaning은 원문에서 먼저, rewritten_meaning은 완성된 text에서 별도로 읽어라. \
-actor(실제로 행동할 사람), recipient(그 행동을 받는 사람, 없으면 null)는 이름이 아니라 주어진 인물 ref(예: lead:1)를 그대로 써라. \
-사물이나 날씨는 entity:로 시작하는 고유 명칭(예: entity:rain)을 쓰고, 행동이 없으면 actor는 none으로 써라. \
-action은 행동과 대상을 짧은 기본형으로, 같은 행동은 같은 표현으로 써라. \
-qualifiers에는 소유자, 이유, 조건, 능력, 대상의 한정 등 action만으로 담지 못한 정보를 모두 써라. 없으면 빈 문자열이다. \
-tense는 past, present, future, unspecified 중 하나로 사건의 시제를 각각 읽어라. 내레이션도 과거를 현재로 바꾸지 마라. \
-원문과 완성된 text에서 각각 읽고 같은 정보만 같은 표현으로 써라. 문맥에서 잃어버린 정보를 채워 넣어 같다고 하지 마라. \
-특히 내 짐이 무거워서 남을 못 돕는 말과 남의 짐이 무거워서 못 드는 말을 구분하고, 도움을 주는 뜻의 주다·드리다를 지워 뜻을 흐리지 마라. \
-speech_act는 offer(제안), request(부탁), refusal(거절), question(질문), statement(서술), other 중 하나다. \
-negated는 그 행동을 부정하는지, register_level은 informal, polite, formal, mixed, neutral 중 하나다. \
-여러 행동이나 중의성 때문에 이 한 묶음으로 뜻을 다 담을 수 없으면 두 meaning을 null로 쓰고 원문을 유지하라. \
-두 meaning이 다르면 text를 원문으로 되돌리고 다시 읽어라."""
-
-
-def narration_past(text: str) -> tuple[bool, ...] | None:
-    """Past markers in plain Korean declaratives; unknown endings keep their original wording."""
-    # shortcut: only plain -다 narration is parsed; keep other forms until broader grammar is justified.
-    out = []
-    for sentence in filter(None, (s.strip() for s in re.split(r"[.!?…]+", text))):
-        if len(sentence) < 2 or not sentence.endswith("다"):
-            return None
-        ending = sentence[-2]
-        # Korean past -았/었- also contracts to 갔/왔/했/렸; present 있다 and future -겠다 are exceptions.
-        out.append("가" <= ending <= "힣" and (ord(ending) - ord("가")) % 28 == 20 and ending not in ("있", "겠"))
-    return tuple(out) or None
+- 허용한 줄임말이 없거나 확신할 수 없으면 원문을 그대로 답하라. 어색한 원문도 임의로 의역하지 마라.
+- 받은 key마다 하나씩 답하라. source_text에는 원문을 그대로 복사하라."""
 
 
 def punctuation(text: str) -> tuple[str, ...]:
@@ -1174,7 +1123,7 @@ def punctuation(text: str) -> tuple[str, ...]:
 
 def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, check_cancel, context: int | None) -> dict | None:
     """The script's lines rewritten in place as spoken Korean (SPOKEN), in one call. A line takes
-    its rewrite only when its separate source/candidate readings agree, punctuation is kept,
+    its rewrite only when the local Kiwi/BM25 surface check agrees, punctuation is kept,
     it is not blank, within max_chars and a valid Line (at most MAX_BREAKS breaks); otherwise, or when the
     answer is refused, it keeps its text. The usage entry (`spoken`: lines asked, `rewritten`: lines
     changed), or None when the script has no lines."""
@@ -1200,12 +1149,12 @@ def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, ch
     check_cancel()
     sent = [{"role": "system", "content": SPOKEN.format(max_chars=limit)},
             {"role": "user", "content": "줄거리: " + " ".join(b["summary"] for b in snap["beats"]) + "\n" + "\n".join(listing)}]
-    # The richer answer must still fit the selected model; never split it into extra calls.
+    # The answer must still fit the selected model; never split it into extra calls.
     capacity, answer_limit = HOSTED_LIMITS.get(provider, (context or 32768, context or 32768))
     output = tokens('{"lines": []}') + sum(SPOKEN_LINE_FRAME + limit + MAX_BREAKS * 4
                                           + tokens(json.dumps(line.text, ensure_ascii=False)) for line in keyed.values())
     if output > answer_limit or output + sum(tokens(m["content"]) + 8 for m in sent) > capacity:
-        return {"spoken": len(keyed), "rewritten": 0, "refused": ["dialogue meaning check exceeds the model token budget"]}
+        return {"spoken": len(keyed), "rewritten": 0, "refused": ["dialogue rewrite exceeds the model token budget"]}
     try:
         spoken, used = expander.generate_structured(sent, provider, model, SpokenDraft, context)
     except ValidationError as e:
@@ -1214,6 +1163,7 @@ def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, ch
     counts = {x.key.strip(): 0 for x in spoken.lines} if spoken else {}
     for x in spoken.lines if spoken else []:
         counts[x.key.strip()] += 1
+    checked = {}
     for x in spoken.lines if spoken else []:
         key = x.key.strip()
         if not (line := keyed.get(key)):
@@ -1222,17 +1172,8 @@ def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, ch
         reason = None
         if counts[key] != 1 or x.source_text != line.text:
             reason = "source_identity"
-        elif x.source_meaning is None or x.source_meaning != x.rewritten_meaning:
-            reason = "meaning"
-        elif any(r and r.startswith(("lead:", "extra:")) and r not in names
-                 for r in (x.source_meaning.actor, x.source_meaning.recipient)):
-            reason = "meaning"
         elif punctuation(t) != punctuation(line.text):
             reason = "punctuation"
-        elif (line.emotion == "narration" or line.speaker_ref is None) and (
-            narration_past(line.text) is None or narration_past(t) != narration_past(line.text)
-        ):
-            reason = "narration_time"
         else:
             try:  # assignment skips Line's validators; validate before storing
                 t = Line.model_validate({**line.model_dump(), "text": t}).text
@@ -1240,6 +1181,13 @@ def speak(expander, doc: PanelsScript, snap: dict, provider: str, model: str, ch
                     reason = "format"
             except ValidationError:
                 reason = "format"
+        checked[key] = (t, reason)
+    allowed = dialogue.surface_edits({key: line.text for key, line in keyed.items()},
+                                     {key: t for key, (t, reason) in checked.items() if not reason and t != keyed[key].text})
+    for key, (t, reason) in checked.items():
+        line = keyed[key]
+        if not reason and t != line.text and key not in allowed:
+            reason = "surface"
         if reason:
             retained.append({"key": key, "reason": reason})
         elif t != line.text:
@@ -1291,9 +1239,7 @@ SFX_FRAME = _frame(DraftSfx(text="", size=_K, anchor=_K, rotation=_NUM), 4)
 SCENE_FRAME = _frame(DraftScene(key=_K, location=_K, staging=[_K] * MAX_STAGED), 2)
 EXTRA_FRAME = _frame(DraftExtra(key=_K, name="", tags=""), 2)
 ANSWER_FRAME = _frame(PanelsDraft(scenes=[], extras=[], panels=[]), 0)
-_MEANING = SpokenMeaning(actor="entity:" + "가" * 48, recipient="entity:" + "가" * 48, action="가" * 200,
-                         qualifiers="가" * 200, tense="unspecified", speech_act="statement", negated=False, register_level="informal")
-SPOKEN_LINE_FRAME = _frame(SpokenLine(key=_K, text="", source_text="", source_meaning=_MEANING, rewritten_meaning=_MEANING), 2)
+SPOKEN_LINE_FRAME = _frame(SpokenLine(key=_K, text="", source_text=""), 2)
 
 
 def budget(snap: dict, provider: str, local_context: int) -> dict:

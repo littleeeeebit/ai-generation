@@ -1,12 +1,69 @@
 # Dialogue action roles
 
-Status: the person accepted the demonstrated wording and lettered example on 2026-11-13 and
-the repository gate passed. Independent review round 1 subsequently found that equal model
-readings cannot independently authorize meaning-changing rewrites. F1 remains open pending
-a decision about verifiable surface edits versus another model check. F2's punctuation repair
-is described below; the task is not ready to merge.
+Status: review round 1's role-reversal and punctuation findings are repaired by the
+user-selected conservative Kiwi/BM25 policy. A new isolated app run, save/reopen and lettered
+export completed within the newly approved cap. Acceptance of this new wording and example
+is pending; the earlier acceptance and gate belonged to the superseded implementation.
 
-## Shared path and reproduced failure
+## Current acceptance policy after review round 1
+
+The person selected verifiable surface edits and specifically required keyword BM25 with
+Kiwi Korean morphology. The local guard accepts four whole-word pronoun contractions
+(`나는` / `난`, `너는` / `넌`, `나를` / `날`, `너를` / `널`) and whitespace-run changes.
+Broader paraphrases keep their original text, even if a human might accept their meaning.
+This is an intentional reduction in rewriting, not a general Korean semantic-equivalence
+claim or a new dialogue editor.
+
+The shared `script.speak` boundary first checks the exact source, unique line key, all Unicode
+punctuation and symbols in order, the normalized `Line` validators and the episode character
+limit. Only these final, valid candidates enter `dialogue.surface_edits`. It uses Kiwi's
+CPU-only analyzer to form keywords and an in-memory BM25 Plus index of the current script's
+source lines. A candidate's own source must be a highest-scoring match; ties do not authorize
+acceptance. The code additionally requires identical ordered morphemes, particles, endings,
+and canonical wording, including word boundaries and punctuation positions. Canonical wording
+expands only the four listed contractions and normalizes whitespace runs. Both of Kiwi's two
+best readings must agree on each pronoun and particle, in both spellings, before expansion.
+A missing keyword set, changed word, reordered role, negation, tense, register, ending or
+unverified contraction retains the source. Unchanged lines need no local analysis.
+
+The model no longer produces semantic certificates. The old self-certificate schema and
+special-case narration suffix parser are removed; they are not fallback acceptance routes.
+False, equal certificates supplied as obsolete extra fields cannot authorize a rewrite.
+The existing single rewrite call, one panel-schema repair and at most three prose-lengthening
+passes per answer remain unchanged. No new semantic-model call or automatic retry is added.
+The smaller internal response budget reflects the removed certificates. Stored scripts and
+HTTP contracts are unchanged, so existing episodes remain readable and API type generation
+is unnecessary.
+
+`requirements.txt` pins `kiwipiepy==0.24.1`, `kiwipiepy_model==0.24.0` and `rank-bm25==0.2.2`.
+All three installed distributions declare Apache-2.0 in their package metadata.
+The linguistic model ships with the installed package; the guard downloads nothing and uses
+no GPU. One lazy process-wide analyzer uses one CPU worker, retains no text cache, and serves
+ephemeral per-call indexes. The final 384-line capacity probe (16 pages × 8 panels × 3 lines)
+accepted all 384 verified contractions in 2.339 seconds including initialization, with
+585.46 MiB peak process working set and zero GPU work. This fits the 64 GiB / eight-core host;
+it is a capacity measurement, not a performance comparison with the old model check.
+
+Primary references used for the integration are the
+[Kiwi API documentation](https://bab2min.github.io/kiwipiepy/) and the
+[BM25 implementation](https://github.com/dorianbrown/rank_bm25/blob/master/rank_bm25.py).
+The identical-keyword regression proves why retrieval alone is insufficient: two exchanged
+roles get equal, positive BM25 scores but the independent ordered/surface check rejects the
+candidate. Quoted contractions and a verb/pronoun homograph also retain their originals when
+Kiwi's readings disagree. The finite edit rules do not promise unrestricted language
+understanding; a broader future policy needs independent verification, not a similarity
+threshold or another certificate from the same writer.
+
+Scope count remains one shared production assignment and one production caller
+(`generate_panels` through `ComicPanels.generate`), reached by two user flows: manual panel
+generation and Run to end. One additional diagnostic replay call site invokes the same guard.
+There are zero other production rewrite acceptance implementations to patch for either rule.
+Existing saved episodes are not rewritten automatically.
+
+## Initial implementation and reproduced failure (superseded)
+
+This section and the first live receipts describe the implementation reviewed in round 1.
+The current acceptance policy above supersedes its model-certificate checks.
 
 Both manual panel generation and Run to end queue `comic.panels` through
 `service.start_script`. `ComicPanels.generate` calls `script.generate_panels`, which obtains
@@ -299,7 +356,7 @@ the actual lettered PNG link, the 0/15 final semantic/format failure counts and 
 It does not authorize merging or an independent review. No further paid call was made.
 The server-owned repository gate remains pending.
 
-## Review round 1: punctuation repair and open semantic decision
+## Review round 1: initial reproduction and partial punctuation repair
 
 Both findings reproduced with tests that assert rejection, without paid calls or executing
 any finding text as a command. The new
@@ -322,7 +379,7 @@ replay call site in the verifier. All use this same boundary; there is no second
 rewrite acceptance implementation to patch. The narration sentence splitter identifies
 sentence endings; it does not authorize punctuation deletion.
 
-F1 needs an explicit behavior decision. Keeping the existing call count permits a conservative
+At this partial-repair checkpoint, F1 needed an explicit behavior decision. Keeping the existing call count permits a conservative
 policy that accepts only mechanically verified surface equivalents and retains other proposals
 as original text. It would no longer accept arbitrary shortening or paraphrases merely because
 the model says they are equivalent. Keeping unrestricted model paraphrases instead requires
@@ -340,3 +397,132 @@ Result: `48 passed in 23.97s`. The cleanup audit covered the new punctuation pro
 the changed script tests and their case-pack input, and the unchanged caller fakes. No test,
 skip or xfail was removed. The ten red equal-certificate cases remain intentionally enabled
 to guard the unresolved F1 requirement; this is a partial repair, not a passing task report.
+
+## Review round 1: approved bounded verification of the replacement guard
+
+The person selected the conservative option with Kiwi and keyword BM25, then approved Google
+Gemini API model `gemini-3.5-flash-lite`, an estimated $0.02–$0.10, and a fresh hard cap of
+$0.50 and 12 physical requests including retries. This approval covers verification, not
+acceptance of the resulting wording. A separate data directory and ledger under
+`artifacts/dialogue-action-roles/review-r1/` preserve the original eleven-request ledger.
+The wrapper loads credentials through the app without printing them, then points Settings
+at an empty, agent-owned environment file. Its existing HTTPS/model/output/request/spend
+guards remain tested; no SDK retry bypasses the physical-request meter.
+
+The backend used `review-r1/data`, an empty owned model directory, `STUDIO_COMPILE=0` and port
+8765. Vite used 5173. No private store, LoRA metadata, GPU generation or paid script/layout
+provider other than the specifically approved panel/rewrite calls was inspected or invoked.
+The agent authored and accepted manual beats and a five-panel split, then operated a visible
+browser: Comics → owned episode → Script → Panel script → Gemini → approved model → Generate.
+The real queue reached review. The three requests were one panel draft, one prose-lengthening
+pass and one dialogue pass; no schema repair or additional semantic call occurred.
+
+The actual five source lines already expressed the intended roles. The rewrite proposed no
+change to them. Clicking Accept, reloading and reopening preserved the complete script and
+the lines copied into page panels. The isolated episode is
+`22ad1aa0-1d35-4133-adb1-6bfe3baf9156`.
+
+| Speaker / intent | Before rewrite | Saved and exported |
+| --- | --- | --- |
+| Mina offers to help Jun | 내가 네 상자를 들어 줄까? | 내가 네 상자를 들어 줄까? |
+| Mina asks Jun for help | 내 가방 좀 들어 줄래? | 내 가방 좀 들어 줄래? |
+| Mina declines help | 아니, 이건 안 들어 줘도 돼. | 아니, 이건 안 들어 줘도 돼. |
+| Jun cannot help Mina | 나도 이건 못 들어 주겠는데. | 나도 이건 못 들어 주겠는데. |
+| Jun offers to help Mina | 그럼 그 봉투는 내가 들어 줄까? | 그럼 그 봉투는 내가 들어 줄까? |
+
+One further approved request replayed the tracked ten-case pack through the same production
+rewrite function. It accepted `나는 네 짐을 들어 줄 수 없어.` → `난 네 짐을 들어 줄 수 없어.`
+and left the other nine final lines unchanged. The thought-line answer copied its source
+incorrectly; the source-identity guard retained the safe original. Its proposed text itself
+matched the original, so this is a format/identity failure, not a semantic reversal. All ten
+actual outputs were inspected against the pack's actor, recipient, act, negation and register.
+
+| Evaluated output | Lines evaluated | Semantic failures | Format/identity failures |
+| --- | ---: | ---: | ---: |
+| App's raw panel draft | 5 | 0 | 0 |
+| App's raw rewrite proposals | 5 | 0 | 0 |
+| Pack's raw rewrite proposals | 10 | 0 | 1 |
+| Final app + pack lines | 15 | 0 | 0 |
+
+Thus raw evaluated text has 0/20 semantic failures, separately from 1/20 format/identity
+failures; the rewrite-only denominator is 15. Final output has 0/15 of either failure kind.
+Unchanged source lines are not counted again as new model output. The prose-lengthening
+response contains no dialogue and is excluded. These bounded observations do not establish
+general Korean semantic accuracy or automatic visual quality for a whole episode.
+
+Simple agent-authored fixture artwork was imported through the app's existing route and
+lettered without changing dialogue. Through Advanced → Export PNG, the browser downloaded a
+1702 × 2400 image. Export preflight returned no blocking items or attention items. Readback
+of the canonical page SVG matched all five saved lines and the separate sound effect. Visual
+inspection found readable fitted Korean text, right-to-left tiers, a dominant final panel,
+tails toward the correct speakers and no head intersections. This is a dialogue/export
+fixture, not a claim of generated comic-art quality or automatic placement acceptance.
+
+The actual PNG is `review-r1/results/live/dialogue-lettered.png`, SHA-256
+`8e90b9898273de1d7d219be2a85966910152da72860a63d0333cddeeb4b38162`.
+The three browser action receipts (`generate`, `accept`, `export`) record zero page or HTTP
+errors. Generated/reopened episode JSON, model messages and raw answers, current-pack results,
+meter entries, screenshots, canonical SVG and export readback stay ignored alongside it.
+
+Actual use stopped at four successful physical requests: 6,756 input tokens, 2,658 output
+tokens, rounded ledger cost $0.008675. No verification call was made after the evidence was
+complete; the unused cap is not permission for another acceptance run. The original ledger
+was neither reset nor reused. Acceptance of the new five-line example and retained-wording
+policy remains pending and no new completion report is issued yet.
+
+## Final repair test cleanup and focused checks
+
+After the production code was final, the cleanup audit covered
+`backend/tests/test_comic_script.py`, `backend/tests/test_comic_dialogue_integrity.py`,
+`backend/tests/test_dialogue_verification.py`, their tracked case-pack fixture, the provider
+fakes, and the one-page situation-to-export caller in `backend/tests/test_comic_runner.py`.
+The pack's `expected` strings remain broader proposed paraphrases from the initial policy;
+current persistence tests require their original wording to survive, rather than silently
+allowing them under the new policy. Separate positive tests and the actual ten-case model
+output demonstrate permitted contractions. Obsolete certificate mapping in the API fake was
+folded into a current-schema response. The actual lost-beneficiary regression now supplies
+identical inaccurate certificates, matching the review's stronger failure condition.
+
+Removed obsolete tests:
+
+- `test_each_changed_meaning_field_retains_the_source`: seven comparisons of model-authored
+  certificate fields. That schema and acceptance path no longer exist. Ten inaccurate-equal
+  certificate regressions, independent role/grammar properties and save/reopen tests remain.
+- `test_narration_past_markers_include_contractions_and_exclude_lexical_itda`: seven tests of
+  the removed suffix parser. Past/present/future changes, narration fragments and the actual
+  misleading model answer remain covered at the current acceptance boundary.
+- Four rows of `test_untrusted_dialogue_answers_keep_the_original_without_retry`
+  (`uncertain`, `missing_meaning`, `unknown_actor`, `named_actor`): formats belonging to the
+  removed certificate schema. Duplicate keys, source mismatch, punctuation, blank text,
+  length/break/control limits and false equal certificates remain tested.
+
+No active regression was skipped or weakened, and no skip or xfail was added or removed.
+The final command was `conda run --no-capture-output -n ai-generation python -m pytest`
+with the following affected nodes and `-q`:
+
+```text
+backend/tests/test_comic_dialogue_integrity.py
+backend/tests/test_dialogue_verification.py
+backend/tests/test_comic_script.py::test_an_inaccurate_equal_certificate_cannot_authorize_a_meaning_change
+backend/tests/test_comic_script.py::test_dialogue_meaning_survives_generation_save_and_reopen
+backend/tests/test_comic_script.py::test_a_lost_cause_or_beneficiary_in_the_actual_live_candidate_keeps_the_source
+backend/tests/test_comic_script.py::test_the_live_narration_candidate_cannot_change_past_tense_to_present
+backend/tests/test_comic_script.py::test_untrusted_dialogue_answers_keep_the_original_without_retry
+backend/tests/test_comic_script.py::test_a_dialogue_pass_that_cannot_fit_keeps_the_source_without_extra_calls
+backend/tests/test_comic_script.py::test_the_lines_are_rewritten_as_spoken_korean_within_the_limits_in_one_more_call
+backend/tests/test_comic_script.py::test_a_dialogue_rewrite_is_stored_only_as_a_valid_line_and_the_episode_reopens
+backend/tests/test_comic_runner.py::test_run_to_end_goes_from_the_situation_through_every_export[1]
+```
+
+Result: `118 passed in 117.77s (0:01:57)`. This includes ten false-equal-certificate cases,
+44 punctuation/symbol cases, independent contraction/grammar/BM25 properties, current
+response formats, persisted-script readback and the Run to end caller. An earlier whole-file
+focused run returned `93 passed in 233.32s` for `test_comic_script.py`, before the final
+contraction-ambiguity refinement and cleanup. It is not presented as a final-code full run.
+
+`ruff check` passes for the new dialogue module and integrity tests. Across the five affected
+Python files it still reports two existing findings outside this repair: an unused craft
+tuple binding and the verifier's explicitly pinned baseline-source execution. Import cleanup
+introduced no new lint finding. `git diff --check` passes. No `verification.toml` is present;
+no whole-directory pytest, repository gate or CI dispatch was run. Server-owned final
+verification remains pending, as does the person's new wording acceptance.

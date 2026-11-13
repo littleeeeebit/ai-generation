@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
-const root = fileURLToPath(new URL('../artifacts/dialogue-action-roles/results/live/', import.meta.url))
+const root = fileURLToPath(new URL('../artifacts/dialogue-action-roles/review-r1/results/live/', import.meta.url))
 await mkdir(root, { recursive: true })
 const action = process.argv[2]
 assert(['seed', 'inspect', 'generate', 'accept', 'export'].includes(action))
@@ -46,7 +46,7 @@ if (action === 'seed') {
 }
 
 let ep = JSON.parse(await readFile(`${root}/episode.json`, 'utf8'))
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({ headless: false })
 const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, acceptDownloads: true })
 const errors = [], clicks = []
 page.on('pageerror', (e) => errors.push(e.message))
