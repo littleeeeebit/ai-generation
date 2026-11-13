@@ -1477,3 +1477,18 @@ distinct current behavior. No test, skip or xfail required removal.
 Result: `165 passed in 143.20s (0:02:23)`. The same environment's three-file Ruff check
 returned `All checks passed!`; `git diff --check` found no whitespace errors. These are
 focused repair checks, not the server-owned repository gate or official runtime verdict.
+
+One diagnostic execution of the complete new manifest command, including its conda wrapper
+and inline bootstrap, ran against `8aa9e7ce45f22f9e2feaab38e587d6be49a5cd5e` and exited 0
+in 90.39 seconds. Its new disposable store and artifacts are outside Git under
+`C:/Users/dasdk/AppData/Local/Temp/dialogue-committed-entry-flow-20261114-a/`.
+The output contained exactly one evidence block, all six assertions passed, and both receipt
+and served-build identities matched that commit. The browser generated, accepted/reopened
+and exported the fixture dialogue, recording 90 HTTP requests and three action groups.
+Both owned servers and their logs closed; neither fixed port retained a listener. Error
+output was empty. No paid request or GPU generation occurred.
+
+The observed manifest digest is
+`1640bf92f4d04a38df9f3363274f2b2fc8811bb8a50627d8e7b97d2dda29749d`.
+This diagnostic result is not a host approval, an official runtime verdict or a review
+dispatch. The server still owns official verification after approving the new manifest.
