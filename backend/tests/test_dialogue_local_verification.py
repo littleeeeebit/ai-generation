@@ -382,20 +382,31 @@ def test_runtime_uses_a_fresh_external_bytecode_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(local.sys, "path", list(local.sys.path))
     monkeypatch.setattr(local.sys, "pycache_prefix", None)
     monkeypatch.setattr(local.socket, "socket", lambda: nullcontext(SimpleNamespace(bind=lambda address: None)))
-    run = local.subprocess.run
+    commands = []
 
-    def inspect_cache(args, **kwargs):
-        if args[0] == str(local.GIT):
-            return run(args, **kwargs)
+    def prepare_build(runtime, args, cwd):
+        commands.append(args)
         cache = Path(local.sys.pycache_prefix)
         assert cache.parent.parent == tmp_path / "attempt"
         assert not cache.is_relative_to(local.REPO)
-        assert "PYTHONPYCACHEPREFIX" not in kwargs["env"]
-        assert "PYTHONPATH" not in kwargs["env"]
-        raise RuntimeError("Cache boundary inspected before runtime commands")
+        assert "PYTHONPYCACHEPREFIX" not in runtime.env
+        assert "PYTHONPATH" not in runtime.env
+        if len(commands) == 2:
+            (runtime.root / "dist").mkdir()
+            (runtime.root / "dist/index.html").write_text("<head></head>", encoding="utf-8")
 
-    monkeypatch.setattr(local.subprocess, "run", inspect_cache)
-    with pytest.raises(RuntimeError, match="Cache boundary inspected"):
+    def inspect_child(runtime, args, name):
+        flow = next(f for f in json.loads((local.REPO / "verification.json").read_text(encoding="utf-8"))["flows"] if f["id"] == local.FLOW)
+        bootstrap = shlex.split(flow["command"].split(" python ", 1)[1])
+        assert bootstrap[:2] == ["-I", "-c"] and len(commands) == 2
+        assert args == [sys.executable, "-I", "-X", f"pycache_prefix={runtime.root / 'pycache'}",
+                        "-c", bootstrap[2], "--serve", str(runtime.root)]
+        assert name == "backend.txt"
+        raise RuntimeError("Committed child and cache boundary inspected")
+
+    monkeypatch.setattr(local.Runtime, "command", prepare_build)
+    monkeypatch.setattr(local.Runtime, "start", inspect_child)
+    with pytest.raises(RuntimeError, match="Committed child and cache boundary inspected"):
         local.run_flow()
 
 
@@ -444,23 +455,15 @@ def test_backend_imports_from_another_checkout_cannot_start_a_run(reviewed_repo,
 
 @pytest.mark.parametrize("module", ["subprocess", "argparse", "json", "pathlib", "httpx", "socket"])
 @pytest.mark.parametrize("location", ["tools", "outside"], ids=["script-directory", "python-path"])
-def test_registered_startup_denies_unreviewed_inputs_without_importing_shadow_modules(reviewed_repo, tmp_path, module, location):
+def test_registered_startup_denies_unreviewed_inputs_without_importing_shadow_modules(registered_repo, tmp_path, module, location):
     """A fresh registered process must measure the checkout without loading local checker replacements."""
-    repo, _ = reviewed_repo
+    repo, head, args = registered_repo
     runner = repo / "tools/verify_dialogue_local.py"
-    runner.write_bytes(Path(local.__file__).read_bytes())
-    subprocess.run(["git", "add", "."], cwd=repo, check=True)
-    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-                    "commit", "-qm", "Verification fixture"], cwd=repo, check=True)
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
     outside = tmp_path / "outside"
     outside.mkdir()
     shadow = (runner.parent if location == "tools" else outside) / (module + ".py")
     shadow.write_text("raise RuntimeError('Unreviewed startup module was imported')\n", encoding="utf-8")
     (repo / "backend/dependency.py").write_text("unreviewed fixture\n", encoding="utf-8")
-    manifest = json.loads((Path(local.__file__).parents[1] / "verification.json").read_text(encoding="utf-8"))
-    flow = next(f for f in manifest["flows"] if f["id"] == local.FLOW)
-    args = shlex.split(flow["command"].split(" python ", 1)[1])
     artifact = tmp_path / "attempt"
     env = {**os.environ, "WIKI_VERIFICATION_HEAD": head, "WIKI_VERIFICATION_ENVIRONMENT": "isolated-test",
            "WIKI_VERIFICATION_SCOPE": "synthetic-dialogue", "WIKI_VERIFICATION_BROWSER": "playwright-chromium",
@@ -472,6 +475,75 @@ def test_registered_startup_denies_unreviewed_inputs_without_importing_shadow_mo
     assert "Unreviewed startup module was imported" not in result.stderr
     assert "```local-evidence" not in result.stdout
     assert not artifact.exists()
+
+
+@pytest.fixture
+def registered_repo(reviewed_repo):
+    repo, _ = reviewed_repo
+    (repo / "tools/verify_dialogue_local.py").write_bytes(Path(local.__file__).read_bytes())
+    manifest = Path(local.__file__).parents[1] / "verification.json"
+    (repo / "verification.json").write_bytes(manifest.read_bytes())
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-qm", "Verification fixture"], cwd=repo, check=True)
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+    flow = next(f for f in json.loads(manifest.read_text(encoding="utf-8"))["flows"] if f["id"] == local.FLOW)
+    return repo, head, shlex.split(flow["command"].split(" python ", 1)[1])
+
+
+@pytest.mark.parametrize("change,flags", [("prefix", ()), ("replacement", ()), ("syntax", ()), ("missing", ()),
+                                         ("replacement", ("--assume-unchanged",)),
+                                         ("replacement", ("--skip-worktree",)),
+                                         ("replacement", ("--assume-unchanged", "--skip-worktree"))])
+@pytest.mark.parametrize("child", [False, True], ids=["runner", "backend-child"])
+def test_registered_entry_never_executes_changed_worktree_verifier(registered_repo, tmp_path, change, flags, child):
+    """Entry bytes must come from the requested commit even when worktree or index metadata lies."""
+    repo, head, args = registered_repo
+    runner = repo / "tools/verify_dialogue_local.py"
+    marker = tmp_path / "startup.rc"
+    payload = f"from pathlib import Path\nPath({str(marker)!r}).write_text('fixture', encoding='utf-8')\nraise SystemExit(73)\n"
+    for flag in flags:
+        subprocess.run(["git", "update-index", flag, "tools/verify_dialogue_local.py"], cwd=repo, check=True)
+    if change == "missing":
+        runner.unlink()
+    else:
+        runner.write_text({"prefix": payload + runner.read_text(encoding="utf-8"), "replacement": payload,
+                           "syntax": "def fixture(\n"}[change], encoding="utf-8")
+    artifact = tmp_path / "attempt"
+    env = {**os.environ, "WIKI_VERIFICATION_HEAD": head, "WIKI_VERIFICATION_ENVIRONMENT": "isolated-test",
+           "WIKI_VERIFICATION_SCOPE": "synthetic-dialogue", "WIKI_VERIFICATION_BROWSER": "playwright-chromium",
+           "WIKI_VERIFICATION_ARTIFACTS": str(artifact)}
+    result = subprocess.run([sys.executable, *args, *(["--serve", str(artifact)] if child else [])], cwd=repo,
+                            env=env, check=False, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert result.returncode != 0
+    assert "Runtime inputs differ from the reviewed commit" in result.stderr
+    assert not marker.exists() and not artifact.exists()
+    assert "```local-evidence" not in result.stdout
+
+
+@pytest.mark.parametrize("child", [False, True], ids=["runner", "backend-child"])
+def test_committed_entry_reaches_the_clean_verifiers_preflight(registered_repo, tmp_path, child):
+    repo, head, args = registered_repo
+    artifact = tmp_path / "attempt"
+    env = {**os.environ, "WIKI_VERIFICATION_HEAD": head, "WIKI_VERIFICATION_ENVIRONMENT": "isolated-test",
+           "WIKI_VERIFICATION_SCOPE": "synthetic-dialogue", "WIKI_VERIFICATION_BROWSER": "fixture-browser",
+           "WIKI_VERIFICATION_ARTIFACTS": str(artifact)}
+    result = subprocess.run([sys.executable, *args, *(["--serve", str(artifact)] if child else [])], cwd=repo,
+                            env=env, check=False, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert result.returncode != 0
+    expected = "Backend bytecode cache must be isolated" if child else "Registered browser tool must be playwright-chromium"
+    assert expected in result.stderr
+    assert not artifact.exists() and "```local-evidence" not in result.stdout
+
+
+@pytest.mark.parametrize("head", ["", "fixture-ref", "f" * 39, "F" * 40, "0" * 40])
+def test_bootstrap_requires_a_literal_current_commit_before_loading_code(registered_repo, tmp_path, head):
+    repo, _, args = registered_repo
+    result = subprocess.run([sys.executable, *args], cwd=repo, env={**os.environ, "WIKI_VERIFICATION_HEAD": head},
+                            check=False, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert result.returncode != 0
+    assert ("Requested commit differs from the checkout" if head == "0" * 40 else "Invalid requested commit") in result.stderr
+    assert "```local-evidence" not in result.stdout
 
 
 @pytest.mark.parametrize("module", ["subprocess", "httpx"])

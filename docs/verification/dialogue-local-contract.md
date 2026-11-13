@@ -8,12 +8,22 @@ The command runs in the existing `ai-generation` conda environment. Node, the in
 frontend dependencies and Playwright Chromium are prerequisites. Ports 8765 and 5173 must
 be free. The flow refuses an occupied port rather than stopping another service.
 
-The registered Python command uses `-I`. Interpreter isolation removes the script directory
-and inherited Python import paths before the verifier imports its measurement libraries.
-The backend child also starts with `-I`; its attempt-owned bytecode cache is supplied with
+The host-approved command contains an inline Python bootstrap and uses `-I`. Before executing
+any worktree verifier code, the bootstrap accepts only a literal lowercase 40-digit commit
+identity, checks it against the current commit, and reads the verifier's raw committed blob
+through the absolute installed Git executable. Object replacement is disabled. Git receives
+only named OS/temp settings and explicit system/global configuration exclusions. The committed
+source is compiled in memory with its expected repository filename; no worktree entry or
+temporary Python copy supplies the checker or receipt writer.
+
+Interpreter isolation removes the script directory and inherited Python import paths before
+the bootstrap imports its standard-library measurement tools. The backend child reuses the
+same inline bootstrap from the already measured manifest and also starts with `-I`;
+its attempt-owned bytecode cache is supplied with
 `-X pycache_prefix=...`, because isolation ignores Python environment variables. A direct
-launch without isolation stops using only the built-in `sys` module, before any path-resolved
-imports. Backend source paths are added only after the inventory check. The artwork helper
+script's early isolation refusal remains a diagnostic safeguard; registered attribution
+depends on the host-approved inline command, not that worktree safeguard. Backend source
+paths are added only after the committed checker measures the inventory. The artwork helper
 is loaded by its checked file path, without adding `tools/` to the import path.
 
 The host supplies `WIKI_VERIFICATION_HEAD`, `WIKI_VERIFICATION_ENVIRONMENT`,
@@ -41,7 +51,8 @@ system/global configuration, pin platform newline conversion, disable filesystem
 callbacks, and prohibit external diff/text conversion. The runtime owner closes every
 started process and log handle in the existing finalizer, including failed starts.
 
-The trusted boundary includes these installed tools, frontend packages, Playwright Chromium,
+The trusted boundary starts with the host-approved manifest command and requested commit,
+and includes these installed tools, frontend packages, Playwright Chromium,
 the conda environment and declared OS/user-directory settings. This is not a container or an
 attestation of binary integrity, and does not defend against a compromised installation or
 concurrent host/filesystem modification. The research draft records a pre-fix contaminated

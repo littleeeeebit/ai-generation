@@ -12,6 +12,7 @@ import io
 import json
 import os
 import runpy
+import shlex
 import socket
 import stat
 import subprocess
@@ -257,6 +258,14 @@ def ready(url, child, timeout):
     raise RuntimeError(f"Owned server did not become ready within {timeout}s: {url}")
 
 
+def committed_bootstrap():
+    # The backend reuses the inline entry from the already measured manifest.
+    flow = next(f for f in json.loads((REPO / "verification.json").read_text(encoding="utf-8"))["flows"] if f["id"] == FLOW)
+    args = shlex.split(flow["command"].split(" python ", 1)[1])
+    assert len(args) == 3 and args[:2] == ["-I", "-c"], "Committed isolated bootstrap required"
+    return args[2]
+
+
 def run_flow():
     head = git_output("rev-parse", "HEAD").decode("ascii").strip()
     identity = {"head": head, "flow": FLOW,
@@ -298,7 +307,7 @@ def run_flow():
         index.write_text(index.read_text(encoding="utf-8").replace("</head>",
                          f'<meta name="verification-head" content="{head}"></head>'), encoding="utf-8")
         backend = runtime.start([sys.executable, "-I", "-X", f"pycache_prefix={root / 'pycache'}",
-                         str(Path(__file__).resolve()), "--serve", str(root)], "backend.txt")
+                         "-c", committed_bootstrap(), "--serve", str(root)], "backend.txt")
         # Fresh isolated bytecode compilation took 147s on the supported Windows installation.
         ready("http://127.0.0.1:8765/pipelines", backend, timeout=180)
         vite = runtime.start([node, "node_modules/vite/bin/vite.js", str(dist), "--host", "localhost",

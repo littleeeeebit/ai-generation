@@ -7,7 +7,7 @@
       "id": "comic-dialogue-editor",
       "title": "Generate, validate, save, reopen and export comic dialogue in the editor",
       "kind": "browser",
-      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python -I tools/verify_dialogue_local.py",
+      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python -I -c \"import os,pathlib,subprocess; h=os.environ['WIKI_VERIFICATION_HEAD']; assert len(h)==40 and set(h)<=set('0123456789abcdef'), 'Invalid requested commit'; e={k:v for k,v in os.environ.items() if k.upper() in {'SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR'}}; e.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull); g=['C:/Program Files/Git/cmd/git.exe' if os.name=='nt' else '/usr/bin/git','--no-replace-objects','-c','core.fsmonitor=false']; assert subprocess.check_output(g+['rev-parse','HEAD'],env=e,timeout=30).decode().strip()==h, 'Requested commit differs from the checkout'; __file__=str(pathlib.Path('tools/verify_dialogue_local.py').absolute()); exec(compile(subprocess.check_output(g+['cat-file','blob',h+':tools/verify_dialogue_local.py'],env=e,timeout=30),__file__,'exec'))\"",
       "paths": [
         "backend/studio/comic/*", "backend/studio/api/comic*", "backend/studio/api/app.py",
         "backend/studio/recipes/comic.py", "backend/studio/jobs/*", "backend/studio/engine/llm.py",

@@ -1433,3 +1433,47 @@ three action groups covering generation, acceptance/reopening and lettered PNG e
 Both owned processes and their logs closed; neither fixed port retained a listener. Its
 error output was empty. The run used offline provider fixtures and no paid requests.
 This diagnostic result does not replace the server's official verification or authorize review.
+
+## Review round 8: load the checker from the requested commit
+
+The fresh-process regression `test_registered_entry_never_executes_changed_worktree_verifier`
+failed against the previous direct-file command: its first case exited 73 from the altered
+fixture entry instead of reporting a content mismatch. The process had therefore executed
+unreviewed entry bytes before any trusted measurement. The prior imported-checker tests
+still cover guard behavior, but did not establish the provenance of the checker itself.
+
+The registered command now carries an isolated inline bootstrap. It validates the requested
+commit identity and current checkout identity using the absolute installed Git executable,
+then compiles the raw committed verifier blob in memory. The committed verifier retains all
+fresh-content, inventory, environment, import-origin and final-output checks. A changed,
+missing or malformed worktree verifier cannot replace those checks or the receipt writer.
+No separate worktree launcher was introduced, which would recreate the same trust problem.
+
+The entry audit found one other executable entry: the backend child. It now reuses the same
+bootstrap from the already measured manifest, with its fresh bytecode cache. There is still
+one receipt-file write and one console evidence block, both inside the committed guarded
+emitter. The host-approved command, installed toolchain and absence of concurrent host
+modification remain the explicit trust boundary. Production dialogue, provider calls and
+retry budgets are unchanged.
+
+The registered manifest command changed, so its new digest needs host approval before the
+server can run the official flow. Existing environment, scope, browser labels and six
+assertions remain unchanged. No local approval record is edited by this repair.
+
+Test cleanup audited `backend/tests/test_dialogue_local_verification.py` and
+`backend/tests/test_dialogue_runtime_environment.py` after production code was final. The
+startup fixtures now share their committed-runner preparation, and the existing fresh-cache
+test additionally checks the backend's exact committed bootstrap arguments. The 14-case
+entry table covers both executable boundaries, altered/missing/malformed entries and index
+flags; two clean controls establish that committed code reaches its own preflight. Five
+identity cases reject nonliteral or noncurrent commit requests before loading verifier code.
+The prior inventory, import, environment, timeout and output-boundary regressions still cover
+distinct current behavior. No test, skip or xfail required removal.
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -m pytest backend/tests/test_dialogue_local_verification.py backend/tests/test_dialogue_runtime_environment.py -q --tb=short --basetemp=C:/Users/dasdk/AppData/Local/Temp/dialogue-entry-final-20261114-a
+```
+
+Result: `165 passed in 143.20s (0:02:23)`. The same environment's three-file Ruff check
+returned `All checks passed!`; `git diff --check` found no whitespace errors. These are
+focused repair checks, not the server-owned repository gate or official runtime verdict.
