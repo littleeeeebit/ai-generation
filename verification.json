@@ -67,7 +67,7 @@
         },
         {
           "id": "preview-export",
-          "expected": "Editor PNG downloads equal preview SVG pixels and respect each page margin within the centered stroke plus one antialias pixel"
+          "expected": "Editor PNG downloads equal preview pixels and clean artwork rendered with the requested borderless, bleed and bordered styles"
         },
         {
           "id": "rendering-routes",

@@ -608,8 +608,7 @@ def rectangular(polygon):
 def content_box(image, box, polygon, requested, protected):
     """Remove proven gutter strips and a rectangular raster outline after the final composite.
     Shaped outlines stay intact; the compositor clips them to the requested shaped frame."""
-    if not requested.border.enabled or requested.bleed_edges:
-        return tuple(box)
+    # Raster scaffolding is removed even when the requested vector outline has no stroke.
     if not all(rectangular(p) for p in (polygon, requested.polygon)):
         return tuple(box)
     pixels = np.asarray(image.convert('RGB'))

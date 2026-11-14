@@ -21,7 +21,9 @@ The final crop requires four enclosing raster sides; a small inspection halo als
 borders that gutter detection excluded from the crop itself. It never expands the returned crop.
 Those sides must lie at the detected perimeter, within the inspection halo and the existing
 antialias allowance. A rectangular window inset into the scene is not sufficient border evidence.
-Borderless, bleeding and shaped artwork is not trimmed by this rectangular cleanup. The optional
+Confirmed raster outlines are removed from rectangular artwork regardless of borderless or bleed
+settings; the canonical vector renderer alone supplies the requested strokes. Shaped artwork is
+not trimmed by this rectangular cleanup. The optional
 two-pixel antialias padding yields to protected artwork, while the confirmed raster border never
 does. A crop through that border that would intersect a protected person mask stops for review.
 This distinction preserves the 79 shoe pixels that the padding initially cut on retained page 5;

@@ -122,29 +122,36 @@ def check(root):
             route_calls = [c for c in calls if c["route"] == route]
             assert sum(c["composition"] for c in route_calls) == (hybrid.PAGE_REDRAWS+1 if route == "assembled" else 1)
             assert sum(not c["composition"] for c in route_calls) == {"composition": 0, "frame-redraw": 1, "assembled": 3}[route]
+            clean_images = {}
             for panel, original in zip(page.in_order(), requested["panels"], strict=True):
                 assert panel.border.model_dump(mode="json") == original["border"]
+                assert panel.bleed_edges == original["bleed_edges"]
                 artifact = store.get(Artifact, panel.image_id)
                 pixels = np.asarray(Image.open(settings.data_dir / artifact.path).convert("RGB"))
                 assert np.all(pixels == COLORS[route]), "Residual border, divider tick or neighboring strip survived in a panel"
+                clean = io.BytesIO()
+                Image.new("RGB", (pixels.shape[1], pixels.shape[0]), COLORS[route]).save(clean, "PNG")
+                clean_images[panel.image_id] = clean.getvalue()
             exported = Image.open(root / f"{route}.png").convert("RGB")
             canonical = Image.open(io.BytesIO(render.page_png((root / f"{route}.svg").read_text(encoding="utf-8")))).convert("RGB")
             assert exported.size == (1702, 2400)
             assert np.array_equal(np.asarray(exported), np.asarray(canonical)), "Preview and export differ"
             pixels = np.asarray(exported)
-            points = np.array([xy for p in requested["panels"] for xy in p["polygon"]]) * (1702, 2400)
-            lo, hi = points.min(axis=0), points.max(axis=0)
-            # A centered frame stroke extends beyond its clip, followed by one antialias pixel.
-            stroke = max(p["border"]["width"] for p in requested["panels"]) / 2 + 1
+            intended = np.asarray(Image.open(io.BytesIO(render.page_png(render.page_svg(page, clean_images.get)))).convert("RGB"))
+            assert np.array_equal(pixels, intended), "Export differs from clean artwork with the requested vector border and bleed styles"
+            # Borderless contain-fit art can stop inside its clip; the intended render includes that whitespace.
+            expected_y, expected_x = np.where(np.any(intended < 250, axis=2))
+            expected_bounds = [int(expected_x.min()), int(expected_y.min()), int(expected_x.max()), int(expected_y.max())]
             ys, xs = np.where(np.any(pixels < 250, axis=2))
-            assert len(xs) and np.all(np.abs(np.array([xs.min(), ys.min(), xs.max(), ys.max()]) - np.r_[lo, hi]) <= stroke)
+            assert len(xs) and np.all(np.abs(np.array([xs.min(), ys.min(), xs.max(), ys.max()]) - expected_bounds) <= 1)
             measurements.append({"route": route, "geometry": geometry, "ink_bounds": [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())],
-                                 "ink_tolerance_px": stroke, "calls": route_calls})
+                                 "expected_ink_bounds": expected_bounds, "ink_tolerance_px": 1, "calls": route_calls,
+                                 "styles": [{"border": p.border.enabled, "bleed_edges": p.bleed_edges} for p in page.in_order()]})
     finally:
         store.close()
     assert len(measurements) == 3 and hybrid.FRAME_REDRAWS == 4
     (root / "measurements.json").write_text(json.dumps(measurements, indent=2), encoding="utf-8")
     return {"requested-boundaries": "All three routes preserved requested frame coordinates, borders and reading order at 1702 by 2400 pixels",
             "clean-crops": "Panel pixels contain only the fixture scene; no source outline, internal divider or neighboring strip remains",
-            "preview-export": "Each editor PNG matched its preview SVG pixel for pixel; outer ink bounds matched requested frames within half the border stroke plus one antialias pixel",
+            "preview-export": "Each editor PNG matched its preview and clean artwork with the requested vector border and bleed styles pixel for pixel",
             "rendering-routes": "Normal composition, one frame redraw and assembled fallback used the existing retry counts; FRAME_REDRAWS remained four"}

@@ -10,6 +10,10 @@ from studio.comic import hybrid, hybrid_service, render
 from studio.comic.models import Page, Panel, rect
 
 
+FRAME_STYLES = [(False, []), (True, ['top']), (True, ['right']), (True, ['bottom']),
+                (True, ['left']), (True, ['top', 'left']), (False, ['top', 'right'])]
+
+
 def polygon(box):
     a,b,c,d = box
     return [(a,b),(c,b),(c,d),(a,d)]
@@ -45,22 +49,44 @@ def test_scene_lines_are_not_treated_as_a_neighbor_strip(at):
     assert hybrid.content_box(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size)) == box
 
 
-def test_an_enclosed_window_inside_the_scene_is_not_an_outer_frame_border():
+@pytest.mark.parametrize('border,bleed', [(True,[]),*FRAME_STYLES])
+def test_an_enclosed_window_inside_the_scene_is_not_an_outer_frame_border(border, bleed):
     image=Image.new('RGB',(400,300),(140,160,180))
     ImageDraw.Draw(image).rectangle((20,20,379,279),outline='black',width=3)
     box=(0,0,*image.size)
-    assert hybrid.content_box(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size)) == box
+    assert hybrid.content_box(image,box,polygon(box),
+                              requested(box,image.size,border={'enabled':border},bleed_edges=bleed),Image.new('L',image.size)) == box
 
 
-@pytest.mark.parametrize('kind', ['borderless', 'bleed', 'shaped'])
-def test_deliberate_frame_features_keep_the_original_scene_pixels(kind):
+def test_deliberate_shaped_frame_keeps_the_original_scene_pixels():
     image=Image.new('RGB',(400,300),(140,160,180))
     ImageDraw.Draw(image).rectangle((0,0,399,299),outline='black',width=3)
     box=(0,0,*image.size);panel=requested(box,image.size)
-    if kind=='borderless':panel.border.enabled=False
-    if kind=='bleed':panel.bleed_edges=['top','left']
-    if kind=='shaped':panel.polygon=[(0,0),(1,0),(.9,1),(0,1)]
+    panel.polygon=[(0,0),(1,0),(.9,1),(0,1)]
     assert hybrid.content_box(image,box,polygon(box),panel,Image.new('L',image.size)) == box
+
+
+@pytest.mark.parametrize('border,bleed', FRAME_STYLES,
+                         ids=['borderless','top','right','bottom','left','two-sides','borderless-bleed'])
+def test_rectangular_exports_use_only_requested_vector_borders(border, bleed):
+    """Raster scaffolding is never an intentional border, regardless of the requested edge style."""
+    color=(140,160,180)
+    image=Image.new('RGB',(400,300),color)
+    ImageDraw.Draw(image).rectangle((0,0,399,299),outline='black',width=3)
+    box=(0,0,*image.size)
+    panel=requested(box,image.size,border={'enabled':border},bleed_edges=bleed)
+    source=Page(index=0,side='left',panels=[panel])
+    content=hybrid.content_box(image,box,polygon(box),panel,Image.new('L',image.size))
+    cropped=image.crop(content)
+    actual=io.BytesIO();cropped.save(actual,'PNG')
+    final=hybrid_service.build_page(source,[content],[1],[[]],keep_layout=True)
+    exported=render.page_png(render.page_svg(final,lambda _:actual.getvalue()))
+    clean=io.BytesIO();Image.new('RGB',cropped.size,color).save(clean,'PNG')
+    expected=render.page_png(render.page_svg(final,lambda _:clean.getvalue()))
+    assert np.array_equal(np.asarray(Image.open(io.BytesIO(exported))),np.asarray(Image.open(io.BytesIO(expected))))
+    assert np.all(np.asarray(cropped)==color)
+    assert final.panels[0].border==panel.border and final.panels[0].bleed_edges==bleed
+    assert final.panels[0].polygon==panel.polygon
 
 
 def test_white_sky_and_horizon_inside_a_requested_frame_are_preserved():
@@ -86,12 +112,14 @@ def test_old_divider_ticks_in_retained_sides_are_removed_after_a_frame_redraw(bo
     assert np.all(np.asarray(image.crop(content))==[140,160,180])
 
 
-def test_cleanup_refuses_to_cut_a_protected_head_or_body():
+@pytest.mark.parametrize('border,bleed', [(True,[]),*FRAME_STYLES])
+def test_cleanup_refuses_to_cut_a_protected_head_or_body(border, bleed):
     image=Image.new('RGB',(400,300),'white');draw=ImageDraw.Draw(image)
     draw.rectangle((4,4,395,295),fill=(140,160,180),outline='black',width=3)
     protected=Image.new('L',image.size);ImageDraw.Draw(protected).ellipse((2,20,30,60),fill=255)
     with pytest.raises(hybrid.Review,match='protected artwork'):
-        hybrid.content_box(image,(0,0,400,300),polygon((0,0,400,300)),requested((0,0,400,300),image.size),protected)
+        hybrid.content_box(image,(0,0,400,300),polygon((0,0,400,300)),
+                           requested((0,0,400,300),image.size,border={'enabled':border},bleed_edges=bleed),protected)
 
 
 @pytest.mark.parametrize('turn', range(4))

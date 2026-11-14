@@ -36,6 +36,11 @@ def results(tmp_path, monkeypatch):
         panels = [Panel(order=i, polygon=rect(.09, y, .82, h), image_id=index + 1, render_size=(160, 200))
                   for i, (y, h) in enumerate([(.07, .24), (.36, .24), (.65, .28)] if route == "assembled" else [(.07, .86)])]
         page = Page(index=0, side="right", panels=panels)
+        if route == "composition":
+            page.panels[0].border.enabled = False
+        if route == "frame-redraw":
+            page.panels[0].polygon = rect(.09, 0, .82, .93)
+            page.panels[0].bleed_edges = ["top"]
         pages[route] = page
         image = Image.new("RGB", (160, 200), color)
         image.save(data / f"{index+1}.png")

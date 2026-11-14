@@ -24,13 +24,19 @@ page.on('response', response => {
 const click = async (target, label) => { await target.click(); clicks.push(label) }
 let buildHead
 try {
-  for (const [index, route] of ['composition', 'frame-redraw', 'assembled'].entries()) {
+  for (const route of ['composition', 'frame-redraw', 'assembled']) {
     let ep = await api('/comics', 'POST', { title: `Boundary verification ${route}`, page_count: 1 })
     const template = ep.pages[0].panels[0]
-    const boxes = route === 'assembled' ? [[.09, .07, .82, .24], [.09, .36, .82, .24], [.09, .65, .82, .28]]
-      : [[.06 + index * .03, .05 + index * .02, .88 - index * .06, .9 - index * .04]]
+    const boxes = route === 'assembled' ? [[.09, .07, .91, .24], [.09, .36, .82, .24], [.09, .65, .82, .28]]
+      : route === 'frame-redraw' ? [[.09, 0, .82, .93]] : [[.06, .05, .88, .9]]
     ep.pages[0].panels = boxes.map(([x, y, w, h], order) => ({ ...structuredClone(template), id: randomUUID(), order,
       polygon: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], prompt: `empty street, sunlight, boundary-${route}`, lines: [] }))
+    if (route === 'composition') ep.pages[0].panels[0].border.enabled = false
+    if (route === 'frame-redraw') ep.pages[0].panels[0].bleed_edges = ['top']
+    if (route === 'assembled') {
+      ep.pages[0].panels[0].bleed_edges = ['right']
+      ep.pages[0].panels[1].border.enabled = false
+    }
     ep.pages[0].bubbles = []
     ep = await api(`/comics/${ep.id}`, 'PATCH', { expected_revision: ep.revision, pages: ep.pages })
     rows.push({ route, id: ep.id, requested: structuredClone(ep.pages[0]) })
