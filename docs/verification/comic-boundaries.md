@@ -275,3 +275,64 @@ recovery without drawing or body detection, new-image invalidation, and stale ac
 refusal. The earlier gutter-authorization, scene-only-without-gutters and raster-only-with-gutters
 tests are folded into these stronger current properties. Fragment and other geometry/export
 regressions remain.
+
+The shared lifecycle fixture now supplies horizontal tier separators rather than an ambiguous
+four-sided outline. Its existing lifecycle assertions are unchanged; explicit image fixtures
+own perimeter classification. Frontend blank-panel defaults match the backend's unclassified
+intent and null source, so saving an empty panel does not make it appear to hold work when
+choosing a smaller layout. The existing layout-conflict test also guards retained markings.
+
+Development browser evidence on code commit `1fcc9cfc00c4e35d46a02e2af7c3146c6f5b1c8d` is in
+`artifacts/comic-borders/f5-current-head-8wurvv37/`. The command was
+`conda run --no-capture-output -n ai-generation python -I artifacts/comic-borders/f5-dev.py`.
+The three production rendering routes passed again. Four additional scratch pages covered
+full-canvas borderless and full-bleed raster frames, and scene rectangles with and without
+gutters. Each ambiguous page paused before cuts. The browser opened the correction result,
+selected the matching intent, processed saved stages, reopened the episode and exported PNG.
+Each extra page made exactly one synthetic drawing call, including its retained-stage retry.
+All seven 1702 by 2400 downloads matched preview and canonical-render pixels. The agent inspected
+the source/export comparison visually. Source outlines disappeared only in raster-marked cases;
+scene-marked outlines remained. Browser errors and paid calls were zero; both owned servers stopped.
+
+`explicit-edge-comparison.png` places inspected retained source images above the actual editor
+exports. It is a synthetic geometry comparison, not new real illustration acceptance.
+`development-observation.json`, `edge-observations.json`, previews, source screenshots and PNGs
+retain the measurements and actions. The extra blank-panel browser check on `f680141` used
+`python -I artifacts/comic-borders/f5-defaults-dev.py` in the same conda environment. Its results
+are in `artifacts/comic-borders/f5-defaults-__ajkfyn/`: Add panel, Save, Reload and Reopen preserved
+two panels with unclassified intent and null inspected source. No generation ran, no browser
+error occurred, and its owned servers stopped.
+
+Focused checks after cleanup:
+
+| Check | Result |
+| --- | --- |
+| `python -m pytest backend/tests/test_comic_boundaries.py -k 'marked_scene_edges or ambiguous_unclassified or reject_invalid' --tb=short -q` | 214 passed, 47 deselected in 5.05s |
+| `python -m pytest backend/tests/test_comic_boundaries.py -k marked_raster_exports --tb=short -q` | 20 passed, 241 deselected in 41.69s |
+| `python -m pytest backend/tests/test_boundary_local_verification.py --tb=short -q` | 9 passed in 61.13s |
+| `python -m pytest backend/tests/test_comic.py backend/tests/test_comic_candidates.py backend/tests/test_comic_prompts.py backend/tests/test_comic_layouts.py backend/tests/test_comic_export.py backend/tests/test_comic_hybrid_api.py --tb=short -q` | 247 passed and one SQLite database-lock failure in 1074.55s |
+| `python -m pytest backend/tests/test_comic.py::test_an_export_keeps_a_run_started_while_it_rendered --tb=short -q` | Unchanged isolated rerun: 1 passed in 114.68s |
+| `python -m pytest backend/tests/test_comic_runner.py::test_run_to_end_goes_from_the_situation_through_every_export[1] backend/tests/test_comic_runner.py::test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corrections backend/tests/test_comic_runner.py::test_partial_segmentation_resume_keeps_the_saved_init_choice --tb=short -q` | 3 passed in 448.11s |
+| Installed Node: `node --test src/comic/doc.test.ts` in `frontend/` | 44 passed, zero failed or skipped |
+| `npm run build`; `npm run lint` in `frontend/` | Passed; existing Vite size/config notices and six unrelated lint warnings |
+
+Every Python command above ran through `C:/Users/dasdk/anaconda3/Scripts/conda.exe run
+--no-capture-output -n ai-generation`. An earlier four-file geometry/hybrid/API/export run
+passed 425 cases and exposed one lifecycle-fixture failure, repaired by the separator fixture
+change. A broad seven-file follow-up entered the unrelated 16-page end-to-end case and was
+stopped after more than 18 minutes; no passing result is claimed for that interrupted command.
+The table gives the replacement focused checks and preserves the database-lock failure as a
+limit, alongside its passing isolated rerun. No store locking, timeout or assertion was weakened.
+The complete repository gate and final verification remain owned by the server and were not run.
+
+`npm run gen:api` ran against the scratch backend on port 8765. Its generated schema had no
+semantic change because episode pages are dictionary payloads in OpenAPI; the explicit
+frontend panel type, defaults and conflict fields were updated in `doc.ts`.
+
+The final test cleanup audit includes the shared fixture and its seven consuming files,
+the geometry/hybrid/verifier files, and `frontend/src/comic/doc.test.ts`. Superseded gutter
+authorization and incomplete scene/raster properties were folded into the marked, unclassified
+and stale-source properties. The temporary pre-decision probes were removed in favor of those
+committed cases. Existing current-behavior checks, including fragment protection and historical
+recovery, remain. No stale skips or expected failures were found. Renewed visual acceptance
+of the explicit-marking flow remains pending; this repair does not claim overall task completion.
