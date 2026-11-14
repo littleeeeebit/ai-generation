@@ -19,6 +19,8 @@ canonical preview and exports are 1702 × 2400.
 
 The final crop requires four enclosing raster sides; a small inspection halo also recognizes
 borders that gutter detection excluded from the crop itself. It never expands the returned crop.
+Those sides must lie at the detected perimeter, within the inspection halo and the existing
+antialias allowance. A rectangular window inset into the scene is not sufficient border evidence.
 Borderless, bleeding and shaped artwork is not trimmed by this rectangular cleanup. The optional
 two-pixel antialias padding yields to protected artwork, while the confirmed raster border never
 does. A crop through that border that would intersect a protected person mask stops for review.
@@ -95,9 +97,42 @@ hash and correctly refuses to reuse an unrelated saved attempt. No historical pa
 hash has been rewritten to manufacture acceptance. A deliberately reconstructed scratch fixture
 would need to be identified as retained-attempt replay rather than fresh generation.
 
-The successful normal page does not complete the three-page acceptance. Successful frame-redraw
-and assembled-fallback comparisons through the production app, their final-code previews and
-exports, and the person's visual acceptance remain unfinished. No PR has been published.
+## Fresh route comparison
+
+The person chose fresh local pages rather than reconstructed historical receipts. All new
+fixtures use manually authored scripts validated by the production API; generation starts with
+the editor's Draw button. The existing limits, models and generation stages are unchanged.
+
+| Fixture and job | Actual route and result | Acceptance |
+| --- | --- | --- |
+| Original fixture page 2, jobs 3, 5 and 9 | Normal composition; saved-stage reprocessing completed. | Preview and PNG inspected. |
+| `Fresh border route comparison` page 1, jobs 6 and 10 | Two page redraws before a readable composition; the middle and bottom panels each passed their first frame redraw. Correction and lettering completed. | Preview and PNG inspected. |
+| Same fixture page 2, job 7 | The model returned empty panels and the recipe reported `done`. | Failed visual acceptance; never counted as successful artwork or fallback. |
+| `Fresh nested border comparison`, job 8 | First composition found six frames for eight; the next was accepted and completed without assembly. | Does not exercise fallback. |
+| `Fresh thin-tier border comparison`, job 11 | Fresh drawing of a thin-tier layout previously observed to require assembly. | Still running; fallback acceptance remains open. |
+
+The window regression first failed with a proposed crop of `(25, 25, 375, 275)` on a 400 × 300
+scene whose window begins 20 px inside its edge. After restricting border evidence to the
+detected perimeter, all 21 geometry cases passed. The agent restarted the isolated backend
+and used Retry from saved stages for jobs 9 and 10, then downloaded their PNGs in the editor.
+Both reprocessing jobs created zero artifacts; both exported PNGs are byte-for-byte identical
+to their earlier versions. This verifies recovery and unchanged artwork under the final fix.
+
+The redraw page's requested margins are 102.12 px left/right and 144 px top/bottom at
+1702 × 2400. Its first/last dark raster pixels are x=99/1602 and y=141/2258, within one pixel
+after accounting for the centered 6 px border. The inspected preview and export have clean
+edges, preserved heads, hands and architectural lines, correct reading order, and two correctly
+placed dialogue balloons. Uniform fitting leaves visible space inside several frames because
+the detected artwork's aspect ratios differ from the requested frames; the person's acceptance
+must assess that appearance.
+
+Final-code evidence is `page-2-perimeter-final.png`,
+`fresh-episode-page-1-perimeter-final.png` and their corresponding preview images and browser
+receipts under `artifacts/comic-borders/`. The empty-page export is explicitly named
+`fresh-episode-page-2-failed-blank.png`. Paid calls and paid spend remain zero.
+
+Successful fresh assembled fallback and the person's three-page visual acceptance remain
+unfinished. No PR has been published.
 
 ## Focused checks and test cleanup
 
@@ -105,14 +140,14 @@ The final focused checks cover geometry, hybrid recovery, production recipe rout
 
 ```text
 C:/Users/dasdk/anaconda3/envs/ai-generation/python.exe -m pytest backend/tests/test_comic_boundaries.py backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_export.py -q
-155 passed in 408.10s (0:06:48)
+156 passed in 320.90s (0:05:20)
 ```
 
-After adding the final PNG reading-order assertions, the geometry file was rerun:
+The final geometry file also passed on its own:
 
 ```text
 C:/Users/dasdk/anaconda3/envs/ai-generation/python.exe -m pytest backend/tests/test_comic_boundaries.py -q
-20 passed in 112.24s (0:01:52)
+21 passed in 2.43s
 ```
 
 The server owns the repository-wide pytest gate; it has not been duplicated by this

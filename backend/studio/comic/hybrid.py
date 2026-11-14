@@ -625,9 +625,8 @@ def content_box(image, box, polygon, requested, protected):
     rows,cols = ink.mean(axis=1),ink.mean(axis=0)
     starts=[np.flatnonzero(side[:max(1,round(len(side)*STRIP_BAND))] >= SHARED_BORDER)
             for side in (rows,rows[::-1],cols,cols[::-1])]
-    # Four enclosing sides distinguish a frame with protruding ticks from a scene's single
-    # horizon or shelf line. Strip only up to those sides, then remove their ink below.
-    if not all(len(side) for side in starts):
+    # Four sides must lie at the detected perimeter; an inset window is still scene detail.
+    if not all(len(side) and side[0] <= halo+SOFT_ROWS for side in starts):
         return tuple(box)
     t,bottom,l,r = [int(side[0]) for side in starts]
     trimmed=(a,b,c,d)

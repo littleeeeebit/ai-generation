@@ -45,6 +45,13 @@ def test_scene_lines_are_not_treated_as_a_neighbor_strip(at):
     assert hybrid.content_box(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size)) == box
 
 
+def test_an_enclosed_window_inside_the_scene_is_not_an_outer_frame_border():
+    image=Image.new('RGB',(400,300),(140,160,180))
+    ImageDraw.Draw(image).rectangle((20,20,379,279),outline='black',width=3)
+    box=(0,0,*image.size)
+    assert hybrid.content_box(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size)) == box
+
+
 @pytest.mark.parametrize('kind', ['borderless', 'bleed', 'shaped'])
 def test_deliberate_frame_features_keep_the_original_scene_pixels(kind):
     image=Image.new('RGB',(400,300),(140,160,180))
