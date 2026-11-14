@@ -444,3 +444,42 @@ The completed check compares every decoded pixel and dimension instead, and expl
 for the imported canvas pixels before visual inspection. Rechecks reused the same scratch
 artwork with generation pipelines disabled; they did not repeat drawing or correction. These
 are development observations, separate from server-owned final verification and user acceptance.
+
+## Server gate repair: runner expectations
+
+The server's full run reported 1984 passed and six failures in 3458.99s. Five variants of the
+frame-redraw regression still required preservation of the rectangular raster outline. The
+current rectangular redraw path replaces the complete detected frame; the canonical vector
+renderer supplies the requested border. That test now requires the full replacement box and
+checks scene pixels at all four perimeter sides. Its five people-failure variants still check
+redraw seeds, reference handling, prompts, working size, checkpoints and successful recovery.
+
+The balloon regression's stopped run reported a collision at placement validation. Its drag
+helper chose direction against the page's right edge, rather than the owning panel. The initial
+balloon already used permitted horizontal overhang; moving it farther right broke placement,
+while pulling it fully left into the frame overlapped a face (the saved placement record reported
+`face: 0.0765`). The helper now moves vertically within the owning panel and asserts vertical
+containment, leaving the valid horizontal position intact. The existing checks
+still require the stale artwork to be discarded, a second artwork request, a complete run and no
+artwork-failure attention. Failure diagnostics now show the placement record.
+
+Every command used `C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output
+-n ai-generation` before `python`:
+
+| Focused command | Result |
+| --- | --- |
+| Before repair: `python -m pytest backend/tests/test_comic_runner.py -k 'failed_frame_redraws_once or a_balloon_moved_while' --tb=short -q` | 6 failed, 47 deselected in 169.13s; reproduced all reported failures |
+| Same command after the redraw assertion update | 5 passed, 1 failed, 47 deselected in 176.56s; the remaining fixture move failed its new containment assertion |
+| `python -m pytest backend/tests/test_comic_runner.py -k a_balloon_moved_while --tb=short -q` | Final vertical move: 1 passed, 52 deselected in 30.99s |
+
+Two diagnostic balloon-only runs exposed the collision stop (1 failed in 55.20s) and the face
+overlap after horizontal containment (1 failed in 62.21s). The final vertical move retains the
+original recovery assertions, and all six reported cases pass across these bounded checks.
+Only tests and this evidence changed; production behavior, generation limits and guards are
+unchanged. No new browser run was needed for this test-only repair. The complete gate and debt
+check remain server-owned and were not rerun here.
+
+The final cleanup audited `backend/tests/test_comic_runner.py`: the obsolete raster-retention
+assertion was replaced with the current four-edge replacement property. All five redraw variants
+and the stale-artwork recovery case remain. No duplicate tests, obsolete routes, stale skips or
+expected failures were found; no tests were removed.

@@ -744,13 +744,15 @@ def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monke
     assert not any(a.pipeline=='comic.page_scaffold' and json.loads(a.request_json)['size']==[box[2]-box[0],box[3]-box[1]]
                    for a in made.values())
     assert any(a.pipeline=='comic.hybrid_crop' and json.loads(a.request_json).get('box')==box for a in made.values())
-    # The redraw is pasted inside the frame's own ink outline, which stays on the page.
+    # Rectangular redraws replace the complete detected frame; canonical vectors supply its border.
     composite=next(a for a in made.values() if a.pipeline=='comic.hybrid_composite')
     [piece]=json.loads(composite.request_json)['pieces']
     inside=piece['box']
-    assert box[0]<inside[0] and box[1]<inside[1] and inside[2]<box[2] and inside[3]<box[3]
-    page=Image.open(io.BytesIO(w.c.get(f'/artifacts/{composite.id}/file').content)).convert('L')
-    assert page.getpixel((box[0]+1,(box[1]+box[3])//2))<60
+    assert inside==box
+    page=Image.open(io.BytesIO(w.c.get(f'/artifacts/{composite.id}/file').content)).convert('RGB')
+    for point in ((box[0]+1,(box[1]+box[3])//2),((box[0]+box[2])//2,box[1]+1),
+                  (box[2]-2,(box[1]+box[3])//2),((box[0]+box[2])//2,box[3]-2)):
+        assert page.getpixel(point)==(30,90,220)
 
 
 @pytest.mark.parametrize('failure',['count','pose'])
@@ -1079,12 +1081,19 @@ def test_a_balloon_moved_while_its_artwork_is_drawn_is_drawn_again_where_it_is(w
     assert w.paint.asked.wait(PATIENCE)
     ep = get(w.c, ep)
     b = ep["pages"][0]["bubbles"][0]
-    step = 0.01 if b["box"]["x"] + b["box"]["w"] + 0.01 <= 1 else -0.01  # inward, wherever placement put it
-    b.update(box={**b["box"], "x": b["box"]["x"] + step}, position_locked=True)  # moved by hand, still clear
+    panel = next(p for p in ep['pages'][0]['panels'] if any(line['id']==b['line_id'] for line in p['lines']))
+    # Preserve its permitted horizontal overhang and move above the face.
+    top, bottom = min(y for _,y in panel['polygon']), max(y for _,y in panel['polygon'])
+    y = max(top, b['box']['y']-0.01)
+    if y == b['box']['y']:
+        y = min(bottom-b['box']['h'], y+0.01)
+    assert y != b['box']['y']
+    b.update(box={**b["box"], "y": y}, position_locked=True)
+    assert top <= b['box']['y'] and b['box']['y']+b['box']['h'] <= bottom
     ep = save(w.c, ep).json()
     w.paint.gate.set()
     ep = settle(w, ep)
-    assert ep["run"]["status"] == "done", ep["run"]
+    assert ep["run"]["status"] == "done", {'error':ep['run'].get('error'),'placement':ep['bubbles']}
     # The first artwork was dropped as stale; the balloon was drawn again where it is now.
     assert len(w.paint.requests) == 2 and ep["pages"][0]["bubbles"][0]["generated"] is not None
     assert not [a for a in ep["run"]["attention"] if "artwork failed" in a["message"]]
