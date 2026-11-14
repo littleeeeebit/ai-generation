@@ -123,8 +123,8 @@ The redraw page's requested margins are 102.12 px left/right and 144 px top/bott
 after accounting for the centered 6 px border. The inspected preview and export have clean
 edges, preserved heads, hands and architectural lines, correct reading order, and two correctly
 placed dialogue balloons. Uniform fitting leaves visible space inside several frames because
-the detected artwork's aspect ratios differ from the requested frames; the person's acceptance
-must assess that appearance.
+the detected artwork's aspect ratios differ from the requested frames. The person accepted
+that appearance with the three-page comparison.
 
 Final-code evidence is `page-2-perimeter-final.png`,
 `fresh-episode-page-1-perimeter-final.png`, `tier-episode-page-1-final-code.png` and their
@@ -151,8 +151,12 @@ with the current canonical renderer, and all requested/resulting frame vertices 
 The earlier actual historical exports remain available in `retained-before-after.png` and the
 unchanged `before-p3-export.png`, `before-p5-export.png` and `before-p7-export.png` diagnostics.
 
-The three production routes have completed visual inspection by the agent. The person's visual
-acceptance and final server verification remain pending. No PR has been published.
+The three production routes completed visual inspection by the agent. On 2026-11-14, the person
+explicitly accepted the linked comparison and all three exported pages by selecting
+`Accept these pages (Recommended)`, including the redraw page's visible inside-frame white space.
+Final server verification remains pending. No PR has been published.
+After acceptance, the agent confirmed that no scratch jobs remained active and stopped the
+task-owned backend and Vite servers. The scratch comparison artifacts remain available for review.
 
 ## Focused checks and test cleanup
 
@@ -171,8 +175,8 @@ C:/Users/dasdk/anaconda3/envs/ai-generation/python.exe -m pytest backend/tests/t
 ```
 
 The server owns the repository-wide pytest gate; it has not been duplicated by this
-implementation session. No `verification.toml` is present. Final server verification and
-three-page visual acceptance remain pending.
+implementation session. No `verification.toml` is present. Three-page visual acceptance is
+complete; final server verification remains pending.
 
 The cleanup audit covers `test_comic_boundaries.py`, `test_comic_hybrid.py`,
 `test_comic_hybrid_api.py` and `test_comic_export.py`. Every retained case guards current behavior
