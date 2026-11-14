@@ -82,6 +82,7 @@ export const MAX_VERTICES = 8
 export type Panel = {
   id: string; order: number; polygon: Point[]; border: { enabled: boolean; width: number }; bleed_edges: Side[]
   crop: Crop; prompt: string; lines: Line[]
+  edge_intent?: 'unclassified' | 'raster' | 'scene'; edge_source?: number | null
   leads: number[]; scene_id: string | null; shot: string | null; angle: string | null; extras: string[]
   colour_mode: ColourMode | null // set only by the user; null follows the episode
   continues_from: string | null; continuation_strength: number; continuation_focus: Point | null
@@ -825,7 +826,7 @@ function entries(d: Snapshot, w: typeof EN): Map<string, [string, string]> {
     out.set(`page:${page.id}:layout`, [`${at} · ${w.layout}`, page.layout_id ?? w.none])
     const lines = owners(page)
     for (const p of page.panels) {
-      for (const f of ['order', 'polygon', 'border', 'bleed_edges', 'crop', 'prompt', 'leads', 'scene_id', 'colour_mode'] as const) {
+      for (const f of ['order', 'polygon', 'border', 'bleed_edges', 'edge_intent', 'edge_source', 'crop', 'prompt', 'leads', 'scene_id', 'colour_mode'] as const) {
         out.set(`panel:${p.id}:${f}`, [`${at} · ${w.panel(p.order + 1)} · ${w.field(f)}`, show(p[f])])
       }
       out.set(`panel:${p.id}:anchors`, [`${at} · ${w.panel(p.order + 1)} · ${w.speakers}`, show(p.anchors ?? [])])

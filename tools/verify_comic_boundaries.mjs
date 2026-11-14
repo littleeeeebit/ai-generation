@@ -68,6 +68,43 @@ try {
     } while (true)
     assert.equal(job.status, 'done', job.error)
     ep = await api(`/comics/${ep.id}`)
+    if (ep.pages[0].panels.some(p => !p.image_id)) {
+      assert(Object.values(ep.panels).some(p => p.snapshot?.hybrid?.review?.includes('perimeter artwork is unclassified')),
+        'Ambiguous unclassified artwork must pause before cuts')
+      const [correction] = await Promise.all([
+        page.waitForEvent('popup'),
+        click(page.getByRole('link', { name: /Anima.*#/ }), `Inspect ${route} correction before marking`),
+      ])
+      await correction.waitForLoadState('load')
+      await correction.screenshot({ path: `${root}/${route}-unclassified-source.png` })
+      await correction.close()
+      for (const [index, panel] of ep.pages[0].panels.entries()) {
+        const [px, py, pw, ph] = boxes[index]
+        await canvas.click({ position: { x: (px + pw / 2) * bounds.width, y: (py + ph / 2) * bounds.height } })
+        const intent = route.startsWith('scene-') ? 'scene' : 'raster'
+        await page.getByLabel('Perimeter artwork', { exact: true }).selectOption(intent)
+        clicks.push(`Mark ${route} panel ${panel.order + 1}: ${intent}`)
+      }
+      const [resumed] = await Promise.all([
+        page.waitForResponse(r => r.url().endsWith(`/comics/${ep.id}/runs`) && r.request().method() === 'POST'),
+        click(page.getByRole('button', { name: '저장한 단계부터 검사·처리', exact: true }), `Process marked ${route} from saved stages`),
+      ])
+      assert.equal(resumed.status(), 202)
+      const retry = await resumed.json()
+      const retryDeadline = Date.now() + 150000
+      do {
+        job = await api(`/jobs/${retry.job_id}`)
+        if (['done', 'failed', 'cancelled'].includes(job.status)) break
+        assert(Date.now() < retryDeadline, `${route} saved-stage processing exceeded the bounded wait`)
+        await new Promise(resolve => setTimeout(resolve, 250))
+      } while (true)
+      assert.equal(job.status, 'done', job.error)
+      ep = await api(`/comics/${ep.id}`)
+      for (const panel of ep.pages[0].panels) {
+        assert.equal(panel.edge_intent, route.startsWith('scene-') ? 'scene' : 'raster')
+        assert.equal(panel.edge_source, ep.panels[panel.id].snapshot.hybrid.composite)
+      }
+    }
     assert(ep.pages[0].panels.every(p => p.image_id), 'Every panel has artwork')
     await page.goto('about:blank')
     const previewReady = page.waitForResponse(r => r.url().endsWith('/preview') && r.request().method() === 'POST'

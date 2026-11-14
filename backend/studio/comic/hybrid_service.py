@@ -72,10 +72,19 @@ def cramped(page) -> list[str]:
 
 
 def input_hash(page, sc, es, ps):
+    # Perimeter markings belong to final cleanup, so changing them can reuse the saved drawing.
     actors, panels = specification(page, sc, es, ps)
     return service._hash({"version": hybrid.VERSION, "pipeline": "comic.hybrid", "actors": actors, "panels": panels,
                           "geometry": [p.polygon for p in page.in_order()], "style": es.style_tags,
                           "correction": hybrid.CORRECTION, "canvas": hybrid.CANVAS, "adapter": "v2a-pre2"})
+
+
+def edge_current(panel, st):
+    """A saved marking changes final crops, while the generation hash stays resumable."""
+    producer=next((r for r in reversed(st['runs'].values()) if r.get('stage')=='render'
+                   and panel.image_id in r.get('outputs',[]) and (r.get('snapshot') or {}).get('renderer')=='hybrid'),None)
+    return producer is None or producer['snapshot'].get('edge_marking',{'edge_intent':'unclassified','edge_source':None}) == {
+        'edge_intent':panel.edge_intent,'edge_source':panel.edge_source}
 
 
 def start(store, submit, ep, revision, request_id, panel_id, resume=False):
@@ -287,6 +296,7 @@ def finish(store, episode_id, run_id, frames, cuts, annotations, timing, placed,
         service._select(group);group.timing=timing;service.put_group(pr,group)
         pr.update(input_hash=h,status='review',outputs=[art],phase='done')
         pr['snapshot'].setdefault('hybrid', {}).update(phase='done', review=None)
+        pr['snapshot']['edge_marking']={'edge_intent':p.edge_intent,'edge_source':p.edge_source}
         p.seed=item.seed
         pr['snapshot']['geometry'].update(polygon=[list(v) for v in p.polygon],render_size=list(p.render_size),clamped=False,crop=p.crop.model_dump(mode='json'))
     run.update(input_hash=h,status='done',outputs=cuts,timing=timing)

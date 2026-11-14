@@ -111,6 +111,11 @@ def check(root):
             run = state["runs"][state["hybrid_pages"][str(page.id)]]
             assert run["status"] == "done", run["hybrid"].get("review")
             analysis = run["hybrid"]["analysis"]
+            if route=='composition':
+                assert page.in_order()[0].edge_intent=='raster', 'The ambiguous composition must be explicitly classified'
+            for panel in page.in_order():
+                if panel.edge_intent!='unclassified':
+                    assert panel.edge_source==run['hybrid']['composite'], 'A marking belongs to the inspected composite'
             geometry = analysis["geometry"]
             assert geometry["resolution"] == [1702, 2400]
             assert geometry["coordinate_tolerance_px"] == 0 and geometry["raster_tolerance_px"] == 1
@@ -154,4 +159,5 @@ def check(root):
     return {"requested-boundaries": "All three routes preserved requested frame coordinates, borders and reading order at 1702 by 2400 pixels",
             "clean-crops": "Panel pixels contain only the fixture scene; no source outline, internal divider or neighboring strip remains",
             "preview-export": "Each editor PNG matched its preview and clean artwork with the requested vector border and bleed styles pixel for pixel",
-            "rendering-routes": "Normal composition, one frame redraw and assembled fallback used the existing retry counts; FRAME_REDRAWS remained four"}
+            "rendering-routes": "Normal composition, one frame redraw and assembled fallback used the existing retry counts; FRAME_REDRAWS remained four",
+            "edge-intent": "Ambiguous compositions paused before cuts; editor markings persisted and reused saved generation without extra engine calls"}

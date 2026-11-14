@@ -11,7 +11,8 @@ from studio.comic.models import Page, Panel, rect
 
 
 FRAME_STYLES = [(False, []), (True, ['top']), (True, ['right']), (True, ['bottom']),
-                (True, ['left']), (True, ['top', 'left']), (False, ['top', 'right'])]
+                (True, ['left']), (True, ['top', 'left']), (False, ['top', 'right']),
+                (True, ['top','right','bottom','left']), (False, ['top','right','bottom','left'])]
 
 
 def polygon(box):
@@ -20,7 +21,23 @@ def polygon(box):
 
 
 def requested(box, size, **kwargs):
+    kwargs.setdefault('edge_intent','raster')
+    kwargs.setdefault('edge_source',1)
     return Panel(order=0, polygon=[(x/size[0], y/size[1]) for x,y in polygon(box)], **kwargs)
+
+
+def cleanup(*args):
+    return hybrid.content_box(*args,source=1)
+
+
+@pytest.mark.parametrize('fields', [{'edge_intent':'other'}, {'edge_intent':'raster'},
+                                  {'edge_intent':'scene','edge_source':-1},
+                                  {'edge_intent':'unclassified','edge_source':1}])
+def test_perimeter_markings_reject_invalid_or_unbound_intent(fields):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Panel(order=0,polygon=rect(0,0,1,1),**fields)
 
 
 @pytest.mark.parametrize('turn', range(4))
@@ -34,7 +51,7 @@ def test_neighbor_strip_and_border_ticks_are_removed_on_each_side(turn):
     wanted = Image.new('L',image.size);ImageDraw.Draw(wanted).rectangle((0,24,399,299),fill=255)
     image=image.rotate(90*turn,expand=True);wanted=wanted.rotate(90*turn,expand=True)
     box=(0,0,*image.size)
-    content=hybrid.content_box(image,box,polygon(box),requested(wanted.getbbox(),image.size),Image.new('L',image.size))
+    content=cleanup(image,box,polygon(box),requested(wanted.getbbox(),image.size),Image.new('L',image.size))
     result=np.asarray(image.crop(content))
     assert np.all(result == [140,160,180])
 
@@ -46,35 +63,39 @@ def test_scene_lines_are_not_treated_as_a_neighbor_strip(at):
     draw.rectangle((0,9,399,23),fill='white')
     draw.rectangle((0,24,399,26),fill='black')  # two horizontal rails in the scene
     box=(0,0,400,300)
-    assert hybrid.content_box(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size)) == box
+    assert cleanup(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size)) == box
 
 
 @pytest.mark.parametrize('inset', [0, 2, 6, 20])
-@pytest.mark.parametrize('origin', [(0,0), (30,40)])
+@pytest.mark.parametrize('exterior', ['absent','white','colored'])
 @pytest.mark.parametrize('border,bleed', [(True,[]),*FRAME_STYLES])
-def test_scene_rectangles_without_exterior_gutters_keep_every_pixel(border, bleed, origin, inset):
-    """Four scene lines alone never establish raster scaffolding, even at the crop perimeter."""
-    x,y=origin
-    image=Image.new('RGB',(400+2*x,300+2*y),(140,160,180))
-    ImageDraw.Draw(image).rectangle((x+inset,y+inset,x+399-inset,y+299-inset),outline='black',width=3)
-    box=(x,y,x+400,y+300)
-    content=hybrid.content_box(image,box,polygon(box),
-                              requested((0,0,*image.size),image.size,border={'enabled':border},bleed_edges=bleed),Image.new('L',image.size))
+def test_marked_scene_edges_keep_every_pixel_regardless_of_exterior(border, bleed, exterior, inset):
+    """Explicit scene intent preserves the same scene with or without an exterior gutter."""
+    offset=0 if exterior=='absent' else 6
+    image=Image.new('RGB',(400+2*offset,300+2*offset),'white' if exterior=='white' else (140,160,180))
+    box=(offset,offset,offset+400,offset+300)
+    ImageDraw.Draw(image).rectangle((box[0],box[1],box[2]-1,box[3]-1),fill=(140,160,180))
+    ImageDraw.Draw(image).rectangle((offset+inset,offset+inset,offset+399-inset,offset+299-inset),outline='black',width=3)
+    content=cleanup(image,box,polygon(box),
+                    requested((0,0,*image.size) if bleed else box,image.size,border={'enabled':border},bleed_edges=bleed,edge_intent='scene'),Image.new('L',image.size))
     assert content == box
     assert np.array_equal(np.asarray(image.crop(content)),np.asarray(image.crop(box)))
 
 
-@pytest.mark.parametrize('turn', range(4))
-def test_a_white_exterior_gutter_establishes_a_raster_frame_even_at_a_page_edge(turn):
-    image=Image.new('RGB',(400,300),(140,160,180))
-    draw=ImageDraw.Draw(image)
-    draw.rectangle((0,0,399,5),fill='white')
-    draw.rectangle((0,6,399,299),outline='black',width=3)
-    mask=Image.new('L',image.size);ImageDraw.Draw(mask).rectangle((0,6,399,299),fill=255)
-    image=image.rotate(90*turn,expand=True);mask=mask.rotate(90*turn,expand=True)
-    box=mask.getbbox()
-    content=hybrid.content_box(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size))
-    assert np.all(np.asarray(image.crop(content))==[140,160,180])
+@pytest.mark.parametrize('intent,marked_source', [('unclassified',None),('raster',2),('scene',2)])
+@pytest.mark.parametrize('exterior', ['absent','white','colored'])
+@pytest.mark.parametrize('border,bleed', [(True,[]),*FRAME_STYLES])
+def test_ambiguous_unclassified_or_stale_markings_pause_before_cropping(intent, marked_source, exterior, border, bleed):
+    offset=0 if exterior=='absent' else 6
+    image=Image.new('RGB',(400+2*offset,300+2*offset),'white' if exterior=='white' else (140,160,180))
+    box=(offset,offset,offset+400,offset+300)
+    ImageDraw.Draw(image).rectangle((box[0],box[1],box[2]-1,box[3]-1),fill=(140,160,180),outline='black',width=3)
+    before=np.asarray(image).copy()
+    panel=requested((0,0,*image.size) if bleed else box,image.size,border={'enabled':border},bleed_edges=bleed,
+                    edge_intent=intent,edge_source=marked_source)
+    with pytest.raises(hybrid.Review,match='perimeter artwork is unclassified'):
+        cleanup(image,box,polygon(box),panel,Image.new('L',image.size))
+    assert np.array_equal(np.asarray(image),before)
 
 
 def test_deliberate_shaped_frame_keeps_the_original_scene_pixels():
@@ -82,20 +103,20 @@ def test_deliberate_shaped_frame_keeps_the_original_scene_pixels():
     ImageDraw.Draw(image).rectangle((0,0,399,299),outline='black',width=3)
     box=(0,0,*image.size);panel=requested(box,image.size)
     panel.polygon=[(0,0),(1,0),(.9,1),(0,1)]
-    assert hybrid.content_box(image,box,polygon(box),panel,Image.new('L',image.size)) == box
+    assert cleanup(image,box,polygon(box),panel,Image.new('L',image.size)) == box
 
 
-@pytest.mark.parametrize('border,bleed', FRAME_STYLES,
-                         ids=['borderless','top','right','bottom','left','two-sides','borderless-bleed'])
-def test_rectangular_exports_use_only_requested_vector_borders(border, bleed):
+@pytest.mark.parametrize('gutter', [0,6])
+@pytest.mark.parametrize('border,bleed', [(True,[]),*FRAME_STYLES])
+def test_marked_raster_exports_use_only_requested_vector_borders(border, bleed, gutter):
     """Raster scaffolding is never an intentional border, regardless of the requested edge style."""
     color=(140,160,180)
-    image=Image.new('RGB',(400,300),'white')
-    ImageDraw.Draw(image).rectangle((4,4,395,295),fill=color,outline='black',width=3)
-    box=(4,4,396,296)
+    image=Image.new('RGB',(400+2*gutter,300+2*gutter),'white')
+    box=(gutter,gutter,400+gutter,300+gutter)
+    ImageDraw.Draw(image).rectangle((box[0],box[1],box[2]-1,box[3]-1),fill=color,outline='black',width=3)
     panel=requested((0,0,*image.size),image.size,border={'enabled':border},bleed_edges=bleed)
     source=Page(index=0,side='left',panels=[panel])
-    content=hybrid.content_box(image,box,polygon(box),panel,Image.new('L',image.size))
+    content=cleanup(image,box,polygon(box),panel,Image.new('L',image.size))
     cropped=image.crop(content)
     actual=io.BytesIO();cropped.save(actual,'PNG')
     final=hybrid_service.build_page(source,[content],[1],[[]],keep_layout=True)
@@ -114,7 +135,7 @@ def test_white_sky_and_horizon_inside_a_requested_frame_are_preserved():
     draw.rectangle((3,3,396,23),fill='white')
     draw.rectangle((3,24,396,26),fill='black')
     box=(0,0,*image.size);panel=requested(box,image.size)
-    content=hybrid.content_box(image,box,polygon(box),panel,Image.new('L',image.size))
+    content=cleanup(image,box,polygon(box),panel,Image.new('L',image.size))
     assert content[1] < 24
     assert np.all(np.asarray(image.crop(content))[24-content[1]]==0)
     assert hybrid.frames(image,1,[polygon(box)])==[box]
@@ -127,7 +148,7 @@ def test_old_divider_ticks_in_retained_sides_are_removed_after_a_frame_redraw(bo
     draw.rectangle((4,130,395,133),fill='black')
     # A redraw replaced the interior while keeping the old frame sides and their ticks.
     draw.rectangle((9,9,390,290),fill=(140,160,180))
-    content=hybrid.content_box(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size))
+    content=cleanup(image,box,polygon(box),requested(box,image.size),Image.new('L',image.size))
     assert np.all(np.asarray(image.crop(content))==[140,160,180])
 
 
@@ -137,7 +158,7 @@ def test_cleanup_refuses_to_cut_a_protected_head_or_body(border, bleed):
     draw.rectangle((4,4,395,295),fill=(140,160,180),outline='black',width=3)
     protected=Image.new('L',image.size);ImageDraw.Draw(protected).ellipse((2,20,30,60),fill=255)
     with pytest.raises(hybrid.Review,match='protected artwork'):
-        hybrid.content_box(image,(0,0,400,300),polygon((0,0,400,300)),
+        cleanup(image,(0,0,400,300),polygon((0,0,400,300)),
                            requested((0,0,400,300),image.size,border={'enabled':border},bleed_edges=bleed),protected)
 
 
@@ -150,7 +171,7 @@ def test_border_antialias_padding_yields_to_protected_artwork_on_each_side(turn)
     ImageDraw.Draw(protected).rectangle((380,130,390,145),fill=255)
     image=image.rotate(90*turn,expand=True);protected=protected.rotate(90*turn,expand=True)
     box=(6,6,image.width-6,image.height-6)
-    content=hybrid.content_box(image,box,polygon(box),requested(box,image.size),protected)
+    content=cleanup(image,box,polygon(box),requested(box,image.size),protected)
     assert np.count_nonzero(np.asarray(protected.crop(content))) == np.count_nonzero(np.asarray(protected))
     assert not np.any(np.all(np.asarray(image.crop(content))==0,axis=2))
 

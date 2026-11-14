@@ -74,6 +74,10 @@
           "expected": "Normal composition, frame redraw and assembled fallback run through the production queue with unchanged retry limits"
         },
         {
+          "id": "edge-intent",
+          "expected": "Ambiguous perimeter cleanup pauses until image-bound panel markings are saved in the editor; saved-stage processing reuses generation"
+        },
+        {
           "id": "served-build",
           "expected": "Browser actions load the frontend built from the requested commit without browser or HTTP errors"
         },

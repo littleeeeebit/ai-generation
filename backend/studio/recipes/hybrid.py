@@ -516,7 +516,7 @@ class ComicHybrid:
         if got is None:raise Cancelled
         original_page=got[3];page_ticket=service._hash(original_page.model_dump(mode='json'))
         if req.frames is not None:
-            contents=[hybrid.content_box(corrected,box,polygon,wanted,protected)
+            contents=[hybrid.content_box(corrected,box,polygon,wanted,protected,source=composite)
                       for box,polygon,wanted in zip(frames,polygons,original_page.in_order(),strict=True)]
             hybrid.reframe_annotations(frames,contents,annotations,detections,[p.id for p in req.panels])
             # Cut before any enlargement: resampling the whole page mixes gutter and neighbour

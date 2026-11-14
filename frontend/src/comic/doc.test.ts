@@ -37,6 +37,16 @@ test('episode style edits invalidate the preview inputs and appear in conflicts'
   }
 })
 
+test('perimeter markings survive save conflicts without changing generation inputs', () => {
+  const base = doc('hello', 1)
+  const changed = structuredClone(base)
+  const panel = changed.pages[0].panels[0]
+  panel.edge_intent = 'scene'; panel.edge_source = 42
+  assert.deepEqual(differences(changed, base).map(d => d.label).sort(),
+    ['Page 1 · panel 1 · edge_intent', 'Page 1 · panel 1 · edge_source'].sort())
+  assert.equal(renderInputs(panel, [], changed.settings), renderInputs(base.pages[0].panels[0], [], base.settings))
+})
+
 test('a cast baseline edit is named in conflicts but leaves panel render inputs alone', () => {
   const base = doc('hello', 1)
   const panel = base.pages[0].panels[0]

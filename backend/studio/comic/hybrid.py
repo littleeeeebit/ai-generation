@@ -605,11 +605,14 @@ def rectangular(polygon):
     return len(polygon) == 4 and len({x for x, _ in polygon}) == 2 and len({y for _, y in polygon}) == 2
 
 
-def content_box(image, box, polygon, requested, protected):
-    """Remove gutter-backed rectangular raster scaffolding after the final composite.
+def content_box(image, box, polygon, requested, protected, *, source=None):
+    """Remove explicitly marked raster scaffolding after the final composite.
     Shaped outlines stay intact; the compositor clips them to the requested shaped frame."""
     # Raster scaffolding is removed even when the requested vector outline has no stroke.
     if not all(rectangular(p) for p in (polygon, requested.polygon)):
+        return tuple(box)
+    intent=requested.edge_intent if source is not None and requested.edge_source==source else 'unclassified'
+    if intent=='scene':
         return tuple(box)
     pixels = np.asarray(image.convert('RGB'))
     wanted = (min(x for x, _ in requested.polygon) * image.width, min(y for _, y in requested.polygon) * image.height,
@@ -631,15 +634,12 @@ def content_box(image, box, polygon, requested, protected):
     t,bottom,l,r = [int(side[0]) for side in starts]
     trimmed=(a,b,c,d)
     a,b,c,d = ha+l,hb+t,hc-r,hd-bottom
-    # A window or doorway can occupy all four crop edges; require evidence outside the scene.
-    gutters=[white[b-gap:b,a:c] if b>=gap else None,
-             white[d:d+gap,a:c] if d+gap<=image.height else None,
-             white[b:d,a-gap:a] if a>=gap else None,
-             white[b:d,c:c+gap] if c+gap<=image.width else None]
-    if trimmed==tuple(box) and not any(side is not None and side.mean()>=BLANK_ROW for side in gutters):
-        return tuple(box)
     t,bottom,l,r = outline(pixels[b:d,a:c])
     inside = (max(trimmed[0],a+l),max(trimmed[1],b+t),min(trimmed[2],c-r),min(trimmed[3],d-bottom))
+    if intent=='unclassified' and inside!=tuple(box):
+        raise Review(f'panel {requested.order+1}: perimeter artwork is unclassified for this image. '
+                     'Inspect the correction result, choose Raster frame or Scene edges in Perimeter artwork, '
+                     'then use saved-stage processing; no new drawing is needed.')
     field = np.asarray(protected.crop(box)).copy()
     person = protected.crop(box).getbbox()
     if person:
@@ -689,7 +689,8 @@ def boundaries(requested, result):
         art = render.placement(tuple(v*s for v,s in zip(after.bounds,(W,H,W,H))), after.render_size, after.crop)
         rows.append({'panel':str(before.id),'requested':wanted,'result':actual,
                      'art_bounds':[art[0],art[1],art[0]+art[2],art[1]+art[3]],
-                     'border':after.border.model_dump(mode='json'),'bleed_edges':after.bleed_edges})
+                     'border':after.border.model_dump(mode='json'),'bleed_edges':after.bleed_edges,
+                     'edge_intent':after.edge_intent,'edge_source':after.edge_source})
     points=[point for row in rows for point in row['result']]
     return {'resolution':[W,H],'coordinate_tolerance_px':0,'raster_tolerance_px':1,
             'tolerance_reason':'Exact clip coordinates; one pixel of raster antialiasing at each edge.',

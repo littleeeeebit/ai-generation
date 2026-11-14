@@ -114,6 +114,11 @@ def test_final_crops_keep_requested_geometry_across_rendering_routes(world, monk
     ep=saved.json();requested=copy.deepcopy(ep['pages'][0])
     ticket=render_panel(c,ep);assert ticket.status_code==202,ticket.text
     job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
+    doc=get(c,ep)
+    if any(p['image_id'] is None for p in doc['pages'][0]['panels']):
+        ep=mark_perimeters(c,doc)
+        ticket=render_panel(c,ep,resume=True,count=None);assert ticket.status_code==202,ticket.text
+        job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
     doc=get(c,ep);page=doc['pages'][0]
     assert [p['polygon'] for p in page['panels']]==[p['polygon'] for p in requested['panels']]
     state=service.state(c.app.state.store.get(Episode,ep['id']))
@@ -135,28 +140,96 @@ def test_final_crops_keep_requested_geometry_across_rendering_routes(world, monk
         assert np.all(pixels==[140,160,180])
 
 
-@pytest.mark.parametrize('inset', [0, 6])
-def test_final_crops_preserve_four_sided_scene_detail_without_gutter_evidence(world, monkeypatch, inset):
+def mark_perimeters(c,doc,intent='raster'):
+    from studio.jobs.store import Episode
+
+    state=service.state(c.app.state.store.get(Episode,doc['id']))
+    run=state['runs'][state['hybrid_pages'][doc['pages'][0]['id']]]
+    assert run['status']=='failed' and 'perimeter artwork is unclassified' in run['hybrid']['review']
+    assert 'cuts' not in run['hybrid'].get('checkpoints',{})
+    for panel in doc['pages'][0]['panels']:
+        panel.update(edge_intent=intent,edge_source=run['hybrid']['composite'])
+    saved=save(c,doc);assert saved.status_code==200,saved.text
+    reopened=get(c,doc)
+    assert all(p['edge_intent']==intent and p['edge_source']==run['hybrid']['composite'] for p in reopened['pages'][0]['panels'])
+    return reopened
+
+
+@pytest.mark.parametrize('inset', [0, 2])
+@pytest.mark.parametrize('gutter', [0,6])
+def test_marked_scene_detail_survives_saved_stage_recovery(world, monkeypatch, inset, gutter):
     import io
     import numpy as np
     from PIL import ImageDraw
     from studio.jobs.store import Episode
 
-    scene=Image.new('RGB',hybrid.CANVAS,(140,160,180))
-    ImageDraw.Draw(scene).rectangle((inset,inset,scene.width-1-inset,scene.height-1-inset),outline='black',width=3)
+    scene=Image.new('RGB',hybrid.CANVAS,'white')
+    frame=(gutter,gutter,scene.width-gutter,scene.height-gutter)
+    ImageDraw.Draw(scene).rectangle((frame[0],frame[1],frame[2]-1,frame[3]-1),fill=(140,160,180))
+    ImageDraw.Draw(scene).rectangle((gutter+inset,gutter+inset,scene.width-1-gutter-inset,scene.height-1-gutter-inset),outline='black',width=3)
     def draw(req,ctx):
         return [Output(image=scene.copy(),seed=req.seed,params=req.model_dump())]
     monkeypatch.setattr(world.moss,'run',draw)
     c=world.c;ep=scenery_episode(c)
     ticket=render_panel(c,ep);assert ticket.status_code==202,ticket.text
     job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
+    ep=mark_perimeters(c,get(c,ep),'scene')
+    def no_drawing(*args,**kwargs):raise AssertionError('Marking edges must reuse saved drawing and segmentation')
+    monkeypatch.setattr(world.moss,'run',no_drawing)
+    monkeypatch.setattr(c.app.state.queue.pipelines['comic.hybrid'].bodies,'persons',no_drawing)
+    ticket=render_panel(c,ep,resume=True,count=None);assert ticket.status_code==202,ticket.text
+    job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
     doc=get(c,ep);panel=doc['pages'][0]['panels'][0]
     pixels=np.asarray(Image.open(io.BytesIO(c.get(f"/artifacts/{panel['image_id']}/file").content)).convert('RGB'))
-    assert np.array_equal(pixels,np.asarray(scene))
+    assert np.array_equal(pixels,np.asarray(scene.crop(frame)))
     state=service.state(c.app.state.store.get(Episode,ep['id']))
     analysis=state['runs'][state['hybrid_pages'][doc['pages'][0]['id']]]['hybrid']['analysis']
-    assert analysis['geometry']['content_boxes']==[[0,0,*hybrid.CANVAS]]
+    assert analysis['geometry']['content_boxes']==[list(frame)]
     assert panel['polygon']==ep['pages'][0]['panels'][0]['polygon']
+
+
+@pytest.mark.parametrize('intent', ['raster','scene'])
+def test_a_fresh_drawing_cannot_reuse_an_earlier_perimeter_marking(world, monkeypatch, intent):
+    from PIL import ImageDraw
+    from studio.jobs.store import Episode
+
+    scene=Image.new('RGB',hybrid.CANVAS,(140,160,180))
+    ImageDraw.Draw(scene).rectangle((0,0,scene.width-1,scene.height-1),outline='black',width=3)
+    calls=[]
+    def draw(req,ctx):
+        calls.append(req.seed)
+        return [Output(image=scene.copy(),seed=req.seed,params=req.model_dump())]
+    monkeypatch.setattr(world.moss,'run',draw)
+    c=world.c;ep=scenery_episode(c)
+    def run(doc,resume=False):
+        ticket=render_panel(c,doc,resume=resume,count=None);assert ticket.status_code==202,ticket.text
+        job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
+        return get(c,doc)
+    ep=run(ep)
+    ep=run(mark_perimeters(c,ep,intent),resume=True)
+    old=ep['pages'][0]['panels'][0]
+    assert old['image_id'] is not None and len(calls)==1
+    from test_comic import accept
+    old['edge_intent']='scene' if intent=='raster' else 'raster'
+    saved=save(c,ep);assert saved.status_code==200,saved.text
+    changed=get(c,ep);view=changed['panels'][old['id']]
+    assert view['status']=='stale' and view['image_stale']
+    assert accept(c,changed,view['run_id'],view['input_hash']).status_code==409
+    export=c.post(f"/comics/{ep['id']}/exports",json={'expected_revision':changed['revision'],
+                  'request_id':str(uuid.uuid4()),'format':'png'})
+    assert export.status_code==422 and export.json()['detail']['attention']
+    old['edge_intent']=intent
+    ep['revision']=changed['revision']
+    restored=save(c,ep);assert restored.status_code==200,restored.text
+    ep=get(c,ep)
+    assert ep['panels'][old['id']]['status']=='review'
+    ep=run(ep)
+    state=service.state(c.app.state.store.get(Episode,ep['id']))
+    latest=state['runs'][state['hybrid_pages'][ep['pages'][0]['id']]]
+    assert latest['status']=='failed' and 'perimeter artwork is unclassified' in latest['hybrid']['review']
+    assert latest['hybrid']['composite']!=old['edge_source'] and len(calls)==2
+    assert ep['pages'][0]['panels'][0]['image_id']==old['image_id']
+    assert 'cuts' not in latest['hybrid'].get('checkpoints',{})
 
 
 @pytest.mark.parametrize('side', ['left', 'top', 'right', 'bottom'])
@@ -209,6 +282,8 @@ def test_recognized_fragments_are_preserved_or_pause_before_final_crops(world, m
         assert not any(a.pipeline in ('sam.mask','inpaint.anima') for a in c.app.state.store.job_artifacts(ticket.json()['job_id']))
         return get(c,ep),result
     doc,result=run(ep)
+    ep=mark_perimeters(c,doc)
+    doc,result=run(ep,resume=True,count=None)
     if resumed:
         def no_detection(*args,**kwargs):raise AssertionError('Saved segmentation must not redetect or redraw the fragment')
         monkeypatch.setattr(recipe.bodies,'persons',no_detection)

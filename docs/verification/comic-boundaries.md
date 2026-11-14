@@ -237,3 +237,41 @@ narrative acceptance run.
 Both browser runs reported zero errors. Hosted calls were disabled, paid calls were zero,
 and both owned servers stopped. This is development evidence; server-owned final verification
 remains pending.
+
+## Review round 5: explicit perimeter intent
+
+The exterior-gutter heuristic from round 4 is superseded. Correct-outcome regressions
+reproduced both remaining defects: raster frames survived borderless/full-bleed exports
+without gutters, and scene rectangles were cropped with gutters. Identical pixels cannot
+establish their semantic origin. The person selected explicit marking on 2026-11-14.
+
+Each panel now stores `edge_intent` (`unclassified`, `raster`, `scene`) and `edge_source`, the
+inspected hybrid composite artifact. Existing documents default to unclassified. The selected
+panel's processing record offers Perimeter artwork beside the correction-result link. A scene
+mark preserves the crop; a raster mark permits perimeter cleanup independently of exterior
+gutters and requested vector border/bleed settings. A candidate destructive crop pauses while
+unclassified, or when a mark belongs to another image. A fresh drawing therefore needs a new
+inspection. Shaped frames remain intact and the existing protection mask can still refuse a
+raster crop that intersects a head, body or recognized fragment.
+
+Markings are excluded from the generation hash. Saving a classification and using saved-stage
+processing reuses the retained composition, segmentation and correction checkpoints. The
+applied marking is recorded with each final panel output. Changing a marking makes that
+output stale for acceptance and export until it is reprocessed; the previous image remains
+stored. No model stage, generation limit, saved original or historical episode is rewritten.
+The final geometry record includes intent and inspected source alongside the unchanged pixel
+boundary and reading-order checks.
+
+The same destructive cleanup has one production caller. The other two outline consumers
+remain padding synthesis (which copies the source back intact) and shaped/legacy redraw
+interior replacement (which retains the original perimeter). Final-output freshness also
+reaches stage display, acceptance and export through their shared applied-marking check.
+
+The raster export property covers guttered and full-canvas images across ten border/bleed
+styles. The scene property covers the same styles, four insets and three exterior conditions.
+The guard property covers absent and stale scene/raster markings against those exterior and
+edge-style tables. Production API cases cover classification persistence, retained-stage
+recovery without drawing or body detection, new-image invalidation, and stale acceptance/export
+refusal. The earlier gutter-authorization, scene-only-without-gutters and raster-only-with-gutters
+tests are folded into these stronger current properties. Fragment and other geometry/export
+regressions remain.

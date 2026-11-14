@@ -38,6 +38,8 @@ def results(tmp_path, monkeypatch):
         page = Page(index=0, side="right", panels=panels)
         if route == "composition":
             page.panels[0].border.enabled = False
+            page.panels[0].edge_intent='raster'
+            page.panels[0].edge_source=99
         if route == "frame-redraw":
             page.panels[0].polygon = rect(.09, 0, .82, .93)
             page.panels[0].bleed_edges = ["top"]
@@ -50,7 +52,7 @@ def results(tmp_path, monkeypatch):
         (tmp_path / f"{route}.svg").write_text(svg, encoding="utf-8")
         (tmp_path / f"{route}.png").write_bytes(render.page_png(svg))
         rows.append({"route": route, "id": route, "requested": page.model_dump(mode="json")})
-        states[route] = {"hybrid_pages": {str(page.id): "run"}, "runs": {"run": {"status": "done", "hybrid": {
+        states[route] = {"hybrid_pages": {str(page.id): "run"}, "runs": {"run": {"status": "done", "hybrid": {"composite":99,
             "analysis": {"assembled": route == "assembled", "geometry": hybrid.boundaries(page, page)}}}}}
         calls += [{"route": route, "composition": True}] * (3 if route == "assembled" else 1)
         calls += [{"route": route, "composition": False}] * {"composition": 0, "frame-redraw": 1, "assembled": 3}[route]
@@ -77,12 +79,12 @@ def results(tmp_path, monkeypatch):
 def test_clean_results_measure_all_routes_and_close_the_store(results):
     root, _, _, closed = results
     actual = boundary.check(root)
-    assert set(actual) == {"requested-boundaries", "clean-crops", "preview-export", "rendering-routes"}
+    assert set(actual) == {"requested-boundaries", "clean-crops", "preview-export", "rendering-routes", "edge-intent"}
     assert len(json.loads((root / "measurements.json").read_text(encoding="utf-8"))) == 3
     assert closed == [True]
 
 
-@pytest.mark.parametrize("defect", ["crop-border", "export", "saved-frame", "stale-geometry", "extra-redraw"])
+@pytest.mark.parametrize("defect", ["crop-border", "export", "saved-frame", "stale-geometry", "extra-redraw", "unclassified-marking", "wrong-source"])
 def test_wrong_results_cannot_be_reported_as_passed(results, defect):
     root, pages, states, closed = results
     if defect == "crop-border":
@@ -97,6 +99,11 @@ def test_wrong_results_cannot_be_reported_as_passed(results, defect):
         pages["composition"].panels[0].polygon = rect(.03, .07, .88, .86)
     elif defect == "stale-geometry":
         states["composition"]["runs"]["run"]["hybrid"]["analysis"]["geometry"]["outer_frame_margins"][0] = 0
+    elif defect=='unclassified-marking':
+        pages['composition'].panels[0].edge_intent='unclassified'
+        pages['composition'].panels[0].edge_source=None
+    elif defect=='wrong-source':
+        pages['composition'].panels[0].edge_source=100
     else:
         path = root / "engine-calls.json"
         calls = json.loads(path.read_text(encoding="utf-8"))
