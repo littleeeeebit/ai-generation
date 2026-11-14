@@ -685,6 +685,56 @@ def test_frame_redraw_keeps_the_complete_multiline_scene(world,monkeypatch,separ
     assert 'waist-up view' not in redraw['prompt']
 
 
+@pytest.mark.parametrize('route', ['composition', 'redraw', 'assembly'])
+def test_current_outfits_reach_every_rendering_route_and_each_characters_correction(world, monkeypatch, route):
+    w = world
+    recipe = w.c.app.state.queue.pipelines['comic.hybrid']
+    if route == 'redraw':
+        detect = recipe.bodies.persons
+        calls = []
+        def people(image):
+            calls.append(image.size)
+            return [] if len(calls) == 1 else detect(image)
+        monkeypatch.setattr(recipe.bodies, 'persons', people)
+    if route == 'assembly':
+        frames = hybrid.frame_polygons
+        calls = []
+        def readable(image, count, requested=None):
+            calls.append(image.size)
+            if len(calls) <= hybrid.PAGE_REDRAWS + 1:
+                raise hybrid.Review('synthetic unreadable composition')
+            return frames(image, count, requested)
+        monkeypatch.setattr(hybrid, 'frame_polygons', readable)
+    ep = episode(w)
+    lead = w.input['lead_ids'][0]
+    assert w.c.patch(f'/characters/{lead}', json={'tags': 'short hair, blue sweater'}).status_code == 200
+    draft = json.loads(w.answers[-1])
+    for p, garment in zip(draft['panels'], ('blue sweater', 'red jacket'), strict=True):
+        p['outfits'] = {'c1': garment}
+    w.answers[-1] = json.dumps(draft, ensure_ascii=False)
+    ep = run_to(w, ep)
+    assert ep['run']['status'] == 'done', ep['run']
+    assert [p['outfits'] for p in ep['pages'][0]['panels']] == [
+        {f'lead:{lead}': 'blue sweater'}, {f'lead:{lead}': 'red jacket'}]
+    correction = w.paint.reference_requests
+    assert len(correction) == 2
+    assert 'blue sweater' in correction[0]['prompt'] and 'red jacket' not in correction[0]['prompt']
+    assert 'red jacket' in correction[1]['prompt'] and 'blue sweater' not in correction[1]['prompt']
+    assert all('short hair' in p['prompt'] and 'smile' in p['prompt'] for p in correction)
+    assert correction[0]['snapref']['images'] == correction[1]['snapref']['images']
+    assert all(p['source'] != p['mask'] and p['strength'] == hybrid.CORRECTION['strength'] for p in correction)
+    assert hybrid.FRAME_REDRAWS == 4
+    if route == 'composition':
+        assert len(w.t2i.requests) == 1
+    else:
+        redraws = [p for p in w.t2i.requests if 'One continuous anime illustration' in p['prompt']]
+        assert len(redraws) == (1 if route == 'redraw' else 2)
+        assert all(p['reference'] is None for p in redraws)
+        assert 'blue sweater' in redraws[0]['prompt']
+        if route == 'assembly':
+            assert 'red jacket' in redraws[1]['prompt'] and 'blue sweater' not in redraws[1]['prompt']
+
+
 @pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])
 def test_failed_frame_redraws_once_and_continues_with_its_own_scene(world, monkeypatch, failure):
     from studio.comic import hybrid, service

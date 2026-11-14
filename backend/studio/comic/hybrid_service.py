@@ -41,6 +41,8 @@ def specification(page, sc, es, ps):
             scene = "monochrome, greyscale, " + scene
         panel = {"id": str(p.id), "description": scene, "cast": p.cast(),
                  "loras": resolved.location.loras if resolved.location else []}
+        if p.outfits:
+            panel['outfits'] = p.outfits
         # A panel scripted with prose is drawn from its tags, its scene's setting, its prose and the
         # staging sentence the Anima path ends with (hybrid.scene_prompt); one without hashes as before.
         if p.prose:

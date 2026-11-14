@@ -155,6 +155,33 @@ def mark_perimeters(c,doc,intent='raster'):
     return reopened
 
 
+def test_scoped_outfits_survive_saving_and_old_clients_but_can_be_explicitly_cleared(world):
+    c = world.c
+    lead = character(c, 'Synthetic lead', 'short hair, blue sweater', [upload(c)])
+    ep = new_episode(c, page_count=1)
+    panel = ep['pages'][0]['panels'][0]
+    panel.update(leads=[lead], outfits={f'lead:{lead}': 'red jacket, black pants'})
+    ep = save(c, ep).json()
+    assert get(c, ep)['pages'][0]['panels'][0]['outfits'] == panel['outfits']
+    preview = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0]})
+    assert preview.status_code == 200, preview.text
+    [correction] = preview.json()['resolved'][panel['id']]['hybrid']['corrections']
+    assert 'red jacket' in correction['prompt'] and 'blue sweater' not in correction['prompt']
+    old_client = get(c, ep)
+    old_client['pages'][0]['panels'][0].pop('outfits')
+    old_client['pages'][0]['panels'][0]['prompt'] = 'walking'
+    ep = save(c, old_client).json()
+    assert ep['pages'][0]['panels'][0]['outfits'] == panel['outfits']
+    ep['pages'][0]['panels'][0]['outfits'] = {}
+    ep = save(c, ep).json()
+    assert get(c, ep)['pages'][0]['panels'][0]['outfits'] == {}
+    # The base document remains readable without the extension; snapshots keep the sheet intact.
+    from studio.jobs.store import Episode
+    row = c.app.state.store.get(Episode, ep['id'])
+    assert '"outfits"' not in row.pages_json
+    assert service.script(row).sheets.characters[lead].tags == 'short hair, blue sweater'
+
+
 @pytest.mark.parametrize('inset', [0, 2])
 @pytest.mark.parametrize('gutter', [0,6])
 def test_marked_scene_detail_survives_saved_stage_recovery(world, monkeypatch, inset, gutter):

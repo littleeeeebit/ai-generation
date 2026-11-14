@@ -11,6 +11,8 @@ from PIL import Image, ImageChops
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 from studio.comic import bubbles, hybrid, hybrid_service, lettering, pagelayout, prompts, service
+from studio.comic import outfits
+from studio.comic.models import Outfits
 from studio.engine.comic_dependencies import require_hybrid
 from studio.jobs.store import Artifact
 from studio.pipelines.base import Cancelled
@@ -28,8 +30,8 @@ class Actor(BaseModel):
     # page's input hash: a slot's gender does not change once its sheet is made.
     count: Literal['1girl', '1boy'] | None = None
 
-    def identity(self) -> str:
-        return prompts.join(self.count or '', self.tags)
+    def identity(self, outfit=None) -> str:
+        return prompts.join(self.count or '', outfits.wearing(self.tags, outfit))
 
 
 class Panel(BaseModel):
@@ -37,6 +39,7 @@ class Panel(BaseModel):
     id: str
     description: str = Field(max_length=4000)
     prose: str = Field('', max_length=2000)
+    outfits: Outfits = Field(default_factory=dict)
     cast: list[str] = Field(max_length=12)
     loras: list[dict] = Field(default_factory=list, max_length=8)
 
@@ -60,6 +63,8 @@ class HybridRequest(BaseModel):
         if len({p.id for p in self.panels}) != len(self.panels):raise ValueError('duplicate hybrid panel IDs')
         if any(len(set(p.cast))!=len(p.cast) or set(p.cast)-self.actors.keys() for p in self.panels):
             raise ValueError('hybrid panel cast is not uniquely bound')
+        if any(p.outfits.keys() - set(p.cast) for p in self.panels):
+            raise ValueError('an outfit must belong to someone in the panel cast')
         self.image=check_step(info,'t2i.moss',{**self.image,'variant':'base','batch':1})
         cast={key:a.model_dump() for key,a in self.actors.items()}
         for p in self.panels:
@@ -67,7 +72,7 @@ class HybridRequest(BaseModel):
                 a=self.actors[key]
                 if key.startswith('lead:') and a.reference is None:raise ValueError(f'{a.name} needs a reference')
                 if a.reference is None:continue
-                check_step(info,'inpaint.anima',{**hybrid.CORRECTION,'prompt':hybrid.correction_prompt(self.style,cast[key],p.description,cast),
+                check_step(info,'inpaint.anima',{**hybrid.CORRECTION,'prompt':hybrid.correction_prompt(self.style,cast[key],p.description,cast,outfit=p.outfits.get(key)),
                     'negative_prompt':hybrid.NEGATIVE,'loras':prompts.merge(a.loras,p.loras),
                     'snapref':{'images':[a.reference],'mode':'cs','strength':0,'megapixels':1,'version':'v2a-pre2'}},
                     {'source':'image','mask':'mask'})
@@ -137,19 +142,18 @@ class ComicHybrid:
 
     def _frame_people(self,req,ctx,pi,frame,source,analysis,record,accept):
         """The frame's people, validated, then `accept`ed (segmented and identified); a failure of
-        either redraws the frame, at most twice."""
+        either redraws the frame, at most FRAME_REDRAWS times."""
         from studio.pipelines.t2i_moss import size
 
         labels=[line.split(':',1)[0] for line in req.image['prompt'].splitlines() if ' PANEL: ' in line]
         label=labels[pi] if len(labels)==len(req.panels) else f'PANEL {pi+1}'
         scene=hybrid.scene_prompt(req.panels[pi].model_dump(),{key:a.model_dump() for key,a in req.actors.items()})
-        people='\n'.join(f'{req.actors[key].name}: {req.actors[key].tags}.' for key in req.panels[pi].cast)
         prompt=(f'One continuous anime illustration filling the image edge to edge. Episode style: {req.style}.\n'
                 f'The complete foreground cast has {len(req.panels[pi].cast)} people; show every member together. '
                 'One camera view of one moment in one uninterrupted physical space. '
                 'Show all scripted people together, visible at the same time in this single view. '
                 'No inset portraits, separate views, dividing lines or inner panels.\n'
-                f'{people}\n{scene}\n'
+                f'{scene}\n'
                 'Artwork only. No speech balloons, captions, lettering, text or background bystanders.')
         negative=pagelayout.negative(req.image.get('negative_prompt') or pagelayout.BASELINE,
             'text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
@@ -348,7 +352,7 @@ class ComicHybrid:
                     full.paste(mask.resize((c-a,d-b),Image.Resampling.NEAREST),(a,b))
                     hybrid.validate_separation(full,protected);protected=ImageChops.lighter(protected,full)
                 assigned = hybrid.assign([set(p['tags']) for p in record['people']],
-                                         {key: req.actors[key].identity() for key in panel.cast},record.get('fragments',0),
+                                         {key: req.actors[key].identity(panel.outfits.get(key)) for key in panel.cast},record.get('fragments',0),
                                          hybrid.least_people(panel.description,len(panel.cast)))
                 if assigned != [p['cast'] for p in record['people']]:
                     raise hybrid.Review('saved people no longer match their assigned character references')
@@ -416,7 +420,7 @@ class ComicHybrid:
                         hybrid.validate_separation(image_of(fields[-1]),image_of(earlier))
                         protected=image_of(earlier|fields[-1])
                         self._progress(req,ctx,f'identify:{pi+1}',analysis=analysis)
-                    assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].identity() for key in panel.cast},
+                    assigned=hybrid.assign([set(p['tags']) for p in found],{key:req.actors[key].identity(panel.outfits.get(key)) for key in panel.cast},
                                            record['fragments'],hybrid.least_people(panel.description,len(panel.cast)))
                     for person,key in zip(found,assigned,strict=True):person['cast']=key
                     return protected
@@ -453,7 +457,7 @@ class ComicHybrid:
                 self._progress(req,ctx,f'correct:{pi+1}:{actor.name}',analysis=analysis)
                 request={**hybrid.CORRECTION,'source':person['source'],'mask':person['mask'],
                     'prompt':hybrid.correction_prompt(req.style,cast[person['cast']],panel.description,cast,
-                                                hybrid.expression(person['tags'],cast[person['cast']])),
+                                                hybrid.expression(person['tags'],cast[person['cast']]),panel.outfits.get(person['cast'])),
                     'negative_prompt':hybrid.NEGATIVE,'loras':prompts.merge(actor.loras,panel.loras),'seed':(req.image['seed']+at+1)%2**32,
                     'snapref':{'images':[actor.reference],'mode':'cs','strength':0,'megapixels':1,'version':'v2a-pre2'}}
                 [corrected]=self._step(req,ctx,f'correct:{pi}:{bi}','inpaint.anima',request,(.42+.4*at/total,.42+.4*(at+1)/total));at+=1
@@ -472,7 +476,7 @@ class ComicHybrid:
                 person['final_tags'] = sorted(found);final_tags.append(found)
                 self._progress(req,ctx,f'verify:{panel.id}:{person["cast"]}',analysis=analysis,composite=composite)
             try:
-                final_ids = hybrid.assign(final_tags, {key: req.actors[key].identity() for key in panel.cast},
+                final_ids = hybrid.assign(final_tags, {key: req.actors[key].identity(panel.outfits.get(key)) for key in panel.cast},
                                           record.get('fragments', 0), hybrid.least_people(panel.description, len(panel.cast)))
             except hybrid.Review as e:
                 raise hybrid.Review(f'panel {req.panels.index(panel)+1}: {e}') from e

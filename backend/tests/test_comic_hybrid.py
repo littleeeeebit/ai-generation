@@ -389,7 +389,9 @@ def test_a_prose_panel_reads_danbooru_tags_first_then_its_prose_and_every_moss_n
     assert hybrid.scene_prompt(panel, actors) == (
         '2girls, 1boy, walking, sharing umbrella, wide establishing view, eye-level camera, campus walkway, rain, evening. '
         'A wet brick walkway. The short girl walks on the right. '
-        'Exactly three foreground people: 민준, 유나, 점원. Each appears once, with one head and one body.')
+        'Exactly three foreground people: 민준, 유나, 점원. Each appears once, with one head and one body.\n'
+        'Character appearances for this frame (these outfits take precedence over sheet clothes and prose):\n'
+        '민준: black hair.\n유나: red hair.\n점원: 1girl, apron.')
     assert hybrid.people_tags(['lead:1', 'extra:y'], actors) == [] and hybrid.people_tags([], actors) == ['no humans']
     # A panel scripted before prose is drawn from its tags as it was.
     assert hybrid.scene_prompt({**panel, 'prose': ''}, actors).startswith('walking, sharing umbrella, wide establishing view')

@@ -229,6 +229,7 @@ def serve(root):
                 answer = {"scenes": [{"key": "s1", "setting": "A small shop doorway and a clear pavement in afternoon light.",
                                       "staging": ["c1", "c2"]}], "extras": [], "panels": [
                     {"key": f"p{i + 1}", "page": 1, "scene": "s1", "cast": ["c1", "c2"],
+                     "outfits": {"c1": "green jacket", "c2": "blue hoodie"},
                      "shot": ["wide", "bust", "cowboy", "bust", "wide"][i], "angle": "eye_level",
                      "prose": prose, "emphasis": .9 if i == 4 else .4,
                      "lines": [{"speaker": "c1", "emotion": "normal", "text": row["source"]}]}

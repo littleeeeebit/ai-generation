@@ -3807,6 +3807,10 @@ export interface components {
              * @default
              */
             prose: string;
+            /** Outfits */
+            outfits?: {
+                [key: string]: string;
+            };
             /**
              * Emphasis
              * @default 0.5

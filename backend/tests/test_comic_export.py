@@ -174,6 +174,27 @@ def import_zip(client, data: bytes):
     return client.post("/comics/import", files={"file": ("episode-layered.zip", data, "application/zip")})
 
 
+def test_layered_round_trip_preserves_scoped_outfits_and_sheet_defaults(client, tmp_path):
+    lead = client.post('/characters', json={'name': 'Synthetic boy', 'tags': 'short hair, blue sweater'}).json()['id']
+    ep = two_pages(client)
+    for page in ep['pages']:
+        page['panels'][0]['leads'] = [lead]
+    ep['pages'][0]['panels'][0]['outfits'] = {f'lead:{lead}': 'red jacket, black pants'}
+    ep = save(client, ep).json()
+    package = layered(client, ep)
+    archive = zipfile.ZipFile(io.BytesIO(package))
+    assert json.loads(archive.read('pages/0001.json'))['panels'][0]['outfits'] == {f'lead:{lead}': 'red jacket, black pants'}
+    assert 'outfits' not in json.loads(archive.read('pages/0002.json'))['panels'][0]
+    with other_app(tmp_path) as other:
+        imported = import_zip(other, package)
+        assert imported.status_code == 201, imported.text
+        restored = other.get(f"/comics/{imported.json()['episode_id']}").json()
+        assert [p['panels'][0]['outfits'] for p in restored['pages']] == [{f'lead:{lead}': 'red jacket, black pants'}, {}]
+        from studio.comic import service
+        sheet = service.script(other.app.state.store.get(Episode, restored['id'])).sheets.characters[lead]
+        assert sheet.tags == 'short hair, blue sweater'
+
+
 def test_every_format_holds_the_pages_in_order_with_rtl_metadata_and_hashes(client, settings):
     ep = two_pages(client)
     pages = [p["id"] for p in ep["pages"]]

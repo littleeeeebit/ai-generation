@@ -11,7 +11,7 @@ from studio.comic import identity, layouts, staging, prompts
 from studio.engine.preprocess import RTMW_THRESHOLD
 from studio.engine.tags import render as tag_text
 
-VERSION = 4  # Recursive tier/stack composition must not reuse the former row-only receipts.
+VERSION = 5  # Scoped wardrobe prompts must not reuse corrections made with sheet clothes.
 CANVAS = (1024, 1440)
 # SDXL's standard sizes (about 1 MP, multiples of 64), wide and tall. A frame redraw or a person's
 # correction is drawn at the one nearest its shape and cut to its shape, never stretched (the
@@ -881,11 +881,18 @@ def scene_prompt(panel: dict, actors: dict[str, dict]) -> str:
     cast = ', '.join(actors[key]['name'] for key in panel['cast'])
     foreground = (f"Exactly {words[len(panel['cast'])]} foreground people: {cast}. Each appears once, with one head and one body"
                   if cast else 'Show only the scenery, without foreground people')
+    from studio.comic import outfits
+
+    wardrobe = '\n'.join(f"{actors[key]['name']}: {outfits.wearing(actors[key]['tags'], panel.get('outfits', {}).get(key))}."
+                         for key in panel['cast'])
     if panel.get('prose'):
         # Danbooru tags first: the people counted, then the panel's own tags (its prompt as edited,
         # camera, location, lighting and time), then the prose (the person's rule, 2026-11-05).
-        return f"{', '.join([*people_tags(panel['cast'], actors), *parts])}. {panel['prose']} {foreground}."
-    return f"{', '.join(parts)}. {foreground}."
+        scene = f"{', '.join([*people_tags(panel['cast'], actors), *parts])}. {panel['prose']} {foreground}."
+    else:
+        scene = f"{', '.join(parts)}. {foreground}."
+    return scene + (f'\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\n{wardrobe}'
+                    if wardrobe else '')
 
 
 def people_tags(cast: list[str], actors: dict[str, dict]) -> list[str]:
@@ -950,7 +957,9 @@ def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style:
     """Compile the ordinary script into natural language; dialogue is never model lettering."""
     structure, labels = frame_structure(page)
     words = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight')
-    people = "\n".join(f"{actor['name']}: {actor['tags']}." for actor in actors.values())
+    from studio.comic import outfits
+
+    people = "\n".join(f"{actor['name']}: {outfits.wearing(actor['tags'], '')}." for actor in actors.values())
     scenes = []
     for label, panel in zip(labels, panels, strict=True):
         scenes.append(f"{label}: {scene_prompt(panel, actors)}")
@@ -963,7 +972,9 @@ def composition_prompt(page, panels: list[dict], actors: dict[str, dict], style:
         "One scene per frame, no inner borders or additional panels. No duplicated people, extra heads or background bystanders. "
         "Detailed hand-drawn anime illustration. "
         f"Follow Picture 1's art style when present. Episode style: {style}.\n"
-        f"The same characters appear throughout, preserving their distinct hair, clothing and relative heights:\n{people}\n"
+        f"The same characters appear throughout, preserving their distinct hair and relative heights:\n{people}\n"
+        "Keep each frame's specified garment types and base colours recognizable under its lighting. "
+        "Change clothes only as specified for that character in that frame; do not copy the reference picture's clothes over them.\n"
         f"Natural proportions, perspective, cast shadows, expressive relaxed gestures and believable weight.\n{scenes}\n"
         "Artwork only. No speech balloons, thought bubbles, captions, sound-effect lettering, written dialogue or text. "
         "Keep clear background space near the speakers for later lettering."
@@ -986,12 +997,15 @@ def expression(found, actor: dict) -> list[str]:
     return sorted(tag_text(t) for t in set(found) & EXPRESSIONS if t not in own)
 
 
-def correction_prompt(style: str, actor: dict, description: str, cast: dict[str, dict], expressed=()) -> str:
+def correction_prompt(style: str, actor: dict, description: str, cast: dict[str, dict], expressed=(), outfit=None) -> str:
     """Keep the actor's appearance, the composed expression and shared actions without repeating
     another lead's identity."""
+    from studio.comic import outfits
+
     other = set().union(*(identity.pieces(a['tags']) for a in cast.values()))
     actions = [part.strip() for part in description.split(',')
                if part.strip() and not identity.pieces(part) & other
+               and not (outfit is not None and outfits.clothing(part))
                and not any(word in part.lower() for word in ('1boy', '1girl', '2boys', '2girls', 'solo', 'male focus', 'female focus'))]
-    text = ", ".join(part for part in (style, "solo", actor['tags'], ", ".join(expressed), ", ".join(actions)) if part)
+    text = ", ".join(part for part in (style, "solo", outfits.wearing(actor['tags'], outfit), ", ".join(expressed), ", ".join(actions)) if part)
     return prompts.finalise(text, 'monochrome' if description.startswith('monochrome, greyscale, ') else 'colour', 'render').positive

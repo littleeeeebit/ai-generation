@@ -20,6 +20,11 @@ test('hybrid previews retire for edits anywhere on their page but keep dialogue 
   edited.panels[1].prompt = 'another scene'
   assert.equal(draftHash(panel, panel, preview, [], [], settings, settings, [], [], edited, saved), '')
   assert.equal(draftHash(panel, panel, undefined, [], [], settings, settings, [], [], edited, saved), '')
+  for (const patch of [{ outfits: { 'lead:1': 'blue sweater' } }, { prose: 'A different outfit.' }]) {
+    const wardrobe = structuredClone(saved)
+    Object.assign(wardrobe.panels[1], patch)
+    assert.equal(draftHash(panel, panel, preview, [], [], settings, settings, [], [], wardrobe, saved), '')
+  }
   const text = structuredClone(saved)
   text.panels[0].lines[0].text = 'edited dialogue'
   text.panels[1].pose = { ...DEFAULT_POSE, mode: 'off' }
@@ -534,6 +539,15 @@ test("a scene's staging: its own list, else the speaking order; pruned of people
   assert.deepEqual(prune(set).scenes[0].staging, ['lead:1'])
   assert.equal(prune(d), d) // nothing to prune: the same doc
   assert.equal(renderInputs(p, [scene]), renderInputs(p, [{ ...scene, staging: ['lead:1'] }]))
+})
+
+test('removing a cast member removes only that members outfit before preview and save', () => {
+  const d = doc('x', 1)
+  const p = d.pages[0].panels[0]
+  p.leads = [1]
+  p.outfits = { 'lead:1': 'red jacket', 'lead:2': 'blue sweater' }
+  assert.deepEqual(prune(d).pages[0].panels[0].outfits, { 'lead:1': 'red jacket' })
+  assert.deepEqual(p.outfits, { 'lead:1': 'red jacket', 'lead:2': 'blue sweater' })
 })
 
 test('line length counts composed syllables and skips line breaks', () => {

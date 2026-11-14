@@ -1794,7 +1794,8 @@ def router(settings: Settings) -> APIRouter:
                 r, _ = service.resolved(p, sc, es, ps)
                 fin = prompts.finalise(r.prompt, prompts.colour_mode(p, es), 'render')
                 common['hybrid'] = {'prompt': composition, 'size': hybrid.CANVAS, 'corrections': [
-                    {'name': actors[key]['name'], 'prompt': hybrid.correction_prompt(es.style_tags, actors[key], spec['description'], actors),
+                    {'name': actors[key]['name'], 'prompt': hybrid.correction_prompt(es.style_tags, actors[key], spec['description'], actors,
+                                                                                   outfit=spec.get('outfits', {}).get(key)),
                      'loras': prompts.merge(actors[key]['loras'], spec.get('loras', []))} for key in spec['cast']]} if spec else None
                 resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": hybrid_error, "removed_tags": fin.removed,
                                        "hint": None, "hint_note": None, **common}  # fmt: skip

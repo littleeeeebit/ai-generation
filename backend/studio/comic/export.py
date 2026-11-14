@@ -239,8 +239,14 @@ def _package(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> dict:
         for panel in page['panels']:
             panel.pop('edge_intent')
             panel.pop('edge_source')
+            if not panel['outfits']:
+                panel.pop('outfits')
+    script = sc.model_dump(mode='json')
+    for panel in (script.get('panels') or {}).get('panels', []):
+        if not panel['outfits']:
+            panel.pop('outfits')
     return {"pages": pages, "state": state, "layers": history(ps, st),
-            "settings": es.model_dump(mode="json"), "script": sc.model_dump(mode="json")}  # fmt: skip
+            "settings": es.model_dump(mode="json"), "script": script}  # fmt: skip
 
 
 def history(ps: list[Page], st: dict) -> dict[str, list[int]]:
