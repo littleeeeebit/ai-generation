@@ -139,6 +139,83 @@ The page pauses before cuts because perimeter artwork is unclassified, as the ex
 requires. Its corrected image has enclosing raster frames. It is not a finished acceptance
 page, and no saved-stage submission or export is inferred from queue status `done`.
 
+The remaining baseline pages reached the same perimeter guard. Page 2 (job 4) took 604.560
+seconds: its first drawing had two frames for three requested, while the second composition
+passed and received four corrections. Page 3 (job 5) took 1,506.885 seconds: the third
+whole-page drawing passed frame detection, followed by one redraw of frame 1, three redraws
+of frame 3, one redraw of frame 4 and six corrections. These are frame redraws, not assembled
+fallback. Actual redraw artifact 40 records `reference: null`, MOSS Base and 50 steps.
+Every baseline browser receipt records five clicks and zero page/HTTP errors.
+
+Page 3 supplies actual failure evidence at both model boundaries. Drawing 37 has a blue top
+above and a red top below, and was rejected for its unreadable/crossed frame layout. Frame
+redraw 40 draws a red jacket with a blue hood. Correction 75 changes chest pockets into a
+hoodie-style front while retaining blue at the hood/cuffs; its actual request contains both
+the sheet's `blue hoodie` and the description's red-jacket clause. The other two Min
+appearances also retain blue hood/collar clothing. The provisional baseline count is three
+clear drifted appearances out of 14 evaluated appearances. Ara's lower-frame jeans on page 3
+are additionally borderline: nearly grey in the warm doorway light. This uncertainty stays
+visible rather than being credited as a certain continuity success. All counts still refer
+to pre-lettering composites, not final exports.
+
+Independent downloaded-image checks found zero changed pixels outside all 14 baseline
+correction masks and outside each page's combined masks. Frame redraw changes are compared
+separately: page 3's correction source is the actual frame-composited artifact 70, not raw
+drawing 39. Mask isolation is not proof of a semantically perfect person mask: the baseline
+Min close-up's mask includes background, and its correction changes background inside it.
+The contact sheets retain that visible limitation. Peaks on baseline pages 1 and 2 were
+7.59 and 7.49 GiB allocated VRAM. The existing SnapRef budget fallback actually used 0.5 MP
+when the requested 1 MP reference keys/values did not fit.
+
+Current page 1 (job 4 in the separate current store) took 541.328 seconds. Its first
+composition passed and received four corrections. All four visible appearances retain their
+intended garment types/base colours; independent readback found zero outside-mask changes
+per correction and for the page. It pauses on unclassified perimeter artwork. Its framing
+differs from the baseline: these are independent real draws with fresh seeds, not a paired
+causal experiment.
+
+All six page jobs have now finished at perimeter review:
+
+| Version | Page | Job | Seconds | Peak allocated GiB | Actual route |
+| --- | --- | --- | --- | --- | --- |
+| Before | 1 | 3 | 450.549 | 7.59 | Composition |
+| Before | 2 | 4 | 604.560 | 7.49 | Second whole-page composition |
+| Before | 3 | 5 | 1506.885 | 7.50 | Third composition and five frame redraws across three frames |
+| After | 1 | 4 | 541.328 | 7.59 | Composition |
+| After | 2 | 5 | 455.331 | 7.50 | Composition |
+| After | 3 | 6 | 882.819 | 7.51 | Composition and two redraws of frame 1 |
+
+The current page 3 source was refused at 10.3 heads tall, and its first frame redraw at 8.5;
+the second frame redraw passed the unchanged 8.0-head limit. Frame redraw 42 has a red jacket
+over white. All three actual Min corrections (57, 59, 61) retain that outfit despite consuming
+the original blue-hoodie reference. The final six-person composite is artifact 63. Ara retains
+the green outer layer and white shirt with visible blue jeans. Minor hair/hand changes remain;
+this is not a claim of identical identity, pose or expression pixels inside the masks.
+
+Current page 2 retains a source-art concern: Ara overlaps interior raster divider lines. Its
+accepted detection cuts her head away from the torso and leaves a headless green torso piece
+above Min in the final detected frame. The four corrections preserve the composed poses and
+do not repaint that torso piece as Min. This is not an accepted layout. Final perimeter/crop
+checks have not run, so it is not yet evidence of a defect in those checks or a valid export.
+Of the 14 intended current appearances, 13 have judgeable visible clothes and show no clear
+garment/base-colour drift. The remaining Ara head crop has insufficient clothing evidence;
+the additional torso piece is also unjudgeable as an independent appearance. Neither receives
+credit as a clothing success. Exported appearances must be counted again after actual cuts.
+
+Independent readback passed for all 28 actual corrections: zero changed pixels outside each
+mask and each page's combined masks. The current page 3 comparison starts from frame-composited
+source 44, preserving the separate provenance of whole-frame redraws. Each of the six browser
+receipts records five clicks and zero errors. All six page-job reservations and both reference
+reservations are used. No saved-stage job or export has been submitted; no assembled fallback
+has executed. No paid request beyond the four script requests was made.
+
+`saved-composite-comparison.png` in the ignored results directory shows both references and
+all six composites, explicitly labelled before export. Per-page `*-corrections.png` sheets
+retain sources, magenta masks, references, outputs and actual prompts. The independent
+`*-pixels.json`, queue/browser receipts, provider usage and original failed drawings remain
+alongside them. These images are presented as interim evidence; explicit acceptance remains
+pending.
+
 Renewed approval is required before exceeding any approved cap. All subsequent actual usage,
 blocked pages, route coverage and visual drift counts must be retained here.
 
