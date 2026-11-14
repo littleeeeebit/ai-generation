@@ -1,0 +1,125 @@
+# Comic borders and requested margins
+
+This task preserves the accepted layout through hybrid page assembly. It does not redesign
+layouts, change retry limits, repair stored episodes automatically or replace saved originals.
+Three real pages and the person's visual acceptance remain required before completion.
+
+## Reproduced causes
+
+The agent-authored sixth-run pages in `artifacts/fifth-run/` supply read-only diagnostic inputs.
+The original exports remain unchanged. Their composition resolution is 1024 × 1440; the
+canonical preview and exports are 1702 × 2400.
+
+| Observation | Trace | Correction |
+| --- | --- | --- |
+| Page 5 has thin outer margins | The requested top edge was 72 px, but detection returned 6 px. `build_page` replaced the requested polygons with these raster bounds and disabled vector borders. | Retain requested polygons, border settings, bleed and reading order. Fit panel artwork uniformly inside them. |
+| Page 5 has short divider ticks | A frame redraw replaced the interior of a merged raster frame while retaining its sides, including pieces of an obsolete divider. | Replace the whole rectangular raster frame on redraw. The canonical renderer supplies its requested vector border. Historical requests without layout frames and shaped frames retain their former handling. |
+| Page 7 includes neighboring artwork along an edge | A detected crop included an adjacent strip; enlarging the whole composite before cutting could mix additional neighboring pixels into the crop. | Use requested-edge evidence to distinguish gutter strips from scene lines. Clean proven rectangular raster outlines after compositing, then cut at source resolution before fitting each panel. |
+| White sky and a horizon can resemble a gutter | White rows next to a dark scene line passed the gutter test even when a requested outer frame enclosed them. | Keep white scenery when the nearby requested outer border supplies evidence that it belongs to the scene. |
+
+The final crop requires four enclosing raster sides; a small inspection halo also recognizes
+borders that gutter detection excluded from the crop itself. It never expands the returned crop.
+Borderless, bleeding and shaped artwork is not trimmed by this rectangular cleanup. The optional
+two-pixel antialias padding yields to protected artwork, while the confirmed raster border never
+does. A crop through that border that would intersect a protected person mask stops for review.
+This distinction preserves the 79 shoe pixels that the padding initially cut on retained page 5;
+four rotated regression cases cover the same edge condition without using that page's coordinates.
+
+Head annotations, normalized face/body/fragment detections and speaker anchors move with the
+actual crop. The existing canonical SVG performs uniform `contain` fitting, preserving the
+complete retained artwork. When detected and requested aspect ratios differ, this can leave
+space inside a frame; the visual acceptance must assess that result.
+
+## Geometry evidence
+
+After automatic lettering, `analysis.geometry` records requested and resulting polygon vertices,
+art placement, border settings, bleed edges and outer frame margins at 1702 × 2400. It also
+records detected polygons and content boxes at the named 1024 × 1440 source resolution.
+Polygon coordinates, panel identities, reading order, borders and bleed must match exactly.
+Raster edge coverage may differ by one output pixel because of antialiasing; a visible vector
+stroke extends half its requested width beyond the polygon edge. No fixed layout margin is imposed.
+
+Focused PNG cases use 3.5% and 9% margins and measure all four outer edges after SVG rasterization.
+Further cases cover strips on all four sides, residual divider ticks, truncated detected borders,
+edge scene lines, white sky, protected figures, deliberate frame features and annotation transforms.
+Panel-center colors in the final PNG verify the right-to-left top pair and the lower tier's order.
+The production recipe API cases exercise composition, frame redraw and assembled fallback with
+synthetic images; these offline cases do not substitute for live model acceptance.
+
+## Live comparison status
+
+The isolated store is `artifacts/comic-borders/data`, served by the production backend on port
+8765 and Vite on port 5173. The agent operates the Comics editor with Playwright; the gallery and
+LoRA directory belong to this scratch store. Hosted credentials are excluded from its launch.
+Paid provider calls and paid spend are both zero.
+
+The agent prepared a three-page bookshop fixture through the comic API, opened `Border comparison`
+in Comics, selected each page and panel, and clicked Draw. Page 2's initial two-person portrait
+was refused by the existing narrow-frame guard; its undrawn fixture was changed to a solo portrait
+without changing the guard. The three accepted submissions are jobs 2, 3 and 4.
+
+Page 1 reached a real frame redraw but stopped after all four redraws failed the existing
+proportion check: the last drawing measured 10.7 heads tall against the 8.0 limit. Page 3 also
+stopped after four redraws: its last drawing measured 8.8 heads tall. Both queue jobs are `done`,
+but their hybrid runs failed and remain in `review`. These are failed acceptance pages. Neither
+page exercised assembled fallback; the generation limits and proportion check remain unchanged.
+
+Page 2 completed normal composition and correction. With the final implementation loaded, the
+agent reopened Comics, chose `Border comparison`, selected page 2 and its panel, then clicked
+`Retry from saved stages`. Job 5 finished with the hybrid run in `done`, reused every saved
+artifact and created no new artifacts. The agent waited for the actual canvas artwork, inspected
+its preview, opened This page, Advanced, Export, clicked PNG export, and inspected the downloaded
+1702 × 2400 page. There were no browser errors. The preview and PNG have clean edges, preserve
+the head, body, feet, plants and architectural lines, and retain the requested layout.
+
+Requested polygon margins are 153.18 px left/right and 168 px top/bottom. The first/last dark
+raster pixels are x=150/1551 and y=165/2234, within the stated one-pixel raster tolerance after
+accounting for the centered 6 px border. Artwork fitting leaves about 15 px of space inside
+the top and bottom frame edges. The final-code PNG is byte-for-byte identical to the first
+export, showing that recovery did not change unaffected artwork. Evidence is in
+`page-2-final-code-preview.png`, `page-2-final-code.png`, `page-2-retry-job.json` and
+`page-2-final-code-browser.json` under the scratch artifact directory.
+
+Scratch scripts, API receipts, diagnostics and screenshots remain under `artifacts/comic-borders/`,
+outside Git. Artwork-only diagnostic exports reconstructed from retained inputs are explicitly
+separate from production-app acceptance. `retained-before-after.png` shows the actual saved
+exports for pages 3, 5 and 7, artwork-only diagnostic results, and the protected input masks.
+Their diagnostic output margins are 102.12 px left/right and 120 px top/bottom, as requested by
+those layouts. Retained page 3 used assembled fallback, and page 5 includes a frame redraw.
+All three diagnostic crops now preserve their person masks, including page 5's shoe pixels.
+
+These historical pages already store the detected polygons as their adopted layouts. Their
+original requests and `source_page` snapshots retain the earlier requested layout. Retrying the
+unchanged saved page would therefore check its adopted layout; editing it back changes the input
+hash and correctly refuses to reuse an unrelated saved attempt. No historical page, receipt or
+hash has been rewritten to manufacture acceptance. A deliberately reconstructed scratch fixture
+would need to be identified as retained-attempt replay rather than fresh generation.
+
+The successful normal page does not complete the three-page acceptance. Successful frame-redraw
+and assembled-fallback comparisons through the production app, their final-code previews and
+exports, and the person's visual acceptance remain unfinished. No PR has been published.
+
+## Focused checks and test cleanup
+
+The final focused checks cover geometry, hybrid recovery, production recipe routes and exports:
+
+```text
+C:/Users/dasdk/anaconda3/envs/ai-generation/python.exe -m pytest backend/tests/test_comic_boundaries.py backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_export.py -q
+155 passed in 408.10s (0:06:48)
+```
+
+After adding the final PNG reading-order assertions, the geometry file was rerun:
+
+```text
+C:/Users/dasdk/anaconda3/envs/ai-generation/python.exe -m pytest backend/tests/test_comic_boundaries.py -q
+20 passed in 112.24s (0:01:52)
+```
+
+The server owns the repository-wide pytest gate; it has not been duplicated by this
+implementation session. No `verification.toml` is present. Final server verification and
+three-page visual acceptance remain pending.
+
+The cleanup audit covers `test_comic_boundaries.py`, `test_comic_hybrid.py`,
+`test_comic_hybrid_api.py` and `test_comic_export.py`. Every retained case guards current behavior
+or a possible regression, including historical receipt recovery and shaped-frame handling.
+No obsolete, superseded or duplicate cases, stale skips or stale xfails were found; none were removed.

@@ -247,15 +247,19 @@ def review(store, episode_id, run_id, message):
     service._write(store, ep, ep.revision, stage_state_json=json.dumps(st))
 
 
-def build_page(page, frames, cuts, annotations, polygons=None):
+def build_page(page, frames, cuts, annotations, polygons=None, *, keep_layout=False):
     from studio.comic.models import Region, SpeakerAnchor
 
     page=page.model_copy(deep=True)
     for i, (p, box, art, people) in enumerate(zip(page.in_order(), frames, cuts, annotations, strict=True)):
-        x0,y0,x1,y1=box;p.polygon=[(x0/1024,y0/1440),(x1/1024,y0/1440),(x1/1024,y1/1440),(x0/1024,y1/1440)]
-        if polygons is not None:p.polygon=[(x/1024,y/1440) for x,y in polygons[i]]
-        service._show([page],p,art,None,(round(x1*1702/1024)-round(x0*1702/1024),round(y1*2400/1440)-round(y0*2400/1440)))
-        p.border.enabled=False;p.crop.mode='contain';p.anchors=[];p.protected=[]
+        x0,y0,x1,y1=box
+        if not keep_layout:
+            p.polygon=[(x0/1024,y0/1440),(x1/1024,y0/1440),(x1/1024,y1/1440),(x0/1024,y1/1440)]
+            if polygons is not None:p.polygon=[(x/1024,y/1440) for x,y in polygons[i]]
+            p.border.enabled=False
+        service._show([page],p,art,None,(x1-x0,y1-y0) if keep_layout else
+                      (round(x1*1702/1024)-round(x0*1702/1024),round(y1*2400/1440)-round(y0*2400/1440)))
+        p.crop.mode='contain';p.anchors=[];p.protected=[]
         for person in people:
             a,b,c,d=person['head'];w,h=x1-x0,y1-y0
             if person['cast'] is not None:p.anchors.append(SpeakerAnchor(speaker_ref=person['cast'],point=((a+c)/2/w,(b+d)/2/h),source='staging',confirmed=True))

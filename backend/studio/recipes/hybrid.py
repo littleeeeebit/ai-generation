@@ -176,8 +176,6 @@ class ComicHybrid:
             receipt=attempts[attempt]
             if not attempt and analysis.get('assembled'):continue  # the scaffold's empty frame: drawn first
             if attempt:
-                [init]=self._step(req,ctx,f'redraw-init:{pi}','comic.hybrid_crop',
-                    {'source':record['init_source'],'box':list(frame),'resize':False})
                 # Drawn at the SDXL size nearest the frame's shape, started from the frame centred in
                 # it with its edges repeated, and cut back to the frame's shape (hybrid.cover).
                 w,h=hybrid.buckets((fw,fh))[0]
@@ -209,10 +207,13 @@ class ComicHybrid:
                 if 'drawn_faces' not in receipt:
                     receipt['drawn_faces']=[list(b) for b,_ in self.faces.detect(self._image(ctx,redrawn))]
                 scaled,cut_box=hybrid.cover((w,h),(fw,fh),receipt['drawn_faces'])
-                # Only the inside of the frame's own ink outline is replaced: the redraw is drawn edge to
-                # edge, and pasted over the whole box it erased the border (live: every redrawn frame of
-                # a page borderless).
-                t,b,l,r=hybrid.outline(np.asarray(self._image(ctx,init)))
+                # The canonical outline now supplies rectangular layout borders. Keeping the old
+                # raster sides also kept ticks from discarded dividers and neighbouring pictures.
+                t=b=l=r=0
+                if req.frames is None or not hybrid.rectangular(req.frames[pi]):
+                    [init]=self._step(req,ctx,f'redraw-init:{pi}','comic.hybrid_crop',
+                        {'source':record['init_source'],'box':list(frame),'resize':False})
+                    t,b,l,r=hybrid.outline(np.asarray(self._image(ctx,init)))
                 inside=[frame[0]+l,frame[1]+t,frame[2]-r,frame[3]-b]
                 [resized]=self._step(req,ctx,f'redraw-resize:{pi}:{attempt}','comic.page_cut',
                     {'source':redrawn,'size':list(scaled),'boxes':[[cut_box[0]+l,cut_box[1]+t,cut_box[2]-r,cut_box[3]-b]]})
@@ -472,8 +473,6 @@ class ComicHybrid:
             if final_ids != [p['cast'] for p in record['people']]:
                 raise hybrid.Review('corrected people no longer match their assigned character references')
         self._progress(req,ctx,'verify-identities',analysis=analysis,composite=composite)
-        boxes=[[round(a*1702/1024),round(b*2400/1440),round(c*1702/1024),round(d*2400/1440)] for a,b,c,d in frames]
-        cuts=self._step(req,ctx,'cuts','comic.page_cut',{'source':composite,'size':[1702,2400],'boxes':boxes},(.86,.9))
         annotations=[];detections={}
         for frame,panel,record in zip(frames,req.panels,analysis['panels'],strict=True):
             cut=corrected.crop(frame);people=record['people']
@@ -507,15 +506,31 @@ class ComicHybrid:
             annotations.append(heads);detections[panel.id]={'size':list(cut.size),'faces':det_faces,'bodies':bodies,'errors':{},
                                                            'identified_people':identified,
                                                            'fragments':[[v/s for v,s in zip(box,(cut.width,cut.height,cut.width,cut.height))] for box in fragments]}
-        self._progress(req,ctx,'lettering',analysis=analysis,composite=composite)
         got=ctx.with_store(lambda store:hybrid_service.active(store,req.episode_id,req.run_id))
         if got is None:raise Cancelled
         original_page=got[3];page_ticket=service._hash(original_page.model_dump(mode='json'))
-        page=hybrid_service.build_page(original_page,frames,cuts,annotations,polygons)
+        if req.frames is not None:
+            contents=[hybrid.content_box(corrected,box,polygon,wanted,protected)
+                      for box,polygon,wanted in zip(frames,polygons,original_page.in_order(),strict=True)]
+            hybrid.reframe_annotations(frames,contents,annotations,detections,[p.id for p in req.panels])
+            # Cut before any enlargement: resampling the whole page mixes gutter and neighbour
+            # pixels into panel edges. The canonical SVG performs the final uniform fitting.
+            boxes=contents;cut_size=list(hybrid.CANVAS)
+        else:
+            contents=frames;cut_size=[1702,2400]
+            boxes=[[round(a*1702/1024),round(b*2400/1440),round(c*1702/1024),round(d*2400/1440)] for a,b,c,d in frames]
+        cuts=self._step(req,ctx,'cuts','comic.page_cut',{'source':composite,'size':cut_size,'boxes':boxes},(.86,.9))
+        self._progress(req,ctx,'lettering',analysis=analysis,composite=composite)
+        page=hybrid_service.build_page(original_page,contents,cuts,annotations,polygons,keep_layout=req.frames is not None)
         placed,records=bubbles.place(page,detections,{})
         self._progress(req,ctx,'lettering',analysis=analysis,composite=composite,
                        proposed_page=placed.model_dump(mode='json'),placements=records,detections=detections)
         self._validate_lettering(placed,detections,records)
+        if req.frames is not None:
+            geometry=hybrid.boundaries(original_page,placed)
+            geometry.update(source_resolution=list(hybrid.CANVAS),detected=polygons,content_boxes=contents)
+            analysis['geometry']=geometry
+            self._progress(req,ctx,'verify-geometry',analysis=analysis,composite=composite)
         timing={'total':round(time.monotonic()-started,3)}
         accepted=ctx.with_store(lambda store:hybrid_service.finish(store,req.episode_id,req.run_id,frames,cuts,annotations,timing,
                                                                 placed,records,detections,page_ticket))

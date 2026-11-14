@@ -68,11 +68,71 @@ def test_new_draws_use_hybrid_even_when_a_legacy_document_names_another_renderer
     assert composition['strength'] == service.PAGE_RENDER['strength']
     scaffold = c.get(f"/artifacts/{composition['init']}").json()
     assert scaffold['pipeline'] == 'comic.page_scaffold'
-    laid = ep['pages'][0]['panels'][0]['polygon']  # before the draw stored the detected frame
+    laid = ep['pages'][0]['panels'][0]['polygon']
     assert json.loads(scaffold['request_json'])['frames'] == [[[x * 1024, y * 1440] for x, y in laid]]
     for pipeline in ('comic.render', 'comic.page_render', 'comic.unify'):
         assert pipeline not in c.app.state.queue.pipelines
         assert c.post('/jobs', json={'pipeline': pipeline, 'request': {}}).status_code == 404
+
+
+@pytest.mark.parametrize('route', ['composition', 'frame-redraw', 'assembled'])
+def test_final_crops_keep_requested_geometry_across_rendering_routes(world, monkeypatch, route):
+    import copy
+    import io
+    import numpy as np
+    from PIL import ImageDraw
+    from studio.comic.models import rect
+    from studio.jobs.store import Episode
+    from studio.pipelines.t2i_moss import size
+
+    calls=[]
+    def draw(req, ctx):
+        calls.append(req.prompt)
+        image=Image.new('RGB',size(req.ratios[0],req.megapixels),(140,160,180))
+        if 'Exactly ' in req.prompt:
+            # A composition whose margins drifted to the edge, with just one readable frame.
+            image=Image.new('RGB',image.size,'white')
+            ImageDraw.Draw(image).rectangle((4,4,image.width-5,image.height-5),
+                                             fill=(140,160,180),outline='black',width=3)
+            if route=='frame-redraw':
+                ImageDraw.Draw(image).line((4,image.height//2,image.width-5,image.height//2),fill='black',width=3)
+        return [Output(image=image,seed=req.seed,params=req.model_dump())]
+    monkeypatch.setattr(world.moss,'run',draw)
+    recipe=world.c.app.state.queue.pipelines['comic.hybrid']
+    if route=='frame-redraw':
+        checked=[]
+        def people(image):
+            checked.append(image.size)
+            return [((20,20,400,700),.9)] if len(checked)==1 else []
+        monkeypatch.setattr(recipe.bodies,'persons',people)
+    c=world.c;ep=scenery_episode(c);template=ep['pages'][0]['panels'][0]
+    boxes=[(.09,.07,.82,.86)] if route!='assembled' else [(.09,.07,.82,.24),(.09,.36,.82,.24),(.09,.65,.82,.28)]
+    ep['pages'][0]['panels']=[{**copy.deepcopy(template),'id':str(uuid.uuid4()),'order':i,'polygon':rect(*b),'lines':[]}
+                             for i,b in enumerate(boxes)]
+    ep['pages'][0]['bubbles']=[]
+    saved=save(c,ep);assert saved.status_code==200,saved.text
+    ep=saved.json();requested=copy.deepcopy(ep['pages'][0])
+    ticket=render_panel(c,ep);assert ticket.status_code==202,ticket.text
+    job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
+    doc=get(c,ep);page=doc['pages'][0]
+    assert [p['polygon'] for p in page['panels']]==[p['polygon'] for p in requested['panels']]
+    state=service.state(c.app.state.store.get(Episode,ep['id']))
+    run=state['runs'][state['hybrid_pages'][page['id']]]
+    assert run['status']=='done',run['hybrid'].get('review')
+    analysis=run['hybrid']['analysis'];geometry=analysis['geometry']
+    assert geometry['resolution']==[1702,2400]
+    assert geometry['outer_frame_margins']==pytest.approx([.09*1702,.07*2400,.09*1702,.07*2400])
+    assert bool(analysis.get('assembled'))==(route=='assembled')
+    assert sum('Exactly ' in prompt for prompt in calls)==(hybrid.PAGE_REDRAWS+1 if route=='assembled' else 1)
+    assert sum('Exactly ' not in prompt for prompt in calls)=={'composition':0,'frame-redraw':1,'assembled':3}[route]
+    if route=='frame-redraw':
+        source=analysis['panels'][0]['source']
+        redrawn=Image.open(io.BytesIO(c.get(f'/artifacts/{source}/file').content)).convert('RGB')
+        assert np.all(np.asarray(redrawn.crop(analysis['frames'][0]))==[140,160,180])
+    for panel in page['panels']:
+        assert panel['border']==requested['panels'][panel['order']]['border']
+        pixels=np.asarray(Image.open(io.BytesIO(c.get(f"/artifacts/{panel['image_id']}/file").content)).convert('RGB'))
+        assert np.all(pixels==[140,160,180])
 
 
 @pytest.mark.parametrize('dependency', ['moss-charref', 'sam2.1-hiera-large', 'snapref-v2a-pre2'])
