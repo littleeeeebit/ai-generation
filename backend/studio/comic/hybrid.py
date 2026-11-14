@@ -606,7 +606,7 @@ def rectangular(polygon):
 
 
 def content_box(image, box, polygon, requested, protected):
-    """Remove proven gutter strips and a rectangular raster outline after the final composite.
+    """Remove gutter-backed rectangular raster scaffolding after the final composite.
     Shaped outlines stay intact; the compositor clips them to the requested shaped frame."""
     # Raster scaffolding is removed even when the requested vector outline has no stroke.
     if not all(rectangular(p) for p in (polygon, requested.polygon)):
@@ -614,8 +614,9 @@ def content_box(image, box, polygon, requested, protected):
     pixels = np.asarray(image.convert('RGB'))
     wanted = (min(x for x, _ in requested.polygon) * image.width, min(y for _, y in requested.polygon) * image.height,
               max(x for x, _ in requested.polygon) * image.width, max(y for _, y in requested.polygon) * image.height)
-    a,b,c,d = _trim_strips(pixels.min(axis=2) >= 244, pixels.max(axis=2) < INK, box,
-                          max(2, round(min(image.size) * .003)), wanted)
+    white=pixels.min(axis=2)>=244
+    gap=max(2,round(min(image.size)*.003))
+    a,b,c,d = _trim_strips(white, pixels.max(axis=2) < INK, box, gap, wanted)
     # Gutter detection can end immediately before the border's last raster rows/columns.
     # Include that small halo as evidence, while the returned crop stays inside its frame.
     halo=SOFT_ROWS*2
@@ -630,6 +631,13 @@ def content_box(image, box, polygon, requested, protected):
     t,bottom,l,r = [int(side[0]) for side in starts]
     trimmed=(a,b,c,d)
     a,b,c,d = ha+l,hb+t,hc-r,hd-bottom
+    # A window or doorway can occupy all four crop edges; require evidence outside the scene.
+    gutters=[white[b-gap:b,a:c] if b>=gap else None,
+             white[d:d+gap,a:c] if d+gap<=image.height else None,
+             white[b:d,a-gap:a] if a>=gap else None,
+             white[b:d,c:c+gap] if c+gap<=image.width else None]
+    if trimmed==tuple(box) and not any(side is not None and side.mean()>=BLANK_ROW for side in gutters):
+        return tuple(box)
     t,bottom,l,r = outline(pixels[b:d,a:c])
     inside = (max(trimmed[0],a+l),max(trimmed[1],b+t),min(trimmed[2],c-r),min(trimmed[3],d-bottom))
     field = np.asarray(protected.crop(box)).copy()

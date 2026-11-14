@@ -184,3 +184,31 @@ The cleanup audit covers `test_comic_boundaries.py`, `test_comic_hybrid.py`,
 `test_comic_hybrid_api.py` and `test_comic_export.py`. Every retained case guards current behavior
 or a possible regression, including historical receipt recovery and shaped-frame handling.
 No obsolete, superseded or duplicate cases, stale skips or stale xfails were found; none were removed.
+
+## Review round 4 repair
+
+F3 reproduced a false crop of legitimate four-sided perimeter scene detail with no protected
+people. Four long dark sides alone cannot establish a raster frame. Final cleanup now also
+requires exterior evidence: a requested-edge-qualified neighboring strip already removed by
+`_trim_strips`, or an adjoining white gutter outside the detected outline, at the existing
+resolution-relative gutter width. Without it the original crop stays intact. Borderless and
+bleed settings still do not exempt proven scaffolding from cleanup.
+
+The property `test_scene_rectangles_without_exterior_gutters_keep_every_pixel` covers flush
+and inset rectangles, page-edge and offset crop origins, and eight border/bleed combinations.
+The flush case failed against the prior implementation before repair. The stronger property
+folds in the old inset-window test. Scaffolding export, residual-tick and antialias-protection
+fixtures now include an exterior gutter, supplying the evidence absent from the scene case;
+their clean-pixel and protected-artwork assertions remain. The fragment production fixture
+also supplies gutters in both fresh and recovered runs. A separate production-recipe test
+checks unchanged scene pixels and final content bounds for flush and near-edge rectangles.
+
+The shared cleanup has one production caller. Two other consumers of `outline` were audited
+separately: `pad` changes synthesized padding and copies the source picture back intact;
+the shaped/legacy redraw path replaces the interior while retaining the original perimeter.
+Neither performs the final crop fixed here. Requested layout, reading order, render stages,
+retained-attempt recovery and `FRAME_REDRAWS = 4` are unchanged.
+
+The test cleanup audit covers the four affected geometry, hybrid, hybrid API and export test
+files. The inset-window test is folded into the scene-rectangle property; the other tests
+guard distinct current behavior. No stale skips or expected failures were found.

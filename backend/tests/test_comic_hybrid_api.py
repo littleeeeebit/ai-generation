@@ -135,6 +135,30 @@ def test_final_crops_keep_requested_geometry_across_rendering_routes(world, monk
         assert np.all(pixels==[140,160,180])
 
 
+@pytest.mark.parametrize('inset', [0, 6])
+def test_final_crops_preserve_four_sided_scene_detail_without_gutter_evidence(world, monkeypatch, inset):
+    import io
+    import numpy as np
+    from PIL import ImageDraw
+    from studio.jobs.store import Episode
+
+    scene=Image.new('RGB',hybrid.CANVAS,(140,160,180))
+    ImageDraw.Draw(scene).rectangle((inset,inset,scene.width-1-inset,scene.height-1-inset),outline='black',width=3)
+    def draw(req,ctx):
+        return [Output(image=scene.copy(),seed=req.seed,params=req.model_dump())]
+    monkeypatch.setattr(world.moss,'run',draw)
+    c=world.c;ep=scenery_episode(c)
+    ticket=render_panel(c,ep);assert ticket.status_code==202,ticket.text
+    job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
+    doc=get(c,ep);panel=doc['pages'][0]['panels'][0]
+    pixels=np.asarray(Image.open(io.BytesIO(c.get(f"/artifacts/{panel['image_id']}/file").content)).convert('RGB'))
+    assert np.array_equal(pixels,np.asarray(scene))
+    state=service.state(c.app.state.store.get(Episode,ep['id']))
+    analysis=state['runs'][state['hybrid_pages'][doc['pages'][0]['id']]]['hybrid']['analysis']
+    assert analysis['geometry']['content_boxes']==[[0,0,*hybrid.CANVAS]]
+    assert panel['polygon']==ep['pages'][0]['panels'][0]['polygon']
+
+
 @pytest.mark.parametrize('side', ['left', 'top', 'right', 'bottom'])
 @pytest.mark.parametrize('contact', ['border', 'padding', 'inside'])
 @pytest.mark.parametrize('resumed', [False, True], ids=['fresh', 'recovered'])
@@ -151,7 +175,7 @@ def test_recognized_fragments_are_preserved_or_pause_before_final_crops(world, m
         return {'left':(offset,h//5,w//2,h*4//5), 'right':(w//2,h//5,w-offset,h*4//5),
                 'top':(w//5,offset,w*4//5,h*3//5), 'bottom':(w//5,h*2//5,w*4//5,h-offset)}[side]
     blue=(20,80,230)
-    origin=(20,30) if resumed else (0,0)
+    origin=(20,30)  # Exterior gutters establish the raster frame for fresh and recovered attempts.
     frame=Image.new('RGB',(hybrid.CANVAS[0]-2*origin[0],hybrid.CANVAS[1]-2*origin[1]),(140,160,180));draw=ImageDraw.Draw(frame)
     draw.rectangle((0,0,frame.width-1,frame.height-1),outline='black',width=3)
     a,b,c,d=bounds(frame.size);mx,my=(a+c)//2,(b+d)//2
