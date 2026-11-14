@@ -384,3 +384,38 @@ The first disposable attempt lost its local HTTP connection before drawing and s
 passing evidence. A second attempt recorded requests and process status and completed all checks;
 no production code, assertions or time limits were changed to obtain that result. This is focused
 development evidence, separate from the server's pending final verification and user acceptance.
+
+## Review round 7 repair
+
+F5 reproduced with the actual frozen schema-3 startup reader at
+`e256ff53c4ac608784142d631ea5e1703c1e12e2`, and the frozen version-1 package importer at
+`468fb953e0bfdb0f3114fbd4b2e19d76c3d6d2aa`. Both rejected the two perimeter fields as forbidden
+page fields. Perimeter markings now use the existing stage-extension storage pattern; current
+and retained pages keep their declared schema. Finished layered crops omit source-bound markings.
+The complete property and separately counted producers/readers are in `boundary-local-contract.md`.
+
+Every command below used `C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output
+-n ai-generation` before `python`:
+
+| Command | Result |
+| --- | --- |
+| Before repair: `python -m pytest backend/tests/test_comic_rollback.py -k 'base_startup_reads_current_episode and create-vector' --tb=short -q` | 1 failed, 19 deselected in 8.53s; the frozen startup reader rejected perimeter fields |
+| Before repair: `python -m pytest backend/tests/test_comic_export.py -k 'frozen_v1_reader and raster' --tb=short -q` | 1 failed, 14 deselected in 11.50s; the frozen importer rejected perimeter fields |
+| `python -m pytest backend/tests/test_comic_rollback.py backend/tests/test_comic_export.py -k 'base_startup_reads_current_episode or perimeter or frozen_v1_reader or generated_extension_survives or vector_storage_keeps or base_can_restore_removed or layered_package_round_trips' --tb=short -q` | 14 passed, 6 failed, 25 deselected in 212.25s; six new test comparisons needed correction as explained below |
+| `python -m pytest backend/tests/test_comic_rollback.py backend/tests/test_comic_export.py -k 'inline_perimeter_storage and retained or frozen_v1_reader' --tb=short -q` | Corrected checks: 6 passed, 39 deselected in 72.18s |
+| `python -m pytest backend/tests/test_comic_hybrid_api.py -k 'perimeter_reclassification or marked_scene_detail or earlier_perimeter_marking' --tb=short -q` | 8 passed, 53 deselected in 114.66s |
+
+The failed comparisons were in new tests: retained storage JSON omits model defaults, so it must
+be hydrated and validated before comparing complete page models; rendered fixture colors can
+differ from ideal input colors by one byte. The latter check now compares exported PNG bytes
+before and after package import exactly, including page order. An earlier run also exposed a
+wrong import-response key in the new test; it now fetches the returned episode ID. No production
+behavior, guard or tolerance was weakened to obtain a pass. All 20 selected storage/export cases
+and eight perimeter API cases passed across the bounded runs on the final production code.
+
+The final test cleanup audited `test_comic_rollback.py`, `test_comic_export.py` and
+`test_comic_hybrid_api.py`. Creation, save, base edit, removed-page restoration, inline
+normalization, extension reset/pruning and layered import protect distinct boundaries. Existing
+generated-artwork cases still exercise the shared projection. No obsolete or duplicate tests,
+stale skips or expected failures were removed. The complete server gate, final verification and
+renewed user acceptance remain pending; this repair does not claim overall task completion.
