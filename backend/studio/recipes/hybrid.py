@@ -424,6 +424,12 @@ class ComicHybrid:
                 image=self._image(ctx,source);analysis['source']=source
             self._progress(req,ctx,'segmented',analysis=analysis,
                            segmentation={'v':1,'analysis':copy.deepcopy(analysis)})
+        # Fragments skip identity correction, but neither cleanup may erase their recorded extent.
+        for frame,record in zip(frames,analysis['panels'],strict=True):
+            for a,b,c,d in record.get('fragment_boxes',[]):
+                box=(max(frame[0],math.floor(frame[0]+a)),max(frame[1],math.floor(frame[1]+b)),
+                     min(frame[2],math.ceil(frame[0]+c)),min(frame[3],math.ceil(frame[1]+d)))
+                if box[0]<box[2] and box[1]<box[3]:protected.paste(255,box)
         self._progress(req,ctx,'cleanup',analysis=analysis)
         self.sam.release()
         model=getattr(self.faces,'_model',None)

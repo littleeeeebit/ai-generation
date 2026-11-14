@@ -77,3 +77,32 @@ survive borderless/bleed cleanup with the final-export property. The shaped-fram
 case remains. The registered browser fixture now exercises these styles through all three
 production routes; its development result is reported with the repair's current build identity,
 separately from server-owned verification and the earlier accepted real illustration pages.
+
+## Review round 2 repair
+
+F2 exposed a gap between recognizing a hand or foot fragment and protecting its pixels during
+cleanup. Fragments intentionally skip identity segmentation and correction. Their recorded boxes
+now join the page-space protection mask after fresh and recovered segmentation converge. Bounds
+round outward to whole pixels and are clipped to their detected frame; no new model call is added.
+
+The property in `test_recognized_fragments_are_preserved_or_pause_before_final_crops` covers four
+sides, border/padding/interior contact, and fresh/recovered runs. A confirmed-border intersection
+pauses before final cuts. Antialias-only contact preserves every colored fragment pixel, and the
+transformed fragment box remains inside the retained crop. Recovered cases also use fractional
+bounds and a nonzero frame origin, and forbid a new drawing or body detection.
+
+There is one common protection insertion for both segmentation branches. Besides final border
+cleanup, unwanted-text cleanup consumes the augmented mask. The other two fragment consumers,
+identity counting and lettering/tail placement, retain their existing semantics: a fragment is
+counted as a person but is not promoted to a protected head. No segmentation or correction stage,
+retry limit, layout feature or saved original changes.
+
+The repair's development browser check uses synthetic engine output and body detections on an
+owned scratch store. It operates the editor to observe the review pause at a border and export
+the padding-contact case, then compares retained colored pixels and the downloaded page with
+the canonical renderer. Its source/build identities and observations are reported inline for the
+current commit, separately from the server's verification owner and earlier real-page acceptance.
+
+The test cleanup retained the existing mask and coordinate-transform tests: they guard different
+regressions from the new production-path combination. No obsolete tests, duplicates, stale skips
+or stale expected failures were removed.

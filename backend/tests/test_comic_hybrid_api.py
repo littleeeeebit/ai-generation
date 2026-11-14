@@ -135,6 +135,76 @@ def test_final_crops_keep_requested_geometry_across_rendering_routes(world, monk
         assert np.all(pixels==[140,160,180])
 
 
+@pytest.mark.parametrize('side', ['left', 'top', 'right', 'bottom'])
+@pytest.mark.parametrize('contact', ['border', 'padding', 'inside'])
+@pytest.mark.parametrize('resumed', [False, True], ids=['fresh', 'recovered'])
+def test_recognized_fragments_are_preserved_or_pause_before_final_crops(world, monkeypatch, side, contact, resumed):
+    """Recognized body parts cannot lose pixels to final cleanup, fresh or from saved segmentation."""
+    import io
+    import numpy as np
+    from PIL import ImageDraw
+    from studio.jobs.store import Episode
+
+    offset={'border':1,'padding':3,'inside':8}[contact]+(.25 if resumed else 0)
+    def bounds(size):
+        w,h=size
+        return {'left':(offset,h//5,w//2,h*4//5), 'right':(w//2,h//5,w-offset,h*4//5),
+                'top':(w//5,offset,w*4//5,h*3//5), 'bottom':(w//5,h*2//5,w*4//5,h-offset)}[side]
+    blue=(20,80,230)
+    origin=(20,30) if resumed else (0,0)
+    frame=Image.new('RGB',(hybrid.CANVAS[0]-2*origin[0],hybrid.CANVAS[1]-2*origin[1]),(140,160,180));draw=ImageDraw.Draw(frame)
+    draw.rectangle((0,0,frame.width-1,frame.height-1),outline='black',width=3)
+    a,b,c,d=bounds(frame.size);mx,my=(a+c)//2,(b+d)//2
+    draw.rectangle((a+20,b+20,c-21,d-21),fill=blue)
+    tip={'left':(a,my-12,a+22,my+12), 'right':(c-23,my-12,c-1,my+12),
+         'top':(mx-12,b,mx+12,b+22), 'bottom':(mx-12,d-23,mx+12,d-1)}[side]
+    draw.rectangle(tip,fill=blue)
+    source=Image.new('RGB',hybrid.CANVAS,'white');source.paste(frame,origin)
+    calls=[]
+    def drawing(req,ctx):
+        calls.append(req.prompt)
+        return [Output(image=source.copy(),seed=req.seed,params=req.model_dump())]
+    monkeypatch.setattr(world.moss,'run',drawing)
+    recipe=world.c.app.state.queue.pipelines['comic.hybrid']
+    monkeypatch.setattr(recipe.bodies,'persons',lambda image:[(bounds(image.size),.95)])
+    monkeypatch.setattr(recipe.bodies,'raw',lambda image,boxes:(np.zeros((1,133,2)),np.zeros((1,133)),np.asarray(boxes)),raising=False)
+    c=world.c
+    lead=character(c,'Synthetic lead','short hair',[upload(c)])
+    ep=new_episode(c,page_count=1)
+    ep['pages'][0]['panels'][0].update(prompt='close_up, hands, feet',leads=[lead],lines=[])
+    ep['pages'][0]['bubbles']=[]
+    saved=save(c,ep);assert saved.status_code==200,saved.text
+    ep=saved.json()
+    def run(doc,**kwargs):
+        ticket=render_panel(c,doc,**kwargs);assert ticket.status_code==202,ticket.text
+        job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
+        row=c.app.state.store.get(Episode,ep['id']);state=service.state(row)
+        result=state['runs'][state['hybrid_pages'][doc['pages'][0]['id']]]
+        record=result['hybrid']['analysis']['panels'][0]
+        assert record['fragments']==1 and record['people']==[] and record['fragment_boxes']
+        assert not any(a.pipeline in ('sam.mask','inpaint.anima') for a in c.app.state.store.job_artifacts(ticket.json()['job_id']))
+        return get(c,ep),result
+    doc,result=run(ep)
+    if resumed:
+        def no_detection(*args,**kwargs):raise AssertionError('Saved segmentation must not redetect or redraw the fragment')
+        monkeypatch.setattr(recipe.bodies,'persons',no_detection)
+        monkeypatch.setattr(recipe.bodies,'raw',no_detection)
+        monkeypatch.setattr(world.moss,'run',no_detection)
+        doc,result=run(doc,resume=True,count=None)
+    assert len(calls)==1
+    if contact=='border':
+        assert result['status']=='failed' and 'protected artwork' in result['hybrid']['review']
+        assert doc['pages'][0]['panels'][0]['image_id'] is None
+        assert 'cuts' not in result['hybrid'].get('checkpoints',{})
+    else:
+        assert result['status']=='done',result['hybrid'].get('review')
+        panel=doc['pages'][0]['panels'][0]
+        pixels=np.asarray(Image.open(io.BytesIO(c.get(f"/artifacts/{panel['image_id']}/file").content)).convert('RGB'))
+        assert np.count_nonzero(np.all(pixels==blue,axis=2))==np.count_nonzero(np.all(np.asarray(source)==blue,axis=2))
+        fragment=result['hybrid']['detections'][panel['id']]['fragments'][0]
+        assert all(0<=v<=1 for v in fragment)
+
+
 @pytest.mark.parametrize('dependency', ['moss-charref', 'sam2.1-hiera-large', 'snapref-v2a-pre2'])
 def test_readiness_render_and_direct_job_refuse_the_same_missing_file_without_queueing(world, dependency):
     c = world.c;ep = scenery_episode(c, 'anima')
