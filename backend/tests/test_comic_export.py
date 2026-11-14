@@ -123,6 +123,53 @@ def other_app(tmp_path, name="other"):
     return TestClient(create_app(Settings(data_dir=tmp_path / name), registry(), ModelRegistry({})), base_url="http://127.0.0.1")
 
 
+@pytest.fixture(scope='module')
+def perimeter_base_backend(tmp_path_factory):
+    from test_comic_rollback import checkout
+    return checkout(tmp_path_factory, '468fb953e0bfdb0f3114fbd4b2e19d76c3d6d2aa')
+
+
+@pytest.mark.parametrize('intent', ['unclassified', 'raster', 'scene'])
+def test_layered_crops_import_in_the_frozen_v1_reader_without_source_markings(client, tmp_path, perimeter_base_backend, intent):
+    import os
+    import subprocess
+    import sys
+
+    ep = two_pages(client)
+    for page in ep['pages']:
+        page['panels'][0].update(edge_intent=intent, edge_source=17 if intent != 'unclassified' else None)
+    ep = save(client, ep).json()
+    before = done(client, ep, 'png', override_attention=True)
+    original_pages = [fetch(client, before, k).content for k in range(2)]
+    data = layered(client, ep);package = tmp_path / 'episode.zip';package.write_bytes(data)
+    code = '''
+import sys
+from pathlib import Path
+from fastapi.testclient import TestClient
+from studio.api.app import create_app
+from studio.comic import export
+from studio.engine.registry import ModelRegistry
+from studio.pipelines.base import registry
+from studio.settings import Settings
+assert Path(export.__file__).resolve().is_relative_to(Path(sys.argv[1]))
+settings=Settings(data_dir=Path(sys.argv[3]),env_path=Path(sys.argv[3])/'scratch.env')
+with TestClient(create_app(settings,registry(),ModelRegistry({})),base_url='http://127.0.0.1') as c:
+    r=c.post('/comics/import',files={'file':('episode.zip',Path(sys.argv[2]).read_bytes(),'application/zip')})
+    assert r.status_code==201,r.text
+    assert len(c.get('/comics/'+r.json()['episode_id']).json()['pages'])==2
+'''
+    result = subprocess.run([sys.executable, '-c', code, str(perimeter_base_backend), str(package), str(tmp_path / 'base-data')],
+                            env={**os.environ, 'PYTHONPATH': str(perimeter_base_backend)}, capture_output=True, text=True, encoding='utf-8', timeout=120)
+    assert result.returncode == 0, result.stderr
+    with other_app(tmp_path) as other:
+        r = import_zip(other, data);assert r.status_code == 201, r.text
+        imported = other.get(f"/comics/{r.json()['episode_id']}").json()
+        assert [(p['edge_intent'], p['edge_source']) for page in imported['pages'] for p in page['panels']] == [('unclassified', None)] * 2
+        output = done(other, imported, 'png', override_attention=True)
+        assert [fetch(other, output, k).content for k in range(2)] == original_pages
+        assert all(p['image_id'] is not None for page in imported['pages'] for p in page['panels'])
+
+
 def import_zip(client, data: bytes):
     return client.post("/comics/import", files={"file": ("episode-layered.zip", data, "application/zip")})
 

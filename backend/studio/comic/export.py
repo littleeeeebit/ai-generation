@@ -233,7 +233,13 @@ def _package(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> dict:
         "colour_refs": {sid: s["reference_panel_id"] for sid, s in scenes.items() if s["reference_by"] == "accepted" and s["reference_panel_id"]},
         "script": {k: {"accepted": v["accepted"]} for k, v in st.get("script", {}).items() if isinstance(v, dict) and v.get("accepted")},
     }  # fmt: skip
-    return {"pages": [p.model_dump(mode="json") for p in ps], "state": state, "layers": history(ps, st),
+    # Packages carry finished crops, not the retained hybrid composite a perimeter marking classifies.
+    pages = [p.model_dump(mode='json') for p in ps]
+    for page in pages:
+        for panel in page['panels']:
+            panel.pop('edge_intent')
+            panel.pop('edge_source')
+    return {"pages": pages, "state": state, "layers": history(ps, st),
             "settings": es.model_dump(mode="json"), "script": sc.model_dump(mode="json")}  # fmt: skip
 
 

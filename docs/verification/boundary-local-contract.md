@@ -184,3 +184,30 @@ in both directions before repair. It also verifies source reuse, corrected pixel
 export after reprocessing. `test_run_to_end_reprocesses_accepted_perimeter_changes_without_generation`
 covers both directions through the complete runner: accepted artwork is reprocessed, accepted
 again and exported without another drawing or reference correction.
+
+## Review round 7: rollback-compatible perimeter storage
+
+F5 reproduced forbidden perimeter fields in the frozen schema-3 startup reader and the frozen
+version-1 layered importer. The storage property is that every current and retained page document
+remains readable by its declared schema, while current readers recover source-bound perimeter
+markings without losing an older reader's edits.
+
+The shared page projection holds nondefault markings in `stage_state_json.perimeter`, a version-1
+extension indexed by panel ID. Current page reads and removed-page restoration hydrate the
+markings. The three durable producers using this projection are episode creation, ordinary page
+writes and layered import; startup also uses it as a normalization probe. Existing inline branch
+documents normalize once on current startup, before a later rollback. This preserves page content
+and artwork references and never rewrites image files. Default/reset markings need no extension;
+entries absent from both current and retained pages are pruned. Conflicting saves remain atomic.
+
+Separately, layered version 1 exports finished crops without the two perimeter fields. A marking
+classifies the retained hybrid composite, which that package does not carry as a resumable source.
+Both importers retain the finished artwork and reading order; the current importer defaults its
+markings to unclassified. This avoids transporting a misleading source ID or extending version 1
+page documents. No document version, generation stage, layout, retry limit or API model changes.
+
+The property tables cover all three marking states against the actual frozen startup reader and
+version-1 importer. They also cover base edits and removed-page restoration, current/retained
+inline normalization, reset/pruning, stale-save refusal and current layered round trips. Existing
+generated-balloon rollback cases remain because they protect a separate extension in the same
+projection. No tests or stale skips/expected failures were removed in the cleanup audit.

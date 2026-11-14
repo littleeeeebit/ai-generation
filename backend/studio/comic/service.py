@@ -304,7 +304,11 @@ def pages(ep: Episode) -> list[Page]:
 
 def _page_data(raw: list[dict], st: dict) -> list[dict]:
     held = st.get("balloon_art", {}).get("bubbles", {})
+    perimeter = st.get('perimeter', {}).get('panels', {})
     for page in raw:
+        for p in page['panels']:
+            for key, value in perimeter.get(p['id'], {}).items():
+                p.setdefault(key, value)
         for b in page["bubbles"]:
             if b["id"] in held:
                 b.update(held[b["id"]])
@@ -317,11 +321,17 @@ def _dump(ps: list[Page]) -> str:
 
 
 def _page_storage(raw: list[dict], st: dict) -> dict:
-    """Keep v3 pages readable by the Vector-only base, without losing Generated layers."""
-    held = {}
+    """Keep v3 pages readable by the base; newer artwork metadata lives in stage extensions."""
+    held, perimeter = {}, {}
     removed = st.get("script", {}).get("pages", {}).get("removed", [])
     snapshots = [p for entry in removed for p in _page_data(entry["pages"], st)]
     for page in [*raw, *snapshots]:
+        for p in page['panels']:
+            previous = st.get('perimeter', {}).get('panels', {}).get(p['id'], {})
+            marking = {'edge_intent': p.pop('edge_intent', previous.get('edge_intent', 'unclassified')),
+                       'edge_source': p.pop('edge_source', previous.get('edge_source'))}
+            if marking != {'edge_intent': 'unclassified', 'edge_source': None}:
+                perimeter[p['id']] = marking
         for b in page["bubbles"]:
             generated = b.pop("generated", None)
             mode = b.get("mode", "vector")
@@ -332,6 +342,10 @@ def _page_storage(raw: list[dict], st: dict) -> dict:
         st["balloon_art"] = {"version": 1, "bubbles": held}
     else:
         st.pop("balloon_art", None)
+    if perimeter:
+        st['perimeter'] = {'version': 1, 'panels': perimeter}
+    else:
+        st.pop('perimeter', None)
     return {"pages_json": json.dumps(raw, ensure_ascii=False), "stage_state_json": json.dumps(st)}
 
 
@@ -4128,8 +4142,9 @@ def recover(store: Store) -> None:
         if ep.schema_version < SCHEMA_VERSION:
             ep = _upgrade(store, ep)
         snapshots = [p for entry in state(ep).get("script", {}).get("pages", {}).get("removed", []) for p in entry["pages"]]
-        if any("generated" in b or b.get("mode", "vector") != "vector"
-               for p in [*json.loads(ep.pages_json), *snapshots] for b in p["bubbles"]):
+        stored_pages = [*json.loads(ep.pages_json), *snapshots]
+        if any("generated" in b or b.get("mode", "vector") != "vector" for p in stored_pages for b in p["bubbles"]) \
+                or any('edge_intent' in q or 'edge_source' in q for p in stored_pages for q in p['panels']):
             ep = _write(store, ep, ep.revision, pages_json=_dump(pages(ep)))
         if state(ep).get("balloon_art"):
             full = _dump(pages(ep))
