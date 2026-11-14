@@ -212,3 +212,28 @@ retained-attempt recovery and `FRAME_REDRAWS = 4` are unchanged.
 The test cleanup audit covers the four affected geometry, hybrid, hybrid API and export test
 files. The inset-window test is folded into the scene-rectangle property; the other tests
 guard distinct current behavior. No stale skips or expected failures were found.
+
+Focused validation after the final code and cleanup audit:
+
+```text
+C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_boundaries.py backend/tests/test_comic_hybrid.py backend/tests/test_comic_hybrid_api.py backend/tests/test_comic_export.py --tb=short -q
+261 passed in 493.80s (0:08:13)
+```
+
+The development editor check ran with
+`conda run --no-capture-output -n ai-generation python -I artifacts/comic-borders/f3-dev.py`
+on code commit `b5c8905c8d6ba370c7ddf0c05429ba0687a1ea32`. It reused the isolated synthetic
+engine and three-route browser fixture, then operated Draw, preview reload and PNG export
+for two additional scene rectangles. Both retained every source pixel and their complete
+1024 by 1440 content bounds. All five 1702 by 2400 exports matched their previews pixel for
+pixel; the three route pages also matched the intended clean render with their own requested
+margins and edge styles. The agent inspected all previews and the export comparison visually.
+The retained scene outlines are intentional test detail; the route fixtures contain no
+residual raster scaffolding. These are geometry fixtures, not a new illustration-quality or
+narrative acceptance run.
+
+`artifacts/comic-borders/f3-current-head-nmiji_qx/` contains `development-observation.json`,
+`scene-observations.json`, per-page previews/exports and `f3-export-comparison.png`.
+Both browser runs reported zero errors. Hosted calls were disabled, paid calls were zero,
+and both owned servers stopped. This is development evidence; server-owned final verification
+remains pending.
