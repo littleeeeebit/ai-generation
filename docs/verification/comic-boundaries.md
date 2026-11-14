@@ -109,7 +109,7 @@ the editor's Draw button. The existing limits, models and generation stages are 
 | `Fresh border route comparison` page 1, jobs 6 and 10 | Two page redraws before a readable composition; the middle and bottom panels each passed their first frame redraw. Correction and lettering completed. | Preview and PNG inspected. |
 | Same fixture page 2, job 7 | The model returned empty panels and the recipe reported `done`. | Failed visual acceptance; never counted as successful artwork or fallback. |
 | `Fresh nested border comparison`, job 8 | First composition found six frames for eight; the next was accepted and completed without assembly. | Does not exercise fallback. |
-| `Fresh thin-tier border comparison`, job 11 | Fresh drawing of a thin-tier layout previously observed to require assembly. | Still running; fallback acceptance remains open. |
+| `Fresh thin-tier border comparison`, job 11 | All three compositions were refused; the production recipe assembled all four requested frames. Their drawings took 1, 1, 3 and 1 attempts, followed by correction, lettering and final geometry validation. | Preview, corrected result link and PNG inspected; no stray strips or border fragments. |
 
 The window regression first failed with a proposed crop of `(25, 25, 375, 275)` on a 400 × 300
 scene whose window begins 20 px inside its edge. After restricting border evidence to the
@@ -127,12 +127,32 @@ the detected artwork's aspect ratios differ from the requested frames; the perso
 must assess that appearance.
 
 Final-code evidence is `page-2-perimeter-final.png`,
-`fresh-episode-page-1-perimeter-final.png` and their corresponding preview images and browser
-receipts under `artifacts/comic-borders/`. The empty-page export is explicitly named
+`fresh-episode-page-1-perimeter-final.png`, `tier-episode-page-1-final-code.png` and their
+corresponding preview images and browser receipts under `artifacts/comic-borders/`.
+The agent also opened each page's corrected result from its editor link; all three loaded
+at 1024 × 1440 with no browser errors. The empty-page export is explicitly named
 `fresh-episode-page-2-failed-blank.png`. Paid calls and paid spend remain zero.
 
-Successful fresh assembled fallback and the person's three-page visual acceptance remain
-unfinished. No PR has been published.
+The assembled page preserves its narrow tiers, clean frame edges, window mullions, plants,
+retained figures and hands, and the final dialogue balloon. Its requested margins are 102.12 px
+left/right and 120 px top/bottom at 1702 × 2400. The measured dark raster bounds are
+`[99, 117, 1602, 2282]`, within the same one-pixel tolerance for the centered 6 px border.
+Its existing MOSS stages made three refused whole-page compositions and six frame drawings;
+the existing Anima stage made four character corrections. No generation stage or limit changed.
+
+`fresh-three-route-comparison.png` presents the three selected routes, and the adjacent JSON
+records each job, actual export hash, measured raster bounds and requested/resulting geometry.
+The Before column reconstructs the frozen `d368c3c` page renderer on the same final composite,
+including its detected polygons and lettering transforms. It demonstrates the renderer's
+geometry change without introducing a different drawing; it is explicitly an offline
+reconstruction, not a second live run of the old generator. The After column contains the actual
+PNGs downloaded in the production editor. Each exported PNG was also compared pixel-for-pixel
+with the current canonical renderer, and all requested/resulting frame vertices match exactly.
+The earlier actual historical exports remain available in `retained-before-after.png` and the
+unchanged `before-p3-export.png`, `before-p5-export.png` and `before-p7-export.png` diagnostics.
+
+The three production routes have completed visual inspection by the agent. The person's visual
+acceptance and final server verification remain pending. No PR has been published.
 
 ## Focused checks and test cleanup
 
