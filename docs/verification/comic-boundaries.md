@@ -187,6 +187,9 @@ No obsolete, superseded or duplicate cases, stale skips or stale xfails were fou
 
 ## Review round 4 repair
 
+Historical evidence: the round-5 explicit-intent repair below supersedes this gutter-based
+classification. See `boundary-local-contract.md` for the current F1/F3 contract and recheck.
+
 F3 reproduced a false crop of legitimate four-sided perimeter scene detail with no protected
 people. Four long dark sides alone cannot establish a raster frame. Final cleanup now also
 requires exterior evidence: a requested-edge-qualified neighboring strip already removed by

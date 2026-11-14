@@ -3,6 +3,59 @@
 The `comic-boundary-editor` browser flow covers the border and margin change. The existing
 dialogue flow cannot establish this coverage: its assertions concern saved wording and lettering.
 
+## Current perimeter intent contract: F1 and F3
+
+The person approved explicit marking in review round 5. The implementation is in `333dabd`,
+with its UI and blank-panel follow-ups through `465ef0b`. `content_box` no longer uses an
+exterior white gutter to authorize removal of a rectangular perimeter. The round-1 and
+round-4 accounts below and in `comic-boundaries.md` describe historical repairs; the current
+contract in this section supersedes their earlier classification heuristics.
+
+### F1: generated raster frames without exterior gutters
+
+A current-image `raster` marking permits cleanup for full-canvas artwork, including disabled
+vector borders and bleed on all four edges. It does not require exterior pixels. The property
+`test_marked_raster_exports_use_only_requested_vector_borders` covers ten edge styles with
+and without gutters and checks both clean source pixels and the final PNG against the intended
+vector render. With no valid marking, an ambiguous destructive crop pauses before cuts and
+cannot silently attach or export the unclean generated frame as a completed panel.
+
+### F3: legitimate perimeter scene detail with exterior gutters
+
+A current-image `scene` marking preserves every crop pixel regardless of white, colored or
+absent exterior pixels. The property `test_marked_scene_edges_keep_every_pixel_regardless_of_exterior`
+covers ten edge styles, four insets and all three exterior conditions, including aligned
+requested/detected boundaries in the ordinary non-bleed case. The property
+`test_ambiguous_unclassified_or_stale_markings_pause_before_cropping` checks the safe pause
+for missing markings and markings of a different image across the exterior/edge-style table.
+Neither gutters nor the absence of a person protection mask establish semantic intent.
+
+The saved `edge_source` must match the inspected composite. The production recipe passes that
+identity to the one shared final-crop caller. Changing only intent preserves the generation
+hash so saved-stage processing reuses the existing drawing and segmentation; changing the
+image invalidates the marking. Two other outline consumers were audited separately: padding
+synthesis restores the source pixels, and shaped/legacy redraw replaces the interior while
+retaining the original perimeter. They do not use the removed exterior-gutter authorization.
+
+The seven-page synthetic editor comparison and its precise code identities, measurements,
+failure history and verification limits are recorded in the round-5 section of
+`comic-boundaries.md`. Those browser checks remain applicable to documentation-only changes;
+they are development evidence, not server-owned final verification or renewed user acceptance.
+
+The repeated round-5 findings were rechecked on `465ef0b` with:
+
+```text
+C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -m pytest backend/tests/test_comic_boundaries.py -k 'marked_raster_exports or marked_scene_edges or ambiguous_unclassified' --tb=short -q
+230 passed, 31 deselected in 34.40s
+```
+
+This is 20 raster-export cases, 120 scene-preservation cases and 90 pause/refusal cases.
+The test cleanup audit retained these three properties: their outcomes are distinct, and no
+obsolete tests, duplicates, skips or expected failures were introduced by this documentation
+clarification. No rendering, schema, fixture or browser code changed in this recheck.
+
+## Registered flow
+
 The new flow reuses the isolated committed bootstrap, reviewed-tree inventory, frontend build,
 owned subprocesses and receipt writer in `tools/verify_dialogue_local.py`. Its command selects
 `--boundaries` before running that committed entry. Both the parent and backend check the same
@@ -19,6 +72,8 @@ Three scratch episodes cover normal composition, a failed person check that caus
 redraw, and three rejected page compositions followed by assembled fallback. The browser opens
 each episode, selects a panel, presses Draw, waits for the production job, reloads the saved
 page, inspects the rendered canvas and downloads a PNG using the editor's export control.
+If ambiguous perimeter artwork pauses the job, the browser opens the correction image,
+saves an image-bound marking and uses saved-stage processing before reopening and exporting.
 Each page uses its own requested margins rather than a fixed trim.
 The composition page is borderless, the frame-redraw page has a top bleed, and the assembled
 page mixes a right bleed, a borderless panel and a bordered panel.
@@ -57,7 +112,9 @@ The three-row fallback fixture has straight tier gutters and an unambiguous top-
 It is a geometry stress fixture with nearly equal panels, not a narrative page with the dominant
 panel recommended by `docs/knowledge/manga-craft.md`. It makes no claim about narrative rhythm.
 
-## Review round 1 repair
+## Review round 1 repair (historical)
+
+The current explicit-marking contract above supersedes this earlier classification approach.
 
 F1 identified that treating borderless and bleed settings as a cleanup exemption retained
 the generator's rectangular raster outline. The export regression failed before repair.
