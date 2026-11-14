@@ -589,6 +589,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/verification/dialogue-action-roles.md",
+   "b": "docs/verification/dialogue-local-contract.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/verification/hybrid-page-trial.md",
    "b": "docs/verification/moss-readiness.md",
    "kind": "link"
@@ -686,19 +691,22 @@
   "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
   "docs/research/review-expand-structured-order-f1-1.md",
   "docs/research/review-expand-structured-order-f1-2.md",
+  "docs/research/review-preserve-dialogue-action-roles-f2-1.md",
+  "docs/research/review-preserve-dialogue-action-roles-f2-2.md",
   "docs/research/review-secondary-screens-korean-f2-1.md",
   "docs/research/review-tag-adherence-f1-1.md",
   "docs/research/review-tag-expansion-repair-f3-1.md",
   "docs/verification/comic-settings-two-tier.md",
   "docs/verification/delete-episode.md",
+  "docs/verification/dialogue-action-roles.md",
   "docs/verification/episode-style-layer.md",
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 65,
-  "linked": 39,
+  "docs": 69,
+  "linked": 40,
   "read": 8,
-  "orphans": 18,
+  "orphans": 21,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11

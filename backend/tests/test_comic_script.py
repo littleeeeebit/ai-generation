@@ -13,9 +13,6 @@ import pytest
 from conftest import wait_for
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode, save
-from test_expand import FakeServer, completion
-
 from studio.api.app import create_app
 from studio.comic import bubbles, lettering, models, script, service
 from studio.comic.models import (
@@ -44,6 +41,8 @@ from studio.recipes.comic import (
     ComicRender,
 )
 from studio.settings import LOCAL_MODELS, Settings
+from test_comic import FakeDetail, FakeI2I, FakeT2I, get, new_episode, save
+from test_expand import FakeServer, completion
 
 SITUATION = "비 오는 카페에서 두 친구가 오랜만에 만난다."
 
@@ -90,7 +89,8 @@ def world(tmp_path, monkeypatch, servers):
     def gemini(path, body):
         w.gate.wait(10)
         if spoken(body):
-            return 200, completion(w.spoken_answers.pop(0) if w.spoken_answers else '{"lines": []}')
+            reply = w.spoken_answers.pop(0) if w.spoken_answers else '{"lines": []}'
+            return 200, completion(reply(body) if callable(reply) else reply)
         status, content = w.gemini_answers.pop(0)
         return status, completion(content) if status == 200 else {"error": {"message": content}}
 
@@ -899,25 +899,166 @@ def test_short_proses_are_lengthened_by_appended_sentences_before_the_answer_is_
     assert json.loads(fake.sent[1][1]["content"].splitlines()[0])["too short by"] == models.PROSE[0] - 200
 
 
+DIALOGUE_CASES = json.loads((Path(__file__).parent / "fixtures" / "dialogue_roles.json").read_text(encoding="utf-8"))
+def spoken_line(key, text, source="오랜만이야.", meaning=None, rewritten_meaning=None):
+    out = {"key": key, "text": text, "source_text": source}
+    if meaning is not None:  # obsolete self-certificates must never authorize a changed meaning
+        out.update(source_meaning=meaning, rewritten_meaning=meaning if rewritten_meaning is None else rewritten_meaning)
+    return out
+
+
+@pytest.mark.parametrize("case", DIALOGUE_CASES, ids=lambda c: c["id"])
+def test_an_inaccurate_equal_certificate_cannot_authorize_a_meaning_change(case):
+    """A candidate must not change roles or intent merely because its writer approves it."""
+    snap = psnap()
+    snap["leads"].append({"id": 8, "name": "준", "tags": "1boy"})
+    speaker = None if case["speaker"] is None else "c1" if case["speaker"] == "lead:7" else "c2"
+    doc = build_panels(snap, pnl("p1", 1, cast=("c1", "c2"), lines=[
+        {"speaker": speaker, "emotion": case.get("emotion", "normal"), "text": case["source"]}]), *TWO[1:])
+    before = doc.model_dump(mode="json")
+    candidate = spoken_line("L1", case["reversal"], case["source"], case["meaning"])
+    fake = Scripted(spoken=[json.dumps({"lines": [candidate]}, ensure_ascii=False)])
+    usage = script.speak(fake, doc, snap, "gemini", "m", lambda: None, None)
+    assert doc.model_dump(mode="json") == before
+    assert usage["rewritten"] == 0 and len(fake.sent) == 1
+
+
+@pytest.mark.parametrize("case", DIALOGUE_CASES, ids=lambda c: c["id"])
+@pytest.mark.parametrize("reversed_roles", [False, True], ids=["preserved", "reversed"])
+def test_dialogue_meaning_survives_generation_save_and_reopen(world, case, reversed_roles):
+    c = world.c
+    ep, _ = ready(world)
+    first = pnl("p1", 1, cast=("c1", "x1"), lines=[
+        {"speaker": None if case["speaker"] is None else "c1" if case["speaker"] == "lead:7" else "x1",
+         "emotion": case.get("emotion", "normal"), "text": case["source"]}])
+    first["prose"] = PROSE + " " + case["context"]
+    world.gemini_answers.append((200, panels_answer(first, *TWO[1:])))
+    candidate = case["reversal"] if reversed_roles else case["expected"]
+
+    world.spoken_answers.append(json.dumps({"lines": [spoken_line("L1", candidate, case["source"])]}, ensure_ascii=False))
+    ep = finished(world, ep, run_panels(c, ep))
+    assert ep["script"]["panels_status"] == "review"
+    doc = ep["script"]["panels"]
+    actual = doc["panels"][0]["lines"][0]
+    # Only verified reductions may replace the source; broad paraphrases still retain it.
+    expected = case["expected"] if not reversed_roles and case.get("accept_expected") else case["source"]
+    assert actual["text"] == expected
+    assert actual["emotion"] == case.get("emotion", "normal")
+    assert actual["speaker_ref"] == (None if case["speaker"] is None else doc["panels"][0]["cast_refs"][
+        0 if case["speaker"] == "lead:7" else 1])
+    ep = accept_panels(c, ep).json()
+    reopened = get(c, ep)
+    assert reopened["script"]["panels"] == doc
+    assert reopened["pages"][0]["panels"][0]["lines"][0] == actual
+    assert len([call for call in world.gemini.calls if spoken(call[1])]) == 1
+    primary = scripted(world.gemini.calls)[0][1]["messages"][0]["content"]
+    assert primary.startswith(script.KOREAN_DIALOGUE)  # native dialogue is written before image instructions
+
+
+@pytest.mark.parametrize("source, candidate", [
+    pytest.param("나는 아이를 학교 앞까지 데려다줄게.", "나는 아이 학교 앞까지 데려다줄게.", id="nominal_object"),
+    pytest.param("내가 너를 학교 앞에서 도와줄게.", "내가 너 학교 앞에서 도와줄게.", id="personal_object"),
+])
+def test_object_boundaries_survive_generation_save_and_reopen(world, source, candidate):
+    c = world.c
+    ep, _ = ready(world)
+    first = pnl("p1", 1, cast=("c1", "x1"), lines=[line(source)])
+    world.gemini_answers.append((200, panels_answer(first, *TWO[1:])))
+    world.spoken_answers.append(json.dumps({"lines": [spoken_line("L1", candidate, source)]}, ensure_ascii=False))
+    ep = finished(world, ep, run_panels(c, ep))
+    assert ep["script"]["panels_status"] == "review"
+    doc = ep["script"]["panels"]
+    assert doc["panels"][0]["lines"][0]["text"] == source
+    usage = ep["script"]["panels_run"]["usage"]["calls"][-1]
+    assert usage["rewritten"] == 0 and usage["retained"] == [{"key": "L1", "reason": "surface"}]
+    ep = accept_panels(c, ep).json()
+    reopened = get(c, ep)
+    assert reopened["script"]["panels"] == doc
+    assert reopened["pages"][0]["panels"][0]["lines"] == doc["panels"][0]["lines"]
+    assert len([call for call in world.gemini.calls if spoken(call[1])]) == 1
+
+
+def test_a_lost_cause_or_beneficiary_in_the_actual_live_candidate_keeps_the_source():
+    snap = psnap()
+    snap["leads"].append({"id": 8, "name": "준", "tags": "1boy"})
+    source = "나도 내 상자가 무거워서 못 들어 줘."
+    doc = build_panels(snap, pnl("p1", 1, lines=[line(source)]), *TWO[1:])
+    meaning = {"actor": "lead:7", "recipient": "lead:8", "action": "상자를 들어 주다", "speech_act": "statement",
+               "qualifiers": "내 상자가 무거워서 상대의 상자를 더 들 수 없음", "tense": "present", "negated": True, "register_level": "informal"}
+    candidate = spoken_line("L1", "상자가 무거워서 못 들어.", source, meaning)
+    fake = Scripted(spoken=[json.dumps({"lines": [candidate]}, ensure_ascii=False)])
+    result = script.speak(fake, doc, snap, "gemini", "m", lambda: None, None)
+    assert doc.panels[0].lines[0].text == source and result["rewritten"] == 0
+    assert result["retained"] == [{"key": "L1", "reason": "surface"}]
+
+
+def test_the_live_narration_candidate_cannot_change_past_tense_to_present():
+    snap = psnap()
+    case = DIALOGUE_CASES[7]
+    doc = build_panels(snap, pnl("p1", 1, lines=[{"speaker": None, "emotion": "narration", "text": case["source"]}]), *TWO[1:])
+    # The actual model labelled both readings past, even though its candidate was present tense.
+    candidate = spoken_line("L1", "비가 내린다.", case["source"], case["meaning"])
+    fake = Scripted(spoken=[json.dumps({"lines": [candidate]}, ensure_ascii=False)])
+    result = script.speak(fake, doc, snap, "gemini", "m", lambda: None, None)
+    assert doc.panels[0].lines[0].text == case["source"] and result["rewritten"] == 0
+    assert result["retained"] == [{"key": "L1", "reason": "surface"}]
+
+
+@pytest.mark.parametrize("problem", ["duplicate", "wrong_source", "punctuation", "blank", "over_limit"])
+def test_untrusted_dialogue_answers_keep_the_original_without_retry(problem):
+    snap = psnap()
+    doc = build_panels(snap, *TWO)
+    before = doc.model_dump(mode="json")
+    item = spoken_line("L1", "오랜만.")
+    if problem == "wrong_source":
+        item["source_text"] = "다른 원문."
+    elif problem == "punctuation":
+        item["text"] = "오랜만?"
+    elif problem == "blank":
+        item["text"] = " "
+    elif problem == "over_limit":
+        item["text"] = "가" * 41 + "."
+    fake = Scripted(spoken=[json.dumps({"lines": [item, item] if problem == "duplicate" else [item]})])
+    usage = script.speak(fake, doc, snap, "gemini", "m", lambda: None, None)
+    assert doc.model_dump(mode="json") == before and usage["rewritten"] == 0
+    assert len(fake.sent) == 1
+
+
+def test_a_dialogue_pass_that_cannot_fit_keeps_the_source_without_extra_calls():
+    snap = psnap()
+    doc = build_panels(snap, *TWO)
+    before = doc.model_dump(mode="json")
+    fake = Scripted()
+    usage = script.speak(fake, doc, snap, "local", "m", lambda: None, 512)
+    assert usage["rewritten"] == 0 and "token budget" in usage["refused"][0]
+    assert not fake.sent and doc.model_dump(mode="json") == before
+
+
 def test_the_lines_are_rewritten_as_spoken_korean_within_the_limits_in_one_more_call():
     # Fifth run, 2026-11-09: the person found the lines translationese. One call instructed in
     # Korean (script.SPOKEN) rewrites them; who speaks, how, the order and the limits stay.
     snap = psnap()
-    said = lambda *xs: json.dumps({"lines": [{"key": k, "text": t} for k, t in xs]}, ensure_ascii=False)
-    first = script.generate_panels(Scripted(panels_answer()), snap, [], [], "gemini", "m", lambda: None, None)[0]
+    answer = panels_answer(pnl("p1", 1, lines=[line("나는 네 짐을 들어 줄게.")]), *TWO[1:])
+    first = script.generate_panels(Scripted(answer), snap, [], [], "gemini", "m", lambda: None, None)[0]
     before = [(x.speaker_ref, x.emotion, x.text) for p in first.panels for x in p.lines]
-    over = "가" * (snap["limits"]["max_chars"] + 1)
-    fake = Scripted(panels_answer(), spoken=[said(("L1", " 오랜만. "), ("L2", over), ("L9", "없는 키"))])
+    over = "가" * (snap["limits"]["max_chars"] + 1) + "."
+    said = json.dumps({"lines": [spoken_line("L1", " 난 네 짐을 들어 줄게. ", before[0][2]),
+                                 spoken_line("L2", over, before[1][2]), spoken_line("L9", "없는 키")]}, ensure_ascii=False)
+    fake = Scripted(answer, spoken=[said])
     doc, usage = script.generate_panels(fake, snap, [], [], "gemini", "m", lambda: None, None)
     after = [(x.speaker_ref, x.emotion, x.text) for p in doc.panels for x in p.lines]
-    assert after[0] == (*before[0][:2], "오랜만.") and after[1:] == before[1:]  # over the limit or unknown: kept
-    assert usage[-1] == {"tokens_out": 1, "spoken": len(before), "rewritten": 1}
+    assert after[0] == (*before[0][:2], "난 네 짐을 들어 줄게.") and after[1:] == before[1:]  # over the limit or unknown: kept
+    assert usage[-1] == {"tokens_out": 1, "spoken": len(before), "rewritten": 1,
+                         "retained": [{"key": "L2", "reason": "format"}]}
     system, user = fake.sent[-1]
     assert system["content"] == script.SPOKEN.format(max_chars=snap["limits"]["max_chars"])
-    listed = [json.loads(x) for x in user["content"].splitlines() if x.startswith("{")]
+    listed = [json.loads(x) for x in user["content"].splitlines() if x.startswith("{") and "key" in json.loads(x)]
     assert [x["key"] for x in listed] == [f"L{i}" for i in range(1, len(before) + 1)] and listed[0]["text"] == before[0][2]
+    context = next(json.loads(x) for x in user["content"].splitlines() if x.startswith('{"panel"'))
+    assert context["prose"] == first.panels[0].prose and context["action"] == first.panels[0].action_tags
+    assert context["composition"] == first.panels[0].composition and listed[0]["speaker"] == before[0][0]
     # A refused answer keeps every line, and the script still comes back.
-    refused = Scripted(panels_answer(), spoken=["not json"])
+    refused = Scripted(answer, spoken=["not json"])
     doc, usage = script.generate_panels(refused, snap, [], [], "gemini", "m", lambda: None, None)
     assert [(x.speaker_ref, x.emotion, x.text) for p in doc.panels for x in p.lines] == before and "refused" in usage[-1]
 
@@ -1372,18 +1513,18 @@ def test_two_invalid_panel_answers_keep_the_accepted_script(world):
     assert ep["script"]["panels"]["panels"][0]["lines"][0]["text"] == "오랜만이야."
 
 
-@pytest.mark.parametrize("rewrite, stored", [
-    ("가\n" * 11 + "나", "오랜만이야."),  # within max_chars, over MAX_BREAKS: refused, the line keeps its text
-    ("가\x07나", "오랜만이야."),        # a control character: refused
-    ("오랜만.\r\n잘 지냈어?", "오랜만.\n잘 지냈어?"),  # valid: stored as Line normalises it
+@pytest.mark.parametrize("source, rewrite, stored", [
+    ("오랜만이야.", "가\n" * 11 + "나.", "오랜만이야."),  # within max_chars, over MAX_BREAKS
+    ("오랜만이야.", "가\x07나.", "오랜만이야."),  # a control character
+    ("나는 도와줄게.\n너는 좀 쉬어.", "난 도와줄게.\r\n넌 좀 쉬어.", "난 도와줄게.\n넌 좀 쉬어."),
 ], ids=["over_max_breaks", "control_character", "valid_crlf"])
-def test_a_dialogue_rewrite_is_stored_only_as_a_valid_line_and_the_episode_reopens(world, rewrite, stored):
+def test_a_dialogue_rewrite_is_stored_only_as_a_valid_line_and_the_episode_reopens(world, source, rewrite, stored):
     # Review round 1: the dialogue pass assigned its rewrite past Line's validators, so a rewrite
     # within max_chars but over MAX_BREAKS was stored and every later read of the episode failed.
     c = world.c
     ep, _ = ready(world)
-    world.gemini_answers.append((200, panels_answer()))
-    world.spoken_answers.append(json.dumps({"lines": [{"key": "L1", "text": rewrite}]}, ensure_ascii=False))
+    world.gemini_answers.append((200, panels_answer(pnl("p1", 1, lines=[line(source)]), *TWO[1:])))
+    world.spoken_answers.append(json.dumps({"lines": [spoken_line("L1", rewrite, source)]}, ensure_ascii=False))
     ep = finished(world, ep, run_panels(c, ep))
     assert ep["script"]["panels_status"] == "review" and ep["script"]["panels"]["panels"][0]["lines"][0]["text"] == stored
     reopened = c.get(f"/comics/{ep['id']}")  # read back from the store

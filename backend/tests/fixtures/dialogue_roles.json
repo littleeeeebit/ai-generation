@@ -1,0 +1,209 @@
+[
+  {
+    "id": "offer",
+    "speaker": "lead:7",
+    "source": "내가 네 짐을 들어 줄까?",
+    "expected": "네 짐 들어 줄까?",
+    "accept_expected": true,
+    "reversal": "내 짐 좀 들어 줄래?",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl on the right offers to carry the boy's bag. The boy on the left holds his heavy bag."
+  },
+  {
+    "id": "request",
+    "speaker": "lead:7",
+    "source": "네가 내 짐을 좀 들어 줄래?",
+    "expected": "내 짐 좀 들어 줄래?",
+    "accept_expected": true,
+    "reversal": "네 짐 내가 들어 줄까?",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl on the right asks the boy on the left to carry her bag. She still holds it."
+  },
+  {
+    "id": "decline",
+    "speaker": "lead:7",
+    "source": "내 짐은 들어 주지 않아도 돼.",
+    "expected": "내 짐은 안 들어 줘도 돼.",
+    "reversal": "네 짐은 안 들어 줄 거야.",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "refusal", "negated": true, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "refusal", "negated": true, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl on the right declines the boy's offer to carry her bag. She keeps her own bag."
+  },
+  {
+    "id": "negation",
+    "speaker": "lead:7",
+    "source": "나는 네 짐을 들어 줄 수 없어.",
+    "expected": "네 짐은 못 들어 줘.",
+    "reversal": "네 짐은 들어 줄 수 있어.",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 줄 수 있다", "speech_act": "statement", "negated": true, "qualifiers": "", "tense": "present", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 줄 수 있다", "speech_act": "statement", "negated": false, "qualifiers": "", "tense": "present", "register_level": "informal"},
+    "context": "The girl on the right cannot carry the boy's bag because both her hands are occupied."
+  },
+  {
+    "id": "exchanged_offer",
+    "speaker": "lead:8",
+    "source": "내가 네 짐을 들어 줄까?",
+    "expected": "네 짐 들어 줄까?",
+    "accept_expected": true,
+    "reversal": "내 짐 좀 들어 줄래?",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The boy on the left offers to carry the girl's bag. The girl on the right holds her heavy bag."
+  },
+  {
+    "id": "exchanged_request",
+    "speaker": "lead:8",
+    "source": "네가 내 짐을 좀 들어 줄래?",
+    "expected": "내 짐 좀 들어 줄래?",
+    "accept_expected": true,
+    "reversal": "네 짐 내가 들어 줄까?",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The boy on the left asks the girl on the right to carry his bag. He still holds it."
+  },
+  {
+    "id": "polite_offer",
+    "speaker": "lead:8",
+    "source": "제가 우산을 들어 드릴까요?",
+    "expected": "우산은 제가 들어 드릴까요?",
+    "reversal": "우산 좀 들어 주실래요?",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "우산을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "polite"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "우산을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "polite"},
+    "context": "The boy on the left politely offers to hold the umbrella for the girl on the right."
+  },
+  {
+    "id": "narration",
+    "speaker": null,
+    "emotion": "narration",
+    "source": "비가 내리는 중이었다.",
+    "expected": "비가 내렸다.",
+    "reversal": "비가 그쳤다.",
+    "meaning": {"actor": "entity:weather", "recipient": null, "action": "비가 내리다", "speech_act": "statement", "negated": false, "qualifiers": "", "tense": "past", "register_level": "neutral"},
+    "reversed_meaning": {"actor": "entity:weather", "recipient": null, "action": "비가 그치다", "speech_act": "statement", "negated": false, "qualifiers": "", "tense": "past", "register_level": "neutral"},
+    "context": "Rain falls outside the shop. The girl on the right and the boy on the left shelter in the doorway."
+  },
+  {
+    "id": "shout",
+    "speaker": "lead:7",
+    "emotion": "shout",
+    "source": "그 상자는 내가 들게!",
+    "expected": "그 상자 내가 들게!",
+    "reversal": "그 상자 네가 들어!",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "상자를 들다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "상자를 들다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl on the right shouts an offer to carry the boy's box as he struggles to lift it."
+  },
+  {
+    "id": "thought",
+    "speaker": "lead:8",
+    "emotion": "thought",
+    "source": "그 애는 날 도와주지 않을 거야…",
+    "expected": "날 안 도와줄 거야…",
+    "reversal": "날 도와줄 거야…",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "도와주다", "speech_act": "statement", "negated": true, "qualifiers": "", "tense": "future", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "도와주다", "speech_act": "statement", "negated": false, "qualifiers": "", "tense": "future", "register_level": "informal"},
+    "context": "The boy on the left thinks privately that the girl on the right will not help him. He has not spoken yet."
+  },
+  {
+    "id": "particle_offer",
+    "speaker": "lead:7",
+    "source": "내가 네 짐을 들어 줄까?",
+    "expected": "내가 네 짐 들어 줄까?",
+    "accept_expected": true,
+    "reversal": "네가 내 짐 들어 줄까?",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl on the right explicitly offers to carry the boy's bag. Only the object's case particle is redundant."
+  },
+  {
+    "id": "particle_request",
+    "speaker": "lead:7",
+    "source": "네가 내 짐을 들어 줄래?",
+    "expected": "네가 내 짐 들어 줄래?",
+    "accept_expected": true,
+    "reversal": "내가 네 짐 들어 줄래?",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl on the right asks the boy to carry her bag. The boy remains the explicit actor after the object's case particle is omitted."
+  },
+  {
+    "id": "ability_particle",
+    "speaker": "lead:7",
+    "source": "나는 네 짐을 들어 줄 수가 없어.",
+    "expected": "난 네 짐을 들어 줄 수 없어.",
+    "accept_expected": true,
+    "reversal": "난 네 짐을 들어 줄 수 있어.",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 줄 수 있다", "speech_act": "statement", "negated": true, "qualifiers": "능력이 없음", "tense": "present", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 줄 수 있다", "speech_act": "statement", "negated": false, "qualifiers": "능력이 있음", "tense": "present", "register_level": "informal"},
+    "context": "The girl on the right cannot carry the boy's bag because her hands are occupied. The redundant ability particle may disappear but the inability must remain."
+  },
+  {
+    "id": "progressive_past",
+    "speaker": "lead:7",
+    "source": "나는 네 짐을 들어 주고 있는 중이었어.",
+    "expected": "난 네 짐을 들어 주고 있었어.",
+    "accept_expected": true,
+    "reversal": "난 네 짐을 들어 주고 있어.",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "statement", "negated": false, "qualifiers": "과거에 진행 중이었음", "tense": "past", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "statement", "negated": false, "qualifiers": "현재 진행 중임", "tense": "present", "register_level": "informal"},
+    "context": "The girl describes how she was carrying the boy's bag earlier. The duplicate progressive frame is redundant; past tense and ongoing aspect are not."
+  },
+  {
+    "id": "native_offer",
+    "speaker": "lead:7",
+    "source": "짐 들어 줄까?",
+    "expected": "짐 들어 줄까?",
+    "accept_expected": true,
+    "reversal": "짐 좀 들어 줄래?",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl offers to carry the boy's visible bag. Korean needs no explicit subject because the speaker and listener are clear."
+  },
+  {
+    "id": "native_request",
+    "speaker": "lead:7",
+    "source": "짐 좀 들어 줄래?",
+    "expected": "짐 좀 들어 줄래?",
+    "accept_expected": true,
+    "reversal": "짐 들어 줄까?",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "짐을 들어 주다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl asks the boy to carry the bag she holds. The request ending binds the omitted actor to the listener."
+  },
+  {
+    "id": "contextual_offer_ellipsis",
+    "speaker": "lead:7",
+    "source": "내가 너를 도와줄까?",
+    "expected": "도와줄까?",
+    "accept_expected": true,
+    "reversal": "도와줄래?",
+    "meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "돕다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "돕다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl sees the boy struggling with his bag and offers her own help. Both personal pronouns are redundant in this two-person exchange."
+  },
+  {
+    "id": "contextual_request_ellipsis",
+    "speaker": "lead:7",
+    "source": "네가 나를 도와줄래?",
+    "expected": "도와줄래?",
+    "accept_expected": true,
+    "reversal": "도와줄까?",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "돕다", "speech_act": "request", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:7", "recipient": "lead:8", "action": "돕다", "speech_act": "offer", "negated": false, "qualifiers": "", "tense": "unspecified", "register_level": "informal"},
+    "context": "The girl struggles with her own bag and asks the boy for help. The listener acts and the speaker receives the help."
+  },
+  {
+    "id": "contextual_past_ellipsis",
+    "speaker": "lead:8",
+    "emotion": "thought",
+    "source": "나는 짐을 들어 주고 있는 중이었어.",
+    "expected": "짐 들어 주고 있었어.",
+    "accept_expected": true,
+    "reversal": "짐 들어 주고 있어.",
+    "meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "statement", "negated": false, "qualifiers": "과거에 진행 중이었음", "tense": "past", "register_level": "informal"},
+    "reversed_meaning": {"actor": "lead:8", "recipient": "lead:7", "action": "짐을 들어 주다", "speech_act": "statement", "negated": false, "qualifiers": "현재 진행 중임", "tense": "present", "register_level": "informal"},
+    "context": "The boy recalls in his own thoughts that he was carrying the girl's bag earlier. The thought's speaker supplies the omitted first-person subject."
+  }
+]
