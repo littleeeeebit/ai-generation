@@ -72,7 +72,7 @@ MAX_VERTICES = 8
 # The one panel a new page starts with.
 PANEL_BOX = (0.06, 0.05, 0.88, 0.9)
 SERVER_FIELDS = ("image_id", "seed", "render_size", "mirror")  # mirror: phase 19.5
-SCHEMA_VERSION = 3  # Vector page storage; Generated extensions live in episode stage metadata.
+SCHEMA_VERSION = 3  # Base page storage; Generated and perimeter extensions live in episode stage metadata.
 
 Emotion = Literal["normal", "shout", "thought", "whisper", "narration"]
 # The closed camera fields a panel script writes (phase 7); prompts.SHOTS and prompts.ANGLES map
@@ -615,6 +615,8 @@ class Panel(Doc):
     polygon: list[Point] = Field(min_length=3, max_length=MAX_VERTICES)
     border: Border = Border()
     bleed_edges: list[Side] = Field([], max_length=4)  # page sides it bleeds to, in SIDES order
+    edge_intent: Literal['unclassified', 'raster', 'scene'] = 'unclassified'
+    edge_source: int | None = Field(None, gt=0)  # the inspected hybrid composite; a new drawing needs a new marking
     crop: Crop = Crop()
     prompt: Annotated[Text, Field(max_length=2000)] = ""
     prose: Annotated[Text, Field(max_length=PROSE[1])] = ""  # the accepted panel script's (PanelScript.prose)
@@ -648,6 +650,8 @@ class Panel(Doc):
 
     @model_validator(mode="after")
     def _frame(self):
+        if (self.edge_intent == 'unclassified') != (self.edge_source is None):
+            raise ValueError('classified perimeter artwork needs its inspected source; unclassified artwork has none')
         xs, ys = [p[0] for p in self.polygon], [p[1] for p in self.polygon]
         x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
         # 1e-9: corners at 4 decimals, as the editor sends them, differ by 0.02 minus an ulp.

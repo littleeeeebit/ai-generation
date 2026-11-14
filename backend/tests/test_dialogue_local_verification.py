@@ -168,6 +168,19 @@ def commit_index(repo):
     return subprocess.check_output([str(local.GIT), "rev-parse", "HEAD"], cwd=repo, text=True).strip()
 
 
+def test_boundary_fixture_is_measured_before_it_can_be_imported(reviewed_repo, monkeypatch):
+    repo, _ = reviewed_repo
+    helper = repo / "tools/verify_comic_boundaries.py"
+    helper.write_text("raise RuntimeError('The boundary helper was imported')\n", encoding="utf-8")
+    subprocess.run([str(local.GIT), "add", helper.name], cwd=helper.parent, check=True)
+    monkeypatch.setenv("WIKI_VERIFICATION_HEAD", commit_index(repo))
+    file = repo / "backend/runtime.py"
+    index_flags(repo, "backend/runtime.py", "skip")
+    file.write_text("changed\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="Runtime inputs differ"):
+        local.boundary_helper()
+
+
 def test_staged_change_is_refused_even_when_worktree_bytes_match_head(reviewed_repo, tmp_path, capsys):
     repo, head = reviewed_repo
     file = repo / "backend/runtime.py"
@@ -477,8 +490,9 @@ def test_registered_startup_denies_unreviewed_inputs_without_importing_shadow_mo
     assert not artifact.exists()
 
 
-@pytest.fixture
-def registered_repo(reviewed_repo):
+@pytest.fixture(params=["comic-dialogue-editor", "comic-boundary-editor"])
+def registered_repo(reviewed_repo, request, monkeypatch):
+    monkeypatch.setattr(local, "FLOW", request.param)
     repo, _ = reviewed_repo
     (repo / "tools/verify_dialogue_local.py").write_bytes(Path(local.__file__).read_bytes())
     manifest = Path(local.__file__).parents[1] / "verification.json"

@@ -33,12 +33,19 @@ def _bands(values):
     return [(int(a), int(b)) for a, b in edges.reshape(-1, 2)]
 
 
-def _gutters(white, ink, gap):
+def _gutters(white, ink, gap, requested=()):
     """Allow small art intrusions, but require frame ink beside an interior gutter."""
     found = []
     reach = max(6, gap * 3)
     for a, b in _bands(white > .88):
         if b - a < gap:
+            continue
+        # A requested outer border followed by white sky and a horizon is still one scene.
+        if any((0 <= a-lo <= SOFT_ROWS + BORDER_WIDTH*(hi-lo) and b < hi
+                and np.any(ink[max(0, math.floor(lo)-SOFT_ROWS):a] > .65))
+               or (0 <= hi-b <= SOFT_ROWS + BORDER_WIDTH*(hi-lo) and a > lo
+                   and np.any(ink[b:min(len(ink), math.ceil(hi)+SOFT_ROWS)] > .65))
+               for lo, hi in requested):
             continue
         before = a == 0 or np.any(ink[max(0, a-reach):a] > .65)
         after = b == len(white) or np.any(ink[b:min(len(ink), b+reach)] > .65)
@@ -76,7 +83,9 @@ def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, in
     white = pixels.min(axis=2) >= 244
     ink = pixels.max(axis=2) < INK
     gap = max(2, round(min(w, h) * .003))
-    rows = _gutters(white.mean(axis=1), ink.mean(axis=1), gap)
+    wanted = [(min(x for x, _ in p), min(y for _, y in p),
+               max(x for x, _ in p), max(y for _, y in p)) for p in requested] if requested else []
+    rows = _gutters(white.mean(axis=1), ink.mean(axis=1), gap, [(b,d) for a,b,c,d in wanted])
     tiers, start = [], 0
     for a, b in [*rows, (h, h)]:
         if a - start >= h * MIN_FRAME[1]:
@@ -84,7 +93,8 @@ def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, in
         start = b
     found = []
     for top, bottom in tiers:
-        columns = _gutters(white[top:bottom].mean(axis=0), ink[top:bottom].mean(axis=0), gap)
+        columns = _gutters(white[top:bottom].mean(axis=0), ink[top:bottom].mean(axis=0), gap,
+                           [(a,c) for a,b,c,d in wanted if b < bottom and d > top])
         row, start = [], 0
         for a, b in [*columns, (w, w)]:
             if a - start >= w * MIN_FRAME[0]:
@@ -95,7 +105,7 @@ def frames(image: Image.Image, count: int, requested=None) -> list[tuple[int, in
         found = _shared_borders(ink, found, count, requested)
     if len(found) != count:
         raise Review(f"found {len(found)} readable frames for {count} scripted panels; inspect the page borders")
-    return [_trim_strips(white, ink, f, gap) for f in found]
+    return [_trim_strips(white, ink, f, gap, r) for f, r in zip(found, wanted or [None] * count, strict=True)]
 
 
 # Live: MOSS drew a thin empty strip panel (6% of the frame high) above a frame, against its border;
@@ -105,7 +115,7 @@ BLANK_ROW = .97  # the white share of a row (or column) of the strip
 SOFT_ROWS = 2  # rows a line's anti-aliased edge spans (live: one grey row each side of a 4-row line)
 
 
-def _trim_strips(white, ink, box, gap):
+def _trim_strips(white, ink, box, gap, requested=None):
     """The frame without an empty strip panel along any side: from the edge inward, its border line,
     at least `gap` blank rows (a gutter's width, as frames reads gutters), then another full line
     before the art. A white sky beside the border (no second line) is art and stays."""
@@ -130,8 +140,16 @@ def _trim_strips(white, ink, box, gap):
         names = [k for k, *_ in runs]
         # border line (or none at the very edge), blank, a second line, then the art
         first = 1 if names[:1] == ["line"] else 0
+        if requested is not None and names[:1] == ["art"]:
+            # A neighbouring picture may precede the gutter; the requested edge must favour
+            # its far border. Without that evidence, parallel scene lines stay scene detail.
+            first = 2 if names[1:3] == ["line", "white"] else first
         if names[first:first + 3] == ["white", "line", "art"] and runs[first][2] >= gap:
             inner = start + step * runs[first + 1][1]  # where the second line begins
+            if requested is not None:
+                edge = requested[axis + (0 if step > 0 else 2)]
+                near = start + step * (runs[first - 1][1] if first else 0)
+                if abs(edge - inner) >= abs(edge - near):continue
             out[axis + (0 if step > 0 else 2)] = inner if step > 0 else inner + 1
     return tuple(out)
 
@@ -581,6 +599,104 @@ def outline(a: np.ndarray) -> tuple[int, int, int, int]:
 
     rows, cols = ink.mean(axis=1), ink.mean(axis=0)
     return depth(rows), depth(rows[::-1]), depth(cols), depth(cols[::-1])
+
+
+def rectangular(polygon):
+    return len(polygon) == 4 and len({x for x, _ in polygon}) == 2 and len({y for _, y in polygon}) == 2
+
+
+def content_box(image, box, polygon, requested, protected, *, source=None):
+    """Remove explicitly marked raster scaffolding after the final composite.
+    Shaped outlines stay intact; the compositor clips them to the requested shaped frame."""
+    # Raster scaffolding is removed even when the requested vector outline has no stroke.
+    if not all(rectangular(p) for p in (polygon, requested.polygon)):
+        return tuple(box)
+    intent=requested.edge_intent if source is not None and requested.edge_source==source else 'unclassified'
+    if intent=='scene':
+        return tuple(box)
+    pixels = np.asarray(image.convert('RGB'))
+    wanted = (min(x for x, _ in requested.polygon) * image.width, min(y for _, y in requested.polygon) * image.height,
+              max(x for x, _ in requested.polygon) * image.width, max(y for _, y in requested.polygon) * image.height)
+    white=pixels.min(axis=2)>=244
+    gap=max(2,round(min(image.size)*.003))
+    a,b,c,d = _trim_strips(white, pixels.max(axis=2) < INK, box, gap, wanted)
+    # Gutter detection can end immediately before the border's last raster rows/columns.
+    # Include that small halo as evidence, while the returned crop stays inside its frame.
+    halo=SOFT_ROWS*2
+    ha,hb,hc,hd=max(0,a-halo),max(0,b-halo),min(image.width,c+halo),min(image.height,d+halo)
+    ink = pixels[hb:hd,ha:hc].max(axis=2) < INK
+    rows,cols = ink.mean(axis=1),ink.mean(axis=0)
+    starts=[np.flatnonzero(side[:max(1,round(len(side)*STRIP_BAND))] >= SHARED_BORDER)
+            for side in (rows,rows[::-1],cols,cols[::-1])]
+    # Four sides must lie at the detected perimeter; an inset window is still scene detail.
+    if not all(len(side) and side[0] <= halo+SOFT_ROWS for side in starts):
+        return tuple(box)
+    t,bottom,l,r = [int(side[0]) for side in starts]
+    trimmed=(a,b,c,d)
+    a,b,c,d = ha+l,hb+t,hc-r,hd-bottom
+    t,bottom,l,r = outline(pixels[b:d,a:c])
+    inside = (max(trimmed[0],a+l),max(trimmed[1],b+t),min(trimmed[2],c-r),min(trimmed[3],d-bottom))
+    if intent=='unclassified' and inside!=tuple(box):
+        raise Review(f'panel {requested.order+1}: perimeter artwork is unclassified for this image. '
+                     'Inspect the correction result, choose Raster frame or Scene edges in Perimeter artwork, '
+                     'then use saved-stage processing; no new drawing is needed.')
+    field = np.asarray(protected.crop(box)).copy()
+    person = protected.crop(box).getbbox()
+    if person:
+        # Antialias padding may yield to artwork; the confirmed border itself never does.
+        left,top,right,bottom_edge = (v+off for v,off in zip(person,(box[0],box[1],box[0],box[1])))
+        inside = (max(trimmed[0],a+max(0,l-SOFT_ROWS),min(inside[0],left)),
+                  max(trimmed[1],b+max(0,t-SOFT_ROWS),min(inside[1],top)),
+                  min(trimmed[2],c-max(0,r-SOFT_ROWS),max(inside[2],right)),
+                  min(trimmed[3],d-max(0,bottom-SOFT_ROWS),max(inside[3],bottom_edge)))
+    if inside[0] >= inside[2] or inside[1] >= inside[3]:
+        raise Review('frame border cleanup left no artwork; inspect its bounds')
+    x0,y0,x1,y1 = inside
+    field[y0-box[1]:y1-box[1],x0-box[0]:x1-box[0]] = 0
+    if field.any():
+        raise Review('frame border cleanup would cut protected artwork; inspect its bounds')
+    return inside
+
+
+def reframe_annotations(frames, contents, annotations, detections, panel_ids):
+    """Move lettering protection with the actual final crops, without redetecting or redrawing."""
+    for old,new,heads,pid in zip(frames,contents,annotations,panel_ids,strict=True):
+        dx,dy = new[0]-old[0],new[1]-old[1]
+        w,h = old[2]-old[0],old[3]-old[1]
+        nw,nh = new[2]-new[0],new[3]-new[1]
+        for head in heads:
+            head['head'] = [v-off for v,off in zip(head['head'],(dx,dy,dx,dy))]
+        rec = detections[pid]
+        def moved(box):
+            return [(v*size-off)/span for v,size,off,span in zip(box,(w,h,w,h),(dx,dy,dx,dy),(nw,nh,nw,nh))]
+        for key in ('faces','bodies','identified_people'):
+            for item in rec[key]:item['box'] = moved(item['box'])
+        rec['fragments'] = [moved(box) for box in rec['fragments']]
+        rec['size'] = [nw,nh]
+
+
+def boundaries(requested, result):
+    """Check the final page after lettering; pixel coverage may antialias by one output pixel."""
+    from studio.comic.lettering import W, H
+    from studio.comic import render
+
+    rows=[]
+    for before,after in zip(requested.in_order(),result.in_order(),strict=True):
+        wanted=[[x*W,y*H] for x,y in before.polygon]
+        actual=[[x*W,y*H] for x,y in after.polygon]
+        if before.id != after.id or wanted != actual or before.bleed_edges != after.bleed_edges or before.border != after.border:
+            raise Review('the final page changed its requested frame, border or reading order')
+        art = render.placement(tuple(v*s for v,s in zip(after.bounds,(W,H,W,H))), after.render_size, after.crop)
+        rows.append({'panel':str(before.id),'requested':wanted,'result':actual,
+                     'art_bounds':[art[0],art[1],art[0]+art[2],art[1]+art[3]],
+                     'border':after.border.model_dump(mode='json'),'bleed_edges':after.bleed_edges,
+                     'edge_intent':after.edge_intent,'edge_source':after.edge_source})
+    points=[point for row in rows for point in row['result']]
+    return {'resolution':[W,H],'coordinate_tolerance_px':0,'raster_tolerance_px':1,
+            'tolerance_reason':'Exact clip coordinates; one pixel of raster antialiasing at each edge.',
+            'outer_frame_margins':[min(x for x,y in points),min(y for x,y in points),
+                                   W-max(x for x,y in points),H-max(y for x,y in points)],
+            'panels':rows}
 
 
 def pad(image: Image.Image, canvas) -> Image.Image:

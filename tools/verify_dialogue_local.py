@@ -200,6 +200,8 @@ def serve(root):
     assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"])
     assert sys.pycache_prefix == str(root / "pycache"), "Backend bytecode cache must be isolated"
     sys.path.insert(0, str(REPO / "backend"))
+    if FLOW == "comic-boundary-editor":
+        return boundary_helper().serve(root)
     from studio.comic import script
     from studio.engine import llm
 
@@ -266,6 +268,14 @@ def committed_bootstrap():
     return args[2]
 
 
+def boundary_helper():
+    assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"])
+    spec = importlib.util.spec_from_file_location("boundary_verification", REPO / "tools/verify_comic_boundaries.py")
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    return helper
+
+
 def run_flow():
     head = git_output("rev-parse", "HEAD").decode("ascii").strip()
     identity = {"head": head, "flow": FLOW,
@@ -313,34 +323,40 @@ def run_flow():
         vite = runtime.start([node, "node_modules/vite/bin/vite.js", str(dist), "--host", "localhost",
                       "--port", "5173", "--strictPort"], "vite.txt", REPO / "frontend")
         ready("http://localhost:5173", vite, timeout=45)
-        browser = [node, "tools/verify_dialogue_roles.mjs"]
-        runtime.command([*browser, "seed"])
-        for action in ("generate", "accept"):
-            runtime.command([*browser, action])
-            stages.append(json.loads((root / f"browser-{action}.json").read_text(encoding="utf-8")))
-        ep = json.loads((root / "episode-reopened.json").read_text(encoding="utf-8"))
-        lines = [p["lines"][0] for p in ep["script"]["panels"]["panels"]]
-        assert [line["text"] for line in lines] == [row["final"] for row in cases()]
-        assert all(line["speaker_ref"] == "lead:1" and line["emotion"] == "normal" for line in lines)
-        assert all(script.punctuation(line["text"]) == script.punctuation(row["source"])
-                   and len(line["text"]) <= ep["settings"]["max_chars"] for line, row in zip(lines, cases(), strict=True))
-        calls = ep["script"]["panels_run"]["usage"]["calls"]
-        assert calls[-1]["rewritten"] == 4 and calls[-1]["retained"] == [{"key": "L5", "reason": "surface"}]
-        assert len(calls) == 2 and all(c["offline_fixture"] for c in calls)
-        assert_reviewed_tree(head)
-        helper_spec = importlib.util.spec_from_file_location("dialogue_artwork", REPO / "tools/verify_dialogue_roles.py")
-        helper = importlib.util.module_from_spec(helper_spec)
-        helper_spec.loader.exec_module(helper)
-        helper.RESULTS = root
-        helper.artwork()
-        runtime.command([*browser, "export"])
-        stages.append(json.loads((root / "browser-export.json").read_text(encoding="utf-8")))
-        assert all(s["buildHead"] == head and not s["errors"] for s in stages)
-        actuals = {"rewrite-rules": "Four safe reductions stored; the fifth candidate retained its original recipient boundary",
-                   "identity-and-limits": "All five speakers, line positions, punctuation and 40-character limits matched",
-                   "saved-readback": "Accept, reload and reopen preserved the validated script and page lines",
-                   "lettered-export": "PNG export was current and canonical SVG text matched all five saved lines",
-                   "served-build": f"Three browser stages loaded build {head}; backend imports used the same reviewed checkout; no page or HTTP errors"}
+        if FLOW == "comic-boundary-editor":
+            runtime.command([node, "tools/verify_comic_boundaries.mjs"])
+            stages = [json.loads((root / "browser-boundaries.json").read_text(encoding="utf-8"))]
+            actuals = boundary_helper().check(root)
+        else:
+            browser = [node, "tools/verify_dialogue_roles.mjs"]
+            runtime.command([*browser, "seed"])
+            for action in ("generate", "accept"):
+                runtime.command([*browser, action])
+                stages.append(json.loads((root / f"browser-{action}.json").read_text(encoding="utf-8")))
+            ep = json.loads((root / "episode-reopened.json").read_text(encoding="utf-8"))
+            lines = [p["lines"][0] for p in ep["script"]["panels"]["panels"]]
+            assert [line["text"] for line in lines] == [row["final"] for row in cases()]
+            assert all(line["speaker_ref"] == "lead:1" and line["emotion"] == "normal" for line in lines)
+            assert all(script.punctuation(line["text"]) == script.punctuation(row["source"])
+                       and len(line["text"]) <= ep["settings"]["max_chars"] for line, row in zip(lines, cases(), strict=True))
+            calls = ep["script"]["panels_run"]["usage"]["calls"]
+            assert calls[-1]["rewritten"] == 4 and calls[-1]["retained"] == [{"key": "L5", "reason": "surface"}]
+            assert len(calls) == 2 and all(c["offline_fixture"] for c in calls)
+            assert_reviewed_tree(head)
+            helper_spec = importlib.util.spec_from_file_location("dialogue_artwork", REPO / "tools/verify_dialogue_roles.py")
+            helper = importlib.util.module_from_spec(helper_spec)
+            helper_spec.loader.exec_module(helper)
+            helper.RESULTS = root
+            helper.artwork()
+            runtime.command([*browser, "export"])
+            stages.append(json.loads((root / "browser-export.json").read_text(encoding="utf-8")))
+            actuals = {"rewrite-rules": "Four safe reductions stored; the fifth candidate retained its original recipient boundary",
+                       "identity-and-limits": "All five speakers, line positions, punctuation and 40-character limits matched",
+                       "saved-readback": "Accept, reload and reopen preserved the validated script and page lines",
+                       "lettered-export": "PNG export was current and canonical SVG text matched all five saved lines",
+                       "served-build": f"Three browser stages loaded build {head}; backend imports used the same reviewed checkout; no page or HTTP errors"}
+        assert all(stage["buildHead"] == head and not stage["errors"] for stage in stages)
+        actuals.setdefault("served-build", f"Browser loaded build {head}; no page or HTTP errors")
     finally:
         runtime.close()
     assert runtime.processes and all(child.poll() is not None for child in runtime.processes)
@@ -351,7 +367,8 @@ def run_flow():
                "observations": [{**a, "actual": actuals[a["id"]], "pass": True} for a in flow["assertions"]],
                "requests": [request for stage in stages for request in stage["requests"]],
                "actions": [{"action": " / ".join(stage["clicks"]), "expected": actuals[key], "actual": actuals[key]}
-                           for stage, key in zip(stages, ("rewrite-rules", "saved-readback", "lettered-export"), strict=True)]}
+                           for stage, key in zip(stages, ("requested-boundaries",) if FLOW == "comic-boundary-editor" else
+                                                 ("rewrite-rules", "saved-readback", "lettered-export"), strict=True)]}
     emit_receipt(root, receipt)
 
 
@@ -360,7 +377,10 @@ if __name__ == "__main__":
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", type=Path)
+    parser.add_argument("--boundaries", action="store_true")
     args = parser.parse_args()
+    if args.boundaries:
+        FLOW = "comic-boundary-editor"
     if args.serve:
         serve(args.serve.resolve())
     else:

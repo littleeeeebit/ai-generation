@@ -37,6 +37,16 @@ test('episode style edits invalidate the preview inputs and appear in conflicts'
   }
 })
 
+test('perimeter markings survive save conflicts without changing generation inputs', () => {
+  const base = doc('hello', 1)
+  const changed = structuredClone(base)
+  const panel = changed.pages[0].panels[0]
+  panel.edge_intent = 'scene'; panel.edge_source = 42
+  assert.deepEqual(differences(changed, base).map(d => d.label).sort(),
+    ['Page 1 · panel 1 · edge_intent', 'Page 1 · panel 1 · edge_source'].sort())
+  assert.equal(renderInputs(panel, [], changed.settings), renderInputs(base.pages[0].panels[0], [], base.settings))
+})
+
 test('a cast baseline edit is named in conflicts but leaves panel render inputs alone', () => {
   const base = doc('hello', 1)
   const panel = base.pages[0].panels[0]
@@ -132,7 +142,8 @@ test('a layout with fewer frames drops trailing empty panels, and counts panels 
   assert.equal(panelsBeyond(page, 1), 1)
   assert.equal(panelsBeyond(page, 3), 0)
   const work: Partial<Panel>[] = [{ prompt: 'rain' }, { image_id: 4 }, { scene_id: 's' }, { leads: [3] }, { extras: ['e'] }, { shot: 'close-up' },
-    { angle: 'low' }, { colour_mode: 'monochrome' }, { crop: { mode: 'contain', focal: [0.5, 0.5] } }, { crop: { mode: 'cover', focal: [0.2, 0.5] } }]
+    { angle: 'low' }, { colour_mode: 'monochrome' }, { crop: { mode: 'contain', focal: [0.5, 0.5] } }, { crop: { mode: 'cover', focal: [0.2, 0.5] } },
+    { edge_intent: 'raster', edge_source: 42 }, { edge_intent: 'scene', edge_source: 42 }]
   for (const w of work) {
     const two = addPanel(blankPage(0))
     const held = { ...two, panels: two.panels.map((p) => (p.order === 1 ? { ...p, ...w } : p)) }
@@ -143,7 +154,8 @@ test('a layout with fewer frames drops trailing empty panels, and counts panels 
   assert.equal(panelsBeyond(lined, 1), 1, 'an unwritten line and its balloon are not dropped')
   const lineId = lined.bubbles.find((b) => b.id === id)!.line_id
   assert.equal(panelsBeyond(editLine(lined, lineId, { emotion: 'shout' }), 1), 1)
-  const loaded = JSON.parse(JSON.stringify({ ...two, panels: two.panels.map((p) => ({ seed: p.seed, ...p, crop: { focal: p.crop.focal, mode: p.crop.mode } })) }))
+  const loaded = JSON.parse(JSON.stringify({ ...two, panels: two.panels.map((p) => ({ seed: p.seed, ...p,
+    edge_intent: 'unclassified', edge_source: null, crop: { focal: p.crop.focal, mode: p.crop.mode } })) }))
   assert.equal(panelsBeyond(loaded, 1), 0, 'a blank panel from the server, keys in its order, still goes')
 })
 

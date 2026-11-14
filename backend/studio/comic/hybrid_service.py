@@ -72,10 +72,28 @@ def cramped(page) -> list[str]:
 
 
 def input_hash(page, sc, es, ps):
+    # Perimeter markings belong to final cleanup, so changing them can reuse the saved drawing.
     actors, panels = specification(page, sc, es, ps)
     return service._hash({"version": hybrid.VERSION, "pipeline": "comic.hybrid", "actors": actors, "panels": panels,
                           "geometry": [p.polygon for p in page.in_order()], "style": es.style_tags,
                           "correction": hybrid.CORRECTION, "canvas": hybrid.CANVAS, "adapter": "v2a-pre2"})
+
+
+def edge_current(panel, st):
+    """A saved marking changes final crops, while the generation hash stays resumable."""
+    producer=next((r for r in reversed(st['runs'].values()) if r.get('stage')=='render'
+                   and panel.image_id in r.get('outputs',[]) and (r.get('snapshot') or {}).get('renderer')=='hybrid'),None)
+    return producer is None or producer['snapshot'].get('edge_marking',{'edge_intent':'unclassified','edge_source':None}) == {
+        'edge_intent':panel.edge_intent,'edge_source':panel.edge_source}
+
+
+def edge_problem(page, st):
+    """A crop that predates the user's perimeter decision cannot be exported as that decision."""
+    for panel in page.in_order():
+        if not edge_current(panel,st):
+            return (f'page {page.index+1}, panel {panel.order+1}: perimeter artwork changed; '
+                    'use saved-stage processing to apply the current marking before export')
+    return None
 
 
 def start(store, submit, ep, revision, request_id, panel_id, resume=False):
@@ -247,15 +265,19 @@ def review(store, episode_id, run_id, message):
     service._write(store, ep, ep.revision, stage_state_json=json.dumps(st))
 
 
-def build_page(page, frames, cuts, annotations, polygons=None):
+def build_page(page, frames, cuts, annotations, polygons=None, *, keep_layout=False):
     from studio.comic.models import Region, SpeakerAnchor
 
     page=page.model_copy(deep=True)
     for i, (p, box, art, people) in enumerate(zip(page.in_order(), frames, cuts, annotations, strict=True)):
-        x0,y0,x1,y1=box;p.polygon=[(x0/1024,y0/1440),(x1/1024,y0/1440),(x1/1024,y1/1440),(x0/1024,y1/1440)]
-        if polygons is not None:p.polygon=[(x/1024,y/1440) for x,y in polygons[i]]
-        service._show([page],p,art,None,(round(x1*1702/1024)-round(x0*1702/1024),round(y1*2400/1440)-round(y0*2400/1440)))
-        p.border.enabled=False;p.crop.mode='contain';p.anchors=[];p.protected=[]
+        x0,y0,x1,y1=box
+        if not keep_layout:
+            p.polygon=[(x0/1024,y0/1440),(x1/1024,y0/1440),(x1/1024,y1/1440),(x0/1024,y1/1440)]
+            if polygons is not None:p.polygon=[(x/1024,y/1440) for x,y in polygons[i]]
+            p.border.enabled=False
+        service._show([page],p,art,None,(x1-x0,y1-y0) if keep_layout else
+                      (round(x1*1702/1024)-round(x0*1702/1024),round(y1*2400/1440)-round(y0*2400/1440)))
+        p.crop.mode='contain';p.anchors=[];p.protected=[]
         for person in people:
             a,b,c,d=person['head'];w,h=x1-x0,y1-y0
             if person['cast'] is not None:p.anchors.append(SpeakerAnchor(speaker_ref=person['cast'],point=((a+c)/2/w,(b+d)/2/h),source='staging',confirmed=True))
@@ -283,6 +305,7 @@ def finish(store, episode_id, run_id, frames, cuts, annotations, timing, placed,
         service._select(group);group.timing=timing;service.put_group(pr,group)
         pr.update(input_hash=h,status='review',outputs=[art],phase='done')
         pr['snapshot'].setdefault('hybrid', {}).update(phase='done', review=None)
+        pr['snapshot']['edge_marking']={'edge_intent':p.edge_intent,'edge_source':p.edge_source}
         p.seed=item.seed
         pr['snapshot']['geometry'].update(polygon=[list(v) for v in p.polygon],render_size=list(p.render_size),clamped=False,crop=p.crop.model_dump(mode='json'))
     run.update(input_hash=h,status='done',outputs=cuts,timing=timing)

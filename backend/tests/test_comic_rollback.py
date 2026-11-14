@@ -107,6 +107,87 @@ def test_base_startup_reads_current_episode(generated_app, settings, base_backen
     assert all(b["mode"] == "vector" and "generated" not in b for p in old["pages"] for b in p["bubbles"])
 
 
+@pytest.mark.parametrize('intent', ['unclassified', 'raster', 'scene'])
+def test_perimeter_markings_survive_base_save_and_removed_page_restore(generated_app, settings, base_backend, intent):
+    from studio.comic.models import blank_page
+
+    c, _ = generated_app
+    ep = new_episode(c, page_count=1)
+    panel = ep['pages'][0]['panels'][0]
+    panel.update(edge_intent=intent, edge_source=17 if intent != 'unclassified' else None)
+    ep = save(c, ep).json()
+    store = c.app.state.store
+    def compatible(row):
+        st = json.loads(row.stage_state_json)
+        stored = [*json.loads(row.pages_json), *(p for e in st.get('script', {}).get('pages', {}).get('removed', []) for p in e['pages'])]
+        assert all('edge_intent' not in p and 'edge_source' not in p for page in stored for p in page['panels'])
+        assert row.schema_version == 3
+    compatible(store.get(Episode, ep['id']))
+    result = start_reader(base_backend, settings, ep['id'], edit=True)
+    assert result.returncode == 0, result.stderr
+    fresh = get(c, ep)
+    assert fresh['pages'][0]['panels'][0]['lines'][0]['text'] == '네.'
+    assert [(p['edge_intent'], p['edge_source']) for p in fresh['pages'][0]['panels']] == [(intent, panel['edge_source'])]
+    row = store.get(Episode, ep['id']);st = service.state(row);removed_id = str(uuid.uuid4())
+    st['script']['pages'] = {'removed': [{'id': removed_id, 'at': '2026-11-14T00:00:00Z', 'pages': fresh['pages']}]}
+    row = service._write(store, row, row.revision, pages_json=service._dump([blank_page(0)]), stage_state_json=json.dumps(st))
+    compatible(row)
+    result = start_reader(base_backend, settings, row.id, restore_id=removed_id)
+    assert result.returncode == 0, result.stderr
+    service.put_state(store, row.id, service.state(store.get(Episode, row.id)))
+    restored = get(c, ep)['pages'][1]['panels'][0]
+    assert (restored['edge_intent'], restored['edge_source']) == (intent, panel['edge_source'])
+    compatible(store.get(Episode, row.id))
+
+
+@pytest.mark.parametrize('intent', ['unclassified', 'raster', 'scene'])
+@pytest.mark.parametrize('retained', [False, True], ids=['current', 'retained'])
+def test_inline_perimeter_storage_normalizes_once_without_changing_artwork(generated_app, settings, base_backend, intent, retained):
+    from studio.comic.models import Page, blank_page
+
+    c, _ = generated_app
+    ep = new_episode(c, page_count=1);panel = ep['pages'][0]['panels'][0]
+    panel.update(edge_intent=intent, edge_source=17 if intent != 'unclassified' else None)
+    store = c.app.state.store;row = store.get(Episode, ep['id'])
+    st = service.state(row);st.pop('perimeter', None)
+    raw = ep['pages']
+    if retained:
+        st['script']['pages'] = {'removed': [{'id': str(uuid.uuid4()), 'at': '2026-11-14T00:00:00Z', 'pages': raw}]}
+        raw = [blank_page(0).model_dump(mode='json')]
+    row = store.update_episode(row.id, row.revision, pages_json=json.dumps(raw), stage_state_json=json.dumps(st))
+    service.recover(store)
+    normalized = store.get(Episode, row.id)
+    assert [p.model_dump(mode='json') for p in service.pages(normalized)] == raw
+    if retained:
+        st = service.state(normalized)
+        restored = service._page_data(st['script']['pages']['removed'][0]['pages'], st)
+        assert [Page.model_validate(p).model_dump(mode='json') for p in restored] == ep['pages']
+    assert all('edge_intent' not in p and 'edge_source' not in p for page in json.loads(normalized.pages_json) for p in page['panels'])
+    service.recover(store)
+    assert store.get(Episode, row.id).revision == normalized.revision
+    result = start_reader(base_backend, settings, row.id)
+    assert result.returncode == 0, result.stderr
+
+
+def test_perimeter_extension_resets_prunes_and_rejects_stale_saves(generated_app):
+    from studio.comic.models import blank_page
+
+    c, _ = generated_app
+    ep = new_episode(c, page_count=1);panel = ep['pages'][0]['panels'][0]
+    panel.update(edge_intent='raster', edge_source=17)
+    ep = save(c, ep).json();stale = json.loads(json.dumps(ep))
+    ep['pages'][0]['panels'][0].update(edge_intent='unclassified', edge_source=None)
+    ep = save(c, ep).json();store = c.app.state.store
+    assert 'perimeter' not in service.state(store.get(Episode, ep['id']))
+    assert save(c, stale).status_code == 409
+    assert get(c, ep)['pages'] == ep['pages']
+    ep['pages'][0]['panels'][0].update(edge_intent='scene', edge_source=17)
+    ep = save(c, ep).json();row = store.get(Episode, ep['id'])
+    assert service.state(row)['perimeter']['panels']
+    row = service._write(store, row, row.revision, pages_json=service._dump([blank_page(0)]))
+    assert 'perimeter' not in service.state(row)
+
+
 @pytest.mark.parametrize("repaired", [False, True], ids=["no change recorded", "changes recorded"])
 def test_a_panel_scripts_settled_record_is_held_from_the_base_and_comes_back(world, tmp_path, base_backend, repaired):
     """The base's PanelsScript forbids `settled`: no stored panel script carries it, empty or not, the

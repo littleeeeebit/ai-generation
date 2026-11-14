@@ -304,7 +304,11 @@ def pages(ep: Episode) -> list[Page]:
 
 def _page_data(raw: list[dict], st: dict) -> list[dict]:
     held = st.get("balloon_art", {}).get("bubbles", {})
+    perimeter = st.get('perimeter', {}).get('panels', {})
     for page in raw:
+        for p in page['panels']:
+            for key, value in perimeter.get(p['id'], {}).items():
+                p.setdefault(key, value)
         for b in page["bubbles"]:
             if b["id"] in held:
                 b.update(held[b["id"]])
@@ -317,11 +321,17 @@ def _dump(ps: list[Page]) -> str:
 
 
 def _page_storage(raw: list[dict], st: dict) -> dict:
-    """Keep v3 pages readable by the Vector-only base, without losing Generated layers."""
-    held = {}
+    """Keep v3 pages readable by the base; newer artwork metadata lives in stage extensions."""
+    held, perimeter = {}, {}
     removed = st.get("script", {}).get("pages", {}).get("removed", [])
     snapshots = [p for entry in removed for p in _page_data(entry["pages"], st)]
     for page in [*raw, *snapshots]:
+        for p in page['panels']:
+            previous = st.get('perimeter', {}).get('panels', {}).get(p['id'], {})
+            marking = {'edge_intent': p.pop('edge_intent', previous.get('edge_intent', 'unclassified')),
+                       'edge_source': p.pop('edge_source', previous.get('edge_source'))}
+            if marking != {'edge_intent': 'unclassified', 'edge_source': None}:
+                perimeter[p['id']] = marking
         for b in page["bubbles"]:
             generated = b.pop("generated", None)
             mode = b.get("mode", "vector")
@@ -332,6 +342,10 @@ def _page_storage(raw: list[dict], st: dict) -> dict:
         st["balloon_art"] = {"version": 1, "bubbles": held}
     else:
         st.pop("balloon_art", None)
+    if perimeter:
+        st['perimeter'] = {'version': 1, 'panels': perimeter}
+    else:
+        st.pop('perimeter', None)
     return {"pages_json": json.dumps(raw, ensure_ascii=False), "stage_state_json": json.dumps(st)}
 
 
@@ -1823,6 +1837,9 @@ def accept(store: Store, ep: Episode, revision: int, stage: str, run_id: str | N
         raise Conflict("a newer run replaced this one; reload it")
     if input_hash_ != run["input_hash"] or input_hash(p, script(ep), settings(ep), ps) != run["input_hash"]:
         raise Conflict("the panel changed since this image was made; render it again")
+    from studio.comic.hybrid_service import edge_current
+    if not edge_current(p,st):
+        raise Conflict('perimeter artwork changed; use saved-stage processing before accepting')
     if run["status"] == "accepted":
         return ep
     if run["status"] != "review":
@@ -1926,9 +1943,10 @@ def matchable(p: Panel, es: EpisodeSettings) -> bool:
 
 def accepted_now(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, p: Panel) -> bool:
     """Whether p shows the image of an accepted render that is still current."""
+    from studio.comic.hybrid_service import edge_current
     run, acc = _current_run(st, str(p.id)), st["panels"].get(str(p.id), {}).get("accepted")
     return (run is not None and run["status"] == "accepted" and acc is not None and acc["image_id"] == p.image_id
-            and input_hash(p, sc, es, ps) == run["input_hash"] and not source_stale(ps, st, es, p))  # fmt: skip
+            and input_hash(p, sc, es, ps) == run["input_hash"] and not source_stale(ps, st, es, p) and edge_current(p,st))  # fmt: skip
 
 
 def colour_reference(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings, scene_id: uuid.UUID) -> tuple[Panel | None, str | None, str | None]:
@@ -3798,13 +3816,15 @@ def view(store: Store, ep: Episode, mica_missing: str | None = "Mica's files wer
             if run is None:
                 continue
             status, h, waits = run["status"], input_hash(p, sc, es, ps), source_stale(ps, st, es, p)
-            if status in ("review", "accepted") and (h != run["input_hash"] or waits):
+            from studio.comic.hybrid_service import edge_current
+            edges_stale=not edge_current(p,st)
+            if status in ("review", "accepted") and (h != run["input_hash"] or waits or edges_stale):
                 status = "stale"
             image_hash = made.get(p.image_id) if p.image_id is not None else None
             stages[str(p.id)] = {
                 "status": status, "run_status": run["status"], "run_id": run["id"], "job_id": run["job_id"],
                 "input_hash": run["input_hash"], "outputs": run["outputs"], "error": run["error"],
-                "image_hash": image_hash, "image_stale": image_hash is not None and image_hash != h,
+                "image_hash": image_hash, "image_stale": edges_stale or (image_hash is not None and image_hash != h),
                 "cancelling": run["status"] == "running" and run.get("cancel_requested", False),
                 "snapshot": run.get("snapshot"),  # None for a run queued before phase 4
                 "candidates": group_of(run).model_dump() if run.get("candidates") else None,  # None before phase 13
@@ -4122,8 +4142,9 @@ def recover(store: Store) -> None:
         if ep.schema_version < SCHEMA_VERSION:
             ep = _upgrade(store, ep)
         snapshots = [p for entry in state(ep).get("script", {}).get("pages", {}).get("removed", []) for p in entry["pages"]]
-        if any("generated" in b or b.get("mode", "vector") != "vector"
-               for p in [*json.loads(ep.pages_json), *snapshots] for b in p["bubbles"]):
+        stored_pages = [*json.loads(ep.pages_json), *snapshots]
+        if any("generated" in b or b.get("mode", "vector") != "vector" for p in stored_pages for b in p["bubbles"]) \
+                or any('edge_intent' in q or 'edge_source' in q for p in stored_pages for q in p['panels']):
             ep = _write(store, ep, ep.revision, pages_json=_dump(pages(ep)))
         if state(ep).get("balloon_art"):
             full = _dump(pages(ep))

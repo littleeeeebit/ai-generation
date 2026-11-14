@@ -146,8 +146,11 @@ def scenery_hybrid_pipelines(settings, source):
             for out in source.run(req, ctx):
                 image = Image.new('RGB', (1024, 1440), 'white');draw = ImageDraw.Draw(image)
                 for i in range(count):
-                    draw.rectangle((0, round(i * 1440 / count), 1023, round((i + 1) * 1440 / count) - 9),
-                                   fill=out.image.getpixel((0, 0)), outline='black', width=3)
+                    top,bottom=round(i*1440/count),round((i+1)*1440/count)-9
+                    draw.rectangle((0,top,1023,bottom),fill=out.image.getpixel((0,0)))
+                    # Lifecycle fixtures need tier separators; four-sided ambiguity has its own image tests.
+                    draw.rectangle((0,top,1023,top+2),fill='black')
+                    draw.rectangle((0,bottom-2,1023,bottom),fill='black')
                 out.image = image
                 yield out
 

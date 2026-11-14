@@ -1789,6 +1789,20 @@ function PanelInspector({ panel, scenes, sceneLabel, resolved, episodeMode, coun
           </span>
           {hybrid.raw != null && <a href={posterUrl(hybrid.raw)} target="_blank" rel="noreferrer" className="text-xs underline focus-visible:ring-2 focus-visible:ring-ring">MOSS 원본 #{hybrid.raw} 열기</a>}
           {hybrid.composite != null && <a href={posterUrl(hybrid.composite)} target="_blank" rel="noreferrer" className="text-xs underline focus-visible:ring-2 focus-visible:ring-ring">Anima 보정 결과 #{hybrid.composite} 열기</a>}
+          {hybrid.composite != null && <div className="flex flex-col gap-1.5 text-xs">
+            <label htmlFor={`edge-intent-${panel.id}`}>Perimeter artwork</label>
+            <select id={`edge-intent-${panel.id}`} aria-describedby={`edge-help-${panel.id}`} className={SELECT} disabled={busy}
+              value={panel.edge_source === hybrid.composite ? panel.edge_intent ?? 'unclassified' : 'unclassified'}
+              onChange={(e) => {
+                const edge_intent = e.target.value as NonNullable<Panel['edge_intent']>
+                onChange({ edge_intent, edge_source: edge_intent === 'unclassified' ? null : hybrid.composite }, null)
+              }}>
+              <option value="unclassified">Unclassified — pause if ambiguous</option>
+              <option value="raster">Raster frame — remove</option>
+              <option value="scene">Scene edges — preserve</option>
+            </select>
+            <span id={`edge-help-${panel.id}`} className="text-muted-foreground">Inspect this correction result before choosing. Use saved-stage processing to apply the choice without redrawing. A new image needs a new choice.</span>
+          </div>}
           {hybrid.attempts?.map(attempt => <details key={attempt.attempt} className="text-xs">
             <summary className="cursor-pointer focus-visible:ring-2 focus-visible:ring-ring">
               {attempt.attempt === 0 ? 'Original frame check' : `Frame redraw ${attempt.attempt}`}

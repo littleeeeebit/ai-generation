@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "contracts": ["docs/verification/dialogue-local-contract.md"],
+  "contracts": ["docs/verification/dialogue-local-contract.md", "docs/verification/boundary-local-contract.md"],
   "prose_paths": ["docs/verification/dialogue-action-roles.md"],
   "flows": [
     {
@@ -24,6 +24,67 @@
         {"id": "lettered-export", "expected": "The editor exports a current lettered PNG whose SVG text equals the saved dialogue"},
         {"id": "served-build", "expected": "The browser loads the frontend built from the requested commit without browser or HTTP errors"},
         {"id": "isolated-cleanup", "expected": "Only disposable scratch data is used and every server started by the flow is stopped"}
+      ]
+    },
+    {
+      "id": "comic-boundary-editor",
+      "title": "Draw, preview and export requested comic margins across composition, frame redraw and assembled fallback",
+      "kind": "browser",
+      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python -I -c \"import os,pathlib,subprocess,sys; h=os.environ['WIKI_VERIFICATION_HEAD']; assert len(h)==40 and set(h)<=set('0123456789abcdef'), 'Invalid requested commit'; e={k:v for k,v in os.environ.items() if k.upper() in {'SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR'}}; e.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull); g=['C:/Program Files/Git/cmd/git.exe' if os.name=='nt' else '/usr/bin/git','--no-replace-objects','-c','core.fsmonitor=false']; assert subprocess.check_output(g+['rev-parse','HEAD'],env=e,timeout=30).decode().strip()==h, 'Requested commit differs from the checkout'; sys.argv.insert(1,'--boundaries'); __file__=str(pathlib.Path('tools/verify_dialogue_local.py').absolute()); exec(compile(subprocess.check_output(g+['cat-file','blob',h+':tools/verify_dialogue_local.py'],env=e,timeout=30),__file__,'exec'))\"",
+      "paths": [
+        "backend/studio/comic/*",
+        "backend/studio/recipes/hybrid.py",
+        "backend/studio/recipes/comic.py",
+        "backend/studio/api/app.py",
+        "backend/studio/api/comic*",
+        "backend/studio/jobs/*",
+        "backend/studio/settings.py",
+        "frontend/src/*",
+        "frontend/index.html",
+        "frontend/vite.config.*",
+        "frontend/package*.json",
+        "tools/verify_comic_boundaries*",
+        "tools/verify_dialogue_local.py",
+        "verification.json",
+        "requirements.txt",
+        "assets/comic/fonts/*",
+        "docs/verification/comic-boundaries.md",
+        "docs/verification/boundary-local-contract.md"
+      ],
+      "environments": [
+        "api",
+        "dataset",
+        "settings"
+      ],
+      "assertions": [
+        {
+          "id": "requested-boundaries",
+          "expected": "All three routes preserve requested frame coordinates, borders and reading order at 1702 by 2400 pixels"
+        },
+        {
+          "id": "clean-crops",
+          "expected": "Synthetic source outlines, divider ticks and neighboring strips are absent from final panel artwork"
+        },
+        {
+          "id": "preview-export",
+          "expected": "Editor PNG downloads equal preview pixels and clean artwork rendered with the requested borderless, bleed and bordered styles"
+        },
+        {
+          "id": "rendering-routes",
+          "expected": "Normal composition, frame redraw and assembled fallback run through the production queue with unchanged retry limits"
+        },
+        {
+          "id": "edge-intent",
+          "expected": "Ambiguous perimeter cleanup pauses until image-bound panel markings are saved in the editor; saved-stage processing reuses generation"
+        },
+        {
+          "id": "served-build",
+          "expected": "Browser actions load the frontend built from the requested commit without browser or HTTP errors"
+        },
+        {
+          "id": "isolated-cleanup",
+          "expected": "Only disposable scratch data is used and every server started by the flow is stopped"
+        }
       ]
     }
   ]
