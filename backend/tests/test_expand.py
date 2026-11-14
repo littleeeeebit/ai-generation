@@ -23,13 +23,12 @@ from studio.engine.llm import (
     Subject,
     Variant,
 )
-from studio.settings import DEEPSEEK_MODELS, DEEPSEEK_OUTPUT, GEMINI_MODELS
 from studio.engine.registry import ModelRegistry
 from studio.pipelines import anima_base
 from studio.pipelines.base import RunContext, registry
 from studio.pipelines.cast import CastMember, sheet_tags
 from studio.pipelines.t2i_anima import T2IAnima, T2IAnimaRequest
-from studio.settings import Settings
+from studio.settings import DEEPSEEK_MODELS, DEEPSEEK_OUTPUT, GEMINI_MODELS, Settings
 
 REPO = settings_mod.REPO_ROOT  # the real root, captured before conftest patches it per test
 CTX = {"loras_dir": None}
@@ -741,17 +740,41 @@ def test_dotenv(tmp_path, monkeypatch):
     assert os.environ["STUDIO_TEST_QUOTED"] == "two words"
 
 
+def literal_environment_reads(source):
+    return set(re.findall(r"os\.(?:environ(?:\.get)?\s*[\[(]|getenv\s*\()\s*[\"'](\w+)[\"']\s*[\]),]", source))
+
+
+@pytest.mark.parametrize("source,expected", [
+    ('os.environ["APPLICATION_OPTION"]', {"APPLICATION_OPTION"}),
+    ("os.environ ['APPLICATION_OPTION']", {"APPLICATION_OPTION"}),
+    ('os.environ.get("APPLICATION_OPTION")', {"APPLICATION_OPTION"}),
+    ("os.environ.get ('APPLICATION_OPTION', 'fallback')", {"APPLICATION_OPTION"}),
+    ('os.getenv("APPLICATION_OPTION")', {"APPLICATION_OPTION"}),
+    ("os.getenv ('APPLICATION_OPTION', 'fallback')", {"APPLICATION_OPTION"}),
+    ('os.environ["APPLICATION_OPTION"] + suffix', {"APPLICATION_OPTION"}),
+    ('os.environ["APPLICATION_" + suffix]', set()),
+    ('os.environ.get("APPLICATION_" + suffix, "fallback")', set()),
+    ('os.getenv("APPLICATION_" + suffix)', set()),
+    ("os.environ[name]", set()),
+    ("os.getenv(name)", set()),
+])
+def test_environment_inventory_matches_complete_literal_keys_only(source, expected):
+    assert literal_environment_reads(source) == expected
+
+
 def test_env_example_lists_every_variable_the_code_reads():
-    listed = set(re.findall(r"^(\w+)=", (REPO / ".env.example").read_text(), re.MULTILINE))
+    example = (REPO / ".env.example").read_text(encoding="utf-8")
+    listed = set(re.findall(r"^(?:# )?(\w+)=$", example, re.MULTILINE))
+    editable = set(re.findall(r"^(\w+)=", example, re.MULTILINE))
+    host = {"WIKI_VERIFICATION_" + name for name in ("HEAD", "ENVIRONMENT", "SCOPE", "BROWSER", "ARTIFACTS")}
     read = set()
     for folder in ("backend/studio", "tools"):
         for f in (REPO / folder).rglob("*.py"):
-            read |= set(re.findall(
-                r"os\.(?:environ(?:\.get)?\s*[\[(]|getenv\()\s*[\"'](\w+)", f.read_text("utf-8")
-            ))
+            read |= literal_environment_reads(f.read_text("utf-8"))
     read.discard("STUDIO_ENV_FILE")  # names the file itself: the real environment only
     assert read and read <= listed, read - listed
-    assert listed == set(settings_mod.KNOWN)  # the settings screen shows every one of them
+    assert editable == set(settings_mod.KNOWN)  # the settings screen shows only installation settings
+    assert listed == editable | host and host.isdisjoint(editable)
 
 
 # --- API

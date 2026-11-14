@@ -1492,3 +1492,32 @@ The observed manifest digest is
 `1640bf92f4d04a38df9f3363274f2b2fc8811bb8a50627d8e7b97d2dda29749d`.
 This diagnostic result is not a host approval, an official runtime verdict or a review
 dispatch. The server still owns official verification after approving the new manifest.
+
+## Final gate repair: document host metadata without making it editable
+
+The server's final pytest run reported 1623 passes and one failure in the environment-name
+inventory. Five real verification-host names were absent from the example; the scanner also
+mistook a dynamically constructed name's prefix for a complete environment key. The shell's
+following debt check did not run because pytest failed. No final-gate pass is claimed here.
+
+The example now documents the five host-supplied names as commented empty declarations.
+They are not user-editable installation settings or values loaded from the example. The
+inventory still requires all literal reads to be documented, requires editable declarations
+to equal the existing settings catalog, and permits exactly those five additional commented
+host names. Complete literal keys are recognized through indexing and both getter forms;
+dynamic prefixes are no longer counted as nonexistent standalone variables.
+
+After the final test-code change, test cleanup audited `backend/tests/test_expand.py`.
+The 12-case scanner table covers literal keys, quotes/spacing, defaults and dynamic forms;
+the existing repository inventory, dotenv precedence and API tests remain necessary.
+No obsolete tests, duplicates, skips or xfails required removal.
+
+```powershell
+& C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output -n ai-generation python -m pytest backend/tests/test_expand.py -q --tb=short --basetemp=C:/Users/dasdk/AppData/Local/Temp/dialogue-env-contract-20261114-b
+```
+
+Result: `59 passed in 50.90s`. Ruff's existing import-order finding in the touched test file
+was corrected by consolidating its settings imports; the final file check returned
+`All checks passed!`. Application code, the registered command and its manifest
+digest are unchanged; no browser/provider run or full-suite retry is needed for this repair.
+The server retains ownership of final pytest and debt verification.
