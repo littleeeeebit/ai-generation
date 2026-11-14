@@ -362,3 +362,25 @@ The final code's test cleanup audited `test_comic_hybrid_api.py`, `test_comic_ru
 complete runner recovery and generic overridable-attention/cache checks protect distinct current
 behavior. No tests, skips or expected failures were removed. The server's repository gate and
 final verification remain pending; this focused repair does not repeat either.
+
+Development browser evidence on code commit `468c53c373ff021ce1e3c664e86e63dc87f1a7ca`
+is in `artifacts/comic-borders/f6-current-head-6d3knel8/`. The command was
+`conda run --no-capture-output -n ai-generation python -I artifacts/comic-borders/f6-dev.py`.
+The production editor and full runner used an isolated scratch store, synthetic reference and
+engine images, fake local provider replies and synthetic detectors. No paid or external provider
+call ran. TypeScript and the Vite build passed; the build identity matched the code commit.
+
+The browser saved an initial raster marking and retried the stopped run to completion, then
+changed the accepted artwork to scene and back to raster. Each change displayed the hard
+perimeter blocker; checking the attention override left PNG export disabled, and a forced API
+request returned 422. Clicking Run to End applied the new crop, accepted it and produced a ready
+export. Both transitions kept composite artifact 7 and exactly one drawing plus one reference
+correction overall. Scene output recovered every original perimeter pixel; raster output contained
+only the fixture scene color. Each 1702 by 2400 PNG matched its canonical preview pixel for pixel.
+The editor screenshots and downloaded exports were inspected. There were zero browser errors.
+Both owned servers stopped, and neither port 8765 nor 5173 remained listening.
+
+The first disposable attempt lost its local HTTP connection before drawing and supplies no
+passing evidence. A second attempt recorded requests and process status and completed all checks;
+no production code, assertions or time limits were changed to obtain that result. This is focused
+development evidence, separate from the server's pending final verification and user acceptance.
