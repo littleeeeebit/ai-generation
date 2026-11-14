@@ -99,10 +99,50 @@ skips or expected failures were added or removed.
 
 ## Remaining acceptance
 
-Prepare a capped verification proposal naming the provider/model, rates, expected usage and
-maximum spend before any paid call. Record every physical provider request and actual returned
-token usage, including retries; unknown usage keeps its reserved cost. Obtain renewed approval
-before exceeding the approved cap.
+### Approved bounded run, 2026-11-15
+
+The person selected **Approve $0.50 cap** for Google Gemini API `gemini-3.5-flash-lite`,
+estimated at $0.03–$0.15, capped at $0.50 and 20 physical requests including retries. Local work
+is capped at two reference jobs and six page jobs with the existing internal retry limits;
+the proposal estimated one to three hours and approximately 3 GiB of scratch evidence.
+`tools/verify_comic_clothing.py` applies the durable paid transport ledger and a separate
+pre-enqueue job ledger across both scratch backends. Its assert-based `self-check` passed:
+`PASS: paid/model/endpoint/unknown-usage and shared GPU-job caps refuse before work`.
+Unknown provider usage retains the full cost reservation. No cap is reset between phases.
+
+The production Characters screen generated Min's blue hoodie, black trousers and white shoes,
+and Ara's green cardigan, white shirt, blue jeans and brown shoes: two jobs, no rerolls.
+The production Comics panel-script form generated and accepted a three-page bookshop/rain
+story. Four physical Gemini requests returned 8,614 input and 5,069 output tokens, recorded at
+$0.015259 using $0.30/M input and $2.50/M output with per-request upward rounding. There were
+no physical request retries. The stored script changes Min to a red jacket over a white shirt
+on page 3 and keeps Ara's clothes throughout. Some bust/close-up maps omit invisible shoes or
+trousers; hidden garments are not visual evidence.
+
+The baseline backend is the complete backend and pinned comic assets from `52d22d7`, loaded
+in a separate process against `artifacts/clothing-continuity/before-data`. It receives the same
+accepted script, requested layout and identical reference pixels, with only the new unsupported
+`outfits` fields removed. Both versions retain the script's prose about the deliberate change.
+The current backend uses `artifacts/clothing-continuity/data`. Both model roots resolve to the
+isolated category links and public CharRef described above. Credentials load normally inside
+the app; the agent does not read their bytes, and scratch settings writes target an empty
+agent-owned provider file.
+
+Baseline page 1 was submitted by selecting it, selecting its first panel and clicking Draw in
+the normal editor. Job 3 took 450.549 seconds, using ordinary composition and four actual
+Anima corrections. The saved composite retains the garment types and visible base colours in
+four of four appearances (zero observed drift); this is a provisional unexported observation.
+Independent image readback found zero changed pixels outside each of the four correction
+masks and zero outside their page-space union. Expression, reaching/holding actions and
+scene composition remain recognizable, although fine hand/hair details change.
+The page pauses before cuts because perimeter artwork is unclassified, as the existing guard
+requires. Its corrected image has enclosing raster frames. It is not a finished acceptance
+page, and no saved-stage submission or export is inferred from queue status `done`.
+
+Renewed approval is required before exceeding any approved cap. All subsequent actual usage,
+blocked pages, route coverage and visual drift counts must be retained here.
+
+### Still required
 
 Operate three agent-owned pages through the production editor on scratch data, with the same
 cast, covering ordinary composition, frame redraw and assembled fallback. Compare references,
