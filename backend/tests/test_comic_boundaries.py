@@ -114,7 +114,7 @@ def test_marked_raster_exports_use_only_requested_vector_borders(border, bleed, 
     image=Image.new('RGB',(400+2*gutter,300+2*gutter),'white')
     box=(gutter,gutter,400+gutter,300+gutter)
     ImageDraw.Draw(image).rectangle((box[0],box[1],box[2]-1,box[3]-1),fill=color,outline='black',width=3)
-    panel=requested((0,0,*image.size),image.size,border={'enabled':border},bleed_edges=bleed)
+    panel=requested((0,0,*image.size) if bleed else box,image.size,border={'enabled':border},bleed_edges=bleed)
     source=Page(index=0,side='left',panels=[panel])
     content=cleanup(image,box,polygon(box),panel,Image.new('L',image.size))
     cropped=image.crop(content)

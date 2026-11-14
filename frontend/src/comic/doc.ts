@@ -514,7 +514,8 @@ export const renumber = (pages: Page[]): Page[] =>
 /** A panel as the backend's defaults make one (models.Panel), with no frame yet. */
 function blankPanel(id: string, order: number): Panel {
   return {
-    id, order, polygon: [], border: { enabled: true, width: 6 }, bleed_edges: [], crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '',
+    id, order, polygon: [], border: { enabled: true, width: 6 }, bleed_edges: [], edge_intent: 'unclassified', edge_source: null,
+    crop: { mode: 'cover', focal: [0.5, 0.5] }, prompt: '',
     lines: [], leads: [], scene_id: null, shot: null, angle: null, extras: [], colour_mode: null, continues_from: null, continuation_strength: 0.45, continuation_focus: null,
     image_id: null, seed: null, render_size: null, mirror: false,
   }
