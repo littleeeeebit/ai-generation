@@ -189,6 +189,67 @@ def test_marked_scene_detail_survives_saved_stage_recovery(world, monkeypatch, i
 
 
 @pytest.mark.parametrize('intent', ['raster','scene'])
+def test_perimeter_reclassification_cannot_export_until_saved_crops_are_reprocessed(world, monkeypatch, intent):
+    import io
+    import numpy as np
+    from PIL import ImageDraw
+    from test_comic import accept, wait_export
+    from studio.comic import export, runner
+    from studio.jobs.store import Episode
+
+    scene=Image.new('RGB',hybrid.CANVAS,(140,160,180))
+    ImageDraw.Draw(scene).rectangle((0,0,scene.width-1,scene.height-1),outline='black',width=3)
+    calls=[]
+    def draw(req,ctx):
+        calls.append(req.seed)
+        return [Output(image=scene.copy(),seed=req.seed,params=req.model_dump())]
+    monkeypatch.setattr(world.moss,'run',draw)
+    c=world.c;ep=scenery_episode(c)
+    def process(doc,resume=False):
+        ticket=render_panel(c,doc,resume=resume,count=None);assert ticket.status_code==202,ticket.text
+        job=wait_for(c,ticket.json()['job_id'],'done','failed');assert job['status']=='done',job['error']
+        return get(c,doc)
+    ep=process(ep)
+    ep=process(mark_perimeters(c,ep,intent),resume=True)
+    panel=ep['pages'][0]['panels'][0];view=ep['panels'][panel['id']]
+    accepted=accept(c,ep,view['run_id'],view['input_hash']);assert accepted.status_code==200,accepted.text
+    ep=accepted.json();panel=ep['pages'][0]['panels'][0]
+    old_image=panel['image_id'];source=panel['edge_source']
+    panel['edge_intent']='scene' if intent=='raster' else 'raster'
+    saved=save(c,ep);assert saved.status_code==200,saved.text
+    ep=get(c,ep);page_id=ep['pages'][0]['id'];store=c.app.state.store
+    for fmt in ('png','pdf','cbz','layered'):
+        pre=c.post(f"/comics/{ep['id']}/exports/preflight",json={'format':fmt}).json()
+        assert any('perimeter artwork' in why for why in pre['blocking'])
+        for override in (False,True):
+            result=c.post(f"/comics/{ep['id']}/exports",json={'expected_revision':ep['revision'],
+                          'request_id':str(uuid.uuid4()),'format':fmt,'override_attention':override})
+            assert result.status_code==422 and 'perimeter artwork' in result.json()['detail']
+        for cached in (False,True):
+            with monkeypatch.context() as patch:
+                patch.setattr(export,'reusable',lambda *args: {'id':'existing-export'} if cached else None)
+                with pytest.raises(service.Invalid,match='perimeter artwork'):
+                    c.portal.call(lambda:export.begin(store,store.get(Episode,ep['id']),world.settings.data_dir,
+                                  fmt,[page_id],pre['attention'],str(uuid.uuid4())))
+    row=store.get(Episode,ep['id'])
+    assert service.state(row)['exports']=={} and ep['pages'][0]['panels'][0]['image_id']==old_image
+    assert runner.render_todo(row)==[(panel['id'],'resume')]
+    def no_generation(*args,**kwargs):raise AssertionError('Intent-only recovery must reuse drawing and segmentation')
+    monkeypatch.setattr(world.moss,'run',no_generation)
+    monkeypatch.setattr(c.app.state.queue.pipelines['comic.hybrid'].bodies,'persons',no_generation)
+    ep=process(ep,resume=True);panel=ep['pages'][0]['panels'][0]
+    assert len(calls)==1 and panel['edge_source']==source and panel['image_id']!=old_image
+    pixels=np.asarray(Image.open(io.BytesIO(c.get(f"/artifacts/{panel['image_id']}/file").content)).convert('RGB'))
+    assert np.array_equal(pixels,np.asarray(scene)) if panel['edge_intent']=='scene' else np.all(pixels==[140,160,180])
+    assert runner.render_todo(store.get(Episode,ep['id']))==[]
+    ready=c.post(f"/comics/{ep['id']}/exports",json={'expected_revision':ep['revision'],
+                 'request_id':str(uuid.uuid4()),'format':'png','override_attention':True})
+    assert ready.status_code==202,ready.text
+    result=wait_export(c,ep['id'],ready.json()['export_id']);assert result['status']=='ready',result
+    assert c.get(f"/comics/{ep['id']}/exports/{ready.json()['export_id']}/download").status_code==200
+
+
+@pytest.mark.parametrize('intent', ['raster','scene'])
 def test_a_fresh_drawing_cannot_reuse_an_earlier_perimeter_marking(world, monkeypatch, intent):
     from PIL import ImageDraw
     from studio.jobs.store import Episode
@@ -217,7 +278,7 @@ def test_a_fresh_drawing_cannot_reuse_an_earlier_perimeter_marking(world, monkey
     assert accept(c,changed,view['run_id'],view['input_hash']).status_code==409
     export=c.post(f"/comics/{ep['id']}/exports",json={'expected_revision':changed['revision'],
                   'request_id':str(uuid.uuid4()),'format':'png'})
-    assert export.status_code==422 and export.json()['detail']['attention']
+    assert export.status_code==422 and 'perimeter artwork' in export.json()['detail']
     old['edge_intent']=intent
     ep['revision']=changed['revision']
     restored=save(c,ep);assert restored.status_code==200,restored.text

@@ -310,6 +310,49 @@ def test_run_to_end_goes_from_the_situation_through_every_export(world, pages, m
     assert {f: export_of(w, again, f)["id"] for f in ALL} == made
 
 
+@pytest.mark.parametrize('intent',['raster','scene'])
+def test_run_to_end_reprocesses_accepted_perimeter_changes_without_generation(world,monkeypatch,intent):
+    import numpy as np
+    from PIL import ImageDraw
+    from test_comic_hybrid_api import mark_perimeters
+
+    w=world;moss=w.c.app.state.queue.pipelines['t2i.moss'];original=moss.run
+    def outlined(req,ctx):
+        for out in original(req,ctx):
+            out.image=Image.new('RGB',out.image.size,(140,160,180))
+            ImageDraw.Draw(out.image).rectangle((0,0,out.image.width-1,out.image.height-1),outline='black',width=3)
+            yield out
+    monkeypatch.setattr(moss,'run',outlined)
+    ep=run_to(w,episode(w,pages=1,per_page=1),formats=('png',))
+    assert ep['run']['status']=='stopped' and ep['run']['current_stage']=='render'
+    ep=resume(w,mark_perimeters(w.c,ep,intent))
+    assert ep['run']['status']=='done',ep['run']
+    old=ep['pages'][0]['panels'][0]
+    assert ep['panels'][old['id']]['status']=='accepted'
+    source=old['edge_source'];old_image=old['image_id']
+    old['edge_intent']='scene' if intent=='raster' else 'raster'
+    ep=save(w.c,ep).json()
+    assert runner.render_todo(w.c.app.state.store.get(Episode,ep['id']))==[(old['id'],'resume')]
+    draws=len(w.t2i.requests);corrections=len(w.paint.reference_requests)
+    def no_generation(*args,**kwargs):raise AssertionError('Reclassification must not redraw or correct retained artwork')
+    monkeypatch.setattr(moss,'run',no_generation)
+    monkeypatch.setattr(w.paint,'run',no_generation)
+    ep=run_to(w,ep,formats=('png',))
+    assert ep['run']['status']=='done',ep['run']
+    panel=ep['pages'][0]['panels'][0]
+    assert ep['panels'][panel['id']]['status']=='accepted'
+    assert panel['edge_source']==source and panel['image_id']!=old_image
+    assert len(w.t2i.requests)==draws==1 and len(w.paint.reference_requests)==corrections
+    pixels=np.asarray(Image.open(io.BytesIO(w.c.get(f"/artifacts/{panel['image_id']}/file").content)).convert('RGB'))
+    if panel['edge_intent']=='raster':
+        assert np.all(pixels==[140,160,180])
+    else:
+        assert pixels.shape[:2]==(1440,1024) and np.all(pixels[0]==0) and np.all(pixels[:,-1]==0)
+    assert runner.render_todo(w.c.app.state.store.get(Episode,ep['id']))==[]
+    exported=export_of(w,ep,'png');assert exported['status']=='ready'
+    assert Image.open(io.BytesIO(fetch(w,exported))).size==(1702,2400)
+
+
 def test_review_mode_pauses_at_each_gate_and_continue_takes_the_edit(world):
     w = world
     ep = run_to(w, episode(w, candidates=1), mode="review")

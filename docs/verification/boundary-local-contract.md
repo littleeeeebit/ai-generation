@@ -163,3 +163,24 @@ current commit, separately from the server's verification owner and earlier real
 The test cleanup retained the existing mask and coordinate-transform tests: they guard different
 regressions from the new production-path combination. No obsolete tests, duplicates, stale skips
 or stale expected failures were removed.
+
+## Review round 6: changed markings require fresh crops
+
+F4 reproduced an accepted image whose current perimeter decision differed from its applied
+marking. Generic stale-image attention was overridable and the runner's generation hash stayed
+current. The property is now: changing an applied marking in either direction blocks every new
+export, including attention overrides and ready-cache reuse, until saved-stage processing applies
+that marking. Previously frozen historical exports remain stored.
+
+`hybrid_service.edge_problem` supplies the blocking reason to preflight and the common
+`export.begin` boundary. That boundary has two production callers: the export API and Run to End.
+Separately, the runner's render planner schedules retained-stage recovery for the mismatch, and
+its review collector excludes those stale crops from automatic acceptance. Generation hashes,
+generation stages and retry limits remain unchanged.
+
+`test_perimeter_reclassification_cannot_export_until_saved_crops_are_reprocessed` covers both
+directions across four formats, both attention-override values and both cache states. It failed
+in both directions before repair. It also verifies source reuse, corrected pixels and successful
+export after reprocessing. `test_run_to_end_reprocesses_accepted_perimeter_changes_without_generation`
+covers both directions through the complete runner: accepted artwork is reprocessed, accepted
+again and exported without another drawing or reference correction.

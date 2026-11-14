@@ -339,3 +339,26 @@ and stale-source properties. The temporary pre-decision probes were removed in f
 committed cases. Existing current-behavior checks, including fragment protection and historical
 recovery, remain. No stale skips or expected failures were found. Renewed visual acceptance
 of the explicit-marking flow remains pending; this repair does not claim overall task completion.
+
+## Review round 6 repair
+
+F4's marking mismatch is now a hard export blocker, independently of generic attention and
+cache reuse. Run to End resumes the retained hybrid checkpoints when only perimeter intent has
+changed. The applied marking must be current before its crop can be accepted automatically.
+The rule and separately counted consumers are in `boundary-local-contract.md`.
+
+All commands below used `C:/Users/dasdk/anaconda3/Scripts/conda.exe run --no-capture-output
+-n ai-generation` before `python`:
+
+| Focused command | Result |
+| --- | --- |
+| Before repair: `python -m pytest backend/tests/test_comic_hybrid_api.py -k perimeter_reclassification --tb=short -q` | 2 failed, 59 deselected in 15.34s; preflight failed to block both accepted-state transitions |
+| `python -m pytest backend/tests/test_comic_hybrid_api.py -k 'perimeter_reclassification or earlier_perimeter_marking' --tb=short -q` | 4 passed, 57 deselected in 98.58s |
+| `python -m pytest backend/tests/test_comic_runner.py -k accepted_perimeter_changes --tb=short -q` | 2 passed, 51 deselected in 104.63s |
+| `python -m pytest backend/tests/test_comic_export.py -k 'request_repeats or active_image_stales or attention_needs' --tb=short -q` | 3 passed, 9 deselected in 27.84s |
+
+The final code's test cleanup audited `test_comic_hybrid_api.py`, `test_comic_runner.py` and
+`test_comic_export.py`. The fresh-drawing source guard, accepted reclassification API property,
+complete runner recovery and generic overridable-attention/cache checks protect distinct current
+behavior. No tests, skips or expected failures were removed. The server's repository gate and
+final verification remain pending; this focused repair does not repeat either.

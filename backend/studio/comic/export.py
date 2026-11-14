@@ -45,7 +45,7 @@ from xml.sax.saxutils import escape
 
 from PIL import Image
 
-from studio.comic import lettering, render, service
+from studio.comic import hybrid_service, lettering, render, service
 from studio.comic.models import (
     EXPORT_SCHEMA,
     SCHEMA_VERSION,
@@ -145,7 +145,7 @@ def preflight(store: Store, ep: Episode, page_ids: list[str], data_dir: Path) ->
     _, tints, passes, shown = service.post_view(ps, st, sc, es)
     blocking = []
     for page in wanted:
-        why = (service.unfinished(page) or service.colour_unfinished(page, tints, sc) or service.unify_unfinished(page, passes)
+        why = (hybrid_service.edge_problem(page, st) or service.unfinished(page) or service.colour_unfinished(page, tints, sc) or service.unify_unfinished(page, passes)
                or service.upscale_unfinished(page, shown))  # fmt: skip
         if why is None:
             for i in sorted(drawn_ids(service.showing(page, shown, st, es))):
@@ -414,7 +414,11 @@ def begin(store: Store, ep: Episode, data_dir: Path, fmt: str, page_ids: list[st
     """Start an export its caller checked (preflight): a ready identical one is reused, else it is
     frozen now and written by a task on the event loop; the Export panel and the episode runner
     (phase 23) alike. Returns {export_id, status, revision}."""
-    if (same := reusable(service.state(ep), fmt, page_ids, ep.revision, overrides, data_dir)) is not None:
+    st=service.state(ep)
+    for page in service.pages(ep):
+        if str(page.id) in page_ids and (why:=hybrid_service.edge_problem(page,st)):
+            raise service.Invalid(why)
+    if (same := reusable(st, fmt, page_ids, ep.revision, overrides, data_dir)) is not None:
         return {"export_id": same["id"], "status": "ready", "revision": ep.revision}
     job = snapshot(store, ep, data_dir, fmt, page_ids, overrides)
     record(store, ep.id, job.id, entry(job, request_id))

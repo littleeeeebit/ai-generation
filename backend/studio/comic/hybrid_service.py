@@ -87,6 +87,15 @@ def edge_current(panel, st):
         'edge_intent':panel.edge_intent,'edge_source':panel.edge_source}
 
 
+def edge_problem(page, st):
+    """A crop that predates the user's perimeter decision cannot be exported as that decision."""
+    for panel in page.in_order():
+        if not edge_current(panel,st):
+            return (f'page {page.index+1}, panel {panel.order+1}: perimeter artwork changed; '
+                    'use saved-stage processing to apply the current marking before export')
+    return None
+
+
 def start(store, submit, ep, revision, request_id, panel_id, resume=False):
     ep = adopt(ep)
     st = service.state(ep)

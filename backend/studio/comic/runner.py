@@ -137,6 +137,9 @@ def render_todo(ep: Episode) -> list[tuple[str, str]]:
                 out.append((pid, "wait"))
                 continue
             h = service.input_hash(p, sc, es, ps)
+            if run['input_hash']==h and not hybrid_service.edge_current(p,st):
+                out.append((pid,'resume'))
+                continue
             if run["status"] in ("review", "accepted") and run["input_hash"] == h and not service.source_stale(ps, st, es, p):
                 if service.detail_stale(run, es):
                     out.append((pid, "detail"))
@@ -152,7 +155,7 @@ def renders_in_review(ep: Episode) -> list[tuple[str, dict]]:
     for page in ps:
         for p in page.in_order():
             run = service._current_run(st, str(p.id))
-            if run is not None and run["status"] == "review" and run["input_hash"] == service.input_hash(p, sc, es, ps):
+            if run is not None and run["status"] == "review" and run["input_hash"] == service.input_hash(p, sc, es, ps) and hybrid_service.edge_current(p,st):
                 out.append((str(p.id), run))
     return out
 
