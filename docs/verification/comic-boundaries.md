@@ -419,3 +419,28 @@ normalization, extension reset/pruning and layered import protect distinct bound
 generated-artwork cases still exercise the shared projection. No obsolete or duplicate tests,
 stale skips or expected failures were removed. The complete server gate, final verification and
 renewed user acceptance remain pending; this repair does not claim overall task completion.
+
+Development browser evidence is in `artifacts/comic-borders/f7-current-head-lz56jdwv/`.
+On code commit `930c49db573b4332c0c39372bc360cff738935e0`, the scratch production editor
+saved source-bound markings, reopened them, blocked stale exports and completed both accepted
+reclassification directions through Run to End. Both 1702 by 2400 exports matched their previews
+pixel for pixel; the total remained one synthetic drawing and one synthetic reference correction.
+TypeScript and the Vite build passed. All images, references and provider responses were owned
+fixtures, with zero paid or external provider calls.
+
+The same store and frontend build then exercised layered export, download, upload/import and
+opening the imported episode on documentation-only commit `743faf60e3b18e59a5ac21c1ecaa04f21661c712`.
+The imported crop dimensions and decoded pixels matched exactly, with unclassified perimeter
+metadata and no source ID. Its loaded canvas was inspected. There were zero browser errors and
+neither owned port, 8765 or 5173, remained listening afterward. The observation and browser JSON
+files distinguish the two source identities; their production code is identical.
+
+Commands used the conda prefix above with `python -I artifacts/comic-borders/f7-dev.py`,
+then `python -I artifacts/comic-borders/f7-resume.py` and
+`python -I artifacts/comic-borders/f7-open-dev.py`. The initial browser harness stopped after a
+successful import because it treated an episode summary as a full document. Its next comparison
+incorrectly required raw crop PNG bytes to match even though import records new PNG provenance.
+The completed check compares every decoded pixel and dimension instead, and explicitly waits
+for the imported canvas pixels before visual inspection. Rechecks reused the same scratch
+artwork with generation pipelines disabled; they did not repeat drawing or correction. These
+are development observations, separate from server-owned final verification and user acceptance.
