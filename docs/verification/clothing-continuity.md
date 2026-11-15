@@ -441,3 +441,22 @@ the focused offline suite. The verifier now waits up to 90 seconds for that actu
 within its existing 180-second browser-command bound, and retains a screenshot and visible text
 on failure. It does not supply a fake preview or change product loading, generation or retry
 behaviour. This failed attempt remains separate from subsequent passing evidence.
+
+## Review round 2: retain emitted results
+
+F4 recurred because the round-1 response named emitted receipts but did not make their
+contents available to the read-only reviewer. Adding a runnable flow was insufficient.
+The [tracked execution packet](evidence/clothing/66b57e4/README.md) now retains the three
+actual receipts at the reviewed `66b57e4` head, browser action/request records, screenshots,
+synthetic exported images and archive, pixel measurements and a fresh focused offline run.
+It identifies the implementation owner and preserves each execution's original head.
+There are three affected flow receipts, not one wardrobe-only result.
+
+The packet manifest binds supporting bytes and runtime input object identities. A three-row
+property test checks complete passing registered observations, matching execution/build
+identities, successful HTTP records, retained file hashes and recorded application inputs.
+Reuse additionally checks that the current runtime input identities are unchanged.
+This round changes evidence packaging and that test only; no application, renderer, model,
+retry, fixture or verifier source changes. Fresh final-head executions belong in the repair
+response. They remain owner executions pending server certification, not an asserted
+replacement for the server's round command or final verification.

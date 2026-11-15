@@ -1,5 +1,6 @@
 """The registered dialogue fixture and its checkout/data isolation boundaries."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -16,6 +17,33 @@ from studio.comic import dialogue
 spec = importlib.util.spec_from_file_location("dialogue_local", Path(__file__).parents[2] / "tools/verify_dialogue_local.py")
 local = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local)
+
+
+@pytest.mark.parametrize('flow_id', ['comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor'])
+def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs(flow_id):
+    evidence = local.REPO / 'docs/verification/evidence/clothing/66b57e4'
+    manifest = json.loads((evidence / 'manifest.json').read_text(encoding='utf-8'))
+    packet = next(p for p in manifest['packets'] if p['flow'] == flow_id)
+    receipt = json.loads((evidence / flow_id / 'receipt.json').read_text(encoding='utf-8'))
+    registered = json.loads((local.REPO / 'verification.json').read_text(encoding='utf-8'))
+    flow = next(f for f in registered['flows'] if f['id'] == flow_id)
+    assert receipt['head'] == receipt['build_head'] == manifest['head']
+    assert receipt['environment_id'] == 'windows-local-ai-generation-py312'
+    assert receipt['browser_tool'] == 'playwright-chromium'
+    assert {a['id'] for a in receipt['observations']} == {a['id'] for a in flow['assertions']}
+    assert all(a['pass'] is True and a['actual'] for a in receipt['observations'])
+    assert receipt['actions'] and receipt['requests']
+    assert all(200 <= r['status'] < 400 for r in receipt['requests'])
+    for name, digest in packet['files'].items():
+        data = (evidence / flow_id / name).read_bytes()
+        if Path(name).suffix not in ('.png', '.zip'):
+            data = data.replace(b'\r\n', b'\n')
+        assert hashlib.sha256(data).hexdigest() == digest
+    for name, digest in manifest['offline_files'].items():
+        assert hashlib.sha256((evidence / name).read_bytes().replace(b'\r\n', b'\n')).hexdigest() == digest
+    for path, oid in manifest['runtime_inputs'].items():
+        recorded = f'{manifest["head"]}:{path}'
+        assert subprocess.check_output(['git', 'rev-parse', recorded], cwd=local.REPO, text=True).strip() == oid
 
 
 def identity(monkeypatch):

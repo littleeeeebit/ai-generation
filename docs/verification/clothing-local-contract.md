@@ -31,6 +31,24 @@ an ignored path by itself is not a passing receipt. `WIKI_VERIFICATION_*` identi
 provided by the owner running the flow. The flow never claims that an implementation-owned
 run is a server-certified result.
 
+## Retained execution results
+
+The [committed execution packet](evidence/clothing/66b57e4/README.md) contains the actual
+emitted receipts for all three registered flows at `66b57e4`, their browser action/request
+records, screenshots, synthetic exports and focused offline output. These are execution
+results, separate from the verifier source. Each file has a SHA-256 entry in the packet
+manifest. The owner and the absence of independent server certification are explicit.
+
+The packet records Git object identities for the application, frontend, tools, fixture data,
+assets, dependencies and flow registration. Its three-case property test checks those
+recorded input identities, equal build/execution heads, complete passing observations and
+the retained file hashes. Reuse additionally requires comparing current runtime inputs
+against that manifest; the test does not freeze future application changes to this commit.
+This permits review of unchanged runtime results after an evidence-only commit without
+pretending that the earlier run used the later commit. A fresh final-head run is supplied
+as an emitted receipt in the repair response; committing that response would itself create
+another head. The server still owns independent certification and final verification.
+
 ## Reuse and limits
 
 The real GPU drawings, three current exported pages, reference comparison and explicit visual
