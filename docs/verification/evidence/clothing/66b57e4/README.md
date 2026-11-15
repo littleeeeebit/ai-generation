@@ -26,15 +26,17 @@ weights or private records are included.
 [The manifest](manifest.json) hashes every retained supporting file and identifies the
 unchanged runtime input trees. The property test
 `test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs` checks one
-row per flow against the registered assertions and the recorded Git runtime objects. A later
-change to application inputs requires fresh evidence rather than relabelling these results.
+row per flow against the registered assertions and Git runtime objects at both the recorded
+commit and reviewed `HEAD`. The same assertion refuses later commits with changed or missing
+runtime inputs. A later change to application inputs requires fresh evidence and a packet
+update rather than relabelling these results.
 
 [Focused offline output](offline.txt), [JUnit cases](offline.xml) and
 [execution identity](offline.json) retain the round-2 rerun at the same application head:
 three provider/destination guard cases and six preview/save inheritance cases passed.
 The original 272-test owner report remains historical; it has not been turned into a
-machine receipt after the fact. Fresh packet-integrity tests and final-head runtime runs
-are reported separately in the repair response.
+machine receipt after the fact. Completion reports distinguish fresh packet-integrity checks
+from runtime executions reused under the current-head input comparison.
 
 The accepted real-model drawings, four paid calls totalling USD 0.015259, two baseline
 exports, failed third baseline checkpoint and explicit clothing acceptance remain the

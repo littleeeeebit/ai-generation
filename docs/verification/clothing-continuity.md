@@ -460,3 +460,25 @@ This round changes evidence packaging and that test only; no application, render
 retry, fixture or verifier source changes. Fresh final-head executions belong in the repair
 response. They remain owner executions pending server certification, not an asserted
 replacement for the server's round command or final verification.
+
+## Review round 3: enforce reuse against the reviewed head
+
+Re-analysis of F4 found that the round-2 integrity test resolved each input only at the
+historical execution commit. The separate manual comparison against the reviewed head was
+absent from the automated gate, so a later application change could reuse stale receipts.
+The original regression reproduced this gap in 14 disposable-repository cases: every case
+expected refusal after advancing `HEAD`, but the historical-only assertion accepted it.
+
+The shared retained-input assertion now resolves every input at both its recorded commit
+and the reviewed `HEAD`. Missing or unequal objects refuse reuse. The denial table covers
+changes and removals across all seven recorded input groups. Its control advances `HEAD`
+with documentation and wiki changes only and remains accepted. The existing three-flow
+packet checks call this same assertion, covering the wardrobe receipt, two other flow
+receipts and their retained offline evidence without duplicating a weaker historical check.
+
+Only tests and evidence documentation change in this round. The tracked runtime executions
+at `66b57e4` retain their original build, environment and implementation owner; current-head
+test results establish whether those exact runtime inputs are still reusable. The fresh
+round-2 executions at `6aa2718` and the original accepted real-model artwork remain identified
+owner reports, not new executions or independent server certification for this repair.
+No provider call, model generation, retry limit or application behaviour changes.

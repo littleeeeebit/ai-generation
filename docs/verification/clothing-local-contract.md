@@ -41,13 +41,22 @@ manifest. The owner and the absence of independent server certification are expl
 
 The packet records Git object identities for the application, frontend, tools, fixture data,
 assets, dependencies and flow registration. Its three-case property test checks those
-recorded input identities, equal build/execution heads, complete passing observations and
-the retained file hashes. Reuse additionally requires comparing current runtime inputs
-against that manifest; the test does not freeze future application changes to this commit.
+identities at both the recorded commit and the reviewed `HEAD`, equal build/execution heads,
+complete passing observations and the retained file hashes. The shared assertion refuses
+reuse when any recorded input differs or is missing at `HEAD`. A future runtime change
+therefore requires fresh evidence and an updated packet; a documentation-only head remains
+eligible when all seven runtime inputs are identical.
 This permits review of unchanged runtime results after an evidence-only commit without
 pretending that the earlier run used the later commit. A fresh final-head run is supplied
-as an emitted receipt in the repair response; committing that response would itself create
-another head. The server still owns independent certification and final verification.
+only when it was actually executed; repair responses distinguish fresh checks from results
+reused under this gate. Committing an emitted receipt would itself create another head.
+The server still owns independent certification and final verification.
+
+The denial regression uses disposable Git repositories and advances their actual `HEAD`
+after recording a manifest. Its table changes or removes an input in each of the seven
+recorded categories and requires refusal in all 14 cases. A separate later documentation
+and wiki commit remains accepted. These exercise the same assertion as all three retained
+flow receipts and their shared offline result, without modifying real application inputs.
 
 ## Reuse and limits
 

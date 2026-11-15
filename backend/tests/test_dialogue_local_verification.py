@@ -19,6 +19,20 @@ local = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local)
 
 
+RETAINED_INPUTS = tuple(json.loads((Path(__file__).parents[2] /
+    'docs/verification/evidence/clothing/66b57e4/manifest.json').read_text(encoding='utf-8'))['runtime_inputs'])
+
+
+def assert_retained_runtime_inputs(manifest):
+    for path, oid in manifest['runtime_inputs'].items():
+        for revision in (manifest['head'], 'HEAD'):
+            try:
+                actual = local.git_output('rev-parse', '--verify', f'{revision}:{path}').decode('ascii').strip()
+            except subprocess.CalledProcessError as exc:
+                raise AssertionError(f'Retained evidence runtime input missing: {path}') from exc
+            assert actual == oid, f'Retained evidence runtime input differs: {path}'
+
+
 @pytest.mark.parametrize('flow_id', ['comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor'])
 def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs(flow_id):
     evidence = local.REPO / 'docs/verification/evidence/clothing/66b57e4'
@@ -41,9 +55,7 @@ def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_input
         assert hashlib.sha256(data).hexdigest() == digest
     for name, digest in manifest['offline_files'].items():
         assert hashlib.sha256((evidence / name).read_bytes().replace(b'\r\n', b'\n')).hexdigest() == digest
-    for path, oid in manifest['runtime_inputs'].items():
-        recorded = f'{manifest["head"]}:{path}'
-        assert subprocess.check_output(['git', 'rev-parse', recorded], cwd=local.REPO, text=True).strip() == oid
+    assert_retained_runtime_inputs(manifest)
 
 
 def identity(monkeypatch):
@@ -147,6 +159,51 @@ def reviewed_repo(tmp_path, monkeypatch):
 
 INDEX_FLAGS = {"ordinary": (), "assume": ("--assume-unchanged",), "skip": ("--skip-worktree",),
                "both": ("--assume-unchanged", "--skip-worktree")}
+
+
+@pytest.fixture
+def retained_input_repo(reviewed_repo):
+    repo, _ = reviewed_repo
+    for path in RETAINED_INPUTS:
+        target = repo / path if Path(path).suffix else repo / path / 'target.txt'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('fixture\n', encoding='utf-8')
+    subprocess.run([str(local.GIT), 'add', '.'], cwd=repo, check=True)
+    subprocess.run([str(local.GIT), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'Retained runtime fixture'], cwd=repo, check=True)
+    head = local.git_output('rev-parse', 'HEAD').decode('ascii').strip()
+    manifest = {'head': head, 'runtime_inputs': {
+        path: local.git_output('rev-parse', f'{head}:{path}').decode('ascii').strip() for path in RETAINED_INPUTS}}
+    return repo, manifest
+
+
+@pytest.mark.parametrize('path', RETAINED_INPUTS)
+@pytest.mark.parametrize('change', ['changed', 'missing'])
+def test_retained_evidence_denies_a_later_head_with_changed_runtime_inputs(retained_input_repo, path, change):
+    repo, manifest = retained_input_repo
+    assert_retained_runtime_inputs(manifest)
+    target = repo / path if Path(path).suffix else repo / path / 'target.txt'
+    if change == 'missing':
+        target.unlink()
+    else:
+        target.write_text('updated\n', encoding='utf-8')
+    subprocess.run([str(local.GIT), 'add', '-A'], cwd=repo, check=True)
+    subprocess.run([str(local.GIT), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'Changed runtime fixture'], cwd=repo, check=True)
+    assert local.git_output('rev-parse', 'HEAD').decode('ascii').strip() != manifest['head']
+    with pytest.raises(AssertionError, match='Retained evidence runtime input'):
+        assert_retained_runtime_inputs(manifest)
+
+
+def test_retained_evidence_accepts_a_later_documentation_only_head(retained_input_repo):
+    repo, manifest = retained_input_repo
+    for path in ('docs/verification/contract.md', '.wiki/graph.json'):
+        (repo / path).write_text('updated\n', encoding='utf-8')
+    subprocess.run([str(local.GIT), 'add', '.'], cwd=repo, check=True)
+    subprocess.run([str(local.GIT), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'Documentation-only fixture'], cwd=repo, check=True)
+    assert local.git_output('rev-parse', 'HEAD').decode('ascii').strip() != manifest['head']
+    assert_retained_runtime_inputs(manifest)
 
 
 def index_flags(repo, name, flags):
