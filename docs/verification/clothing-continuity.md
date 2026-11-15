@@ -417,3 +417,17 @@ the person's accepted comparison are explicitly reused implementation-owner resu
 versioning and preview repairs do not change their prompts, sampling, masks or pixels. They
 are not represented as a new current-head GPU run or a server-owned certification. Final
 offline commands and runtime observations are reported inline before the review disposition.
+
+The registered clothing flow first passed at `d222b4c`: six HTTP cases, an editor lighting edit
+and reopen, a version-2 layered round trip and a 1702 × 2400 PNG download. Its inline receipt
+identified Python 3.12.14 and Chromium 149.0.7827.55, with frontend/backend both at that commit,
+zero browser/HTTP errors and both owned servers stopped. This is an implementation-owner
+runtime receipt, not a server-owned certification. A later harness-only repair adds explicit
+scratch-destination assertions and a three-row denial property for both provider entry points,
+queue submission and unowned destinations; final-head runtime evidence is reported separately.
+
+The final test cleanup audit covers the export, hybrid API, rollback, outfit and isolated-runtime
+test files. It folds the two old narrow test names into stronger property tables, removes the
+redundant initial populated-preview assertion from that expanded table and retains current
+version-one compatibility, version-two rejection by older readers, unsafe-import, recovery,
+mask isolation and rollback coverage. No current guard is weakened or skipped to obtain a pass.

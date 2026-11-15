@@ -26,6 +26,35 @@ def identity(monkeypatch):
     return head
 
 
+@pytest.mark.parametrize('destination', ['owned', 'outside-data', 'outside-provider'])
+def test_clothing_runtime_denies_provider_jobs_and_unowned_destinations(monkeypatch,tmp_path,destination):
+    from studio.engine import llm
+    from studio.jobs.queue import JobQueue
+
+    identity(monkeypatch)
+    monkeypatch.setattr(local,'FLOW','comic-clothing-editor')
+    monkeypatch.setattr(local,'assert_reviewed_tree',lambda head:None)
+    monkeypatch.setattr(sys,'pycache_prefix',str(tmp_path/'pycache'))
+    monkeypatch.setattr(sys,'path',list(sys.path));monkeypatch.setattr(sys,'argv',list(sys.argv))
+    monkeypatch.setenv('STUDIO_DATA_DIR',str(tmp_path/('outside' if destination=='outside-data' else 'data')))
+    monkeypatch.setenv('STUDIO_ENV_FILE',str(tmp_path/('startup.rc' if destination=='outside-provider' else 'provider.env')))
+    for owner,name in ((llm.Expander,'_hosted'),(llm.Expander,'generate_structured'),(JobQueue,'submit')):
+        monkeypatch.setattr(owner,name,getattr(owner,name))
+    observed=[]
+    def server(*args,**kwargs):
+        for denied in (llm.Expander._hosted,llm.Expander.generate_structured,JobQueue.submit):
+            with pytest.raises(AssertionError,match='permits no provider or generation jobs'):
+                denied(None,'fixture',{})
+            observed.append(True)
+    monkeypatch.setattr(local.runpy,'run_module',server)
+    if destination=='owned':
+        local.serve(tmp_path)
+        assert observed==[True]*3
+    else:
+        with pytest.raises(AssertionError):local.serve(tmp_path)
+        assert not observed
+
+
 def test_registered_fixture_exercises_safe_reductions_and_recipient_retention():
     rows = local.cases()
     sources = {str(i): row["source"] for i, row in enumerate(rows)}

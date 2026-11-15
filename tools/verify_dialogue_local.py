@@ -203,6 +203,8 @@ def serve(root):
     if FLOW == "comic-boundary-editor":
         return boundary_helper().serve(root)
     if FLOW == 'comic-clothing-editor':
+        assert Path(os.environ['STUDIO_DATA_DIR']).resolve() == root / 'data'
+        assert Path(os.environ['STUDIO_ENV_FILE']).resolve() == root / 'provider.env'
         from studio.engine import llm
         from studio.jobs.queue import JobQueue
         def forbidden(*args, **kwargs):
