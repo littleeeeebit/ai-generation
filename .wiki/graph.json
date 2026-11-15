@@ -604,6 +604,26 @@
    "kind": "link"
   },
   {
+   "a": "docs/verification/clothing-continuity.md",
+   "b": "docs/verification/clothing-local-contract.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/clothing-continuity.md",
+   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/clothing-local-contract.md",
+   "b": "docs/verification/clothing-continuity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/clothing-local-contract.md",
+   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/verification/comic-boundaries.md",
    "b": "docs/verification/boundary-local-contract.md",
    "kind": "link"
@@ -611,6 +631,11 @@
   {
    "a": "docs/verification/dialogue-action-roles.md",
    "b": "docs/verification/dialogue-local-contract.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/evidence/clothing/66b57e4/README.md",
+   "b": "docs/verification/clothing-continuity.md",
    "kind": "link"
   },
   {
@@ -723,8 +748,8 @@
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 71,
-  "linked": 42,
+  "docs": 74,
+  "linked": 45,
   "read": 8,
   "orphans": 21,
   "pages": 12,
