@@ -990,6 +990,22 @@ def test_a_frame_drawn_as_two_pictures_with_its_people_apart_is_divided():
     hybrid.inner_border(image,[(20,10,180,190),(210,10,380,190)])
 
 
+def test_a_frame_drawn_alone_is_divided_only_by_a_line_crossing_its_whole_drawing():
+    # A 600 x 300 drawing cut at 2x to a 1200 x 200 strip: the cut keeps drawing rows 100 to 200.
+    drawing=Image.new('RGB',(600,300),'white')
+    ImageDraw.Draw(drawing).rectangle((298,60,302,240),fill='black')  # a mullion ending at sill and ledge
+    (sw,sh),box=hybrid.cover((600,300),(1200,200));k=sw/600
+    assert (sw,sh)==(1200,600) and box==(0,200,1200,400)
+    cut=drawing.resize((sw,sh)).crop(box)
+    people=[(100,20,500,200),(700,20,1100,200)]  # in the strip, left and right of the mullion
+    with pytest.raises(hybrid.Review,match='inner border'):
+        hybrid.inner_border(cut,people)  # within the strip it runs unbroken
+    hybrid.inner_border(cut,people,(drawing,k,box))
+    ImageDraw.Draw(drawing).rectangle((298,0,302,299),fill='black')  # two pictures: divided edge to edge
+    with pytest.raises(hybrid.Review,match='inner border line at 50% of its width'):
+        hybrid.inner_border(cut,people,(drawing,k,box))
+
+
 def test_hybrid_receipts_resume_without_replacing_newer_work(tmp_path):
     import json
     from studio.comic import hybrid_service as hs, service

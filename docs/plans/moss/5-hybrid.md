@@ -154,6 +154,10 @@ shared rules. None of them looks up a page, frame or coordinate.
 - Inner borders: a frame crossed by an unbroken ink line (`INNER_BORDER` of its width or
   height, outside its outer 10%) with detected people centred on both sides was drawn as
   two pictures, and fails like a wrong people count. A shelf's edge beside the people does not.
+  A frame drawn alone is divided only when the line also crosses its whole drawing (2026-11-16):
+  cut into a strip 5 to 6.6 wide to tall, it keeps a band in which a window mullion or door edge
+  runs unbroken though it stops at the sill or ledge; all 8 such refused drawings in the scratch runs
+  were that, and the line-art backgrounds of frames drawn alone made them more frequent.
 - Redraws carry no reference picture. The page's is one full-body standing picture of its first
   lead; in a frame redraw MOSS pasted it beside his close-up as a second him (3 of 4 redraws), and
   a frame without him would have had him too. Identity comes from the cast lines and the

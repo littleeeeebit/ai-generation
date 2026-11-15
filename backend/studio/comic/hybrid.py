@@ -177,11 +177,18 @@ def _border_lines(region, least=SHARED_BORDER):
 INNER_BORDER = .98
 
 
-def inner_border(image: Image.Image, bodies):
+def inner_border(image: Image.Image, bodies, drawing=None):
     """Live: a frame redraw told 'no dividing lines or inner panels' still drew its two people as two
     pictures side by side with a border between them. An unbroken line with people centred on both
     sides shows separate views; a shelf's edge or a door frame beside the people does not. Centres,
-    not whole boxes: the boy's outstretched arm reached the border, his box past it."""
+    not whole boxes: the boy's outstretched arm reached the border, his box past it.
+    `drawing`: (picture, scale, cut box) of a frame drawn alone, from `cover`; the line must then
+    cross the whole picture. Live: in strips 5 to 6.6 wide to tall, the cut keeps a band in which a
+    window mullion or door edge runs unbroken, though it stops at the sill or ledge in the picture
+    (8 of 8 refused drawings); two pictures side by side are divided from edge to edge."""
+    if drawing is not None:
+        image, k, (x0, y0) = drawing[0], drawing[1], drawing[2][:2]
+        bodies = [((a + x0) / k, (b + y0) / k, (c + x0) / k, (d + y0) / k) for a, b, c, d in bodies]
     ink = np.asarray(image.convert("RGB")).max(axis=2) < INK
     for _, axis, s, e in _border_lines(ink, INNER_BORDER):
         lo, hi = (0, 2) if axis == 0 else (1, 3)  # axis 0: a column line, people left and right of it

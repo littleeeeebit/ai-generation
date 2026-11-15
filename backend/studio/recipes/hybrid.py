@@ -180,6 +180,7 @@ class ComicHybrid:
             if attempt>=len(attempts):attempts.append({'attempt':attempt,'artifact':source})
             receipt=attempts[attempt]
             if not attempt and analysis.get('assembled'):continue  # the scaffold's empty frame: drawn first
+            drawing=None
             if attempt:
                 # Drawn at the SDXL size nearest the frame's shape, started from the frame centred in
                 # it with its edges repeated, and cut back to the frame's shape (hybrid.cover).
@@ -212,6 +213,7 @@ class ComicHybrid:
                 if 'drawn_faces' not in receipt:
                     receipt['drawn_faces']=[list(b) for b,_ in self.faces.detect(self._image(ctx,redrawn))]
                 scaled,cut_box=hybrid.cover((w,h),(fw,fh),receipt['drawn_faces'],hybrid.shot_face(req.panels[pi].description))
+                drawing=(self._image(ctx,redrawn),scaled[0]/w,cut_box)
                 # The canonical outline now supplies rectangular layout borders. Keeping the old
                 # raster sides also kept ticks from discarded dividers and neighbouring pictures.
                 t=b=l=r=0
@@ -239,7 +241,7 @@ class ComicHybrid:
             checked=False
             try:
                 bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size,receipt['detected_faces'],least)
-                hybrid.inner_border(cut,[body for body,_ in bodies])
+                hybrid.inner_border(cut,[body for body,_ in bodies],drawing)
                 hybrid.cut_heads(receipt['detected_faces'],cut.size)
                 owned=hybrid.face_owners(bodies,receipt['detected_faces'])
                 keypoints=scores=None;keep=[]
