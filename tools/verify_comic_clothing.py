@@ -5,6 +5,8 @@ change detectors, retry limits or rendering stages. The browser owns submissions
 """
 
 import argparse
+import ast
+import hashlib
 import io
 import json
 import os
@@ -20,14 +22,18 @@ ROOT = REPO / 'artifacts/clothing-continuity'
 RESULTS = ROOT / 'results'
 BASELINE = '52d22d7'
 MODEL = 'gemini-3.5-flash-lite'
-CAPS = {'reference': 2, 'page': 6}
+CAPS = {'reference': 2, 'page': 8, 'processing': 6}
+PROCESSING_STEPS = {'comic.hybrid_crop', 'comic.hybrid_mask', 'comic.hybrid_composite',
+                    'comic.page_cut', 'comic.page_scaffold', 'sam.mask'}
 
 
-def reserve_job(directory, pipeline, phase, request):
+def reserve_job(directory, pipeline, phase, request, saved_only=False):
     """Reserve before enqueueing, including a failed or interrupted enqueue."""
     kind = {'character.reference': 'reference', 't2i.anima': 'reference', 'comic.hybrid': 'page'}.get(pipeline)
-    if pipeline == 'comic.panels':
-        return
+    if saved_only:
+        if pipeline != 'comic.hybrid':
+            raise RuntimeError('Saved-stage mode accepts only comic.hybrid')
+        kind = 'processing'
     if kind is None:
         raise RuntimeError(f'Unapproved trial pipeline: {pipeline}')
     if pipeline == 't2i.anima' and request.get('batch', 1) != 1:
@@ -49,6 +55,32 @@ def reserve_job(directory, pipeline, phase, request):
         lock.unlink()
 
 
+def saved_steps(original):
+    def step(ctx, pipeline, request, span=(0.0, 1.0)):
+        if pipeline not in PROCESSING_STEPS:
+            raise RuntimeError(f'Saved-stage approval forbids new artwork generation: {pipeline}')
+        return original(ctx, pipeline, request, span)
+    return step
+
+
+def no_paid_calls(*args, **kwargs):
+    raise RuntimeError('The approved local continuation permits no further provider calls')
+
+
+def shared_outline(before, current):
+    def function(source):
+        return next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name=='outline')
+    old,new=function(before),function(current)
+    lines=before.splitlines(keepends=True)
+    result=''.join(lines[:old.lineno-1]+current.splitlines(keepends=True)[new.lineno-1:new.end_lineno]+lines[old.end_lineno:])
+    # All generation, segmentation, assignment and prompt code stays frozen in the baseline.
+    without=lambda source: ast.dump(ast.Module(body=[n for n in ast.parse(source).body
+        if not isinstance(n,ast.FunctionDef) or n.name!='outline'],type_ignores=[]))
+    assert without(result)==without(before)
+    assert ast.dump(function(result))==ast.dump(new)
+    return result
+
+
 def prepare():
     destination = ROOT / 'baseline-source'
     if not destination.exists():
@@ -65,20 +97,48 @@ def self_check():
     import httpx
     from verify_dialogue_roles import CappedTransport
 
+    assert shared_outline('def untouched(): return 1\ndef outline(a): return 0\n',
+                          'def outline(a): return 2\n')=='def untouched(): return 1\ndef outline(a): return 2\n'
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         for _ in range(CAPS['reference']):
             reserve_job(root, 'character.reference', 'after', {})
         for _ in range(CAPS['page']):
             reserve_job(root, 'comic.hybrid', 'before', {})
-        for pipeline in ('character.reference', 'comic.hybrid', 'i2v.wan'):
+        for _ in range(CAPS['processing']):
+            reserve_job(root, 'comic.hybrid', 'after', {}, saved_only=True)
+        for pipeline in ('character.reference', 'comic.hybrid', 'comic.panels', 'i2v.wan'):
             try:
                 reserve_job(root, pipeline, 'after', {})
             except RuntimeError:
                 pass
             else:
                 raise AssertionError('The GPU job cap did not refuse before enqueueing')
-        assert len(json.loads((root / 'jobs.json').read_text())) == 8
+        try:
+            reserve_job(root, 'comic.hybrid', 'after', {}, saved_only=True)
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError('The saved-stage cap did not refuse before enqueueing')
+        assert len(json.loads((root / 'jobs.json').read_text())) == sum(CAPS.values())
+        steps = []
+        guarded = saved_steps(lambda ctx, pipeline, request, span: steps.append(pipeline))
+        for name in PROCESSING_STEPS:
+            guarded(None, name, {})
+        for name in ('t2i.moss', 'inpaint.anima', 'i2i.anima'):
+            try:
+                guarded(None, name, {})
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError('Saved-stage processing reached artwork generation')
+        assert set(steps) == PROCESSING_STEPS
+        try:
+            no_paid_calls()
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError('Further paid calls were enabled')
         calls = []
         def reply(request):
             calls.append(request)
@@ -106,49 +166,45 @@ def self_check():
                 pass
             else:
                 raise AssertionError('Unknown usage released its reservation')
-    print('PASS: paid/model/endpoint/unknown-usage and shared GPU-job caps refuse before work')
+    print('PASS: paid/model/endpoint/unknown-usage, extended job caps and saved-stage generation guard')
 
 
-def serve(phase):
+def serve(phase, saved_only=False):
     # Import the complete old backend for a real baseline, not selected old prompt functions.
     backend = ROOT / 'baseline-source/backend' if phase == 'before' else REPO / 'backend'
+    if phase=='before':
+        before=subprocess.check_output(['git','show',f'{BASELINE}:backend/studio/comic/hybrid.py'],cwd=REPO).decode('utf-8')
+        fixed=shared_outline(before,(REPO/'backend/studio/comic/hybrid.py').read_text(encoding='utf-8'))
+        (backend/'studio/comic/hybrid.py').write_text(fixed,encoding='utf-8')
+        (RESULTS/'baseline-boundary-patch.json').write_text(json.dumps({
+            'baseline':BASELINE,'only_replaced_function':'outline',
+            'before_sha256':hashlib.sha256(before.encode()).hexdigest(),
+            'after_sha256':hashlib.sha256(fixed.encode()).hexdigest()},indent=2),encoding='utf-8')
     sys.path.insert(0, str(backend))
-    import httpx
-    import openai
     from studio.settings import load
     from studio.engine import llm
     from studio.jobs.queue import JobQueue
     from studio.comic import hybrid
-    from verify_dialogue_roles import CappedTransport
+    from studio.pipelines.base import RunContext
 
     assert Path(llm.__file__).resolve().is_relative_to(backend.resolve())
     data = ROOT / ('before-data' if phase == 'before' else 'data')
     assert Path(os.environ['STUDIO_DATA_DIR']).resolve() == data.resolve()
     assert hybrid.FRAME_REDRAWS == 4 and hybrid.PAGE_REDRAWS == 2
     assert hybrid.CORRECTION['strength'] == .55 and hybrid.CORRECTION['steps'] == 30
-    load()  # Credentials load normally without the agent reading or copying their bytes.
     os.environ['STUDIO_ENV_FILE'] = str(ROOT / 'providers-empty.env')
+    load()
     original_submit = JobQueue.submit
     def submit(queue, pipeline, request):
-        reserve_job(RESULTS, pipeline, phase, request)
+        reserve_job(RESULTS, pipeline, phase, request, saved_only)
         return original_submit(queue, pipeline, request)
     JobQueue.submit = submit
-    with openai.OpenAI(api_key=os.environ.get('GEMINI_API_KEY') or 'missing', base_url=llm.GEMINI_URL,
-                       timeout=llm.TIMEOUTS['gemini'], max_retries=2,
-                       http_client=httpx.Client(transport=CappedTransport(RESULTS / 'provider', httpx.HTTPTransport()))) as client:
-        class MeasuredExpander(llm.Expander):
-            def _hosted(self, provider, translating=False):
-                if provider != 'gemini' or translating or not os.environ.get('GEMINI_API_KEY'):
-                    raise RuntimeError('Only approved Gemini script calls are enabled')
-                return client
-
-            def generate_structured(self, messages, provider, model, schema, context=None):
-                if (provider, model) != ('gemini', MODEL):
-                    raise RuntimeError('Unapproved provider/model')
-                return super().generate_structured(messages, provider, model, schema, context)
-        llm.Expander = MeasuredExpander
-        sys.argv = ['studio.server', '--port', '8765']
-        runpy.run_module('studio.server', run_name='__main__')
+    if saved_only:
+        RunContext.step = saved_steps(RunContext.step)
+    llm.Expander._hosted = no_paid_calls
+    llm.Expander.generate_structured = no_paid_calls
+    sys.argv = ['studio.server', '--port', '8765']
+    runpy.run_module('studio.server', run_name='__main__')
 
 
 if __name__ == '__main__':
@@ -156,10 +212,12 @@ if __name__ == '__main__':
         stream.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('prepare', 'self-check', 'before', 'after'))
-    action = parser.parse_args().action
+    parser.add_argument('--saved-only', action='store_true', help='Refuse uncached artwork generation steps')
+    args = parser.parse_args()
+    action = args.action
     if action == 'prepare':
         prepare()
     elif action == 'self-check':
         self_check()
     else:
-        serve(action)
+        serve(action, args.saved_only)

@@ -322,7 +322,6 @@ class ComicHybrid:
             request=image if not attempt else {**image,'seed':(image['seed']+attempt)%2**32}
             [raw]=self._step(req,ctx,'composition' if not attempt else f'composition:{attempt}','t2i.moss',request,(0,.25))
             drawn=self._image(ctx,raw)
-            if receipt and receipt['v']==1 and receipt['analysis']['raw']==raw:break
             if drawn.size!=hybrid.CANVAS:raise hybrid.Review('the composition has an unexpected canvas size')
             try:
                 polygons=hybrid.frame_polygons(drawn,len(req.panels),req.frames);break

@@ -305,12 +305,37 @@ def foreground(found: list, count: int, size: tuple[int, int], faces=(), least=N
     return sorted(valid[:count], key=lambda item: (item[0][0] + item[0][2]) / 2)
 
 
+def clear_gutters(image, boxes):
+    """A small intrusion may enter a gutter; a substantial silhouette cannot join its two frames."""
+    pixels=np.asarray(image.convert('RGB'))
+    white=pixels.min(axis=2)>=244;ink=pixels.max(axis=2)<INK
+    for (fi,first),(si,second) in itertools.combinations(enumerate(boxes),2):
+        for axis in (0,1):
+            other=1-axis
+            lo,hi=max(first[other],second[other]),min(first[other+2],second[other+2])
+            if lo>=hi:continue
+            left,right=sorted((first,second),key=lambda box:box[axis])
+            start,stop=left[axis+2],right[axis]
+            if stop<=start:continue
+            strip=white[lo:hi,start:stop].T if axis==0 else white[start:stop,lo:hi]
+            lines=ink[lo:hi,start:stop].T if axis==0 else ink[start:stop,lo:hi]
+            if not np.any(strip.mean(axis=1)>.65) and np.any(lines.mean(axis=1)>=INNER_BORDER):continue
+            # Shared-border splitting may put the white gutter just inside the returned crop.
+            start,stop=max(0,start-2*SOFT_ROWS),min(white.shape[1-axis],stop+2*SOFT_ROWS)
+            strip=white[lo:hi,start:stop].T if axis==0 else white[start:stop,lo:hi]
+            strip=strip[strip.mean(axis=1)>.65]
+            if not len(strip):continue
+            if any(b-a>=max(2*SOFT_ROWS+1,round(len(strip[0])*.01)) for a,b in _bands((~strip).all(axis=0))):
+                raise Review(f'artwork crosses a white gutter between detected frames {fi+1} and {si+1}; '
+                             'its head and clothing cannot be corrected in one frame')
+
+
 def frame_polygons(image: Image.Image, count: int, requested=None) -> list[list[tuple[int, int]]]:
     """Keep slanted closed frame outlines when no straight gutter separates their columns.
     `requested`: the frames the composition was drawn from (see frames)."""
     if not 1 <= count <= 8:raise Review('a comic page needs between one and eight panels')
     try:
-        return [[(a,b),(c,b),(c,d),(a,d)] for a,b,c,d in frames(image,count,requested)]
+        found=frames(image,count,requested)
     except Review as original:
         from studio.comic import layouts
 
@@ -334,6 +359,8 @@ def frame_polygons(image: Image.Image, count: int, requested=None) -> list[list[
         order = layouts.reading(boxes)
         if order is None:raise Review('the detected frame outlines have no unambiguous right-to-left order')
         return [polygons[i] for i in order]
+    clear_gutters(image,found)
+    return [[(a,b),(c,b),(c,d),(a,d)] for a,b,c,d in found]
 
 
 def face_owners(bodies, faces):
@@ -583,22 +610,27 @@ def cover(drawn, size, faces=()):
 
 def outline(a: np.ndarray) -> tuple[int, int, int, int]:
     """The depth of a frame's ink outline on its top, bottom, left and right (0 where it has none):
-    outer lines at least SHARED_BORDER ink within STRIP_BAND of the edge, starting within SOFT_ROWS
-    of it, plus the SOFT_ROWS anti-aliased each side."""
-    ink = a.max(axis=2) < INK
-
-    def depth(shares) -> int:
-        band = int(len(shares) * STRIP_BAND)
+    outer stroke-tone lines at least SHARED_BORDER within STRIP_BAND of the edge, starting within
+    SOFT_ROWS of it, plus the SOFT_ROWS anti-aliased each side."""
+    def depth(side) -> int:
+        brightness=side.max(axis=2)
+        band = int(len(side) * STRIP_BAND)
+        shares=(brightness<INK).mean(axis=1)
         lines = [i for i in range(band) if shares[i] >= SHARED_BORDER]
         if not lines or lines[0] > SOFT_ROWS:
+            return 0
+        # A dark doorway or shaded garment can meet the ink threshold without being the stroke.
+        tone=np.median(brightness[lines[0]:lines[0]+2*SOFT_ROWS+1],axis=1).min()
+        shares=(brightness<min(INK,tone+16)).mean(axis=1)
+        lines=[i for i in range(band) if shares[i]>=SHARED_BORDER]
+        if not lines or lines[0]>SOFT_ROWS:
             return 0
         n = lines[0]
         while n + 1 < band and shares[n + 1] >= SHARED_BORDER:
             n += 1
         return min(n + 1 + SOFT_ROWS, band) if n + 1 < band else 0
 
-    rows, cols = ink.mean(axis=1), ink.mean(axis=0)
-    return depth(rows), depth(rows[::-1]), depth(cols), depth(cols[::-1])
+    return depth(a), depth(a[::-1]), depth(a.transpose(1,0,2)), depth(a.transpose(1,0,2)[::-1])
 
 
 def rectangular(polygon):

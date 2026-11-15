@@ -221,6 +221,63 @@ blocked pages, route coverage and visual drift counts must be retained here.
 
 ### Still required
 
+The person selected **Extend local run** on 2026-11-15: up to two further page draws and six
+saved-stage jobs, with no further paid calls or reference jobs and no change to internal
+retry limits. The durable counters now allow eight page jobs in total plus six processing
+jobs. `--saved-only` refuses uncached artwork-generation steps before execution; it does not
+pretend a missing generated result exists. The continuation uses the empty scratch provider
+file and refuses further provider calls. The updated helper self-check passed:
+`PASS: paid/model/endpoint/unknown-usage, extended job caps and saved-stage generation guard`.
+
+The first saved-stage submission, current job 7, retained composite 19 and made zero artifacts
+or generation steps in 19.637 seconds. It correctly refused cleanup that would cut protected
+artwork. Readback isolated two causes in the shared outline calculation: a dark doorway was
+treated as a 62-pixel stroke, which would remove 1,041 protected hoodie pixels, and a shaded
+blue garment edge was included in the lower frame's stroke, threatening another 15 pixels.
+`outline` now measures the dark stroke's local tone rather than treating every pixel under
+the broad line-art threshold as the stroke. The protected-artwork refusal remains unchanged.
+Twelve rotated dark-wall/shaded-clothes cases and the existing protection checks passed:
+`273 passed in 139.37s`. After the final docstring cleanup, the redraw-crop check and those
+twelve cases passed again: `13 passed in 3.76s`.
+
+Through the editor, job 8 reused the same page 1 composite, made only three managed cuts and
+completed automatic lettering in 26.700 seconds. Job 9 similarly retained page 3 composite 63,
+made four cuts and completed in 33.518 seconds. Actual PNG export buttons downloaded both
+pages, and their clothing, fitted text and visible tails were inspected. Uniform fitting can
+leave whitespace in the requested frame when MOSS's detected aspect differs; it remains visible.
+
+The retained current page 2 additionally exposed a shared validation gap: its head and garment
+were joined across raster divisions but accepted in separate correction crops. The rectangular
+frame validator now refuses substantial artwork bridges across a white gutter, including a
+small inspection halo when shared-border splitting puts the gutter just inside a crop. Partial
+intrusions and unbroken shared ink borders remain supported. Resumes recheck immutable source
+frame geometry before reusing segmentation; they still reuse validated masks/detections for
+valid sources. This adds no model or correction stage and changes neither retry limit.
+The first focused run passed `109 passed in 318.27s`; actual saved-image readback then exposed
+the missing gutter-halo case. The strengthened check now rejects retained source 21 and keeps
+sources 4 and 36 valid. Its rotated regression includes both halo and ordinary detections.
+The final geometry/resume checks passed `112 passed in 114.69s`, and the affected production
+recipe API checks passed `62 passed in 680.63s`. The test cleanup audit retains these cases:
+they cover current crop protection, valid shared borders, partial intrusions, substantial
+cross-frame silhouettes and source revalidation after a saved segmentation receipt. None
+duplicates the existing clothing propagation or outside-mask regressions.
+
+Current job 10 is the first additionally approved drawing job. The editor's saved-stage
+action reused source 21, which the repaired validator refused, then drew sources 71 and 72.
+Those contained one and two readable frames respectively instead of three. With the existing
+composition attempts exhausted, the production recipe entered assembled fallback from its
+retained scaffold 20 and drew the three frames independently. This was not a forced fallback,
+a fabricated model result or an increase in retry limits. The actual frame drawings and
+character corrections remain in progress; entering the route alone is not acceptance.
+
+Baseline final-boundary processing will use the same repaired `outline` function as the current
+version, so a crop bug cannot obscure the garment comparison. Its MOSS/Anima generation,
+segmentation, assignment, requests and images stay frozen. The verification helper replaces
+only that function in the scratch baseline copy, asserts every other AST node is unchanged,
+and records before/after source hashes in `baseline-boundary-patch.json`. The old baseline's
+overbroad close-up mask still threatens 3,092 protected pixels, including raster-border pixels,
+and remains unsafe to crop; the shared protection check is not weakened to finish that example.
+
 Operate three agent-owned pages through the production editor on scratch data, with the same
 cast, covering ordinary composition, frame redraw and assembled fallback. Compare references,
 before/after outputs and final exported appearances by garment type and base-colour identity.

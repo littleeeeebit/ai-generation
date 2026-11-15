@@ -629,6 +629,26 @@ def test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corre
     assert len(w.t2i.requests) == 1 and len(w.paint.reference_requests) == requests
 
 
+def test_saved_segmentation_does_not_bypass_current_frame_safety(world,monkeypatch):
+    w=world;ep=run_to(w,episode(w))
+    assert ep['run']['status']=='done',ep['run']
+    images=[p['image_id'] for p in ep['pages'][0]['panels']]
+    corrections=len(w.paint.reference_requests)
+    def unsafe(*args,**kwargs):
+        raise hybrid.Review('artwork crosses a white gutter; its head and clothing cannot be corrected in one frame')
+    monkeypatch.setattr(hybrid,'frame_polygons',unsafe)
+    result=render_panel(w.c,ep,count=None,resume=True)
+    assert result.status_code==202,result.text
+    job=wait_for(w.c,result.json()['job_id'],'done','failed','cancelled')
+    assert job['status']=='done',job['error']
+    ep=get(w.c,ep)
+    assert all(p['snapshot']['hybrid']['phase']=='review' for p in ep['panels'].values())
+    assert 'head and clothing' in next(iter(ep['panels'].values()))['snapshot']['hybrid']['review']
+    assert len(w.t2i.requests)==1+hybrid.PAGE_REDRAWS
+    assert len(w.paint.reference_requests)==corrections
+    assert all(w.c.get(f'/artifacts/{id}').status_code==200 for id in images)
+
+
 def test_partial_segmentation_resume_keeps_the_saved_init_choice(world,monkeypatch):
     from studio.engine.tagger import Tag
 
