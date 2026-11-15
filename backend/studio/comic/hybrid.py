@@ -582,20 +582,44 @@ def buckets(size) -> list[tuple[int, int]]:
     return sorted(BUCKETS, key=lambda b: (abs(math.log(b[0] / b[1]) - math.log(w / h)), b))
 
 
-def cover(drawn, size, faces=()):
+# A drawing whose nearest face is under the shot's share by more than this factor is cut closer.
+ZOOM_FROM = 1.15
+# A closer cut puts the top of the highest face box this many face heights below its own top: the box
+# starts near the brows, and the hair above it stays in the cut (live: a boy's hair met the cut's top
+# at a tenth of the cut).
+HEADROOM = .6
+
+
+def cover(drawn, size, faces=(), face=None):
     """How a picture `drawn` big is cut to `size` without stretching: scaled uniformly to `scaled`,
     the least that covers `size`, and cut at the `box` of that size. The box is centred, then moved
     along the cut side just enough to hold the `faces` (boxes in `drawn`). Faces longer than the cut
     keep their top across a too-short cut (manga's eye strip: brows and eyes), their middle across
     a too-narrow one. Live: a close-up drawn at 1536×640 for a frame 4.8 wide to tall was cut through
-    the eyes, and its first drawing failed the people check on the chin and shirt the centre kept."""
+    the eyes, and its first drawing failed the people check on the chin and shirt the centre kept.
+    `face`: the scripted shot's face share of the cut's height (SHOT_FACE). A drawing whose tallest
+    face falls short of it is scaled up until it reaches it, as long as every face still fits and the
+    drawing is never enlarged past its own pixels, and the cut is centred across the faces. Live, frames
+    drawn alone showed a scripted waist-up two-shot as small figures behind a large potted plant."""
     k = max(size[0] / drawn[0], size[1] / drawn[1])
+    closer = False
+    if face and faces:
+        tallest = max(f[3] - f[1] for f in faces)
+        span = [max(f[axis + 2] for f in faces) - min(f[axis] for f in faces) for axis in (0, 1)]
+        want = min(face * size[1] / max(1, tallest), 1.0,
+                   size[0] / max(1, span[0] + tallest), size[1] / max(1, span[1] + HEADROOM * tallest))
+        if want > k * ZOOM_FROM:
+            k, closer = want, True
     scaled = (max(size[0], round(drawn[0] * k)), max(size[1], round(drawn[1] * k)))
     start = []
     for axis in (0, 1):
         room, cut = scaled[axis], size[axis]
         at = (room - cut) // 2
-        if faces and room > cut:
+        if closer:
+            lo, hi = min(f[axis] for f in faces) * k, max(f[axis + 2] for f in faces) * k
+            at = round(lo - HEADROOM * tallest * k) if axis else round((lo + hi - cut) / 2)
+            at = min(max(at, 0), room - cut)
+        elif faces and room > cut:
             lo = min(f[axis] for f in faces) * k
             hi = max(f[axis + 2] for f in faces) * k
             if hi - lo <= cut:
@@ -627,6 +651,12 @@ SHOT_WORDS = {'close_up': 'close-up', 'bust': 'waist-up shot', 'cowboy': 'thigh-
 
 def frame_style(description: str) -> str:
     return FRAME_STYLE.format(colour='black-and-white' if description.startswith('monochrome, greyscale, ') else 'full-colour')
+
+
+def shot_face(description: str) -> float | None:
+    """The scripted shot's face share (SHOT_FACE); None for a wide shot or an unscripted camera."""
+    tags = {t.strip() for t in description.split(',')}
+    return next((SHOT_FACE[s] for s in SHOT_FACE if s in tags), None)
 
 
 def framing(description: str, drawn, frame) -> str:

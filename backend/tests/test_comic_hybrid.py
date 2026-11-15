@@ -452,6 +452,28 @@ def test_a_frame_drawn_alone_sizes_its_nearest_person_for_the_scripted_shot_afte
     assert hybrid.framing('close_up_of_a_hand', (1024, 1024), (500, 500)) == ''
 
 
+def test_a_frame_drawn_alone_is_cut_closer_until_its_nearest_face_reaches_the_scripted_shot():
+    # Live: a waist-up two-shot drawn at 1344×768 for a 518×295 frame came back as small figures
+    # behind a potted plant, the nearest face 0.19 of the frame's height for the bust's 0.33.
+    drawn, frame = (1344, 768), (518, 295)
+    faces = [(560, 120, 640, 210), (760, 110, 860, 215)]
+    scaled, box = hybrid.cover(drawn, frame, faces, hybrid.shot_face('1girl, 1boy, bust'))
+    k = scaled[0] / drawn[0]
+    assert (215 - 110) * k / frame[1] == pytest.approx(1 / 3, abs=.01)
+    # Both faces stay in the cut, centred across, the highest one HEADROOM face heights below its top.
+    assert box[0] <= 560 * k and box[2] >= 860 * k
+    assert box[1] == round(110 * k - hybrid.HEADROOM * 105 * k)
+    # Never enlarged past the drawing's own pixels, nor so close that a face leaves the cut.
+    big = hybrid.cover((1216, 832), (908, 623), [(300, 200, 360, 260)], 1 / 3)[0]
+    assert big[0] <= 1216
+    apart = hybrid.cover(drawn, frame, [(100, 300, 160, 360), (1180, 300, 1240, 360)], 1 / 3)[1]
+    assert apart[2] - apart[0] == frame[0]
+    # A face already near the shot's share, a wide shot and a drawing without faces cut as before.
+    near = [(560, 100, 700, 330)]
+    assert hybrid.cover(drawn, frame, near, 1 / 3) == hybrid.cover(drawn, frame, near)
+    assert hybrid.shot_face('2girls, wide') is None and hybrid.cover(drawn, frame, (), 1 / 3) == hybrid.cover(drawn, frame)
+
+
 def test_a_frame_drawn_alone_names_the_pages_line_art_style_in_its_colour_mode():
     assert 'full-colour Japanese manga page' in hybrid.frame_style('bust, smile')
     assert 'black-and-white Japanese manga page' in hybrid.frame_style('monochrome, greyscale, bust')
