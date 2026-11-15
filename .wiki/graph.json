@@ -736,6 +736,7 @@
   "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
   "docs/research/review-expand-structured-order-f1-1.md",
   "docs/research/review-expand-structured-order-f1-2.md",
+  "docs/research/review-preserve-comic-clothing-continuity-f4-1.md",
   "docs/research/review-preserve-dialogue-action-roles-f2-1.md",
   "docs/research/review-preserve-dialogue-action-roles-f2-2.md",
   "docs/research/review-secondary-screens-korean-f2-1.md",
@@ -748,10 +749,10 @@
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 74,
+  "docs": 75,
   "linked": 45,
   "read": 8,
-  "orphans": 21,
+  "orphans": 22,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11
