@@ -629,6 +629,26 @@ def test_repeated_resume_keeps_validated_masks_and_never_repeats_reference_corre
     assert len(w.t2i.requests) == 1 and len(w.paint.reference_requests) == requests
 
 
+def test_saved_segmentation_does_not_bypass_current_frame_safety(world,monkeypatch):
+    w=world;ep=run_to(w,episode(w))
+    assert ep['run']['status']=='done',ep['run']
+    images=[p['image_id'] for p in ep['pages'][0]['panels']]
+    corrections=len(w.paint.reference_requests)
+    def unsafe(*args,**kwargs):
+        raise hybrid.Review('artwork crosses a white gutter; its head and clothing cannot be corrected in one frame')
+    monkeypatch.setattr(hybrid,'frame_polygons',unsafe)
+    result=render_panel(w.c,ep,count=None,resume=True)
+    assert result.status_code==202,result.text
+    job=wait_for(w.c,result.json()['job_id'],'done','failed','cancelled')
+    assert job['status']=='done',job['error']
+    ep=get(w.c,ep)
+    assert all(p['snapshot']['hybrid']['phase']=='review' for p in ep['panels'].values())
+    assert 'head and clothing' in next(iter(ep['panels'].values()))['snapshot']['hybrid']['review']
+    assert len(w.t2i.requests)==1+hybrid.PAGE_REDRAWS
+    assert len(w.paint.reference_requests)==corrections
+    assert all(w.c.get(f'/artifacts/{id}').status_code==200 for id in images)
+
+
 def test_partial_segmentation_resume_keeps_the_saved_init_choice(world,monkeypatch):
     from studio.engine.tagger import Tag
 
@@ -683,6 +703,56 @@ def test_frame_redraw_keeps_the_complete_multiline_scene(world,monkeypatch,separ
         assert 'wide establishing view' in request['prompt'] and 'camera from below' in request['prompt']
     assert 'garden scene with a bench' not in redraw['prompt']
     assert 'waist-up view' not in redraw['prompt']
+
+
+@pytest.mark.parametrize('route', ['composition', 'redraw', 'assembly'])
+def test_current_outfits_reach_every_rendering_route_and_each_characters_correction(world, monkeypatch, route):
+    w = world
+    recipe = w.c.app.state.queue.pipelines['comic.hybrid']
+    if route == 'redraw':
+        detect = recipe.bodies.persons
+        calls = []
+        def people(image):
+            calls.append(image.size)
+            return [] if len(calls) == 1 else detect(image)
+        monkeypatch.setattr(recipe.bodies, 'persons', people)
+    if route == 'assembly':
+        frames = hybrid.frame_polygons
+        calls = []
+        def readable(image, count, requested=None):
+            calls.append(image.size)
+            if len(calls) <= hybrid.PAGE_REDRAWS + 1:
+                raise hybrid.Review('synthetic unreadable composition')
+            return frames(image, count, requested)
+        monkeypatch.setattr(hybrid, 'frame_polygons', readable)
+    ep = episode(w)
+    lead = w.input['lead_ids'][0]
+    assert w.c.patch(f'/characters/{lead}', json={'tags': 'short hair, blue sweater'}).status_code == 200
+    draft = json.loads(w.answers[-1])
+    for p, garment in zip(draft['panels'], ('blue sweater', 'red jacket'), strict=True):
+        p['outfits'] = {'c1': garment}
+    w.answers[-1] = json.dumps(draft, ensure_ascii=False)
+    ep = run_to(w, ep)
+    assert ep['run']['status'] == 'done', ep['run']
+    assert [p['outfits'] for p in ep['pages'][0]['panels']] == [
+        {f'lead:{lead}': 'blue sweater'}, {f'lead:{lead}': 'red jacket'}]
+    correction = w.paint.reference_requests
+    assert len(correction) == 2
+    assert 'blue sweater' in correction[0]['prompt'] and 'red jacket' not in correction[0]['prompt']
+    assert 'red jacket' in correction[1]['prompt'] and 'blue sweater' not in correction[1]['prompt']
+    assert all('short hair' in p['prompt'] and 'smile' in p['prompt'] for p in correction)
+    assert correction[0]['snapref']['images'] == correction[1]['snapref']['images']
+    assert all(p['source'] != p['mask'] and p['strength'] == hybrid.CORRECTION['strength'] for p in correction)
+    assert hybrid.FRAME_REDRAWS == 4
+    if route == 'composition':
+        assert len(w.t2i.requests) == 1
+    else:
+        redraws = [p for p in w.t2i.requests if 'One continuous anime illustration' in p['prompt']]
+        assert len(redraws) == (1 if route == 'redraw' else 2)
+        assert all(p['reference'] is None for p in redraws)
+        assert 'blue sweater' in redraws[0]['prompt']
+        if route == 'assembly':
+            assert 'red jacket' in redraws[1]['prompt'] and 'blue sweater' not in redraws[1]['prompt']
 
 
 @pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])
@@ -817,6 +887,13 @@ def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,
     from studio.jobs.store import Episode
 
     w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    store=w.c.app.state.store
+    loop_thread=w.c.portal.call(threading.get_ident)
+    read_artifacts=store.job_artifacts
+    def loop_artifacts(job_id):
+        assert threading.get_ident()==loop_thread, 'live artifact reads must share the application event loop'
+        return read_artifacts(job_id)
+    monkeypatch.setattr(store,'job_artifacts',loop_artifacts)
     real=recipe.bodies.persons;calls=[]
     def detect(im):
         calls.append(im.size)
@@ -830,16 +907,19 @@ def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,
     ep=episode(w)
     assert start(w,ep).status_code==202
     end=deadline()
+    def saved_redraw():
+        st=service.state(store.get(Episode,ep['id']))
+        run=next((r for r in st['runs'].values() if r['stage']=='page'),None)
+        return run,store.job_artifacts(run['job_id']) if run else []
     while True:
-        st=service.state(w.c.app.state.store.get(Episode,ep['id']))
-        page_run=next((r for r in st['runs'].values() if r['stage']=='page'),None)
-        if page_run and len([a for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.pipeline=='t2i.moss'])==2:break
+        page_run,artifacts=w.c.portal.call(saved_redraw)
+        if len([a for a in artifacts if a.pipeline=='t2i.moss'])==2:break
         assert time.monotonic()<end
         time.sleep(.05)
     if saved_state=='checkpoint':
         pending=page_run['hybrid']['pending']['redraw:0:1']
-        made=[a.id for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.id>pending['after']]
-        assert hybrid_service.checkpoint(w.c.app.state.store,ep['id'],page_run['id'],'redraw:0:1',pending['hash'],made)
+        made=[a.id for a in artifacts if a.id>pending['after']]
+        assert w.c.portal.call(hybrid_service.checkpoint,store,ep['id'],page_run['id'],'redraw:0:1',pending['hash'],made)
     ep=get(w.c,ep)
     assert w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/cancel").status_code==202
     w.t2i.after.set()

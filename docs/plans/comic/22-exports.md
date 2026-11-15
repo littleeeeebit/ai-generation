@@ -155,7 +155,7 @@ Reader RTL support: Chrome's PDF viewer showed the title, labels and order. Its 
 - a layered round trip into an empty store, comparing canonical documents after remapping, byte-equal PNG pages and the same rollback layers in the package the imported episode exports;
 - an upscale turned off again (stale, named by no detection) kept as a rollback layer, through an import and a reexport;
 - an imported episode taking an edit and exporting again;
-- import refusing traversal, a drive letter, an absolute path, a symlink, duplicates, unlisted entries, a wrong hash, schema 2, a wrong format, an outside SVG resource (an `href`, a quoted or bare `@import`, `image-set()`, an escaped `url(` and a style-sheet instruction), malformed stage records, wrong dimensions, a non-zip, and the entry, expanded-size and archive-size limits, with nothing stored; and a failure after the images are stored taking them back (no job, artifact or file left);
+- import refusing traversal, a drive letter, an absolute path, a symlink, duplicates, unlisted entries, a wrong hash, unsupported schema versions, a wrong format, an outside SVG resource (an `href`, a quoted or bare `@import`, `image-set()`, an escaped `url(` and a style-sheet instruction), malformed stage records, wrong dimensions, a non-zip, and the entry, expanded-size and archive-size limits, with nothing stored; and a failure after the images are stored taking them back (no job, artifact or file left);
 - request repeat, reuse, stale revision, the layered subset refusal and a reproducible CBZ;
 - an active-image change staling every format;
 - attention needing an override, which is recorded, and blocking reasons that are never overridden;

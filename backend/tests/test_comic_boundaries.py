@@ -176,6 +176,23 @@ def test_border_antialias_padding_yields_to_protected_artwork_on_each_side(turn)
     assert not np.any(np.all(np.asarray(image.crop(content))==0,axis=2))
 
 
+@pytest.mark.parametrize('turn',range(4))
+@pytest.mark.parametrize('tone',[0,20,40])
+def test_raster_stroke_does_not_consume_dark_scenery_or_shaded_clothes(turn,tone):
+    image=Image.new('RGB',(400,300),(160,170,180));draw=ImageDraw.Draw(image)
+    draw.rectangle((0,0,399,299),outline=(tone,tone,tone),width=3)
+    draw.rectangle((3,3,55,296),fill=(tone+35,tone+30,tone+25))
+    garment=[(25,230),(80,180),(145,240),(145,296),(25,296)]
+    draw.polygon(garment,fill=(19,37,79))
+    protected=Image.new('L',image.size);ImageDraw.Draw(protected).polygon(garment,fill=255)
+    image=image.rotate(turn*90,expand=True);protected=protected.rotate(turn*90,expand=True)
+    box=(0,0,*image.size)
+    content=cleanup(image,box,polygon(box),requested(box,image.size),protected)
+    assert np.count_nonzero(np.asarray(protected.crop(content)))==np.count_nonzero(np.asarray(protected))
+    assert np.all(np.asarray(image.crop(content))[np.asarray(protected.crop(content))>0]==[19,37,79])
+    assert min(content[:2])>=3
+
+
 @pytest.mark.parametrize('margin', [.035,.09])
 def test_requested_margins_survive_final_fitting_lettering_and_png_export(margin):
     # Two unequal tiers, an RTL top pair and a dominant bottom panel (manga-craft sections 1–3).

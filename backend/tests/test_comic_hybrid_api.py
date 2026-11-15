@@ -155,6 +155,44 @@ def mark_perimeters(c,doc,intent='raster'):
     return reopened
 
 
+@pytest.mark.parametrize('whole_document', [False, True])
+@pytest.mark.parametrize('wardrobe', ['omitted', 'replaced', 'cleared'])
+def test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients(world, whole_document, wardrobe):
+    c = world.c
+    lead = character(c, 'Synthetic lead', 'short hair, blue sweater', [upload(c)])
+    ep = new_episode(c, page_count=1)
+    panel = ep['pages'][0]['panels'][0]
+    panel.update(leads=[lead], outfits={f'lead:{lead}': 'red jacket, black pants'})
+    ep = save(c, ep).json()
+    assert get(c, ep)['pages'][0]['panels'][0]['outfits'] == panel['outfits']
+    old_client = get(c, ep)
+    current = old_client['pages'][0]['panels'][0]
+    expected = {'omitted': panel['outfits'], 'replaced': {f'lead:{lead}': 'green cardigan'}, 'cleared': {}}[wardrobe]
+    if wardrobe == 'omitted':
+        current.pop('outfits')
+    else:
+        current['outfits'] = expected
+    old_client['pages'][0]['panels'][0]['prompt'] = 'walking'
+    body = {'page': old_client['pages'][0], **({'pages': old_client['pages']} if whole_document else {})}
+    before = c.post(f"/comics/{ep['id']}/preview", json=body)
+    assert before.status_code == 200, before.text
+    prompt = before.json()['resolved'][panel['id']]['hybrid']['corrections'][0]['prompt']
+    assert {'omitted': 'red jacket', 'replaced': 'green cardigan', 'cleared': 'blue sweater'}[wardrobe] in prompt
+    ep = save(c, old_client).json()
+    assert ep['pages'][0]['panels'][0]['outfits'] == expected
+    after = c.post(f"/comics/{ep['id']}/preview", json={'page': ep['pages'][0]}).json()
+    assert before.json()['input_hashes'] == after['input_hashes']
+    assert before.json()['resolved'] == after['resolved']
+    ep['pages'][0]['panels'][0]['outfits'] = {}
+    ep = save(c, ep).json()
+    assert get(c, ep)['pages'][0]['panels'][0]['outfits'] == {}
+    # The base document remains readable without the extension; snapshots keep the sheet intact.
+    from studio.jobs.store import Episode
+    row = c.app.state.store.get(Episode, ep['id'])
+    assert '"outfits"' not in row.pages_json
+    assert service.script(row).sheets.characters[lead].tags == 'short hair, blue sweater'
+
+
 @pytest.mark.parametrize('inset', [0, 2])
 @pytest.mark.parametrize('gutter', [0,6])
 def test_marked_scene_detail_survives_saved_stage_recovery(world, monkeypatch, inset, gutter):

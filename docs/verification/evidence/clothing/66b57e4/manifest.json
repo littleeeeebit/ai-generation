@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "owner": "implementation agent on the local Windows host",
+  "certification": "Executed owner receipts; independent server certification is not claimed",
+  "text_hash_format": "UTF-8 with LF line endings",
+  "head": "66b57e4a3cac6ef6280b2197ba8a430183fb9148",
+  "runtime_inputs": {
+    "backend/studio": "593e2430d59a5baf9d48ef0fc96825ea3c4a6173",
+    "backend/tests/fixtures": "d005a157a2e434344621ad378077ef2fae571e02",
+    "frontend": "e5d139be124bba6cd10ac68a6610703591e3610f",
+    "tools": "d2ed97cfbdf97eb636f6549d5ec1d0dce2c9b597",
+    "assets": "a396677731e167e7713a5debd81c418240925205",
+    "requirements.txt": "750a585ebc8d19d0873f5aed594f1fc381c70b0f",
+    "verification.json": "f6c9c11e474b65eba7457d7eea1642b32a75472e"
+  },
+  "packets": [
+    {
+      "flow": "comic-boundary-editor",
+      "files": {
+        "receipt.json": "24ae6e669dbb9836e04deb619fb5297deae0174441508a37c25aabee79a950a4",
+        "browser-boundaries.json": "fd52800e9223a3da33c664ba8de032a7dbb9d85c7911b67e9238c2179bb9a5b6",
+        "measurements.json": "043248475da5b28672fd003c62fb89be8afa429001ab166d119d7263bc02df2e",
+        "engine-calls.json": "4f3def565ee8062fb99ea115e35204f4323c4765538c3f773b7f159765049774",
+        "composition-editor.png": "6f523cef8edcebd09ef16933c7e8197b7c541f4755fc60d336a68385d742142d",
+        "composition-preview.png": "30dc0f1a92f597517ad7793640788e6e6badd79aa5b1dc94978a97dec1272107",
+        "composition.png": "01f1ae3f2aafc5995cb52b891828fa48bd823cc8b91d20a6a393c9a7b8e07290",
+        "composition.svg": "5e769ae01f93e5357de69a65df5994fcc34661ab381b3919a6199aa64f78e5b5",
+        "frame-redraw-editor.png": "2c462eed4cd05afcced40ca172b516126bb7570aa920e3beda0f44645c2bb07b",
+        "frame-redraw-preview.png": "314ff02ba2eb31406d5d7271c77da82adcc86b37737ee55e3f71a2f3a3451d49",
+        "frame-redraw.png": "ce422d6fb5a2b1d33d58022b1dc5765e9208ffec665a71d9dc19f1dca13db219",
+        "frame-redraw.svg": "ccf4c146c8f20873a20f9d079ea92f3702e086235a28857f1ca36cffa3ca8555",
+        "assembled-editor.png": "c7d267e01f28766055635db78c71f71812f05c9da9f66b017cb69e6f15be1b6a",
+        "assembled-preview.png": "0984f906d0f26af5bb283dbf2d8d1c33b973f809e91f62054e4b13a7f3c409a6",
+        "assembled.png": "239deab8c2a1ef47f7b314f3de44d503080a690a1148fa92a8033a6d666e3320",
+        "assembled.svg": "a6393e563ed798ae482a5bba4fe26cfae55a1e0d3f8b9b9bb1a00226ccf2103f"
+      }
+    },
+    {
+      "flow": "comic-clothing-editor",
+      "files": {
+        "receipt.json": "c04faf1378b8f9863ff8474dcc430ada78af5eac457eb77aab6f909e0af063e6",
+        "browser-clothing.json": "e83ca3817b38317b6b299c83e8ad34031b0a343bd3fa46d38bf7b405b1bee575",
+        "clothing-editor.png": "b2b1ee2d826c40ba1ffd15df1bd6a12d7c6ed2bf8d545fc2976fc787eef1de42",
+        "wardrobe.png": "3ad97c8955e9884b9ba0e763ba4e86b30204387f49f4534c109a07087632de14",
+        "wardrobe-layered.zip": "3e962c8f67c5d3c1f4b89d699e1bfc5b06a8575136cea2c0dc54dc073cf799cf"
+      }
+    },
+    {
+      "flow": "comic-dialogue-editor",
+      "files": {
+        "receipt.json": "40de5f29daa429a850400f14a4193f84be857c551ff0257a1c285d9249a7dc2f",
+        "export-readback.json": "6481cf7609549149c29ad043e40b708fcf645d71928ce8ef3edfe6b29327e8d1",
+        "serve-calls.json": "3c403739a7a32faddb3d2f0be5347d69593789a3ca9a8fcd147885dac9b4c528",
+        "episode-reopened.json": "06cef596cf1748be95e8c0f2c4d040038da71f048d9b496f81188c9a560bedde",
+        "dialogue-lettered.png": "85baa89be7af6c3faf4bdaad6090101e4470c6883bcbe973ab765d7c12f8c4de",
+        "dialogue-lettered.svg": "1a42398688fe17ac25bcb706e1c50c3bd37c7fec1894fb32d0aa3dfe90a30e45",
+        "browser-generate.json": "8fcc9f53777ec09f6ff5f41d9166767031dd2bbf5e902657edc67a03c05eff48",
+        "browser-generate.png": "6bdd7a39113b20f3aa8369ff6769d81fb7394c00d6fd4f84240f72f912fafeac",
+        "browser-accept.json": "b4355179e99d15c2c74da1c137001b7f97d11f5d2536b7adf537e39e3452a8cb",
+        "browser-accept.png": "719077aaa1bbf01bb4735b85cd303f0926509bb7e39f0762ec4ecfcc1f5ea3d8",
+        "browser-export.json": "8ed07a2aa09198ab4a6ef842d3f60f3aa38ab773d6e51ae65eab92dfc15b5839",
+        "browser-export.png": "5c73037fef4e730a6c23f852bccf3188fa876b62526369998a2e518e3086077b"
+      }
+    }
+  ],
+  "offline_files": {
+    "offline.txt": "43620184855b24713fdabaaffbd39f232c2b8017142fe641b830cb9643565af0",
+    "offline.xml": "c97903ae6a3a3cef4415cbdf1933edd90ac69140fd74ca20630ebfef3a1eda04",
+    "offline.json": "e5d90f6cd30f8f27407f9e92ae776ee847e2f8eb50ca027db39543d92da8eea4"
+  }
+}

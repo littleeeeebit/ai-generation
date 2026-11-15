@@ -44,7 +44,7 @@ from studio.comic import (
 )
 from studio.comic.models import (
     DEFAULT_PAGES,
-    EXPORT_SCHEMA,
+    LEGACY_EXPORT_SCHEMA,
     MAX_CANDIDATES,
     MAX_INDEX,
     MAX_PAGES,
@@ -1768,6 +1768,7 @@ def router(settings: Settings) -> APIRouter:
             raise _422(e)
         if ps is None or all(q is not draft for q in ps):
             ps = [draft if q.id == draft.id else q for q in service.pages(ep)]
+        service.inherit_outfits(service.pages(ep), ps)
         es = body.settings or service.settings(ep)
         service.server_fields(service.pages(ep), service.state(ep), ps)  # a panel an undo brought back included
         # The draft scenes with the episode's sheet copies, and a copy of each sheet a save would
@@ -1794,7 +1795,8 @@ def router(settings: Settings) -> APIRouter:
                 r, _ = service.resolved(p, sc, es, ps)
                 fin = prompts.finalise(r.prompt, prompts.colour_mode(p, es), 'render')
                 common['hybrid'] = {'prompt': composition, 'size': hybrid.CANVAS, 'corrections': [
-                    {'name': actors[key]['name'], 'prompt': hybrid.correction_prompt(es.style_tags, actors[key], spec['description'], actors),
+                    {'name': actors[key]['name'], 'prompt': hybrid.correction_prompt(es.style_tags, actors[key], spec['description'], actors,
+                                                                                   outfit=spec.get('outfits', {}).get(key)),
                      'loras': prompts.merge(actors[key]['loras'], spec.get('loras', []))} for key in spec['cast']]} if spec else None
                 resolved[str(p.id)] = {"prompt": fin.positive, "loras": r.loras, "error": hybrid_error, "removed_tags": fin.removed,
                                        "hint": None, "hint_note": None, **common}  # fmt: skip
@@ -1883,7 +1885,7 @@ def router(settings: Settings) -> APIRouter:
         ] if ready else []  # fmt: skip
         manifest = None
         if ready and e["document_hash"]:
-            manifest = ExportManifest(schema_version=EXPORT_SCHEMA, episode_revision=e["revision"], document_hash=e["document_hash"],
+            manifest = ExportManifest(schema_version=e.get('schema_version', LEGACY_EXPORT_SCHEMA), episode_revision=e["revision"], document_hash=e["document_hash"],
                                       format=e["format"], overrides=e["overrides"],
                                       files=[{"path": f["path"].rsplit("/", 1)[-1], "sha256": f["sha256"], "bytes": f["bytes"]} for f in e["files"]])  # fmt: skip
         return {

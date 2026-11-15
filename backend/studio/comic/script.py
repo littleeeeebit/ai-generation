@@ -27,7 +27,7 @@ from pydantic import (
     model_validator,
 )
 
-from studio.comic import dialogue, layouts, prompts
+from studio.comic import dialogue, layouts, outfits, prompts
 from studio.comic.models import (
     DEFAULT_PAGES,
     MAX_BEATS,
@@ -518,7 +518,8 @@ looking at another, smile").
   - composition: in English, a few words on where things sit in the frame, people named by what \
 they are ("the girl on the right, the boy by the door"), never by their names.
   - visual_tags: English Danbooru tags for the rest: objects, background details, effects.
-  - prose: {PROSE[0]} to {PROSE[1]} characters of English prose, the panel as the illustrator draws it: the camera and the depth (what is in the foreground, middle ground and background, the perspective of the floor and walls), where each person stands (on the side the scene's staging gives them: its first key on the right) and how far from the camera, their pose, gesture and expression, what each wears with its colours (the colours their tags give, or when the tags give none one you choose and keep in every panel), and {HEIGHTS}. People are named by what they are ("the short girl", "the boy"), never by their names. The scene's setting is added for you: do not repeat it.
+  - outfits: an object keyed by every member of this panel's cast, with English garment/accessory tags (at most {outfits.MAX_TAGS} characters each), including garment types and their base colours. Copy the sheet's outfit and colours by default; if a colour is absent choose it once and keep it across panels and pages. Replace an outfit only when the story explicitly requests a change, and keep the changed outfit until the next requested change. Include the complete outfit, not only the changed item. No hair, eyes, body, pose, expression or lighting tags here. Use these same outfits in prose. Empty object only when nobody is drawn.
+  - prose: {PROSE[0]} to {PROSE[1]} characters of English prose, the panel as the illustrator draws it: the camera and the depth (what is in the foreground, middle ground and background, the perspective of the floor and walls), where each person stands (on the side the scene's staging gives them: its first key on the right) and how far from the camera, their pose, gesture and expression, what each wears (exactly this panel's outfits tags and base colours, including any deliberate change), and {HEIGHTS}. People are named by what they are ("the short girl", "the boy"), never by their names. The scene's setting is added for you: do not repeat it.
   - emphasis: 0 to 1, how much room the panel deserves on its page.
   - continues_from: null, or the key of an earlier panel this one continues directly: the same \
 scene, the same shot and the same angle, a moment later.
@@ -607,6 +608,7 @@ def English(n: int):
 
 Key = English(12)  # s1, x1, c1, l1, p1…: bounded, so budget() bounds an answer
 Closed = English(12)  # a shot, angle or emotion, checked against its Literal later
+DraftOutfit = Annotated[English(outfits.MAX_TAGS), AfterValidator(outfits.validate)]
 
 
 class DraftScene(BaseModel):
@@ -654,6 +656,8 @@ class DraftPanel(BaseModel):
     action_tags: English(200) = ""
     composition: English(200) = ""
     visual_tags: English(300) = ""
+    outfits: dict[Key, DraftOutfit] = Field(
+        default_factory=dict, max_length=MAX_LEADS + MAX_PANEL_EXTRAS)
     # An answer may run past PROSE[1] (live: three of 40 panels); build_panels sends it back once
     # and then cuts it (trim_prose). Past this ceiling it is no answer the budget holds.
     prose: English(PROSE_CEILING) = ""
@@ -967,6 +971,8 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
         if p.scene.strip() not in scene_keys:
             errors.append(f"panels.{i}.scene: {p.scene!r} is not a scene key")
         errors += [f"panels.{i}.cast: {r!r} is not a listed character or extra key ({listed})" for r in cast if r not in cast_of]
+        if set(p.outfits) != set(cast):
+            errors.append(f'panels.{i}.outfits: give the complete outfit for every member of this panel cast only')
         for j, line in enumerate(p.lines):
             if line.speaker is not None and line.speaker.strip() not in cast:
                 errors.append(f"panels.{i}.lines.{j}.speaker: {line.speaker!r} is not in the panel's cast")
@@ -1004,6 +1010,7 @@ def build_panels(draft: PanelsDraft, snap: dict, layout: list[dict], scene_ids: 
                 "cast_refs": list(dict.fromkeys(cast_of[r.strip()] for r in p.cast)), "shot": p.shot.strip(),
                 "angle": p.angle.strip(), "action_tags": p.action_tags.strip(), "composition": p.composition.strip(),
                 "visual_tags": p.visual_tags.strip(), "prose": trim_prose(p.prose), "emphasis": p.emphasis, "continues_from": p.continues_from,
+                "outfits": {cast_of[k]: v for k, v in p.outfits.items()},
                 "lines": [{"id": next(line_ids, str(uuid.uuid4())), **voice(line, cast_of),
                            "text": line.text.strip()} for line in p.lines],
                 "sfx": [{"id": next(sfx_ids, str(uuid.uuid4())), "text": x.text.strip(), "rotation_hint": x.rotation,
@@ -1066,7 +1073,7 @@ MORE = (
     "of characters given. For each, write only the new sentences to append after it, at least that many characters of "
     "English prose, on what it does not yet say: the camera and the depth (foreground, middle ground, background, the "
     "perspective of the floor and walls), where each person stands and how far from the camera, their pose, gesture and "
-    f"expression, what each wears with its colours, and {HEIGHTS}. Never repeat what it says. "
+    f"expression, what each wears with its colours, and {HEIGHTS}. Use the listed outfits exactly; do not invent clothes or colours. Never repeat what it says. "
     "People are named by what they are, never by their names. Answer every key given."
 )
 
@@ -1082,7 +1089,7 @@ def lengthen(expander, draft: PanelsDraft, provider: str, model: str, check_canc
         if not short:
             break
         check_cancel()
-        listing = "\n".join(json.dumps({"key": k, "shot": p.shot, "angle": p.angle, "composition": p.composition, "prose": p.prose.strip(),
+        listing = "\n".join(json.dumps({"key": k, "shot": p.shot, "angle": p.angle, "composition": p.composition, "outfits": p.outfits, "prose": p.prose.strip(),
                                         "too short by": PROSE[0] - len(p.prose.strip())}) for k, p in short.items())  # fmt: skip
         try:
             more, used = expander.generate_structured([{"role": "system", "content": MORE}, {"role": "user", "content": listing}],
@@ -1249,6 +1256,7 @@ _K, _NUM = "k" * 12, -0.12345678901234567  # the longest key; a float as long as
 _LONGEST = lambda closed: max(get_args(closed), key=len)
 PANEL_FRAME = _frame(DraftPanel(key=_K, page=16, scene=_K, cast=[_K] * (MAX_LEADS + MAX_PANEL_EXTRAS), shot=_LONGEST(Shot), angle=_LONGEST(Angle),
                                 emphasis=_NUM, continues_from=_K), 2)  # fmt: skip
+OUTFIT_FRAME = tokens(json.dumps({_K: ''}, indent=2) + ' ' * 24) + 1
 LINE_FRAME = _frame(DraftLine(speaker=_K, emotion=_LONGEST(Emotion), text="\r\n" * MAX_BREAKS), 4)  # breaks are not counted characters; CRLF is one
 SFX_FRAME = _frame(DraftSfx(text="", size=_K, anchor=_K, rotation=_NUM), 4)
 SCENE_FRAME = _frame(DraftScene(key=_K, location=_K, staging=[_K] * MAX_STAGED), 2)
@@ -1266,6 +1274,7 @@ def budget(snap: dict, provider: str, local_context: int) -> dict:
     that any model writes them in one answer)."""
     lim, n = snap["limits"], sum(p["panels"] for p in snap["pages"])
     per_panel = (PANEL_FRAME + tokens("x" * (200 + 200 + 300 + PROSE_CEILING)) + lim["bubbles_per_panel"] * (lim["max_chars"] + LINE_FRAME)
+                 + (min(MAX_LEADS, len(snap['leads'])) + MAX_PANEL_EXTRAS) * (OUTFIT_FRAME + tokens('x' * outfits.MAX_TAGS))
                  + MAX_PANEL_SFX * (12 + SFX_FRAME))  # fmt: skip
     per_scene, per_extra = SCENE_FRAME + tokens("x" * (400 + SETTING)), EXTRA_FRAME + 64 + tokens("x" * 300)
     output = ANSWER_FRAME + n * per_panel + min(n, MAX_SCENES) * per_scene + (MAX_EXTRAS - len(snap["extras"])) * per_extra

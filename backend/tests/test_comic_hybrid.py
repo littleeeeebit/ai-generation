@@ -49,6 +49,7 @@ def test_a_shared_border_line_splits_frames_only_where_a_frame_was_requested():
     found = hybrid.frames(image, 5, requested)
     assert [(b[1], b[3]) for b in found[:4]] == [(0, 420), (0, 420), (428, 715), (428, 715)]
     assert found[0][0] > found[1][0] and found[2][0] > found[3][0]  # each tier right to left
+    assert len(hybrid.frame_polygons(image,5,requested))==5
     with pytest.raises(hybrid.Review, match="readable frames"):  # no requested edge near the shelf
         hybrid.frames(image, 6, requested)
     with pytest.raises(hybrid.Review, match="readable frames"):  # nothing requested: nothing split
@@ -103,6 +104,24 @@ def test_frame_gutters_allow_a_small_head_intrusion_but_not_white_scenery():
     draw.rectangle((25, 70, 490, 90), fill='white')
     found = hybrid.frames(image, 4)
     assert len(found) == 4 and found[0][3] < found[1][1] and found[1][0] > found[2][0]
+
+
+@pytest.mark.parametrize('turn',range(4))
+@pytest.mark.parametrize('bridge',[False,True])
+@pytest.mark.parametrize('halo',[0,3])
+def test_an_intrusion_may_enter_a_gutter_but_cannot_join_people_across_it(monkeypatch,turn,bridge,halo):
+    image=page((512,720),[1,1]);first,second=hybrid.frames(image,2)
+    end=second[1]+15 if bridge else first[3]+2
+    ImageDraw.Draw(image).rectangle((180,first[3]-20,210,end),fill='blue')
+    image=image.rotate(turn*90,expand=True)
+    if halo:
+        boxes=[(a+halo,b+halo,c-halo,d-halo) for a,b,c,d in hybrid.frames(image,2)]
+        monkeypatch.setattr(hybrid,'frames',lambda *args:boxes)
+    if bridge:
+        with pytest.raises(hybrid.Review,match='head and clothing'):
+            hybrid.frame_polygons(image,2)
+    else:
+        assert len(hybrid.frame_polygons(image,2))==2
 
 
 def test_composition_preserves_monochrome_and_never_sends_dialogue_to_moss():
@@ -389,7 +408,9 @@ def test_a_prose_panel_reads_danbooru_tags_first_then_its_prose_and_every_moss_n
     assert hybrid.scene_prompt(panel, actors) == (
         '2girls, 1boy, walking, sharing umbrella, wide establishing view, eye-level camera, campus walkway, rain, evening. '
         'A wet brick walkway. The short girl walks on the right. '
-        'Exactly three foreground people: 민준, 유나, 점원. Each appears once, with one head and one body.')
+        'Exactly three foreground people: 민준, 유나, 점원. Each appears once, with one head and one body.\n'
+        'Character appearances for this frame (these outfits take precedence over sheet clothes and prose):\n'
+        '민준: black hair.\n유나: red hair.\n점원: 1girl, apron.')
     assert hybrid.people_tags(['lead:1', 'extra:y'], actors) == [] and hybrid.people_tags([], actors) == ['no humans']
     # A panel scripted before prose is drawn from its tags as it was.
     assert hybrid.scene_prompt({**panel, 'prose': ''}, actors).startswith('walking, sharing umbrella, wide establishing view')

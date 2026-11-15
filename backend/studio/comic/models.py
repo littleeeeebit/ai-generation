@@ -45,6 +45,7 @@ from pydantic import (
 )
 
 from studio.settings import MODELS, Provider
+from studio.comic import outfits
 
 MAX_PAGES = 16
 DEFAULT_PAGES = 4
@@ -118,6 +119,8 @@ Frac = Annotated[float, Field(ge=0, le=1)]
 Point = tuple[Frac, Frac]
 # One spelling per sheet (no leading zero): refs are compared as strings, and a lead is written as int(id).
 CastRef = Annotated[str, StringConstraints(pattern=r"^(lead:[1-9][0-9]*|extra:[0-9a-f-]{36})$")]
+OutfitTags = Annotated[Text, Field(max_length=outfits.MAX_TAGS), AfterValidator(outfits.validate)]
+Outfits = Annotated[dict[CastRef, OutfitTags], Field(max_length=MAX_LEADS + MAX_PANEL_EXTRAS)]
 SfxSize = Literal["small", "medium", "large"]  # a sound's loudness: its rung on lettering's size ladder
 
 
@@ -620,6 +623,7 @@ class Panel(Doc):
     crop: Crop = Crop()
     prompt: Annotated[Text, Field(max_length=2000)] = ""
     prose: Annotated[Text, Field(max_length=PROSE[1])] = ""  # the accepted panel script's (PanelScript.prose)
+    outfits: Outfits = Field(default_factory=dict)
     lines: list[Line] = Field([], max_length=MAX_LINES)  # in the order they are read
     leads: list[int] = Field([], max_length=MAX_LEADS)  # character sheet ids, in the order their tags join
     scene_id: uuid.UUID | None = None  # a scene of the episode (Script.scenes)
@@ -669,6 +673,8 @@ class Panel(Doc):
         self.bleed_edges = [s for s in SIDES if s in self.bleed_edges]
         if len(set(self.leads)) != len(self.leads) or len(set(self.extras)) != len(self.extras):
             raise ValueError("a panel names a lead or an extra twice")
+        if self.outfits.keys() - set(self.cast()):
+            raise ValueError('an outfit must belong to someone in the panel cast')
         if self.continues_from == self.id:
             raise ValueError("a panel cannot continue from itself")
         speakers = [a.speaker_ref for a in self.anchors]
@@ -992,6 +998,7 @@ class PanelScript(Doc):
     composition: Annotated[Text, Field(max_length=200)] = ""
     visual_tags: Annotated[Text, Field(max_length=300)] = ""
     prose: Annotated[Text, Field(max_length=PROSE[1])] = ""
+    outfits: Outfits = Field(default_factory=dict)
     emphasis: float = Field(0.5, ge=0, le=1)
     continues_from: uuid.UUID | None = None
     lines: list[Line] = Field([], max_length=MAX_LINES)
@@ -1001,6 +1008,8 @@ class PanelScript(Doc):
     def _cast(self):
         if len(set(self.cast_refs)) != len(self.cast_refs):
             raise ValueError("a panel names someone twice")
+        if self.outfits.keys() - set(self.cast_refs):
+            raise ValueError('an outfit must belong to someone in the panel cast')
         if sum(r.startswith("lead:") for r in self.cast_refs) > MAX_LEADS:
             raise ValueError(f"a panel draws at most {MAX_LEADS} leads")
         if sum(r.startswith("extra:") for r in self.cast_refs) > MAX_PANEL_EXTRAS:
@@ -1067,7 +1076,8 @@ class Script(Doc):
 
 # --- phase 22: exports ---------------------------------------------------------------------------
 
-EXPORT_SCHEMA = 1  # of the layered package (manifest.json, episode.json); import reads this one only
+EXPORT_SCHEMA = 2  # Layered wardrobe fields; readers also accept the unchanged version-1 shape.
+LEGACY_EXPORT_SCHEMA = 1
 ExportFormat = Literal["png", "layered", "pdf", "cbz"]
 
 

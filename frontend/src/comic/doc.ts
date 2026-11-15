@@ -90,6 +90,7 @@ export type Panel = {
   anchors?: SpeakerAnchor[]; protected?: Region[]; staging_kept?: number | null
   image_id: number | null; seed: number | null; render_size: [number, number] | null; mirror?: boolean
   prose?: string // the accepted script's prose; absent, the server keeps what it holds (service.TEXT_HELD)
+  outfits?: Record<string, string> // cast ref -> complete wardrobe; absent keeps saved tags
 }
 /** `auto` takes the library's best fit at render time, `pinned` the entry at `pose_revision`, `off`
  * none. strength/start/end drive the pose control; `fit` places the pose in the render size. */
@@ -115,12 +116,14 @@ export function staged(scene: Scene, panels: Panel[]): string[] {
   return [...spoken, ...drawn.filter((r) => r.startsWith('lead:') && !spoken.includes(r))]
 }
 
-/** The scenes without staging entries their panels no longer draw (a cast edit or a deleted panel):
- *  the server refuses those on save. */
+/** Drop staging and outfit entries for people a cast edit no longer draws. */
 export function prune<D extends Doc>(d: D): D {
   const drawn = (sid: string) => new Set(d.pages.flatMap((pg) => pg.panels.filter((p) => p.scene_id === sid).flatMap(cast)))
-  if (!d.scenes.some((s) => s.staging?.some((r) => !drawn(s.id).has(r)))) return d
-  return { ...d, scenes: d.scenes.map((s) => (s.staging?.length ? { ...s, staging: s.staging.filter((r) => drawn(s.id).has(r)) } : s)) }
+  const orphaned = (p: Panel) => Object.keys(p.outfits ?? {}).some(r => !cast(p).includes(r))
+  if (!d.scenes.some((s) => s.staging?.some((r) => !drawn(s.id).has(r))) && !d.pages.some(pg => pg.panels.some(orphaned))) return d
+  return { ...d, scenes: d.scenes.map((s) => (s.staging?.length ? { ...s, staging: s.staging.filter((r) => drawn(s.id).has(r)) } : s)),
+    pages: d.pages.map(pg => ({ ...pg, panels: pg.panels.map(p => orphaned(p)
+      ? { ...p, outfits: Object.fromEntries(Object.entries(p.outfits!).filter(([r]) => cast(p).includes(r))) } : p) })) }
 }
 /** The episode's lettering limits (checked on save). */
 export type ColourMode = 'colour' | 'monochrome'
@@ -688,7 +691,7 @@ export const renderInputs = (p: Panel, scenes: Scene[] = [], settings?: Settings
     inOrder(page.panels).map(q => {
       const scene = scenes.find(s => s.id === q.scene_id)
       return [q.id, q.prompt, q.polygon, q.leads, q.extras, q.shot, q.angle,
-        colourMode(q, settings), scene && [scene.location_id, scene.lighting_tags, scene.time_tags]]
+        q.outfits ?? {}, q.prose ?? '', colourMode(q, settings), scene && [scene.location_id, scene.lighting_tags, scene.time_tags]]
     }),
     settings.style_tags, settings.style_loras,
   ])

@@ -653,6 +653,7 @@ def pnl(key, page, scene="s1", cast=("c1",), shot="wide", angle="eye_level", lin
     return {"key": key, "page": page, "scene": scene, "cast": list(cast), "shot": shot, "angle": angle,
             "action_tags": "sitting, holding cup, smile", "composition": "character on the right",
             "visual_tags": "cafe, window, rain", "prose": PROSE, "emphasis": emphasis, "continues_from": cont,
+            "outfits": {key: 'white shirt' for key in cast},
             "lines": [{"speaker": "c1", "emotion": "normal", "text": "오랜만이야."}] if lines is None else lines,
             "sfx": [{"text": t, "rotation": 10} for t in sfx]}  # fmt: skip
 
@@ -686,6 +687,17 @@ def panels_refused(snap, *panels, **kw) -> str:
     with pytest.raises(ValueError) as e:
         build_panels(snap, *panels, **kw)
     return "\n".join(e.value.args[0])
+
+
+def test_generated_outfits_are_bound_to_cast_ids_and_missing_or_foreign_bindings_are_refused():
+    assert "exactly this panel's outfits tags and base colours, including any deliberate change" in script.PANEL_INSTRUCTIONS
+    changed = {**TWO[1], 'outfits': {'c1': 'red jacket, black pants', 'x1': 'white apron'}}
+    doc = build_panels(psnap(), TWO[0], changed, *TWO[2:])
+    assert doc.panels[0].outfits == {'lead:7': 'white shirt'}
+    assert doc.panels[1].outfits == {'lead:7': 'red jacket, black pants', f'extra:{doc.extras[0].id}': 'white apron'}
+    assert doc.panels[2].outfits == {'lead:7': 'white shirt'}
+    for binding in ({}, {'c1': 'red jacket', 'c9': 'white apron'}):
+        assert 'outfits' in panels_refused(psnap(), TWO[0], {**changed, 'outfits': binding}, *TWO[2:])
 
 
 def line(text, speaker="c1"):
@@ -897,6 +909,8 @@ def test_short_proses_are_lengthened_by_appended_sentences_before_the_answer_is_
     asked = [[json.loads(x)["key"] for x in s[1]["content"].splitlines()] for s in fake.sent[1:-1]]
     assert asked == [["p1", "p2"], ["p1"], ["p1"]]
     assert json.loads(fake.sent[1][1]["content"].splitlines()[0])["too short by"] == models.PROSE[0] - 200
+    assert json.loads(fake.sent[1][1]['content'].splitlines()[0])['outfits'] == {'c1': 'white shirt'}
+    assert 'Use the listed outfits exactly' in fake.sent[1][0]['content']
 
 
 DIALOGUE_CASES = json.loads((Path(__file__).parent / "fixtures" / "dialogue_roles.json").read_text(encoding="utf-8"))
@@ -1116,10 +1130,12 @@ def _blank(doc, field):
         raw["scenes"][0]["setting"] = ""
     elif field == "prose":
         raw["panels"][0]["prose"] = ""
+    elif field == 'outfits':
+        raw['panels'][0].pop('outfits')
     return raw
 
 
-@pytest.mark.parametrize("field", ["as generated", "settled", "staging", "setting", "prose"])  # as generated: no staging
+@pytest.mark.parametrize("field", ["as generated", "settled", "staging", "setting", "prose", "outfits"])  # as generated: no staging
 @pytest.mark.parametrize("settled", [False, True], ids=["no change recorded", "changes recorded"])
 def test_a_stored_generation_hashes_as_its_document_so_an_edit_keeps_it_as_generated(field, settled):
     # Property: a panel run's stored result and the same document loaded hash alike, whichever
@@ -1199,9 +1215,11 @@ def test_a_null_speaker_is_narration_and_no_lead_means_no_character_keys():
 
 
 def test_panel_budget_is_checked_before_anything_is_sent():
-    small = psnap(counts=(4, 5, 4, 5))
+    small = psnap(counts=(3, 3, 3, 3))
     spent = script.budget(small, "local", 32768)
-    assert spent["panels"] == 18 and spent["prompt"] + spent["output"] <= 32768
+    assert spent["panels"] == 12 and spent["prompt"] + spent["output"] <= 32768
+    with pytest.raises(ValueError, match='lower the pages'):
+        script.budget(psnap(counts=(4, 5, 4, 5)), 'local', 32768)
     assert script.budget(small, "gemini", 32768)["output_limit"] == 65536
     ds = script.budget(small, "deepseek", 32768)  # DeepSeek's own limits, not the local num_ctx
     assert (ds["context"], ds["output_limit"]) == (1_000_000, 393_216)
@@ -1212,8 +1230,9 @@ def test_panel_budget_is_checked_before_anything_is_sent():
     assert script.budget(full, "deepseek", 32768)["output"] > 65536  # holds what Gemini's answer cannot
     with pytest.raises(ValueError, match="or write with Gemini or DeepSeek"):
         script.budget(psnap(counts=(8,) * 5), "local", 32768)
-    assert script.budget(psnap(counts=(8,) * 5), "gemini", 32768)  # 40 panels, each with its prose
-    assert script.budget(psnap(counts=(4, 5, 4, 5), max_chars=20, bubbles=1), "local", 32768)["output"] < spent["output"]
+    with pytest.raises(ValueError, match='lower the pages'):
+        script.budget(psnap(counts=(8,) * 5), 'gemini', 32768)  # Full wardrobes count against the existing output limit.
+    assert script.budget(psnap(counts=(3, 3, 3, 3), max_chars=20, bubbles=1), "local", 32768)["output"] < spent["output"]
 
     # The answer counted bounds the largest valid one: every field at its bound, keys of 12
     # characters, a scene per panel, every free extra, 8 lines a panel with 10 CRLF breaks, indented.
@@ -1225,6 +1244,7 @@ def test_panel_budget_is_checked_before_anything_is_sent():
     scenes = [{"key": k("s", i), "location": None, "lighting_tags": "x" * 200, "time_tags": "x" * 200,
                "setting": "x" * models.SETTING} for i in range(1, 5)]
     panels = [{"key": k("p", i), "page": 1 + i // 2, "scene": k("s", i + 1), "cast": ["c1", *(k("x", 3 * i + j) for j in (1, 2, 3))],
+               "outfits": {key: 'x' * 194 + ' shirt' for key in ['c1', *(k('x', 3 * i + j) for j in (1, 2, 3))]},
                "shot": "full_body", "angle": "eye_level", "action_tags": "x" * 200, "composition": "x" * 200,
                "visual_tags": "x" * 300, "prose": "x" * models.PROSE_CEILING, "emphasis": 0.12345678901234567, "continues_from": None,
                "lines": [{"speaker": k("x", 3 * i + 1), "emotion": "narration", "text": ("가" * 4 + "\r\n") * 10}] * 8,
@@ -1375,8 +1395,11 @@ def test_panel_script_generated_accepted_and_written_into_the_pages(world):
     # The prose rides into the page's panel and the setting stays on the scene, both kept by the
     # stage state for the phase 19.5 base (service.TEXT_HELD), which never sees them.
     assert first["prose"] == PROSE and ep["scenes"][0]["setting"] == SCENES[0]["setting"]
+    assert first['outfits'] == {f'lead:{lead}': 'white shirt'}
+    assert second['outfits'] == {f'lead:{lead}': 'white shirt', f"extra:{clerk['id']}": 'white shirt'}
     row = world.c.app.state.store.get(Episode, ep["id"])
     assert '"prose"' not in row.pages_json and '"setting"' not in row.script_json and PROSE in row.stage_state_json
+    assert '"outfits"' not in row.pages_json and '"outfits"' not in row.script_json
     assert (first["shot"], first["angle"], first["leads"]) == ("wide", "eye_level", [lead])
     assert second["extras"] == [clerk["id"]] and first["lines"][0]["text"] == "오랜만이야."
     page = ep["pages"][0]

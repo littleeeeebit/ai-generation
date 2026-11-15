@@ -1,5 +1,6 @@
 """The registered dialogue fixture and its checkout/data isolation boundaries."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -18,12 +19,80 @@ local = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local)
 
 
+RETAINED_INPUTS = tuple(json.loads((Path(__file__).parents[2] /
+    'docs/verification/evidence/clothing/66b57e4/manifest.json').read_text(encoding='utf-8'))['runtime_inputs'])
+
+
+def assert_retained_runtime_inputs(manifest):
+    for path, oid in manifest['runtime_inputs'].items():
+        for revision in (manifest['head'], 'HEAD'):
+            try:
+                actual = local.git_output('rev-parse', '--verify', f'{revision}:{path}').decode('ascii').strip()
+            except subprocess.CalledProcessError as exc:
+                raise AssertionError(f'Retained evidence runtime input missing: {path}') from exc
+            assert actual == oid, f'Retained evidence runtime input differs: {path}'
+
+
+@pytest.mark.parametrize('flow_id', ['comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor'])
+def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs(flow_id):
+    evidence = local.REPO / 'docs/verification/evidence/clothing/66b57e4'
+    manifest = json.loads((evidence / 'manifest.json').read_text(encoding='utf-8'))
+    packet = next(p for p in manifest['packets'] if p['flow'] == flow_id)
+    receipt = json.loads((evidence / flow_id / 'receipt.json').read_text(encoding='utf-8'))
+    registered = json.loads((local.REPO / 'verification.json').read_text(encoding='utf-8'))
+    flow = next(f for f in registered['flows'] if f['id'] == flow_id)
+    assert receipt['head'] == receipt['build_head'] == manifest['head']
+    assert receipt['environment_id'] == 'windows-local-ai-generation-py312'
+    assert receipt['browser_tool'] == 'playwright-chromium'
+    assert {a['id'] for a in receipt['observations']} == {a['id'] for a in flow['assertions']}
+    assert all(a['pass'] is True and a['actual'] for a in receipt['observations'])
+    assert receipt['actions'] and receipt['requests']
+    assert all(200 <= r['status'] < 400 for r in receipt['requests'])
+    for name, digest in packet['files'].items():
+        data = (evidence / flow_id / name).read_bytes()
+        if Path(name).suffix not in ('.png', '.zip'):
+            data = data.replace(b'\r\n', b'\n')
+        assert hashlib.sha256(data).hexdigest() == digest
+    for name, digest in manifest['offline_files'].items():
+        assert hashlib.sha256((evidence / name).read_bytes().replace(b'\r\n', b'\n')).hexdigest() == digest
+    assert_retained_runtime_inputs(manifest)
+
+
 def identity(monkeypatch):
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=local.REPO, text=True).strip()
     for name, value in {"HEAD": head, "ENVIRONMENT": "isolated-test", "SCOPE": "synthetic-dialogue",
                         "BROWSER": "playwright-chromium"}.items():
         monkeypatch.setenv("WIKI_VERIFICATION_" + name, value)
     return head
+
+
+@pytest.mark.parametrize('destination', ['owned', 'outside-data', 'outside-provider'])
+def test_clothing_runtime_denies_provider_jobs_and_unowned_destinations(monkeypatch,tmp_path,destination):
+    from studio.engine import llm
+    from studio.jobs.queue import JobQueue
+
+    identity(monkeypatch)
+    monkeypatch.setattr(local,'FLOW','comic-clothing-editor')
+    monkeypatch.setattr(local,'assert_reviewed_tree',lambda head:None)
+    monkeypatch.setattr(sys,'pycache_prefix',str(tmp_path/'pycache'))
+    monkeypatch.setattr(sys,'path',list(sys.path));monkeypatch.setattr(sys,'argv',list(sys.argv))
+    monkeypatch.setenv('STUDIO_DATA_DIR',str(tmp_path/('outside' if destination=='outside-data' else 'data')))
+    monkeypatch.setenv('STUDIO_ENV_FILE',str(tmp_path/('startup.rc' if destination=='outside-provider' else 'provider.env')))
+    for owner,name in ((llm.Expander,'_hosted'),(llm.Expander,'generate_structured'),(JobQueue,'submit')):
+        monkeypatch.setattr(owner,name,getattr(owner,name))
+    observed=[]
+    def server(*args,**kwargs):
+        for denied in (llm.Expander._hosted,llm.Expander.generate_structured,JobQueue.submit):
+            with pytest.raises(AssertionError,match='permits no provider or generation jobs'):
+                denied(None,'fixture',{})
+            observed.append(True)
+    monkeypatch.setattr(local.runpy,'run_module',server)
+    if destination=='owned':
+        local.serve(tmp_path)
+        assert observed==[True]*3
+    else:
+        with pytest.raises(AssertionError):local.serve(tmp_path)
+        assert not observed
 
 
 def test_registered_fixture_exercises_safe_reductions_and_recipient_retention():
@@ -90,6 +159,51 @@ def reviewed_repo(tmp_path, monkeypatch):
 
 INDEX_FLAGS = {"ordinary": (), "assume": ("--assume-unchanged",), "skip": ("--skip-worktree",),
                "both": ("--assume-unchanged", "--skip-worktree")}
+
+
+@pytest.fixture
+def retained_input_repo(reviewed_repo):
+    repo, _ = reviewed_repo
+    for path in RETAINED_INPUTS:
+        target = repo / path if Path(path).suffix else repo / path / 'target.txt'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('fixture\n', encoding='utf-8')
+    subprocess.run([str(local.GIT), 'add', '.'], cwd=repo, check=True)
+    subprocess.run([str(local.GIT), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'Retained runtime fixture'], cwd=repo, check=True)
+    head = local.git_output('rev-parse', 'HEAD').decode('ascii').strip()
+    manifest = {'head': head, 'runtime_inputs': {
+        path: local.git_output('rev-parse', f'{head}:{path}').decode('ascii').strip() for path in RETAINED_INPUTS}}
+    return repo, manifest
+
+
+@pytest.mark.parametrize('path', RETAINED_INPUTS)
+@pytest.mark.parametrize('change', ['changed', 'missing'])
+def test_retained_evidence_denies_a_later_head_with_changed_runtime_inputs(retained_input_repo, path, change):
+    repo, manifest = retained_input_repo
+    assert_retained_runtime_inputs(manifest)
+    target = repo / path if Path(path).suffix else repo / path / 'target.txt'
+    if change == 'missing':
+        target.unlink()
+    else:
+        target.write_text('updated\n', encoding='utf-8')
+    subprocess.run([str(local.GIT), 'add', '-A'], cwd=repo, check=True)
+    subprocess.run([str(local.GIT), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'Changed runtime fixture'], cwd=repo, check=True)
+    assert local.git_output('rev-parse', 'HEAD').decode('ascii').strip() != manifest['head']
+    with pytest.raises(AssertionError, match='Retained evidence runtime input'):
+        assert_retained_runtime_inputs(manifest)
+
+
+def test_retained_evidence_accepts_a_later_documentation_only_head(retained_input_repo):
+    repo, manifest = retained_input_repo
+    for path in ('docs/verification/contract.md', '.wiki/graph.json'):
+        (repo / path).write_text('updated\n', encoding='utf-8')
+    subprocess.run([str(local.GIT), 'add', '.'], cwd=repo, check=True)
+    subprocess.run([str(local.GIT), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'Documentation-only fixture'], cwd=repo, check=True)
+    assert local.git_output('rev-parse', 'HEAD').decode('ascii').strip() != manifest['head']
+    assert_retained_runtime_inputs(manifest)
 
 
 def index_flags(repo, name, flags):

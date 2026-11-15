@@ -10,6 +10,26 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.parametrize('index', ['corpus', 'graph'])
+def test_committed_indexes_cover_every_tracked_document(index):
+    listed = subprocess.check_output([
+        'git', 'ls-tree', '-r', '--name-only', '-z', 'HEAD',
+    ], cwd=ROOT).decode('utf-8').split('\0')
+    excluded = {'node_modules', '.git', 'artifacts', '__pycache__'}
+    expected = {path for path in listed if path.endswith('.md') and (path.startswith('docs/') or '/' not in path)
+                and not excluded & set(Path(path).parts)}
+    data = json.loads(subprocess.check_output(['git', 'show', f'HEAD:.wiki/{index}.json'], cwd=ROOT))
+    if index == 'corpus':
+        actual = {doc['path'] for doc in data['docs']}
+        assert len(actual) == len(data['docs']), 'each document is indexed once'
+    else:
+        actual = set(data['orphans']) | {edge['b'] for edge in data['edges']} | ({'README.md'} & expected)
+    assert actual == expected, 'committed indexes must discover every tracked document'
+    if index == 'graph':
+        assert data['counts']['docs'] == len(expected)
+        assert data['counts']['orphans'] == len(data['orphans'])
+
+
 @pytest.mark.parametrize('field', ['decisions', 'pages', 'docs'])
 def test_graph_counts_use_only_tracked_sources(field):
     graph = json.loads((ROOT / '.wiki/graph.json').read_text(encoding='utf-8'))
