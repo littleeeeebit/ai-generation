@@ -1076,7 +1076,8 @@ class Script(Doc):
 
 # --- phase 22: exports ---------------------------------------------------------------------------
 
-EXPORT_SCHEMA = 1  # of the layered package (manifest.json, episode.json); import reads this one only
+EXPORT_SCHEMA = 2  # Layered wardrobe fields; readers also accept the unchanged version-1 shape.
+LEGACY_EXPORT_SCHEMA = 1
 ExportFormat = Literal["png", "layered", "pdf", "cbz"]
 
 

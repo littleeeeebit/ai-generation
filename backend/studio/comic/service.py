@@ -293,7 +293,7 @@ def pages(ep: Episode) -> list[Page]:
     if (held := _sfx_held(ep)) is not None:
         _sfx_give([s for p in raw for s in p["sfx"]], {**held["removed"], **held["pages"]}, PAGE_SFX_HELD, at=True)
         _text_give(_text_docs(raw, {}, None)["pages"], held.get("text", {}).get("pages", {}))
-        _text_give(_text_docs(raw, {}, None)["pages"], held.get("outfits", {}).get("pages", {}), OUTFITS_HELD)
+    _text_give(_text_docs(raw, {}, None)["pages"], _outfits_held(json.loads(ep.stage_state_json)).get('pages', {}), OUTFITS_HELD)
     ps = Pages.model_validate({"pages": _page_data(raw, st)}).pages
     if any(b.generated is not None for p in ps for b in p.bubbles):
         es = settings(ep)
@@ -436,12 +436,20 @@ TEXT_HELD = (("panels", "prose"), ("scenes", "setting"))
 OUTFITS_HELD = (("panels", "outfits"),)
 
 
+def _outfits_held(st: dict) -> dict:
+    """An independent extension survives writers which rebuild the older sfx container."""
+    docs = dict(st.get('outfits', {}).get('documents', st.get('sfx', {}).get('outfits', {})))
+    for name, other in (('pages', 'removed'), ('removed', 'pages')):
+        docs[name] = {'panels': {**docs.get(other, {}).get('panels', {}), **docs.get(name, {}).get('panels', {})}}
+    return docs
+
+
 def _text_hold(doc: dict | None, old: dict, fields=TEXT_HELD) -> dict:
     out = {}
     for kind, key in fields:
         for o in (doc or {}).get(kind) or []:
             value = o.pop(key) if key in o else old.get(kind, {}).get(o["id"], "")
-            if value:
+            if value or (fields == OUTFITS_HELD and o['id'] in old.get(kind, {})):
                 out.setdefault(kind, {})[o["id"]] = value
     return out
 
@@ -524,8 +532,13 @@ def _sfx_storage(values: dict, row: Episode | None = None) -> dict:
     old_text = old.get("text", {})
     held["text"] = {name: h for name, doc in _text_docs(pages_raw, st, script_raw).items()
                     if (h := _text_hold(doc, old_text.get(name, {})))}
-    held['outfits'] = {name: h for name, doc in _text_docs(pages_raw, st, script_raw).items()
-                       if (h := _text_hold(doc, old.get('outfits', {}).get(name, {}), OUTFITS_HELD))}
+    previous = _outfits_held(json.loads(stored['stage_state_json']))
+    wardrobes = {name: h for name, doc in _text_docs(pages_raw, st, script_raw).items()
+                 if (h := _text_hold(doc, previous.get(name, {}), OUTFITS_HELD))}
+    if wardrobes:
+        st['outfits'] = {'version': 1, 'documents': wardrobes}
+    else:
+        st.pop('outfits', None)
     old_settled = old.get("settled", {})
     held["settled"] = {name: v for name, doc in _settled_docs(st, script_raw).items()
                        if (v := _settled_hold(doc, old_settled.get(name)))}
@@ -570,6 +583,7 @@ def settings(ep: Episode) -> EpisodeSettings:
 
 def state(ep: Episode) -> dict:
     st = {"runs": {}, "requests": {}, "panels": {}, "script": {}, "exports": {}, "layouts": {}, "colour": {}, "unify": {}, **json.loads(ep.stage_state_json)}
+    wardrobes = _outfits_held(st)
     if (held := st.pop("sfx", None)) is not None:
         _sfx_give(_removed_sounds(st), {**held["pages"], **held["removed"]}, PAGE_SFX_HELD, at=True)
         for rid, r in st["runs"].items():
@@ -579,21 +593,23 @@ def state(ep: Episode) -> dict:
             _sfx_give(_script_sounds(e["panels"]), held["replaced"].get(e["hash"], {}), SCRIPT_SFX_HELD)
         for name, doc in _text_docs(None, st, None).items():
             _text_give(doc, held.get("text", {}).get(name, {}))
-            _text_give(doc, held.get('outfits', {}).get(name, {}), OUTFITS_HELD)
         _settled_give(_settled_docs(st, None), held.get("settled", {}))
     _candidate_give(st)
+    for name, doc in _text_docs(None, st, None).items():
+        _text_give(doc, wardrobes.get(name, {}), OUTFITS_HELD)
     return st
 
 
 def script(ep: Episode) -> Script:
-    if (held := _sfx_held(ep)) is None:
-        return Script.model_validate_json(ep.script_json)
+    held = _sfx_held(ep)
     raw = json.loads(ep.script_json)
-    _sfx_give(_script_sounds(raw.get("panels")), held["script"], SCRIPT_SFX_HELD)
+    if held is not None:
+        _sfx_give(_script_sounds(raw.get("panels")), held["script"], SCRIPT_SFX_HELD)
+        _settled_give(_settled_docs({}, raw), held.get("settled", {}))
+    wardrobes = _outfits_held(json.loads(ep.stage_state_json))
     for name in ("script", "script_panels"):
-        _text_give(_text_docs(None, {}, raw)[name], held.get("text", {}).get(name, {}))
-        _text_give(_text_docs(None, {}, raw)[name], held.get('outfits', {}).get(name, {}), OUTFITS_HELD)
-    _settled_give(_settled_docs({}, raw), held.get("settled", {}))
+        _text_give(_text_docs(None, {}, raw)[name], (held or {}).get("text", {}).get(name, {}))
+        _text_give(_text_docs(None, {}, raw)[name], wardrobes.get(name, {}), OUTFITS_HELD)
     return Script.model_validate(raw)
 
 
@@ -653,6 +669,15 @@ def _hold(store: Store, sc: Script, characters: set[int], locations: set[int]) -
             held[id] = prompts.sheet(row)
 
 
+def inherit_outfits(before: list[Page], after: list[Page]) -> None:
+    """An omitted wardrobe keeps the saved choice; an explicit empty map restores sheet clothes."""
+    old_panels = {p.id: p for page in before for p in page.panels}
+    for page in after:
+        for p in page.panels:
+            if 'outfits' not in p.model_fields_set and (old := old_panels.get(p.id)) is not None:
+                p.outfits = {key: value for key, value in old.outfits.items() if key in p.cast()}
+
+
 def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str | None,
          new_settings: EpisodeSettings | None = None, raw_scenes: list | None = None) -> Episode:
     """The whole page list, validated as one (pydantic.ValidationError) and against the episode's
@@ -661,11 +686,7 @@ def save(store: Store, ep: Episode, revision: int, raw_pages: list, title: str |
     render or an import sets them."""
     cast_stage.read(ep)
     new = Pages.model_validate({"pages": raw_pages}).pages
-    old_panels = {p.id: p for page in pages(ep) for p in page.panels}
-    for page in new:
-        for p in page.panels:
-            if 'outfits' not in p.model_fields_set and (old := old_panels.get(p.id)) is not None:
-                p.outfits = {key: value for key, value in old.outfits.items() if key in p.cast()}
+    inherit_outfits(pages(ep), new)
     if (why := lettering.check(new, new_settings or settings(ep))) is not None:
         raise Invalid(why)
     if why := next(filter(None, map(overlaps, new)), None):
@@ -4153,6 +4174,8 @@ def recover(store: Store) -> None:
     for ep in store.episodes():
         if ep.schema_version < SCHEMA_VERSION:
             ep = _upgrade(store, ep)
+        if (_sfx_held(ep) or {}).get('outfits'):
+            ep = _write(store, ep, ep.revision, pages_json=_dump(pages(ep)), script_json=script(ep).model_dump_json())
         snapshots = [p for entry in state(ep).get("script", {}).get("pages", {}).get("removed", []) for p in entry["pages"]]
         stored_pages = [*json.loads(ep.pages_json), *snapshots]
         if any("generated" in b or b.get("mode", "vector") != "vector" for p in stored_pages for b in p["bubbles"]) \

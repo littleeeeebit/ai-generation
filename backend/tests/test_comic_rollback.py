@@ -33,7 +33,62 @@ def base_backend(tmp_path_factory):
     return checkout(tmp_path_factory, BASE)
 
 
-def start_reader(base_backend, settings, episode_id, edit=False, restore_id=None, mutation=None):
+@pytest.fixture(scope='module')
+def wardrobe_base_backend(tmp_path_factory):
+    return checkout(tmp_path_factory, '52d22d7058bc')
+
+
+@pytest.mark.parametrize('writer', ['page', 'state'])
+@pytest.mark.parametrize('legacy', [False, True], ids=['current-extension', 'legacy-extension'])
+def test_wardrobes_survive_base_writes_in_all_six_document_locations(generated_app, settings, wardrobe_base_backend, writer, legacy):
+    from studio.comic.models import PanelsScript, PanelScript, Scene
+    c,_=generated_app;ep=new_episode(c,page_count=1)
+    lead=c.post('/characters',json={'name':'Synthetic lead','tags':'blue sweater'}).json()['id']
+    ep['pages'][0]['panels'][0]['leads']=[lead];ep=save(c,ep).json()
+    store=c.app.state.store;row=store.get(Episode,ep['id']);st=service.state(row)
+    pages=[p.model_dump(mode='json') for p in service.pages(row)];sc=service.script(row).model_dump(mode='json')
+    scene=Scene();doc=PanelsScript(scenes=[scene],panels=[PanelScript(page_id=pages[0]['id'],scene_id=scene.id,
+        order=0,shot='wide',angle='eye_level',cast_refs=[f'lead:{lead}'])]).model_dump(mode='json')
+    sc['panels']=json.loads(json.dumps(doc))
+    for i in range(2):
+        rid=str(uuid.uuid4());st['runs'][rid]={'id':rid,'stage':'panels','targets':[],'request_id':str(uuid.uuid4()),
+            'input_hash':'synthetic','job_id':i+1,'status':'review','outputs':[],'error':None,'steps':[],
+            'result':json.loads(json.dumps(doc)),'attention':None,'input':{},'usage':{}}
+    st['script']['panels']={'run_id':rid,'replaced':[{'hash':'synthetic','source':'accepted','at':'2026-11-15T00:00:00Z','panels':json.loads(json.dumps(doc))}]}
+    st['script']['pages']={'removed':[{'id':str(uuid.uuid4()),'at':'2026-11-15T00:00:00Z','pages':json.loads(json.dumps(pages))}]}
+    docs=service._text_docs(pages,st,sc)
+    assert len(docs)==7 and docs['script'] is not None
+    expected={}
+    for i,(name,doc) in enumerate(docs.items()):
+        if name=='script':continue
+        panel=doc['panels'][0];panel['outfits']={f'lead:{lead}':f'red jacket, black pants, {"white" if i%2 else "brown"} shoes'}
+        expected[name]=json.loads(json.dumps(panel['outfits']))
+    row=service._write(store,row,row.revision,pages_json=json.dumps(pages),script_json=json.dumps(sc),stage_state_json=json.dumps(st))
+    if legacy:
+        raw=json.loads(row.stage_state_json)
+        if 'outfits' in raw:
+            raw['sfx']['outfits']=raw.pop('outfits')['documents']
+            store.update(Episode,row.id,stage_state_json=json.dumps(raw))
+        service.recover(store)
+    row=store.get(Episode,row.id);revision=row.revision
+    service.recover(store)
+    assert store.get(Episode,row.id).revision==revision
+    result=start_reader(wardrobe_base_backend,settings,row.id,
+                        edit=writer=='page',write_state=writer=='state')
+    assert result.returncode==0,result.stderr
+    fresh=store.get(Episode,row.id)
+    docs=service._text_docs([p.model_dump(mode='json') for p in service.pages(fresh)],service.state(fresh),service.script(fresh).model_dump(mode='json'))
+    assert {name:doc['panels'][0]['outfits'] for name,doc in docs.items() if name!='script'}==expected
+    if writer=='page':assert get(c,ep)['pages'][0]['panels'][0]['lines'][0]['text']=='네.'
+    raw=json.loads(fresh.stage_state_json)
+    assert raw['outfits']['version']==1 and 'outfits' not in raw['sfx']
+    cleared=get(c,ep);cleared['pages'][0]['panels'][0]['outfits']={}
+    cleared=save(c,cleared).json()
+    assert get(c,cleared)['pages'][0]['panels'][0]['outfits']=={}
+    assert service.state(store.get(Episode,row.id))['script']['pages']['removed'][0]['pages'][0]['panels'][0]['outfits']==expected['removed']
+
+
+def start_reader(base_backend, settings, episode_id, edit=False, restore_id=None, mutation=None, write_state=False):
     code = """
 import json, sys
 from pathlib import Path
@@ -50,6 +105,11 @@ with TestClient(create_app(settings, registry(), ModelRegistry({})), base_url='h
     response = client.get(path)
     assert response.status_code == 200, response.text
     episode = response.json()
+    if sys.argv[4] == 'state':
+        from studio.comic import service
+        from studio.jobs.store import Episode
+        row = client.app.state.store.get(Episode, sys.argv[3])
+        service.put_state(client.app.state.store, row.id, service.state(row))
     if sys.argv[4] == 'edit' or sys.argv[4].startswith('mutate:'):
         change = sys.argv[4].split(':')[-1]
         panel = episode['pages'][0]['panels'][0]
@@ -85,7 +145,7 @@ with TestClient(create_app(settings, registry(), ModelRegistry({})), base_url='h
     print(json.dumps({'status': response.status_code, 'pages': episode['pages']}))
 """
     return subprocess.run([sys.executable, "-c", code, str(base_backend), str(settings.data_dir), episode_id,
-                           "restore:" + restore_id if restore_id else "mutate:" + mutation if mutation else "edit" if edit else "read"], env={**os.environ, "PYTHONPATH": str(base_backend)},
+                           "restore:" + restore_id if restore_id else "mutate:" + mutation if mutation else "state" if write_state else "edit" if edit else "read"], env={**os.environ, "PYTHONPATH": str(base_backend)},
                           capture_output=True, text=True, encoding="utf-8", timeout=120)  # a cold start on a busy machine
 
 
@@ -114,6 +174,8 @@ def test_perimeter_markings_survive_base_save_and_removed_page_restore(generated
     c, _ = generated_app
     ep = new_episode(c, page_count=1)
     panel = ep['pages'][0]['panels'][0]
+    lead=c.post('/characters',json={'name':'Synthetic lead','tags':'blue sweater'}).json()['id']
+    panel.update(leads=[lead],outfits={f'lead:{lead}':'red jacket'})
     panel.update(edge_intent=intent, edge_source=17 if intent != 'unclassified' else None)
     ep = save(c, ep).json()
     store = c.app.state.store
@@ -128,6 +190,7 @@ def test_perimeter_markings_survive_base_save_and_removed_page_restore(generated
     fresh = get(c, ep)
     assert fresh['pages'][0]['panels'][0]['lines'][0]['text'] == '네.'
     assert [(p['edge_intent'], p['edge_source']) for p in fresh['pages'][0]['panels']] == [(intent, panel['edge_source'])]
+    assert fresh['pages'][0]['panels'][0]['outfits']==panel['outfits']
     row = store.get(Episode, ep['id']);st = service.state(row);removed_id = str(uuid.uuid4())
     st['script']['pages'] = {'removed': [{'id': removed_id, 'at': '2026-11-14T00:00:00Z', 'pages': fresh['pages']}]}
     row = service._write(store, row, row.revision, pages_json=service._dump([blank_page(0)]), stage_state_json=json.dumps(st))
@@ -137,6 +200,7 @@ def test_perimeter_markings_survive_base_save_and_removed_page_restore(generated
     service.put_state(store, row.id, service.state(store.get(Episode, row.id)))
     restored = get(c, ep)['pages'][1]['panels'][0]
     assert (restored['edge_intent'], restored['edge_source']) == (intent, panel['edge_source'])
+    assert restored['outfits']==panel['outfits']
     compatible(store.get(Episode, row.id))
 
 

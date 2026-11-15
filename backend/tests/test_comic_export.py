@@ -130,18 +130,33 @@ def perimeter_base_backend(tmp_path_factory):
 
 
 @pytest.mark.parametrize('intent', ['unclassified', 'raster', 'scene'])
-def test_layered_crops_import_in_the_frozen_v1_reader_without_source_markings(client, tmp_path, perimeter_base_backend, intent):
+@pytest.mark.parametrize('wardrobe', ['none', 'page', 'script', 'both'])
+def test_layered_versions_match_the_document_shape_for_frozen_and_current_readers(client, tmp_path, perimeter_base_backend, intent, wardrobe):
     import os
     import subprocess
     import sys
 
     ep = two_pages(client)
+    from studio.comic import service
+    from studio.comic.models import PanelsScript, PanelScript, Scene
+    lead = client.post('/characters', json={'name': 'Synthetic lead', 'tags': 'blue sweater'}).json()['id']
     for page in ep['pages']:
         page['panels'][0].update(edge_intent=intent, edge_source=17 if intent != 'unclassified' else None)
+        page['panels'][0]['leads'] = [lead]
+        if wardrobe in ('page', 'both'):
+            page['panels'][0]['outfits'] = {f'lead:{lead}': 'red jacket'}
     ep = save(client, ep).json()
+    if wardrobe in ('script', 'both'):
+        row = client.app.state.store.get(Episode, ep['id']);script = service.script(row);scene = Scene()
+        script.panels = PanelsScript(scenes=[scene], panels=[PanelScript(page_id=ep['pages'][0]['id'], scene_id=scene.id,
+            order=0, shot='wide', angle='eye_level', cast_refs=[f'lead:{lead}'], outfits={f'lead:{lead}': 'green cardigan'})])
+        service._write(client.app.state.store, row, row.revision, script_json=script.model_dump_json())
+        ep = get(client, ep)
     before = done(client, ep, 'png', override_attention=True)
     original_pages = [fetch(client, before, k).content for k in range(2)]
     data = layered(client, ep);package = tmp_path / 'episode.zip';package.write_bytes(data)
+    version = 1 if wardrobe == 'none' else 2
+    assert json.loads(zipfile.ZipFile(io.BytesIO(data)).read('manifest.json'))['schema_version'] == version
     code = '''
 import sys
 from pathlib import Path
@@ -155,10 +170,14 @@ assert Path(export.__file__).resolve().is_relative_to(Path(sys.argv[1]))
 settings=Settings(data_dir=Path(sys.argv[3]),env_path=Path(sys.argv[3])/'scratch.env')
 with TestClient(create_app(settings,registry(),ModelRegistry({})),base_url='http://127.0.0.1') as c:
     r=c.post('/comics/import',files={'file':('episode.zip',Path(sys.argv[2]).read_bytes(),'application/zip')})
-    assert r.status_code==201,r.text
-    assert len(c.get('/comics/'+r.json()['episode_id']).json()['pages'])==2
+    if sys.argv[4]=='1':
+        assert r.status_code==201,r.text
+        assert len(c.get('/comics/'+r.json()['episode_id']).json()['pages'])==2
+    else:
+        assert r.status_code==422 and 'unsupported layered package version' in r.text,r.text
+        assert c.get('/comics').json()==[]
 '''
-    result = subprocess.run([sys.executable, '-c', code, str(perimeter_base_backend), str(package), str(tmp_path / 'base-data')],
+    result = subprocess.run([sys.executable, '-c', code, str(perimeter_base_backend), str(package), str(tmp_path / 'base-data'), str(version)],
                             env={**os.environ, 'PYTHONPATH': str(perimeter_base_backend)}, capture_output=True, text=True, encoding='utf-8', timeout=120)
     assert result.returncode == 0, result.stderr
     with other_app(tmp_path) as other:
@@ -168,6 +187,17 @@ with TestClient(create_app(settings,registry(),ModelRegistry({})),base_url='http
         output = done(other, imported, 'png', override_attention=True)
         assert [fetch(other, output, k).content for k in range(2)] == original_pages
         assert all(p['image_id'] is not None for page in imported['pages'] for p in page['panels'])
+        assert [p['outfits'] for page in imported['pages'] for p in page['panels']] == [p['outfits'] for page in ep['pages'] for p in page['panels']]
+        assert imported['script']['panels'] == ep['script']['panels']
+    if wardrobe != 'none':
+        episode_doc=json.loads(zipfile.ZipFile(io.BytesIO(data)).read('episode.json'))
+        for manifest_version,document_version in ((1,1),(1,2),(2,1)):
+            malformed=repack(data,manifest={'schema_version':manifest_version},change={
+                'episode.json':json.dumps({**episode_doc,'schema_version':document_version}).encode()})
+            with other_app(tmp_path,name=f'refused-{manifest_version}-{document_version}') as other:
+                denied=import_zip(other,malformed)
+                assert denied.status_code==422,denied.text
+                assert other.get('/comics').json()==[]
 
 
 def import_zip(client, data: bytes):
@@ -181,7 +211,9 @@ def test_layered_round_trip_preserves_scoped_outfits_and_sheet_defaults(client, 
         page['panels'][0]['leads'] = [lead]
     ep['pages'][0]['panels'][0]['outfits'] = {f'lead:{lead}': 'red jacket, black pants'}
     ep = save(client, ep).json()
-    package = layered(client, ep)
+    state = done(client, ep, 'layered', override_attention=True)
+    assert state['manifest']['schema_version']==2
+    package = fetch(client, state).content
     archive = zipfile.ZipFile(io.BytesIO(package))
     assert json.loads(archive.read('pages/0001.json'))['panels'][0]['outfits'] == {f'lead:{lead}': 'red jacket, black pants'}
     assert 'outfits' not in json.loads(archive.read('pages/0002.json'))['panels'][0]
@@ -193,6 +225,12 @@ def test_layered_round_trip_preserves_scoped_outfits_and_sheet_defaults(client, 
         from studio.comic import service
         sheet = service.script(other.app.state.store.get(Episode, restored['id'])).sheets.characters[lead]
         assert sheet.tags == 'short hair, blue sweater'
+    store=client.app.state.store;row=store.get(Episode,ep['id']);st=service.state(row)
+    st['exports'][state['id']].pop('schema_version')
+    service.put_state(store,row.id,st)
+    replacement=done(client,ep,'layered',override_attention=True)
+    assert replacement['id']!=state['id'] and replacement['manifest']['schema_version']==2
+    assert fetch(client,state).content==package
 
 
 def test_every_format_holds_the_pages_in_order_with_rtl_metadata_and_hashes(client, settings):
@@ -229,7 +267,7 @@ def test_every_format_holds_the_pages_in_order_with_rtl_metadata_and_hashes(clie
     # their licences, SVGs that reference only packaged files, and no local path anywhere.
     zf = zipfile.ZipFile(io.BytesIO(layered(client, ep)))
     manifest = json.loads(zf.read("manifest.json"))
-    assert manifest["schema_version"] == export.EXPORT_SCHEMA and manifest["format"] == "layered"
+    assert manifest["schema_version"] == export.LEGACY_EXPORT_SCHEMA and manifest["format"] == "layered"
     assert sorted(f["path"] for f in manifest["files"]) == sorted(n for n in zf.namelist() if n != "manifest.json")
     for f in manifest["files"]:
         assert hashlib.sha256(zf.read(f["path"])).hexdigest() == f["sha256"]
@@ -408,7 +446,7 @@ def test_import_refuses_unsafe_or_inconsistent_archives_before_storing_anything(
         "twice": repack(data, add=[(asset.upper(), b"x")], relist=False),
         "does not list": repack(data, add=[("notes.txt", b"x")], relist=False),
         "does not match its hash": repack(data, change={asset: bytes(flipped)}, relist=False),
-        "unsupported layered package version 2": repack(data, manifest={"schema_version": 2}),
+        "unsupported layered package version 99": repack(data, manifest={"schema_version": 99}),
         "not a layered package": repack(data, manifest={"format": "cbz"}),
         "outside resource": repack(data, change={"pages/0001.svg": svg}),
         "outside resource ": repack(data, change={"pages/0001.svg": css('@import "https://example.com/outside.css";')}),

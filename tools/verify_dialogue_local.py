@@ -202,6 +202,16 @@ def serve(root):
     sys.path.insert(0, str(REPO / "backend"))
     if FLOW == "comic-boundary-editor":
         return boundary_helper().serve(root)
+    if FLOW == 'comic-clothing-editor':
+        from studio.engine import llm
+        from studio.jobs.queue import JobQueue
+        def forbidden(*args, **kwargs):
+            raise AssertionError('The clothing data-contract flow permits no provider or generation jobs')
+        llm.Expander._hosted = forbidden
+        llm.Expander.generate_structured = forbidden
+        JobQueue.submit = forbidden
+        sys.argv = ['studio.server', '--port', '8765']
+        return runpy.run_module('studio.server', run_name='__main__')
     from studio.comic import script
     from studio.engine import llm
 
@@ -324,7 +334,20 @@ def run_flow():
         vite = runtime.start([node, "node_modules/vite/bin/vite.js", str(dist), "--host", "localhost",
                       "--port", "5173", "--strictPort"], "vite.txt", REPO / "frontend")
         ready("http://localhost:5173", vite, timeout=45)
-        if FLOW == "comic-boundary-editor":
+        if FLOW == 'comic-clothing-editor':
+            runtime.command([node, 'node_modules/openapi-typescript/bin/cli.js', 'http://127.0.0.1:8765/openapi.json',
+                             '-o', 'src/api/schema.d.ts'], REPO / 'frontend')
+            assert_reviewed_tree(head)
+            runtime.command([node, 'tools/verify_comic_clothing.mjs'])
+            stages = [json.loads((root / 'browser-clothing.json').read_text(encoding='utf-8'))]
+            from PIL import Image
+            with Image.open(root / 'wardrobe.png') as image:
+                assert image.size == (1702, 2400)
+            actuals = stages[0]['observations']
+            actuals['versioned-export'] += f'; downloaded PNG is 1702 by 2400; sha256 {stages[0]["export_sha256"]}'
+            actuals['served-build'] = (f'Frontend and backend from {head}; Python {sys.version.split()[0]}; '
+                f'Chromium {stages[0]["browser_version"]}; synthetic imported art; no browser/HTTP errors')
+        elif FLOW == "comic-boundary-editor":
             runtime.command([node, "tools/verify_comic_boundaries.mjs"])
             stages = [json.loads((root / "browser-boundaries.json").read_text(encoding="utf-8"))]
             actuals = boundary_helper().check(root)
@@ -368,7 +391,7 @@ def run_flow():
                "observations": [{**a, "actual": actuals[a["id"]], "pass": True} for a in flow["assertions"]],
                "requests": [request for stage in stages for request in stage["requests"]],
                "actions": [{"action": " / ".join(stage["clicks"]), "expected": actuals[key], "actual": actuals[key]}
-                           for stage, key in zip(stages, ("requested-boundaries",) if FLOW == "comic-boundary-editor" else
+                           for stage, key in zip(stages, ('preview-save',) if FLOW == 'comic-clothing-editor' else ("requested-boundaries",) if FLOW == "comic-boundary-editor" else
                                                  ("rewrite-rules", "saved-readback", "lettered-export"), strict=True)]}
     emit_receipt(root, receipt)
 
@@ -379,9 +402,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", type=Path)
     parser.add_argument("--boundaries", action="store_true")
+    parser.add_argument('--clothing', action='store_true')
     args = parser.parse_args()
     if args.boundaries:
         FLOW = "comic-boundary-editor"
+    if args.clothing:
+        FLOW = 'comic-clothing-editor'
     if args.serve:
         serve(args.serve.resolve())
     else:

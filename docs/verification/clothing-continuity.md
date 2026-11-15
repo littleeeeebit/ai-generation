@@ -27,14 +27,15 @@ Replacing wardrobe inside a weighted sheet group retains its non-clothing traits
 No wardrobe-management screen or new dependency is added; the existing script JSON editor can
 edit these fields.
 
-The extension uses the existing stage-metadata storage pattern so base page and script JSON
-remain readable by the prior schema. Explicit `{}` restores sheet defaults. An older page
+The extension uses independent versioned stage metadata so base page and script JSON
+remain readable by the prior schema and a base writer preserves the wardrobe. Explicit `{}` restores sheet defaults. An older page
 client omitting `outfits` retains the saved entries for people it still draws. The editor
 prunes entries when their cast member is removed. Empty maps preserve historical document
 hashes. Populated maps enter the shared hybrid page hash; compiler version 5 prevents a resume
 from reusing incompatible earlier clothing prompts or corrections. Saved originals are retained.
-Layered exports omit empty maps for compatibility with the frozen version-1 reader; populated
-outfit fields require the updated reader and survive its export/import round trip.
+Layered exports omit empty maps and retain version 1 when no wardrobe fields are present.
+Populated outfit fields declare version 2 in both archive documents. The frozen version-1
+reader refuses that version before storing anything; the current reader accepts both versions.
 
 The model stack, correction strength/stages, `PAGE_REDRAWS`, `FRAME_REDRAWS = 4` and reference
 adapter settings are unchanged. Complete outfit tags count against the existing script token
@@ -371,3 +372,48 @@ approval or a claim of perfect appearance on every possible page. Final reposito
 remains server-owned. The scratch backend and Vite listeners were stopped by verified process
 IDs after all submitted jobs reached terminal states; the comparison reader and original PNGs
 remain local.
+
+## Review round 1: durable wardrobes and inspectable runtime evidence
+
+F1 identified a genuine archive-contract defect: populated wardrobes were emitted under
+version 1, whose frozen reader forbids those fields. The expanded property covers page-only,
+script-only, combined and empty wardrobes against both readers, with all three perimeter states.
+Unchanged documents remain version 1. Wardrobe-bearing packages declare version 2; current
+imports reject wardrobe fields falsely labelled version 1 and mismatched manifest/document
+versions before storing anything. Two document surfaces and both version declarations are
+checked separately. Export status reports the archive's actual version, and new export requests
+do not reuse older unversioned cache entries; those historical files remain downloadable.
+
+F2 identified a genuine loss mechanism: the base writer rebuilds `sfx` and drops unknown siblings.
+Wardrobes now live in independent `stage_state_json.outfits`, with version 1 and per-document
+maps. Reads also understand the initial nested form; startup normalizes it once without changing
+artwork. Both base page and state writers are tested against six document instances: current
+pages, retained pages, the saved panel script, two run results and a replaced script. Current
+and retained page reads follow stable panel IDs through base restoration. Explicit clears remain
+cleared even when a retained snapshot has another wardrobe, while that snapshot keeps its data.
+The existing perimeter/base-restoration property also checks wardrobe preservation. These are
+five document classes, with two separate run-result instances, using one shared storage boundary.
+
+F3 reproduced a correction preview containing sheet clothes when the same omitted field was
+preserved by save. A shared inheritance function now handles save plus both preview inputs:
+the selected draft and the optional complete page list. The property table checks omission,
+replacement and explicit clearing in both request forms, including saved readback and identical
+resolved requests and input hashes. No new request field or public picker is added.
+
+The first corrected property run passed 23 cases in 337.31 seconds. Subsequent cleanup folds
+the old empty-only frozen-reader test into the version/property table and the old save-only
+client test into the preview/save table. The former rejection of archive version 2 is replaced
+by rejection of an unsupported version, because version 2 is now an intentionally supported
+format. Existing safety and rollback tests remain; final focused results belong to the
+current-head completion report rather than being inferred from this interim run.
+
+F4 is addressed by the registered `comic-clothing-editor` flow and its tracked contract in
+`clothing-local-contract.md`. It reuses the existing committed-source bootstrap, disposable
+server/build runtime, cleanup and inline `local-evidence` receipt. Observations contain the
+actual head and built frontend, environment/scope/browser identity, six isolated HTTP contract
+cases, editor save/reopen actions, versioned archive import, PNG dimensions and its hash. It
+uses synthetic imported art and forbids provider/generation jobs. The earlier GPU drawings and
+the person's accepted comparison are explicitly reused implementation-owner results; storage,
+versioning and preview repairs do not change their prompts, sampling, masks or pixels. They
+are not represented as a new current-head GPU run or a server-owned certification. Final
+offline commands and runtime observations are reported inline before the review disposition.

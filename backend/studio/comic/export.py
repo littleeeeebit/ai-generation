@@ -48,6 +48,7 @@ from PIL import Image
 from studio.comic import hybrid_service, lettering, render, service
 from studio.comic.models import (
     EXPORT_SCHEMA,
+    LEGACY_EXPORT_SCHEMA,
     SCHEMA_VERSION,
     EpisodeSettings,
     ExportFile,
@@ -201,6 +202,10 @@ class Job:
     cancel: threading.Event = field(default_factory=threading.Event)
     task: object = None
 
+    @property
+    def schema_version(self) -> int:
+        return self.layered['schema_version'] if self.layered else LEGACY_EXPORT_SCHEMA
+
     def check(self) -> None:
         if self.cancel.is_set():
             raise Cancelled
@@ -245,7 +250,9 @@ def _package(ps: list[Page], st: dict, sc: Script, es: EpisodeSettings) -> dict:
     for panel in (script.get('panels') or {}).get('panels', []):
         if not panel['outfits']:
             panel.pop('outfits')
-    return {"pages": pages, "state": state, "layers": history(ps, st),
+    version = EXPORT_SCHEMA if any(p.get('outfits') for page in pages for p in page['panels']) or any(
+        p.get('outfits') for p in (script.get('panels') or {}).get('panels', [])) else LEGACY_EXPORT_SCHEMA
+    return {"schema_version": version, "pages": pages, "state": state, "layers": history(ps, st),
             "settings": es.model_dump(mode="json"), "script": script}  # fmt: skip
 
 
@@ -324,7 +331,8 @@ def snapshot(store: Store, ep: Episode, data_dir: Path, fmt: str, page_ids: list
 def entry(job: Job, request_id: str) -> dict:
     """The manifest entry recorded as the export starts."""
     return {
-        "id": job.id, "format": job.format, "request_id": request_id, "status": "running", "revision": job.revision,
+        "id": job.id, "format": job.format, "schema_version": job.schema_version,
+        "request_id": request_id, "status": "running", "revision": job.revision,
         "page_ids": list(job.page_hashes), "page_hashes": job.page_hashes, "overrides": job.overrides,
         "document_hash": None, "files": [], "bytes": None, "error": None, "created_at": now().isoformat(), "finished_at": None,
     }  # fmt: skip
@@ -346,6 +354,8 @@ def record(store: Store, episode_id: str, export_id: str, values: dict) -> bool:
 def reusable(st: dict, fmt: str, page_ids: list[str], revision: int, overrides: list[str], data_dir: Path) -> dict | None:
     """A ready export of the same request at the same revision whose files are all still there."""
     for e in map(service.export_entry, st["exports"].values()):
+        if fmt == 'layered' and 'schema_version' not in e:
+            continue  # Earlier archives may label wardrobe fields as version 1; keep them as history.
         if (e["status"], e["format"], e["page_ids"], e["revision"], e["overrides"]) == ("ready", fmt, page_ids, revision, overrides) \
                 and e["document_hash"] and all((data_dir / f["path"]).is_file() for f in e["files"]):
             return e
@@ -555,11 +565,11 @@ def _layered(job: Job, tmp: Path, hashes: dict, document_hash: str) -> list[tupl
             put(f"fonts/{f['licence_file']}", path=lettering.FONTS_DIR / f["licence_file"], sha=f["licence_sha256"])
         put("fonts/manifest.json", json.dumps({"fonts": {fid: manifest[fid] for fid in sorted(fonts)}}, ensure_ascii=False, indent=1).encode("utf-8"))
         doc = LayeredEpisode(
-            schema_version=EXPORT_SCHEMA, title=job.title, revision=job.revision, settings=job.layered["settings"],
+            schema_version=job.schema_version, title=job.title, revision=job.revision, settings=job.layered["settings"],
             script=job.layered["script"], pages=names, assets=assets, state=job.layered["state"], layers=job.layered["layers"],
         )  # fmt: skip
         put("episode.json", doc.model_dump_json(indent=1).encode("utf-8"))
-        out = ExportManifest(schema_version=EXPORT_SCHEMA, episode_revision=job.revision, document_hash=document_hash,
+        out = ExportManifest(schema_version=job.schema_version, episode_revision=job.revision, document_hash=document_hash,
                              format="layered", files=listed, overrides=job.overrides)  # fmt: skip
         _zip_put(zf, "manifest.json", out.model_dump_json(indent=1).encode("utf-8"))
     return [("layered.zip", f"{filename(job.title)}-layered.zip", None)]
@@ -685,8 +695,8 @@ def read_package(source) -> Package:
     names = _names(zf)
     raw = _json(zf, names, "manifest.json")
     version = raw.get("schema_version") if isinstance(raw, dict) else None
-    if version != EXPORT_SCHEMA:
-        raise Rejected(f"unsupported layered package version {version!r}: this app reads version {EXPORT_SCHEMA} only")
+    if version not in (LEGACY_EXPORT_SCHEMA, EXPORT_SCHEMA):
+        raise Rejected(f"unsupported layered package version {version!r}: this app reads versions 1 and 2")
     try:
         manifest = ExportManifest.model_validate(raw)
     except ValueError as e:
@@ -713,13 +723,17 @@ def read_package(source) -> Package:
         if h.hexdigest() != f.sha256:
             raise Rejected(f"{name} does not match its hash in the manifest")
     raw = _json(zf, names, "episode.json")
-    if not isinstance(raw, dict) or raw.get("schema_version") != EXPORT_SCHEMA:
+    if not isinstance(raw, dict) or raw.get("schema_version") != version:
         raise Rejected(f"unsupported episode.json version {raw.get('schema_version') if isinstance(raw, dict) else None!r}")
     try:
         doc = LayeredEpisode.model_validate(raw)
-        pages = Pages(pages=[Page.model_validate(_json(zf, names, n)) for n in doc.pages]).pages
+        page_docs = [_json(zf, names, n) for n in doc.pages]
+        pages = Pages(pages=[Page.model_validate(page) for page in page_docs]).pages
         EpisodeSettings.model_validate(doc.settings)
         Script.model_validate(doc.script)
+        if version == LEGACY_EXPORT_SCHEMA and (any('outfits' in p for page in page_docs for p in page.get('panels', [])) or
+                any('outfits' in p for p in (doc.script.get('panels') or {}).get('panels', []))):
+            raise Rejected('wardrobe fields require layered package version 2')
     except ValueError as e:
         raise Rejected(f"the package's documents do not validate: {e}")
     try:
