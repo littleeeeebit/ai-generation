@@ -1,9 +1,10 @@
 # Comic clothing continuity
 
 Status: implementation and isolated verification have produced three current exported pages.
-The person's explicit clothing-continuity acceptance and decision on the refused third baseline
-checkpoint remain pending. Prompt readback, synthetic transport checks and character assignment
-do not establish visual acceptance.
+On 2026-11-15 the person explicitly accepted their clothing continuity and approved two baseline
+exports plus the safely refused third checkpoint as comparison evidence. Final repository
+verification remains server-owned. Prompt readback, synthetic transport checks and character
+assignment alone do not establish visual acceptance.
 The person selected optional scoped outfit tags on 2026-11-14, retaining the production goal,
 exclusions, runtime limits, paid-run approval and visual-acceptance requirements.
 
@@ -347,13 +348,26 @@ $0.50 cap. The local continuation made zero paid calls. No additional work is in
 the unused drawing allowance. The final test cleanup audit retained every current regression
 and removed none, including the added boundary tests and the helper's passing cap self-check.
 
-### Pending acceptance
+### Explicit acceptance, 2026-11-15
 
-All three current rendering routes have completed through the production app and final PNG
-export. The person must judge the reference comparisons and three current exports, and decide
-whether two baseline exports plus the safely refused third checkpoint satisfy the before/after
-evidence requirement. A requirement revision, if chosen, must be recorded explicitly; this
-receipt does not silently count the refused baseline as a finished page. No done report or PR
-publication is authorized by the automatic checks alone. Final repository verification remains
-server-owned. The scratch backend and Vite listeners were stopped by verified process IDs after
-all submitted jobs reached terminal states; the comparison reader and original PNGs remain local.
+All three current rendering routes completed through the production app and final PNG export.
+After presentation of the reference comparisons, original-resolution reader and all three
+current PNGs, the person submitted both selections:
+
+- `Baseline: Use refused baseline (Recommended)`
+- `Clothing: Accept clothing (Recommended)`
+
+The approved evidence requirement is now three current final exports covering composition,
+frame redraw and assembly, compared against two baseline final exports plus the safely refused
+third baseline checkpoint. The checkpoint remains failed and unexported; its six appearances
+are reported separately from the eight appearances in baseline exports. This changes the
+before/after acceptance evidence only. The production goal, exclusions, runtime limits,
+spending cap, pixel isolation and explicit visual-acceptance requirement remain unchanged.
+The completion report must publish this revision with `spec-update` at current revision 1.
+
+The person's clothing acceptance applies to these presented examples, including the intentional
+red-jacket change and disclosed lighting and minor face/hand differences. It is not merge
+approval or a claim of perfect appearance on every possible page. Final repository verification
+remains server-owned. The scratch backend and Vite listeners were stopped by verified process
+IDs after all submitted jobs reached terminal states; the comparison reader and original PNGs
+remain local.
