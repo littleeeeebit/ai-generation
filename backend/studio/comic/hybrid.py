@@ -636,17 +636,20 @@ def cover(drawn, size, faces=(), face=None):
 # picture, whose "Same character and art style as Picture 1" set the composed page's cel style, nor
 # its ink-framed scaffold. Told only "anime illustration", MOSS drew film-background paintings: soft,
 # hazy backgrounds and painted light (live, 2026-11-14: both assembled pages beside their composed
-# neighbours). The reference stays off (it was pasted in as a second person), so the style is named.
-FRAME_STYLE = ("Drawn in the art style of the panels of a {colour} Japanese manga page: detailed hand-drawn anime "
-               "illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, "
-               "and a background drawn in the same line art and flat colours.")
+# neighbours). The reference stays off (it was pasted in as a second person), so the style is named,
+# without "page" or "panels": worded so (live, 2026-11-15), a solo close-up came back with inset panels.
+FRAME_STYLE = ("Drawn in {colour} Japanese manga line art: detailed hand-drawn anime illustration, clean black ink "
+               "line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the "
+               "same line art and flat colours.")
 FRAME_STYLE_NEGATIVE = ("painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, "
                         "bokeh, blurry background, soft focus, haze")
 # The nearest person's face box height as a share of the frame's, by scripted shot: the medians of the
 # composed frames over the saved runs (close-up .51, bust .33, cowboy .24, full body .15; 186 frames).
 # Frames drawn alone measured bust .25 and cowboy .14 to .16: a quarter to a third smaller than scripted.
+# The size is kept by the cut (cover), not asked for in words: asked for the nearest head's share and
+# told that anyone farther back is smaller by distance (live, 2026-11-15), MOSS kept the small figures
+# (faces .19 for .33) and filled solo close-ups with bystanders and a second Mira.
 SHOT_FACE = {'close_up': 1 / 2, 'bust': 1 / 3, 'cowboy': 1 / 4, 'full_body': 1 / 7}
-SHOT_WORDS = {'close_up': 'close-up', 'bust': 'waist-up shot', 'cowboy': 'thigh-up shot', 'full_body': 'full-body shot'}
 
 
 def frame_style(description: str) -> str:
@@ -657,27 +660,6 @@ def shot_face(description: str) -> float | None:
     """The scripted shot's face share (SHOT_FACE); None for a wide shot or an unscripted camera."""
     tags = {t.strip() for t in description.split(',')}
     return next((SHOT_FACE[s] for s in SHOT_FACE if s in tags), None)
-
-
-def framing(description: str, drawn, frame) -> str:
-    """How big a frame drawn alone draws its nearest person, so that the cut (cover) shows the scripted
-    shot. A frame wider than its bucket keeps only a band of the drawing's height, which enlarges the
-    people by its inverse (live: a 6.6:1 strip kept 36% of a 1536×640 waist-up drawing). Wide shots and
-    unscripted cameras are left to the scene: their people's size is the perspective's. Depth stays
-    deliberate: only the nearest person is sized, and the people behind are smaller by distance alone."""
-    tags = {t.strip() for t in description.split(',')}
-    shot = next((s for s in SHOT_FACE if s in tags), None)
-    if shot is None:
-        return ''
-    scaled, _ = cover(drawn, frame)
-    kept = frame[1] / scaled[1]
-    share = SHOT_FACE[shot] * kept
-    size = f"the nearest person's head, chin to crown, is about 1/{max(2, round(1 / share))} of the picture's height"
-    behind = 'anyone farther back is smaller only by distance, and heights between people stay as described.'
-    if kept > .95:
-        return f"Camera: {SHOT_WORDS[shot]}; {size}; {behind}"
-    return (f"The picture is cut to a band {kept:.0%} of its height around the faces, and that band is the scripted "
-            f"{SHOT_WORDS[shot]}: {size}; {behind}")
 
 
 def outline(a: np.ndarray) -> tuple[int, int, int, int]:

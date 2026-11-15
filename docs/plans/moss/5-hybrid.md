@@ -276,18 +276,22 @@ first.
   is drawn from the lead's sheet picture ("Same character and art style as Picture 1") and the
   ink-framed scaffold; a frame drawn alone has neither, and its prompt said only "anime
   illustration", so MOSS drew film-background paintings with hazy, painted backgrounds. The sheet
-  picture stays off (it was pasted in as a second person). The frame prompt now asks for the
-  manga page's style in its colour mode (`hybrid.FRAME_STYLE`: clean black ink line art, bold
-  outlines, flat cel shading, the background in the same line art), and its negative adds
-  painterly, photorealistic and blurred-background terms (`hybrid.FRAME_STYLE_NEGATIVE`). Over 186
-  composed frames, the nearest person's face box measured a median 0.51, 0.33, 0.24 and 0.15 of
-  the frame's height for close-up, bust, cowboy and full-body shots; frames drawn alone measured
-  bust 0.25 and cowboy 0.14 to 0.16, a quarter to a third smaller than scripted. And a frame wider
-  than its bucket keeps only a band of the drawing (a 6.6:1 strip kept 36% of 1536×640), which
-  enlarges its people by the inverse. The frame prompt now states the nearest person's head as a
-  share of the drawing's height (`hybrid.SHOT_FACE` times the kept share, `hybrid.framing`); wide
-  shots and unscripted cameras are left to the scene's perspective, the people behind are smaller
-  by distance alone, and scripted height differences stay. No call, size or limit changed.
+  picture stays off (it was pasted in as a second person). The frame prompt now asks for manga
+  line art in its colour mode (`hybrid.FRAME_STYLE`: clean black ink line art, bold outlines, flat
+  cel shading, the background in the same line art), and its negative adds painterly,
+  photorealistic and blurred-background terms (`hybrid.FRAME_STYLE_NEGATIVE`). Worded "the panels
+  of a manga page", a solo close-up came back with inset panels, so the words page and panel stay
+  out. Over 186 composed frames, the nearest person's face box measured a median 0.51, 0.33, 0.24
+  and 0.15 of the frame's height for close-up, bust, cowboy and full-body shots; frames drawn
+  alone measured bust 0.25 and cowboy 0.14 to 0.16, a quarter to a third smaller than scripted.
+  The cut keeps the shot (`hybrid.cover` with `hybrid.shot_face`): a drawing whose tallest face is
+  under the shot's share by more than `ZOOM_FROM` is scaled up toward its faces until it reaches
+  it, never past the drawing's own pixels and never losing a face, with `HEADROOM` face heights
+  above the highest face for its hair. Uniform scaling keeps perspective and height differences;
+  wide shots and unscripted cameras are cut as before. The head share was first asked for in
+  words, with "anyone farther back is smaller by distance": MOSS kept its small figures (faces
+  0.19 for 0.33) and filled solo close-ups with bystanders and a second Mira, so the words went.
+  No call, drawing size or limit changed.
 - Sheet outfit colours: a garment the tagger finds with none of its colours over the threshold
   (a two-tone hoodie at 0.88, black hoodie at 0.08) keeps the tagger's likeliest colour of it
   (`cast.uncoloured`, `cast.appearance`), so every drawing is told the same colour. Live, frames

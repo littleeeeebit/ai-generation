@@ -436,22 +436,6 @@ def test_a_redraw_is_cut_back_where_its_faces_are_and_a_close_up_too_tall_keeps_
     assert box[0] + 150 == round(500 * 1000 / 1024)
 
 
-def test_a_frame_drawn_alone_sizes_its_nearest_person_for_the_scripted_shot_after_the_cut():
-    # A frame its bucket holds whole is drawn at the scripted shot's size.
-    square = hybrid.framing('smile, bust, eye_level', (1024, 1024), (500, 500))
-    assert square.startswith('Camera: waist-up shot;') and 'about 1/3 of' in square
-    assert 'about 1/4 of' in hybrid.framing('cowboy', (1152, 896), (902, 707))
-    # Live: a 6.6:1 strip kept 36% of its 1536×640 drawing, so a waist-up two-shot came out face-only.
-    strip = hybrid.framing('2girls, bust', (1536, 640), (902, 136))
-    assert 'band 36% of its height' in strip and 'scripted waist-up shot' in strip and 'about 1/8 of' in strip
-    # Deliberate depth and height differences stay: only the nearest person is sized.
-    assert 'farther back is smaller only by distance' in strip and 'heights between people stay' in strip
-    # A wide shot or an unscripted camera is the scene's perspective, not sized.
-    assert hybrid.framing('wide, eye_level', (1536, 640), (902, 136)) == hybrid.framing('eye_level', (1024, 1024), (9, 9)) == ''
-    # A close-up's face is not mistaken for a tag that only contains its words.
-    assert hybrid.framing('close_up_of_a_hand', (1024, 1024), (500, 500)) == ''
-
-
 def test_a_frame_drawn_alone_is_cut_closer_until_its_nearest_face_reaches_the_scripted_shot():
     # Live: a waist-up two-shot drawn at 1344×768 for a 518×295 frame came back as small figures
     # behind a potted plant, the nearest face 0.19 of the frame's height for the bust's 0.33.
@@ -472,11 +456,15 @@ def test_a_frame_drawn_alone_is_cut_closer_until_its_nearest_face_reaches_the_sc
     near = [(560, 100, 700, 330)]
     assert hybrid.cover(drawn, frame, near, 1 / 3) == hybrid.cover(drawn, frame, near)
     assert hybrid.shot_face('2girls, wide') is None and hybrid.cover(drawn, frame, (), 1 / 3) == hybrid.cover(drawn, frame)
+    # A close-up is not mistaken for a tag that only contains its words.
+    assert hybrid.shot_face('close_up_of_a_hand') is None and hybrid.shot_face('smile, close_up') == 1 / 2
 
 
 def test_a_frame_drawn_alone_names_the_pages_line_art_style_in_its_colour_mode():
-    assert 'full-colour Japanese manga page' in hybrid.frame_style('bust, smile')
-    assert 'black-and-white Japanese manga page' in hybrid.frame_style('monochrome, greyscale, bust')
+    assert 'full-colour Japanese manga line art' in hybrid.frame_style('bust, smile')
+    assert 'black-and-white Japanese manga line art' in hybrid.frame_style('monochrome, greyscale, bust')
+    # Worded with "page" and "panels", a solo close-up came back with inset panels (live).
+    assert 'page' not in hybrid.FRAME_STYLE and 'panel' not in hybrid.FRAME_STYLE
     assert {'painterly', 'photorealistic', 'blurry background'} <= set(hybrid.FRAME_STYLE_NEGATIVE.split(', '))
 
 
