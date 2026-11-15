@@ -184,10 +184,15 @@ def test_an_old_script_loads_with_an_empty_staging_and_keeps_its_hash():
     assert service.doc_hash(doc) == service._hash(old), "an accepted panel script stays accepted"
     # So does one written before the panel prose and scene setting.
     panel = {"id": str(uuid.uuid4()), "page_id": str(uuid.uuid4()), "order": 0, "scene_id": old["scenes"][0]["id"],
-             "cast_refs": [], "shot": "wide", "angle": "eye_level", "action_tags": "", "composition": "", "visual_tags": "",
+             "cast_refs": ["lead:1"], "shot": "wide", "angle": "eye_level", "action_tags": "", "composition": "", "visual_tags": "",
              "emphasis": 0.5, "continues_from": None, "lines": [], "sfx": []}  # fmt: skip
-    doc = PanelsScript.model_validate({**old, "panels": [panel]})
-    assert doc.panels[0].prose == "" and service.doc_hash(doc) == service._hash({**old, "panels": [doc.panels[0].model_dump(mode="json", exclude={"prose"})]})
+    legacy_hash = service._hash({**old, "panels": [panel]})
+    for empty_fields in ({}, {"prose": ""}, {"outfits": {}}, {"prose": "", "outfits": {}}):
+        doc = PanelsScript.model_validate({**old, "panels": [{**panel, **empty_fields}]})
+        assert doc.panels[0].prose == "" and doc.panels[0].outfits == {}
+        assert service.doc_hash(doc) == legacy_hash, "empty extensions preserve the legacy document hash"
+    doc.panels[0].outfits = {"lead:1": "red jacket"}
+    assert service.doc_hash(doc) != legacy_hash, "an intentional outfit change must change the hash"
 
 
 def test_accepting_the_panel_script_writes_the_staging(world):  # noqa: F811

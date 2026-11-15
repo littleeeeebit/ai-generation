@@ -6,7 +6,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from studio.comic import hybrid, hybrid_service, outfits, service
+from studio.comic import hybrid, hybrid_service, outfits
 from studio.comic.models import EpisodeSettings, Page, Panel, PanelScript, Script, Sheet, Sheets, rect
 
 
@@ -72,4 +72,3 @@ def test_outfit_edits_change_the_shared_page_hash_and_do_not_change_sheet_copies
     assert panels[0]['outfits'] == {'lead:1': 'red jacket'}
     assert actors['lead:1']['tags'] == sheet.tags == 'short hair, blue sweater'
     assert hybrid_service.input_hash(page, sc, es, [page]) != before
-    assert service.raw_hash({'panels': [{'id': 'p'}]}) == service.raw_hash({'panels': [{'id': 'p', 'outfits': {}}]})

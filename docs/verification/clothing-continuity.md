@@ -482,3 +482,27 @@ test results establish whether those exact runtime inputs are still reusable. Th
 round-2 executions at `6aa2718` and the original accepted real-model artwork remain identified
 owner reports, not new executions or independent server certification for this repair.
 No provider call, model generation, retry limit or application behaviour changes.
+
+## Server gate repair: legacy hashes and live test polling
+
+The server-owned full run reported 2077 passes and two failures. The legacy staging test
+derived its expected historical hash from the current model dump, which now includes an
+empty wardrobe extension. Its expected value now comes directly from the independent old
+JSON fixture. Four absent/empty prose-and-wardrobe forms must keep that hash, while a
+nonempty intentional wardrobe must change it. The standalone untyped empty-map assertion
+in the outfit tests is folded into this stronger typed-document property.
+
+The cancellation test polled live SQLite rows from the test thread, outside the queue's
+event-loop store contract. A thread-affinity assertion reproduced that violation in both
+pending-output and saved-checkpoint cases before the fix. The polling read now runs through
+the application portal, returning the run and its artifacts together. Its explicit checkpoint
+write also uses the portal and reuses the same artifact snapshot. The two other artifact
+inspection sites in that test module run after their jobs settle and remain unchanged.
+Both cancellation cases still require exactly two drawings, successful resume without
+resampling and unknown timing for the recovered output; no database timeout or retry limit
+was increased. These repairs change tests and this record only. Application/runtime inputs
+and the accepted artwork remain unchanged; final gate execution remains server-owned.
+
+After the final test cleanup, the focused cancellation cases, legacy staging hash, outfit
+unit file, twelve stored-generation hash cases and three retained-evidence checks passed:
+`31 passed in 127.22s (0:02:07)`. The server's full suite and chained debt check were not rerun.

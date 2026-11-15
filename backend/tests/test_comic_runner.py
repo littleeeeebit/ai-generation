@@ -887,6 +887,13 @@ def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,
     from studio.jobs.store import Episode
 
     w=world;recipe=w.c.app.state.queue.pipelines['comic.hybrid']
+    store=w.c.app.state.store
+    loop_thread=w.c.portal.call(threading.get_ident)
+    read_artifacts=store.job_artifacts
+    def loop_artifacts(job_id):
+        assert threading.get_ident()==loop_thread, 'live artifact reads must share the application event loop'
+        return read_artifacts(job_id)
+    monkeypatch.setattr(store,'job_artifacts',loop_artifacts)
     real=recipe.bodies.persons;calls=[]
     def detect(im):
         calls.append(im.size)
@@ -900,16 +907,19 @@ def test_cancel_after_saved_frame_redraw_and_resume_reuses_it(world,monkeypatch,
     ep=episode(w)
     assert start(w,ep).status_code==202
     end=deadline()
+    def saved_redraw():
+        st=service.state(store.get(Episode,ep['id']))
+        run=next((r for r in st['runs'].values() if r['stage']=='page'),None)
+        return run,store.job_artifacts(run['job_id']) if run else []
     while True:
-        st=service.state(w.c.app.state.store.get(Episode,ep['id']))
-        page_run=next((r for r in st['runs'].values() if r['stage']=='page'),None)
-        if page_run and len([a for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.pipeline=='t2i.moss'])==2:break
+        page_run,artifacts=w.c.portal.call(saved_redraw)
+        if len([a for a in artifacts if a.pipeline=='t2i.moss'])==2:break
         assert time.monotonic()<end
         time.sleep(.05)
     if saved_state=='checkpoint':
         pending=page_run['hybrid']['pending']['redraw:0:1']
-        made=[a.id for a in w.c.app.state.store.job_artifacts(page_run['job_id']) if a.id>pending['after']]
-        assert hybrid_service.checkpoint(w.c.app.state.store,ep['id'],page_run['id'],'redraw:0:1',pending['hash'],made)
+        made=[a.id for a in artifacts if a.id>pending['after']]
+        assert w.c.portal.call(hybrid_service.checkpoint,store,ep['id'],page_run['id'],'redraw:0:1',pending['hash'],made)
     ep=get(w.c,ep)
     assert w.c.post(f"/comics/{ep['id']}/runs/{ep['run']['id']}/cancel").status_code==202
     w.t2i.after.set()
