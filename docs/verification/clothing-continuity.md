@@ -1,8 +1,9 @@
 # Comic clothing continuity
 
-Status: implementation and focused verification in progress. Real three-page exported artwork
-and the person's explicit clothing-continuity acceptance are still required. Prompt readback,
-synthetic transport checks and character assignment do not establish visual acceptance.
+Status: implementation and isolated verification have produced three current exported pages.
+The person's explicit clothing-continuity acceptance and decision on the refused third baseline
+checkpoint remain pending. Prompt readback, synthetic transport checks and character assignment
+do not establish visual acceptance.
 The person selected optional scoped outfit tags on 2026-11-14, retaining the production goal,
 exclusions, runtime limits, paid-run approval and visual-acceptance requirements.
 
@@ -219,7 +220,7 @@ pending.
 Renewed approval is required before exceeding any approved cap. All subsequent actual usage,
 blocked pages, route coverage and visual drift counts must be retained here.
 
-### Still required
+### Approved local continuation
 
 The person selected **Extend local run** on 2026-11-15: up to two further page draws and six
 saved-stage jobs, with no further paid calls or reference jobs and no change to internal
@@ -270,6 +271,34 @@ retained scaffold 20 and drew the three frames independently. This was not a for
 a fabricated model result or an increase in retry limits. The actual frame drawings and
 character corrections remain in progress; entering the route alone is not acceptance.
 
+Job 10 subsequently completed in 1,515.711 seconds, with 7.49 GiB allocated peak. It made six
+MOSS drawings (two remaining page attempts and four frame drawings), then four real Anima
+corrections (99–102). The first solo-Ara frame drawing was refused for extra comparable foreground
+people and replaced within the existing frame retry budget; its retained inputs remain available.
+Its assembled source is artifact 96 and
+the corrected composite is 103. All three panels reached `done`, automatic lettering completed,
+and the editor's PNG export button downloaded the finished page. The browser receipt records
+eight processing clicks, six export clicks and zero browser/HTTP errors. No generation response
+was mocked and no frame/reference/correction setting changed.
+
+Independent readback of those four additional corrections found zero changed pixels outside
+each correction mask and zero outside the page's combined masks. Together with the original
+28 corrections, all 32 evaluated corrections pass that isolation check. The original failed
+current page 2 and its four corrections remain separate evidence, not hidden successful art.
+The final current pages cover composition (page 1), assembled fallback (page 2) and frame redraw
+(page 3). All 14 final appearances have judgeable clothing and show zero clear garment/base-colour
+drift: four blue-hoodie/green-cardigan appearances on each of pages 1 and 2, and six appearances
+with Min's deliberate red jacket/white shirt and Ara's unchanged wardrobe on page 3. Cool rain
+light desaturates the page 2 clothes; warm doorway light makes Ara's page 3 green more yellow.
+The garment and base-colour judgments do not require identical pixel colours.
+
+The correction comparisons retain the composed gross poses and expressions, but fine facial,
+hand and book details vary inside the masks. Page 2 adds a book at Min's walking hand, simplifies
+its cover and adds rain/sweat detail to Ara's concerned face. Some hair shape and clothing folds
+also vary. The page 3 export retains conspicuous contain-fit whitespace. These limitations are
+visible in the exports and reference/mask comparisons and are not a perfect-identity, acting or
+finished-manga-quality claim. Explicit clothing-continuity acceptance remains pending.
+
 Baseline final-boundary processing will use the same repaired `outline` function as the current
 version, so a crop bug cannot obscure the garment comparison. Its MOSS/Anima generation,
 segmentation, assignment, requests and images stay frozen. The verification helper replaces
@@ -278,11 +307,53 @@ and records before/after source hashes in `baseline-boundary-patch.json`. The ol
 overbroad close-up mask still threatens 3,092 protected pixels, including raster-border pixels,
 and remains unsafe to crop; the shared protection check is not weakened to finish that example.
 
-Operate three agent-owned pages through the production editor on scratch data, with the same
-cast, covering ordinary composition, frame redraw and assembled fallback. Compare references,
-before/after outputs and final exported appearances by garment type and base-colour identity.
-Count drifted appearances against every evaluated appearance and explain lighting differences.
-Also inspect identity, expression, pose and pixels outside correction masks. A route that did
-not actually execute cannot be counted as covered; a blocked page remains a failed example.
-Present the reference comparisons and exported pages to the person and obtain explicit visual
-acceptance before a done report or PR publication.
+The baseline was then operated through the same editor controls in generation-refusing
+`--saved-only` mode. Page 1 job 6 completed in 18.529 seconds and page 2 job 7 in 24.414 seconds;
+each made exactly three `comic.page_cut` artifacts and reused its original composite (17 and
+35 respectively). Both PNGs were downloaded through the production export button and inspected.
+Their eight evaluated appearances show zero clear garment/base-colour drift. Page 3 job 8 took
+32.143 seconds, reused composite 81, made zero artifacts and remained in `review` with
+`frame border cleanup would cut protected artwork; inspect its bounds`. No export was attempted
+for that known blocked page. Its six checkpoint appearances include the three clear Min wardrobe
+failures and one uncertain Ara trouser-colour case described above. Thus the broader baseline
+comparison is three clear failures out of 14 evaluated appearances, with eight from final exports
+and six explicitly from a refused checkpoint. These denominators must not be conflated with
+14 baseline appearances from completed exports. The current final-export comparison is zero clear failures out
+of 14 evaluated appearances.
+
+One baseline image-link popup observation timed out before any job submission. A read-only
+browser probe verified the real artifact link, and repeating the ordinary editor clicks opened
+it successfully. The failure receipt remains retained; no job was resubmitted or duplicated.
+The successful baseline processing and export receipts each record zero browser/HTTP errors.
+
+All five actual final PNGs are 1702 × 2400. The final comparison reader loads both references,
+those five exports and the refused baseline checkpoint. Its browser check loaded all eight images,
+opened all five reference/current full-resolution links and recorded zero browser errors.
+The comparison image is `results/exported-clothing-comparison.png`; the original-resolution
+reader is `results/clothing-comparison.html`, beside all individual PNGs and correction sheets.
+
+| Final PNG | SHA256 |
+| --- | --- |
+| `after-page-1-export.png` | `26a4d79bdadeedf13d9428ee2f6663e22decf15073bb97c284eeef4de5d758d3` |
+| `after-page-2-export.png` | `6f8791da18bbd7e3d3bdece7d0a0788b782bd382369d101040c5ddd17c491b40` |
+| `after-page-3-export.png` | `4ad631e60b179c1f394dee4c8ef7844006951332643dc7ec2f54c2d7df8645d1` |
+| `before-page-1-export.png` | `221099881a04ba6b574b742576b3c43ec045b5fd32c3ff7170d164136692cb76` |
+| `before-page-2-export.png` | `a118aaef156da4b41d71ed7b26ce0dd127f573a18c2f1c64d9bc757bbd2cb0e0` |
+
+Final actual usage is two reference jobs, seven page drawing jobs and six saved-stage jobs.
+One additionally approved page drawing reservation remains unused. There are still only four
+paid requests, 8,614 input tokens and 5,069 output tokens, at $0.015259 total under the approved
+$0.50 cap. The local continuation made zero paid calls. No additional work is inferred from
+the unused drawing allowance. The final test cleanup audit retained every current regression
+and removed none, including the added boundary tests and the helper's passing cap self-check.
+
+### Pending acceptance
+
+All three current rendering routes have completed through the production app and final PNG
+export. The person must judge the reference comparisons and three current exports, and decide
+whether two baseline exports plus the safely refused third checkpoint satisfy the before/after
+evidence requirement. A requirement revision, if chosen, must be recorded explicitly; this
+receipt does not silently count the refused baseline as a finished page. No done report or PR
+publication is authorized by the automatic checks alone. Final repository verification remains
+server-owned. The scratch backend and Vite listeners were stopped by verified process IDs after
+all submitted jobs reached terminal states; the comparison reader and original PNGs remain local.
