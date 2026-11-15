@@ -13,8 +13,9 @@ const api=async(path,method='GET',body)=>{
   return response.json()
 }
 const browser=await chromium.launch({headless:false})
+let page
 try {
-  const page=await browser.newPage({viewport:{width:1440,height:1100},acceptDownloads:true})
+  page=await browser.newPage({viewport:{width:1440,height:1100},acceptDownloads:true})
   page.on('pageerror',e=>errors.push(e.message))
   page.on('response',r=>{if(r.status()>=400)errors.push(`${r.status()} ${r.url()}`)})
   const click=async(target,label)=>{await target.click();clicks.push(label)}
@@ -64,6 +65,8 @@ try {
     const box=await canvas.boundingBox();await canvas.click({position:{x:box.width*.5,y:box.height*.5}})
     clicks.push('Select imported panel')
     const summary=page.locator('summary').filter({hasText:'Contract lead · Anima 인물 보정 프롬프트'})
+    // Cold catalogue/preview responses exceeded the default 30s during concurrent offline checks.
+    await summary.waitFor({state:'visible',timeout:90000})
     await click(summary,'Inspect scoped correction prompt')
     const text=await summary.locator('..').innerText();assert(text.includes('red jacket'));assert(!text.includes('blue sweater'))
   }
@@ -101,4 +104,10 @@ try {
     observations:{'preview-save':'All six omitted/replacement/clear cases matched preview and saved prompts and hashes',
       'saved-readback':'Lighting edit saved and reopened in the production editor with red jacket retained',
       'versioned-export':'Version-2 layered archive imported with wardrobe intact; editor PNG download completed'},fixture:'synthetic imported art; no provider or generation calls'},null,2))
+} catch(error) {
+  if(page){
+    await page.screenshot({path:`${root}/clothing-failure.png`,fullPage:true}).catch(()=>{})
+    await writeFile(`${root}/clothing-failure.txt`,await page.locator('body').innerText()).catch(()=>{})
+  }
+  throw error
 } finally {await browser.close()}

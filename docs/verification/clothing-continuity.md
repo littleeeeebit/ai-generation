@@ -431,3 +431,13 @@ test files. It folds the two old narrow test names into stronger property tables
 redundant initial populated-preview assertion from that expanded table and retains current
 version-one compatibility, version-two rejection by older readers, unsafe-import, recovery,
 mask isolation and rollback coverage. No current guard is weakened or skipped to obtain a pass.
+
+The first browser repeat at `23df2fc` completed its API cases but reached the default 30-second
+UI observation deadline before the character prompt appeared. The same retained disposable
+store was reopened diagnostically: the selected panel first showed `calculating`, then its
+actual preview returned HTTP 200 and exposed the expected character prompt within a 40-second
+observation. The fixture had no model weights, and cold catalogue/preview work ran alongside
+the focused offline suite. The verifier now waits up to 90 seconds for that actual prompt,
+within its existing 180-second browser-command bound, and retains a screenshot and visible text
+on failure. It does not supply a fake preview or change product loading, generation or retry
+behaviour. This failed attempt remains separate from subsequent passing evidence.
