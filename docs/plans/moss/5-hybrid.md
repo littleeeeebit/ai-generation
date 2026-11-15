@@ -271,6 +271,23 @@ first.
   than a too-short cut keeps its top, brows and eyes, as manga's eye strip does. Live, a
   close-up drawn at 1536×640 for a frame 4.8 wide to tall was cut through the eyes, and its
   first drawing failed the people check on the chin and shirt the centre kept.
+- A frame drawn alone (a redraw, or every frame of an assembled page) names the page's line-art
+  style and is sized for its scripted shot (2026-11-15). Traced on the saved runs: a composed page
+  is drawn from the lead's sheet picture ("Same character and art style as Picture 1") and the
+  ink-framed scaffold; a frame drawn alone has neither, and its prompt said only "anime
+  illustration", so MOSS drew film-background paintings with hazy, painted backgrounds. The sheet
+  picture stays off (it was pasted in as a second person). The frame prompt now asks for the
+  manga page's style in its colour mode (`hybrid.FRAME_STYLE`: clean black ink line art, bold
+  outlines, flat cel shading, the background in the same line art), and its negative adds
+  painterly, photorealistic and blurred-background terms (`hybrid.FRAME_STYLE_NEGATIVE`). Over 186
+  composed frames, the nearest person's face box measured a median 0.51, 0.33, 0.24 and 0.15 of
+  the frame's height for close-up, bust, cowboy and full-body shots; frames drawn alone measured
+  bust 0.25 and cowboy 0.14 to 0.16, a quarter to a third smaller than scripted. And a frame wider
+  than its bucket keeps only a band of the drawing (a 6.6:1 strip kept 36% of 1536×640), which
+  enlarges its people by the inverse. The frame prompt now states the nearest person's head as a
+  share of the drawing's height (`hybrid.SHOT_FACE` times the kept share, `hybrid.framing`); wide
+  shots and unscripted cameras are left to the scene's perspective, the people behind are smaller
+  by distance alone, and scripted height differences stay. No call, size or limit changed.
 - Sheet outfit colours: a garment the tagger finds with none of its colours over the threshold
   (a two-tone hoodie at 0.88, black hoodie at 0.08) keeps the tagger's likeliest colour of it
   (`cast.uncoloured`, `cast.appearance`), so every drawing is told the same colour. Live, frames
@@ -279,8 +296,8 @@ first.
   placement fields (`service.TEXT_HELD`).
 
 Residuals the loop records and does not fix: MOSS ignores left/right staging. Frame redraws
-drift in clothing colour, lighting and hair, and frames drawn from text are more painterly
-than their page's composition. Relative height is not always kept, some backgrounds are
+drift in clothing colour, lighting and hair (the painterly look of frames drawn from text is
+addressed above; see `docs/verification/assembled-style.md` for what remains). Relative height is not always kept, some backgrounds are
 blurred, and the script stage writes narration as a question to the reader. Each run's list
 is in `docs/verification/hybrid-production.md`.
 

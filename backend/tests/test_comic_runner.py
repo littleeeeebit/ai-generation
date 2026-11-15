@@ -751,8 +751,15 @@ def test_current_outfits_reach_every_rendering_route_and_each_characters_correct
         assert len(redraws) == (1 if route == 'redraw' else 2)
         assert all(p['reference'] is None for p in redraws)
         assert 'blue sweater' in redraws[0]['prompt']
+        # A frame drawn alone names the page's line-art style the page's reference set, and keeps its
+        # scripted shot's size; the page's own request is unchanged.
+        assert all(hybrid.frame_style('') in p['prompt'] and hybrid.FRAME_STYLE_NEGATIVE in p['negative_prompt'] for p in redraws)
+        assert 'painterly' not in w.t2i.requests[0]['negative_prompt'] and 'manga page:' not in w.t2i.requests[0]['prompt']
+        assert 'waist-up view' not in redraws[0]['prompt'] and 'nearest person' not in redraws[0]['prompt']  # wide: its perspective
         if route == 'assembly':
             assert 'red jacket' in redraws[1]['prompt'] and 'blue sweater' not in redraws[1]['prompt']
+            assert 'thigh-up view' in redraws[1]['prompt'] and 'thigh-up shot' in redraws[1]['prompt']  # its cowboy shot
+            assert "the nearest person's head" in redraws[1]['prompt']
 
 
 @pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])

@@ -436,6 +436,28 @@ def test_a_redraw_is_cut_back_where_its_faces_are_and_a_close_up_too_tall_keeps_
     assert box[0] + 150 == round(500 * 1000 / 1024)
 
 
+def test_a_frame_drawn_alone_sizes_its_nearest_person_for_the_scripted_shot_after_the_cut():
+    # A frame its bucket holds whole is drawn at the scripted shot's size.
+    square = hybrid.framing('smile, bust, eye_level', (1024, 1024), (500, 500))
+    assert square.startswith('Camera: waist-up shot;') and 'about 1/3 of' in square
+    assert 'about 1/4 of' in hybrid.framing('cowboy', (1152, 896), (902, 707))
+    # Live: a 6.6:1 strip kept 36% of its 1536×640 drawing, so a waist-up two-shot came out face-only.
+    strip = hybrid.framing('2girls, bust', (1536, 640), (902, 136))
+    assert 'band 36% of its height' in strip and 'scripted waist-up shot' in strip and 'about 1/8 of' in strip
+    # Deliberate depth and height differences stay: only the nearest person is sized.
+    assert 'farther back is smaller only by distance' in strip and 'heights between people stay' in strip
+    # A wide shot or an unscripted camera is the scene's perspective, not sized.
+    assert hybrid.framing('wide, eye_level', (1536, 640), (902, 136)) == hybrid.framing('eye_level', (1024, 1024), (9, 9)) == ''
+    # A close-up's face is not mistaken for a tag that only contains its words.
+    assert hybrid.framing('close_up_of_a_hand', (1024, 1024), (500, 500)) == ''
+
+
+def test_a_frame_drawn_alone_names_the_pages_line_art_style_in_its_colour_mode():
+    assert 'full-colour Japanese manga page' in hybrid.frame_style('bust, smile')
+    assert 'black-and-white Japanese manga page' in hybrid.frame_style('monochrome, greyscale, bust')
+    assert {'painterly', 'photorealistic', 'blurry background'} <= set(hybrid.FRAME_STYLE_NEGATIVE.split(', '))
+
+
 def test_a_redraw_start_repeats_the_inside_of_its_frames_ink_outline_not_the_outline():
     # Live: a scaffold frame's 6 px border, anti-aliased on its outer column, repeated into black
     # bars beside it; MOSS drew them as pillars and the cut kept them.
