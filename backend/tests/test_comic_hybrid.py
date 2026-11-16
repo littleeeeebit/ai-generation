@@ -488,6 +488,23 @@ def test_a_full_body_figure_keeps_its_feet_and_a_bust_still_comes_closer():
     assert hybrid.shot_size('close_up_of_a_hand') is None and hybrid.shot_size('smile, close_up')[0] == 1 / 2
 
 
+@pytest.mark.parametrize('shot', ['close_up', 'bust', 'cowboy'])
+@pytest.mark.parametrize('tall', [40, 70, 110])
+@pytest.mark.parametrize('face_top', [60, 300, 600])  # high in the drawing, mid, low (body runs off the bottom)
+def test_a_lone_figure_drawn_alone_reaches_its_shots_face_size_unless_pixels_or_width_stop_it(shot, tall, face_top):
+    # Property: below the face share, only the drawing's own pixels and the frame's width bound the
+    # closer cut of one figure; the shot's body extent never stops it short (live: busts drawn alone
+    # stayed at 0.22 to 0.25 of the frame against composed pages' 0.33 while the reach was longer).
+    drawn, frame = (1344, 768), (518, 295)
+    face = [(600, face_top, 600 + tall, face_top + tall)]
+    share = hybrid.SHOT_FACE[shot]
+    scaled, box = hybrid.cover(drawn, frame, face, hybrid.shot_size(shot))
+    k, plain = scaled[0] / drawn[0], hybrid.cover(drawn, frame)[0][0] / drawn[0]
+    expected = min(share * frame[1] / tall, 1.0, frame[0] / (2 * tall))
+    assert k == pytest.approx(expected if expected > plain * hybrid.ZOOM_FROM else plain, abs=2 / drawn[0])
+    assert box[1] <= face_top * k and (face_top + tall) * k <= box[3]
+
+
 def test_a_frame_drawn_alone_names_the_pages_line_art_style_in_its_colour_mode():
     assert 'full-colour Japanese manga line art' in hybrid.frame_style('bust, smile')
     assert 'black-and-white Japanese manga line art' in hybrid.frame_style('monochrome, greyscale, bust')

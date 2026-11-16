@@ -294,11 +294,14 @@ first.
   above the highest face for its hair, and never so far that a figure loses the body its shot
   shows: below each face's top the cut keeps `SHOT_REACH` of that face's heights (2026-11-16,
   review): a full-body figure as tall as the proportion check accepts (`HEADS_MAX`, 8), the other
-  shots the scaffold's share of it (`pagelayout.BODY`: close-up 1.68, bust 3.16, cowboy 5.26). The
-  face share alone had cut the feet off a full-body figure 7.5 face heights tall, which then passed
-  the people checks without its ankles. With the reach, the nearest face reaches at most 0.44 of
-  the frame for a close-up (share 0.5), 0.27 for a bust (0.33), 0.17 for a cowboy shot (0.25) and
-  0.12 for a full-body shot (0.14). Uniform scaling keeps perspective and height differences;
+  shots what a frame at their own share holds below the headroom (close-up 1.4, bust 2.4, cowboy
+  3.4). The face share alone had cut the feet off a full-body figure 7.5 face heights tall, which
+  then passed the people checks without its ankles. A first reach taken from the scaffold's body
+  shares (`pagelayout.BODY`: bust 3.16) held busts drawn alone at faces 0.22 to 0.25 against
+  composed pages' 0.33 (live, jobs 31 to 33), so the person chose that close-up, bust and cowboy
+  figures reach their share whenever the drawing has the pixels, every figure of a two-shot keeping
+  its shot; a full-body face reaches at most 0.12 of the frame (0.14) so that its feet stay. Uniform
+  scaling keeps perspective and height differences;
   wide shots and unscripted cameras are cut as before. The head share was first asked for in
   words, with "anyone farther back is smaller by distance": MOSS kept its small figures (faces
   0.19 for 0.33) and filled solo close-ups with bystanders and a second Mira, so the words went.

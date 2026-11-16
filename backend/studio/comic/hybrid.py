@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 
-from studio.comic import identity, layouts, pagelayout, staging, prompts
+from studio.comic import identity, layouts, staging, prompts
 from studio.engine.preprocess import RTMW_THRESHOLD
 from studio.engine.tags import render as tag_text
 
@@ -661,11 +661,14 @@ FRAME_STYLE_NEGATIVE = ("painterly, painting, watercolor, oil painting, photorea
 # told that anyone farther back is smaller by distance (live, 2026-11-15), MOSS kept the small figures
 # (faces .19 for .33) and filled solo close-ups with bystanders and a second Mira.
 SHOT_FACE = {'close_up': 1 / 2, 'bust': 1 / 3, 'cowboy': 1 / 4, 'full_body': 1 / 7}
-# How far below the top of each face box the scripted shot shows its person, in face box heights:
-# a full-body shot a figure as tall as the proportion check accepts (HEADS_MAX), the others the
-# scaffold's share of that (pagelayout.BODY: close-up 1.6, bust 3, cowboy 5 of full body's 7.6 head
-# heights). The face share alone cut the feet off a full-body figure 7.5 face heights tall.
-SHOT_REACH = {shot: HEADS_MAX * pagelayout.BODY[shot] / pagelayout.BODY['full_body'] for shot in SHOT_FACE}
+# How far below the top of each face box the scripted shot shows its person, in face box heights.
+# A full-body shot keeps a figure as tall as the proportion check accepts (HEADS_MAX): the face share
+# alone cut the feet off a full-body figure 7.5 face heights tall. The others keep what a frame at the
+# shot's own face share holds below the headroom (close-up 1.4, bust 2.4, cowboy 3.4), so every figure
+# of a two-shot keeps its shot while the nearest face still reaches the composed pages' size. Bounded
+# by the page layout's longer body shares (bust 3.16 face heights), busts drawn alone stayed at faces
+# 0.22 to 0.25 of the frame against composed pages' 0.33 (live, 2026-11-16, jobs 31 to 33).
+SHOT_REACH = {shot: 1 / share - HEADROOM for shot, share in SHOT_FACE.items()} | {'full_body': HEADS_MAX}
 
 
 def frame_style(description: str) -> str:
