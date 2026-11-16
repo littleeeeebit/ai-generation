@@ -195,8 +195,10 @@ def start(w, ep, mode="to_end", formats=("png",), request_id=None, given=True):
 
 def settle(w, ep):
     """The episode once its run is no longer running."""
-    # A serialized episode includes every page and four exports, not one background job.
-    budget = PATIENCE * max(1, (len(ep['pages']) + 3) // 4)
+    # A serialized episode includes every page and four exports, not one background job. One PATIENCE
+    # per two pages: alone, the run to the end took 31, 158 and 953 s for 1, 4 and 16 pages (main: 171 s
+    # for 4), and in the full suite the 4-page run passed 300 s while still exporting.
+    budget = PATIENCE * max(1, (len(ep['pages']) + 1) // 2)
     end = time.monotonic() + budget
     def current():
         return runner.latest(w.c.app.state.store.get(Episode,ep['id']))
