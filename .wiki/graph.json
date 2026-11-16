@@ -599,6 +599,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/verification/assembled-style.md",
+   "b": "docs/verification/evidence/assembled-style/README.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/verification/boundary-local-contract.md",
    "b": "docs/verification/comic-boundaries.md",
    "kind": "link"
@@ -630,12 +635,12 @@
   },
   {
    "a": "docs/verification/clothing-local-contract.md",
-   "b": "docs/verification/evidence/clothing/34388b0/README.md",
+   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
    "kind": "link"
   },
   {
    "a": "docs/verification/clothing-local-contract.md",
-   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
+   "b": "docs/verification/evidence/clothing/6e8eabf/README.md",
    "kind": "link"
   },
   {
@@ -649,18 +654,23 @@
    "kind": "link"
   },
   {
-   "a": "docs/verification/evidence/clothing/34388b0/README.md",
-   "b": "docs/verification/clothing-continuity.md",
-   "kind": "link"
-  },
-  {
-   "a": "docs/verification/evidence/clothing/34388b0/README.md",
-   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
+   "a": "docs/verification/evidence/assembled-style/README.md",
+   "b": "docs/verification/assembled-style.md",
    "kind": "link"
   },
   {
    "a": "docs/verification/evidence/clothing/66b57e4/README.md",
    "b": "docs/verification/clothing-continuity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/evidence/clothing/6e8eabf/README.md",
+   "b": "docs/verification/clothing-continuity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/evidence/clothing/6e8eabf/README.md",
+   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
    "kind": "link"
   },
   {
@@ -773,8 +783,8 @@
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 77,
-  "linked": 48,
+  "docs": 78,
+  "linked": 49,
   "read": 8,
   "orphans": 21,
   "pages": 12,
