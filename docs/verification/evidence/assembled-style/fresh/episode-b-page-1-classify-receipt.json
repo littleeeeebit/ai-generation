@@ -1,0 +1,12 @@
+{
+  "choices": {
+    "2": "raster"
+  },
+  "status": 202,
+  "result": {
+    "run_id": "2655b8f5-e802-4249-ada3-0d9306ea3723",
+    "job_id": 36,
+    "revision": 29
+  },
+  "errors": []
+}

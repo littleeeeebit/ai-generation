@@ -195,8 +195,10 @@ def start(w, ep, mode="to_end", formats=("png",), request_id=None, given=True):
 
 def settle(w, ep):
     """The episode once its run is no longer running."""
-    # A serialized episode includes every page and four exports, not one background job.
-    budget = PATIENCE * max(1, (len(ep['pages']) + 3) // 4)
+    # A serialized episode includes every page and four exports, not one background job. One PATIENCE
+    # per two pages: alone, the run to the end took 31, 158 and 953 s for 1, 4 and 16 pages (main: 171 s
+    # for 4), and in the full suite the 4-page run passed 300 s while still exporting.
+    budget = PATIENCE * max(1, (len(ep['pages']) + 1) // 2)
     end = time.monotonic() + budget
     def current():
         return runner.latest(w.c.app.state.store.get(Episode,ep['id']))
@@ -725,6 +727,11 @@ def test_current_outfits_reach_every_rendering_route_and_each_characters_correct
                 raise hybrid.Review('synthetic unreadable composition')
             return frames(image, count, requested)
         monkeypatch.setattr(hybrid, 'frame_polygons', readable)
+    cut, cuts = hybrid.cover, []
+    def cover(drawn, size, faces=(), shot=None):
+        cuts.append(shot)
+        return cut(drawn, size, faces, shot)
+    monkeypatch.setattr(hybrid, 'cover', cover)
     ep = episode(w)
     lead = w.input['lead_ids'][0]
     assert w.c.patch(f'/characters/{lead}', json={'tags': 'short hair, blue sweater'}).status_code == 200
@@ -751,8 +758,14 @@ def test_current_outfits_reach_every_rendering_route_and_each_characters_correct
         assert len(redraws) == (1 if route == 'redraw' else 2)
         assert all(p['reference'] is None for p in redraws)
         assert 'blue sweater' in redraws[0]['prompt']
+        # A frame drawn alone names the line-art style the page's reference set; the page's own request
+        # is unchanged. Its cut is sized for its scripted shot: the wide frame is left to its perspective.
+        assert all(hybrid.frame_style('') in p['prompt'] and hybrid.FRAME_STYLE_NEGATIVE in p['negative_prompt'] for p in redraws)
+        assert 'painterly' not in w.t2i.requests[0]['negative_prompt'] and 'manga line art' not in w.t2i.requests[0]['prompt']
+        assert cuts[0] is None
         if route == 'assembly':
             assert 'red jacket' in redraws[1]['prompt'] and 'blue sweater' not in redraws[1]['prompt']
+            assert 'thigh-up view' in redraws[1]['prompt'] and cuts == [None, hybrid.shot_size('cowboy')]
 
 
 @pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])

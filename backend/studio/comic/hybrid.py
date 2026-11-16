@@ -177,11 +177,18 @@ def _border_lines(region, least=SHARED_BORDER):
 INNER_BORDER = .98
 
 
-def inner_border(image: Image.Image, bodies):
+def inner_border(image: Image.Image, bodies, drawing=None):
     """Live: a frame redraw told 'no dividing lines or inner panels' still drew its two people as two
     pictures side by side with a border between them. An unbroken line with people centred on both
     sides shows separate views; a shelf's edge or a door frame beside the people does not. Centres,
-    not whole boxes: the boy's outstretched arm reached the border, his box past it."""
+    not whole boxes: the boy's outstretched arm reached the border, his box past it.
+    `drawing`: (picture, scale, cut box) of a frame drawn alone, from `cover`; the line must then
+    cross the whole picture. Live: in strips 5 to 6.6 wide to tall, the cut keeps a band in which a
+    window mullion or door edge runs unbroken, though it stops at the sill or ledge in the picture
+    (8 of 8 refused drawings); two pictures side by side are divided from edge to edge."""
+    if drawing is not None:
+        image, k, (x0, y0) = drawing[0], drawing[1], drawing[2][:2]
+        bodies = [((a + x0) / k, (b + y0) / k, (c + x0) / k, (d + y0) / k) for a, b, c, d in bodies]
     ink = np.asarray(image.convert("RGB")).max(axis=2) < INK
     for _, axis, s, e in _border_lines(ink, INNER_BORDER):
         lo, hi = (0, 2) if axis == 0 else (1, 3)  # axis 0: a column line, people left and right of it
@@ -582,20 +589,48 @@ def buckets(size) -> list[tuple[int, int]]:
     return sorted(BUCKETS, key=lambda b: (abs(math.log(b[0] / b[1]) - math.log(w / h)), b))
 
 
-def cover(drawn, size, faces=()):
+# A drawing whose nearest face is under the shot's share by more than this factor is cut closer.
+ZOOM_FROM = 1.15
+# A closer cut puts the top of the highest face box this many face heights below its own top: the box
+# starts near the brows, and the hair above it stays in the cut (live: a boy's hair met the cut's top
+# at a tenth of the cut).
+HEADROOM = .6
+
+
+def cover(drawn, size, faces=(), shot=None):
     """How a picture `drawn` big is cut to `size` without stretching: scaled uniformly to `scaled`,
     the least that covers `size`, and cut at the `box` of that size. The box is centred, then moved
     along the cut side just enough to hold the `faces` (boxes in `drawn`). Faces longer than the cut
     keep their top across a too-short cut (manga's eye strip: brows and eyes), their middle across
     a too-narrow one. Live: a close-up drawn at 1536×640 for a frame 4.8 wide to tall was cut through
-    the eyes, and its first drawing failed the people check on the chin and shirt the centre kept."""
+    the eyes, and its first drawing failed the people check on the chin and shirt the centre kept.
+    `shot`: (face share, reach) of the scripted shot (shot_size). A drawing whose tallest face falls
+    short of the share is scaled up toward it, as long as every face still fits, every face's body
+    keeps `reach` face heights below the face's top (a full-body figure its feet), and the drawing is
+    never enlarged past its own pixels; the cut is centred across the faces. Live, frames drawn alone
+    showed a scripted waist-up two-shot as small figures behind a large potted plant."""
     k = max(size[0] / drawn[0], size[1] / drawn[1])
+    closer = False
+    if shot and faces:
+        face, reach = shot
+        tallest = max(f[3] - f[1] for f in faces)
+        span = [max(f[axis + 2] for f in faces) - min(f[axis] for f in faces) for axis in (0, 1)]
+        top = min(f[1] for f in faces) - HEADROOM * tallest
+        bottom = max(f[1] + reach * (f[3] - f[1]) for f in faces)
+        want = min(face * size[1] / max(1, tallest), 1.0,
+                   size[0] / max(1, span[0] + tallest), size[1] / max(1, bottom - top))
+        if want > k * ZOOM_FROM:
+            k, closer = want, True
     scaled = (max(size[0], round(drawn[0] * k)), max(size[1], round(drawn[1] * k)))
     start = []
     for axis in (0, 1):
         room, cut = scaled[axis], size[axis]
         at = (room - cut) // 2
-        if faces and room > cut:
+        if closer:
+            lo, hi = min(f[axis] for f in faces) * k, max(f[axis + 2] for f in faces) * k
+            at = round(lo - HEADROOM * tallest * k) if axis else round((lo + hi - cut) / 2)
+            at = min(max(at, 0), room - cut)
+        elif faces and room > cut:
             lo = min(f[axis] for f in faces) * k
             hi = max(f[axis + 2] for f in faces) * k
             if hi - lo <= cut:
@@ -606,6 +641,44 @@ def cover(drawn, size, faces=()):
         start.append(at)
     x, y = start
     return scaled, (x, y, x + size[0], y + size[1])
+
+
+# A frame drawn alone (a redraw, or every frame of an assembled page) has neither the page's reference
+# picture, whose "Same character and art style as Picture 1" set the composed page's cel style, nor
+# its ink-framed scaffold. Told only "anime illustration", MOSS drew film-background paintings: soft,
+# hazy backgrounds and painted light (live, 2026-11-14: both assembled pages beside their composed
+# neighbours). The reference stays off (it was pasted in as a second person), so the style is named,
+# without "page" or "panels": worded so (live, 2026-11-15), a solo close-up came back with inset panels.
+FRAME_STYLE = ("Drawn in {colour} Japanese manga line art: detailed hand-drawn anime illustration, clean black ink "
+               "line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the "
+               "same line art and flat colours.")
+FRAME_STYLE_NEGATIVE = ("painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, "
+                        "bokeh, blurry background, soft focus, haze")
+# The nearest person's face box height as a share of the frame's, by scripted shot: the medians of the
+# composed frames over the saved runs (close-up .51, bust .33, cowboy .24, full body .15; 186 frames).
+# Frames drawn alone measured bust .25 and cowboy .14 to .16: a quarter to a third smaller than scripted.
+# The size is kept by the cut (cover), not asked for in words: asked for the nearest head's share and
+# told that anyone farther back is smaller by distance (live, 2026-11-15), MOSS kept the small figures
+# (faces .19 for .33) and filled solo close-ups with bystanders and a second Mira.
+SHOT_FACE = {'close_up': 1 / 2, 'bust': 1 / 3, 'cowboy': 1 / 4, 'full_body': 1 / 7}
+# How far below the top of each face box the scripted shot shows its person, in face box heights.
+# A full-body shot keeps a figure as tall as the proportion check accepts (HEADS_MAX): the face share
+# alone cut the feet off a full-body figure 7.5 face heights tall. The others keep what a frame at the
+# shot's own face share holds below the headroom (close-up 1.4, bust 2.4, cowboy 3.4), so every figure
+# of a two-shot keeps its shot while the nearest face still reaches the composed pages' size. Bounded
+# by the page layout's longer body shares (bust 3.16 face heights), busts drawn alone stayed at faces
+# 0.22 to 0.25 of the frame against composed pages' 0.33 (live, 2026-11-16, jobs 31 to 33).
+SHOT_REACH = {shot: 1 / share - HEADROOM for shot, share in SHOT_FACE.items()} | {'full_body': HEADS_MAX}
+
+
+def frame_style(description: str) -> str:
+    return FRAME_STYLE.format(colour='black-and-white' if description.startswith('monochrome, greyscale, ') else 'full-colour')
+
+
+def shot_size(description: str) -> tuple[float, float] | None:
+    """The scripted shot's (face share, reach) for cover; None for a wide shot or an unscripted camera."""
+    tags = {t.strip() for t in description.split(',')}
+    return next(((SHOT_FACE[s], SHOT_REACH[s]) for s in SHOT_FACE if s in tags), None)
 
 
 def outline(a: np.ndarray) -> tuple[int, int, int, int]:

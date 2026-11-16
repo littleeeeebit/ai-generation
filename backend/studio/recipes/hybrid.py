@@ -148,7 +148,9 @@ class ComicHybrid:
         labels=[line.split(':',1)[0] for line in req.image['prompt'].splitlines() if ' PANEL: ' in line]
         label=labels[pi] if len(labels)==len(req.panels) else f'PANEL {pi+1}'
         scene=hybrid.scene_prompt(req.panels[pi].model_dump(),{key:a.model_dump() for key,a in req.actors.items()})
-        prompt=(f'One continuous anime illustration filling the image edge to edge. Episode style: {req.style}.\n'
+        fw,fh=frame[2]-frame[0],frame[3]-frame[1]
+        prompt=(f'One continuous anime illustration filling the image edge to edge. {hybrid.frame_style(req.panels[pi].description)} '
+                f'Episode style: {req.style}.\n'
                 f'The complete foreground cast has {len(req.panels[pi].cast)} people; show every member together. '
                 'One camera view of one moment in one uninterrupted physical space. '
                 'Show all scripted people together, visible at the same time in this single view. '
@@ -157,12 +159,11 @@ class ComicHybrid:
                 'Artwork only. No speech balloons, captions, lettering, text or background bystanders.')
         negative=pagelayout.negative(req.image.get('negative_prompt') or pagelayout.BASELINE,
             'text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, '
-            'dividing lines, inner borders, duplicate people, extra people, extra heads')
+            'dividing lines, inner borders, duplicate people, extra people, extra heads',hybrid.FRAME_STYLE_NEGATIVE)
         # A changed frame prompt gets a separate stream, excluding the former +1/+2 pair.
         stream=2+int(service._hash({'frame':pi,'prompt':prompt,'negative_prompt':negative})[:8],16)%(2**32-4)
         attempts=record.setdefault('attempts',[])
         original=source
-        fw,fh=frame[2]-frame[0],frame[3]-frame[1]
         least=hybrid.least_people(req.panels[pi].description,len(req.panels[pi].cast))
         if 'init_source' not in record:
             record['init_source']=original
@@ -179,6 +180,7 @@ class ComicHybrid:
             if attempt>=len(attempts):attempts.append({'attempt':attempt,'artifact':source})
             receipt=attempts[attempt]
             if not attempt and analysis.get('assembled'):continue  # the scaffold's empty frame: drawn first
+            drawing=None
             if attempt:
                 # Drawn at the SDXL size nearest the frame's shape, started from the frame centred in
                 # it with its edges repeated, and cut back to the frame's shape (hybrid.cover).
@@ -210,7 +212,8 @@ class ComicHybrid:
                 self._progress(req,ctx,f'redraw:{pi}:{attempt}',analysis=analysis)
                 if 'drawn_faces' not in receipt:
                     receipt['drawn_faces']=[list(b) for b,_ in self.faces.detect(self._image(ctx,redrawn))]
-                scaled,cut_box=hybrid.cover((w,h),(fw,fh),receipt['drawn_faces'])
+                scaled,cut_box=hybrid.cover((w,h),(fw,fh),receipt['drawn_faces'],hybrid.shot_size(req.panels[pi].description))
+                drawing=(self._image(ctx,redrawn),scaled[0]/w,cut_box)
                 # The canonical outline now supplies rectangular layout borders. Keeping the old
                 # raster sides also kept ticks from discarded dividers and neighbouring pictures.
                 t=b=l=r=0
@@ -238,7 +241,7 @@ class ComicHybrid:
             checked=False
             try:
                 bodies=hybrid.foreground(receipt['detected_bodies'],len(req.panels[pi].cast),cut.size,receipt['detected_faces'],least)
-                hybrid.inner_border(cut,[body for body,_ in bodies])
+                hybrid.inner_border(cut,[body for body,_ in bodies],drawing)
                 hybrid.cut_heads(receipt['detected_faces'],cut.size)
                 owned=hybrid.face_owners(bodies,receipt['detected_faces'])
                 keypoints=scores=None;keep=[]

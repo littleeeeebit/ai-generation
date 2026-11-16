@@ -436,6 +436,83 @@ def test_a_redraw_is_cut_back_where_its_faces_are_and_a_close_up_too_tall_keeps_
     assert box[0] + 150 == round(500 * 1000 / 1024)
 
 
+@pytest.mark.parametrize('shot', ['close_up', 'bust', 'cowboy', 'full_body'])
+@pytest.mark.parametrize('faces', [
+    [(600, 120, 640, 160)],  # one small figure
+    [(560, 120, 640, 210), (760, 110, 860, 215)],  # a two-shot, the nearer face lower
+    [(200, 300, 230, 330), (900, 100, 1000, 200)],  # a far small face low, a near one high
+])
+def test_a_frame_drawn_alone_is_cut_closer_only_while_every_figure_keeps_its_scripted_extent(shot, faces):
+    # Property: the closer cut keeps, below each face's top, the shot's reach in that face's heights
+    # (a full-body figure as tall as the proportion check accepts keeps its feet), and HEADROOM face
+    # heights above the highest face. Live: a waist-up two-shot drawn at 1344×768 for a 518×295 frame
+    # came back as small figures behind a potted plant, its nearest face 0.19 of the frame's height.
+    drawn, frame = (1344, 768), (518, 295)
+    size = hybrid.shot_size(f'1girl, {shot}, smile')
+    assert size == (hybrid.SHOT_FACE[shot], hybrid.SHOT_REACH[shot])
+    scaled, box = hybrid.cover(drawn, frame, faces, size)
+    k = scaled[0] / drawn[0]
+    assert box[3] - box[1] == frame[1] and k <= 1
+    for x0, y0, x1, y1 in faces:
+        assert box[0] <= x0 * k and x1 * k <= box[2]
+        assert box[3] >= min((y0 + size[1] * (y1 - y0)) * k, scaled[1]) - 1
+    tallest = max(f[3] - f[1] for f in faces)
+    assert box[1] <= max(0, min(f[1] for f in faces) * k - hybrid.HEADROOM * tallest * k) + 1
+    # The cut only ever moves closer than the plain cover, and never past the shot's share.
+    assert k >= hybrid.cover(drawn, frame)[0][0] / drawn[0] - 1e-9
+    assert tallest * k / frame[1] <= size[0] + .01
+
+
+def test_a_full_body_figure_keeps_its_feet_and_a_bust_still_comes_closer():
+    drawn, frame, face = (1344, 768), (518, 295), [(600, 120, 640, 160)]
+    scaled, box = hybrid.cover(drawn, frame, face, hybrid.shot_size('full_body'))
+    k = scaled[0] / drawn[0]
+    assert box[3] / k >= 420  # feet 7.5 face heights below the face's top stay in the cut
+    assert hybrid.SHOT_REACH['full_body'] == hybrid.HEADS_MAX
+    # A waist-up two-shot still comes closer than the plain cover, as far as its waist allows.
+    two = [(560, 120, 640, 210), (760, 110, 860, 215)]
+    (sw, _), cut = hybrid.cover(drawn, frame, two, hybrid.shot_size('bust'))
+    assert sw > hybrid.cover(drawn, frame, two)[0][0] * 1.5
+    assert 105 * sw / drawn[0] / frame[1] == pytest.approx(1 / (hybrid.HEADROOM + hybrid.SHOT_REACH['bust']), abs=.01)
+    # Never enlarged past the drawing's own pixels, nor so close that a face leaves the cut.
+    big = hybrid.cover((1216, 832), (908, 623), [(300, 200, 360, 260)], hybrid.shot_size('close_up'))[0]
+    assert big[0] <= 1216
+    (aw, _), apart = hybrid.cover(drawn, frame, [(100, 300, 160, 360), (1180, 300, 1240, 360)], hybrid.shot_size('bust'))
+    assert apart[0] <= 100 * aw / drawn[0] and 1240 * aw / drawn[0] <= apart[2]
+    # A face already near the shot's size, a wide shot and a drawing without faces cut as before.
+    near = [(560, 100, 700, 330)]
+    assert hybrid.cover(drawn, frame, near, hybrid.shot_size('bust')) == hybrid.cover(drawn, frame, near)
+    assert hybrid.shot_size('2girls, wide') is None
+    assert hybrid.cover(drawn, frame, (), hybrid.shot_size('bust')) == hybrid.cover(drawn, frame)
+    # A close-up is not mistaken for a tag that only contains its words.
+    assert hybrid.shot_size('close_up_of_a_hand') is None and hybrid.shot_size('smile, close_up')[0] == 1 / 2
+
+
+@pytest.mark.parametrize('shot', ['close_up', 'bust', 'cowboy'])
+@pytest.mark.parametrize('tall', [40, 70, 110])
+@pytest.mark.parametrize('face_top', [60, 300, 600])  # high in the drawing, mid, low (body runs off the bottom)
+def test_a_lone_figure_drawn_alone_reaches_its_shots_face_size_unless_pixels_or_width_stop_it(shot, tall, face_top):
+    # Property: below the face share, only the drawing's own pixels and the frame's width bound the
+    # closer cut of one figure; the shot's body extent never stops it short (live: busts drawn alone
+    # stayed at 0.22 to 0.25 of the frame against composed pages' 0.33 while the reach was longer).
+    drawn, frame = (1344, 768), (518, 295)
+    face = [(600, face_top, 600 + tall, face_top + tall)]
+    share = hybrid.SHOT_FACE[shot]
+    scaled, box = hybrid.cover(drawn, frame, face, hybrid.shot_size(shot))
+    k, plain = scaled[0] / drawn[0], hybrid.cover(drawn, frame)[0][0] / drawn[0]
+    expected = min(share * frame[1] / tall, 1.0, frame[0] / (2 * tall))
+    assert k == pytest.approx(expected if expected > plain * hybrid.ZOOM_FROM else plain, abs=2 / drawn[0])
+    assert box[1] <= face_top * k and (face_top + tall) * k <= box[3]
+
+
+def test_a_frame_drawn_alone_names_the_pages_line_art_style_in_its_colour_mode():
+    assert 'full-colour Japanese manga line art' in hybrid.frame_style('bust, smile')
+    assert 'black-and-white Japanese manga line art' in hybrid.frame_style('monochrome, greyscale, bust')
+    # Worded with "page" and "panels", a solo close-up came back with inset panels (live).
+    assert 'page' not in hybrid.FRAME_STYLE and 'panel' not in hybrid.FRAME_STYLE
+    assert {'painterly', 'photorealistic', 'blurry background'} <= set(hybrid.FRAME_STYLE_NEGATIVE.split(', '))
+
+
 def test_a_redraw_start_repeats_the_inside_of_its_frames_ink_outline_not_the_outline():
     # Live: a scaffold frame's 6 px border, anti-aliased on its outer column, repeated into black
     # bars beside it; MOSS drew them as pillars and the cut kept them.
@@ -956,6 +1033,22 @@ def test_a_frame_drawn_as_two_pictures_with_its_people_apart_is_divided():
     image.putpixel((200,100),(255,255,255))
     ImageDraw.Draw(image).rectangle((198,80,203,90),fill='white')  # crossed by something: drawn art
     hybrid.inner_border(image,[(20,10,180,190),(210,10,380,190)])
+
+
+def test_a_frame_drawn_alone_is_divided_only_by_a_line_crossing_its_whole_drawing():
+    # A 600 x 300 drawing cut at 2x to a 1200 x 200 strip: the cut keeps drawing rows 100 to 200.
+    drawing=Image.new('RGB',(600,300),'white')
+    ImageDraw.Draw(drawing).rectangle((298,60,302,240),fill='black')  # a mullion ending at sill and ledge
+    (sw,sh),box=hybrid.cover((600,300),(1200,200));k=sw/600
+    assert (sw,sh)==(1200,600) and box==(0,200,1200,400)
+    cut=drawing.resize((sw,sh)).crop(box)
+    people=[(100,20,500,200),(700,20,1100,200)]  # in the strip, left and right of the mullion
+    with pytest.raises(hybrid.Review,match='inner border'):
+        hybrid.inner_border(cut,people)  # within the strip it runs unbroken
+    hybrid.inner_border(cut,people,(drawing,k,box))
+    ImageDraw.Draw(drawing).rectangle((298,0,302,299),fill='black')  # two pictures: divided edge to edge
+    with pytest.raises(hybrid.Review,match='inner border line at 50% of its width'):
+        hybrid.inner_border(cut,people,(drawing,k,box))
 
 
 def test_hybrid_receipts_resume_without_replacing_newer_work(tmp_path):

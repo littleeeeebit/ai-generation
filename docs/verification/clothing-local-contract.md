@@ -33,8 +33,10 @@ run is a server-certified result.
 
 ## Retained execution results
 
-The [committed execution packet](evidence/clothing/66b57e4/README.md) contains the actual
-emitted receipts for all three registered flows at `66b57e4`, their browser action/request
+The [committed execution packet](evidence/clothing/4df35c4/README.md) contains the actual
+emitted receipts for all three registered flows at `4df35c4` (rerun after the assembled-style
+change altered `backend/studio`; the review-time [`66b57e4` packet](evidence/clothing/66b57e4/README.md)
+is kept), their browser action/request
 records, screenshots, synthetic exports and focused offline output. These are execution
 results, separate from the verifier source. Each file has a SHA-256 entry in the packet
 manifest. The owner and the absence of independent server certification are explicit.

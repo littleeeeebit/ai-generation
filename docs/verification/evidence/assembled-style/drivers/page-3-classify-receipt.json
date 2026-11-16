@@ -1,0 +1,12 @@
+{
+  "choices": [
+    "scene"
+  ],
+  "status": 202,
+  "result": {
+    "run_id": "f96d57fb-ea82-46a9-b93e-7e4d01c87d6f",
+    "job_id": 23,
+    "revision": 32
+  },
+  "errors": []
+}

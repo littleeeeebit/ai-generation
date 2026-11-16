@@ -435,6 +435,11 @@
   },
   {
    "a": "docs/plans/moss/5-hybrid.md",
+   "b": "docs/verification/assembled-style.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/plans/moss/5-hybrid.md",
    "b": "docs/verification/hybrid-production.md",
    "kind": "link"
   },
@@ -589,6 +594,16 @@
    "kind": "link"
   },
   {
+   "a": "docs/verification/assembled-style.md",
+   "b": "docs/plans/moss/5-hybrid.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/assembled-style.md",
+   "b": "docs/verification/evidence/assembled-style/README.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/verification/boundary-local-contract.md",
    "b": "docs/verification/comic-boundaries.md",
    "kind": "link"
@@ -620,6 +635,11 @@
   },
   {
    "a": "docs/verification/clothing-local-contract.md",
+   "b": "docs/verification/evidence/clothing/4df35c4/README.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/clothing-local-contract.md",
    "b": "docs/verification/evidence/clothing/66b57e4/README.md",
    "kind": "link"
   },
@@ -631,6 +651,21 @@
   {
    "a": "docs/verification/dialogue-action-roles.md",
    "b": "docs/verification/dialogue-local-contract.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/evidence/assembled-style/README.md",
+   "b": "docs/verification/assembled-style.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/evidence/clothing/4df35c4/README.md",
+   "b": "docs/verification/clothing-continuity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/evidence/clothing/4df35c4/README.md",
+   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
    "kind": "link"
   },
   {
@@ -727,7 +762,6 @@
  "orphans": [
   "docs/plans/moss/2-charref.md",
   "docs/plans/moss/4-page-layout.md",
-  "docs/plans/moss/5-hybrid.md",
   "docs/plans/speed/1-profile-cache-fewstep.md",
   "docs/plans/speed/2-cfg-tail.md",
   "docs/plans/speed/3-anima-int8.md",
@@ -749,10 +783,10 @@
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 75,
-  "linked": 45,
+  "docs": 78,
+  "linked": 49,
   "read": 8,
-  "orphans": 22,
+  "orphans": 21,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11
