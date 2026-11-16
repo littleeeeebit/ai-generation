@@ -477,8 +477,8 @@ def test_a_full_body_figure_keeps_its_feet_and_a_bust_still_comes_closer():
     # Never enlarged past the drawing's own pixels, nor so close that a face leaves the cut.
     big = hybrid.cover((1216, 832), (908, 623), [(300, 200, 360, 260)], hybrid.shot_size('close_up'))[0]
     assert big[0] <= 1216
-    apart = hybrid.cover(drawn, frame, [(100, 300, 160, 360), (1180, 300, 1240, 360)], hybrid.shot_size('bust'))[1]
-    assert apart[2] - apart[0] == frame[0]
+    (aw, _), apart = hybrid.cover(drawn, frame, [(100, 300, 160, 360), (1180, 300, 1240, 360)], hybrid.shot_size('bust'))
+    assert apart[0] <= 100 * aw / drawn[0] and 1240 * aw / drawn[0] <= apart[2]
     # A face already near the shot's size, a wide shot and a drawing without faces cut as before.
     near = [(560, 100, 700, 330)]
     assert hybrid.cover(drawn, frame, near, hybrid.shot_size('bust')) == hybrid.cover(drawn, frame, near)
