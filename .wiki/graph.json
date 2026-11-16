@@ -635,12 +635,12 @@
   },
   {
    "a": "docs/verification/clothing-local-contract.md",
-   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
+   "b": "docs/verification/evidence/clothing/4df35c4/README.md",
    "kind": "link"
   },
   {
    "a": "docs/verification/clothing-local-contract.md",
-   "b": "docs/verification/evidence/clothing/6e8eabf/README.md",
+   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
    "kind": "link"
   },
   {
@@ -659,18 +659,18 @@
    "kind": "link"
   },
   {
+   "a": "docs/verification/evidence/clothing/4df35c4/README.md",
+   "b": "docs/verification/clothing-continuity.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/evidence/clothing/4df35c4/README.md",
+   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/verification/evidence/clothing/66b57e4/README.md",
    "b": "docs/verification/clothing-continuity.md",
-   "kind": "link"
-  },
-  {
-   "a": "docs/verification/evidence/clothing/6e8eabf/README.md",
-   "b": "docs/verification/clothing-continuity.md",
-   "kind": "link"
-  },
-  {
-   "a": "docs/verification/evidence/clothing/6e8eabf/README.md",
-   "b": "docs/verification/evidence/clothing/66b57e4/README.md",
    "kind": "link"
   },
   {
