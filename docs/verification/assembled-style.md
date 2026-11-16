@@ -10,7 +10,7 @@ call. The rule and its reasons are in `docs/plans/moss/5-hybrid.md`, "A frame dr
 | Difference | Trace | Change |
 | --- | --- | --- |
 | Painterly, hazy art | A composed page is drawn from the lead's sheet picture ("Same character and art style as Picture 1") and the ink-framed scaffold. A frame drawn alone has neither (the sheet picture was removed because MOSS pasted it in as a second person), and its prompt said only "anime illustration". MOSS drew film-background paintings with blurred backgrounds. | `hybrid.FRAME_STYLE` names manga line art in the frame's colour mode; `hybrid.FRAME_STYLE_NEGATIVE` adds painterly, photographic and blurred-background terms. The page prompt is unchanged. |
-| People too small for the shot | Over 186 composed frames in agent-made scratch runs, the nearest face measured a median 0.51, 0.33, 0.24 and 0.15 of the frame height for close-up, bust, cowboy and full-body shots. Frames drawn alone measured bust 0.25 and cowboy 0.14 to 0.16. | `hybrid.cover` takes the shot's share (`hybrid.shot_face`) and the faces already detected on the drawing, and scales the cut up toward the faces until the nearest face reaches it, never past the drawing's pixels and never losing a face. |
+| People too small for the shot | Over 186 composed frames in agent-made scratch runs, the nearest face measured a median 0.51, 0.33, 0.24 and 0.15 of the frame height for close-up, bust, cowboy and full-body shots. Frames drawn alone measured bust 0.25 and cowboy 0.14 to 0.16. | `hybrid.cover` takes the shot's share and body reach (`hybrid.shot_size`) and the faces already detected on the drawing, and scales the cut up toward the faces until the nearest face reaches the share, never past the drawing's pixels, never losing a face, and (review F1, 2026-11-16) never cutting into a figure's body extent for the shot: `hybrid.SHOT_REACH`, the proportion check's 8 face heights scaled by `pagelayout.BODY` (close-up 1.68, bust 3.16, cowboy 5.26, full body 8 face heights from the face top). |
 | Softness | A frame is drawn at an SDXL bucket of about 1 MP and scaled to the frame; a very wide strip keeps a band of the drawing (a 6.6:1 strip keeps 36 % of 1536 × 640). | Not changed; the bucket and the cover cut are the existing stages. |
 
 Rejected on the way, live: asking for the head share in words (MOSS kept faces at 0.19 for a
@@ -22,7 +22,11 @@ scaffold nor a full-body frame reference was reintroduced.
 
 Agent-made scratch data in `artifacts/assembled-style/live` (git-ignored), driven through the
 editor in a visible, maximized Chrome: Draw, Perimeter artwork, saved-stage processing, Retry,
-Cancel and PNG export. Providers were empty: **0 paid calls**.
+Cancel and PNG export. Providers were empty: **0 paid calls**. The inspectable records (each
+job's route, refused compositions, frame sizes, every drawn-alone request prompt and detected
+faces, the backend log and code each job ran on, the logged editor requests, the exports, the
+editor screenshots, the drivers and the measurements below) are committed in
+[the assembled-style packet](evidence/assembled-style/README.md).
 
 | Job | Page | Route | Outcome |
 | --- | --- | --- | --- |
@@ -55,16 +59,28 @@ assembled page had painted, hazy backgrounds. The person accepted the result as 
 
 Shot size on the final-code frames drawn alone (nearest face share of the frame height):
 
-| Frame | Shot | Before the cut change | After | Target |
-| --- | --- | --- | --- | --- |
-| Job 23 frame 2 | bust, two people | 0.21 | 0.29 | 0.33 (limited by the drawing's own pixels) |
-| Job 23 frame 3 | close-up, two people | 0.29 | 0.29 | 0.50 (zooming further cuts a face) |
-| Job 24 frame 2 | bust in a 5.2:1 strip | 0.58 | 0.58 | 0.33 (the strip's cover cut already enlarges it) |
+| Frame | Shot | Before the cut change | Live cut | After review F1 | Target |
+| --- | --- | --- | --- | --- | --- |
+| Job 23 frame 2 | bust, two people | 0.21 | 0.29 | 0.25 | 0.33 (limited by each figure's bust extent) |
+| Job 23 frame 3 | close-up, two people | 0.29 | 0.29 | 0.29 | 0.50 (zooming further cuts a face) |
+| Job 24 frame 2 | bust in a 5.2:1 strip | 0.58 | 0.58 | 0.58 | 0.33 (the strip's cover cut already enlarges it) |
+| Job 26 frame 2 | bust, two people | 0.22 | 0.28 | 0.22 | 0.33 |
+| Job 28 frame 3 | close-up, two people | 0.28 | 0.47 | 0.41 | 0.50 |
+
+"Live cut" is the cut the scratch runs made (bounded by the face boxes alone); "After review F1"
+is recomputed by the committed `hybrid.cover` from the same saved drawing sizes and detected
+faces (`measurements.json` in the packet, 19 frames). Only the cut changed after the live runs:
+the drawings, prompts and checks those jobs ran are the ones still committed, so the recomputed
+share is what the same drawings now give.
 
 ## Remaining differences
 
 - Frames drawn alone use thinner, busier linework and more background detail than the composed
   page's bold, simple shapes, and slightly more saturated colours.
+- Review F1 (a full-body figure lost its feet to the closer cut) made the cut keep each
+  figure's scripted extent, so two-person busts now come out about 0.25 of the frame height
+  instead of the 0.29 the person saw and accepted, and close-ups about 0.41 instead of 0.47.
+  The person's acceptance (2026-11-16) was given on the live cut, before this change.
 - A two-person close-up cannot reach the close-up share without losing a face; a very wide strip
   over-magnifies any drawing, since the cut fills the frame.
 - MOSS still adds duplicate or extra people to some frames drawn alone; the
@@ -79,6 +95,6 @@ Shot size on the final-code frames drawn alone (nearest face share of the frame 
 ## Checks
 
 ```
-conda run -n ai-generation python -m pytest tests/test_comic_hybrid.py -q                # 113 passed
+conda run -n ai-generation python -m pytest tests/test_comic_hybrid.py -q                # 125 passed
 conda run -n ai-generation python -m pytest tests/test_comic_runner.py -q -k "current_outfits or frame_redraw or failed_frame or assembled or cancel_after_saved or people_failures or partial_segmentation"   # 20 passed
 ```
