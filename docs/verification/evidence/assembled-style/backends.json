@@ -28,5 +28,29 @@
   "code": "858fb89 (its change was edited in before the start and committed unchanged at 07:10:18)",
   "first": "2026-11-16 07:00:05",
   "last": "2026-11-16 07:27:23"
+ },
+ {
+  "log": "backend7.txt",
+  "code": "74041da (jobs 29 and 30: resumes of finished pages, which reuse their saved cuts)",
+  "first": "2026-11-16 11:06:12",
+  "last": "2026-11-16 11:09:00"
+ },
+ {
+  "log": "backend8.txt",
+  "code": "74041da (stopped by the agent host 2-hour background limit during job 32)",
+  "first": "2026-11-16 12:26:50",
+  "last": "2026-11-16 14:24:06"
+ },
+ {
+  "log": "backend9.err.txt",
+  "code": "74041da",
+  "first": "2026-11-16 14:34:24",
+  "last": "2026-11-16 14:46:29"
+ },
+ {
+  "log": "backend10.err.txt",
+  "code": "bb5dd4f",
+  "first": "2026-11-16 15:12:43",
+  "last": "2026-11-16 16:38:09"
  }
 ]

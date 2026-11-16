@@ -1,22 +1,22 @@
 {
- "head": "78c6cc63f973f92d2053b02da89b12a6584e468a",
+ "head": "bb5dd4f813223ec9a21bfb80f49db03e808d94bd",
  "owner": "implementation agent on the local Windows host",
  "environment_id": "windows-local-ai-generation-py312",
  "python": "3.12.14",
- "backend/studio": "c264353c5a1ba6df14a6d510bc37524a71086aaf",
- "backend/tests/test_comic_hybrid.py": "4643471277053ddbbc1c4909f1b56a97bf566ce3",
+ "backend/studio": "fcad25c78083ba3526f8f688085eca8d1892b484",
+ "backend/tests/test_comic_hybrid.py": "872df3aa0693fbfacc819ee6f5c7a3420bf25780",
  "backend/tests/test_comic_runner.py": "a00640c397c0ccb05b05e0be8baa0a53d755fbee",
  "runs": [
   {
    "cwd": "backend",
    "command": "C:/Users/dasdk/anaconda3/envs/ai-generation/python.exe -m pytest tests/test_comic_hybrid.py -q -p no:cacheprovider --junitxml=hybrid.xml",
-   "result": "125 passed in 39.61s"
+   "result": "152 passed in 33.15s"
   },
   {
    "cwd": "backend",
    "command": "C:/Users/dasdk/anaconda3/envs/ai-generation/python.exe -m pytest tests/test_comic_runner.py -q -p no:cacheprovider -k \"current_outfits or frame_redraw or failed_frame or assembled or cancel_after_saved or people_failures or partial_segmentation\" --junitxml=runner.xml",
-   "result": "20 passed, 37 deselected in 862.84s (0:14:22)"
+   "result": "20 passed, 37 deselected in 845.95s (0:14:05)"
   }
  ],
- "note": "The tests ran on the working tree whose backend/studio and test files equal this commit; the commit followed the run."
+ "note": "Both runs started after bb5dd4f was committed, on a checkout equal to it."
 }

@@ -10,7 +10,7 @@ call. The rule and its reasons are in `docs/plans/moss/5-hybrid.md`, "A frame dr
 | Difference | Trace | Change |
 | --- | --- | --- |
 | Painterly, hazy art | A composed page is drawn from the lead's sheet picture ("Same character and art style as Picture 1") and the ink-framed scaffold. A frame drawn alone has neither (the sheet picture was removed because MOSS pasted it in as a second person), and its prompt said only "anime illustration". MOSS drew film-background paintings with blurred backgrounds. | `hybrid.FRAME_STYLE` names manga line art in the frame's colour mode; `hybrid.FRAME_STYLE_NEGATIVE` adds painterly, photographic and blurred-background terms. The page prompt is unchanged. |
-| People too small for the shot | Over 186 composed frames in agent-made scratch runs, the nearest face measured a median 0.51, 0.33, 0.24 and 0.15 of the frame height for close-up, bust, cowboy and full-body shots. Frames drawn alone measured bust 0.25 and cowboy 0.14 to 0.16. | `hybrid.cover` takes the shot's share and body reach (`hybrid.shot_size`) and the faces already detected on the drawing, and scales the cut up toward the faces until the nearest face reaches the share, never past the drawing's pixels, never losing a face, and (review F1, 2026-11-16) never cutting into a figure's body extent for the shot: `hybrid.SHOT_REACH`, the proportion check's 8 face heights scaled by `pagelayout.BODY` (close-up 1.68, bust 3.16, cowboy 5.26, full body 8 face heights from the face top). |
+| People too small for the shot | Over 186 composed frames in agent-made scratch runs, the nearest face measured a median 0.51, 0.33, 0.24 and 0.15 of the frame height for close-up, bust, cowboy and full-body shots. Frames drawn alone measured bust 0.25 and cowboy 0.14 to 0.16. | `hybrid.cover` takes the shot's share and body reach (`hybrid.shot_size`) and the faces already detected on the drawing, and scales the cut up toward the faces until the nearest face reaches the share, never past the drawing's pixels, never losing a face, and (review F1, 2026-11-16) never cutting into a figure's body extent for the shot (`hybrid.SHOT_REACH`, face heights below the face top). Full body keeps the proportion check's 8, so a figure keeps its feet (review F1). Close-up, bust and cowboy keep what a frame at their own share holds below the headroom (1.4, 2.4, 3.4; `bb5dd4f`, chosen by the person after the first reach, taken from `pagelayout.BODY` at 1.68 / 3.16 / 5.26, held live busts at 0.22 to 0.25). |
 | Softness | A frame is drawn at an SDXL bucket of about 1 MP and scaled to the frame; a very wide strip keeps a band of the drawing (a 6.6:1 strip keeps 36 % of 1536 × 640). | Not changed; the bucket and the cover cut are the existing stages. |
 
 Rejected on the way, live: asking for the head share in words (MOSS kept faces at 0.19 for a
@@ -59,42 +59,66 @@ assembled page had painted, hazy backgrounds. The person accepted the result as 
 
 Shot size on the final-code frames drawn alone (nearest face share of the frame height):
 
-| Frame | Shot | Before the cut change | Live cut | After review F1 | Target |
-| --- | --- | --- | --- | --- | --- |
-| Job 23 frame 2 | bust, two people | 0.21 | 0.29 | 0.25 | 0.33 (limited by each figure's bust extent) |
-| Job 23 frame 3 | close-up, two people | 0.29 | 0.29 | 0.29 | 0.50 (zooming further cuts a face) |
-| Job 24 frame 2 | bust in a 5.2:1 strip | 0.58 | 0.58 | 0.58 | 0.33 (the strip's cover cut already enlarges it) |
-| Job 26 frame 2 | bust, two people | 0.22 | 0.28 | 0.22 | 0.33 |
-| Job 28 frame 3 | close-up, two people | 0.28 | 0.47 | 0.41 | 0.50 |
+| Frame | Shot | Before the cut change | Live cut | First F1 reach (`ff8bde9`) | Current rule (`bb5dd4f`) | Target |
+| --- | --- | --- | --- | --- | --- | --- |
+| Job 23 frame 2 | bust, two people | 0.21 | 0.29 | 0.25 | 0.29 | 0.33 (the faces span the frame) |
+| Job 23 frame 3 | close-up, two people | 0.29 | 0.29 | 0.29 | 0.29 | 0.50 (zooming further cuts a face) |
+| Job 24 frame 2 | bust in a 5.2:1 strip | 0.58 | 0.58 | 0.58 | 0.58 | 0.33 (the strip's cover cut already enlarges it) |
+| Job 26 frame 2 | bust, two people | 0.22 | 0.28 | 0.22 | 0.28 | 0.33 |
+| Job 28 frame 3 | close-up, two people | 0.28 | 0.47 | 0.41 | 0.46 | 0.50 |
 
-"Live cut" is the cut the scratch runs made (bounded by the face boxes alone); "After review F1"
-is recomputed by the committed `hybrid.cover` from the same saved drawing sizes and detected
-faces (`measurements.json` in the packet, 19 frames). Only the cut changed after the live runs:
-the drawings, prompts and checks those jobs ran are the ones still committed, so the recomputed
-share is what the same drawings now give.
+"Live cut" is the cut these scratch runs made (bounded by the face boxes alone). The two later
+columns are recomputed by `hybrid.cover` from the same saved drawing sizes and detected faces
+(`measurements.json` in the packet). They are not app output; the app output on the current rule
+is in the next section.
+
+## Current-code check (review round 2)
+
+Review round 2 asked for real artwork through the current cut, correction and export. A resume of
+a finished page reuses its saved cut (jobs 29 and 30 made no artifact), so the person approved
+fresh Draws, all local with 0 paid calls. The checker (`drivers/fresh_check.py`) compares each
+job's saved `comic.page_cut` with `hybrid.cover` under the commit that job's backend served, and
+writes expected and observed values in [`fresh/receipt.json`](evidence/assembled-style/fresh/receipt.json):
+49 of 50 checks pass; the failure is job 33's real stop.
+
+| Job | Code | Page | Route | Frames drawn alone (face share, app cut) | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| 31 | `74041da` | B, page 1 | Assembled after three refused compositions | 4 of 4: strips kept the plain cover (bust 0.57, close-up 1.64), large bust 0.14, limited by the drawing's own pixels | Exported (`fresh/job31-export.png`); every cut is identical under `bb5dd4f` |
+| 32 → 33 | `74041da` | A, page 3 | Composed, four frames redrawn | Bust 0.23 and 0.22 (first F1 reach) | Correction ran; stopped at the identity check (panel 3); backend 8 was stopped by the agent host's 2-hour limit and job 33 recovered the run from its saved stage |
+| 34 | `bb5dd4f` | A, page 3 | Composed after two refused compositions | Wide frame only | Stopped for unclassified perimeter artwork; the changed rule did not run |
+| 35 → 36 | `bb5dd4f` | B, page 1 | Composed, frames 1, 3 and 4 redrawn | Close-up strip 1.01 (plain cover); **bust 0.333, the target** | Panel 2 marked Raster frame in the editor, job 36 finished from the saved stage; exported (`fresh/job36-export.png`) |
+
+[`fresh/comparison-acceptance.png`](evidence/assembled-style/fresh/comparison-acceptance.png) puts
+the composed baseline, job 31's assembled export and job 36's export side by side, with job 36's
+bust and job 33's bust under both reaches. The person accepted the frames drawn alone on
+`bb5dd4f` as shown (2026-11-16), with the remaining differences below.
 
 ## Remaining differences
 
 - Frames drawn alone use thinner, busier linework and more background detail than the composed
   page's bold, simple shapes, and slightly more saturated colours.
-- Review F1 (a full-body figure lost its feet to the closer cut) made the cut keep each
-  figure's scripted extent, so two-person busts now come out about 0.25 of the frame height
-  instead of the 0.29 the person saw and accepted, and close-ups about 0.41 instead of 0.47.
-  The person's acceptance (2026-11-16) was given on the live cut, before this change.
+- A full-body face reaches at most 0.12 of the frame (target 0.14) so that the figure keeps its
+  feet (review F1).
 - A two-person close-up cannot reach the close-up share without losing a face; a very wide strip
-  over-magnifies any drawing, since the cut fills the frame.
+  over-magnifies any drawing, since the cut fills the frame (job 31's close-up strip).
+- MOSS sometimes draws the figures of a frame drawn alone small; the cut never enlarges past the
+  drawing's own pixels (job 31's large bust frame: 0.14 for 0.33).
+- Job 31's close-up strip shows Mira twice; the people checks accepted it.
 - MOSS still adds duplicate or extra people to some frames drawn alone; the
   existing checks refuse them and the page stops after four redraws, as before this change
   (refusal counts per scratch run: `artifacts/assembled-style/tools/refusals.py`, untracked). A Retry from the saved stage replays the
   same seeded drawings; only a new Draw draws new ones.
 - Separate composed-route issue, not changed here: a composition that ignores the scripted layout
   passes when its frame count matches (job 21 drew a 1 / 2 / 1 page for four full-width strips),
-  and each picture is then fitted into its strip with white space beside it. It needs its own task.
+  and each picture is then fitted into its strip with white space beside it (job 36's export
+  shows it on all four frames). It needs its own task.
+- The existing checks stopped pages after correction: the identity check (job 33) and
+  unclassified perimeter artwork (jobs 34 and 35).
 - MOSS still ignores left/right staging (page 3 panel 1 blocked export until "export anyway").
 
 ## Checks
 
 ```
-conda run -n ai-generation python -m pytest tests/test_comic_hybrid.py -q                # 125 passed
+conda run -n ai-generation python -m pytest tests/test_comic_hybrid.py -q                # 152 passed (bb5dd4f)
 conda run -n ai-generation python -m pytest tests/test_comic_runner.py -q -k "current_outfits or frame_redraw or failed_frame or assembled or cancel_after_saved or people_failures or partial_segmentation"   # 20 passed
 ```

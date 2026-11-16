@@ -1,0 +1,1022 @@
+{
+ "owner": "implementation agent on the local Windows host",
+ "certification": "owner execution, not server-certified",
+ "head": "bb5dd4f813223ec9a21bfb80f49db03e808d94bd",
+ "backend/studio": "fcad25c78083ba3526f8f688085eca8d1892b484",
+ "frontend": "e5d139be124bba6cd10ac68a6610703591e3610f",
+ "environment": {
+  "python": "3.12.14",
+  "conda_env": "ai-generation",
+  "browser": "Playwright Chromium, visible, maximized",
+  "servers": "backend 127.0.0.1:8765 on a scratch STUDIO_DATA_DIR with an empty provider env (jobs 31, 32: backend8.txt, stopped by the agent host's 2-hour background limit during job 32's correction; job 33: backend9.err.txt; jobs 34 to 36 on bb5dd4f: backend10.err.txt), Vite 5173",
+  "paid_calls": 0
+ },
+ "jobs": [
+  {
+   "job": 31,
+   "served_code": {
+    "31": {
+     "commit": "74041da",
+     "log": "backend8.txt"
+    }
+   },
+   "cut_checked_against": {
+    "commit": "bb5dd4f813223ec9a21bfb80f49db03e808d94bd",
+    "hybrid.py blob": "f65ee63dc8a072b2e6b9d659ca2d96f180d79e6e"
+   },
+   "resumed_from_jobs": [],
+   "fixture": "episode-b",
+   "page_id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+   "created_utc": "2026-11-16 03:28:23.963769",
+   "finished_utc": "2026-11-16 04:17:47.015409",
+   "route": "assembled",
+   "refused_compositions": [
+    "found 2 readable frames for 4 scripted panels; inspect the page borders",
+    "found 3 readable frames for 4 scripted panels; inspect the page borders",
+    "found 3 readable frames for 4 scripted panels; inspect the page borders"
+   ],
+   "artifacts_made": {
+    "comic.hybrid_composite": 6,
+    "comic.hybrid_crop": 15,
+    "comic.hybrid_mask": 4,
+    "comic.page_cut": 9,
+    "comic.page_scaffold": 1,
+    "inpaint.anima": 4,
+    "sam.mask": 11,
+    "t2i.moss": 8
+   },
+   "panels": [
+    {
+     "order": 1,
+     "shot": null,
+     "frame_size": [
+      902,
+      160
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 564,
+       "review": null
+      },
+      {
+       "attempt": 1,
+       "artifact": 568,
+       "review": null
+      }
+     ]
+    },
+    {
+     "order": 2,
+     "shot": "bust",
+     "frame_size": [
+      902,
+      174
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 572,
+       "review": null
+      },
+      {
+       "attempt": 1,
+       "artifact": 577,
+       "review": null
+      }
+     ],
+     "face_share": {
+      "plain_cover": 0.567,
+      "before_f1_cut": 0.567,
+      "app_cut": 0.567,
+      "app_cut_code": "74041da",
+      "bb5dd4f_rule_on_same_drawing": 0.567,
+      "target": 0.333,
+      "app_cut_bound_by": "the frame shape alone already magnifies past the share; plain cover kept"
+     }
+    },
+    {
+     "order": 3,
+     "shot": "close_up",
+     "frame_size": [
+      902,
+      136
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 581,
+       "review": null
+      },
+      {
+       "attempt": 1,
+       "artifact": 590,
+       "review": "extra comparable foreground people were detected; character assignment is unsafe"
+      },
+      {
+       "attempt": 2,
+       "artifact": 595,
+       "review": null
+      }
+     ],
+     "face_share": {
+      "plain_cover": 1.643,
+      "before_f1_cut": 1.643,
+      "app_cut": 1.643,
+      "app_cut_code": "74041da",
+      "bb5dd4f_rule_on_same_drawing": 1.643,
+      "target": 0.5,
+      "app_cut_bound_by": "the frame shape alone already magnifies past the share; plain cover kept"
+     }
+    },
+    {
+     "order": 4,
+     "shot": "bust",
+     "frame_size": [
+      902,
+      707
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 597,
+       "review": null
+      },
+      {
+       "attempt": 1,
+       "artifact": 604,
+       "review": null
+      }
+     ],
+     "face_share": {
+      "plain_cover": 0.108,
+      "before_f1_cut": 0.137,
+      "app_cut": 0.137,
+      "app_cut_code": "74041da",
+      "bb5dd4f_rule_on_same_drawing": 0.137,
+      "target": 0.333,
+      "app_cut_bound_by": "drawing's own pixels (never enlarged past native size)"
+     }
+    }
+   ]
+  },
+  {
+   "job": 33,
+   "served_code": {
+    "33": {
+     "commit": "74041da",
+     "log": "backend9.err.txt"
+    },
+    "32": {
+     "commit": "74041da",
+     "log": "backend8.txt"
+    }
+   },
+   "cut_checked_against": {
+    "commit": "bb5dd4f813223ec9a21bfb80f49db03e808d94bd",
+    "hybrid.py blob": "f65ee63dc8a072b2e6b9d659ca2d96f180d79e6e"
+   },
+   "resumed_from_jobs": [
+    32
+   ],
+   "fixture": "episode",
+   "page_id": "f9a5b3d4-6a71-4f70-84f2-7c5987de512a",
+   "created_utc": "2026-11-16 05:35:34.995280",
+   "finished_utc": "2026-11-16 05:45:03.010073",
+   "route": "composed",
+   "refused_compositions": [],
+   "artifacts_made": {
+    "comic.hybrid_composite": 7,
+    "inpaint.anima": 4,
+    "comic.hybrid_crop": 14,
+    "comic.hybrid_mask": 4,
+    "comic.page_cut": 6,
+    "comic.page_scaffold": 1,
+    "sam.mask": 10,
+    "t2i.moss": 7
+   },
+   "panels": [
+    {
+     "order": 1,
+     "shot": null,
+     "frame_size": [
+      902,
+      179
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 623,
+       "review": "found 0 foreground people for 2 scripted people"
+      },
+      {
+       "attempt": 1,
+       "artifact": 624,
+       "review": null
+      }
+     ]
+    },
+    {
+     "order": 2,
+     "shot": "bust",
+     "frame_size": [
+      902,
+      375
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 628,
+       "review": "the frame is divided by an inner border line at 30% of its width, with people on both sides"
+      },
+      {
+       "attempt": 1,
+       "artifact": 633,
+       "review": "the masked person's tags do not uniquely identify one scripted character"
+      },
+      {
+       "attempt": 2,
+       "artifact": 642,
+       "review": null
+      }
+     ],
+     "face_share": {
+      "plain_cover": 0.165,
+      "before_f1_cut": 0.281,
+      "app_cut": 0.229,
+      "app_cut_code": "74041da",
+      "bb5dd4f_rule_on_same_drawing": 0.275,
+      "target": 0.333,
+      "app_cut_bound_by": "each figure's body extent for the shot (review F1)"
+     }
+    },
+    {
+     "order": 3,
+     "shot": "close_up",
+     "frame_size": [
+      902,
+      244
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 644,
+       "review": "found 0 foreground people for 2 scripted people"
+      },
+      {
+       "attempt": 1,
+       "artifact": 649,
+       "review": "extra comparable foreground people were detected; character assignment is unsafe"
+      },
+      {
+       "attempt": 2,
+       "artifact": 654,
+       "review": null
+      }
+     ],
+     "face_share": {
+      "plain_cover": 1.053,
+      "before_f1_cut": 1.053,
+      "app_cut": 1.053,
+      "app_cut_code": "74041da",
+      "bb5dd4f_rule_on_same_drawing": 1.053,
+      "target": 0.5,
+      "app_cut_bound_by": "the frame shape alone already magnifies past the share; plain cover kept"
+     }
+    },
+    {
+     "order": 4,
+     "shot": "bust",
+     "frame_size": [
+      902,
+      444
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 656,
+       "review": "found 1 foreground people for 2 scripted people"
+      },
+      {
+       "attempt": 1,
+       "artifact": 661,
+       "review": null
+      }
+     ],
+     "face_share": {
+      "plain_cover": 0.215,
+      "before_f1_cut": 0.321,
+      "app_cut": 0.215,
+      "app_cut_code": "74041da",
+      "bb5dd4f_rule_on_same_drawing": 0.273,
+      "target": 0.333,
+      "app_cut_bound_by": "each figure's body extent for the shot (review F1)"
+     }
+    }
+   ]
+  },
+  {
+   "job": 36,
+   "served_code": {
+    "36": {
+     "commit": "bb5dd4f",
+     "log": "backend10.err.txt"
+    },
+    "35": {
+     "commit": "bb5dd4f",
+     "log": "backend10.err.txt"
+    }
+   },
+   "cut_checked_against": {
+    "commit": "bb5dd4f813223ec9a21bfb80f49db03e808d94bd",
+    "hybrid.py blob": "f65ee63dc8a072b2e6b9d659ca2d96f180d79e6e"
+   },
+   "resumed_from_jobs": [
+    35
+   ],
+   "fixture": "episode-b",
+   "page_id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+   "created_utc": "2026-11-16 07:35:46.602585",
+   "finished_utc": "2026-11-16 07:37:08.282818",
+   "route": "composed",
+   "refused_compositions": [],
+   "artifacts_made": {
+    "comic.page_cut": 7,
+    "comic.hybrid_composite": 4,
+    "comic.hybrid_crop": 11,
+    "comic.hybrid_mask": 4,
+    "comic.page_scaffold": 1,
+    "inpaint.anima": 4,
+    "sam.mask": 8,
+    "t2i.moss": 4
+   },
+   "panels": [
+    {
+     "order": 1,
+     "shot": null,
+     "frame_size": [
+      904,
+      327
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 719,
+       "review": "found 0 foreground people for 2 scripted people"
+      },
+      {
+       "attempt": 1,
+       "artifact": 720,
+       "review": null
+      }
+     ]
+    },
+    {
+     "order": 2,
+     "shot": "bust",
+     "frame_size": [
+      904,
+      292
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 724,
+       "review": null
+      }
+     ]
+    },
+    {
+     "order": 3,
+     "shot": "close_up",
+     "frame_size": [
+      904,
+      264
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 724,
+       "review": "the frame is divided by an inner border line at 60% of its width, with people on both sides"
+      },
+      {
+       "attempt": 1,
+       "artifact": 733,
+       "review": null
+      }
+     ],
+     "face_share": {
+      "plain_cover": 1.012,
+      "before_f1_cut": 1.012,
+      "app_cut": 1.012,
+      "app_cut_code": "bb5dd4f",
+      "bb5dd4f_rule_on_same_drawing": 1.012,
+      "target": 0.5,
+      "app_cut_bound_by": "the frame shape alone already magnifies past the share; plain cover kept"
+     }
+    },
+    {
+     "order": 4,
+     "shot": "bust",
+     "frame_size": [
+      904,
+      341
+     ],
+     "attempts": [
+      {
+       "attempt": 0,
+       "artifact": 737,
+       "review": "found 1 foreground people for 2 scripted people"
+      },
+      {
+       "attempt": 1,
+       "artifact": 742,
+       "review": null
+      }
+     ],
+     "face_share": {
+      "plain_cover": 0.275,
+      "before_f1_cut": 0.333,
+      "app_cut": 0.333,
+      "app_cut_code": "bb5dd4f",
+      "bb5dd4f_rule_on_same_drawing": 0.333,
+      "target": 0.333,
+      "app_cut_bound_by": "share reached, or the faces span the frame"
+     }
+    }
+   ]
+  }
+ ],
+ "exports": [
+  {
+   "job": "31",
+   "file": "job31-export.png",
+   "sha256": "4ed49a2f348233101808dc3304b0172e350acb4a75e059e4cf5c66b61a1ac310",
+   "export_anyway": false
+  },
+  {
+   "job": "36",
+   "file": "job36-export.png",
+   "sha256": "7e484956263397a13424829a8edc2b0639083afdf7bf2c3fb249ed51d4964c65",
+   "export_anyway": false
+  }
+ ],
+ "checks": [
+  {
+   "id": "job31-done",
+   "expected": "job and page run done",
+   "observed": "job done, run done",
+   "pass": true
+  },
+  {
+   "id": "job31-fresh",
+   "expected": "started by a fresh Draw (not a resume of an earlier finished page), drawing its own MOSS pictures",
+   "observed": {
+    "jobs": [
+     31
+    ],
+    "origin_job": 31,
+    "origin_status": [
+     "done",
+     null
+    ],
+    "t2i.moss artifacts": 8
+   },
+   "pass": true
+  },
+  {
+   "id": "job31-frame1-drawn-here",
+   "expected": "drawing made by jobs [31]",
+   "observed": "artifact 568 t2i.moss by job 31",
+   "pass": true
+  },
+  {
+   "id": "job31-frame1-cut",
+   "expected": "comic.page_cut by job 31 (74041da) equals hybrid.cover under 74041da: scaled [902, 376], box [0, 36, 902, 196] less the frame outline",
+   "observed": "scaled [902, 376], box [0, 36, 902, 196] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job31-frame2-drawn-here",
+   "expected": "drawing made by jobs [31]",
+   "observed": "artifact 577 t2i.moss by job 31",
+   "pass": true
+  },
+  {
+   "id": "job31-frame2-cut",
+   "expected": "comic.page_cut by job 31 (74041da) equals hybrid.cover under 74041da: scaled [902, 376], box [0, 49, 902, 223] less the frame outline",
+   "observed": "scaled [902, 376], box [0, 49, 902, 223] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job31-frame2-plain",
+   "expected": "no closer cut: the plain face-holding cover, unchanged by this task",
+   "observed": {
+    "scaled": [
+     902,
+     376
+    ],
+    "cut": [
+     0,
+     49,
+     902,
+     223
+    ],
+    "plain": [
+     [
+      902,
+      376
+     ],
+     [
+      0,
+      49,
+      902,
+      223
+     ]
+    ],
+    "plain_cover": 0.567,
+    "before_f1_cut": 0.567,
+    "app_cut": 0.567,
+    "app_cut_code": "74041da",
+    "bb5dd4f_rule_on_same_drawing": 0.567,
+    "target": 0.333,
+    "app_cut_bound_by": "the frame shape alone already magnifies past the share; plain cover kept"
+   },
+   "pass": true
+  },
+  {
+   "id": "job31-frame3-drawn-here",
+   "expected": "drawing made by jobs [31]",
+   "observed": "artifact 595 t2i.moss by job 31",
+   "pass": true
+  },
+  {
+   "id": "job31-frame3-cut",
+   "expected": "comic.page_cut by job 31 (74041da) equals hybrid.cover under 74041da: scaled [902, 376], box [0, 70, 902, 206] less the frame outline",
+   "observed": "scaled [902, 376], box [0, 70, 902, 206] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job31-frame3-plain",
+   "expected": "no closer cut: the plain face-holding cover, unchanged by this task",
+   "observed": {
+    "scaled": [
+     902,
+     376
+    ],
+    "cut": [
+     0,
+     70,
+     902,
+     206
+    ],
+    "plain": [
+     [
+      902,
+      376
+     ],
+     [
+      0,
+      70,
+      902,
+      206
+     ]
+    ],
+    "plain_cover": 1.643,
+    "before_f1_cut": 1.643,
+    "app_cut": 1.643,
+    "app_cut_code": "74041da",
+    "bb5dd4f_rule_on_same_drawing": 1.643,
+    "target": 0.5,
+    "app_cut_bound_by": "the frame shape alone already magnifies past the share; plain cover kept"
+   },
+   "pass": true
+  },
+  {
+   "id": "job31-frame4-drawn-here",
+   "expected": "drawing made by jobs [31]",
+   "observed": "artifact 604 t2i.moss by job 31",
+   "pass": true
+  },
+  {
+   "id": "job31-frame4-cut",
+   "expected": "comic.page_cut by job 31 (74041da) equals hybrid.cover under 74041da: scaled [1152, 896], box [111, 189, 1013, 896] less the frame outline",
+   "observed": "scaled [1152, 896], box [111, 189, 1013, 896] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job31-frame4-body-kept",
+   "expected": "the closer cut keeps each figure 3.16 face heights below its face top",
+   "observed": "extent bottoms [581, 579], cut bottom 896",
+   "pass": true
+  },
+  {
+   "id": "job31-frame4-share",
+   "expected": "closer than the plain cover and at most the target 0.33",
+   "observed": {
+    "plain_cover": 0.108,
+    "before_f1_cut": 0.137,
+    "app_cut": 0.137,
+    "app_cut_code": "74041da",
+    "bb5dd4f_rule_on_same_drawing": 0.137,
+    "target": 0.333,
+    "app_cut_bound_by": "drawing's own pixels (never enlarged past native size)"
+   },
+   "pass": true
+  },
+  {
+   "id": "job31-alone",
+   "expected": "at least one frame drawn alone (the changed cut ran)",
+   "observed": "4 accepted frames drawn alone",
+   "pass": true
+  },
+  {
+   "id": "job31-correction",
+   "expected": "Anima correction and SAM masks made by this job",
+   "observed": {
+    "inpaint.anima": 4,
+    "sam.mask": 11
+   },
+   "pass": true
+  },
+  {
+   "id": "job31-limits",
+   "expected": "<= 2 refused compositions and <= 4 redraws per frame",
+   "observed": {
+    "refused_compositions": 3,
+    "attempts": [
+     2,
+     2,
+     3,
+     2
+    ]
+   },
+   "pass": true
+  },
+  {
+   "id": "job33-done",
+   "expected": "job and page run done",
+   "observed": "job done, run failed",
+   "pass": false
+  },
+  {
+   "id": "job33-fresh",
+   "expected": "started by a fresh Draw (not a resume of an earlier finished page), drawing its own MOSS pictures",
+   "observed": {
+    "jobs": [
+     33,
+     32
+    ],
+    "origin_job": 32,
+    "origin_status": [
+     "failed",
+     "interrupted"
+    ],
+    "t2i.moss artifacts": 7
+   },
+   "pass": true
+  },
+  {
+   "id": "job33-frame1-drawn-here",
+   "expected": "drawing made by jobs [33, 32]",
+   "observed": "artifact 624 t2i.moss by job 32",
+   "pass": true
+  },
+  {
+   "id": "job33-frame1-cut",
+   "expected": "comic.page_cut by job 32 (74041da) equals hybrid.cover under 74041da: scaled [902, 376], box [0, 72, 902, 251] less the frame outline",
+   "observed": "scaled [902, 376], box [0, 72, 902, 251] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job33-frame2-drawn-here",
+   "expected": "drawing made by jobs [33, 32]",
+   "observed": "artifact 642 t2i.moss by job 32",
+   "pass": true
+  },
+  {
+   "id": "job33-frame2-cut",
+   "expected": "comic.page_cut by job 32 (74041da) equals hybrid.cover under 74041da: scaled [1247, 520], box [226, 20, 1128, 395] less the frame outline",
+   "observed": "scaled [1247, 520], box [226, 20, 1128, 395] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job33-frame2-body-kept",
+   "expected": "the closer cut keeps each figure 3.16 face heights below its face top",
+   "observed": "extent bottoms [342, 395], cut bottom 395",
+   "pass": true
+  },
+  {
+   "id": "job33-frame2-share",
+   "expected": "closer than the plain cover and at most the target 0.33",
+   "observed": {
+    "plain_cover": 0.165,
+    "before_f1_cut": 0.281,
+    "app_cut": 0.229,
+    "app_cut_code": "74041da",
+    "bb5dd4f_rule_on_same_drawing": 0.275,
+    "target": 0.333,
+    "app_cut_bound_by": "each figure's body extent for the shot (review F1)"
+   },
+   "pass": true
+  },
+  {
+   "id": "job33-frame3-drawn-here",
+   "expected": "drawing made by jobs [33, 32]",
+   "observed": "artifact 654 t2i.moss by job 32",
+   "pass": true
+  },
+  {
+   "id": "job33-frame3-cut",
+   "expected": "comic.page_cut by job 32 (74041da) equals hybrid.cover under 74041da: scaled [902, 376], box [0, 66, 902, 310] less the frame outline",
+   "observed": "scaled [902, 376], box [0, 66, 902, 310] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job33-frame3-plain",
+   "expected": "no closer cut: the plain face-holding cover, unchanged by this task",
+   "observed": {
+    "scaled": [
+     902,
+     376
+    ],
+    "cut": [
+     0,
+     66,
+     902,
+     310
+    ],
+    "plain": [
+     [
+      902,
+      376
+     ],
+     [
+      0,
+      66,
+      902,
+      310
+     ]
+    ],
+    "plain_cover": 1.053,
+    "before_f1_cut": 1.053,
+    "app_cut": 1.053,
+    "app_cut_code": "74041da",
+    "bb5dd4f_rule_on_same_drawing": 1.053,
+    "target": 0.5,
+    "app_cut_bound_by": "the frame shape alone already magnifies past the share; plain cover kept"
+   },
+   "pass": true
+  },
+  {
+   "id": "job33-frame4-drawn-here",
+   "expected": "drawing made by jobs [33, 32]",
+   "observed": "artifact 661 t2i.moss by job 32",
+   "pass": true
+  },
+  {
+   "id": "job33-frame4-cut",
+   "expected": "comic.page_cut by job 32 (74041da) equals hybrid.cover under 74041da: scaled [902, 515], box [0, 35, 902, 479] less the frame outline",
+   "observed": "scaled [902, 515], box [0, 35, 902, 479] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job33-frame4-plain",
+   "expected": "no closer cut: the plain face-holding cover, unchanged by this task",
+   "observed": {
+    "scaled": [
+     902,
+     515
+    ],
+    "cut": [
+     0,
+     35,
+     902,
+     479
+    ],
+    "plain": [
+     [
+      902,
+      515
+     ],
+     [
+      0,
+      35,
+      902,
+      479
+     ]
+    ],
+    "plain_cover": 0.215,
+    "before_f1_cut": 0.321,
+    "app_cut": 0.215,
+    "app_cut_code": "74041da",
+    "bb5dd4f_rule_on_same_drawing": 0.273,
+    "target": 0.333,
+    "app_cut_bound_by": "each figure's body extent for the shot (review F1)"
+   },
+   "pass": true
+  },
+  {
+   "id": "job33-alone",
+   "expected": "at least one frame drawn alone (the changed cut ran)",
+   "observed": "4 accepted frames drawn alone",
+   "pass": true
+  },
+  {
+   "id": "job33-correction",
+   "expected": "Anima correction and SAM masks made by this job",
+   "observed": {
+    "inpaint.anima": 4,
+    "sam.mask": 10
+   },
+   "pass": true
+  },
+  {
+   "id": "job33-limits",
+   "expected": "<= 2 refused compositions and <= 4 redraws per frame",
+   "observed": {
+    "refused_compositions": 0,
+    "attempts": [
+     2,
+     3,
+     3,
+     2
+    ]
+   },
+   "pass": true
+  },
+  {
+   "id": "job36-done",
+   "expected": "job and page run done",
+   "observed": "job done, run done",
+   "pass": true
+  },
+  {
+   "id": "job36-fresh",
+   "expected": "started by a fresh Draw (not a resume of an earlier finished page), drawing its own MOSS pictures",
+   "observed": {
+    "jobs": [
+     36,
+     35
+    ],
+    "origin_job": 35,
+    "origin_status": [
+     "done",
+     null
+    ],
+    "t2i.moss artifacts": 4
+   },
+   "pass": true
+  },
+  {
+   "id": "job36-frame1-drawn-here",
+   "expected": "drawing made by jobs [36, 35]",
+   "observed": "artifact 720 t2i.moss by job 35",
+   "pass": true
+  },
+  {
+   "id": "job36-frame1-cut",
+   "expected": "comic.page_cut by job 35 (bb5dd4f) equals hybrid.cover under bb5dd4f: scaled [904, 377], box [0, 25, 904, 352] less the frame outline",
+   "observed": "scaled [904, 377], box [0, 25, 904, 352] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job36-frame3-drawn-here",
+   "expected": "drawing made by jobs [36, 35]",
+   "observed": "artifact 733 t2i.moss by job 35",
+   "pass": true
+  },
+  {
+   "id": "job36-frame3-cut",
+   "expected": "comic.page_cut by job 35 (bb5dd4f) equals hybrid.cover under bb5dd4f: scaled [904, 377], box [0, 23, 904, 287] less the frame outline",
+   "observed": "scaled [904, 377], box [0, 23, 904, 287] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job36-frame3-plain",
+   "expected": "no closer cut: the plain face-holding cover, unchanged by this task",
+   "observed": {
+    "scaled": [
+     904,
+     377
+    ],
+    "cut": [
+     0,
+     23,
+     904,
+     287
+    ],
+    "plain": [
+     [
+      904,
+      377
+     ],
+     [
+      0,
+      23,
+      904,
+      287
+     ]
+    ],
+    "plain_cover": 1.012,
+    "before_f1_cut": 1.012,
+    "app_cut": 1.012,
+    "app_cut_code": "bb5dd4f",
+    "bb5dd4f_rule_on_same_drawing": 1.012,
+    "target": 0.5,
+    "app_cut_bound_by": "the frame shape alone already magnifies past the share; plain cover kept"
+   },
+   "pass": true
+  },
+  {
+   "id": "job36-frame4-drawn-here",
+   "expected": "drawing made by jobs [36, 35]",
+   "observed": "artifact 742 t2i.moss by job 35",
+   "pass": true
+  },
+  {
+   "id": "job36-frame4-cut",
+   "expected": "comic.page_cut by job 35 (bb5dd4f) equals hybrid.cover under bb5dd4f: scaled [1095, 456], box [132, 0, 1036, 341] less the frame outline",
+   "observed": "scaled [1095, 456], box [132, 0, 1036, 341] (outline l,t,r,b [0, 0, 0, 0])",
+   "pass": true
+  },
+  {
+   "id": "job36-frame4-body-kept",
+   "expected": "the closer cut keeps each figure 2.40 face heights below its face top",
+   "observed": "extent bottoms [319], cut bottom 341",
+   "pass": true
+  },
+  {
+   "id": "job36-frame4-share",
+   "expected": "closer than the plain cover and at most the target 0.33",
+   "observed": {
+    "plain_cover": 0.275,
+    "before_f1_cut": 0.333,
+    "app_cut": 0.333,
+    "app_cut_code": "bb5dd4f",
+    "bb5dd4f_rule_on_same_drawing": 0.333,
+    "target": 0.333,
+    "app_cut_bound_by": "share reached, or the faces span the frame"
+   },
+   "pass": true
+  },
+  {
+   "id": "job36-alone",
+   "expected": "at least one frame drawn alone (the changed cut ran)",
+   "observed": "3 accepted frames drawn alone",
+   "pass": true
+  },
+  {
+   "id": "job36-correction",
+   "expected": "Anima correction and SAM masks made by this job",
+   "observed": {
+    "inpaint.anima": 4,
+    "sam.mask": 8
+   },
+   "pass": true
+  },
+  {
+   "id": "job36-limits",
+   "expected": "<= 2 refused compositions and <= 4 redraws per frame",
+   "observed": {
+    "refused_compositions": 0,
+    "attempts": [
+     2,
+     1,
+     2,
+     2
+    ]
+   },
+   "pass": true
+  },
+  {
+   "id": "job31-export",
+   "expected": "editor PNG export 1702 x 2400 without page errors",
+   "observed": {
+    "size": [
+     1702,
+     2400
+    ],
+    "sha256": "4ed49a2f348233101808dc3304b0172e350acb4a75e059e4cf5c66b61a1ac310",
+    "errors": [],
+    "export_anyway": false
+   },
+   "pass": true
+  },
+  {
+   "id": "job36-export",
+   "expected": "editor PNG export 1702 x 2400 without page errors",
+   "observed": {
+    "size": [
+     1702,
+     2400
+    ],
+    "sha256": "7e484956263397a13424829a8edc2b0639083afdf7bf2c3fb249ed51d4964c65",
+    "errors": [],
+    "export_anyway": false
+   },
+   "pass": true
+  }
+ ],
+ "all_pass": false
+}

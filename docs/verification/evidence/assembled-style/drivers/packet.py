@@ -13,7 +13,7 @@ from studio.comic import hybrid  # noqa: E402
 SRC = Path('artifacts/assembled-style')
 OUT = Path('docs/verification/evidence/assembled-style')
 HEAD = sys.argv[1]
-JOBS = (16, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28)
+JOBS = (16, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36)
 # Each backend log's server, and the committed code it ran (its start against the commit times).
 BACKENDS = [
     ('backend2.txt', '540b48d, possibly with working-tree edits of 20932e3 (started 20:59:35, between the two commit times)'),
@@ -21,6 +21,10 @@ BACKENDS = [
     ('backend4.txt', '2dd122b'),
     ('backend5.txt', '2dd122b'),
     ('backend6.txt', '858fb89 (its change was edited in before the start and committed unchanged at 07:10:18)'),
+    ('backend7.txt', '74041da (jobs 29 and 30: resumes of finished pages, which reuse their saved cuts)'),
+    ('backend8.txt', '74041da (stopped by the agent host 2-hour background limit during job 32)'),
+    ('backend9.err.txt', '74041da'),
+    ('backend10.err.txt', 'bb5dd4f'),
 ]
 STAMP = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ ')
 
@@ -144,6 +148,15 @@ shutil.copyfile(Path(__file__), OUT / 'drivers/packet.py')
 for name in ('page-1-classified-ui.png', 'page-3-classified-ui.png', 'page-3-blocked.png', 'page-3-export-ui.png',
              'page-1-export-ui.png', 'episode-b-page-1-queued.png'):
     shutil.copyfile(SRC / name, OUT / 'editor' / name)
+
+# Review round 2: the fresh Draws' drivers, receipts, screenshots and sheets (the checker writes fresh/receipt.json).
+for name in ('comparison-fresh.png', 'comparison-acceptance.png', 'episode-b-page-1-classified-ui.png', 'episode-b-page-1-classify-receipt.json',
+             'draw-receipt-episode-job34.json', 'page-3-retry-1794807337479.json', 'job35-panel2-edges.png', 'export-receipt-episode-b.json',
+             'export-receipt-job31-episode-b.json'):
+    shutil.copyfile(SRC / 'fresh' / name, OUT / 'fresh' / name)
+for name in ('draw_fresh.mjs', 'retry_fresh.mjs', 'export_fresh.mjs', 'classify_fresh.mjs', 'tools/fresh_check.py'):
+    shutil.copyfile(SRC / name, OUT / 'drivers' / Path(name).name)
+shutil.copyfile(SRC / 'draw-receipt-episode-b-fresh.json', OUT / 'fresh/draw-receipt-episode-b-job35.json')
 
 # Focused test output for the changed hybrid behaviour, run at the reviewed head (argv[2] holds it).
 (OUT / 'tests').mkdir(exist_ok=True)
