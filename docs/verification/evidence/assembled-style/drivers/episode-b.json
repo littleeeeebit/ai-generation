@@ -1,0 +1,728 @@
+{
+  "id": "40461e9d-0955-411a-81a4-72cc99d0f49b",
+  "title": "Assembled style comparison B",
+  "revision": 8,
+  "created_at": "2026-11-15T13:20:35.937624Z",
+  "updated_at": "2026-11-15T13:20:37.837824Z",
+  "settings": {
+    "max_chars": 40,
+    "bubbles_per_panel": 3,
+    "colour_mode": "colour",
+    "style_tags": "",
+    "style_loras": [],
+    "male_baseline": "solo, full body, standing, looking at viewer, white background, simple background",
+    "female_baseline": "solo, full body, standing, looking at viewer, white background, simple background",
+    "expand": null,
+    "candidates": 1,
+    "detail_faces": false,
+    "detail_strength": 0.4,
+    "colour_match": false,
+    "scene_colour": {},
+    "unify": {
+      "enabled": false,
+      "strength": 0.25,
+      "steps": 30,
+      "retain_pose": false,
+      "original": []
+    },
+    "upscale": {
+      "enabled": false,
+      "panels": {},
+      "original": []
+    },
+    "renderer": "hybrid",
+    "cfg_end": 0.6
+  },
+  "pages": [
+    {
+      "id": "083ace4e-236d-4360-9a4b-62806ebbb579",
+      "index": 0,
+      "side": "left",
+      "panels": [
+        {
+          "id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+          "order": 0,
+          "polygon": [
+            [
+              0.06,
+              0.05
+            ],
+            [
+              0.94,
+              0.05
+            ],
+            [
+              0.94,
+              0.16060000000000002
+            ],
+            [
+              0.06,
+              0.16060000000000002
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6.0
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight",
+          "prose": "They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures.",
+          "outfits": {},
+          "lines": [],
+          "leads": [
+            1
+          ],
+          "scene_id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "shot": "wide",
+          "angle": "eye_level",
+          "extras": [
+            "450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0.0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        },
+        {
+          "id": "a8dae059-00d5-4f94-a9fe-999b819d0bce",
+          "order": 1,
+          "polygon": [
+            [
+              0.06,
+              0.189
+            ],
+            [
+              0.94,
+              0.189
+            ],
+            [
+              0.94,
+              0.30920000000000003
+            ],
+            [
+              0.06,
+              0.30920000000000003
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6.0
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight",
+          "prose": "Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures.",
+          "outfits": {},
+          "lines": [],
+          "leads": [
+            1
+          ],
+          "scene_id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "shot": "bust",
+          "angle": "eye_level",
+          "extras": [
+            "450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0.0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        },
+        {
+          "id": "74b3dbed-2531-47a7-b693-2e279464007d",
+          "order": 2,
+          "polygon": [
+            [
+              0.06,
+              0.3376
+            ],
+            [
+              0.94,
+              0.3376
+            ],
+            [
+              0.94,
+              0.4319
+            ],
+            [
+              0.06,
+              0.4319
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6.0
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight",
+          "prose": "Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures.",
+          "outfits": {},
+          "lines": [],
+          "leads": [
+            1
+          ],
+          "scene_id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "shot": "close_up",
+          "angle": "eye_level",
+          "extras": [
+            "450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0.0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        },
+        {
+          "id": "7c76cf80-d8d7-4ff7-9cd8-4b75d6245977",
+          "order": 3,
+          "polygon": [
+            [
+              0.06,
+              0.4603
+            ],
+            [
+              0.94,
+              0.4603
+            ],
+            [
+              0.94,
+              0.95
+            ],
+            [
+              0.06,
+              0.95
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6.0
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight",
+          "prose": "They rest their hands on the ledge and look through the window together. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures.",
+          "outfits": {},
+          "lines": [
+            {
+              "id": "054d9ac8-f4d3-46bb-a673-e45164da7b6b",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "열려 있네."
+            }
+          ],
+          "leads": [
+            1
+          ],
+          "scene_id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "shot": "bust",
+          "angle": "above",
+          "extras": [
+            "450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0.0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "7a965174-b2a4-4062-9ead-29b91f55f8ce",
+          "line_id": "054d9ac8-f4d3-46bb-a673-e45164da7b6b",
+          "mode": "vector",
+          "generated": null,
+          "box": {
+            "x": 0.17,
+            "y": 0.5342,
+            "w": 0.3,
+            "h": 0.14
+          },
+          "tail": null,
+          "rotation": 0.0,
+          "style_overrides": {
+            "font_id": null
+          },
+          "position_locked": false
+        }
+      ],
+      "sfx": [],
+      "layout_id": null
+    }
+  ],
+  "scenes": [
+    {
+      "id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+      "location_id": null,
+      "lighting_tags": "daylight, soft light",
+      "time_tags": "morning",
+      "staging": [
+        "lead:1",
+        "extra:450d722f-cf0d-4bcc-9637-66e5d9d50203"
+      ],
+      "setting": "A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light."
+    }
+  ],
+  "cast": null,
+  "sheets": [
+    {
+      "kind": "character",
+      "id": 1,
+      "name": "Mira",
+      "tags": "1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt",
+      "loras": [],
+      "hash": "793ad5694f834ab814e0398afad8b9c411d466fcacd35eb9028bf108e59390d6",
+      "live": "same"
+    }
+  ],
+  "panels": {},
+  "script": {
+    "beats": {
+      "version": 1,
+      "beats": [
+        {
+          "id": "ae33d759-458a-429b-b5f0-1121995cb394",
+          "summary": "They pause at the ledge and look through the glass.",
+          "scene_hint": "Bookshop window",
+          "purpose": "Shared view",
+          "cast_refs": [
+            1
+          ]
+        }
+      ],
+      "source_snapshot_hash": null
+    },
+    "beats_hash": "143c48256e841c3d421bfd921358563576e019e1cfc3cd02fd4f7fdff7c21358",
+    "beats_status": "accepted",
+    "beats_edited": false,
+    "beats_run": null,
+    "beats_replaced": [],
+    "split": {
+      "version": 1,
+      "pages": [
+        {
+          "id": "083ace4e-236d-4360-9a4b-62806ebbb579",
+          "index": 0,
+          "side": "left",
+          "beat_ids": [
+            "ae33d759-458a-429b-b5f0-1121995cb394"
+          ],
+          "continued_beat_ids": [],
+          "summary": "Three brief reactions and a spacious shared view.",
+          "target_panel_count": 4,
+          "emphasis_hint": "",
+          "turn_hook": null
+        }
+      ],
+      "source_snapshot_hash": null
+    },
+    "split_hash": "dd934302b11da8c4e9923da376bdd74dd9bc9ab1a1879f6f7fd68278cd07d3bf",
+    "split_status": "accepted",
+    "split_edited": false,
+    "split_run": null,
+    "split_replaced": [],
+    "split_errors": [],
+    "split_plan": {
+      "added": [],
+      "rebuilt": [],
+      "removed": []
+    },
+    "split_removed": [],
+    "panels": {
+      "version": 1,
+      "scenes": [
+        {
+          "id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "location_id": null,
+          "lighting_tags": "daylight, soft light",
+          "time_tags": "morning",
+          "staging": [
+            "lead:1",
+            "extra:450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "setting": "A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light."
+        }
+      ],
+      "extras": [
+        {
+          "id": "450d722f-cf0d-4bcc-9637-66e5d9d50203",
+          "name": "Jun",
+          "tags": "1boy, short black hair, brown eyes, blue shirt, black pants"
+        }
+      ],
+      "panels": [
+        {
+          "id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+          "page_id": "083ace4e-236d-4360-9a4b-62806ebbb579",
+          "order": 0,
+          "scene_id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "cast_refs": [
+            "lead:1",
+            "extra:450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "shot": "wide",
+          "angle": "eye_level",
+          "action_tags": "smile, looking at another",
+          "composition": "Mira on the right and Jun on the left.",
+          "visual_tags": "bookstore, window, potted plant, daylight",
+          "prose": "They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures.",
+          "outfits": {},
+          "emphasis": 0.3,
+          "continues_from": null,
+          "lines": [],
+          "sfx": []
+        },
+        {
+          "id": "a8dae059-00d5-4f94-a9fe-999b819d0bce",
+          "page_id": "083ace4e-236d-4360-9a4b-62806ebbb579",
+          "order": 1,
+          "scene_id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "cast_refs": [
+            "lead:1",
+            "extra:450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "shot": "bust",
+          "angle": "eye_level",
+          "action_tags": "smile, looking at another",
+          "composition": "Mira on the right and Jun on the left.",
+          "visual_tags": "bookstore, window, potted plant, daylight",
+          "prose": "Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures.",
+          "outfits": {},
+          "emphasis": 0.3,
+          "continues_from": null,
+          "lines": [],
+          "sfx": []
+        },
+        {
+          "id": "74b3dbed-2531-47a7-b693-2e279464007d",
+          "page_id": "083ace4e-236d-4360-9a4b-62806ebbb579",
+          "order": 2,
+          "scene_id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "cast_refs": [
+            "lead:1",
+            "extra:450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "shot": "close_up",
+          "angle": "eye_level",
+          "action_tags": "smile, looking at another",
+          "composition": "Mira on the right and Jun on the left.",
+          "visual_tags": "bookstore, window, potted plant, daylight",
+          "prose": "Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures.",
+          "outfits": {},
+          "emphasis": 0.3,
+          "continues_from": null,
+          "lines": [],
+          "sfx": []
+        },
+        {
+          "id": "7c76cf80-d8d7-4ff7-9cd8-4b75d6245977",
+          "page_id": "083ace4e-236d-4360-9a4b-62806ebbb579",
+          "order": 3,
+          "scene_id": "b33343c7-6864-4b7d-9980-c9c6f74d199f",
+          "cast_refs": [
+            "lead:1",
+            "extra:450d722f-cf0d-4bcc-9637-66e5d9d50203"
+          ],
+          "shot": "bust",
+          "angle": "above",
+          "action_tags": "smile, looking at another",
+          "composition": "Mira on the right and Jun on the left.",
+          "visual_tags": "bookstore, window, potted plant, daylight",
+          "prose": "They rest their hands on the ledge and look through the window together. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures.",
+          "outfits": {},
+          "emphasis": 0.9,
+          "continues_from": null,
+          "lines": [
+            {
+              "id": "054d9ac8-f4d3-46bb-a673-e45164da7b6b",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "열려 있네."
+            }
+          ],
+          "sfx": []
+        }
+      ],
+      "source_snapshot_hash": null,
+      "settled": []
+    },
+    "panels_hash": "69d5b9a595c67c984daf02b59e362002decdfd85a02402b7fdcb15afe961982a",
+    "panels_status": "accepted",
+    "panels_edited": false,
+    "panels_run": null,
+    "panels_replaced": [],
+    "panels_errors": [],
+    "panels_plan": [
+      1
+    ],
+    "craft": [
+      {
+        "page_id": "083ace4e-236d-4360-9a4b-62806ebbb579",
+        "page": 1,
+        "rows": [
+          {
+            "rule": "panels",
+            "status": "pass",
+            "value": 4,
+            "limit": [
+              4,
+              6
+            ],
+            "refuses": false
+          },
+          {
+            "rule": "shots",
+            "status": "pass",
+            "value": 1,
+            "limit": 2,
+            "refuses": true
+          },
+          {
+            "rule": "opens_wide",
+            "status": "pass",
+            "value": [
+              "wide"
+            ],
+            "limit": [
+              "wide",
+              "full_body"
+            ],
+            "refuses": true
+          },
+          {
+            "rule": "dominant",
+            "status": "pass",
+            "value": 0.6,
+            "limit": 0.3,
+            "refuses": true
+          },
+          {
+            "rule": "close_ups",
+            "status": "pass",
+            "value": 0,
+            "limit": 0,
+            "refuses": true
+          },
+          {
+            "rule": "sfx",
+            "status": "pass",
+            "value": 0,
+            "limit": 8,
+            "refuses": true
+          },
+          {
+            "rule": "lines",
+            "status": "pass",
+            "value": 1,
+            "limit": 3,
+            "refuses": true
+          },
+          {
+            "rule": "tiers",
+            "status": "na",
+            "value": null,
+            "limit": 0,
+            "refuses": false
+          },
+          {
+            "rule": "order",
+            "status": "na",
+            "value": null,
+            "limit": 0,
+            "refuses": false
+          },
+          {
+            "rule": "dominant_area",
+            "status": "na",
+            "value": null,
+            "limit": 0,
+            "refuses": false
+          }
+        ]
+      }
+    ]
+  },
+  "attention": [],
+  "exports": [],
+  "layouts": {},
+  "layout_chooser": {
+    "provider": "jev",
+    "model": "jev-latest",
+    "key_set": false,
+    "providers": [
+      {
+        "id": "jev",
+        "name": "Jev",
+        "model": "jev-latest",
+        "ready": false,
+        "why": "TYPESAFE_API_KEY is not set: enter it in Settings and restart the backend"
+      },
+      {
+        "id": "mica",
+        "name": "Mica",
+        "model": "mica-v0.1-4b-Q5_K_M",
+        "ready": false,
+        "why": "Mica's code is not fetched at the pinned version: run python tools/fetch_mica.py"
+      }
+    ]
+  },
+  "render_estimate": null,
+  "scorer_missing": null,
+  "colour_scenes": {
+    "b33343c7-6864-4b7d-9980-c9c6f74d199f": {
+      "reference_panel_id": null,
+      "reference_artifact_id": null,
+      "reference_by": "accepted",
+      "error": null,
+      "strength": 0.5,
+      "run": null
+    }
+  },
+  "colour": {},
+  "unify": {},
+  "unify_run": null,
+  "balloon_art_run": null,
+  "unify_estimate": null,
+  "upscale": {},
+  "upscale_run": null,
+  "upscale_estimate": null,
+  "bubbles": {
+    "083ace4e-236d-4360-9a4b-62806ebbb579": {
+      "status": "none",
+      "run_id": null,
+      "placements": {},
+      "outdated": false
+    }
+  },
+  "bubbles_run": null,
+  "occupancy": {
+    "cedcacaa-4740-4689-a54d-7fe67e328b2a": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    },
+    "a8dae059-00d5-4f94-a9fe-999b819d0bce": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    },
+    "74b3dbed-2531-47a7-b693-2e279464007d": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    },
+    "7c76cf80-d8d7-4ff7-9cd8-4b75d6245977": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    }
+  },
+  "staging": {},
+  "mirror": {},
+  "run": null
+}

@@ -1,0 +1,1810 @@
+[
+ {
+  "job": 16,
+  "fixture": "episode",
+  "page_id": "29d4108c-eb3d-49c5-a163-8061356d8c44",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 12:00:08.637576",
+  "finished": "2026-11-15 12:00:59.291818",
+  "backend": "backend2.txt",
+  "run_status": "done",
+  "phase": "done",
+  "error": null,
+  "route": "composed",
+  "refused_compositions": [],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly THREE panels: two rows from top to bottom (top: one panel; bottom: two columns from right to left (right: one panel; left: one panel)). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than ve",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     899,
+     631
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 163,
+      "review": null
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 1,
+    "frame_size": [
+     430,
+     607
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 163,
+      "review": null
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "bust",
+    "cast": 1,
+    "frame_size": [
+     455,
+     607
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 163,
+      "review": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 18,
+  "fixture": "episode",
+  "page_id": "f9a5b3d4-6a71-4f70-84f2-7c5987de512a",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 12:02:33.036113",
+  "finished": "2026-11-15 12:36:11.824402",
+  "backend": "backend2.txt",
+  "run_status": "done",
+  "phase": "done",
+  "error": null,
+  "route": "assembled",
+  "refused_compositions": [
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders"
+  ],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     902,
+     160
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 257,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 261,
+      "review": "pose detection found no reliable torso landmark",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 4063572746,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in the art style of the panels of a full-colour Japanese manga page: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, wide establishing view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1080.17724609375,
+        115.33503723144531,
+        1225.72021484375,
+        255.39122009277344
+       ],
+       [
+        938.1868896484375,
+        129.84097290039062,
+        1071.685791015625,
+        275.5822448730469
+       ]
+      ]
+     },
+     {
+      "attempt": 2,
+      "artifact": 266,
+      "review": "the frame is divided by an inner border line at 29% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 4063572747,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in the art style of the panels of a full-colour Japanese manga page: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, wide establishing view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        945.9154052734375,
+        102.73626708984375,
+        1087.8829345703125,
+        243.86691284179688
+       ],
+       [
+        297.1966247558594,
+        182.54159545898438,
+        384.1302185058594,
+        267.6239929199219
+       ]
+      ]
+     },
+     {
+      "attempt": 3,
+      "artifact": 269,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 4063572748,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in the art style of the panels of a full-colour Japanese manga page: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, wide establishing view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        902.2670288085938,
+        133.07650756835938,
+        981.7089233398438,
+        217.220703125
+       ],
+       [
+        1020.9483642578125,
+        148.64968872070312,
+        1100.3226318359375,
+        226.10525512695312
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     902,
+     174
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 271,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 276,
+      "review": "the frame is divided by an inner border line at 62% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 569923438,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in the art style of the panels of a full-colour Japanese manga page: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe picture is cut to a band 46% of its height around the faces, and that band is the scripted waist-up shot: the nearest person's head, chin to crown, is about 1/6 of the picture's height; anyone farther back is smaller only by distance, and heights between people stay as described.\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1105.629638671875,
+        134.9903564453125,
+        1224.494384765625,
+        253.23724365234375
+       ],
+       [
+        648.8463134765625,
+        104.84166717529297,
+        753.1668701171875,
+        214.90472412109375
+       ]
+      ]
+     },
+     {
+      "attempt": 2,
+      "artifact": 281,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 569923439,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in the art style of the panels of a full-colour Japanese manga page: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe picture is cut to a band 46% of its height around the faces, and that band is the scripted waist-up shot: the nearest person's head, chin to crown, is about 1/6 of the picture's height; anyone farther back is smaller only by distance, and heights between people stay as described.\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        896.2044677734375,
+        56.947509765625,
+        1071.2012939453125,
+        223.97964477539062
+       ],
+       [
+        678.761962890625,
+        91.90363311767578,
+        806.260009765625,
+        213.124267578125
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "close_up",
+    "cast": 2,
+    "frame_size": [
+     902,
+     136
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 283,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 292,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 3310977647,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in the art style of the panels of a full-colour Japanese manga page: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe picture is cut to a band 36% of its height around the faces, and that band is the scripted close-up: the nearest person's head, chin to crown, is about 1/6 of the picture's height; anyone farther back is smaller only by distance, and heights between people stay as described.\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1087.7196044921875,
+        232.9219970703125,
+        1387.9434814453125,
+        535.3824462890625
+       ],
+       [
+        522.5597534179688,
+        160.9617919921875,
+        653.4465942382812,
+        291.11865234375
+       ],
+       [
+        292.54296875,
+        163.81915283203125,
+        404.1055908203125,
+        276.5630187988281
+       ]
+      ]
+     },
+     {
+      "attempt": 2,
+      "artifact": 297,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 3310977648,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in the art style of the panels of a full-colour Japanese manga page: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe picture is cut to a band 36% of its height around the faces, and that band is the scripted close-up: the nearest person's head, chin to crown, is about 1/6 of the picture's height; anyone farther back is smaller only by distance, and heights between people stay as described.\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        733.8414306640625,
+        0.0,
+        1285.5855712890625,
+        452.91754150390625
+       ],
+       [
+        262.46966552734375,
+        217.5037078857422,
+        393.19683837890625,
+        349.85211181640625
+       ],
+       [
+        370.84002685546875,
+        141.26779174804688,
+        487.10284423828125,
+        272.1360778808594
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 4,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     902,
+     707
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 299,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 306,
+      "review": null,
+      "drawn_size": [
+       1152,
+       896
+      ],
+      "seed": 2166008571,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in the art style of the panels of a full-colour Japanese manga page: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nCamera: waist-up shot; the nearest person's head, chin to crown, is about 1/3 of the picture's height; anyone farther back is smaller only by distance, and heights between people stay as described.\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, camera from above, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They rest their hands on the ledge and look through the window together. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        289.42755126953125,
+        110.1983642578125,
+        508.55450439453125,
+        345.98834228515625
+       ],
+       [
+        676.561279296875,
+        134.50839233398438,
+        866.588134765625,
+        329.833984375
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 20,
+  "fixture": "episode",
+  "page_id": "39b1c3f1-909d-45b7-86a0-9d1e287c7ce5",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 13:00:37.855991",
+  "finished": "2026-11-15 13:08:34.560895",
+  "backend": "backend4.txt",
+  "run_status": "failed",
+  "phase": "review",
+  "error": "TOP RIGHT PANEL: extra comparable foreground people were detected; character assignment is unsafe after 4 frame redraws",
+  "route": "assembled",
+  "refused_compositions": [
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders"
+  ],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: three rows from top to bottom (top: two columns from right to left (right: one panel; left: one panel); middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutte",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "close_up",
+    "cast": 1,
+    "frame_size": [
+     400,
+     332
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 256,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 341,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1152,
+       896
+      ],
+      "seed": 1642193568,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 1 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, smile, One person in one view., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira notices something. Mira, the red-haired woman in a red cardigan over a white shirt. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. Exactly one foreground people: Mira. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        691.235107421875,
+        236.4071807861328,
+        884.56689453125,
+        439.51129150390625
+       ],
+       [
+        359.761474609375,
+        208.9242401123047,
+        477.3592529296875,
+        345.00848388671875
+       ]
+      ]
+     },
+     {
+      "attempt": 2,
+      "artifact": 344,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1152,
+       896
+      ],
+      "seed": 1642193569,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 1 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, smile, One person in one view., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira notices something. Mira, the red-haired woman in a red cardigan over a white shirt. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. Exactly one foreground people: Mira. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        620.3501586914062,
+        174.4027862548828,
+        857.0364379882812,
+        407.77130126953125
+       ],
+       [
+        276.99676513671875,
+        211.2667236328125,
+        470.03057861328125,
+        402.052490234375
+       ]
+      ]
+     },
+     {
+      "attempt": 3,
+      "artifact": 347,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1152,
+       896
+      ],
+      "seed": 1642193570,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 1 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, smile, One person in one view., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira notices something. Mira, the red-haired woman in a red cardigan over a white shirt. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. Exactly one foreground people: Mira. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        135.2403564453125,
+        180.35044860839844,
+        367.2230224609375,
+        416.853515625
+       ],
+       [
+        695.931640625,
+        356.0104064941406,
+        767.4609375,
+        427.6042175292969
+       ]
+      ]
+     },
+     {
+      "attempt": 4,
+      "artifact": 350,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1152,
+       896
+      ],
+      "seed": 1642193571,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 1 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, smile, One person in one view., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira notices something. Mira, the red-haired woman in a red cardigan over a white shirt. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. Exactly one foreground people: Mira. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        789.6883544921875,
+        140.47817993164062,
+        945.4246826171875,
+        296.930908203125
+       ],
+       [
+        236.4057159423828,
+        364.23876953125,
+        364.24578857421875,
+        495.10638427734375
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 21,
+  "fixture": "episode",
+  "page_id": "f9a5b3d4-6a71-4f70-84f2-7c5987de512a",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 13:00:58.120989",
+  "finished": "2026-11-15 13:26:10.103609",
+  "backend": "backend4.txt",
+  "run_status": "failed",
+  "phase": "review",
+  "error": "panel 1: perimeter artwork is unclassified for this image. Inspect the correction result, choose Raster frame or Scene edges in Perimeter artwork, then use saved-stage processing; no new drawing is needed.",
+  "route": "composed",
+  "refused_compositions": [],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     927,
+     385
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 354,
+      "review": null
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     421,
+     417
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 354,
+      "review": "found 1 foreground people for 2 scripted people"
+     },
+     {
+      "attempt": 1,
+      "artifact": 359,
+      "review": null,
+      "drawn_size": [
+       1024,
+       1024
+      ],
+      "seed": 2258705043,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        538.3482666015625,
+        258.03564453125,
+        756.9071044921875,
+        471.03125
+       ],
+       [
+        226.78106689453125,
+        192.14903259277344,
+        431.86749267578125,
+        397.5574951171875
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "close_up",
+    "cast": 2,
+    "frame_size": [
+     494,
+     417
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 363,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe"
+     },
+     {
+      "attempt": 1,
+      "artifact": 368,
+      "review": null,
+      "drawn_size": [
+       1152,
+       896
+      ],
+      "seed": 1556662887,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        655.183349609375,
+        134.142333984375,
+        914.515869140625,
+        395.41265869140625
+       ],
+       [
+        155.54794311523438,
+        372.4716796875,
+        398.6959533691406,
+        621.5350952148438
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 4,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     927,
+     461
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 372,
+      "review": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 22,
+  "fixture": "episode-b",
+  "page_id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+  "pipeline": "comic.hybrid",
+  "job_status": "cancelled",
+  "created": "2026-11-15 13:21:07.316448",
+  "finished": "2026-11-15 13:52:58.327408",
+  "backend": "backend4.txt",
+  "run_status": "cancelled",
+  "phase": "redraw-mask:0",
+  "error": null,
+  "route": "composed",
+  "refused_compositions": [],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     896,
+     154
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 391,
+      "review": "found 0 foreground people for 2 scripted people"
+     },
+     {
+      "attempt": 1,
+      "artifact": 392,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1687382270,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, wide establishing view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 23,
+  "fixture": "episode",
+  "page_id": "f9a5b3d4-6a71-4f70-84f2-7c5987de512a",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 13:53:24.089681",
+  "finished": "2026-11-15 13:56:24.641290",
+  "backend": "backend4.txt",
+  "run_status": "done",
+  "phase": "done",
+  "error": null,
+  "route": "composed",
+  "refused_compositions": [],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     927,
+     385
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 354,
+      "review": null
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     421,
+     417
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 354,
+      "review": "found 1 foreground people for 2 scripted people"
+     },
+     {
+      "attempt": 1,
+      "artifact": 359,
+      "review": null,
+      "drawn_size": [
+       1024,
+       1024
+      ],
+      "seed": 2258705043,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        538.3482666015625,
+        258.03564453125,
+        756.9071044921875,
+        471.03125
+       ],
+       [
+        226.78106689453125,
+        192.14903259277344,
+        431.86749267578125,
+        397.5574951171875
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "close_up",
+    "cast": 2,
+    "frame_size": [
+     494,
+     417
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 363,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe"
+     },
+     {
+      "attempt": 1,
+      "artifact": 368,
+      "review": null,
+      "drawn_size": [
+       1152,
+       896
+      ],
+      "seed": 1556662887,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. Mira and Jun pause behind the waist-high stone ledge of a quiet bookshop window. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        655.183349609375,
+        134.142333984375,
+        914.515869140625,
+        395.41265869140625
+       ],
+       [
+        155.54794311523438,
+        372.4716796875,
+        398.6959533691406,
+        621.5350952148438
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 4,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     927,
+     461
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 372,
+      "review": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 24,
+  "fixture": "episode-b",
+  "page_id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 14:03:57.854716",
+  "finished": "2026-11-15 14:23:59.231961",
+  "backend": "backend4.txt",
+  "run_status": "failed",
+  "phase": "review",
+  "error": "LOWER MIDDLE FULL-WIDTH PANEL: extra comparable foreground people were detected; character assignment is unsafe after 4 frame redraws",
+  "route": "assembled",
+  "refused_compositions": [
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders"
+  ],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     902,
+     160
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 400,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 404,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 17607435,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, wide establishing view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        835.0357666015625,
+        52.35063171386719,
+        954.5228271484375,
+        187.43251037597656
+       ],
+       [
+        1095.5927734375,
+        154.48236083984375,
+        1200.970703125,
+        256.59600830078125
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     902,
+     174
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 408,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 413,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 3289572292,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1032.334228515625,
+        53.503143310546875,
+        1203.547119140625,
+        226.0042724609375
+       ],
+       [
+        394.17364501953125,
+        0.86798095703125,
+        552.7586669921875,
+        163.50848388671875
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "close_up",
+    "cast": 2,
+    "frame_size": [
+     902,
+     136
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 417,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 422,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1300604285,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        851.8606567382812,
+        49.98095703125,
+        1317.041259765625,
+        547.711669921875
+       ],
+       [
+        864.489990234375,
+        52.439544677734375,
+        1212.3095703125,
+        429.80694580078125
+       ],
+       [
+        389.46630859375,
+        149.95445251464844,
+        492.48138427734375,
+        253.92149353027344
+       ]
+      ]
+     },
+     {
+      "attempt": 2,
+      "artifact": 427,
+      "review": "the frame is divided by an inner border line at 54% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1300604286,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1000.7085571289062,
+        129.6645050048828,
+        1309.2392578125,
+        435.46600341796875
+       ],
+       [
+        323.40185546875,
+        62.35050964355469,
+        467.008544921875,
+        204.2241668701172
+       ]
+      ]
+     },
+     {
+      "attempt": 3,
+      "artifact": 430,
+      "review": "the frame is divided by an inner border line at 36% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1300604287,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        264.0753479003906,
+        62.35661315917969,
+        400.6125793457031,
+        194.5661163330078
+       ],
+       [
+        827.4129638671875,
+        110.84617614746094,
+        934.446044921875,
+        221.7349090576172
+       ]
+      ]
+     },
+     {
+      "attempt": 4,
+      "artifact": 433,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1300604288,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1112.776123046875,
+        9.80340576171875,
+        1536.0,
+        455.49395751953125
+       ],
+       [
+        849.201416015625,
+        45.509185791015625,
+        1076.647216796875,
+        275.37347412109375
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 25,
+  "fixture": "episode-b",
+  "page_id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 14:25:17.003873",
+  "finished": "2026-11-15 14:25:28.792698",
+  "backend": "backend4.txt",
+  "run_status": "failed",
+  "phase": "review",
+  "error": "LOWER MIDDLE FULL-WIDTH PANEL: extra comparable foreground people were detected; character assignment is unsafe after 4 frame redraws",
+  "route": "assembled",
+  "refused_compositions": [
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders"
+  ],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     902,
+     160
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 400,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 404,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 17607435,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, wide establishing view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        835.0357666015625,
+        52.35063171386719,
+        954.5228271484375,
+        187.43251037597656
+       ],
+       [
+        1095.5927734375,
+        154.48236083984375,
+        1200.970703125,
+        256.59600830078125
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     902,
+     174
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 408,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 413,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 3289572292,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1032.334228515625,
+        53.503143310546875,
+        1203.547119140625,
+        226.0042724609375
+       ],
+       [
+        394.17364501953125,
+        0.86798095703125,
+        552.7586669921875,
+        163.50848388671875
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "close_up",
+    "cast": 2,
+    "frame_size": [
+     902,
+     136
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 417,
+      "review": null
+     },
+     {
+      "attempt": 1,
+      "artifact": 422,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1300604285,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        851.8606567382812,
+        49.98095703125,
+        1317.041259765625,
+        547.711669921875
+       ],
+       [
+        864.489990234375,
+        52.439544677734375,
+        1212.3095703125,
+        429.80694580078125
+       ],
+       [
+        389.46630859375,
+        149.95445251464844,
+        492.48138427734375,
+        253.92149353027344
+       ]
+      ]
+     },
+     {
+      "attempt": 2,
+      "artifact": 427,
+      "review": "the frame is divided by an inner border line at 54% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1300604286,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1000.7085571289062,
+        129.6645050048828,
+        1309.2392578125,
+        435.46600341796875
+       ],
+       [
+        323.40185546875,
+        62.35050964355469,
+        467.008544921875,
+        204.2241668701172
+       ]
+      ]
+     },
+     {
+      "attempt": 3,
+      "artifact": 430,
+      "review": "the frame is divided by an inner border line at 36% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1300604287,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        264.0753479003906,
+        62.35661315917969,
+        400.6125793457031,
+        194.5661163330078
+       ],
+       [
+        827.4129638671875,
+        110.84617614746094,
+        934.446044921875,
+        221.7349090576172
+       ]
+      ]
+     },
+     {
+      "attempt": 4,
+      "artifact": 433,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1300604288,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1112.776123046875,
+        9.80340576171875,
+        1536.0,
+        455.49395751953125
+       ],
+       [
+        849.201416015625,
+        45.509185791015625,
+        1076.647216796875,
+        275.37347412109375
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 26,
+  "fixture": "episode-b",
+  "page_id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 21:13:39.012517",
+  "finished": "2026-11-15 21:31:52.620959",
+  "backend": "backend5.txt",
+  "run_status": "failed",
+  "phase": "review",
+  "error": "panel 1: perimeter artwork is unclassified for this image. Inspect the correction result, choose Raster frame or Scene edges in Perimeter artwork, then use saved-stage processing; no new drawing is needed.",
+  "route": "composed",
+  "refused_compositions": [
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders"
+  ],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     913,
+     406
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 439,
+      "review": null
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     434,
+     392
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 439,
+      "review": "found 1 foreground people for 2 scripted people"
+     },
+     {
+      "attempt": 1,
+      "artifact": 444,
+      "review": null,
+      "drawn_size": [
+       1024,
+       1024
+      ],
+      "seed": 829197408,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        663.159912109375,
+        212.76266479492188,
+        892.645751953125,
+        414.7531433105469
+       ],
+       [
+        298.0804138183594,
+        156.1383056640625,
+        480.0123596191406,
+        333.7787170410156
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "close_up",
+    "cast": 2,
+    "frame_size": [
+     467,
+     392
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 448,
+      "review": null
+     }
+    ]
+   },
+   {
+    "order": 4,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     913,
+     477
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 448,
+      "review": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 27,
+  "fixture": "episode-b",
+  "page_id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 21:32:51.710613",
+  "finished": "2026-11-15 21:59:10.341453",
+  "backend": "backend5.txt",
+  "run_status": "done",
+  "phase": "done",
+  "error": null,
+  "route": "composed",
+  "refused_compositions": [
+   "found 2 readable frames for 4 scripted panels; inspect the page borders",
+   "found 3 readable frames for 4 scripted panels; inspect the page borders"
+  ],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     904,
+     425
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 466,
+      "review": null
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     904,
+     136
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 466,
+      "review": "found 1 foreground people for 2 scripted people"
+     },
+     {
+      "attempt": 1,
+      "artifact": 473,
+      "review": "the frame is divided by an inner border line at 51% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 2087166690,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        917.4842529296875,
+        105.9002685546875,
+        1061.46826171875,
+        255.37054443359375
+       ],
+       [
+        642.6884155273438,
+        72.26258850097656,
+        728.0444946289062,
+        156.6873779296875
+       ]
+      ]
+     },
+     {
+      "attempt": 2,
+      "artifact": 478,
+      "review": "the frame is divided by an inner border line at 65% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 2087166691,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1074.5771484375,
+        114.92523956298828,
+        1227.00048828125,
+        265.26739501953125
+       ],
+       [
+        698.9317626953125,
+        95.58324432373047,
+        837.0008544921875,
+        229.37432861328125
+       ]
+      ]
+     },
+     {
+      "attempt": 3,
+      "artifact": 481,
+      "review": "the frame is divided by an inner border line at 37% of its width, with people on both sides",
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 2087166692,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1061.9755859375,
+        170.53445434570312,
+        1233.380859375,
+        334.2862243652344
+       ],
+       [
+        390.950927734375,
+        152.94924926757812,
+        543.8291015625,
+        296.2961730957031
+       ]
+      ]
+     },
+     {
+      "attempt": 4,
+      "artifact": 484,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 2087166693,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        970.5350341796875,
+        117.23019409179688,
+        1134.3380126953125,
+        273.281982421875
+       ],
+       [
+        594.8555908203125,
+        61.66899871826172,
+        751.1787109375,
+        219.2730712890625
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "close_up",
+    "cast": 2,
+    "frame_size": [
+     904,
+     353
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 486,
+      "review": null
+     }
+    ]
+   },
+   {
+    "order": 4,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     903,
+     327
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 486,
+      "review": "found 0 foreground people for 2 scripted people"
+     },
+     {
+      "attempt": 1,
+      "artifact": 493,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 2384917796,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, camera from above, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They rest their hands on the ledge and look through the window together. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        936.5238037109375,
+        109.31741333007812,
+        1111.9637451171875,
+        288.60687255859375
+       ],
+       [
+        542.819091796875,
+        33.68327331542969,
+        697.28662109375,
+        183.861572265625
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "job": 28,
+  "fixture": "episode-b",
+  "page_id": "cedcacaa-4740-4689-a54d-7fe67e328b2a",
+  "pipeline": "comic.hybrid",
+  "job_status": "done",
+  "created": "2026-11-15 22:00:56.631946",
+  "finished": "2026-11-15 22:26:12.650048",
+  "backend": "backend6.txt",
+  "run_status": "done",
+  "phase": "done",
+  "error": null,
+  "route": "composed",
+  "refused_compositions": [
+   "found 3 readable frames for 4 scripted panels; inspect the page borders",
+   "found 2 readable frames for 4 scripted panels; inspect the page borders"
+  ],
+  "composition_prompt_head": "A full-colour Japanese manga page. Read right to left, then down. Exactly FOUR panels: four rows from top to bottom (top: one panel; upper middle: one panel; lower middle: one panel; bottom: one panel). Thin black outer frames and clean white gutters; horizontal tier gutters are wider than vertical ",
+  "panels": [
+   {
+    "order": 1,
+    "shot": "wide",
+    "cast": 2,
+    "frame_size": [
+     902,
+     172
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 514,
+      "review": "found 0 foreground people for 2 scripted people"
+     },
+     {
+      "attempt": 1,
+      "artifact": 515,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1948219313,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, wide establishing view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They notice that the wooden door is open. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A wide view of the whole window, both people standing behind the ledge. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        973.5689697265625,
+        103.51123046875,
+        1108.5355224609375,
+        240.42852783203125
+       ],
+       [
+        515.1412963867188,
+        77.55807495117188,
+        635.2435913085938,
+        207.14669799804688
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 2,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     902,
+     410
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 519,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe"
+     },
+     {
+      "attempt": 1,
+      "artifact": 526,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 925216874,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Mira smiles and Jun glances toward the door. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        1124.2724609375,
+        75.4825668334961,
+        1308.16064453125,
+        255.69332885742188
+       ],
+       [
+        353.0999755859375,
+        109.00088500976562,
+        522.0269775390625,
+        293.3324890136719
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 3,
+    "shot": "close_up",
+    "cast": 2,
+    "frame_size": [
+     902,
+     378
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 530,
+      "review": "extra comparable foreground people were detected; character assignment is unsafe"
+     },
+     {
+      "attempt": 1,
+      "artifact": 535,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 3231216163,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, close-up view, eye-level camera, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. Their surprised faces look toward the warm interior. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. A close view of the face, from the shoulders up. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        59.27789306640625,
+        0.0,
+        255.95870971679688,
+        164.6891632080078
+       ],
+       [
+        298.50286865234375,
+        27.5750732421875,
+        478.76495361328125,
+        206.52197265625
+       ]
+      ]
+     }
+    ]
+   },
+   {
+    "order": 4,
+    "shot": "bust",
+    "cast": 2,
+    "frame_size": [
+     902,
+     242
+    ],
+    "attempts": [
+     {
+      "attempt": 0,
+      "artifact": 539,
+      "review": "found 0 foreground people for 2 scripted people"
+     },
+     {
+      "attempt": 1,
+      "artifact": 546,
+      "review": null,
+      "drawn_size": [
+       1536,
+       640
+      ],
+      "seed": 1222967980,
+      "prompt": "One continuous anime illustration filling the image edge to edge. Drawn in full-colour Japanese manga line art: detailed hand-drawn anime illustration, clean black ink line art with bold outlines, flat cel shading with crisp shadow edges, and a background drawn in the same line art and flat colours. Episode style: .\nThe complete foreground cast has 2 people; show every member together. One camera view of one moment in one uninterrupted physical space. Show all scripted people together, visible at the same time in this single view. No inset portraits, separate views, dividing lines or inner panels.\n1girl, 1boy, smile, looking at another, Mira on the right and Jun on the left., bookstore, window, potted plant, daylight, waist-up view, camera from above, soft light, morning. A quiet bookshop window behind a waist-high stone ledge. The wooden door, glass panes, bookshelves and potted plants remain in the same physical space. Soft morning light. They rest their hands on the ledge and look through the window together. Mira, the red-haired woman in a red cardigan over a white shirt and Jun, the black-haired man in a blue shirt. They share one uninterrupted physical space, Mira on the right and Jun on the left. Framed from the waist up behind the broad stone ledge, heads, shoulders and hands in view. Show natural adult facial proportions, relaxed gestures, the window mullions, books and leaves. Believable morning light. No separate portraits or extra figures. The girl with short red hair stands on the right; the boy with short black hair stands on the left. Exactly two foreground people: Mira, Jun. Each appears once, with one head and one body.\nCharacter appearances for this frame (these outfits take precedence over sheet clothes and prose):\nMira: 1girl, adult, short red hair, green eyes, red cardigan, white shirt, black skirt.\nJun: 1boy, short black hair, brown eyes, blue shirt, black pants.\nArtwork only. No speech balloons, captions, lettering, text or background bystanders.",
+      "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact, signature, artist name, speech balloon, speech bubble, dialogue text, panel inside a panel, extra panel borders, split panel, text, lettering, comic page, manga page, multiple panels, split screen, inset portrait, collage, multiple views, dividing lines, inner borders, duplicate people, extra people, extra heads, painterly, painting, watercolor, oil painting, photorealistic, realistic, 3d, depth of field, bokeh, blurry background, soft focus, haze",
+      "drawn_faces": [
+       [
+        365.5478515625,
+        97.92019653320312,
+        550.7546997070312,
+        290.33660888671875
+       ],
+       [
+        919.9306640625,
+        82.59569549560547,
+        1097.9901123046875,
+        258.17120361328125
+       ]
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]
