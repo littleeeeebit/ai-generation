@@ -436,28 +436,56 @@ def test_a_redraw_is_cut_back_where_its_faces_are_and_a_close_up_too_tall_keeps_
     assert box[0] + 150 == round(500 * 1000 / 1024)
 
 
-def test_a_frame_drawn_alone_is_cut_closer_until_its_nearest_face_reaches_the_scripted_shot():
-    # Live: a waist-up two-shot drawn at 1344×768 for a 518×295 frame came back as small figures
-    # behind a potted plant, the nearest face 0.19 of the frame's height for the bust's 0.33.
+@pytest.mark.parametrize('shot', ['close_up', 'bust', 'cowboy', 'full_body'])
+@pytest.mark.parametrize('faces', [
+    [(600, 120, 640, 160)],  # one small figure
+    [(560, 120, 640, 210), (760, 110, 860, 215)],  # a two-shot, the nearer face lower
+    [(200, 300, 230, 330), (900, 100, 1000, 200)],  # a far small face low, a near one high
+])
+def test_a_frame_drawn_alone_is_cut_closer_only_while_every_figure_keeps_its_scripted_extent(shot, faces):
+    # Property: the closer cut keeps, below each face's top, the shot's reach in that face's heights
+    # (a full-body figure as tall as the proportion check accepts keeps its feet), and HEADROOM face
+    # heights above the highest face. Live: a waist-up two-shot drawn at 1344×768 for a 518×295 frame
+    # came back as small figures behind a potted plant, its nearest face 0.19 of the frame's height.
     drawn, frame = (1344, 768), (518, 295)
-    faces = [(560, 120, 640, 210), (760, 110, 860, 215)]
-    scaled, box = hybrid.cover(drawn, frame, faces, hybrid.shot_face('1girl, 1boy, bust'))
+    size = hybrid.shot_size(f'1girl, {shot}, smile')
+    assert size == (hybrid.SHOT_FACE[shot], hybrid.SHOT_REACH[shot])
+    scaled, box = hybrid.cover(drawn, frame, faces, size)
     k = scaled[0] / drawn[0]
-    assert (215 - 110) * k / frame[1] == pytest.approx(1 / 3, abs=.01)
-    # Both faces stay in the cut, centred across, the highest one HEADROOM face heights below its top.
-    assert box[0] <= 560 * k and box[2] >= 860 * k
-    assert box[1] == round(110 * k - hybrid.HEADROOM * 105 * k)
+    assert box[3] - box[1] == frame[1] and k <= 1
+    for x0, y0, x1, y1 in faces:
+        assert box[0] <= x0 * k and x1 * k <= box[2]
+        assert box[3] >= min((y0 + size[1] * (y1 - y0)) * k, scaled[1]) - 1
+    tallest = max(f[3] - f[1] for f in faces)
+    assert box[1] <= max(0, min(f[1] for f in faces) * k - hybrid.HEADROOM * tallest * k) + 1
+    # The cut only ever moves closer than the plain cover, and never past the shot's share.
+    assert k >= hybrid.cover(drawn, frame)[0][0] / drawn[0] - 1e-9
+    assert tallest * k / frame[1] <= size[0] + .01
+
+
+def test_a_full_body_figure_keeps_its_feet_and_a_bust_still_comes_closer():
+    drawn, frame, face = (1344, 768), (518, 295), [(600, 120, 640, 160)]
+    scaled, box = hybrid.cover(drawn, frame, face, hybrid.shot_size('full_body'))
+    k = scaled[0] / drawn[0]
+    assert box[3] / k >= 420  # feet 7.5 face heights below the face's top stay in the cut
+    assert hybrid.SHOT_REACH['full_body'] == hybrid.HEADS_MAX
+    # A waist-up two-shot still comes closer than the plain cover, as far as its waist allows.
+    two = [(560, 120, 640, 210), (760, 110, 860, 215)]
+    (sw, _), cut = hybrid.cover(drawn, frame, two, hybrid.shot_size('bust'))
+    assert sw > hybrid.cover(drawn, frame, two)[0][0] * 1.5
+    assert 105 * sw / drawn[0] / frame[1] == pytest.approx(1 / (hybrid.HEADROOM + hybrid.SHOT_REACH['bust']), abs=.01)
     # Never enlarged past the drawing's own pixels, nor so close that a face leaves the cut.
-    big = hybrid.cover((1216, 832), (908, 623), [(300, 200, 360, 260)], 1 / 3)[0]
+    big = hybrid.cover((1216, 832), (908, 623), [(300, 200, 360, 260)], hybrid.shot_size('close_up'))[0]
     assert big[0] <= 1216
-    apart = hybrid.cover(drawn, frame, [(100, 300, 160, 360), (1180, 300, 1240, 360)], 1 / 3)[1]
+    apart = hybrid.cover(drawn, frame, [(100, 300, 160, 360), (1180, 300, 1240, 360)], hybrid.shot_size('bust'))[1]
     assert apart[2] - apart[0] == frame[0]
-    # A face already near the shot's share, a wide shot and a drawing without faces cut as before.
+    # A face already near the shot's size, a wide shot and a drawing without faces cut as before.
     near = [(560, 100, 700, 330)]
-    assert hybrid.cover(drawn, frame, near, 1 / 3) == hybrid.cover(drawn, frame, near)
-    assert hybrid.shot_face('2girls, wide') is None and hybrid.cover(drawn, frame, (), 1 / 3) == hybrid.cover(drawn, frame)
+    assert hybrid.cover(drawn, frame, near, hybrid.shot_size('bust')) == hybrid.cover(drawn, frame, near)
+    assert hybrid.shot_size('2girls, wide') is None
+    assert hybrid.cover(drawn, frame, (), hybrid.shot_size('bust')) == hybrid.cover(drawn, frame)
     # A close-up is not mistaken for a tag that only contains its words.
-    assert hybrid.shot_face('close_up_of_a_hand') is None and hybrid.shot_face('smile, close_up') == 1 / 2
+    assert hybrid.shot_size('close_up_of_a_hand') is None and hybrid.shot_size('smile, close_up')[0] == 1 / 2
 
 
 def test_a_frame_drawn_alone_names_the_pages_line_art_style_in_its_colour_mode():

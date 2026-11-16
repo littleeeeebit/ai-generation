@@ -212,7 +212,7 @@ class ComicHybrid:
                 self._progress(req,ctx,f'redraw:{pi}:{attempt}',analysis=analysis)
                 if 'drawn_faces' not in receipt:
                     receipt['drawn_faces']=[list(b) for b,_ in self.faces.detect(self._image(ctx,redrawn))]
-                scaled,cut_box=hybrid.cover((w,h),(fw,fh),receipt['drawn_faces'],hybrid.shot_face(req.panels[pi].description))
+                scaled,cut_box=hybrid.cover((w,h),(fw,fh),receipt['drawn_faces'],hybrid.shot_size(req.panels[pi].description))
                 drawing=(self._image(ctx,redrawn),scaled[0]/w,cut_box)
                 # The canonical outline now supplies rectangular layout borders. Keeping the old
                 # raster sides also kept ticks from discarded dividers and neighbouring pictures.

@@ -726,9 +726,9 @@ def test_current_outfits_reach_every_rendering_route_and_each_characters_correct
             return frames(image, count, requested)
         monkeypatch.setattr(hybrid, 'frame_polygons', readable)
     cut, cuts = hybrid.cover, []
-    def cover(drawn, size, faces=(), face=None):
-        cuts.append(face)
-        return cut(drawn, size, faces, face)
+    def cover(drawn, size, faces=(), shot=None):
+        cuts.append(shot)
+        return cut(drawn, size, faces, shot)
     monkeypatch.setattr(hybrid, 'cover', cover)
     ep = episode(w)
     lead = w.input['lead_ids'][0]
@@ -763,7 +763,7 @@ def test_current_outfits_reach_every_rendering_route_and_each_characters_correct
         assert cuts[0] is None
         if route == 'assembly':
             assert 'red jacket' in redraws[1]['prompt'] and 'blue sweater' not in redraws[1]['prompt']
-            assert 'thigh-up view' in redraws[1]['prompt'] and cuts == [None, hybrid.SHOT_FACE['cowboy']]
+            assert 'thigh-up view' in redraws[1]['prompt'] and cuts == [None, hybrid.shot_size('cowboy')]
 
 
 @pytest.mark.parametrize('failure', ['missing', 'extra', 'heads', 'torso', 'pose_head'])

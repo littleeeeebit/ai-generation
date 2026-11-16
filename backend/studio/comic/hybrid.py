@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 
-from studio.comic import identity, layouts, staging, prompts
+from studio.comic import identity, layouts, pagelayout, staging, prompts
 from studio.engine.preprocess import RTMW_THRESHOLD
 from studio.engine.tags import render as tag_text
 
@@ -597,24 +597,28 @@ ZOOM_FROM = 1.15
 HEADROOM = .6
 
 
-def cover(drawn, size, faces=(), face=None):
+def cover(drawn, size, faces=(), shot=None):
     """How a picture `drawn` big is cut to `size` without stretching: scaled uniformly to `scaled`,
     the least that covers `size`, and cut at the `box` of that size. The box is centred, then moved
     along the cut side just enough to hold the `faces` (boxes in `drawn`). Faces longer than the cut
     keep their top across a too-short cut (manga's eye strip: brows and eyes), their middle across
     a too-narrow one. Live: a close-up drawn at 1536×640 for a frame 4.8 wide to tall was cut through
     the eyes, and its first drawing failed the people check on the chin and shirt the centre kept.
-    `face`: the scripted shot's face share of the cut's height (SHOT_FACE). A drawing whose tallest
-    face falls short of it is scaled up until it reaches it, as long as every face still fits and the
-    drawing is never enlarged past its own pixels, and the cut is centred across the faces. Live, frames
-    drawn alone showed a scripted waist-up two-shot as small figures behind a large potted plant."""
+    `shot`: (face share, reach) of the scripted shot (shot_size). A drawing whose tallest face falls
+    short of the share is scaled up toward it, as long as every face still fits, every face's body
+    keeps `reach` face heights below the face's top (a full-body figure its feet), and the drawing is
+    never enlarged past its own pixels; the cut is centred across the faces. Live, frames drawn alone
+    showed a scripted waist-up two-shot as small figures behind a large potted plant."""
     k = max(size[0] / drawn[0], size[1] / drawn[1])
     closer = False
-    if face and faces:
+    if shot and faces:
+        face, reach = shot
         tallest = max(f[3] - f[1] for f in faces)
         span = [max(f[axis + 2] for f in faces) - min(f[axis] for f in faces) for axis in (0, 1)]
+        top = min(f[1] for f in faces) - HEADROOM * tallest
+        bottom = max(f[1] + reach * (f[3] - f[1]) for f in faces)
         want = min(face * size[1] / max(1, tallest), 1.0,
-                   size[0] / max(1, span[0] + tallest), size[1] / max(1, span[1] + HEADROOM * tallest))
+                   size[0] / max(1, span[0] + tallest), size[1] / max(1, bottom - top))
         if want > k * ZOOM_FROM:
             k, closer = want, True
     scaled = (max(size[0], round(drawn[0] * k)), max(size[1], round(drawn[1] * k)))
@@ -657,16 +661,21 @@ FRAME_STYLE_NEGATIVE = ("painterly, painting, watercolor, oil painting, photorea
 # told that anyone farther back is smaller by distance (live, 2026-11-15), MOSS kept the small figures
 # (faces .19 for .33) and filled solo close-ups with bystanders and a second Mira.
 SHOT_FACE = {'close_up': 1 / 2, 'bust': 1 / 3, 'cowboy': 1 / 4, 'full_body': 1 / 7}
+# How far below the top of each face box the scripted shot shows its person, in face box heights:
+# a full-body shot a figure as tall as the proportion check accepts (HEADS_MAX), the others the
+# scaffold's share of that (pagelayout.BODY: close-up 1.6, bust 3, cowboy 5 of full body's 7.6 head
+# heights). The face share alone cut the feet off a full-body figure 7.5 face heights tall.
+SHOT_REACH = {shot: HEADS_MAX * pagelayout.BODY[shot] / pagelayout.BODY['full_body'] for shot in SHOT_FACE}
 
 
 def frame_style(description: str) -> str:
     return FRAME_STYLE.format(colour='black-and-white' if description.startswith('monochrome, greyscale, ') else 'full-colour')
 
 
-def shot_face(description: str) -> float | None:
-    """The scripted shot's face share (SHOT_FACE); None for a wide shot or an unscripted camera."""
+def shot_size(description: str) -> tuple[float, float] | None:
+    """The scripted shot's (face share, reach) for cover; None for a wide shot or an unscripted camera."""
     tags = {t.strip() for t in description.split(',')}
-    return next((SHOT_FACE[s] for s in SHOT_FACE if s in tags), None)
+    return next(((SHOT_FACE[s], SHOT_REACH[s]) for s in SHOT_FACE if s in tags), None)
 
 
 def outline(a: np.ndarray) -> tuple[int, int, int, int]:
