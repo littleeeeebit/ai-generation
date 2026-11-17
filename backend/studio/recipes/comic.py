@@ -101,6 +101,7 @@ from studio.engine import tags
 from studio.engine import comic_dependencies
 from studio.engine.detect import FaceDetector
 from studio.engine.llm import ExpandError
+from studio.engine.timing import reset_peak
 from studio.pipelines import anima_base, upscale_seedvr2
 from studio.pipelines.anima_base import Expand
 from studio.pipelines.base import ArtifactRef, Cancelled, Output, RunContext
@@ -571,8 +572,7 @@ class ComicBalloonArt:
             image_req = {"source": it.source, "geometry": it.geometry}
             crop_id, crop_mask, mask_id = ctx.step("comic.balloon_crop", image_req)
             ctx.engine.offload()  # release competing small models before the masked GPU pass
-            if torch.cuda.is_available():
-                torch.cuda.reset_peak_memory_stats()
+            reset_peak()  # this pass's own peak; the job's is kept
             start = time.monotonic()
             ids = ctx.step("inpaint.anima", {"source": crop_id, "mask": crop_mask, "prompt": it.prompt,
                            "negative_prompt": bubbles.BALLOON_NEGATIVE, "strength": .55, "batch": 1,

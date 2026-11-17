@@ -49,6 +49,34 @@ def test_outside_a_job_nothing_is_recorded_and_an_idle_block_is_left_out():
     assert rec.summary(2.0, None)["phases"] == {"sampling": 2.0}
 
 
+def test_the_job_peak_survives_a_pipeline_resetting_the_counters_per_phase(monkeypatch):
+    class Cuda:  # torch.cuda's peak counters, as H3's per-phase log resets them
+        alloc, reserved = 0, 0
+
+        def is_available(self):
+            return True
+
+        def max_memory_allocated(self):
+            return self.alloc
+
+        def max_memory_reserved(self):
+            return self.reserved
+
+        def reset_peak_memory_stats(self):
+            self.alloc = self.reserved = 0
+
+    cuda = Cuda()
+    monkeypatch.setitem(timing.sys.modules, "torch", type("Torch", (), {"cuda": cuda}))
+
+    def job():
+        cuda.alloc, cuda.reserved = 7, 8  # sampling
+        timing.reset_peak()
+        cuda.alloc, cuda.reserved = 3, 9  # decode: a lower allocation peak, a higher reserve
+        return timing.job_peaks()
+
+    assert timing.run(timing.Recorder(), job) == (7, 9)
+
+
 class TimedPipeline:
     name = "timed"
     Request = FakeRequest

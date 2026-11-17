@@ -179,9 +179,9 @@ class JobQueue:
         try:
             self._drain(job, loop, pipeline, req, ctx)
         finally:
-            if cuda:
-                self._peak = torch.cuda.max_memory_allocated() / 2**30
-                self._peak_reserved = torch.cuda.max_memory_reserved() / 2**30
+            if cuda:  # across the resets of a pipeline that logs a peak per phase (H3)
+                allocated, reserved = timing.job_peaks()
+                self._peak, self._peak_reserved = allocated / 2**30, reserved / 2**30
 
     def _memory(self) -> dict[str, float] | None:
         """The job's reserve peak and what stays on the GPU after it, read after the job's last

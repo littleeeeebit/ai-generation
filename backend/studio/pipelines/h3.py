@@ -30,7 +30,7 @@ from pydantic import (
 )
 
 from studio import storage
-from studio.engine import lora
+from studio.engine import lora, timing
 from studio.engine import tagger as tagger_mod
 from studio.engine.h3 import CANVAS_MAX_PIXELS as MAX_PIXELS
 from studio.engine.h3 import CANVAS_MULTIPLE as MULTIPLE
@@ -328,18 +328,21 @@ class H3Base:
             if not ref._path.is_file():
                 raise lora.LoraError(f"LoRA {ref.name!r} was removed after the job was queued")
             patches.append(lora.H3Patch(ref._path, ref.name, ref.strength))
-        lora.h3_apply(models.transformer, models.studio_lora, patches)
+        with timing.phase("LoRA merge"):
+            lora.h3_apply(models.transformer, models.studio_lora, patches)
 
-        ids, tags, vision = h3.presentation(models.tokenizer, models.processor, prompt, images)
-        embeds = h3.encode(models.folder, models.processor, ids, vision)
+        with timing.phase("text encode"):  # the encoder streams from disk per job
+            ids, tags, vision = h3.presentation(models.tokenizer, models.processor, prompt, images)
+            embeds = h3.encode(models.folder, models.processor, ids, vision)
         ctx.check_cancel()
-        with on_gpu(models.vae):
+        with timing.phase("VAE encode"), on_gpu(models.vae):
             conds = [h3.encode_image(models.vae, im) for im in images]
         progress("encode", 1.0)
         _vram("encoded")
         ctx.check_cancel()
 
         def on_step(i: int, n: int) -> None:
+            timing.step()
             progress("sample", i / n)
             ctx.check_cancel()
 
@@ -347,10 +350,11 @@ class H3Base:
         # took over 18 min for one) must still stop within a block of Cancel.
         hooks = [b.register_forward_pre_hook(lambda *_: ctx.check_cancel()) for b in models.transformer.transformer_blocks]
         try:
-            rows, audio_rows = h3.sample(
-                models.transformer, embeds, tags, conds, req.anchors, req.frames, size, req.steps,
-                req.video_shift, req.audio_shift, req.seed, on_step,
-            )  # fmt: skip
+            with timing.phase("sampling"):
+                rows, audio_rows = h3.sample(
+                    models.transformer, embeds, tags, conds, req.anchors, req.frames, size, req.steps,
+                    req.video_shift, req.audio_shift, req.seed, on_step,
+                )  # fmt: skip
         finally:
             for h in hooks:
                 h.remove()
@@ -362,9 +366,11 @@ class H3Base:
             if ctx.cancel.is_set():
                 raise Cancelled
 
-        video = h3.decode_video(models.vae, rows, req.frames, size, on_tile)
+        with timing.phase("VAE decode"):
+            video = h3.decode_video(models.vae, rows, req.frames, size, on_tile)
         _vram("decoded")
-        audio =None if req.mute else h3.decode_audio(models.audio_vae, audio_rows, req.frames).numpy()
+        with timing.phase("audio decode"):
+            audio = None if req.mute else h3.decode_audio(models.audio_vae, audio_rows, req.frames).numpy()
         progress("audio", 1.0)
         return video, audio
 
@@ -381,7 +387,7 @@ def _vram(when: str) -> None:
     log.info("h3 %s: allocated %.2f GiB, reserved %.2f GiB, peak %.2f GiB", when,
              torch.cuda.memory_allocated() / gib, torch.cuda.memory_reserved() / gib,
              torch.cuda.max_memory_allocated() / gib)  # fmt: skip
-    torch.cuda.reset_peak_memory_stats()
+    timing.reset_peak()
     trace = os.environ.get("STUDIO_H3_MEMTRACE")  # diagnosis: the sampling phase's allocations
     if trace and when == "encoded":
         torch.cuda.memory._record_memory_history(max_entries=200_000)
