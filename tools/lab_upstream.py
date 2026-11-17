@@ -1,0 +1,388 @@
+"""The optimization lab's upstream record: pinned revisions and the inventory derived from them.
+
+python tools/lab_upstream.py lock        # writes docs/lab/lock.json (network: codeload.github.com, huggingface.co)
+python tools/lab_upstream.py inventory   # writes docs/lab/inventory.json from the pinned trees (no network once cached)
+
+`lock` fetches each pinned upstream at its commit into artifacts/lab/upstream/ (read as data, never run),
+collects every model, ComfyUI and custom-node reference its manifests and workflows make, and resolves each
+Hugging Face repository to the commit it is at now plus each referenced file's LFS sha256. A reference that
+cannot be resolved keeps `revision: null` and a `blocker`; nothing is filled in by guess. The studio's own
+fetch entries (backend/studio/engine/catalogue.py) are pinned already and are copied with their revisions.
+
+`inventory` lists every Panorama Stickers node, capability and example workflow and every Freefield app
+(ready, template, IC-LoRA, draft), each with the implementation task it belongs to and an observable
+acceptance case; the model-free smoke entries are listed separately.
+"""
+
+import argparse
+import hashlib
+import importlib.metadata as md
+import io
+import json
+import re
+import sys
+import tarfile
+import urllib.error
+import urllib.request
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / "artifacts" / "lab" / "upstream"
+DOCS = ROOT / "docs" / "lab"
+# Resolved on 2026-11-17 from each default branch's head; changing a pin is a reviewed edit here.
+UPSTREAMS = {
+    "panorama-stickers": ("nomadoor/ComfyUI-Panorama-Stickers", "6db991a7ef077170ce51a2f32e29737678285183"),
+    "freefield": ("neuregex/freefield", "f0c2358a46c7008ff8503d4324b6cc8bc7657e75"),
+    "comfyui-freefield": ("neuregex/ComfyUI-freefield", "56c2f6bb435510d1bb36b6c6218488052d974381"),
+}
+STUDIO_PACKAGES = ("torch", "diffusers", "transformers", "safetensors", "accelerate", "comfy-kitchen", "sageattention",
+                   "triton-windows", "huggingface-hub", "numpy", "pillow", "imageio-ffmpeg", "psutil", "nvidia-ml-py",
+                   "fastapi", "sqlmodel")
+HF_URL = re.compile(r"https://huggingface\.co/([^/]+/[^/]+)/resolve/([^/]+)/(.+)")
+
+
+def get(url: str, timeout: int = 60) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "studio-lab"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def tree(name: str) -> Path:
+    """The pinned upstream unpacked under artifacts/lab/upstream/<name>@<sha12>, fetched once."""
+    repo, sha = UPSTREAMS[name]
+    dest = CACHE / f"{name}@{sha[:12]}"
+    if (dest / ".tarball-sha256").is_file():
+        return dest
+    data = get(f"https://codeload.github.com/{repo}/tar.gz/{sha}", timeout=600)
+    dest.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(data)) as tf:
+        for m in tf.getmembers():
+            parts = m.name.split("/")[1:]  # drop the archive's <repo>-<sha> top folder
+            if not parts or not (m.isfile() or m.isdir()) or ".." in parts:
+                continue  # links and anything climbing out are skipped: this is data, not a checkout
+            target = dest.joinpath(*parts)
+            if m.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(tf.extractfile(m).read())
+    (dest / ".tarball-sha256").write_text(hashlib.sha256(data).hexdigest())
+    return dest
+
+
+def read_json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def freefield_apps() -> list[dict]:
+    root = tree("freefield")
+    return [read_json(p) for p in sorted((root / "apps").glob("*/app.json"))]
+
+
+def panorama_workflows() -> dict[str, dict]:
+    root = tree("panorama-stickers")
+    return {p.name: read_json(p) for p in sorted((root / "example_workflows").glob("*.json"))}
+
+
+def workflow_nodes(w: dict) -> list[dict]:
+    """A UI-format workflow's nodes, its subgraphs' included."""
+    return w.get("nodes", []) + [n for d in w.get("definitions", {}).get("subgraphs", []) for n in d.get("nodes", [])]
+
+
+# ---- lock ----------------------------------------------------------------------------------------
+
+def model_refs() -> dict[tuple[str, str], dict]:
+    """(repo, file) -> what refers to it: Freefield manifests and Panorama workflow model links."""
+    refs: dict[tuple[str, str], dict] = {}
+    for a in freefield_apps():
+        for m in a["models"]:
+            r = refs.setdefault((m["repo"], m["file"]), {"license": m["license"], "gated": bool(m.get("gated")),
+                                                          "gb": m["gb"], "requested_revision": None, "used_by": []})
+            r["used_by"].append(f"freefield:{a['id']}")
+    for name, w in panorama_workflows().items():
+        for n in workflow_nodes(w):
+            for m in n.get("properties", {}).get("models") or []:
+                hit = HF_URL.match(m.get("url", ""))
+                if not hit:
+                    continue
+                repo, rev, file = hit.groups()
+                r = refs.setdefault((repo, file), {"license": None, "gated": None, "gb": None, "used_by": []})
+                r["requested_revision"] = rev
+                tag = f"panorama:{name}"
+                if tag not in r["used_by"]:
+                    r["used_by"].append(tag)
+    return refs
+
+
+def hf_repo(repo: str, cache: dict) -> dict | None:
+    if repo not in cache:
+        try:
+            cache[repo] = json.loads(get(f"https://huggingface.co/api/models/{repo}?blobs=true"))
+        except urllib.error.HTTPError as e:
+            cache[repo] = {"error": f"HTTP {e.code}"}
+    return cache[repo]
+
+
+def resolve_models() -> list[dict]:
+    cache: dict = {}
+    out = []
+    for (repo, file), ref in sorted(model_refs().items()):
+        info = hf_repo(repo, cache)
+        row = {"repo": repo, "file": file, **ref, "revision": None, "lfs_sha256": None, "size": None}
+        if "error" in info:
+            row["blocker"] = f"repository metadata unavailable ({info['error']})"
+        else:
+            sib = {s["rfilename"]: s for s in info.get("siblings", [])}.get(file)
+            row["hf_gated"] = info.get("gated")
+            if sib is None:
+                row["blocker"] = f"file absent at {info['sha'][:12]}"
+            else:
+                row["revision"] = info["sha"]
+                row["lfs_sha256"] = (sib.get("lfs") or {}).get("sha256")
+                row["size"] = (sib.get("lfs") or {}).get("size", sib.get("size"))
+                if row.get("requested_revision") not in (None, "main", info["sha"]):
+                    row["note"] = f"the workflow names revision {row['requested_revision']}"
+        out.append(row)
+    return out
+
+
+def github_commit(repo: str, sha: str) -> dict:
+    try:
+        c = json.loads(get(f"https://api.github.com/repos/{repo}/commits/{sha}"))
+        return {"repo": repo, "commit": c["sha"], "date": c["commit"]["committer"]["date"]}
+    except urllib.error.HTTPError as e:
+        return {"repo": repo, "commit": None, "requested": sha, "blocker": f"commit not found (HTTP {e.code})"}
+
+
+def comfy_pins() -> dict:
+    ff = tree("freefield")
+    pin = re.search(r'COMFYUI_COMMIT = "([0-9a-f]{40})"', (ff / "infra" / "common.py").read_text(encoding="utf-8"))
+    nodes = {}
+    for a in freefield_apps():
+        for c in a.get("custom_nodes", []):
+            nodes.setdefault((c["repo"].removeprefix("https://github.com/"), c["commit"]), []).append(a["id"])
+    saved = set()
+    for name, w in panorama_workflows().items():
+        for n in workflow_nodes(w):
+            p = n.get("properties", {})
+            if p.get("cnr_id") not in (None, "comfy-core") and p.get("ver"):
+                saved.add((p["cnr_id"], p["ver"], name))
+    pano = tree("panorama-stickers")
+    need = re.search(r'"requires-comfyui" = "([^"]+)"', (pano / "pyproject.toml").read_text(encoding="utf-8"))
+    return {
+        "comfyui": [{**github_commit("comfyanonymous/ComfyUI", pin.group(1)), "declared_by": "freefield infra/common.py"},
+                    {"repo": "comfyanonymous/ComfyUI", "commit": None, "constraint": need.group(1),
+                     "declared_by": "panorama-stickers pyproject.toml",
+                     "blocker": "a version range, not a revision; the Freefield pin is the only immutable ComfyUI revision"}],
+        "custom_nodes": [{**github_commit(r, s), "used_by": ids} for (r, s), ids in sorted(nodes.items())],
+        "saved_in_workflows": [{"cnr_id": c, "ver": v, "workflow": w,
+                                "note": "the node pack version the example was saved with; informational"}
+                               for c, v, w in sorted(saved)],
+    }
+
+
+def studio_env() -> dict:
+    import platform
+
+    pkgs = {}
+    for p in STUDIO_PACKAGES:
+        try:
+            pkgs[p] = md.version(p)
+        except md.PackageNotFoundError:
+            pkgs[p] = None
+    return {"python": platform.python_version(), "packages": pkgs}
+
+
+def studio_models() -> list[dict]:
+    sys.path.insert(0, str(ROOT / "backend"))
+    from studio.engine.catalogue import CODE, ENTRIES
+
+    return ([{"entry": k, "repo": e.repo, "revision": e.revision, "dir": e.dir} for k, e in sorted(ENTRIES.items())]
+            + [{"entry": k, "repo": c.repo, "commit": c.commit, "dir": c.dir} for k, c in sorted(CODE.items())])
+
+
+def lock() -> dict:
+    ups = []
+    for name, (repo, sha) in UPSTREAMS.items():
+        root = tree(name)
+        meta = json.loads(get(f"https://api.github.com/repos/{repo}"))
+        ups.append({"name": name, "repo": repo, "commit": sha, "license": (meta.get("license") or {}).get("spdx_id"),
+                    "tarball_sha256": (root / ".tarball-sha256").read_text().strip()})
+    models = resolve_models()
+    pins = comfy_pins()
+    blockers = [f"model {m['repo']}/{m['file']}: {m['blocker']}" for m in models if m.get("blocker")]
+    blockers += [f"{k} {x['repo']}: {x['blocker']}" for k in ("comfyui", "custom_nodes") for x in pins[k] if x.get("blocker")]
+    return {"resolved_on": date.today().isoformat(), "upstreams": ups, **pins, "models": models,
+            "studio_models": studio_models(), "studio_env": studio_env(), "unresolved": blockers}
+
+
+# ---- inventory -----------------------------------------------------------------------------------
+
+# Denoise-model family -> (implementation task, what the studio has for it today).
+FAMILIES = [
+    ("flux3-image-klein", "impl-flux3-klein", "none"),
+    ("ltx-2.5-22b", "impl-ltx25", "none"),
+    ("qwen_image_edit_2509", "impl-qwen-image-edit-2509", "none"),
+    ("minimax_h3_fl2va_pruned", "impl-h3-official", "partial: t2va/i2va/fl2va.h3 load the DaSiWa Hybrid v2, not this file; euler only"),
+    ("minimax_h3_ref2va_pruned", "impl-h3-official", "partial: ref2va.h3 loads the DaSiWa Hybrid v2, not this file"),
+    ("wan2.1_i2v_480p_14B", "impl-wan21-i2v", "none (the studio's Wan is the 2.2 DaSiWa Lightspeed i2v)"),
+    ("wan2.2_fun_camera", "impl-wan22-fun-camera", "none"),
+    ("krea2_turbo", "impl-krea2-turbo", "none"),
+    ("seedvr2_3b_int8", "impl-seedvr2-int8", "partial: upscale.seedvr2 runs the 3B FP8 file through the CLI"),
+    ("moss_image_sft", "impl-moss-upstream", "partial: t2i.moss runs the SFT INT8 file; no er_sde sampler"),
+    ("wan_animate_2", "impl-wan-animate-2", "none"),
+    ("minimax_music3", "impl-minimax-music3", "none"),
+    ("SCAIL_2", "impl-scail2", "none"),
+    ("z_image_turbo", "impl-z-image-turbo", "none"),
+]
+# Apps whose models are not denoisers (estimators, matting, interpolation, audio in one file).
+AUX = {"depth-map": "impl-aux-moge2", "remove-bg": "impl-aux-birefnet", "video-remove-bg": "impl-aux-birefnet",
+       "smooth": "impl-aux-film", "sfx": "impl-stable-audio3"}
+IC_LORA = {"genjutsu", "reframe", "sdr-hdr", "mixed-media", "dub"}
+OUTPUT_CHECK = {"image": "a decodable image, not uniform (pixel std > 2)",
+                "video": "a decodable MP4 whose frame count and fps match the requested duration",
+                "audio": "a decodable audio stream of non-zero RMS and the requested duration"}
+
+
+def app_tasks(a: dict) -> list[str]:
+    if a["id"] in AUX:
+        return [AUX[a["id"]]]
+    files = " ".join(m["file"] for m in a["models"] if m["phase"].startswith("denoise") and m["dir"] != "loras")
+    tasks = [t for key, t, _ in FAMILIES if key in files]
+    return list(dict.fromkeys(tasks)) or (["impl-smoke"] if not a["models"] else ["unassigned"])
+
+
+def app_kind(a: dict) -> str:
+    if not a["models"]:
+        return "smoke"
+    if a["status"] != "ready":
+        return a["status"]
+    if "template_apps.py" in a["source"].get("notes", ""):
+        return "template"
+    return "ic-lora" if a["id"] in IC_LORA else "workflow"
+
+
+def acceptance(a: dict) -> dict:
+    kinds = sorted({o["type"] for o in a["outputs"]})
+    return {"inputs": a["test"], "expect": [{"type": k, "check": OUTPUT_CHECK.get(k, "a non-empty output")} for k in kinds],
+            "observable": f"run {a['id']} in the studio with these inputs and seed 1; the job ends done and returns "
+                          + " and ".join(kinds) + " passing the checks"}
+
+
+PANO_CAPABILITIES = [
+    # (id, what, source, model-free, acceptance)
+    ("paste-to-erp", "Paste images anywhere on a 360° panorama and shoot an ERP with the background colour around them", "README: Main uses 1", True,
+     "two stickers placed at known yaw/pitch appear at those pixel centres in a 2:1 ERP; the rest is the background colour"),
+    ("erp-outpaint", "Fill the panorama around pasted images with a panorama LoRA (Qwen-Image 2.1)", "README: Main uses 1, step 3", False,
+     "the ERP's masked area is repainted and its left/right edges match within a seam tolerance"),
+    ("frame-cutout", "Shoot part of a panorama with a Frame (perspective) camera", "README: Main uses 2", True,
+     "a perspective shot at a given yaw/pitch/FOV matches a reference reprojection of the ERP within 1 px RMS"),
+    ("sticker-state-return", "Put a fixed shot back where it was shot through sticker_state", "README: Main uses 2, step 3", True,
+     "a shot returned through sticker_state reprojects onto the source ERP with < 1 px drift"),
+    ("world-reshoot", "Turn an image or video into 3D (MoGe 3) and shoot it from another angle", "README: Main uses 3", False,
+     "a camera translated from the source pose produces a shot whose disocclusion mask is non-empty and whose overlap matches the source"),
+    ("world-mesh-splat", "Place meshes and Gaussian splats in the World with parallax", "README: Panorama Studio inputs", True,
+     "a mesh at a known position shifts by the expected parallax when the camera moves"),
+    ("keyframes-video", "Move stickers and the camera with keyframes on a timeline; the video output holds every frame", "README: Make a video", True,
+     "a two-keyframe camera move yields frame_count = length × fps frames with the interpolated pose at the midpoint"),
+    ("video-background", "Use a video as the background panorama", "README: Make a video", True,
+     "an N-frame background video yields an N-frame output in step with it"),
+    ("paint-mask", "Paint and draw masks in the editor and shoot them", "README: Panorama Studio editor", True,
+     "a painted stroke appears in first_frame and its mask in first_frame_mask"),
+    ("erp-180", "Shoot 180° as well as 360° panoramas", "studio_node.py: background_range", True,
+     "background_range 180 yields a 1:1 equirectangular half-sphere"),
+    ("scene-chaining", "Carry one Studio's scene into another and edit upstream objects as overrides", "README: scene input; 2.0.3 notes", True,
+     "a downstream Studio reproduces the upstream shot when unchanged and applies an override when changed"),
+    ("preview", "Look around panorama images, videos or a scene in a separate window", "README: Panorama Preview", True,
+     "the preview node returns its ui payload for an image, a video and a scene without error"),
+    ("seam-prep", "Move the left-right seam to the centre and make a seam-fix mask", "README: Panorama Seam Prep", True,
+     "the output is the input rolled by width/2 (+ offset) and the mask covers seam_width_px around the centre"),
+    ("legacy-nodes", "The earlier Stickers, Cutout and Preview (legacy) nodes still work", "README: Other nodes", True,
+     "each legacy node runs its own example state without error"),
+    ("h3-crossview", "Fill what the original camera never saw with MiniMax H3 Ref2VA (Pika H3 Flex + CrossView-Warp LoRA)", "README: Workflows, pika-h3-flex-moge3-crossview.json", False,
+     "a reshot clip's disoccluded regions are filled; frame count, fps and audio follow the H3 contract"),
+    ("ltx-360vr", "Make a 360° VR video with LTX-2 in three stages", "example_workflows/LTX-2.3_360vr_distilled_3stage.json", False,
+     "a 2:1 video whose left and right edges match within a seam tolerance in every frame"),
+]
+PANO_WORKFLOW_TASKS = {"qwen_image_2.1": "impl-qwen-image-21", "ltx-2": "impl-ltx2-19b", "minimax_h3": "impl-h3-official",
+                       "moge": "impl-aux-moge3"}
+
+
+def ampere_note(file: str) -> str | None:
+    """What a weight format means on the RTX 3080 (compute capability 8.6)."""
+    f = file.lower()
+    if "nvfp4" in f:
+        return "NVFP4 needs Blackwell (compute capability 10+): incompatible here; an INT8 file is a declared substitution"
+    if "fp8" in f:
+        return "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+    return None
+
+
+def pano_nodes() -> list[dict]:
+    root = tree("panorama-stickers") / "comfyui_pano_suite"
+    nodes = []
+    for p in sorted(root.glob("*.py")):
+        text = p.read_text(encoding="utf-8")
+        for m in re.finditer(r"def define_schema\(cls\):(.*?)\n    @classmethod", text, re.S):
+            block = m.group(1)
+            nid = re.search(r'node_id="(\w+)"', block)
+            if not nid:
+                continue
+            ins, _, outs = block.partition("outputs=")
+            nodes.append({"id": nid.group(1), "display_name": (re.search(r'display_name="([^"]+)"', block) or nid).group(1),
+                          "file": p.name, "inputs": re.findall(r'\.Input\(\s*"(\w+)"', ins),
+                          "outputs": re.findall(r'\.Output\(\s*"(\w+)"', outs)})
+    return nodes
+
+
+def inventory() -> dict:
+    nodes = [{**n, "task": f"impl-pano-{n['id'].lower()}", "model_free": True,
+              "acceptance": {"observable": f"{n['id']} runs in the studio's port with the upstream test state and returns "
+                                           f"{', '.join(n['outputs']) or 'its ui payload'} matching the ComfyUI node's output for the same state"}}
+             for n in pano_nodes()]
+    caps = [{"id": c, "what": w, "source": s, "model_free": f, "task": f"impl-pano-{c}", "acceptance": {"observable": a}}
+            for c, w, s, f, a in PANO_CAPABILITIES]
+    flows = []
+    for name, w in panorama_workflows().items():
+        files = [m.get("name", "") for n in workflow_nodes(w) for m in (n.get("properties", {}).get("models") or [])]
+        types = sorted({n.get("type") for n in workflow_nodes(w)} - {None, "MarkdownNote", "Reroute"})
+        tasks = sorted({t for key, t in PANO_WORKFLOW_TASKS.items() if any(key in f.lower() for f in files)}
+                       | {f"impl-pano-{t.lower()}" for t in types if t.startswith("Panorama")})
+        flows.append({"id": name, "node_types": types, "models": sorted(set(files)), "tasks": tasks,
+                      "ampere": sorted({f"{f}: {n}" for f in files if (n := ampere_note(f))}),
+                      "acceptance": {"observable": f"the studio's port of {name} runs with the workflow's own widget values and seed "
+                                                   "and its output matches the workflow's output contract (size, frame count, fps)"}})
+    apps = [{"id": a["id"], "name": a["name"], "section": a["section"], "status": a["status"], "kind": app_kind(a),
+             "higgsfield_feature": a.get("higgsfield_feature"), "tasks": app_tasks(a),
+             "models": [{"file": m["file"], "phase": m["phase"], "gb": m["gb"], "license": m["license"],
+                         **({"ampere": n} if (n := ampere_note(m["file"])) else {})} for m in a["models"]],
+             "acceptance": acceptance(a)} for a in freefield_apps()]
+    status = {t: s for _, t, s in FAMILIES}
+    tasks = sorted({t for a in apps for t in a["tasks"]} | {t for f in flows for t in f["tasks"]}
+                   | {n["task"] for n in nodes} | {c["task"] for c in caps})
+    return {
+        "upstreams": {k: v[1] for k, v in UPSTREAMS.items()},
+        "panorama": {"nodes": nodes, "capabilities": caps, "workflows": flows},
+        "freefield": {"apps": [a for a in apps if a["kind"] != "smoke"],
+                      "counts": {k: sum(a["kind"] == k for a in apps) for k in ("workflow", "ic-lora", "template", "draft", "smoke")}},
+        "smoke": {"freefield": [a for a in apps if a["kind"] == "smoke"],
+                  "panorama": [c["id"] for c in caps if c["model_free"]] + [n["id"] for n in nodes]},
+        "tasks": [{"id": t, "studio": status.get(t, "none")} for t in tasks],
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["lock", "inventory"])
+    args = ap.parse_args()
+    DOCS.mkdir(parents=True, exist_ok=True)
+    data = lock() if args.cmd == "lock" else inventory()
+    out = DOCS / f"{args.cmd}.json"
+    out.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{out}: {len(json.dumps(data))} bytes"
+          + (f", {len(data['unresolved'])} unresolved" if args.cmd == "lock" else ""))
+
+
+if __name__ == "__main__":
+    main()

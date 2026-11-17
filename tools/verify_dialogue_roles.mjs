@@ -9,7 +9,7 @@ await mkdir(root, { recursive: true })
 const action = process.argv[2]
 assert(['seed', 'inspect', 'generate', 'accept', 'export'].includes(action))
 const api = async (path, method = 'GET', body) => {
-  const response = await fetch(`http://127.0.0.1:8765${path}`, { method,
+  const response = await fetch(`http://127.0.0.1:10765${path}`, { method,
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) })
   const value = await response.json()
   assert(response.ok, `${method} ${path}: ${response.status} ${JSON.stringify(value)}`)
@@ -52,7 +52,7 @@ const errors = [], clicks = [], requests = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('response', (r) => {
   if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`)
-  if (r.url().startsWith('http://127.0.0.1:8765/')) requests.push({ method: r.request().method(), url: r.url(), status: r.status() })
+  if (r.url().startsWith('http://127.0.0.1:10765/')) requests.push({ method: r.request().method(), url: r.url(), status: r.status() })
 })
 const click = async (target, label) => { await target.click(); clicks.push(label) }
 try {
@@ -94,7 +94,7 @@ try {
       const region = page.getByRole('region', { name: '컷 대본', exact: true })
       await click(region.getByRole('button', { name: '확정', exact: true }), 'Accept generated panel script')
     }
-    await page.waitForFunction(async (id) => (await fetch(`http://127.0.0.1:8765/comics/${id}`).then((r) => r.json())).script.panels_status === 'accepted', ep.id)
+    await page.waitForFunction(async (id) => (await fetch(`http://127.0.0.1:10765/comics/${id}`).then((r) => r.json())).script.panels_status === 'accepted', ep.id)
     await page.reload()
     await click(page.getByRole('button', { name: '만화', exact: true }), 'Comics after reload')
     await click(page.getByRole('button', { name: new RegExp(`^${RegExp.escape(ep.title)}\\s+1쪽`) }), 'Reopen saved episode')
@@ -124,7 +124,7 @@ try {
     ep = await api(`/comics/${ep.id}`)
     const exported = ep.exports.find((e) => e.format === 'png' && e.status === 'ready')
     assert(exported && !exported.stale)
-    const svg = await fetch(`http://127.0.0.1:8765/comics/${ep.id}/pages/${ep.pages[0].id}/svg`).then((r) => r.text())
+    const svg = await fetch(`http://127.0.0.1:10765/comics/${ep.id}/pages/${ep.pages[0].id}/svg`).then((r) => r.text())
     await writeFile(`${root}/dialogue-lettered.svg`, svg)
     const actual = await page.evaluate((svg) => {
       const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')

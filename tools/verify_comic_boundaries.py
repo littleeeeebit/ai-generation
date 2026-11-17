@@ -88,7 +88,7 @@ def serve(root):
     recipe = ComicHybrid(settings, SimpleNamespace(detect=lambda image: []), SimpleNamespace(persons=people), sam, None)
     app = create_app(settings, registry(FixtureMoss(), recipe, HybridCrop(), HybridMask(), HybridComposite(), SamMask(sam),
                                       ComicPageCut(), ComicPageScaffold()), ModelRegistry({}), OfflineExpander(settings))
-    asyncio.run(serve_app(app, 8765, False))
+    asyncio.run(serve_app(app, 10765, False))
 
 
 def check(root):

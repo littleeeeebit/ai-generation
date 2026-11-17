@@ -1,0 +1,56 @@
+{
+ "killed": {
+  "job": 196,
+  "trial": "h3-baseline-058778ce4af1-r0",
+  "progress": 0.08,
+  "status": "running",
+  "at": "2026-11-17T17:28:21Z",
+  "check_pid": 30848,
+  "check_tree": [
+   {
+    "pid": 30848,
+    "name": "node.exe"
+   },
+   {
+    "pid": 22064,
+    "name": "chrome.exe"
+   },
+   {
+    "pid": 2208,
+    "name": "chrome.exe"
+   },
+   {
+    "pid": 4640,
+    "name": "chrome.exe"
+   },
+   {
+    "pid": 32236,
+    "name": "chrome.exe"
+   },
+   {
+    "pid": 23324,
+    "name": "chrome.exe"
+   },
+   {
+    "pid": 27288,
+    "name": "chrome.exe"
+   },
+   {
+    "pid": 8944,
+    "name": "chrome.exe"
+   },
+   {
+    "pid": 2416,
+    "name": "chrome.exe"
+   }
+  ],
+  "survivors_after_5s": [],
+  "files_left_by_killed_check": [
+   "after-reload.png",
+   "before.png"
+  ]
+ },
+ "first_exit": 1,
+ "resume_exit": 0,
+ "by": "killresume.py (implementation owner), outside the lab's code"
+}

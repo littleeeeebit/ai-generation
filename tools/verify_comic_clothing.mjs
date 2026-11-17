@@ -8,7 +8,7 @@ const root=process.env.DIALOGUE_VERIFICATION_RESULTS
 assert(root)
 const requests=[],clicks=[],errors=[],checks=[]
 const api=async(path,method='GET',body)=>{
-  const response=await fetch(`http://127.0.0.1:8765${path}`,{method,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
+  const response=await fetch(`http://127.0.0.1:10765${path}`,{method,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
   requests.push({method,url:path,status:response.status});assert(response.ok,`${method} ${path}: ${response.status}`)
   return response.json()
 }
@@ -31,7 +31,7 @@ try {
   const upload=async(path,fields={})=>{
     const form=new FormData();form.set('file',new Blob([Buffer.from(png,'base64')],{type:'image/png'}),'fixture.png')
     for(const [k,v] of Object.entries(fields))form.set(k,String(v))
-    const r=await fetch(`http://127.0.0.1:8765${path}`,{method:'POST',body:form})
+    const r=await fetch(`http://127.0.0.1:10765${path}`,{method:'POST',body:form})
     requests.push({method:'POST',url:path,status:r.status});assert(r.ok,await r.clone().text());return r.json()
   }
   const reference=await upload('/uploads')
@@ -84,10 +84,10 @@ try {
     assert.equal(archive.status,'running');await page.waitForTimeout(500)
   }
   assert.equal(archive.status,'ready');assert.equal(archive.manifest.schema_version,2)
-  const bytes=await fetch(`http://127.0.0.1:8765${archive.files[0].download_url}`).then(r=>r.arrayBuffer())
+  const bytes=await fetch(`http://127.0.0.1:10765${archive.files[0].download_url}`).then(r=>r.arrayBuffer())
   await writeFile(`${root}/wardrobe-layered.zip`,Buffer.from(bytes))
   const form=new FormData();form.set('file',new Blob([bytes],{type:'application/zip'}),'wardrobe.zip')
-  const imported=await fetch('http://127.0.0.1:8765/comics/import',{method:'POST',body:form})
+  const imported=await fetch('http://127.0.0.1:10765/comics/import',{method:'POST',body:form})
   assert.equal(imported.status,201);requests.push({method:'POST',url:'/comics/import',status:201})
   const restored=await api(`/comics/${(await imported.json()).episode_id}`)
   assert.deepEqual(restored.pages[0].panels[0].outfits,ep.pages[0].panels[0].outfits)

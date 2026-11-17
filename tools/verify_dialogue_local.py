@@ -53,7 +53,8 @@ class Runtime:
         self.env = tool_environment()
         self.env.update({"WIKI_VERIFICATION_" + name: os.environ["WIKI_VERIFICATION_" + name] for name in VERIFICATION_ENV})
         self.env.update(STUDIO_DATA_DIR=str(root / "data"), STUDIO_ENV_FILE=str(root / "provider.env"), STUDIO_COMPILE="0",
-                        STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root))
+                        STUDIO_GEMINI_MODEL=MODEL, DIALOGUE_VERIFICATION_RESULTS=str(root),
+                        VITE_API_URL="http://127.0.0.1:10765")  # the built frontend calls the flow's own backend
         self.processes, self.logs = [], []
         self.command_count = 0
         self.kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
@@ -212,7 +213,7 @@ def serve(root):
         llm.Expander._hosted = forbidden
         llm.Expander.generate_structured = forbidden
         JobQueue.submit = forbidden
-        sys.argv = ['studio.server', '--port', '8765']
+        sys.argv = ['studio.server', '--port', '10765']
         return runpy.run_module('studio.server', run_name='__main__')
     from studio.comic import script
     from studio.engine import llm
@@ -255,7 +256,7 @@ def serve(root):
             return schema.model_validate(answer), {"provider": provider, "model": model, "seconds": 0, "offline_fixture": True}
 
     llm.Expander = FixtureReplies
-    sys.argv = ["studio.server", "--port", "8765"]
+    sys.argv = ["studio.server", "--port", "10765"]
     runpy.run_module("studio.server", run_name="__main__")
 
 
@@ -319,7 +320,7 @@ def run_flow():
     node = str(NODE)
 
     try:
-        for port in (8765, 5173):
+        for port in (10765, 5173):
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", port))  # refuse occupied ports; never stop another process
         runtime.command([node, "node_modules/typescript/bin/tsc", "-b"], REPO / "frontend")
@@ -332,12 +333,12 @@ def run_flow():
         backend = runtime.start([sys.executable, "-I", "-X", f"pycache_prefix={root / 'pycache'}",
                          "-c", committed_bootstrap(), "--serve", str(root)], "backend.txt")
         # Fresh isolated bytecode compilation took 147s on the supported Windows installation.
-        ready("http://127.0.0.1:8765/pipelines", backend, timeout=180)
+        ready("http://127.0.0.1:10765/pipelines", backend, timeout=180)
         vite = runtime.start([node, "node_modules/vite/bin/vite.js", str(dist), "--host", "localhost",
                       "--port", "5173", "--strictPort"], "vite.txt", REPO / "frontend")
         ready("http://localhost:5173", vite, timeout=45)
         if FLOW == 'comic-clothing-editor':
-            runtime.command([node, 'node_modules/openapi-typescript/bin/cli.js', 'http://127.0.0.1:8765/openapi.json',
+            runtime.command([node, 'node_modules/openapi-typescript/bin/cli.js', 'http://127.0.0.1:10765/openapi.json',
                              '-o', 'src/api/schema.d.ts'], REPO / 'frontend')
             assert_reviewed_tree(head)
             runtime.command([node, 'tools/verify_comic_clothing.mjs'])

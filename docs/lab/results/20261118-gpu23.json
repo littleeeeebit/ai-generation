@@ -1,0 +1,659 @@
+{
+ "denominator": 32,
+ "counts": {
+  "passed": 2,
+  "failed": 0,
+  "timed-out": 0,
+  "incompatible": 0,
+  "unexecuted": 0,
+  "not yet run": 30
+ },
+ "trials": [
+  {
+   "trial": "anima-baseline-df521f6604c7-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-baseline-df521f6604c7-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-fidelity-524f66d33655-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-fidelity-524f66d33655-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-fidelity-exact-5bfb8f710d3f-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-vae-untiled-253ed5b7a888-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-vae-untiled-253ed5b7a888-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-first-block-cache-df521f6604c7-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-teacache-df521f6604c7-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-taylorseer-lite-df521f6604c7-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-dbcache-df521f6604c7-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-cpu-encoder-df521f6604c7-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "anima-svdquant-76700c14dbc8-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-baseline-058778ce4af1-r0",
+   "case": "h3-baseline",
+   "role": "baseline",
+   "workload": "h3-t2va-5s",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 248.605,
+    "phases_s": {
+     "model load": 100.628,
+     "LoRA merge": 4.341,
+     "text encode": 55.873,
+     "VAE encode": 0.987,
+     "sampling": 41.267,
+     "VAE decode": 20.815,
+     "audio decode": 0.561,
+     "tagging": 22.634
+    },
+    "steps": 4,
+    "peak_allocated_gib": 5.51,
+    "peak_reserved_gib": 5.82,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": null,
+    "backend_rss_peak_gib": null,
+    "ram_available_min_gib": null,
+    "disk_delta_gib": null,
+    "spill": "unknown",
+    "warmth": "unknown (reattached)",
+    "process_dedicated_peak_gib": null,
+    "process_shared_peak_gib": null,
+    "job": 198,
+    "artifacts": [
+     118
+    ],
+    "files": [
+     "outputs\\118.mp4"
+    ],
+    "browser": {
+     "ok": true,
+     "job": 198,
+     "steps": [
+      {
+       "what": "chip before reload",
+       "t": 1794936887972,
+       "label": "#198 텍스트→영상\n8%"
+      },
+      {
+       "what": "reloaded",
+       "t": 1794936889046,
+       "status": "running"
+      },
+      {
+       "what": "chip after reload",
+       "t": 1794936889063,
+       "label": "#198 텍스트→영상\n8%"
+      },
+      {
+       "what": "job ended",
+       "t": 1794936970223,
+       "status": "done"
+      },
+      {
+       "what": "result in gallery",
+       "t": 1794936970229,
+       "artifact": 118
+      }
+     ],
+     "errors": [],
+     "api_misses": [],
+     "reattached": true,
+     "recovered": true
+    }
+   }
+  },
+  {
+   "trial": "h3-baseline-058778ce4af1-r1",
+   "case": "h3-baseline",
+   "role": "baseline",
+   "workload": "h3-t2va-5s",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 134.346,
+    "phases_s": {
+     "text encode": 55.91,
+     "VAE encode": 0.98,
+     "sampling": 39.785,
+     "VAE decode": 20.548,
+     "audio decode": 0.262,
+     "tagging": 15.519
+    },
+    "steps": 4,
+    "peak_allocated_gib": 5.52,
+    "peak_reserved_gib": 5.84,
+    "resident_after_gib": 0.02,
+    "device_peak_used_gib": 6.934711456298828,
+    "backend_rss_peak_gib": 32.1430549621582,
+    "ram_available_min_gib": 16.301002502441406,
+    "disk_delta_gib": 0.0027,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 6.1687469482421875,
+    "process_shared_peak_gib": 19.693790435791016,
+    "job": 199,
+    "artifacts": [
+     119
+    ],
+    "files": [
+     "outputs\\119.mp4"
+    ],
+    "browser": {
+     "ok": true,
+     "job": 199,
+     "steps": [
+      {
+       "what": "chip before reload",
+       "t": 1794937032885,
+       "label": "#199 텍스트→영상\n8%"
+      },
+      {
+       "what": "reloaded",
+       "t": 1794937033919,
+       "status": "running"
+      },
+      {
+       "what": "chip after reload",
+       "t": 1794937033937,
+       "label": "#199 텍스트→영상\n8%"
+      },
+      {
+       "what": "job ended",
+       "t": 1794937106904,
+       "status": "done"
+      },
+      {
+       "what": "result in gallery",
+       "t": 1794937106910,
+       "artifact": 119
+      }
+     ],
+     "errors": [],
+     "api_misses": [],
+     "reattached": true
+    }
+   }
+  },
+  {
+   "trial": "h3-fidelity-af23c3399507-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-fidelity-af23c3399507-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-fidelity-exact-af23c3399507-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-head-chunking-058778ce4af1-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-spectrum-058778ce4af1-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-sparse-attention-058778ce4af1-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-exact-attention-0979ae2b8572-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-exact-attention-0979ae2b8572-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "moss-baseline-2627744e6276-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "moss-baseline-2627744e6276-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "moss-fidelity-2627744e6276-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "freefield-moss-image-fidelity-2584bb0669b7-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "freefield-h3-video-fidelity-06664d914405-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-pika-h3-fidelity-a43e05522575-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "fault-stalled-service-222316e69ac0-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "fault-missing-service-ca35ad541a02-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "fault-oom-8d9bd826bc8b-r0",
+   "status": "not yet run",
+   "metrics": null
+  }
+ ],
+ "comparisons": [],
+ "blockers": {},
+ "processes": [
+  {
+   "at": "2026-11-17T17:31:53+00:00",
+   "event": "start",
+   "role": "vite",
+   "pid": 24264,
+   "created": 1794936713.1100976,
+   "was_running": null,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:31:54+00:00",
+   "event": "start",
+   "role": "vite",
+   "pid": 27348,
+   "created": 1794936713.5595543,
+   "was_running": null,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:31:54+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 23684,
+   "created": 1794936714.17782,
+   "was_running": null,
+   "boot": 1,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:32:01+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 34752,
+   "created": 1794936721.4939642,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:34:44+00:00",
+   "event": "start",
+   "role": "browser-check",
+   "pid": 36120,
+   "created": 1794936884.0605211,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:36:10+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 34752,
+   "created": 1794936721.4939642,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:36:10+00:00",
+   "event": "stop",
+   "role": "browser-check",
+   "pid": 36120,
+   "created": 1794936884.0605211,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r0",
+   "by": null,
+   "exit_code": 0
+  },
+  {
+   "at": "2026-11-17T17:36:11+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 29092,
+   "created": 1794936971.6424458,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:36:11+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 29092,
+   "created": 1794936971.6424458,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:36:12+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 16536,
+   "created": 1794936972.3234496,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r1",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:37:09+00:00",
+   "event": "start",
+   "role": "browser-check",
+   "pid": 37440,
+   "created": 1794937029.9899457,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r1",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:38:26+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 16536,
+   "created": 1794936972.3234496,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r1",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:38:27+00:00",
+   "event": "stop",
+   "role": "browser-check",
+   "pid": 37440,
+   "created": 1794937029.9899457,
+   "was_running": null,
+   "boot": null,
+   "trial": "h3-baseline-058778ce4af1-r1",
+   "by": null,
+   "exit_code": 0
+  },
+  {
+   "at": "2026-11-17T17:38:30+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 23684,
+   "created": 1794936714.17782,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:38:30+00:00",
+   "event": "stop",
+   "role": "vite",
+   "pid": 27348,
+   "created": 1794936713.5595543,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-17T17:38:30+00:00",
+   "event": "stop",
+   "role": "vite",
+   "pid": 24264,
+   "created": 1794936713.1100976,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  }
+ ],
+ "run": "20261118-gpu23",
+ "manifest_sha256": "a463a7586cb5dca88e29c584993f2709f9586bb432838e4d449207f8dbd33536",
+ "started": "2026-11-17T17:31:52+00:00",
+ "source": {
+  "head": "438741f31cd4069a2cdd0b8a9106d00e1800d768",
+  "code": {
+   "backend": "83456aa7ef0dc2b1577526b86421ca483c7e1b0b",
+   "tools": "6d2b70df43ef3658eae5f7619f04dc349f24b0e3",
+   "frontend/src": "6d452c05d03f5aa3e8d911af69d04ed639c308ae",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "host": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+  "ram_gib": 63.8,
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.40.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  },
+  "gpu": {
+   "name": "NVIDIA GeForce RTX 3080",
+   "driver": "610.88",
+   "memory_gib": 10.0,
+   "compute_capability": [
+    8,
+    6
+   ]
+  }
+ },
+ "lock": {
+  "manifest_sha256": "a463a7586cb5dca88e29c584993f2709f9586bb432838e4d449207f8dbd33536",
+  "frozen_at": "2026-11-17T05:49:08+00:00",
+  "identity": {
+   "models": {
+    "diffusion_models/anima-2.9b": "tree:145b14604b6d4cb5703e067dc53be41e1c7aa4953bd0ca9e35ad5d6f3ad08aef",
+    "diffusion_models/anima-2.9b/anima-2.9b-int8-convrot.safetensors": "sha256:74e91cb3d0f5d6021649644e0da6d8dc992db69dde12e88dd0738488082ee915",
+    "diffusion_models/anima-2.9b/svdq-int4-anima.safetensors": null,
+    "diffusion_models/anima-2.9b/transformer": "tree:53dfea98e792861dad2b7439d0a8f396db1a2f4da365323c67ce96709fdb19a0",
+    "diffusion_models/minimax-h3": "tree:d4d562f13c32d5ade7c224d64992296eb38759ad8ff68a8ab8a8ffda11faf400",
+    "diffusion_models/minimax-h3/DasiwaMinimaxH3_dasiwaHybridV2_int8.safetensors": "sha256:4cb8e1eaa9c3e5c664822760890bcbe6078455401cfa43205baf322e856d25f8",
+    "diffusion_models/minimax-h3/audio_vae": "tree:a578307e3826f389880fb8877a22e5027c59f84b1b2e966c8175a30594db6ed1",
+    "diffusion_models/minimax-h3/minimax_h3_fl2va_bf16_turbo_multistep_fro099_r48_pruned.safetensors": "sha256:da8cd063d8e960fd5052901ae05d144f6c4ecc1b9362c1561a21c472649bea52",
+    "diffusion_models/minimax-h3/minimax_h3_fl2va_pruned_int8_convrot.safetensors": null,
+    "diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors": "sha256:bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923",
+    "diffusion_models/minimax-h3/vae": "tree:d248eed9883634cc0250e51394524976b9cafbdb2e460644d4677d738f6bb92f",
+    "diffusion_models/moss-image": "tree:9cb4b180b1eb1dd047c7d3433a7643333a83511bd2f1cd368c3bd60d1d468451",
+    "diffusion_models/moss-image/diffusion_models/moss_image_sft_int8_convrot.safetensors": "sha256:b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f",
+    "diffusion_models/moss-image/text_encoders/qwen3.5_9b_int8_convrot.safetensors": "sha256:32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a",
+    "diffusion_models/moss-image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors": null,
+    "diffusion_models/moss-image/vae/flux2-vae_small.safetensors": "sha256:d8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b",
+    "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+    "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+   },
+   "packages": {
+    "python": "3.12.14",
+    "torch": "2.14.0+cu130",
+    "diffusers": "0.40.0",
+    "transformers": "5.17.0",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "comfy-kitchen": "0.2.35",
+    "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+    "numpy": "2.5.3",
+    "pillow": "12.3.0",
+    "av": null
+   }
+  },
+  "trials": {
+   "anima-baseline-df521f6604c7-r0": "df521f6604c7",
+   "anima-baseline-df521f6604c7-r1": "df521f6604c7",
+   "anima-fidelity-524f66d33655-r0": "524f66d33655",
+   "anima-fidelity-524f66d33655-r1": "524f66d33655",
+   "anima-fidelity-exact-5bfb8f710d3f-r0": "5bfb8f710d3f",
+   "anima-vae-untiled-253ed5b7a888-r0": "253ed5b7a888",
+   "anima-vae-untiled-253ed5b7a888-r1": "253ed5b7a888",
+   "anima-first-block-cache-df521f6604c7-r0": "df521f6604c7",
+   "anima-teacache-df521f6604c7-r0": "df521f6604c7",
+   "anima-taylorseer-lite-df521f6604c7-r0": "df521f6604c7",
+   "anima-dbcache-df521f6604c7-r0": "df521f6604c7",
+   "anima-cpu-encoder-df521f6604c7-r0": "df521f6604c7",
+   "anima-svdquant-76700c14dbc8-r0": "76700c14dbc8",
+   "h3-baseline-058778ce4af1-r0": "058778ce4af1",
+   "h3-baseline-058778ce4af1-r1": "058778ce4af1",
+   "h3-fidelity-af23c3399507-r0": "af23c3399507",
+   "h3-fidelity-af23c3399507-r1": "af23c3399507",
+   "h3-fidelity-exact-af23c3399507-r0": "af23c3399507",
+   "h3-head-chunking-058778ce4af1-r0": "058778ce4af1",
+   "h3-spectrum-058778ce4af1-r0": "058778ce4af1",
+   "h3-sparse-attention-058778ce4af1-r0": "058778ce4af1",
+   "h3-exact-attention-0979ae2b8572-r0": "0979ae2b8572",
+   "h3-exact-attention-0979ae2b8572-r1": "0979ae2b8572",
+   "moss-baseline-2627744e6276-r0": "2627744e6276",
+   "moss-baseline-2627744e6276-r1": "2627744e6276",
+   "moss-fidelity-2627744e6276-r0": "2627744e6276",
+   "freefield-moss-image-fidelity-2584bb0669b7-r0": "2584bb0669b7",
+   "freefield-h3-video-fidelity-06664d914405-r0": "06664d914405",
+   "panorama-pika-h3-fidelity-a43e05522575-r0": "a43e05522575",
+   "fault-stalled-service-222316e69ac0-r0": "222316e69ac0",
+   "fault-missing-service-ca35ad541a02-r0": "ca35ad541a02",
+   "fault-oom-8d9bd826bc8b-r0": "8d9bd826bc8b"
+  }
+ },
+ "reported_by": {
+  "head": "438741f31cd4069a2cdd0b8a9106d00e1800d768",
+  "code": {
+   "backend": "83456aa7ef0dc2b1577526b86421ca483c7e1b0b",
+   "tools": "6d2b70df43ef3658eae5f7619f04dc349f24b0e3",
+   "frontend/src": "6d452c05d03f5aa3e8d911af69d04ed639c308ae",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "browser_evidence": [
+  "20261118-gpu23-browser/h3-baseline-058778ce4af1-r0/after-reload.jpg",
+  "20261118-gpu23-browser/h3-baseline-058778ce4af1-r0/before.jpg",
+  "20261118-gpu23-browser/h3-baseline-058778ce4af1-r0/browser.json",
+  "20261118-gpu23-browser/h3-baseline-058778ce4af1-r0/done.jpg",
+  "20261118-gpu23-browser/h3-baseline-058778ce4af1-r1/after-reload.jpg",
+  "20261118-gpu23-browser/h3-baseline-058778ce4af1-r1/before.jpg",
+  "20261118-gpu23-browser/h3-baseline-058778ce4af1-r1/browser.json",
+  "20261118-gpu23-browser/h3-baseline-058778ce4af1-r1/done.jpg"
+ ]
+}

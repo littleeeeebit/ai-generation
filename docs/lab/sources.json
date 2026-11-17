@@ -1,0 +1,261 @@
+{
+ "checked_on": "2026-11-17",
+ "sources": [
+  {
+   "candidate": "offload-granularity",
+   "url": "https://huggingface.co/docs/diffusers/main/en/optimization/memory",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "offload-granularity",
+   "url": "https://github.com/huggingface/diffusers/blob/1dabc292d8413638cf0666cca6d7a6c2c765befa/src/diffusers/hooks/group_offloading.py",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "prefetch-pinned",
+   "url": "https://docs.pytorch.org/tutorials/intermediate/pinmem_nonblock.html",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "prefetch-pinned",
+   "url": "https://huggingface.co/docs/diffusers/main/en/optimization/memory",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "lazy-sharded-load",
+   "url": "https://huggingface.co/docs/safetensors/index",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "cpu-encoder",
+   "url": "https://github.com/comfyanonymous/ComfyUI/blob/e3bee7ffcb7d6547ed0bcd15221792f3b8646b17/nodes.py",
+   "kind": "code",
+   "status": 200,
+   "contains": true
+  },
+  {
+   "candidate": "exact-attention-tiling",
+   "url": "https://arxiv.org/abs/2205.14135",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "exact-attention-tiling",
+   "url": "https://arxiv.org/abs/2307.08691",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "sage-attention",
+   "url": "https://arxiv.org/abs/2410.02367",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "sage-attention",
+   "url": "https://github.com/thu-ml/SageAttention/tree/d1a57a546c3d395b1ffcbeecc66d81db76f3b4b5",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "head-chunking",
+   "url": "https://github.com/kijai/ComfyUI-KJNodes/blob/70701d2a11d4797cf52733290ed0b6b5037148d9/nodes/minimax_nodes.py",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "projection-chunking",
+   "url": "https://github.com/kijai/ComfyUI-KJNodes/blob/70701d2a11d4797cf52733290ed0b6b5037148d9/nodes/minimax_nodes.py",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "ffn-chunking",
+   "url": "https://arxiv.org/abs/2001.04451",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "ffn-chunking",
+   "url": "https://huggingface.co/docs/diffusers/main/en/optimization/memory",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "buffer-reuse",
+   "url": "https://docs.pytorch.org/docs/stable/notes/cuda.html",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "fused-kernels",
+   "url": "https://github.com/Comfy-Org/comfy-kitchen/tree/bada696abbb34e0cd3cfd45a6364411c765637ec",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "vae-spatial-temporal",
+   "url": "https://huggingface.co/docs/diffusers/main/en/optimization/memory",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "convrot",
+   "url": "https://arxiv.org/abs/2512.03673",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "weight-only-quant",
+   "url": "https://github.com/pytorch/ao/tree/566d15ea721da0d305270b4c552c59970ec89304",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "weight-only-quant",
+   "url": "https://arxiv.org/abs/2210.17323",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "svdquant",
+   "url": "https://arxiv.org/abs/2411.05007",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "svdquant",
+   "url": "https://github.com/nunchaku-tech/nunchaku/tree/302e0e97024ebd68688fe890e5df83731edf7b54",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "svdquant",
+   "url": "https://github.com/nunchaku-tech/nunchaku/blob/302e0e97024ebd68688fe890e5df83731edf7b54/docs/source/installation/installation.rst",
+   "kind": "docs",
+   "status": 200,
+   "contains": true
+  },
+  {
+   "candidate": "svdquant",
+   "url": "https://github.com/nunchaku-tech/nunchaku/blob/302e0e97024ebd68688fe890e5df83731edf7b54/README.md",
+   "kind": "docs",
+   "status": 200,
+   "contains": true
+  },
+  {
+   "candidate": "mixed-precision",
+   "url": "https://arxiv.org/abs/1710.03740",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "mixed-precision",
+   "url": "https://docs.pytorch.org/docs/stable/amp.html",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "first-block-cache",
+   "url": "https://huggingface.co/docs/diffusers/main/en/optimization/cache",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "first-block-cache",
+   "url": "https://github.com/chengzeyi/ParaAttention/tree/4de137c5b96416489f06e43e19f2c14a772e28fd",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "magcache",
+   "url": "https://arxiv.org/abs/2506.09045",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "magcache",
+   "url": "https://github.com/Zehong-Ma/MagCache/tree/df81cb181776c2c61477c08e1d21f87fda1cd938",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "teacache",
+   "url": "https://arxiv.org/abs/2411.19108",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "teacache",
+   "url": "https://github.com/ali-vilab/TeaCache/tree/7c10efc4702c6b619f47805f7abe4a7a08085aa0",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "taylorseer",
+   "url": "https://arxiv.org/abs/2503.06923",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "taylorseer",
+   "url": "https://github.com/Shenyi-Z/TaylorSeer/tree/704ee98c74f7f04da443daa3c0aa2cc7803d86e3",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "dbcache",
+   "url": "https://github.com/vipshop/cache-dit/tree/7773cda304251e87a36d9532442420daa28b6f1a",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "spectrum",
+   "url": "https://github.com/deepbeepmeep/Wan2GP/blob/38758d3c73366422efcf609abb63cab8385f3552/shared/steps_skipping/spectrum.py",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "sparse-attention",
+   "url": "https://arxiv.org/abs/2502.01776",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "sparse-attention",
+   "url": "https://arxiv.org/abs/2502.18137",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "sparse-attention",
+   "url": "https://arxiv.org/abs/2506.19852",
+   "kind": "paper",
+   "status": 200
+  },
+  {
+   "candidate": "sparse-attention",
+   "url": "https://github.com/svg-project/Sparse-VideoGen/tree/f89aedaf169ac2ae5b186bda674e53c3dc08c476",
+   "kind": "code",
+   "status": 200
+  },
+  {
+   "candidate": "regional-compile",
+   "url": "https://docs.pytorch.org/tutorials/recipes/regional_compilation.html",
+   "kind": "docs",
+   "status": 200
+  },
+  {
+   "candidate": "cfg-tail",
+   "url": "https://github.com/huggingface/diffusers/blob/1dabc292d8413638cf0666cca6d7a6c2c765befa/src/diffusers/guiders/classifier_free_guidance.py",
+   "kind": "code",
+   "status": 200
+  }
+ ],
+ "failing": []
+}

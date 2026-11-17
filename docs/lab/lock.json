@@ -1,0 +1,2528 @@
+{
+ "resolved_on": "2026-11-17",
+ "upstreams": [
+  {
+   "name": "panorama-stickers",
+   "repo": "nomadoor/ComfyUI-Panorama-Stickers",
+   "commit": "6db991a7ef077170ce51a2f32e29737678285183",
+   "license": "MIT",
+   "tarball_sha256": "1b49dd1123eebcfd29c2e6f168632828e82dd1728183664bc1bf7fcd555cf26c"
+  },
+  {
+   "name": "freefield",
+   "repo": "neuregex/freefield",
+   "commit": "f0c2358a46c7008ff8503d4324b6cc8bc7657e75",
+   "license": "MIT",
+   "tarball_sha256": "d10aa78a8e5207ea494fe9069eb531f6a14149bdbec7249427defd85bd4c1778"
+  },
+  {
+   "name": "comfyui-freefield",
+   "repo": "neuregex/ComfyUI-freefield",
+   "commit": "56c2f6bb435510d1bb36b6c6218488052d974381",
+   "license": "MIT",
+   "tarball_sha256": "027224153bedc8dbec9724c00cf7262289539014b171f727b35447c0b7225851"
+  }
+ ],
+ "comfyui": [
+  {
+   "repo": "comfyanonymous/ComfyUI",
+   "commit": "e3bee7ffcb7d6547ed0bcd15221792f3b8646b17",
+   "date": "2026-10-19T22:15:38Z",
+   "declared_by": "freefield infra/common.py"
+  },
+  {
+   "repo": "comfyanonymous/ComfyUI",
+   "commit": null,
+   "constraint": ">=0.35.0",
+   "declared_by": "panorama-stickers pyproject.toml",
+   "blocker": "a version range, not a revision; the Freefield pin is the only immutable ComfyUI revision"
+  }
+ ],
+ "custom_nodes": [
+  {
+   "repo": "Lightricks/ComfyUI-LTXVideo",
+   "commit": "44c8a36b7c31ee00b4271daed11dc2a4aa481140",
+   "date": "2026-10-14T10:41:14Z",
+   "used_by": [
+    "camera-copy",
+    "dub",
+    "genjutsu",
+    "mixed-media",
+    "reframe",
+    "sdr-hdr",
+    "vfx-clean-plate",
+    "vfx-day-to-night",
+    "vfx-water"
+   ]
+  },
+  {
+   "repo": "comfyrob/ComfyUI-CrossViewWarp",
+   "commit": "fbb1e93c7193329ff3ce7c17f95166b539687876",
+   "date": "2026-09-24T00:26:06Z",
+   "used_by": [
+    "reshoot"
+   ]
+  }
+ ],
+ "saved_in_workflows": [
+  {
+   "cnr_id": "comfyui-videohelpersuite",
+   "ver": "8923bd836bdab8b7bbdf4ed104b7d045e70c66e2",
+   "workflow": "LTX-2.3_360vr_distilled_3stage.json",
+   "note": "the node pack version the example was saved with; informational"
+  },
+  {
+   "cnr_id": "panorama-stickers",
+   "ver": "790a749461d957ec28659b4106496d3448aeaee0",
+   "workflow": "LTX-2.3_360vr_distilled_3stage.json",
+   "note": "the node pack version the example was saved with; informational"
+  },
+  {
+   "cnr_id": "panorama-stickers",
+   "ver": "e9b186cbcb92980c195536797a6a58442390da03",
+   "workflow": "LTX-2.3_360vr_distilled_3stage.json",
+   "note": "the node pack version the example was saved with; informational"
+  }
+ ],
+ "models": [
+  {
+   "repo": "Comfy-Org/BiRefNet",
+   "file": "background_removal/birefnet.safetensors",
+   "license": "MIT",
+   "gated": false,
+   "gb": 0.44,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:remove-bg",
+    "freefield:video-remove-bg"
+   ],
+   "revision": "884af709e9b795d89dafbf97f29c8d6a2386f5c6",
+   "lfs_sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+   "size": 444473596,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "diffusion_models/krea2_turbo_int8_convrot.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 13.49,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:style-reference",
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "8e4eeda70dd5037ab1ba2bef6b417f9f901e26093117cf397f741fc1fdaaf3f1",
+   "size": 13492686496,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_darkbrush.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "f47c4316dd93af66e0518c93b582f459571d4925b519133770c73a52cd5db7c6",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_dotmatrix.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "805aa30d863347222485b9d3ce81642dbc70a73cebc95ab57219d98b878fceec",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_kidsdrawing.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "8c1d45d204aeb4e34a7d9e16a7d473917592ba0048b03f4e03e037e3578ca500",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_neondrip.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "a779c14435949eabae9ce0bface4320cad6672ef3547e8489107e3498d65e871",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_rainywindow.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "7063a6f15ec6112ad3c06d79097b2a30a3ea7d9072821cb36021010d55989fe5",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_retroanime.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "ca42107783d9e517c5d62cb9a9db9ab2ba4887d90e9dad97a9d1a7fe6ff14c56",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_softwatercolor.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "3805e8655f19fbcac116542685e3f78f3a642e8fbfb857b5352bb32a4b3d445a",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_style_reference.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.46,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:style-reference"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "f50df5a9e62e4be8aa926a63dd5bb1a64770c4004f763c1208007ae13daa82b8",
+   "size": 457111760,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_sunsetblur.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "194abdd531ca190d32799f26ab5bab634aa5ba3f07b7a60ffb282657db8bf3a0",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "loras/krea2_vintagetarot.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "8cca96c56658fb3ac5269f9ef2245bd07cbf1b7a189f517c8763470bb1385f9f",
+   "size": 469291992,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 5.24,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:style-reference",
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
+   "size": 5242467968,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Krea-2",
+   "file": "vae/qwen_image_vae.safetensors",
+   "license": "Krea 2 Community License",
+   "gated": false,
+   "gb": 0.25,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:style-reference",
+    "freefield:styles"
+   ],
+   "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+   "lfs_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+   "size": 253806246,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MOSS-Image",
+   "file": "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 5.41,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:moss-image"
+   ],
+   "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+   "lfs_sha256": "b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f",
+   "size": 5413698958,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MOSS-Image",
+   "file": "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 7.34,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:moss-image"
+   ],
+   "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+   "lfs_sha256": "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c",
+   "size": 7343591088,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MOSS-Image",
+   "file": "vae/flux2-vae_small.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.25,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:moss-image"
+   ],
+   "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+   "lfs_sha256": "d8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b",
+   "size": 249521340,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-H3",
+   "file": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+   "license": "MiniMax H3 Community License",
+   "gated": false,
+   "gb": 20.97,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:extend-video",
+    "freefield:h3-photo",
+    "freefield:h3-video"
+   ],
+   "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+   "lfs_sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a",
+   "size": 20970379616,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-H3",
+   "file": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+   "license": "MiniMax H3 Community License",
+   "gated": false,
+   "gb": 20.97,
+   "requested_revision": "main",
+   "used_by": [
+    "freefield:reshoot",
+    "panorama:pika-h3-flex-moge3-crossview.json"
+   ],
+   "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+   "lfs_sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+   "size": 20970379616,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-H3",
+   "file": "loras/pika_h3_flex_ref2va_v1_bf16.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:pika-h3-flex-moge3-crossview.json"
+   ],
+   "requested_revision": "main",
+   "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+   "lfs_sha256": "de3745ceb7d8d5c20898dd8fa3a05f1c0b00089ccd55297b2a8bab95c766b0e0",
+   "size": 1956172304,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-H3",
+   "file": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+   "license": "MiniMax H3 Community License",
+   "gated": false,
+   "gb": 27.14,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:extend-video",
+    "freefield:h3-photo",
+    "freefield:h3-video",
+    "freefield:reshoot"
+   ],
+   "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+   "lfs_sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923",
+   "size": 27141342152,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-H3",
+   "file": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:pika-h3-flex-moge3-crossview.json"
+   ],
+   "requested_revision": "main",
+   "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+   "lfs_sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+   "size": 15687142551,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-H3",
+   "file": "vae/minimax_h3_audio_vae_fp32.safetensors",
+   "license": "MiniMax H3 Community License",
+   "gated": false,
+   "gb": 0.61,
+   "requested_revision": "main",
+   "used_by": [
+    "freefield:extend-video",
+    "freefield:h3-photo",
+    "freefield:h3-video",
+    "freefield:reshoot",
+    "panorama:pika-h3-flex-moge3-crossview.json"
+   ],
+   "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+   "lfs_sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+   "size": 605254808,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-H3",
+   "file": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+   "license": "MiniMax H3 Community License",
+   "gated": false,
+   "gb": 2.81,
+   "requested_revision": "main",
+   "used_by": [
+    "freefield:extend-video",
+    "freefield:h3-photo",
+    "freefield:h3-video",
+    "freefield:reshoot",
+    "panorama:pika-h3-flex-moge3-crossview.json"
+   ],
+   "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+   "lfs_sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+   "size": 2811065184,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-Music-3",
+   "file": "diffusion_models/minimax_music3_dit_fp16.safetensors",
+   "license": "MiniMax-Music3 Community License",
+   "gated": false,
+   "gb": 4.91,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:music"
+   ],
+   "revision": "9e364ccd290a401561091fb441ed19cd7de92550",
+   "lfs_sha256": "45494a2b6b69af115902ff28eaf54118d19067aa54da01000f3e3efce7ba0e34",
+   "size": 4914197682,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-Music-3",
+   "file": "text_encoders/minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+   "license": "MiniMax-Music3 Community License",
+   "gated": false,
+   "gb": 9.2,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:music"
+   ],
+   "revision": "9e364ccd290a401561091fb441ed19cd7de92550",
+   "lfs_sha256": "010b7416d2336a08c711bc22ee65849c9623069ddb7d89bec011a75699e52014",
+   "size": 9196611886,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MiniMax-Music-3",
+   "file": "vae/minimax_music3_dav.safetensors",
+   "license": "MiniMax-Music3 Community License",
+   "gated": false,
+   "gb": 0.22,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:music"
+   ],
+   "revision": "9e364ccd290a401561091fb441ed19cd7de92550",
+   "lfs_sha256": "2a32155b769be01445fcc2a8663b910fc9e1751e18dc1c3ec528064512d9ef0c",
+   "size": 216696128,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MoGe",
+   "file": "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+   "license": "MIT",
+   "gated": false,
+   "gb": 0.66,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:depth-map",
+    "freefield:reshoot"
+   ],
+   "revision": "1484985258ba7ef45c314144fcf0e90924ffbf44",
+   "lfs_sha256": "cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
+   "size": 661859924,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/MoGe",
+   "file": "geometry_estimation/moge_3_vitg_fp16.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:pika-h3-flex-moge3-crossview.json",
+    "panorama:qwen-image-2.1-moge3-anyangle.json"
+   ],
+   "requested_revision": "main",
+   "revision": "1484985258ba7ef45c314144fcf0e90924ffbf44",
+   "lfs_sha256": "a587e42936ae7080b419df4c047b0f0b075d3492418f76ce81fb0779925a1fe6",
+   "size": 2501605198,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Qwen-Image-2.1",
+   "file": "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:qwen-image-2.1-360-erp-outpaint.json",
+    "panorama:qwen-image-2.1-moge3-anyangle.json",
+    "panorama:qwen-image-2.1-panorama-cutout.json",
+    "panorama:qwen-image-2.1-panorama-with-3d.json"
+   ],
+   "requested_revision": "main",
+   "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
+   "lfs_sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+   "size": 7256783064,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Qwen-Image-2.1",
+   "file": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:qwen-image-2.1-360-erp-outpaint.json",
+    "panorama:qwen-image-2.1-moge3-anyangle.json",
+    "panorama:qwen-image-2.1-panorama-cutout.json",
+    "panorama:qwen-image-2.1-panorama-with-3d.json"
+   ],
+   "requested_revision": "main",
+   "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
+   "lfs_sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+   "size": 9350798360,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Qwen-Image-2.1",
+   "file": "vae/qwen_image_2.1_vae_bf16.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:qwen-image-2.1-360-erp-outpaint.json",
+    "panorama:qwen-image-2.1-moge3-anyangle.json",
+    "panorama:qwen-image-2.1-panorama-cutout.json",
+    "panorama:qwen-image-2.1-panorama-with-3d.json"
+   ],
+   "requested_revision": "main",
+   "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
+   "lfs_sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+   "size": 675509688,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI",
+   "file": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 20.43,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:angles",
+    "freefield:relight",
+    "freefield:shots",
+    "freefield:whats-next",
+    "freefield:zooms"
+   ],
+   "revision": "f68ace85e60b4a02a323e394253731947657b7d2",
+   "lfs_sha256": "318568f61951ab9da21100c7b896e3c1da67f0d2efad6421545e022cfaa2b2b4",
+   "size": 20430698424,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI",
+   "file": "split_files/loras/Qwen-Image-Edit-2509-Relight.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.24,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:relight"
+   ],
+   "revision": "f68ace85e60b4a02a323e394253731947657b7d2",
+   "lfs_sha256": "2a11c2b74ce0965abf35a8c8db52305072e970a689ca904b5a5b5a94d0aab86c",
+   "size": 236117032,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+   "file": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 9.38,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:angles",
+    "freefield:relight",
+    "freefield:shots",
+    "freefield:whats-next",
+    "freefield:zooms"
+   ],
+   "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+   "lfs_sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
+   "size": 9384670680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+   "file": "split_files/vae/qwen_image_vae.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.25,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:angles",
+    "freefield:relight",
+    "freefield:shots",
+    "freefield:whats-next",
+    "freefield:zooms"
+   ],
+   "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+   "lfs_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+   "size": 253806246,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Qwen3.5",
+   "file": "text_encoders/qwen3.5_2b_bf16.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 4.55,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:sfx"
+   ],
+   "revision": "a3f61d217d07c6936174625ce5d06e6079e9393e",
+   "lfs_sha256": "aa33250c4fc64891ddfaba3a314fd9542ea371843c387178b425fbcc5ed680b1",
+   "size": 4548221488,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/SCAIL-2",
+   "file": "diffusion_models/wan2.1_14B_SCAIL_2_int8_convrot.safetensors",
+   "license": "MIT",
+   "gated": false,
+   "gb": 16.65,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:recast"
+   ],
+   "revision": "fe3c728bc793ba21ca674688f822afb709ad44fb",
+   "lfs_sha256": "a2114c18a811243185f103765cd5004b61652141aa55a9016d3bdceebceb5ac0",
+   "size": 16654506256,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/SCAIL-2",
+   "file": "loras/wan2.1_SCAIL_2_DPO_lora_bf16.safetensors",
+   "license": "MIT",
+   "gated": false,
+   "gb": 1.23,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:recast"
+   ],
+   "revision": "fe3c728bc793ba21ca674688f822afb709ad44fb",
+   "lfs_sha256": "b106522036f64e50f5f8ae3b808973515ff442cc2fac27b65d875eafb95b89e2",
+   "size": 1226936552,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/SeedVR2",
+   "file": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 3.46,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:upscale",
+    "freefield:upscale-video"
+   ],
+   "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+   "lfs_sha256": "c3dec8bcc5916843a8a858572970597462e1f2dc598d6dfd818f6cd40f53a157",
+   "size": 3458259704,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/SeedVR2",
+   "file": "vae/seedvr2_ema_vae_fp16.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.5,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:upscale",
+    "freefield:upscale-video"
+   ],
+   "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+   "lfs_sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
+   "size": 501324814,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan-Animate-2",
+   "file": "clip_vision/clip_vision_h.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 1.26,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:motion-transfer"
+   ],
+   "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+   "lfs_sha256": "64a7ef761bfccbadbaa3da77366aac4185a6c58fa5de5f589b42a65bcc21f161",
+   "size": 1264219396,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan-Animate-2",
+   "file": "diffusion_models/wan_animate_2_distill_int8_convrot.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 16.65,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:motion-transfer"
+   ],
+   "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+   "lfs_sha256": "d2e566ecac3f164cb1a6b63dc7d868d6678c9affa49fbceb3abe4f9458f89c8a",
+   "size": 16653175528,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan-Animate-2",
+   "file": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 6.74,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:motion-transfer"
+   ],
+   "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+   "lfs_sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+   "size": 6735906897,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan-Animate-2",
+   "file": "vae/Wan2_1_VAE_bf16.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.25,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:motion-transfer"
+   ],
+   "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+   "lfs_sha256": "1ab9a32cc2c740f6e39d80d367ce5dcc28db8c71b79b28670546b8973e9d75f9",
+   "size": 253806278,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+   "file": "split_files/clip_vision/clip_vision_h.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 1.26,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:bullet-time-scene",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:effects",
+    "freefield:recast"
+   ],
+   "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+   "lfs_sha256": "64a7ef761bfccbadbaa3da77366aac4185a6c58fa5de5f589b42a65bcc21f161",
+   "size": 1264219396,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+   "file": "split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 16.4,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:bullet-time-scene",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:effects"
+   ],
+   "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+   "lfs_sha256": "b2de21b99b2e72cb0ff15253b07e926f26e7cf1b7e229efc32f94ad1f1ed9395",
+   "size": 16401356938,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+   "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 6.74,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:bullet-time-scene",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:camera-moves",
+    "freefield:effects",
+    "freefield:recast"
+   ],
+   "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+   "lfs_sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68",
+   "size": 6735906897,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+   "file": "split_files/vae/wan_2.1_vae.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.25,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:bullet-time-scene",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:effects"
+   ],
+   "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+   "lfs_sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+   "size": 253815318,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+   "file": "split_files/diffusion_models/wan2.2_fun_camera_high_noise_14B_fp8_scaled.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 15.3,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:camera-moves"
+   ],
+   "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+   "lfs_sha256": "89a99cb5ab29e388f2e24fddac48eab4d88ca339d236c7a8d96aabacd0f525ae",
+   "size": 15301408048,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+   "file": "split_files/diffusion_models/wan2.2_fun_camera_low_noise_14B_fp8_scaled.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 15.3,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:camera-moves"
+   ],
+   "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+   "lfs_sha256": "a2b7b361e3fad907958aa6ad662a3673bad5ffdce14706cffde4baabb98f9020",
+   "size": 15301408048,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+   "file": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 1.23,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:camera-moves"
+   ],
+   "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+   "lfs_sha256": "d176c808d6fc461999b68e321efcb7501b20b8c3797523ed0df14f7d1deff11e",
+   "size": 1226977424,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+   "file": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 1.23,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:camera-moves"
+   ],
+   "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+   "lfs_sha256": "024f21de095bc8fad9809ded3e9e49a2e170dcf27075da8145ba7d60d8aab7f9",
+   "size": 1226977424,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+   "file": "split_files/vae/wan_2.1_vae.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.25,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:camera-moves"
+   ],
+   "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+   "lfs_sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+   "size": 253815318,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/frame_interpolation",
+   "file": "frame_interpolation/film_net_fp16.safetensors",
+   "license": "Apache-2.0 (FILM, Google Research)",
+   "gated": false,
+   "gb": 0.07,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:smooth"
+   ],
+   "revision": "aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc",
+   "lfs_sha256": "f226e51375dc839d4b40e5c3d63da560dd1ea1c962364ec78f5adf2d05db05c0",
+   "size": 68882302,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/gemma-4",
+   "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 5.2,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:asmr-host",
+    "freefield:asmr-product",
+    "freefield:asmr-whisper",
+    "freefield:behind-the-scenes",
+    "freefield:camera-copy",
+    "freefield:chameleon",
+    "freefield:cinema-video",
+    "freefield:cloud-surf",
+    "freefield:dub",
+    "freefield:idol",
+    "freefield:kick-ad",
+    "freefield:magic-button",
+    "freefield:melting-doodle",
+    "freefield:morph",
+    "freefield:mukbang",
+    "freefield:rap-video",
+    "freefield:roller-coaster",
+    "freefield:speak",
+    "freefield:storm-creature",
+    "freefield:talking",
+    "freefield:transitions",
+    "freefield:truck-ad",
+    "freefield:vfx-clean-plate",
+    "freefield:vfx-day-to-night",
+    "freefield:vfx-water",
+    "freefield:video",
+    "freefield:video-t2v",
+    "freefield:volcano-ad"
+   ],
+   "revision": "63d0f7c476756b88910170c1df75e2384ea1af31",
+   "lfs_sha256": "efeca0fcad2f863e5ed0a75e3af952b72bc963604c1dda6d20aee87a32b17566",
+   "size": 5199997904,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/ltx-2",
+   "file": "split_files/text_encoders/gemma_3_12B_it.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:LTX-2.3_360vr_distilled_3stage.json"
+   ],
+   "requested_revision": "main",
+   "revision": "ccde4ba417d7900669fd56dd292a883cee11ff37",
+   "lfs_sha256": "56eaa964a0d9325d2dc9ecaf7759bfaf0fac78ae36c789bed6e03e275a3729ec",
+   "size": 24379468890,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/mediapipe",
+   "file": "detection/mediapipe_face_fp32.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.01,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:face-swap"
+   ],
+   "revision": "f787efc1ad99492ec7d5b6564c0dd6c48d84ee49",
+   "lfs_sha256": "a98c4806081d40eba35102a0f6dc0000c2e1388b72cf24e691703d0605bd888a",
+   "size": 5423900,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/sam3.1",
+   "file": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+   "license": "SAM License",
+   "gated": false,
+   "gb": 1.75,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:recast"
+   ],
+   "revision": "7bb8374780a725b4353ed31f3a9395c9742b5621",
+   "lfs_sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03",
+   "size": 1745546848,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/stable-audio-3",
+   "file": "checkpoints/stable_audio_3_medium.safetensors",
+   "license": "Stable Audio Community License",
+   "gated": false,
+   "gb": 9.22,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:sfx"
+   ],
+   "revision": "75aad8836271cb5a5123fb58304fae5d3bb4b0f9",
+   "lfs_sha256": "48d9c65e290e7bcd5194e0633bfc2424a59ee9683f5c2d58762d997b7d8ce0b5",
+   "size": 9222116660,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/stable-audio-3",
+   "file": "text_encoders/t5gemma_b_b_ul2.safetensors",
+   "license": "Stable Audio Community License",
+   "gated": false,
+   "gb": 1.19,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:sfx"
+   ],
+   "revision": "75aad8836271cb5a5123fb58304fae5d3bb4b0f9",
+   "lfs_sha256": "1e1eba25be8872edb0d3c6335c6658fd6388e7b14b60da6e454e404cfcd8150e",
+   "size": 1187264003,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/z_image_turbo",
+   "file": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 6.2,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:z-image"
+   ],
+   "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+   "lfs_sha256": "be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635",
+   "size": 6201001296,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/z_image_turbo",
+   "file": "split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 5.63,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:z-image"
+   ],
+   "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+   "lfs_sha256": "72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15",
+   "size": 5631994051,
+   "hf_gated": false
+  },
+  {
+   "repo": "Comfy-Org/z_image_turbo",
+   "file": "split_files/vae/ae.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.34,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:z-image"
+   ],
+   "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+   "lfs_sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+   "size": 335304388,
+   "hf_gated": false
+  },
+  {
+   "repo": "Cseti/LTX2.3-22B_IC-LoRA-Cameraman_v2",
+   "file": "LTX2.3-22B_IC-LoRA-Cameraman_v2_14000.safetensors",
+   "license": "Research only, non-commercial (see model card)",
+   "gated": false,
+   "gb": 0.65,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:camera-copy"
+   ],
+   "revision": "be4246ceb05c90acafca9a67930c35b0445acb81",
+   "lfs_sha256": "4e3bf4284158620cfb0874bd6774f5cc6fc8fc5b9a5474892efb2e31f696bacc",
+   "size": 654443424,
+   "hf_gated": false
+  },
+  {
+   "repo": "Cseti/MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1",
+   "file": "MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1_3500.safetensors",
+   "license": "MiniMax H3 Community License",
+   "gated": false,
+   "gb": 0.6,
+   "requested_revision": "main",
+   "used_by": [
+    "freefield:reshoot",
+    "panorama:pika-h3-flex-moge3-crossview.json"
+   ],
+   "revision": "94dc2a07c5a3f7e10b7c1d053cc700762d15c35d",
+   "lfs_sha256": "aab492964261f6611ced672c70866ce9d64bab66fbd28fd39d26bcd09c852f91",
+   "size": 596452584,
+   "hf_gated": false
+  },
+  {
+   "repo": "Kijai/WanVideo_comfy",
+   "file": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.74,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:bullet-time-scene",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:effects",
+    "freefield:recast"
+   ],
+   "revision": "8260d429d19fd7a72304cad059160b95d843913f",
+   "lfs_sha256": "85c4a61c30e0497aa44b91d93a893b624708461a56fe5485183b28fa07e2dfb3",
+   "size": 738005744,
+   "hf_gated": false
+  },
+  {
+   "repo": "Kijai/WanVideo_comfy",
+   "file": "Wan2_1_VAE_bf16.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.25,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:recast"
+   ],
+   "revision": "8260d429d19fd7a72304cad059160b95d843913f",
+   "lfs_sha256": "1ab9a32cc2c740f6e39d80d367ce5dcc28db8c71b79b28670546b8973e9d75f9",
+   "size": 253806278,
+   "hf_gated": false
+  },
+  {
+   "repo": "Lightricks/LTX-2",
+   "file": "ltx-2-19b-dev-fp8.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:LTX-2.3_360vr_distilled_3stage.json"
+   ],
+   "requested_revision": "main",
+   "revision": "64f65d09e0b76c96202b5bc09997673184cf9b5d",
+   "lfs_sha256": "8a67e709b6d1adc061cb19921887a5c15754178199e45801a04310e9b522760d",
+   "size": 27078716018,
+   "hf_gated": false
+  },
+  {
+   "repo": "Lightricks/LTX-2",
+   "file": "ltx-2-19b-distilled-lora-384.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:LTX-2.3_360vr_distilled_3stage.json"
+   ],
+   "requested_revision": "main",
+   "revision": "64f65d09e0b76c96202b5bc09997673184cf9b5d",
+   "lfs_sha256": "2718f89582003cbb5b616635f18c091641917a3f3e5a2f2ad0fb3d5fdd153534",
+   "size": 7674558424,
+   "hf_gated": false
+  },
+  {
+   "repo": "Lightricks/LTX-2",
+   "file": "ltx-2-spatial-upscaler-x2-1.0.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:LTX-2.3_360vr_distilled_3stage.json"
+   ],
+   "requested_revision": "main",
+   "revision": "64f65d09e0b76c96202b5bc09997673184cf9b5d",
+   "lfs_sha256": "3160fabf8edf0bc4dd8de40353a180813b111ce586b655ad54af9a7b8c6736de",
+   "size": 995765578,
+   "hf_gated": false
+  },
+  {
+   "repo": "Lightricks/LTX-2.3-22b-IC-LoRA-DubIt",
+   "file": "ltx-2.3-22b-ic-lora-dubit-0.9.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 2.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:dub"
+   ],
+   "revision": "cc18226c909e87aa8a1a079896ad46a4ec01e4d1",
+   "lfs_sha256": "fc415b12cb639e78511bc264f85080c2f7b188e334c1d9fade76b310e2bc419c",
+   "size": 2466665072,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.3-22b-IC-LoRA-In-Outpainting",
+   "file": "ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 1.31,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:reframe"
+   ],
+   "revision": "8becd61405133263d9e580be41a92e8f827b01ed",
+   "lfs_sha256": "73dd0841c0d4f0eb26fb1f017781b841b2752021944ac5ecefe57917f6dae6b5",
+   "size": 1308778338,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control",
+   "file": "ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": false,
+   "gb": 0.65,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:mixed-media"
+   ],
+   "revision": "20a580c8606c06a0988d40375a61309e0fe5893d",
+   "lfs_sha256": "a1b888a87f661d27f08b394ae559e8e1050be33900bcc36a5cdf659e48f88d18",
+   "size": 654465352,
+   "hf_gated": false
+  },
+  {
+   "repo": "Lightricks/LTX-2.5",
+   "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 21.5,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:asmr-host",
+    "freefield:asmr-product",
+    "freefield:asmr-whisper",
+    "freefield:behind-the-scenes",
+    "freefield:camera-copy",
+    "freefield:chameleon",
+    "freefield:cinema-video",
+    "freefield:cloud-surf",
+    "freefield:dub",
+    "freefield:genjutsu",
+    "freefield:idol",
+    "freefield:kick-ad",
+    "freefield:magic-button",
+    "freefield:melting-doodle",
+    "freefield:mixed-media",
+    "freefield:morph",
+    "freefield:mukbang",
+    "freefield:rap-video",
+    "freefield:reframe",
+    "freefield:roller-coaster",
+    "freefield:sdr-hdr",
+    "freefield:speak",
+    "freefield:storm-creature",
+    "freefield:talking",
+    "freefield:transitions",
+    "freefield:truck-ad",
+    "freefield:vfx-clean-plate",
+    "freefield:vfx-day-to-night",
+    "freefield:vfx-water",
+    "freefield:video",
+    "freefield:video-t2v",
+    "freefield:volcano-ad"
+   ],
+   "revision": "49b093a39c19169a8a81721dcc541e07e945232f",
+   "lfs_sha256": "c4279eeff115cbeaca494bd2183e7d768c38fe85a184dc6afbb7159157c44334",
+   "size": 21504034224,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5",
+   "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 1.0,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:asmr-host",
+    "freefield:asmr-product",
+    "freefield:asmr-whisper",
+    "freefield:behind-the-scenes",
+    "freefield:cinema-video",
+    "freefield:idol",
+    "freefield:kick-ad",
+    "freefield:magic-button",
+    "freefield:melting-doodle",
+    "freefield:mixed-media",
+    "freefield:mukbang",
+    "freefield:rap-video",
+    "freefield:speak",
+    "freefield:storm-creature",
+    "freefield:talking",
+    "freefield:truck-ad",
+    "freefield:video",
+    "freefield:video-t2v"
+   ],
+   "revision": "49b093a39c19169a8a81721dcc541e07e945232f",
+   "lfs_sha256": "eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8",
+   "size": 995778752,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5",
+   "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 15.37,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:asmr-host",
+    "freefield:asmr-product",
+    "freefield:asmr-whisper",
+    "freefield:behind-the-scenes",
+    "freefield:camera-copy",
+    "freefield:chameleon",
+    "freefield:cinema-video",
+    "freefield:cloud-surf",
+    "freefield:dub",
+    "freefield:genjutsu",
+    "freefield:idol",
+    "freefield:kick-ad",
+    "freefield:magic-button",
+    "freefield:melting-doodle",
+    "freefield:mixed-media",
+    "freefield:morph",
+    "freefield:mukbang",
+    "freefield:rap-video",
+    "freefield:reframe",
+    "freefield:roller-coaster",
+    "freefield:speak",
+    "freefield:storm-creature",
+    "freefield:talking",
+    "freefield:transitions",
+    "freefield:truck-ad",
+    "freefield:vfx-clean-plate",
+    "freefield:vfx-day-to-night",
+    "freefield:vfx-water",
+    "freefield:video",
+    "freefield:video-t2v",
+    "freefield:volcano-ad"
+   ],
+   "revision": "49b093a39c19169a8a81721dcc541e07e945232f",
+   "lfs_sha256": "6ce688a0aa98a5fa36a9f1e6c3f42152a498cc2b53ee8c15674c64244f91487f",
+   "size": 15372969374,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5",
+   "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:asmr-host",
+    "freefield:asmr-product",
+    "freefield:asmr-whisper",
+    "freefield:behind-the-scenes",
+    "freefield:camera-copy",
+    "freefield:chameleon",
+    "freefield:cinema-video",
+    "freefield:cloud-surf",
+    "freefield:dub",
+    "freefield:genjutsu",
+    "freefield:idol",
+    "freefield:kick-ad",
+    "freefield:magic-button",
+    "freefield:melting-doodle",
+    "freefield:mixed-media",
+    "freefield:morph",
+    "freefield:mukbang",
+    "freefield:rap-video",
+    "freefield:reframe",
+    "freefield:roller-coaster",
+    "freefield:sdr-hdr",
+    "freefield:speak",
+    "freefield:storm-creature",
+    "freefield:talking",
+    "freefield:transitions",
+    "freefield:truck-ad",
+    "freefield:vfx-clean-plate",
+    "freefield:vfx-day-to-night",
+    "freefield:vfx-water",
+    "freefield:video",
+    "freefield:video-t2v",
+    "freefield:volcano-ad"
+   ],
+   "revision": "49b093a39c19169a8a81721dcc541e07e945232f",
+   "lfs_sha256": "c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5",
+   "size": 364866540,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5",
+   "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 1.47,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:asmr-host",
+    "freefield:asmr-product",
+    "freefield:asmr-whisper",
+    "freefield:behind-the-scenes",
+    "freefield:camera-copy",
+    "freefield:chameleon",
+    "freefield:cinema-video",
+    "freefield:cloud-surf",
+    "freefield:dub",
+    "freefield:genjutsu",
+    "freefield:idol",
+    "freefield:kick-ad",
+    "freefield:magic-button",
+    "freefield:melting-doodle",
+    "freefield:mixed-media",
+    "freefield:morph",
+    "freefield:mukbang",
+    "freefield:rap-video",
+    "freefield:reframe",
+    "freefield:roller-coaster",
+    "freefield:sdr-hdr",
+    "freefield:speak",
+    "freefield:storm-creature",
+    "freefield:talking",
+    "freefield:transitions",
+    "freefield:truck-ad",
+    "freefield:vfx-clean-plate",
+    "freefield:vfx-day-to-night",
+    "freefield:vfx-water",
+    "freefield:video",
+    "freefield:video-t2v",
+    "freefield:volcano-ad"
+   ],
+   "revision": "49b093a39c19169a8a81721dcc541e07e945232f",
+   "lfs_sha256": "847e14ca7f3355debca0cea4eaa24ac0fbcdf0061da054ac89ca638a869ddba3",
+   "size": 1472223346,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5-22b-IC-LoRA-Clean-Plate",
+   "file": "ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 0.33,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:vfx-clean-plate"
+   ],
+   "revision": "5cdacad3ee33574ecb11120b873dec320de79b37",
+   "lfs_sha256": "27f4f7ba552d3bf7273dd817291123a5934f17e7698ca9cd8945b079a5358393",
+   "size": 327318439,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5-22b-IC-LoRA-Day-To-Night",
+   "file": "ltx-2.5-22b-ic-lora-day-to-night-0.9.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 0.33,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:vfx-day-to-night"
+   ],
+   "revision": "16a69fe6c88de9e349246789d0c18803560881f5",
+   "lfs_sha256": "2212838ea446628a07eddb57734427b2150e9cf159b19360cda28365a30b275b",
+   "size": 327318440,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5-22b-IC-LoRA-Ingredients",
+   "file": "ltx-2.5-22b-ic-lora-ingredients-0.9.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 1.31,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:genjutsu"
+   ],
+   "revision": "5f83f6f7e5e6cd6eadfade02a57f03b9212d6434",
+   "lfs_sha256": "ff873a5beada3c579a8137c7c53343916f78bcc9a529ba910143073fe8715e95",
+   "size": 1308787472,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR",
+   "file": "ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 1.31,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:sdr-hdr"
+   ],
+   "revision": "c7578ebddb54f4210e534e4d8cad698a5a520692",
+   "lfs_sha256": "0b39eac09672c18d0d10f401d5e71a68a73225f1169df826b092b7e5ef489675",
+   "size": 1308787472,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5-22b-IC-LoRA-SDR-To-HDR",
+   "file": "ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 0.01,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:sdr-hdr"
+   ],
+   "revision": "c7578ebddb54f4210e534e4d8cad698a5a520692",
+   "lfs_sha256": "63c03987a1984f6d4b3d3440c15deee66b0310c01950496329f983f5dc8c88bd",
+   "size": 12614165,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Lightricks/LTX-2.5-22b-IC-LoRA-Water-Simulation",
+   "file": "ltx-2.5-22b-ic-lora-water-simulation-0.9.safetensors",
+   "license": "LTX-2.x Community License",
+   "gated": true,
+   "gb": 0.91,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:vfx-water"
+   ],
+   "revision": "7a458d0c206d6f80ee7bae2f46e21e959f6fc42e",
+   "lfs_sha256": "58c244d24a4381858749e66fae9fd1b91aec6b546f83f3f81a7a10b4934a7857",
+   "size": 906080568,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "Remade-AI/360-Orbit",
+   "file": "360_Orbit.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "f22f9e46069d752dd0ab7a54c056de4113eedd82",
+   "lfs_sha256": "5a99f1fd2db47344211fe6836a8664cfd5f053d03647b67c981cf163d65ffa82",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Arc_shot",
+   "file": "Arc_shot.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "6b932e0290cb9a811e789f4d1e0ffa3aa64ec796",
+   "lfs_sha256": "d2b378c704e4a5239be6405d085bb7d2518fe7d332999d472def91cff772e8bb",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Cakeify",
+   "file": "cakeify_16_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "01167db8cb4dad20a4c1d07fd1b9210cf581bff7",
+   "lfs_sha256": "4078cd32c45ad6f0206b87bd8de7e25700bd8419b9c0e0267bb828aec7eb6bf1",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Car-chase",
+   "file": "car_chase.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "93b9df5cd86aefe65f79d6d1a449bbe05229a9cd",
+   "lfs_sha256": "169fd04f2c4025e1a65f4cb7253ecc2808d03432d75d4768f50f5950006534c4",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Crane-down",
+   "file": "crane_down.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "b1580b51de6e1240d9393b11ed2f9cb61bc2983a",
+   "lfs_sha256": "3fb8cbd8f042c66e490d37ad1e5335b9893f406894ec41c5f519a7a990ee4b64",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Crane_over_the_head",
+   "file": "crane_overhead.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "c76778e53ceae4ac7e99441002011d7bce9b808a",
+   "lfs_sha256": "971fd1fdd159f31928fe67f57fac6274cc9c86644697d9045670cec7d5fc76f7",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Crane_up",
+   "file": "crane_up.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "e3484eeca891aae176889e361ce3672a5c1dba51",
+   "lfs_sha256": "78c048652e034ffc6115e08feac8b2c84191715f9b2e6312f3180f8dcb75a69d",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Crash-zoom-in",
+   "file": "crash_zoom_in.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "96f8f59bfca64313ad16d7753e78a6b0bda67941",
+   "lfs_sha256": "bcc26f0e2ae5f1d2fbe08e8278c2a89c7ef0c0ff7f595ebecc7f4602a92ffdd8",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Crush",
+   "file": "crush_20_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "1fc27c908c3e631664b157454a0a185213c6688e",
+   "lfs_sha256": "c2d67e9600edbd0be40febcdb262a0fe145a5962767ac23c644c4a42df2e4ec3",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Deflate",
+   "file": "deflate_20_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "ff78a3a46e3bd9f028e50e6d79fbd7649a3036fc",
+   "lfs_sha256": "7bb4107dea9966b3533613fb3bc625d8b6bfa7cbf68985f37a33c04aebe53e46",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Electrify",
+   "file": "electrify_50_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "73ca236b150e305913878c72a4c13f7e73edd6de",
+   "lfs_sha256": "7fb8712b03377c5f8d7eace7332c2afec3252cc14f86a6ccd24ae06676588e4b",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Explode",
+   "file": "explode_30_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "bf9da953b780d86d966e4b67d1084fb252367b4c",
+   "lfs_sha256": "040dfee5d106acd4e027b6a493b2f228cef2adf090c23fb2040ff6ce016eccc5",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Hero-run",
+   "file": "Hero_run.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "d0379216ec59a85d3986d78559da11c18b06b02f",
+   "lfs_sha256": "f08deffaed3ac8eb34cb2bf36848737607b1c11b27d65a2244de706cfe27f0bb",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Inflate",
+   "file": "inflate_20_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "18bfff8b5b38af3ebb25d00c2a1b4fdee89eb4e4",
+   "lfs_sha256": "978f493aec4b98ed910abfb9963522d05092c264c69182e5462514cee043eb96",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Laughing",
+   "file": "laughing_15_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "bdd8ff128de62ee33640554c6250d2d4bccd0607",
+   "lfs_sha256": "5c22fa4ea852a10ccd167955e60436486626e2d2effd55f4a1f8e7547348e62f",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Puppy",
+   "file": "puppy_50_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "24e1d6f9bab4bab7ef4e539ff7730ae03ed01464",
+   "lfs_sha256": "79b8b7d153610036a027725a8564d18f59cd975e9a51cd3cdb2a43e21e5dfa61",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Rotate",
+   "file": "rotate_20_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "a3f0ef060a4c7405b4a49b859f2f40e9bfb85e76",
+   "lfs_sha256": "43ce56166b6941eb0037fd7a7675885a221e8cfd53486c4d923b3464f1db1560",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/Squish",
+   "file": "squish_18.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "1e0810850eac92c9a43cd7c7332df321f0d5bcc9",
+   "lfs_sha256": "c2195da8077b02674775929e94b43caa30dc069ed74b1818a2e2adf8fe559cf7",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/angry-face",
+   "file": "angry_face_5_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "34b2d3ff5d32204c0966e6d11aa67f660390b43e",
+   "lfs_sha256": "5c1345180ed79eadd88b2b95a9b5da9b782568c1f21d9bd310f63a3321084ac1",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "Remade-AI/crying",
+   "file": "crying_20_epochs.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "732fb4ac9c9823061c5dd275dceaed9bbc0c44c9",
+   "lfs_sha256": "644eb73f513d66d37789f6910c8f04de1f3a2cbea40defc8c63d1f4ffed842c7",
+   "size": 359257680,
+   "hf_gated": false
+  },
+  {
+   "repo": "black-forest-labs/flux-3-image-klein-comfy",
+   "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+   "license": "FLUX Kommunity License",
+   "gated": true,
+   "gb": 5.83,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:ai-influencer",
+    "freefield:ai-influencer-photo",
+    "freefield:billboard",
+    "freefield:breakdown",
+    "freefield:brick-toy",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:burning-sunset",
+    "freefield:cafe-60s",
+    "freefield:chameleon",
+    "freefield:character",
+    "freefield:character-3",
+    "freefield:character-swap",
+    "freefield:cinema-studio",
+    "freefield:cinema-video",
+    "freefield:cloud-surf",
+    "freefield:color-grade",
+    "freefield:comic-book",
+    "freefield:commercial-faces",
+    "freefield:create-image",
+    "freefield:edit",
+    "freefield:edit-text",
+    "freefield:expand-image",
+    "freefield:face-swap",
+    "freefield:fashion-factory",
+    "freefield:figure-3d",
+    "freefield:fridge-ad",
+    "freefield:game-styles",
+    "freefield:giallo",
+    "freefield:giant-product",
+    "freefield:glitter-sticker",
+    "freefield:graffiti-ad",
+    "freefield:headshot",
+    "freefield:image-effects",
+    "freefield:inpaint",
+    "freefield:j-magazine",
+    "freefield:j-poster",
+    "freefield:japanese-show",
+    "freefield:macro-product",
+    "freefield:macro-scene",
+    "freefield:mascot",
+    "freefield:meme",
+    "freefield:micro-beasts",
+    "freefield:mixed-media",
+    "freefield:moodboard",
+    "freefield:morph",
+    "freefield:mural",
+    "freefield:outfit-shot",
+    "freefield:outfit-swap",
+    "freefield:outfit-vending",
+    "freefield:packshot",
+    "freefield:paint-app",
+    "freefield:photodump",
+    "freefield:pixel-game",
+    "freefield:plushie",
+    "freefield:poster",
+    "freefield:product-shot",
+    "freefield:renaissance",
+    "freefield:render-3d",
+    "freefield:roller-coaster",
+    "freefield:sketch-to-real",
+    "freefield:skin-enhancer",
+    "freefield:style-snap",
+    "freefield:try-on",
+    "freefield:ugc-shot",
+    "freefield:victory-card",
+    "freefield:volcano-ad"
+   ],
+   "revision": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",
+   "lfs_sha256": "847d8933548afd93df4af2cac2498e70891bf28d9dae06d695f536992e168fe2",
+   "size": 5827874779,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "black-forest-labs/flux-3-image-klein-comfy",
+   "file": "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+   "license": "FLUX Kommunity License",
+   "gated": true,
+   "gb": 6.72,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:create-image"
+   ],
+   "revision": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",
+   "lfs_sha256": "e5d85a7421d197bf5a12474511936ecabce19a833252f16e9310a983194a4458",
+   "size": 6724090780,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "black-forest-labs/flux-3-image-klein-comfy",
+   "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+   "license": "FLUX Kommunity License",
+   "gated": true,
+   "gb": 4.86,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:ai-influencer",
+    "freefield:ai-influencer-photo",
+    "freefield:billboard",
+    "freefield:breakdown",
+    "freefield:brick-toy",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:burning-sunset",
+    "freefield:cafe-60s",
+    "freefield:chameleon",
+    "freefield:character",
+    "freefield:character-3",
+    "freefield:character-swap",
+    "freefield:cinema-studio",
+    "freefield:cinema-video",
+    "freefield:cloud-surf",
+    "freefield:color-grade",
+    "freefield:comic-book",
+    "freefield:commercial-faces",
+    "freefield:create-image",
+    "freefield:edit",
+    "freefield:edit-text",
+    "freefield:expand-image",
+    "freefield:face-swap",
+    "freefield:fashion-factory",
+    "freefield:figure-3d",
+    "freefield:fridge-ad",
+    "freefield:game-styles",
+    "freefield:giallo",
+    "freefield:giant-product",
+    "freefield:glitter-sticker",
+    "freefield:graffiti-ad",
+    "freefield:headshot",
+    "freefield:image-effects",
+    "freefield:inpaint",
+    "freefield:j-magazine",
+    "freefield:j-poster",
+    "freefield:japanese-show",
+    "freefield:macro-product",
+    "freefield:macro-scene",
+    "freefield:mascot",
+    "freefield:meme",
+    "freefield:micro-beasts",
+    "freefield:mixed-media",
+    "freefield:moodboard",
+    "freefield:morph",
+    "freefield:mural",
+    "freefield:outfit-shot",
+    "freefield:outfit-swap",
+    "freefield:outfit-vending",
+    "freefield:packshot",
+    "freefield:paint-app",
+    "freefield:photodump",
+    "freefield:pixel-game",
+    "freefield:plushie",
+    "freefield:poster",
+    "freefield:product-shot",
+    "freefield:renaissance",
+    "freefield:render-3d",
+    "freefield:roller-coaster",
+    "freefield:sketch-to-real",
+    "freefield:skin-enhancer",
+    "freefield:style-snap",
+    "freefield:try-on",
+    "freefield:ugc-shot",
+    "freefield:victory-card",
+    "freefield:volcano-ad"
+   ],
+   "revision": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",
+   "lfs_sha256": "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c",
+   "size": 4858559240,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "black-forest-labs/flux-3-image-klein-comfy",
+   "file": "vae/flux2-vae.safetensors",
+   "license": "FLUX Kommunity License",
+   "gated": true,
+   "gb": 0.34,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:ai-influencer",
+    "freefield:ai-influencer-photo",
+    "freefield:billboard",
+    "freefield:breakdown",
+    "freefield:brick-toy",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:burning-sunset",
+    "freefield:cafe-60s",
+    "freefield:chameleon",
+    "freefield:character",
+    "freefield:character-3",
+    "freefield:character-swap",
+    "freefield:cinema-studio",
+    "freefield:cinema-video",
+    "freefield:cloud-surf",
+    "freefield:color-grade",
+    "freefield:comic-book",
+    "freefield:commercial-faces",
+    "freefield:create-image",
+    "freefield:edit",
+    "freefield:edit-text",
+    "freefield:expand-image",
+    "freefield:face-swap",
+    "freefield:fashion-factory",
+    "freefield:figure-3d",
+    "freefield:fridge-ad",
+    "freefield:game-styles",
+    "freefield:giallo",
+    "freefield:giant-product",
+    "freefield:glitter-sticker",
+    "freefield:graffiti-ad",
+    "freefield:headshot",
+    "freefield:image-effects",
+    "freefield:inpaint",
+    "freefield:j-magazine",
+    "freefield:j-poster",
+    "freefield:japanese-show",
+    "freefield:macro-product",
+    "freefield:macro-scene",
+    "freefield:mascot",
+    "freefield:meme",
+    "freefield:micro-beasts",
+    "freefield:mixed-media",
+    "freefield:moodboard",
+    "freefield:morph",
+    "freefield:mural",
+    "freefield:outfit-shot",
+    "freefield:outfit-swap",
+    "freefield:outfit-vending",
+    "freefield:packshot",
+    "freefield:paint-app",
+    "freefield:photodump",
+    "freefield:pixel-game",
+    "freefield:plushie",
+    "freefield:poster",
+    "freefield:product-shot",
+    "freefield:renaissance",
+    "freefield:render-3d",
+    "freefield:roller-coaster",
+    "freefield:sketch-to-real",
+    "freefield:skin-enhancer",
+    "freefield:style-snap",
+    "freefield:try-on",
+    "freefield:ugc-shot",
+    "freefield:victory-card",
+    "freefield:volcano-ad"
+   ],
+   "revision": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",
+   "lfs_sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+   "size": 336211292,
+   "hf_gated": "auto"
+  },
+  {
+   "repo": "dx8152/Qwen-Edit-2509-Multiple-angles",
+   "file": "镜头转换.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.24,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:angles",
+    "freefield:shots",
+    "freefield:zooms"
+   ],
+   "revision": "c342b0e746c3a3275af1a4a0c6ae78e0e4802531",
+   "lfs_sha256": "e0cea9508025a39e41f50da0e7d10fbd9db182d057c745136a42ef8829914c8f",
+   "size": 236117032,
+   "hf_gated": false
+  },
+  {
+   "repo": "elix3r/LTX-2.3-22b-AV-LoRA-talking-head",
+   "file": "LTX-2.3-22b-AV-LoRA-talking-head-v1.safetensors",
+   "license": "OpenRAIL",
+   "gated": false,
+   "gb": 0.43,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:talking"
+   ],
+   "revision": "758ede3e59ca20772f234b11723f95b0aa231204",
+   "lfs_sha256": "83b603a3880dd2ca90a09b9a462a2473311ec00ce938743b3b70e05bc94a28dc",
+   "size": 428150680,
+   "hf_gated": false
+  },
+  {
+   "repo": "joyfox/LTX-2.3-Transition-LORA",
+   "file": "ltx2.3-transition.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.39,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:chameleon",
+    "freefield:cloud-surf",
+    "freefield:morph",
+    "freefield:roller-coaster",
+    "freefield:transitions",
+    "freefield:volcano-ad"
+   ],
+   "revision": "685118b10fdc2aea63b47bbc6c395fe8c602db53",
+   "lfs_sha256": "ba420d6fefafced8e317e2d6ff951b312b52f534377d016b491877a00b830d33",
+   "size": 390229424,
+   "hf_gated": false
+  },
+  {
+   "repo": "joyfox/WAN2.1-I2V-480P-Falling_US_dollars",
+   "file": "money_000003000.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "24e9bff12c43ac4924051d38563c7732f0894b18",
+   "lfs_sha256": "b5c5c9b1158d602b5b5e32875acc6021292728fde8147c8c9a3938415aa9887e",
+   "size": 359258168,
+   "hf_gated": false
+  },
+  {
+   "repo": "joyfox/Wan2.1-BulletTime-LoRA",
+   "file": "Wan21_I2V_rotation_000003750.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:bullet-time-scene",
+    "freefield:bullet-time-splash",
+    "freefield:bullet-time-white",
+    "freefield:effects"
+   ],
+   "revision": "1a9eafb475b7c72db8caa66e8112d27fd4cbedee",
+   "lfs_sha256": "f57e89047a740d4d706f22823f1e1eb2f9d74fc93856a9beeb9c2f8ba290b1a1",
+   "size": 359258136,
+   "hf_gated": false
+  },
+  {
+   "repo": "lightx2v/Minimax-h3-Turbo",
+   "file": "minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+   "license": "Not stated on the model card (its code, ModelTC/Minimax-H3-Turbo, is Apache-2.0)",
+   "gated": false,
+   "gb": 1.96,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:reshoot"
+   ],
+   "revision": "c2bf13b837e33bd851b370285fc7db99482d2ab2",
+   "lfs_sha256": "6a56f41ab4229c9dd845b9501bbd475ee57e112d846cf2e819d534a1ae928c5a",
+   "size": 1956193000,
+   "hf_gated": false
+  },
+  {
+   "repo": "lightx2v/Qwen-Image-Lightning",
+   "file": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.85,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:angles",
+    "freefield:relight",
+    "freefield:shots",
+    "freefield:whats-next",
+    "freefield:zooms"
+   ],
+   "revision": "d468c534b360e0754c6bf9e38ed49e1e09cd2e2a",
+   "lfs_sha256": "2a32ce938ec71db2b49a817b4844ae86995569518dea56ee0ddc209cbe8e1377",
+   "size": 849608296,
+   "hf_gated": false
+  },
+  {
+   "repo": "lilylilith/QI_2.1_AnyAngle",
+   "file": "QI2.1_AnyAngle.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:qwen-image-2.1-moge3-anyangle.json"
+   ],
+   "requested_revision": "main",
+   "revision": "5c8b4c8e05ba6328d54bf8d34ec724fef5a414ae",
+   "lfs_sha256": "e4d7a0d44a45ed62daabd0f2484a1a59046618a4c47e76b1eab5e386a7a35d8a",
+   "size": 119590312,
+   "hf_gated": false
+  },
+  {
+   "repo": "lovis93/next-scene-qwen-image-lora-2509",
+   "file": "next-scene_lora-v2-3000.safetensors",
+   "license": "MIT",
+   "gated": false,
+   "gb": 0.3,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:whats-next"
+   ],
+   "revision": "9b9da698b8a5370efd875f18b1727cc1119f3863",
+   "lfs_sha256": "8abf2306649a62282f89968515097650acaf7b040687c9b6c56e37558e6df9e1",
+   "size": 295146176,
+   "hf_gated": false
+  },
+  {
+   "repo": "lvfengchun/wan21_i2v_boiling_point",
+   "file": "wan21_penqi_000003500.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "ebe2279309ab7deb24374786c8f12cd204f48629",
+   "lfs_sha256": "19756a95e0f101addd9a57166f13f4b0ffa842fc5762daa444e1a550c4b99919",
+   "size": 359258120,
+   "hf_gated": false
+  },
+  {
+   "repo": "nomadoor/qwen-image-2.1-360-panorama-outpaint-lora",
+   "file": "qwen_image_2_1_360_panorama_outpaint_lora_v0_1.safetensors",
+   "license": null,
+   "gated": null,
+   "gb": null,
+   "used_by": [
+    "panorama:qwen-image-2.1-360-erp-outpaint.json"
+   ],
+   "requested_revision": "main",
+   "revision": "e559d4437d9d4a997f21a98713d501c8743cce1d",
+   "lfs_sha256": "340453ec90c87d241f73979adc1be149e591867d45d92df250ddeb8446393dd6",
+   "size": 159435984,
+   "hf_gated": false
+  },
+  {
+   "repo": "ostris/wan21_i2v_dolly_zoom_lora",
+   "file": "wan_21_i2v_dolly_zoom.safetensors",
+   "license": "Apache-2.0",
+   "gated": false,
+   "gb": 0.36,
+   "requested_revision": null,
+   "used_by": [
+    "freefield:effects"
+   ],
+   "revision": "c13666e37a8a010eb200e4569f111d81ed2b26ea",
+   "lfs_sha256": "5980c83c32ec0dbfe7e6e8262318031c468cc032f5fcc8fedba578ee82c208f6",
+   "size": 359258120,
+   "hf_gated": false
+  }
+ ],
+ "studio_models": [
+  {
+   "entry": "anima-turbo-lora",
+   "repo": "circlestone-labs/Anima-Official-LoRAs",
+   "revision": "218b5466a07e8a79328dd8b73ff810706d73cb86",
+   "dir": "loras"
+  },
+  {
+   "entry": "depth-anything-v2",
+   "repo": "depth-anything/Depth-Anything-V2-Large-hf",
+   "revision": "7581137eff8d4e94f6e796d3baea0e9fa79b22d2",
+   "dir": "depth/depth-anything-v2-large"
+  },
+  {
+   "entry": "dwpose",
+   "repo": "yzd-v/DWPose",
+   "revision": "1a7144101628d69ee7a3768d1ee3a094070dc388",
+   "dir": "pose/dwpose"
+  },
+  {
+   "entry": "face-yolo",
+   "repo": "Bingsu/adetailer",
+   "revision": "53cc19de382014514d9d4038601d261a7faa9b7b",
+   "dir": "detection"
+  },
+  {
+   "entry": "h3-audio-vae",
+   "repo": "MiniMaxAI/MiniMax-H3",
+   "revision": "42ed227ee7df40d41602854ae760620d6eb651fe",
+   "dir": "diffusion_models/minimax-h3"
+  },
+  {
+   "entry": "h3-configs",
+   "repo": "MiniMaxAI/MiniMax-H3",
+   "revision": "42ed227ee7df40d41602854ae760620d6eb651fe",
+   "dir": "diffusion_models/minimax-h3"
+  },
+  {
+   "entry": "h3-encoder-int8",
+   "repo": "Comfy-Org/MiniMax-H3",
+   "revision": "bf92c4091e333e69b8ca1998e0a669f15cb0832b",
+   "dir": "diffusion_models/minimax-h3"
+  },
+  {
+   "entry": "h3-vae",
+   "repo": "MiniMaxAI/MiniMax-H3",
+   "revision": "42ed227ee7df40d41602854ae760620d6eb651fe",
+   "dir": "diffusion_models/minimax-h3"
+  },
+  {
+   "entry": "lllite-any",
+   "repo": "kohya-ss/Anima-LLLite",
+   "revision": "36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
+   "dir": "controlnet"
+  },
+  {
+   "entry": "lllite-depth",
+   "repo": "kohya-ss/Anima-LLLite",
+   "revision": "36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
+   "dir": "controlnet"
+  },
+  {
+   "entry": "lllite-inpainting",
+   "repo": "kohya-ss/Anima-LLLite",
+   "revision": "36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
+   "dir": "controlnet"
+  },
+  {
+   "entry": "lllite-pose",
+   "repo": "kohya-ss/Anima-LLLite",
+   "revision": "36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
+   "dir": "controlnet"
+  },
+  {
+   "entry": "moss-base-int8",
+   "repo": "Comfy-Org/MOSS-Image",
+   "revision": "530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+   "dir": "diffusion_models/moss-image"
+  },
+  {
+   "entry": "moss-charref",
+   "repo": "7err4/MOSS-Image-CharRef",
+   "revision": "70db7d88c478bff21c86a3709673d17655f6e162",
+   "dir": "loras"
+  },
+  {
+   "entry": "moss-configs",
+   "repo": "OpenMOSS-Team/MOSS-Image-Base",
+   "revision": "85975793d8b3d432f1b6e27f352abaa4c2a4c0d3",
+   "dir": "diffusion_models/moss-image"
+  },
+  {
+   "entry": "moss-encoder-int8",
+   "repo": "Comfy-Org/MOSS-Image",
+   "revision": "530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+   "dir": "diffusion_models/moss-image"
+  },
+  {
+   "entry": "moss-sft-int8",
+   "repo": "Comfy-Org/MOSS-Image",
+   "revision": "530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+   "dir": "diffusion_models/moss-image"
+  },
+  {
+   "entry": "moss-vae",
+   "repo": "Comfy-Org/MOSS-Image",
+   "revision": "530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+   "dir": "diffusion_models/moss-image"
+  },
+  {
+   "entry": "pixai-tagger-v1.0",
+   "repo": "pixai-labs/pixai-tagger-v1.0",
+   "revision": "9fe10addf9326e292da8a85a98ea74cd91b41771",
+   "dir": "taggers/pixai-tagger-v1.0"
+  },
+  {
+   "entry": "sam2.1-hiera-large",
+   "repo": "facebook/sam2.1-hiera-large",
+   "revision": "665f8e2ad61cf5f53d65644ff27c8ee525124610",
+   "dir": "segmentation/sam2.1-hiera-large"
+  },
+  {
+   "entry": "seedvr2",
+   "repo": "numz/SeedVR2_comfyUI",
+   "revision": "09ced71023636e9bc8cdf9cdecfb2625d1e691e8",
+   "dir": "upscale/seedvr2"
+  },
+  {
+   "entry": "snapref-v1a",
+   "repo": "0ppxnhximxr/snapref-v1a",
+   "revision": "1771ed53fc2bdc279fca7c5b3c65ceefb825844a",
+   "dir": "controlnet/snapref-v1a"
+  },
+  {
+   "entry": "snapref-v2a-pre2",
+   "repo": "0ppxnhximxr/snapref-v2a-pre2",
+   "revision": "50defbc0454738cdfc5ee104ff9e9649dd64c71e",
+   "dir": "controlnet/snapref-v2a-pre2"
+  },
+  {
+   "entry": "wan21-vae",
+   "repo": "Kijai/WanVideo_comfy",
+   "revision": "8260d429d19fd7a72304cad059160b95d843913f",
+   "dir": "vae"
+  },
+  {
+   "entry": "wan22-umt5",
+   "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+   "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+   "dir": "text_encoders"
+  },
+  {
+   "entry": "seedvr2-code",
+   "repo": "numz/ComfyUI-SeedVR2_VideoUpscaler",
+   "commit": "baec4b634f9b81d74e881f8172e7b25399741e12",
+   "dir": "seedvr2"
+  }
+ ],
+ "studio_env": {
+  "python": "3.12.14",
+  "packages": {
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.40.0",
+   "transformers": "5.17.0",
+   "safetensors": "0.8.0",
+   "accelerate": "1.15.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "triton-windows": "3.8.0.post28",
+   "huggingface-hub": "1.33.0",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "imageio-ffmpeg": "0.6.0",
+   "psutil": "7.2.2",
+   "nvidia-ml-py": "13.610.43",
+   "fastapi": "0.141.1",
+   "sqlmodel": "0.0.47"
+  }
+ },
+ "unresolved": [
+  "comfyui comfyanonymous/ComfyUI: a version range, not a revision; the Freefield pin is the only immutable ComfyUI revision"
+ ]
+}

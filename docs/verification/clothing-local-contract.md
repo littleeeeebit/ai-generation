@@ -33,9 +33,11 @@ run is a server-certified result.
 
 ## Retained execution results
 
-The [committed execution packet](evidence/clothing/4df35c4/README.md) contains the actual
-emitted receipts for all three registered flows at `4df35c4` (rerun after the assembled-style
-change altered `backend/studio`; the review-time [`66b57e4` packet](evidence/clothing/66b57e4/README.md)
+The [committed execution packet](evidence/clothing/28554b5/README.md), named by
+[`evidence/clothing/CURRENT`](evidence/clothing/CURRENT), contains the actual
+emitted receipts for all three registered flows at `28554b5` (rerun after the optimization-lab
+change altered `backend/studio` and `tools`, last by bounding a resumed lab trial's attempts;
+the review-time [`66b57e4` packet](evidence/clothing/66b57e4/README.md)
 is kept), their browser action/request
 records, screenshots, synthetic exports and focused offline output. These are execution
 results, separate from the verifier source. Each file has a SHA-256 entry in the packet
@@ -53,6 +55,17 @@ pretending that the earlier run used the later commit. A fresh final-head run is
 only when it was actually executed; repair responses distinguish fresh checks from results
 reused under this gate. Committing an emitted receipt would itself create another head.
 The server still owns independent certification and final verification.
+
+Reuse at a later commit also needs an inspectable machine result: a record under the packet's
+`head-checks/` directory, written by an actual run of the packet-integrity, guard and wardrobe
+cases at that commit, with the commit's runtime-input ids and per-case outcomes. The test
+`test_committed_head_checks_validate_the_packet_at_their_heads` holds every record to the packet
+manifest and to Git at the recorded commit. Every required case is an exact collected id (three
+flows, three destinations, three wardrobe forms in both document modes), and
+`test_head_check_cases_are_every_collected_variant` keeps that list equal to what pytest collects.
+Its eleven-form denial table refuses a commit outside `HEAD` history, another packet, a changed,
+missing or extra runtime input, an uncommitted tree, a skipped flow case, a skipped offline case,
+one variant of a parametrized case standing in for all, a failed case and an empty case list.
 
 The denial regression uses disposable Git repositories and advances their actual `HEAD`
 after recording a manifest. Its table changes or removes an input in each of the seven

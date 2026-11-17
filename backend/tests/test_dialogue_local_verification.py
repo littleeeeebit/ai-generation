@@ -19,8 +19,10 @@ local = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local)
 
 
-RETAINED_INPUTS = tuple(json.loads((Path(__file__).parents[2] /
-    'docs/verification/evidence/clothing/4df35c4/manifest.json').read_text(encoding='utf-8'))['runtime_inputs'])
+# The current packet is named in a document, so pointing at a fresh packet changes no code a lab run measured.
+CLOTHING = Path(__file__).parents[2] / 'docs/verification/evidence/clothing'
+PACKET = CLOTHING / (CLOTHING / 'CURRENT').read_text(encoding='utf-8').strip()
+RETAINED_INPUTS = tuple(json.loads((PACKET / 'manifest.json').read_text(encoding='utf-8'))['runtime_inputs'])
 
 
 def assert_retained_runtime_inputs(manifest):
@@ -35,7 +37,7 @@ def assert_retained_runtime_inputs(manifest):
 
 @pytest.mark.parametrize('flow_id', ['comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor'])
 def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs(flow_id):
-    evidence = local.REPO / 'docs/verification/evidence/clothing/4df35c4'
+    evidence = PACKET
     manifest = json.loads((evidence / 'manifest.json').read_text(encoding='utf-8'))
     packet = next(p for p in manifest['packets'] if p['flow'] == flow_id)
     receipt = json.loads((evidence / flow_id / 'receipt.json').read_text(encoding='utf-8'))
@@ -56,6 +58,96 @@ def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_input
     for name, digest in manifest['offline_files'].items():
         assert hashlib.sha256((evidence / name).read_bytes().replace(b'\r\n', b'\n')).hexdigest() == digest
     assert_retained_runtime_inputs(manifest)
+
+
+HEAD_CHECK_CASES = (
+    *(f'test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs[{flow}]'
+      for flow in ('comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor')),
+    *(f'test_clothing_runtime_denies_provider_jobs_and_unowned_destinations[{d}]'
+      for d in ('owned', 'outside-data', 'outside-provider')),
+    *(f'test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients[{w}-{doc}]'
+      for w in ('omitted', 'replaced', 'cleared') for doc in (False, True)),
+)
+HEAD_CHECK_FILES = {
+    'test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs': 'test_dialogue_local_verification.py',
+    'test_clothing_runtime_denies_provider_jobs_and_unowned_destinations': 'test_dialogue_local_verification.py',
+    'test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients': 'test_comic_hybrid_api.py',
+}
+
+
+def assert_head_check(check, manifest):
+    """A recorded check at a later head lets the packet be reused only on the packet's own runtime inputs."""
+    try:
+        local.git_output('merge-base', '--is-ancestor', check['head'], 'HEAD')
+    except subprocess.CalledProcessError as exc:
+        raise AssertionError('head check did not run on a commit in HEAD history') from exc
+    assert check['packet_head'] == manifest['head'], 'head check names another packet'
+    assert check['runtime_inputs'] == manifest['runtime_inputs'], 'head check ran on other runtime inputs'
+    for path, oid in check['runtime_inputs'].items():
+        actual = local.git_output('rev-parse', '--verify', f"{check['head']}:{path}").decode('ascii').strip()
+        assert actual == oid, f'head check misreports runtime input: {path}'
+    assert check['uncommitted_runtime_inputs'] == 0, 'head check ran on an uncommitted tree'
+    assert check.get('exit_code') == 0, 'head check process did not exit 0'
+    outcomes = {case['id'].rsplit('::', 1)[-1]: case['outcome'] for case in check['cases']}
+    assert set(HEAD_CHECK_CASES) <= set(outcomes), 'head check skipped a packet or offline case'
+    assert all(outcome == 'passed' for outcome in outcomes.values()), 'head check recorded a failure'
+
+
+def test_committed_head_checks_validate_the_packet_at_their_heads():
+    manifest = json.loads((PACKET / 'manifest.json').read_text(encoding='utf-8'))
+    checks = sorted((PACKET / 'head-checks').glob('*.json'))
+    assert checks, 'no recorded head check'
+    for path in checks:
+        check = json.loads(path.read_text(encoding='utf-8'))
+        assert path.stem == check['head'][:7]
+        assert_head_check(check, manifest)
+
+
+def _head_check(**change):
+    manifest = json.loads((PACKET / 'manifest.json').read_text(encoding='utf-8'))
+    check = {'head': manifest['head'], 'packet_head': manifest['head'], 'uncommitted_runtime_inputs': 0,
+             'runtime_inputs': dict(manifest['runtime_inputs']), 'exit_code': 0,
+             'cases': [{'id': f'backend/tests/x.py::{name}', 'outcome': 'passed'} for name in HEAD_CHECK_CASES]}
+    for key, edit in change.items():
+        check[key] = edit(check[key])
+        if check[key] is ...:  # the form removes the field
+            del check[key]
+    return check, manifest
+
+
+@pytest.mark.parametrize('form, change', [
+    ('commit outside history', {'head': lambda _: '0' * 40}),
+    ('another packet', {'packet_head': lambda _: '1' * 40}),
+    ('changed runtime input', {'runtime_inputs': lambda r: {**r, 'tools': '2' * 40}}),
+    ('missing runtime input', {'runtime_inputs': lambda r: {k: v for k, v in r.items() if k != 'frontend'}}),
+    ('extra runtime input', {'runtime_inputs': lambda r: {**r, 'outside/target.txt': '3' * 40}}),
+    ('dirty tree', {'uncommitted_runtime_inputs': lambda _: 1}),
+    ('skipped flow case', {'cases': lambda c: c[1:]}),
+    ('skipped offline case', {'cases': lambda c: c[:-1]}),
+    ('one variant of a parametrized case', {'cases': lambda c: [x for x in c if 'wardrobe' not in x['id']] +
+                                            [next(x for x in c if 'wardrobe' in x['id'])]}),
+    ('failed case', {'cases': lambda c: [{**c[0], 'outcome': 'failed'}, *c[1:]]}),
+    ('no cases', {'cases': lambda _: []}),
+    ('nonzero exit', {'exit_code': lambda _: 1}),
+    ('negative exit', {'exit_code': lambda _: -1}),
+    ('missing exit code', {'exit_code': lambda _: ...}),
+])
+def test_head_check_denies_reuse_without_matching_passing_run(form, change):
+    with pytest.raises(AssertionError):
+        assert_head_check(*_head_check(**change))
+
+
+def test_head_check_accepts_a_passing_run_on_the_packet_inputs():
+    assert_head_check(*_head_check())
+
+
+def test_head_check_cases_are_every_collected_variant():
+    """The required ids must stay equal to what pytest collects, so a new parametrization is required too."""
+    nodes = [f'backend/tests/{file}::{name}' for name, file in HEAD_CHECK_FILES.items()]
+    out = subprocess.run([sys.executable, '-m', 'pytest', '--collect-only', '-q', '-p', 'no:cacheprovider', *nodes],
+                         cwd=local.REPO, capture_output=True, text=True, check=True).stdout
+    collected = {line.rsplit('::', 1)[-1] for line in out.splitlines() if '::' in line}
+    assert collected == set(HEAD_CHECK_CASES)
 
 
 def identity(monkeypatch):

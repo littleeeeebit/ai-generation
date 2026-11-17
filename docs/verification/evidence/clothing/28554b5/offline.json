@@ -1,0 +1,17 @@
+{
+ "head": "28554b57efa603e089ccf908ff7a4bbf769a0354",
+ "owner": "implementation agent on the local Windows host",
+ "environment_id": "windows-local-ai-generation-py312",
+ "python": "3.12.14",
+ "command": "(cwd backend) %CONDA_PREFIX%/python.exe -m pytest ../backend/tests/test_dialogue_local_verification.py::test_clothing_runtime_denies_provider_jobs_and_unowned_destinations ../backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients -q --tb=short --show-capture=no -p no:cacheprovider --junitxml=<artifacts>/offline.xml",
+ "result": "9 passed in 34.69s",
+ "runtime_inputs": {
+  "backend/studio": "4821cac456d32db3717198094762206a8a08fd4d",
+  "backend/tests/fixtures": "d005a157a2e434344621ad378077ef2fae571e02",
+  "frontend": "e5d139be124bba6cd10ac68a6610703591e3610f",
+  "tools": "f41886dde4b6123ad245bb129879cdff09b0eaa7",
+  "assets": "a396677731e167e7713a5debd81c418240925205",
+  "requirements.txt": "750a585ebc8d19d0873f5aed594f1fc381c70b0f",
+  "verification.json": "f6c9c11e474b65eba7457d7eea1642b32a75472e"
+ }
+}

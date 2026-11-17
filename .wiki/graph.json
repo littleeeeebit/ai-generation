@@ -429,6 +429,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/plans/lab/0-overview.md",
+   "b": "docs/research/review-build-autonomous-10gb-optimization-lab-f11-1.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/plans/moss/5-hybrid.md",
    "b": "DESIGN.md",
    "kind": "link"
@@ -635,7 +640,7 @@
   },
   {
    "a": "docs/verification/clothing-local-contract.md",
-   "b": "docs/verification/evidence/clothing/4df35c4/README.md",
+   "b": "docs/verification/evidence/clothing/28554b5/README.md",
    "kind": "link"
   },
   {
@@ -659,12 +664,12 @@
    "kind": "link"
   },
   {
-   "a": "docs/verification/evidence/clothing/4df35c4/README.md",
+   "a": "docs/verification/evidence/clothing/28554b5/README.md",
    "b": "docs/verification/clothing-continuity.md",
    "kind": "link"
   },
   {
-   "a": "docs/verification/evidence/clothing/4df35c4/README.md",
+   "a": "docs/verification/evidence/clothing/28554b5/README.md",
    "b": "docs/verification/evidence/clothing/66b57e4/README.md",
    "kind": "link"
   },
@@ -701,6 +706,12 @@
   {
    "a": ".wiki/env-secrets",
    "b": "docs/plans/comic/11-jev-choice.md",
+   "kind": "reads",
+   "cross": true
+  },
+  {
+   "a": ".wiki/h3-low-vram",
+   "b": "docs/plans/lab/0-overview.md",
    "kind": "reads",
    "cross": true
   },
@@ -767,6 +778,7 @@
   "docs/plans/speed/3-anima-int8.md",
   "docs/plans/speed/4-tensorrt.md",
   "docs/research/review-anima-identity-snapref-reference-f4-1.md",
+  "docs/research/review-build-autonomous-10gb-optimization-lab-f9-1.md",
   "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
   "docs/research/review-expand-structured-order-f1-1.md",
   "docs/research/review-expand-structured-order-f1-2.md",
@@ -783,10 +795,10 @@
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 78,
-  "linked": 49,
-  "read": 8,
-  "orphans": 21,
+  "docs": 81,
+  "linked": 50,
+  "read": 9,
+  "orphans": 22,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11

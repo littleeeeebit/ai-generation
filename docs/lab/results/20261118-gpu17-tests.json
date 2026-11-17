@@ -1,0 +1,758 @@
+{
+ "for_runs": [
+  "20261118-gpu17",
+  "20261118-gpu18"
+ ],
+ "head": "35b648a24e09c0a8292442ed5227d9cbfaf604ba",
+ "code": {
+  "backend": "c1608e4c9e347d2841f83d0be66842ef574a8c8c",
+  "tools": "f3b5418628cf6b35be9854f136c2977bee1cbeb1",
+  "frontend/src": "6d452c05d03f5aa3e8d911af69d04ed639c308ae",
+  "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+  "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+  "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+  "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+ },
+ "dirty": [],
+ "ran": "2026-11-17T16:06:35Z",
+ "owner": "implementation owner (not server-certified)",
+ "python": "3.12.14",
+ "torch": "2.14.0+cu130",
+ "cuda": true,
+ "platform": "Windows-11-10.0.26200-SP0",
+ "command": "python -m pytest backend/tests/test_lab.py backend/tests/test_timing.py backend/tests/test_screens.py backend/tests/test_fetch_tags.py --deselect backend/tests/test_lab.py::test_the_current_runs_measured_the_checked_out_code --deselect backend/tests/test_lab.py::test_the_focused_run_shows_what_was_expected_before_it_ran --deselect backend/tests/test_lab.py::test_the_resumed_run_reattached_its_job_without_resubmitting --deselect backend/tests/test_lab.py::test_the_killed_runners_browser_check_ended_with_it_and_the_resume_wrote_the_only_receipt -v -p no:cacheprovider --junitxml=<tmp>/labtests.xml",
+ "deselected": {
+  "backend/tests/test_lab.py::test_the_current_runs_measured_the_checked_out_code": "asserts on the runs' committed reports, which these tests precede",
+  "backend/tests/test_lab.py::test_the_focused_run_shows_what_was_expected_before_it_ran": "asserts on the runs' committed reports, which these tests precede",
+  "backend/tests/test_lab.py::test_the_resumed_run_reattached_its_job_without_resubmitting": "asserts on the runs' committed reports, which these tests precede",
+  "backend/tests/test_lab.py::test_the_killed_runners_browser_check_ended_with_it_and_the_resume_wrote_the_only_receipt": "asserts on the runs' committed reports, which these tests precede"
+ },
+ "exit_code": 0,
+ "summary": "===================== 181 passed, 5 deselected in 49.52s ======================",
+ "cases": [
+  {
+   "id": "backend/tests/test_lab.py::test_a_trial_id_carries_the_hash_of_everything_that_decides_its_output",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_refuses_an_unfrozen_or_changed_manifest",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_case_may_change_only_the_settings_the_lab_controls",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[OutOfMemoryError('CUDA out of memory. Tried to allocate 2.00 GiB')-oom]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[ExpandError('Ollama at http://127.0.0.1:9 is unreachable')-dependency]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[URLError(ConnectionRefusedError(10061))-dependency]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[ValueError('bad latent shape')-error]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[None-error]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_watchdog_needs_progress_backend_work_or_disk_reads_to_stay_alive",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_precheck_lists_every_blocker_with_hardware_first",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_spill_is_evidenced_by_reserve_past_the_card_not_by_shared_usage_alone",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_warmth_reads_the_registry_counters_around_the_job",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_an_image_output_is_held_to_its_contract",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_video_output_is_held_to_frames_fps_and_audio",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_summary_keeps_denominators_and_leaves_the_unmeasured_unknown",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_times_compare_only_under_the_same_known_warmth_while_outputs_always_compare[cold-load-references0-0]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_times_compare_only_under_the_same_known_warmth_while_outputs_always_compare[warm-resident-references1-1]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_times_compare_only_under_the_same_known_warmth_while_outputs_always_compare[cold-load-references2-None]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_times_compare_only_under_the_same_known_warmth_while_outputs_always_compare[cold-load-references3-None]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_times_compare_only_under_the_same_known_warmth_while_outputs_always_compare[unknown (reattached)-references4-None]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_times_compare_only_under_the_same_known_warmth_while_outputs_always_compare[None-references5-None]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_an_expected_fault_is_a_blocker_only_when_a_different_failure_happened",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_retries_are_bounded_and_a_pass_ends_the_trial",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_counts_finished_attempts_and_notes_the_interrupted_one",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_blocked_case_is_recorded_without_any_attempt",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted0-None-2-0-passed]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted1-recorded-2-0-passed]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted2-None-3-0-passed]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted3-None-2-0-incompatible]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted4-recorded-2-0-failed]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted5-None-2-1-passed]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted6-None-2-0-failed]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc0-transport]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc1-transport]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc2-error]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc3-error]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc4-crash]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply[alive-40-True-None]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply[alive-40-False-stall]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply[gone-3-True-crash]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resume_keeps_the_saved_job_of_a_live_backend_unless_the_backend_denies_it[timeout-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resume_keeps_the_saved_job_of_a_live_backend_unless_the_backend_denies_it[reset-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resume_keeps_the_saved_job_of_a_live_backend_unless_the_backend_denies_it[answer-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resume_keeps_the_saved_job_of_a_live_backend_unless_the_backend_denies_it[500-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_resume_keeps_the_saved_job_of_a_live_backend_unless_the_backend_denies_it[404-False]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_ensure_keeps_its_own_backend_and_never_judges_it_by_a_slow_reply[same-ours-ours-False]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_ensure_keeps_its_own_backend_and_never_judges_it_by_a_slow_reply[other-ours-ours-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_ensure_keeps_its_own_backend_and_never_judges_it_by_a_slow_reply[same-gone-none-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_ensure_keeps_its_own_backend_and_never_judges_it_by_a_slow_reply[same-ours-another-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_keeps_what_its_backend_has_already_run[server0-1-False]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_keeps_what_its_backend_has_already_run[server1-0-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_keeps_what_its_backend_has_already_run[None-3-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_checkpoint_write_cut_short_leaves_the_previous_checkpoint",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_an_unreadable_checkpoint_is_rebuilt_from_the_journal[]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_an_unreadable_checkpoint_is_rebuilt_from_the_journal[{\"server\": {\"pid\": 12]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_an_unreadable_checkpoint_is_rebuilt_from_the_journal[\\x00\\x00\\x00]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_an_unreadable_checkpoint_is_rebuilt_from_the_journal[[1, 2]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_readable_checkpoint_is_reconciled_with_the_processes_the_journal_records[checkpoint0-journal0-server0-None-vite0]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_readable_checkpoint_is_reconciled_with_the_processes_the_journal_records[checkpoint1-journal1-server1-None-vite1]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_readable_checkpoint_is_reconciled_with_the_processes_the_journal_records[checkpoint2-journal2-None-None-vite2]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_readable_checkpoint_is_reconciled_with_the_processes_the_journal_records[checkpoint3-journal3-server3-env3-vite3]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_readable_checkpoint_is_reconciled_with_the_processes_the_journal_records[checkpoint4-journal4-None-None-vite4]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_readable_checkpoint_is_reconciled_with_the_processes_the_journal_records[checkpoint5-journal5-None-None-vite5]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_readable_checkpoint_is_reconciled_with_the_processes_the_journal_records[checkpoint6-journal6-server6-env6-vite6]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_cleanup_ends_a_backend_the_checkpoint_missed_but_the_journal_recorded",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_journal_append_cut_short_keeps_every_complete_record[-2]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_journal_append_cut_short_keeps_every_complete_record[{\"type\": \"attempt\", \"trial\": \"t\", \"rea-2]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_journal_append_cut_short_keeps_every_complete_record[{\"type\": \"trial\", \"trial\": \"t\", \"status\": \"passed\"}-3]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_journal_append_cut_short_keeps_every_complete_record[{\"type\": \"attempt\", \"trial\": \"t\", \"note\": \"\\xe9-2]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_damaged_record_before_the_end_of_the_journal_is_an_error",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_repeats_of_one_case_share_a_backend_and_the_baseline_comes_back_between_cases",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process[owned-True]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process[reused pid-False]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process[ended-False]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process[none-False]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_vite_port_held_by_another_program_is_refused_not_adopted",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_browser_case_is_unexecuted_when_vite_could_not_start",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_trial_id_follows_the_content_of_every_model_it_loads_and_the_packages",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_committed_lock_holds_every_model_a_runnable_workload_loads",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_pins_its_inputs_and_refuses_a_resume_with_another_programme_or_code",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty0-start]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty0-resume]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty1-start]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty1-resume]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty2-start]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty2-resume]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty3-start]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty3-resume]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty4-start]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_uncommitted_code_is_refused_at_the_start_and_at_every_resume[dirty4-resume]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_source_reports_a_working_tree_edit_under_unchanged_trees",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_host_receipt_names_the_gpu_and_driver[str]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_host_receipt_names_the_gpu_and_driver[encode]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_report_reads_the_programme_the_run_pinned",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_committed_manifest_is_frozen_and_covers_every_register_entry",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_every_register_entry_records_what_the_spec_asks_for",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_inventory_assigns_every_upstream_item_a_task_and_an_acceptance_case",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_lock_resolves_every_reference_or_names_its_blocker",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_browser_check_reads_through_unanswered_requests_only_within_the_stall_window[a few unanswered requests-config0-expected0]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_browser_check_reads_through_unanswered_requests_only_within_the_stall_window[unanswered past the stall window-config1-expected1]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_browser_check_reads_through_unanswered_requests_only_within_the_stall_window[an HTTP error status-config2-expected2]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_the_browser_check_reads_through_unanswered_requests_only_within_the_stall_window[a broken body-config3-expected3]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_contained_children_end_with_a_killed_runner_and_plain_ones_do_not",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_settles_every_journaled_attempt_child_before_starting[still running-browser-check]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_settles_every_journaled_attempt_child_before_starting[still running-sampler]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_settles_every_journaled_attempt_child_before_starting[ended with the runner-browser-check]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_settles_every_journaled_attempt_child_before_starting[ended with the runner-sampler]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_settles_every_journaled_attempt_child_before_starting[already stopped-browser-check]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_run_settles_every_journaled_attempt_child_before_starting[already stopped-sampler]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_browser_check_writes_where_no_earlier_check_wrote[None]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_browser_check_writes_where_no_earlier_check_wrote[empty]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_browser_check_writes_where_no_earlier_check_wrote[one check]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_browser_check_writes_where_no_earlier_check_wrote[two checks]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_resumed_browser_check_leaves_one_valid_receipt_and_journals_its_process",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_after_any_code_path_changes[backend]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_after_any_code_path_changes[tools]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_after_any_code_path_changes[frontend/src]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_after_any_code_path_changes[frontend/index.html]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_after_any_code_path_changes[frontend/vite.config.ts]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_after_any_code_path_changes[frontend/package.json]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_after_any_code_path_changes[frontend/package-lock.json]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_when_its_record_cannot_vouch_for_the_code[code path missing]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_when_its_record_cannot_vouch_for_the_code[ran uncommitted]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_is_stale_when_its_record_cannot_vouch_for_the_code[dirty unrecorded]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_run_stays_current_after_results_and_documents_are_committed",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_test_receipt_is_refused_unless_the_whole_process_passed_on_the_code[missing exit code]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_test_receipt_is_refused_unless_the_whole_process_passed_on_the_code[nonzero exit]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_test_receipt_is_refused_unless_the_whole_process_passed_on_the_code[failed case]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_test_receipt_is_refused_unless_the_whole_process_passed_on_the_code[no cases]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_test_receipt_is_refused_unless_the_whole_process_passed_on_the_code[other code]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_lab.py::test_a_test_receipt_is_refused_unless_the_whole_process_passed_on_the_code[dirty]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_timing.py::test_a_phase_counts_once_at_the_outermost_level_and_steps_only_in_sampling",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_timing.py::test_outside_a_job_nothing_is_recorded_and_an_idle_block_is_left_out",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_timing.py::test_the_job_peak_survives_a_pipeline_resetting_the_counters_per_phase",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_timing.py::test_the_job_peak_is_read_after_its_tagging",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_timing.py::test_a_finished_job_carries_its_timings",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_timing.py::test_an_old_database_gains_the_timings_column",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_write_env_changes_only_the_named_lines",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_write_env_creates_the_file",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_write_env_crash_before_replace_keeps_the_old_file",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_overlapping_writes_keep_both_changes",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_settings_patch_refuses_what_it_must",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_secret_round_trip_never_returns_the_value",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_the_real_environment_wins_and_is_shown",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_snapref_preview_is_explicit_and_uses_its_own_pinned_files",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_a_blank_environment_variable_does_not_hide_the_file",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_env_file_setting_leaves_the_repository_env_untouched",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_env_file_must_be_absolute",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_restart_answers_then_exits_75",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_restart_needs_the_server",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_catalogue_presence_fetch_and_location",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_registry_status_unload_and_smalls",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_small_models_use_the_gpu_only_when_lent_it",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_unload_is_refused_while_a_job_runs",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_the_queue_tags_each_image_after_saving",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_tags_are_stored_before_the_job_is_reported_done",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_a_tag_storing_failure_keeps_the_job_and_the_upload",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_a_tagger_failure_keeps_the_job_and_the_artifact",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_an_expanded_images_adherence_is_read_from_the_tags_the_queue_stored",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_an_image_tagged_on_demand_announces_its_stored_adherence",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_an_older_database_gains_the_adherence_column",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_the_tagger_vocabulary_comes_from_its_config_alone",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_a_stopped_jobs_frames_are_freed_before_what_it_saved_is_tagged[error0-cancelled]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_a_stopped_jobs_frames_are_freed_before_what_it_saved_is_tagged[error1-failed]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_backfill_tags_only_the_untagged_and_cancel_keeps_rows",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_retag_replaces_every_tagged_artifacts_rows_and_cancel_keeps_what_was_done",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_a_retag_that_cannot_tag_one_image_keeps_its_rows_and_fails_naming_it",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_search_and_exclude_with_scores_and_paging",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_search_parameters_are_normalised",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_screens.py::test_suggest_by_post_count",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_scan_stops_at_the_first_page_under_min_count",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_scan_stops_on_a_short_page",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_resume_after_a_torn_write_equals_an_uninterrupted_run",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_a_tag_repeated_across_pages_is_kept_once",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_resume_after_a_write_torn_inside_a_multibyte_name",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_a_page_that_does_not_advance_stops",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_network_errors_are_retried",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_failed_checks_leave_the_existing_csv_untouched[bad0]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_failed_checks_leave_the_existing_csv_untouched[bad1]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_failed_checks_leave_the_existing_csv_untouched[bad2]",
+   "outcome": "passed"
+  },
+  {
+   "id": "backend/tests/test_fetch_tags.py::test_from_csv",
+   "outcome": "passed"
+  }
+ ]
+}

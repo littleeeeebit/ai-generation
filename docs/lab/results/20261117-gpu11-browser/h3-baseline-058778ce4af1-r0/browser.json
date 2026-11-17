@@ -1,0 +1,25 @@
+{
+ "ok": false,
+ "job": 130,
+ "steps": [
+  {
+   "what": "chip before reload",
+   "t": 1794924152303,
+   "label": "#130 텍스트→영상\n8%"
+  },
+  {
+   "what": "reloaded",
+   "t": 1794924153671,
+   "status": "running"
+  },
+  {
+   "what": "chip after reload",
+   "t": 1794924153704,
+   "label": "#130 텍스트→영상\n8%"
+  }
+ ],
+ "errors": [
+  "TypeError: fetch failed"
+ ],
+ "reattached": true
+}

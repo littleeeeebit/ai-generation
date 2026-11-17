@@ -87,12 +87,13 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
         ]
     cells = []
     shown = {req.get("source"), req.get("mask"), req.get("reference")}
-    if "source" in req:
+    # A request may carry these keys as null (an Anima request's unused SnapRef `reference`).
+    if req.get("source") is not None:
         source = image(api, req["source"])
         cells.append((f"source #{req['source']}", source))
-        if "mask" in req:
+        if req.get("mask") is not None:
             cells.append((f"mask #{req['mask']} (magenta)", masked(api, source, req["mask"])))
-    if "reference" in req:  # comic.colour_match: the panel whose colours the source takes
+    if req.get("reference") is not None:  # the panel whose colours the source takes, or a SnapRef reference
         cells.append((f"reference #{req['reference']}", image(api, req["reference"])))
     for c in req.get("controls") or []:
         cells.append((f"{c['type']} #{c['map']} · S {c['strength']} · {c['start']}–{c['end']}", image(api, c["map"])))
@@ -115,7 +116,7 @@ def row(api: str, id: int) -> tuple[list[tuple[str, Image.Image]], list[str]]:
             outside = f" · {len(a['outside'])} outside PixAI's vocabulary" if a["outside"] else ""
             lines.append(f"adherence: {len(a['found'])} / {len(a['found']) + len(a['missed'])} found{outside}")
             lines.append("missed: " + (", ".join(t.replace("_", " ") for t in a["missed"]) or "none"))
-    if "reference" in req:  # a colour match has no prompt of its own: write in both panels'
+    if pipeline == "comic.colour_match":  # no prompt of its own: write in both panels'
         lines[1:] = [f"{k} #{req[k]} prompt: {json.loads(get(api, f'/artifacts/{req[k]}')['request_json']).get('prompt', '')}"
                      for k in ("source", "reference")]
     if req.get("detail_faces"):
