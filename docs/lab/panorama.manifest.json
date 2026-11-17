@@ -20,15 +20,15 @@
     "scene": {
      "title": "Frozen synthetic panorama",
      "coverage": 360,
-     "width": 2816,
+     "width": 2880,
      "background": "village",
      "camera": {
       "yaw": 179,
       "pitch": 0,
       "roll": 20,
       "hfov": 90,
-      "width": 1408,
-      "height": 1408
+      "width": 1448,
+      "height": 1448
      },
      "stickers": [
       {
@@ -65,8 +65,8 @@
     "kind": "image",
     "count": 1,
     "size": [
-     1408,
-     1408
+     1440,
+     1440
     ]
    },
    "explicit_offload": true,
@@ -89,14 +89,14 @@
     "scene": {
      "title": "Frozen synthetic panorama",
      "coverage": 360,
-     "width": 2816,
+     "width": 2880,
      "camera": {
       "yaw": 179,
       "pitch": 0,
       "roll": 20,
       "hfov": 90,
-      "width": 1408,
-      "height": 1408
+      "width": 1448,
+      "height": 1448
      },
      "stickers": [
       {
@@ -133,8 +133,8 @@
     "kind": "image",
     "count": 1,
     "size": [
-     2816,
-     1408
+     2880,
+     1440
     ]
    },
    "explicit_offload": true,
@@ -157,15 +157,15 @@
     "scene": {
      "title": "Frozen synthetic panorama",
      "coverage": 360,
-     "width": 2816,
+     "width": 2880,
      "background": "village",
      "camera": {
       "yaw": 179,
       "pitch": 0,
       "roll": 20,
       "hfov": 90,
-      "width": 1408,
-      "height": 1408
+      "width": 1448,
+      "height": 1448
      },
      "stickers": [
       {
@@ -202,8 +202,8 @@
     "kind": "image",
     "count": 1,
     "size": [
-     2816,
-     1408
+     2880,
+     1440
     ]
    },
    "explicit_offload": true,

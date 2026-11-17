@@ -17,7 +17,7 @@ never executed. Synthetic assets are made by `tools/panorama_fixture.py`.
 | `frame-cutout` | Camera preview and immutable capture | Coordinate-coded ray inversion at seams, poles, roll and differing aspect ratios |
 | `sticker-state-return` | Capture ID retains the camera used to reinsert an edited artifact | Current camera changes cannot move the returned image |
 | `erp-180` | Square half-sphere import, render and export; 360° remains 2:1 | Back hemisphere is absent rather than repeated |
-| `scene-chaining` | Scene copies retain managed assets and geometry, then accept independent edits | Snapshot copying; live propagation between scenes remains unimplemented |
+| `scene-chaining` | Linked copies inherit source changes and retain local field overrides | Unchanged export pixels match; source yaw/opacity changes propagate while a local roll remains |
 | `preview` | Perspective look-around and unfolded preview inside Studio | Browser and Tauri checks on synthetic imagery |
 | `seam-prep` | Saved width, offset and blur; rolled image and two masks | Odd/even widths, bounded offsets and inverse roll |
 | `legacy-nodes` | Still Stickers, Cutout and Preview operations share this renderer | Legacy JSON state import remains unimplemented |
@@ -45,8 +45,11 @@ fetching a corrupt pinned file replaces and verifies it.
 
 The cutout example uses seed 123, 25 steps, CFG 1, Euler/simple, full denoising and reference
 resolution 0. Outpainting uses seed 1234 and LoRA strength 0.8. The native path retains these
-controls, original dimensions, quantization and the simple sigma grid at shift 0.69. It rejects
-unsupported dimensions instead of resizing the requested workload. Uploaded alpha is retained;
+controls, quantization and the simple sigma grid at shift 0.69. Reference resolution 0 rounds
+each side to a multiple of 32 with Lanczos, as the pinned upstream node does. Artifact parameters
+record input size, reference size and resampling. Reinsertion keeps the saved capture geometry;
+an aspect change is accepted only for that capture's verified native result. Seam repair requires
+aligned dimensions so its saved pixel offset cannot change. Uploaded alpha is retained;
 the native pipeline receives RGBA. An optional painted mask composites only the selected region.
 Seam repair uses its saved rolled geometry and reverses that roll after compositing.
 
@@ -78,8 +81,8 @@ total and 0.88 GiB peak allocated memory; it produced no accepted output. These 
 not fidelity evidence. Job 13 then completed all 25 steps at the same 1024×1024 input, seed
 and prompt in 249.472 s, with 1.12 GiB allocated and 1.32 GiB reserved peaks. The agent inspected
 the actual result: both roofs became blue while the houses, tilted horizon and circular sticker
-remained in place. The editor reinserted it using the saved capture geometry. Its receipt is
-`artifacts/panorama/browser/native-edit.json`. This development check predates per-phase native
+remained in place. The editor reinserted it using the saved capture geometry. Job 13 and its
+output remain in the isolated live store. This development check predates per-phase native
 timing instrumentation; its recorded step counter is zero even though the UI reached 25/25.
 
 `node tools/verify_panorama_saved.mjs` exported that generated reinsertion, then imported a
@@ -102,11 +105,53 @@ Focused validation so far:
 ## Frozen lab programme and open evidence
 
 `docs/lab/panorama.manifest.json` is separate from the earlier lab programme. Its builder records
-the synthetic PNG hashes, complete scene geometry, 1408×1408 captures and 2816×1408 ERPs. Each
+the synthetic PNG hashes, complete scene geometry, 1448×1448 captures and 2880×1440 ERPs. Each
 capture, outpaint and seam workload has baseline and KV-cache cases, two repeats each. Model
 files and package versions are frozen by the same lab, which records every failure and samples
 GPU memory, host memory and spill indicators. Trials go through the native queue, and the lab
-creates each scene and immutable capture through the production API.
+creates each scene and immutable capture through the production API. Upstream megapixels mean
+1024² pixels: the 2 MP/multiple-8 capture is 1448² and Qwen aligns it to 1440²; the
+4 MP/multiple-32 panorama is 2880×1440.
+
+The first programme, `20261118-panorama1` at `b958318`, incorrectly used 1408² and 2816×1408.
+It was stopped when this discrepancy was found, rather than accepted as upstream workload
+evidence. Its first submission timed out during cold model validation. Job 224 subsequently
+completed 25 steps: 474.226 s total, 189.950 s sampling, 27.333 s decode and 177.991 s tagging;
+peak allocated/reserved memory was 1.81/2.05 GiB. Its separate `stopped.json` retains the job
+and artifacts. The parent runner and owned backend were stopped; no remaining trial was run.
+Cold validation now runs off the API event loop and the lab allows 600 s for a cold submission.
+
+The corrected browser flow passed 25 actions, including a linked scene, inherited opacity and
+a retained local roll, with zero page errors. Captures record the resolved scene as well as the
+camera, so later changes to a source cannot rewrite their provenance. Cycles and excessive
+inheritance depth are refused. The camera is local to each editor.
+
+`python tools/verify_panorama_reference.py` compares only the pinned upstream's committed
+synthetic PNGs and native output. This read-only comparison gave zero difference
+for `stickers_background_only` and at most one 8-bit channel value for
+`studio_camera_single_shot` (mean 0.0779). These images were read without importing or running
+upstream Python. Legacy Cutout intentionally uses different pixel sampling from modern Studio;
+this comparison does not establish legacy-format compatibility.
+
+Native browser job 32 used the corrected 1448² capture and returned 1440² with the recorded
+Lanczos alignment. All 25 steps completed in 356.326 s, including 180.504 s sampling and
+19.887 s decode; allocated/reserved peaks were 1.88/2.08 GiB. Its isolated store has no tagger,
+so its total cannot be compared directly with the lab's tagged jobs. The editor reinserted
+and exported the result using its original 179° yaw and 20° roll. The inspected export again
+shows blue roofs crossing the wrap boundary correctly, with a visible sky/ground colour change
+around the returned frame. This remains an unsuccessful invisible-boundary fidelity case.
+The job-specific receipt is `artifacts/panorama/browser/native-edit-32.json`.
+
+The updated desktop flow also passed all 25 actions, including linked inheritance, at 1280 and
+400 px with zero page errors. Both the resulting frame and linked-scene screenshot were inspected.
+All browser and desktop servers were stopped before freezing the corrected 12-trial programme.
+
+The final focused pass for this revision was 43 passed in 88.38 s across
+`test_panorama.py`, `test_panorama_api.py`, `test_qwen21.py` and `test_panorama_generation.py`.
+`test_lab.py -k panorama` passed 3 checks (184 deselected). The generated schema and frontend
+production build passed. The test cleanup audit retained these distinct geometry, lifecycle,
+inheritance, provenance and preprocessing checks; it found no obsolete or duplicate check to
+remove. This is focused development evidence, not the server's repository gate.
 
 ```powershell
 conda run --no-capture-output -n ai-generation python tools/panorama_fixture.py artifacts/panorama/fixtures --lab-manifest docs/lab/panorama.manifest.json
@@ -115,6 +160,6 @@ conda run --no-capture-output -n ai-generation python tools/lab.py --manifest do
 ```
 
 Open: invisible boundaries for unmasked edits; 2 MP/4 MP baseline and optimization trials;
-outpaint seam fidelity; legacy state compatibility and live scene chaining. Server-owned final
+outpaint seam fidelity; legacy state compatibility. Server-owned final
 verification and independent review are pending. The editor rendering is not completion evidence
 for these open items.

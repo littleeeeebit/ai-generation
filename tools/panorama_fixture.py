@@ -36,16 +36,17 @@ def lab_manifest(destination: Path, output: Path):
     assets = {name: {"path": (destination / f'{name}.png').resolve().relative_to(root).as_posix(),
                      "sha256": hashlib.sha256((destination / f'{name}.png').read_bytes()).hexdigest()}
               for name in ('village', 'sticker')}
-    camera = {"yaw": 179, "pitch": 0, "roll": 20, "hfov": 90, "width": 1408, "height": 1408}
-    scene = {"title": "Frozen synthetic panorama", "coverage": 360, "width": 2816, "background": "village",
+    # Upstream MP uses 1024² pixels; Qwen rounds the multiple-8 camera capture to a multiple of 32.
+    camera = {"yaw": 179, "pitch": 0, "roll": 20, "hfov": 90, "width": 1448, "height": 1448}
+    scene = {"title": "Frozen synthetic panorama", "coverage": 360, "width": 2880, "background": "village",
              "camera": camera, "stickers": [{"id": "alpha", "asset": "sticker", "opacity": .75,
                        "camera": {**camera, "width": 128, "height": 128, "hfov": 30, "pitch": 30}}]}
     model_files = ['diffusion_models/qwen-image-2.1', 'taggers/pixai-tagger-v1.0', 'taggers/gelbooru.csv']
     workloads, cases = {}, []
     for mode, size, prompt, seed in (
-        ('capture', [1408, 1408], 'Change the red roofs to blue. Keep the houses, sky, ground and circular sticker in exactly the same positions. Preserve the flat illustration style.', 123),
-        ('outpaint', [2816, 1408], 'Fill the green areas to complete a seamless 360 degree equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.', 1234),
-        ('seam', [2816, 1408], 'Repair the vertical join in the centre. Preserve the village, meadow and sky in the same flat illustration style.', 123),
+        ('capture', [1440, 1440], 'Change the red roofs to blue. Keep the houses, sky, ground and circular sticker in exactly the same positions. Preserve the flat illustration style.', 123),
+        ('outpaint', [2880, 1440], 'Fill the green areas to complete a seamless 360 degree equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.', 1234),
+        ('seam', [2880, 1440], 'Repair the vertical join in the centre. Preserve the village, meadow and sky in the same flat illustration style.', 123),
     ):
         workload = f'panorama-{mode}'
         current = json.loads(json.dumps(scene))

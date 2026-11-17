@@ -60,6 +60,19 @@ class SeamSettings(Model):
     blur: int = Field(10, ge=0, le=256)
 
 
+class SceneInput(Model):
+    id: str = Field(min_length=1, max_length=64)
+    revision: int = Field(ge=1)
+    snapshot: dict
+
+    @model_validator(mode="after")
+    def flat_snapshot(self):
+        if self.snapshot.get("upstream") is not None:
+            raise ValueError("An input snapshot must be resolved, without another input")
+        self.snapshot = Scene.model_validate(self.snapshot).model_dump()
+        return self
+
+
 class Scene(Model):
     title: str = Field("Panorama", min_length=1, max_length=100)
     coverage: Literal[180, 360] = 360
@@ -70,6 +83,7 @@ class Scene(Model):
     stickers: list[Sticker] = Field(default_factory=list, max_length=128)
     strokes: list[Stroke] = Field(default_factory=list, max_length=512)
     seam: SeamSettings = Field(default_factory=SeamSettings)
+    upstream: SceneInput | None = None
 
     @property
     def height(self):
@@ -87,6 +101,26 @@ class Scene(Model):
 
     def assets(self):
         return ({self.background} if self.background else set()) | {s.asset for s in self.stickers}
+
+
+def inherit(base, local, upstream):
+    """Apply local field overrides to a newer input; sticker identity survives reordering."""
+    if local == base:
+        return upstream
+    if isinstance(base, dict) and isinstance(local, dict) and isinstance(upstream, dict):
+        return {key: inherit(base.get(key), value, upstream.get(key)) if key in upstream else value
+                for key, value in local.items()}
+    if all(isinstance(value, list) for value in (base, local, upstream)):
+        if all(isinstance(item, dict) and 'id' in item for value in (base, local, upstream) for item in value):
+            before, ours, theirs = ({item['id']: item for item in value} for value in (base, local, upstream))
+            order = list(theirs) if list(ours) == list(before) else list(ours)
+            order += [key for key in theirs if key not in order and key not in before]
+            order += [key for key in ours if key not in order and key not in before]
+            return [inherit(before[key], ours[key], theirs[key]) if key in before and key in theirs else ours.get(key, theirs.get(key))
+                    for key in order if key not in before or (key in ours and key in theirs)]
+        if local[:len(base)] == base:
+            return upstream + local[len(base):]
+    return local
 
 
 def basis(camera: Camera) -> np.ndarray:

@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from PIL import Image, ImageOps
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from studio import panorama as pano, storage
 from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene
@@ -62,8 +62,30 @@ def router(settings: Settings):
             raise HTTPException(404, "Panorama not found")
         return row
 
-    def saved(row):
-        return Saved(id=row.id, revision=row.revision, scene=pano.Scene.model_validate_json(row.document))
+    def resolve(request, scene, visited=()):
+        if scene.upstream is None:
+            return scene
+        source = scene.upstream
+        if source.id in visited or len(visited) >= 16:
+            raise HTTPException(422, "Scene inputs must be acyclic and at most 16 levels deep")
+        parent = found(request, source.id)
+        upstream = resolve(request, pano.Scene.model_validate_json(parent.document), (*visited, source.id))
+        snapshot = upstream.model_dump(exclude={"upstream"})
+        snapshot["upstream"] = None
+        local = scene.model_dump(exclude={"upstream"})
+        merged = pano.inherit(source.snapshot, local, snapshot)
+        # Output framing belongs to this editor; the input contributes scene objects.
+        for key in ("title", "camera", "width", "seam"):
+            merged[key] = local[key]
+        merged["upstream"] = {"id": source.id, "revision": parent.revision, "snapshot": snapshot}
+        try:
+            return pano.Scene.model_validate(merged)
+        except ValidationError as error:
+            raise HTTPException(422, json.loads(error.json(include_url=False))) from None
+
+    def saved(request, row):
+        return Saved(id=row.id, revision=row.revision,
+                     scene=resolve(request, pano.Scene.model_validate_json(row.document), (row.id,)))
 
     def artifact(request, id):
         row = store(request).get(Artifact, id)
@@ -90,7 +112,7 @@ def router(settings: Settings):
         row = found(request, id)
         if row.revision != revision:
             raise HTTPException(409, "Scene changed; reopen it before writing")
-        scene = pano.Scene.model_validate_json(row.document)
+        scene = resolve(request, pano.Scene.model_validate_json(row.document), (row.id,))
         validate_assets(request, scene)
         return row, scene
 
@@ -113,12 +135,15 @@ def router(settings: Settings):
 
     @routes.get("", response_model=list[Saved])
     def listing(request: Request):
-        return [saved(row) for row in store(request).panoramas()]
+        # A broken input must not hide the source scene needed to repair it.
+        return [Saved(id=row.id, revision=row.revision, scene=pano.Scene.model_validate_json(row.document))
+                for row in store(request).panoramas()]
 
     @routes.post("", response_model=Saved)
     def create(body: pano.Scene, request: Request):
+        body = resolve(request, body)
         validate_assets(request, body)
-        return saved(store(request).save_panorama(uuid.uuid4().hex, 0, body.model_dump_json(), body.title))
+        return saved(request, store(request).save_panorama(uuid.uuid4().hex, 0, body.model_dump_json(), body.title))
 
     @routes.post("/assets", response_model=Artifact)
     async def upload(request: Request, file: UploadFile):
@@ -142,18 +167,27 @@ def router(settings: Settings):
 
     @routes.get("/{id}", response_model=Saved)
     def get(id: str, request: Request):
-        return saved(found(request, id))
+        return saved(request, found(request, id))
+
+    @routes.post("/{id}/fork", response_model=Saved)
+    def fork(id: str, revision: int, request: Request):
+        row, scene = current(request, id, revision)
+        snapshot = scene.model_dump(exclude={"upstream"})
+        scene.upstream = pano.SceneInput(id=id, revision=row.revision, snapshot=snapshot)
+        scene.title = scene.title[:95] + " 복제"
+        return create(scene, request)
 
     @routes.put("/{id}", response_model=Saved)
     def save(id: str, body: Save, request: Request):
         found(request, id)
+        body.scene = resolve(request, body.scene, (id,))
         validate_assets(request, body.scene)
         if body.revision == 0:
             raise HTTPException(422, "A saved scene requires its current revision")
         row = store(request).save_panorama(id, body.revision, body.scene.model_dump_json(), body.scene.title)
         if row is None:
             raise HTTPException(409, "Scene changed; reopen it before writing")
-        return saved(row)
+        return saved(request, row)
 
     @routes.get("/{id}/history", response_model=list[Saved])
     def history(id: str, request: Request):
@@ -169,6 +203,7 @@ def router(settings: Settings):
     @routes.post("/{id}/preview")
     async def preview(id: str, body: Save, request: Request, frame: bool = True, mask: bool = False):
         found(request, id)
+        body.scene = resolve(request, body.scene, (id,))
         validate_assets(request, body.scene)
         scene = body.scene.model_copy(deep=True)
         scene.width = min(scene.width, 1024)
@@ -185,7 +220,8 @@ def router(settings: Settings):
         _, scene = current(request, id, revision)
         image, mask = await draw(request, scene, scene.camera)
         capture_id = uuid.uuid4().hex
-        params = {"scene": id, "revision": revision, "capture": capture_id, "camera": scene.camera.model_dump()}
+        params = {"scene": id, "revision": revision, "capture": capture_id, "camera": scene.camera.model_dump(),
+                  "resolved_scene": scene.model_dump()}
         image_row = await save_image(request, image, params, scene.assets())
         mask_row = await save_image(request, mask, params, [image_row.id], "mask")
         return store(request).add(PanoramaCapture(id=capture_id, scene_id=id, revision=revision,
@@ -199,7 +235,12 @@ def router(settings: Settings):
             raise HTTPException(422, "Capture does not belong to this scene")
         row, _ = artifact(request, body.asset)
         camera = pano.Camera.model_validate_json(capture.camera)
-        if row.kind != "image" or row.width * camera.height != row.height * camera.width:
+        from studio.engine.qwen21 import reference_size
+        params = json.loads(row.request_json)
+        aligned_return = (row.pipeline == "panorama.edit" and params.get("capture_id") == capture.id
+                          and params.get("source") == capture.image
+                          and (row.width, row.height) == reference_size(camera.width, camera.height))
+        if row.kind != "image" or (row.width * camera.height != row.height * camera.width and not aligned_return):
             raise HTTPException(422, "Returned image must preserve the captured aspect ratio")
         scene.stickers.append(pano.Sticker(id=uuid.uuid4().hex, asset=body.asset, camera=camera, capture=capture.id))
         return save(id, Save(revision=body.revision, scene=pano.Scene.model_validate(scene.model_dump())), request)
@@ -208,7 +249,8 @@ def router(settings: Settings):
     async def export(id: str, revision: int, request: Request, mask: bool = False):
         _, scene = current(request, id, revision)
         images = await draw(request, scene)
-        return await save_image(request, images[int(mask)], {"scene": id, "revision": revision}, scene.assets(), "mask" if mask else "image")
+        return await save_image(request, images[int(mask)], {"scene": id, "revision": revision, "resolved_scene": scene.model_dump()},
+                                scene.assets(), "mask" if mask else "image")
 
     @routes.post("/{id}/seam", response_model=list[Artifact])
     async def seam(id: str, body: Seam, request: Request):
@@ -236,6 +278,8 @@ def router(settings: Settings):
                 raise HTTPException(422, "Select a capture from this scene")
             image_id, mask_id = capture.image, capture.mask if body.use_mask else None
         elif body.mode == "seam":
+            if scene.width % 32 or scene.height % 32:
+                raise HTTPException(422, "Seam repair requires sides divisible by 32 to preserve the saved pixel offset")
             images = await seam(id, Seam(revision=body.revision, **scene.seam.model_dump()), request)
             image_id, mask_id = images[0].id, images[2].id
             shift = json.loads(images[0].request_json)["seam_shift"]
@@ -249,8 +293,7 @@ def router(settings: Settings):
                        mode=body.mode, cache=body.cache, scene_id=id, capture_id=body.capture if body.mode == "capture" else None,
                        scene_revision=body.revision, seam_shift=shift)
         try:
-            from pydantic import ValidationError
-            EditRequest.model_validate(payload, context=queue.context)
+            await asyncio.to_thread(EditRequest.model_validate, payload, context=queue.context)
             return queue.submit("panorama.edit", payload)
         except ValidationError as e:
             raise HTTPException(422, json.loads(e.json(include_url=False))) from None

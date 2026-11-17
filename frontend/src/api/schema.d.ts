@@ -1167,6 +1167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/panoramas/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fork */
+        post: operations["fork_panoramas__id__fork_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/panoramas/{id}/history": {
         parameters: {
             query?: never;
@@ -5321,6 +5338,7 @@ export interface components {
             /** Strokes */
             strokes?: components["schemas"]["Stroke"][];
             seam?: components["schemas"]["SeamSettings"];
+            upstream?: components["schemas"]["SceneInput"] | null;
         };
         /**
          * SceneColour
@@ -5360,6 +5378,17 @@ export interface components {
             /** Strength */
             strength: number;
             run: components["schemas"]["ColourRun"] | null;
+        };
+        /** SceneInput */
+        SceneInput: {
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Snapshot */
+            snapshot: {
+                [key: string]: unknown;
+            };
         };
         /**
          * Score
@@ -6050,6 +6079,7 @@ export interface components {
             /** Strokes */
             strokes?: components["schemas"]["Stroke"][];
             seam?: components["schemas"]["SeamSettings"];
+            upstream?: components["schemas"]["SceneInput"] | null;
         };
     };
     responses: never;
@@ -8310,6 +8340,39 @@ export interface operations {
                 "application/json": components["schemas"]["Save"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fork_panoramas__id__fork_post: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

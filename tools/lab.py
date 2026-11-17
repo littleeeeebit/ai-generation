@@ -596,7 +596,7 @@ def submit_panorama(cfg: dict) -> dict:
     payload = {**cfg["request"], "revision": saved["revision"]}
     if payload.get("mode", "capture") == "capture":
         payload["capture"] = http(f"{base}/capture?revision={saved['revision']}", {}, timeout=120)["id"]
-    return http(base + "/generate", payload, timeout=120)
+    return http(base + "/generate", payload, timeout=600)  # Cold SHA256 checks read the complete pinned weights.
 
 
 def listener(port: int):

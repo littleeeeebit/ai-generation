@@ -29,6 +29,21 @@ def manifest() -> dict:
     }
 
 
+def test_frozen_panorama_workloads_keep_upstream_megapixel_convention():
+    import math
+
+    program = json.loads((DOCS / 'panorama.manifest.json').read_text(encoding='utf-8'))
+    capture = program['workloads']['panorama-capture']
+    capture_side = round(math.sqrt(2 * 1024**2) / 8) * 8
+    assert [capture['panorama']['scene']['camera'][key] for key in ('width', 'height')] == [capture_side] * 2
+    assert capture['contract']['size'] == [round(capture_side / 32) * 32] * 2
+    erp_height = round(math.sqrt(4 * 1024**2 / 2) / 32) * 32
+    for name in ('panorama-outpaint', 'panorama-seam'):
+        workload = program['workloads'][name]
+        assert workload['panorama']['scene']['width'] == erp_height * 2
+        assert workload['contract']['size'] == [erp_height * 2, erp_height]
+
+
 def test_panorama_inputs_are_hashed_and_refused_if_changed(tmp_path, monkeypatch):
     import hashlib
 

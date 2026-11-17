@@ -224,6 +224,12 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           const next = await request<Saved>('', 'POST', { ...scene, title: `${scene.title.slice(0, 95)} 복제` })
           if (ticket === generation.current) await open(next.id)
         })}>장면 복제</Button>
+        <Button size="sm" variant="outline" disabled={busy} title="원본 장면의 변경을 이어받고 개별 수정은 유지합니다" onClick={() => void action(async (ticket) => {
+          const current = dirty ? await persist(ticket) : saved!
+          const next = await request<Saved>(`/${current.id}/fork?revision=${current.revision}`, 'POST')
+          if (ticket === generation.current) await open(next.id)
+        })}>연결 복제</Button>
+        {scene.upstream && <span className="text-xs text-muted-foreground">연결 원본 · {scenes.find((s) => s.id === scene.upstream?.id)?.scene.title ?? scene.upstream.id}</span>}
         <Button size="sm" variant="outline" disabled={!undo.length || busy} onClick={() => { setRedo((rows) => [scene, ...rows]); setScene(undo.at(-1)!); setUndo(undo.slice(0, -1)) }}>실행 취소</Button>
         <Button size="sm" variant="outline" disabled={!redo.length || busy} onClick={() => { setUndo((rows) => [...rows, scene]); setScene(redo[0]); setRedo(redo.slice(1)) }}>다시 실행</Button>
         <select aria-label="저장 기록" className={field} value="" disabled={busy} onChange={(e) => { const row = history.find((r) => r.revision === Number(e.target.value)); if (row) change(row.scene) }}>

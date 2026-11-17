@@ -81,3 +81,90 @@ def test_saved_paint_mask_preview_and_seam_outputs(client, settings):
     with Image.open(settings.data_dir / seam[1]["path"]) as image:
         assert (np.asarray(image)[0] == 255).sum() == 5
     assert client.get(f"/panoramas/{id}/history").json()[0]["scene"]["strokes"] == created["scene"]["strokes"]
+
+
+def test_native_aligned_return_uses_capture_geometry_only_for_its_own_result(client):
+    from studio.jobs.store import Artifact
+
+    scene = client.post('/panoramas', json={'width': 64, 'camera': {'width': 72, 'height': 104, 'roll': 37}}).json()
+    base = f"/panoramas/{scene['id']}"
+    capture = client.post(base + '/capture?revision=1').json()
+    result = upload(client, size=(64, 96))
+    payload = {'revision': 1, 'capture': capture['id'], 'asset': result['id']}
+    assert client.post(base + '/reinsert', json=payload).status_code == 422
+    store = client.app.state.store
+    store.update(Artifact, result['id'], pipeline='panorama.edit',
+                 request_json=json.dumps({'capture_id': 'another', 'source': capture['image']}))
+    assert client.post(base + '/reinsert', json=payload).status_code == 422
+    store.update(Artifact, result['id'], request_json=json.dumps({'capture_id': capture['id'], 'source': capture['image']}))
+    response = client.post(base + '/reinsert', json=payload)
+    assert response.status_code == 200, response.text
+    assert response.json()['scene']['stickers'][0]['camera'] == json.loads(capture['camera'])
+
+
+def test_cold_native_validation_does_not_block_health(client, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from studio.api.panorama import EditRequest
+
+    scene = client.post('/panoramas', json={'width': 64, 'camera': {'width': 64, 'height': 64}}).json()
+    base = f"/panoramas/{scene['id']}"
+    capture = client.post(base + '/capture?revision=1').json()
+    entered, release = threading.Event(), threading.Event()
+    original = EditRequest.model_validate
+    def slow(*args, **kwargs):
+        entered.set()
+        assert release.wait(10)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(EditRequest, 'model_validate', slow)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(client.post, base + '/generate', json={'revision': 1, 'capture': capture['id'], 'prompt': 'synthetic'})
+        try:
+            assert entered.wait(10)
+            assert pool.submit(client.get, '/health').result(timeout=5).status_code == 200
+        finally:
+            release.set()
+        assert pending.result(timeout=10).status_code == 422
+
+
+def test_linked_scene_inherits_changes_keeps_overrides_and_pins_capture(client, settings):
+    asset = upload(client, size=(32, 32))
+    parent = client.post('/panoramas', json={'width': 64, 'stickers': [
+        {'id': 'one', 'asset': asset['id'], 'camera': {'width': 32, 'height': 32}}]}).json()
+    child = client.post(f"/panoramas/{parent['id']}/fork?revision=1").json()
+    def pixels(scene):
+        art = client.post(f"/panoramas/{scene['id']}/export?revision={scene['revision']}").json()
+        return np.asarray(Image.open(settings.data_dir / art['path']))
+    assert np.array_equal(pixels(parent), pixels(child))
+    child['scene']['stickers'][0]['camera']['roll'] = 25
+    child = client.put(f"/panoramas/{child['id']}", json={'revision': 1, 'scene': child['scene']}).json()
+    parent['scene']['stickers'][0]['camera']['yaw'] = 40
+    parent['scene']['stickers'][0]['opacity'] = .4
+    parent['scene']['stickers'].append({'id': 'two', 'asset': asset['id']})
+    parent = client.put(f"/panoramas/{parent['id']}", json={'revision': 1, 'scene': parent['scene']}).json()
+    reopened = client.get(f"/panoramas/{child['id']}").json()
+    sticker = reopened['scene']['stickers'][0]
+    assert (sticker['camera']['yaw'], sticker['camera']['roll'], sticker['opacity']) == (40, 25, .4)
+    assert reopened['scene']['stickers'][1]['id'] == 'two'
+    capture = client.post(f"/panoramas/{child['id']}/capture?revision=2").json()
+    from studio.jobs.store import Artifact
+    params = json.loads(client.app.state.store.get(Artifact, capture['image']).request_json)
+    assert params['resolved_scene'] == reopened['scene']
+    parent['scene']['upstream'] = {'id': child['id'], 'revision': 2, 'snapshot': {**reopened['scene'], 'upstream': None}}
+    assert client.put(f"/panoramas/{parent['id']}", json={'revision': 2, 'scene': parent['scene']}).status_code == 422
+
+
+def test_growing_scene_input_refuses_overflow_without_hiding_its_repair_source(client):
+    asset = upload(client, size=(32, 32))
+    parent = client.post('/panoramas', json={'stickers': [{'id': 'source', 'asset': asset['id']}]}).json()
+    child = client.post(f"/panoramas/{parent['id']}/fork?revision=1").json()
+    child['scene']['stickers'] += [{'id': f'local-{i}', 'asset': asset['id']} for i in range(127)]
+    assert client.put(f"/panoramas/{child['id']}", json={'revision': 1, 'scene': child['scene']}).status_code == 200
+    parent['scene']['stickers'].append({'id': 'new', 'asset': asset['id']})
+    assert client.put(f"/panoramas/{parent['id']}", json={'revision': 1, 'scene': parent['scene']}).status_code == 200
+    assert client.get(f"/panoramas/{child['id']}").status_code == 422
+    assert client.get('/panoramas').status_code == 200
+    assert client.get(f"/panoramas/{parent['id']}").status_code == 200
+    parent['scene']['stickers'].pop()
+    assert client.put(f"/panoramas/{parent['id']}", json={'revision': 2, 'scene': parent['scene']}).status_code == 200
+    assert len(client.get(f"/panoramas/{child['id']}").json()['scene']['stickers']) == 128

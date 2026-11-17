@@ -39,6 +39,11 @@ def file(folder, name):
     return folder / entry.saved(entry.files[0])
 
 
+def reference_size(width: int, height: int) -> tuple[int, int]:
+    """The pinned TextEncodeQwenImage21 resolution=0 alignment, before both encoders."""
+    return tuple(max(32, round(n / 32) * 32) for n in (width, height))
+
+
 def simple_sigmas(steps: int) -> np.ndarray:
     t = (10000 - np.floor(np.arange(steps) * (10000 / steps))) / 10000
     return (math.exp(.69) / (math.exp(.69) + 1 / t - 1)).astype(np.float32)
@@ -207,6 +212,11 @@ class Models:
             offload_all(model)
 
     def run(self, image, prompt, seed, steps, cache, outpaint, progress, cancel):
+        from PIL import Image
+
+        size = reference_size(*image.size)
+        if image.size != size:
+            image = image.resize(size, Image.Resampling.LANCZOS)
         for module in self.pipe.transformer.modules():
             if isinstance(module, quant.QuantLinear):
                 module.loras.clear()

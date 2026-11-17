@@ -33,9 +33,12 @@ class EditRequest(Model):
             raise ValueError("Describe the edit")
         self._source = artifact(info, self.source, "image", "source")
         w, h = self._source.width, self._source.height
-        if w % 32 or h % 32 or min(w, h) < 64:
-            raise ValueError("Native Qwen editing requires dimensions divisible by 32, at least 64 pixels; recapture at that size")
-        if w * h > 4_194_304:
+        if min(w, h) < 64:
+            raise ValueError("Native Qwen editing requires sides of at least 64 pixels")
+        rw, rh = qwen21.reference_size(w, h)
+        if self.mode == "seam" and (rw, rh) != (w, h):
+            raise ValueError("Seam repair requires aligned dimensions to preserve the saved pixel offset")
+        if max(w * h, rw * rh) > 4_194_304:
             raise ValueError("This Qwen implementation is bounded to 4 megapixels; the requested workload remains unverified")
         if self.mask is not None:
             self._mask = artifact(info, self.mask, "mask", "mask")
@@ -60,15 +63,18 @@ class PanoramaEdit:
         model = ctx.engine.get(qwen21.NAME)
         result = model.run(source, req.prompt, req.seed, req.steps, req.cache, req.mode == "outpaint", ctx.progress, ctx.check_cancel)
         ctx.check_cancel()
-        if result.size != source.size:
-            raise ValueError("Generated size differs from capture geometry; the result was not reinserted")
+        if result.size != qwen21.reference_size(*source.size):
+            raise ValueError("Generated size differs from the recorded reference alignment; the result was not reinserted")
         result = result.convert("RGBA")
         parents = [req.source]
         if req._mask:
             with Image.open(req._mask.path) as mask:
-                result = Image.composite(result, source, mask.convert("L"))
+                result = Image.composite(result, source.resize(result.size, Image.Resampling.LANCZOS),
+                                         mask.convert("L").resize(result.size, Image.Resampling.BILINEAR))
             parents.append(req.mask)
         if req.mode == "seam":
             import numpy as np
             result = Image.fromarray(np.roll(np.asarray(result), -req.seam_shift, axis=1))
-        return [Output(image=result, seed=req.seed, params=req.model_dump(), parents=parents)]
+        params = {**req.model_dump(), "input_size": list(source.size), "reference_size": list(result.size),
+                  "reference_resampling": "lanczos" if source.size != result.size else "none"}
+        return [Output(image=result, seed=req.seed, params=params, parents=parents)]

@@ -17,11 +17,11 @@ const api = async (route) => {
 }
 let job
 try {
-  await page.goto('http://127.0.0.1:5173')
+  await page.goto('http://localhost:5173')
   await page.getByRole('button', { name: '파노라마', exact: true }).click()
   await page.getByLabel('파노라마 선택').selectOption(previous.scene)
   await page.getByLabel('수정 프롬프트').fill('Change the red roofs of the houses to blue. Keep the houses, sky, ground and yellow circular sticker in exactly the same positions. Preserve the simple flat illustration style.')
-  const response = page.waitForResponse((r) => r.url().endsWith(`/panoramas/${previous.scene}/generate`) && r.request().method() === 'POST', { timeout: 120000 })
+  const response = page.waitForResponse((r) => r.url().endsWith(`/panoramas/${previous.scene}/generate`) && r.request().method() === 'POST', { timeout: 600000 })
   await page.getByRole('button', { name: '수정 생성', exact: true }).click()
   const submitted = await response
   assert.equal(submitted.status(), 200, await submitted.text())
@@ -46,10 +46,14 @@ try {
   assert.deepEqual(scene.scene.stickers.at(-1).camera, JSON.parse(previous.capture.camera))
   await page.getByRole('button', { name: 'PNG 내보내기', exact: true }).click()
   const link = page.getByRole('link', { name: '파노라마 PNG', exact: true })
-  await link.waitFor({ timeout: 120000 })
+  await link.waitFor({ timeout: 600000 })
   await fs.writeFile(path.join(out, 'native-roundtrip.png'), Buffer.from(await (await fetch(await link.getAttribute('href'))).arrayBuffer()))
   assert.deepEqual(errors, [])
   await fs.writeFile(path.join(out, 'native-edit.json'), JSON.stringify({ job, artifacts, scene, errors }, null, 2))
+  for (const name of ['native-edit.json', 'native-edit.png', 'native-roundtrip.png']) {
+    const extension = path.extname(name)
+    await fs.copyFile(path.join(out, name), path.join(out, `${name.slice(0, -extension.length)}-${job.id}${extension}`))
+  }
   console.log(JSON.stringify({ status: 'passed', job: job.id, scene: scene.id }))
 } catch (error) {
   if (job && ['queued', 'running'].includes(job.status)) await fetch(`http://127.0.0.1:8765/jobs/${job.id}`, { method: 'DELETE' })

@@ -18,7 +18,7 @@ async function exportPng(name) {
   await fs.writeFile(path.join(out, name), Buffer.from(await (await fetch(await link.getAttribute('href'))).arrayBuffer()))
 }
 try {
-  await page.goto('http://127.0.0.1:5173')
+  await page.goto('http://localhost:5173')
   await click('파노라마')
   await page.getByLabel('파노라마 선택').selectOption(edited.scene.id)
   await saved()

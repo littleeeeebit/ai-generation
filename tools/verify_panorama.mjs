@@ -19,7 +19,7 @@ const saved = async () => { await page.getByRole('status').filter({ hasText: '�
 const ready = async () => { await page.getByAltText('카메라 미리보기').waitFor({ timeout: 120000 }); await page.getByAltText('펼친 파노라마').waitFor({ timeout: 120000 }) }
 try {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  if (!desktop) await page.goto('http://127.0.0.1:5173')
+  if (!desktop) await page.goto('http://localhost:5173')
   await click('파노라마')
   const host = await page.evaluate(async () => (await import('/src/api.ts')).baseUrl)
   await click('새 파노라마')
@@ -29,8 +29,8 @@ try {
   await page.getByRole('status').filter({ hasText: '저장 안 됨' }).waitFor()
   await fill('카메라 좌우', 179)
   await fill('카메라 회전', 20)
-  await fill('카메라 너비', 1024)
-  await fill('카메라 높이', 1024)
+  await fill('카메라 너비', 1448)
+  await fill('카메라 높이', 1448)
   await page.getByLabel('스티커 추가', { exact: true }).setInputFiles(path.join(assets, 'sticker.png'))
   await page.getByLabel('스티커 화각').waitFor()
   await fill('스티커 화각', 30)
@@ -76,7 +76,22 @@ try {
     widths.push(measurement)
     await page.screenshot({ path: path.join(out, `editor-${width}.png`), fullPage: true })
   }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await click('연결 복제'); await saved(); await ready()
+  const child = await page.getByLabel('파노라마 선택').inputValue()
+  assert.notEqual(child, id)
+  const stickerId = after.scene.stickers[0].id
+  await page.getByLabel('스티커 선택').selectOption(stickerId)
+  await fill('스티커 회전', 35); await click('저장'); await saved()
+  await page.getByLabel('파노라마 선택').selectOption(id); await saved()
+  await page.getByLabel('스티커 선택').selectOption(stickerId)
+  await fill('불투명도', .4); await click('저장'); await saved()
+  await page.getByLabel('파노라마 선택').selectOption(child); await saved(); await ready()
+  await page.getByLabel('스티커 선택').selectOption(stickerId)
+  assert.equal(await page.getByLabel('불투명도').inputValue(), '0.4')
+  assert.equal(await page.getByLabel('스티커 회전').inputValue(), '35')
+  await page.screenshot({ path: path.join(out, 'linked-scene.png'), fullPage: true })
   assert.deepEqual(errors, [])
-  await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify({ desktop, host, scene: id, capture: shots[0], widths, actions, errors }, null, 2))
+  await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify({ desktop, host, scene: id, linkedScene: child, capture: shots[0], widths, actions, errors }, null, 2))
   console.log(JSON.stringify({ status: 'passed', scene: id, actions: actions.length, widths, errors }))
 } finally { await browser.close() }

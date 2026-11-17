@@ -81,3 +81,21 @@ def test_checkpoint_mapper_refuses_unused_or_misshaped_weights():
         qwen21.checked_names(model, {**header, 'extra': {'shape': [1]}}, {'weight': 'original'})
     with pytest.raises(ValueError, match='shape differs'):
         qwen21.checked_names(model, {'original': {'shape': [4, 6]}}, {'weight': 'original'})
+
+
+def test_reference_zero_uses_upstream_alignment_and_preserves_rgba(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    assert qwen21.reference_size(1448, 1448) == (1440, 1440)
+    assert qwen21.reference_size(2880, 1440) == (2880, 1440)
+    source = Image.new('RGBA', (72, 104), (20, 40, 60, 100))
+    class Pipe:
+        transformer, text_encoder, vae = nn.Linear(1, 1), nn.Linear(1, 1), nn.Linear(1, 1)
+        def __call__(self, **kwargs):
+            assert (kwargs['width'], kwargs['height']) == (64, 96)
+            assert kwargs['image'].mode == 'RGBA'
+            assert np.array_equal(np.asarray(kwargs['image']), np.asarray(source.resize((64, 96), Image.Resampling.LANCZOS)))
+            return SimpleNamespace(images=[kwargs['image']])
+    monkeypatch.setattr(qwen21, 'offload_all', lambda model: None)
+    result = qwen21.Models(Pipe(), tmp_path).run(source, 'synthetic', 123, 25, False, False, lambda p: None, lambda: None)
+    assert result.size == (64, 96) and source.size == (72, 104)
