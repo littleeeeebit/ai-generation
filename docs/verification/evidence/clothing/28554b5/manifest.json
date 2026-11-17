@@ -1,0 +1,71 @@
+{
+ "version": 1,
+ "owner": "implementation agent on the local Windows host",
+ "certification": "Executed owner receipts; independent server certification is not claimed",
+ "text_hash_format": "UTF-8 with LF line endings",
+ "head": "28554b57efa603e089ccf908ff7a4bbf769a0354",
+ "runtime_inputs": {
+  "backend/studio": "4821cac456d32db3717198094762206a8a08fd4d",
+  "backend/tests/fixtures": "d005a157a2e434344621ad378077ef2fae571e02",
+  "frontend": "e5d139be124bba6cd10ac68a6610703591e3610f",
+  "tools": "f41886dde4b6123ad245bb129879cdff09b0eaa7",
+  "assets": "a396677731e167e7713a5debd81c418240925205",
+  "requirements.txt": "750a585ebc8d19d0873f5aed594f1fc381c70b0f",
+  "verification.json": "f6c9c11e474b65eba7457d7eea1642b32a75472e"
+ },
+ "packets": [
+  {
+   "flow": "comic-boundary-editor",
+   "files": {
+    "receipt.json": "5a9acb16e6bac63769d35f6c92012b74d57b065107499ee98c47168cd3e53b40",
+    "browser-boundaries.json": "5e532f268cebeacfba774834b31ad8159abc7474b8605e316335ce1fcc8c3eb1",
+    "measurements.json": "3a79f23d66d4579d50a7730ba4c5e1b708b7aa5631743d6d45a3b294aef35127",
+    "engine-calls.json": "4f3def565ee8062fb99ea115e35204f4323c4765538c3f773b7f159765049774",
+    "composition-editor.png": "0159df07361df38081cd23864f2f449082853a19b02353a8e355d14aedbb1e06",
+    "composition-preview.png": "30dc0f1a92f597517ad7793640788e6e6badd79aa5b1dc94978a97dec1272107",
+    "composition.png": "01f1ae3f2aafc5995cb52b891828fa48bd823cc8b91d20a6a393c9a7b8e07290",
+    "composition.svg": "4c70199af12ccac18858c18c60bcc7e64baf24b077f2f294f54c1ebf5c94c10e",
+    "frame-redraw-editor.png": "19ddf0f398e44d72eb4ed64edf77e1a9ea6f0aa132c4a8da73df0ec05fcced3f",
+    "frame-redraw-preview.png": "314ff02ba2eb31406d5d7271c77da82adcc86b37737ee55e3f71a2f3a3451d49",
+    "frame-redraw.png": "ce422d6fb5a2b1d33d58022b1dc5765e9208ffec665a71d9dc19f1dca13db219",
+    "frame-redraw.svg": "44f1f6d661b251331236c8d8644e2c3b70ae6445f722eb9dc001a71f6f82bc0d",
+    "assembled-editor.png": "22c88e362ee65ac4beaf8b49472f144b906fb72e9ba2f2e22ca9ba0183906081",
+    "assembled-preview.png": "0984f906d0f26af5bb283dbf2d8d1c33b973f809e91f62054e4b13a7f3c409a6",
+    "assembled.png": "239deab8c2a1ef47f7b314f3de44d503080a690a1148fa92a8033a6d666e3320",
+    "assembled.svg": "2f6d303340928ebfa4df91cdfc271ca2905342a0f8d4725f4918ecb8deca298d"
+   }
+  },
+  {
+   "flow": "comic-clothing-editor",
+   "files": {
+    "receipt.json": "b89242c3a922b79f4361d8ae690dc5c630272f61b6cb1c2b86c5c3a4de354c4f",
+    "browser-clothing.json": "22314ceaf1bb99158e04a42fc4d0cc7e6c867de775777b7d3767bae68a16b93e",
+    "clothing-editor.png": "c6c36bbf43cb01880207b0f6815d4936839016cf0a1f2818defc000f2b9f478a",
+    "wardrobe.png": "3ad97c8955e9884b9ba0e763ba4e86b30204387f49f4534c109a07087632de14",
+    "wardrobe-layered.zip": "5ca357a044d00b25005618f9d706a4c39905d52e45adb94dbf8afee3ab9ac675"
+   }
+  },
+  {
+   "flow": "comic-dialogue-editor",
+   "files": {
+    "receipt.json": "99f04aa357e3c834716cf13e0fc088f63817f1381589b3ca8c77219ed569d86c",
+    "export-readback.json": "29bf52dc26250d79b36b081cadf9eef1b3f6f426f3f23ad21c439ea2936aef59",
+    "serve-calls.json": "3c403739a7a32faddb3d2f0be5347d69593789a3ca9a8fcd147885dac9b4c528",
+    "episode-reopened.json": "69a71f348ddfae867fba6ac7c4d17c6222a6defa694eccd9007212c56574a81f",
+    "dialogue-lettered.png": "85baa89be7af6c3faf4bdaad6090101e4470c6883bcbe973ab765d7c12f8c4de",
+    "dialogue-lettered.svg": "5761a95d84e21536db44c0815100f3822cf15d36c3a30e9c7f15487d420b7cf7",
+    "browser-generate.json": "ac7e8e55ff0489b213bd43a95d49884fa1cc2b042ad679360b0dc0b4e31b30cd",
+    "browser-generate.png": "b24f128966b1fa35bf87e4144b5339e7edcb51f058d4c66705edcb6b20908fc7",
+    "browser-accept.json": "ae2335a706918afbfeb65e9585558f4281441083d29ff998ae1c8a09e9bcda5c",
+    "browser-accept.png": "bae987d6740825ad65ce5ecff8c5670a4d8e006d3e61a88714c9f6243e7f9c7a",
+    "browser-export.json": "6cfde0b1839b2095ab4e38baef531f26434e88c024cdd86dc3ffb0ab8e016c2c",
+    "browser-export.png": "13660e5375ed723b44f4b75e97ab2693bebf37f57f1c749d63eb0a902f01d7ee"
+   }
+  }
+ ],
+ "offline_files": {
+  "offline.txt": "dd36757e3a379938a14054e10a620ee119b155157f9b9424611284eb8fe4f796",
+  "offline.xml": "5b5662cb5404c7ddf9a7fd91dcc6ed623195e8ce82d17d2de7e8e3c28f4a80cd",
+  "offline.json": "bbfbd547d51f106447bc17f080fedf5a3c0f8d41305e5d14d17e01208b588eda"
+ }
+}

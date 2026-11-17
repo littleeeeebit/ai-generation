@@ -1,0 +1,26 @@
+{
+  "exported": {
+    "id": "68b1ef14-0598-46ae-9f01-054b367aa405",
+    "format": "png",
+    "status": "ready",
+    "page_ids": [
+      "ef22b2ca-2c7e-4e23-8609-43d502b11fda"
+    ],
+    "bytes": 143329,
+    "error": null,
+    "created_at": "2026-11-17T18:05:02.204615Z",
+    "stale": false
+  },
+  "text": [
+    "도와줄까?",
+    "도와줄래?",
+    "난 네 짐을 들어 줄 수 없어.",
+    "난 네 짐을 들어 주고 있었어.",
+    "나는 아이를 학교 앞까지 데려다줄게."
+  ],
+  "preflight": {
+    "blocking": [],
+    "attention": [],
+    "estimate_bytes": null
+  }
+}
