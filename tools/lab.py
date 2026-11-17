@@ -283,16 +283,16 @@ class Sampler:
 def spill(memory: dict | None, host: dict, explicit_offload: bool) -> str:
     """Whether Windows' system-memory fallback held GPU allocations: "suspected", "none" or "unknown".
     Pinned host memory (explicit offload) also shows as shared usage, so shared usage alone is never
-    the evidence. The evidence is PyTorch reserving more than Windows counts as the process's
-    dedicated memory, a reserve past the card, or the whole device full (other programs' VRAM
-    included: the desktop holds ~1.6 GiB here)."""
+    the evidence. The evidence is a reserve past the card or the whole device full (other programs'
+    VRAM included: the desktop holds ~1.6 GiB here). PyTorch's exact reserve peak is not compared
+    with Windows' dedicated count: that is sampled at 1 Hz and misses peaks shorter than a second
+    (run 20261117-gpu2 saw a 6.12 GiB reserve against 5.31 GiB dedicated on a normal job), while a
+    real spill slows the job and so stays full long enough to be sampled."""
     total = host.get("device_total_gib")
     reserved = (memory or {}).get("peak_reserved_gib")
     if total is None or reserved is None:
         return "unknown"
     dedicated = host.get("process_dedicated_peak_gib")
-    if dedicated is not None and reserved - dedicated > 0.25:
-        return "suspected"
     if reserved > total - 0.25 or (host.get("device_peak_used_gib") or 0) >= total - 0.05:
         return "suspected"
     shared = host.get("process_shared_peak_gib")
