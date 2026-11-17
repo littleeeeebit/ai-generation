@@ -817,8 +817,14 @@ class Run:
                 try:
                     job = http(f"/jobs/{job_id}")
                 except (urllib.error.URLError, OSError):
-                    if not self.backend.alive():
-                        end = "crash"
+                    if owned(self.backend.proc) is None:
+                        end = "crash"  # the process this run started is gone
+                        break
+                    # Alive but not answering in time (H3 leaves the host < 1 GiB of free RAM and
+                    # starves the event loop): the watchdog judges it by its CPU time and disk reads.
+                    s = sampler.sample()
+                    if verdict := dog.see(time.time(), dog.progress, s.get("cpu_s"), s.get("io_read")):
+                        end = verdict
                         break
                     time.sleep(1)
                     continue
@@ -857,8 +863,10 @@ class Run:
         except (urllib.error.URLError, OSError):
             pass
         for _ in range(30):
-            j = self.safe_job(job_id)
-            if j is None or j["status"] in TERMINAL:
+            if owned(self.backend.proc) is None:
+                return
+            j = self.safe_job(job_id)  # None: not answering, which is not ended
+            if j is not None and j["status"] in TERMINAL:
                 return
             time.sleep(1)
         self.backend.stop()
@@ -939,7 +947,7 @@ class Run:
         cur = self.state.get("current") or {}
         if cur.get("trial") == t["id"] and cur.get("job") in {r.get("job") for r in rows}:
             cur = {}  # the run stopped after recording this job's attempt: it is not observed twice
-        reattach = cur.get("job") if cur.get("trial") == t["id"] and self.backend.alive() else None
+        reattach = cur.get("job") if cur.get("trial") == t["id"] and owned(self.backend.proc) is not None else None
         if reattach is not None and self.safe_job(reattach) is None:
             reattach = None
         if not rows and not reattach and (blocks := precheck(requirements(self.m, case), DATA / "models",

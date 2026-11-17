@@ -308,7 +308,7 @@ def test_resuming_never_runs_a_settled_attempt_again(tmp_path, monkeypatch, pers
     m["cases"][1]["attempts"] = budget
     t = lab.trials(m)[2]
     run, calls = make_run(tmp_path, monkeypatch, m, [None])
-    run.backend.alive = lambda: True  # even with the backend up, a recorded job is not observed twice
+    monkeypatch.setattr(lab, "owned", lambda proc: object())  # even with the backend up, a recorded job is not observed twice
     for n, reason in enumerate(persisted, 1):
         run.record({"type": "attempt", "trial": t["id"], "attempt": n, "job": 40 + n, "reason": reason})
     if current == "recorded":
@@ -350,6 +350,47 @@ def test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still
     first = next(r for r in run.rows() if r["type"] == "attempt")
     assert first["reason"] == reason and first["error"]
     assert stopped == ([1] if reason in ("transport", "crash") else [])  # a fresh backend before the retry
+
+
+@pytest.mark.parametrize("process, silent_s, cpu_moves, end", [
+    ("alive", 40, True, None),  # starved of RAM, not answering for 40 s, but computing: the job is waited for
+    ("alive", 40, False, "stall"),  # not answering and doing nothing past stall_s: the watchdog's stall
+    ("gone", 3, True, "crash"),  # the process this run started has ended
+])
+def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply(tmp_path, monkeypatch, process,
+                                                                                    silent_s, cpu_moves, end):
+    import urllib.error
+
+    m = manifest()
+    run, _ = make_run(tmp_path, monkeypatch, m, [])
+    clock = [0.0]
+    monkeypatch.setattr(lab.time, "time", lambda: clock[0])
+    monkeypatch.setattr(lab.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(lab, "owned", lambda proc: object() if process == "alive" else None)
+
+    class Sampler:
+        def __init__(self, pid):
+            pass
+
+        def sample(self):
+            return {"cpu_s": clock[0] if cpu_moves else 1.0, "io_read": 0}
+
+        def close(self):
+            return {}
+
+    def http(path, *a, **k):
+        if clock[0] < silent_s:
+            raise urllib.error.URLError(TimeoutError("timed out"))
+        return {"status": "done", "progress": 1.0}
+
+    monkeypatch.setattr(lab, "Sampler", Sampler)
+    monkeypatch.setattr(lab, "http", http)
+    cancelled = []
+    run.cancel = cancelled.append
+    seen = run.observe(7, {**m["cases"][0], "stall_s": 10, "max_s": 1000}, "t", 0.0)
+    assert seen["end"] == end
+    assert (seen["job"] or {}).get("status") == ("done" if end is None else None)
+    assert cancelled == ([7] if end == "stall" else [])
 
 
 def test_repeats_of_one_case_share_a_backend_and_the_baseline_comes_back_between_cases():

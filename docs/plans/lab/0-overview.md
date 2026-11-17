@@ -126,7 +126,10 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    tree's RSS, CPU time and disk reads, available RAM, and Windows' per-process GPU dedicated and
    shared usage (`typeperf`). The watchdog keeps an attempt alive while progress moves, the backend
    uses CPU or reads from disk; `stall_s` without any of them or `max_s` in all cancels the job, and
-   a cancel that has not landed in 30 s restarts the backend.
+   a cancel that has not landed in 30 s restarts the backend. A backend that does not answer is
+   a crash only when its process has ended; one that is alive but slow to answer (H3 leaves the
+   host under 1 GiB of free RAM, and in run gpu6 that held a reply back for 40 s) is judged by the
+   same watchdog, on its CPU time and disk reads.
 5. Inspection: the outputs are downloaded and held to the contract (count, kind, size, fps, frame
    count, audio stream, not uniform). Retries up to `attempts`, with a fresh backend after an OOM,
    a stall, a crash or a transport failure (a reset connection, a download cut short); a response
