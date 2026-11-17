@@ -701,9 +701,9 @@ def host_receipt() -> dict:
 
         pynvml.nvmlInit()
         h = pynvml.nvmlDeviceGetHandleByIndex(0)
-        name = pynvml.nvmlDeviceGetName(h)
+        name, driver = pynvml.nvmlDeviceGetName(h), pynvml.nvmlSystemGetDriverVersion()
         out["gpu"] = {"name": name.decode() if isinstance(name, bytes) else name,
-                      "driver": (d := pynvml.nvmlSystemGetDriverVersion()).decode() if isinstance(d, bytes) else d,
+                      "driver": driver.decode() if isinstance(driver, bytes) else driver,
                       "memory_gib": round(pynvml.nvmlDeviceGetMemoryInfo(h).total / GIB, 2),
                       "compute_capability": list(pynvml.nvmlDeviceGetCudaComputeCapability(h))}
     except Exception as e:  # recorded, not fatal: the run's own readings say what was measurable

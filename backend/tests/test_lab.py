@@ -553,6 +553,22 @@ def test_a_run_pins_its_inputs_and_refuses_a_resume_with_another_programme_or_co
     assert json.loads((pinned / "manifest.lock.json").read_text()) == lock  # the pinned copy is untouched
 
 
+@pytest.mark.parametrize("text", [str, str.encode])  # pynvml returns bytes in older releases
+def test_the_host_receipt_names_the_gpu_and_driver(monkeypatch, text):
+    import sys
+    import types
+
+    nvml = types.SimpleNamespace(
+        nvmlInit=lambda: None, nvmlDeviceGetHandleByIndex=lambda i: "h",
+        nvmlDeviceGetName=lambda h: text("NVIDIA GeForce RTX 3080"), nvmlSystemGetDriverVersion=lambda: text("591.86"),
+        nvmlDeviceGetMemoryInfo=lambda h: types.SimpleNamespace(total=10 * 2**30),
+        nvmlDeviceGetCudaComputeCapability=lambda h: (8, 6))
+    monkeypatch.setitem(sys.modules, "pynvml", nvml)
+    r = lab.host_receipt()
+    assert r["gpu"] == {"name": "NVIDIA GeForce RTX 3080", "driver": "591.86", "memory_gib": 10.0, "compute_capability": [8, 6]}
+    assert r["ram_gib"] > 0 and r["packages"]["python"]
+
+
 def test_the_report_reads_the_programme_the_run_pinned(tmp_path, monkeypatch):
     src = {"head": "a" * 40, "code": {"tools": "t1"}, "dirty": []}
     run, m, lock = pinned_run(tmp_path, monkeypatch, src)
