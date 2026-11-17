@@ -749,6 +749,15 @@ def source() -> dict:
             "dirty": dirty}
 
 
+def stale(recorded: dict) -> list[str]:
+    """Why a run's recorded source does not measure the checkout's code; empty when it does. Only the
+    code trees count, so a later commit of results or documents leaves a run current."""
+    now = source()
+    return ([f"code differs: {p}" for p in CODE if recorded.get("code", {}).get(p) != now["code"][p]] +
+            [f"ran uncommitted: {p}" for p in recorded.get("dirty", ["(unrecorded)"])] +
+            [f"checkout uncommitted: {p}" for p in now["dirty"]])
+
+
 def host_receipt() -> dict:
     """The machine a run measured on."""
     import platform

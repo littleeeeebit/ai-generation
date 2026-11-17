@@ -86,6 +86,7 @@ def assert_head_check(check, manifest):
         actual = local.git_output('rev-parse', '--verify', f"{check['head']}:{path}").decode('ascii').strip()
         assert actual == oid, f'head check misreports runtime input: {path}'
     assert check['uncommitted_runtime_inputs'] == 0, 'head check ran on an uncommitted tree'
+    assert check.get('exit_code') == 0, 'head check process did not exit 0'
     outcomes = {case['id'].rsplit('::', 1)[-1]: case['outcome'] for case in check['cases']}
     assert set(HEAD_CHECK_CASES) <= set(outcomes), 'head check skipped a packet or offline case'
     assert all(outcome == 'passed' for outcome in outcomes.values()), 'head check recorded a failure'
@@ -104,10 +105,12 @@ def test_committed_head_checks_validate_the_packet_at_their_heads():
 def _head_check(**change):
     manifest = json.loads((PACKET / 'manifest.json').read_text(encoding='utf-8'))
     check = {'head': manifest['head'], 'packet_head': manifest['head'], 'uncommitted_runtime_inputs': 0,
-             'runtime_inputs': dict(manifest['runtime_inputs']),
+             'runtime_inputs': dict(manifest['runtime_inputs']), 'exit_code': 0,
              'cases': [{'id': f'backend/tests/x.py::{name}', 'outcome': 'passed'} for name in HEAD_CHECK_CASES]}
     for key, edit in change.items():
         check[key] = edit(check[key])
+        if check[key] is ...:  # the form removes the field
+            del check[key]
     return check, manifest
 
 
@@ -124,6 +127,9 @@ def _head_check(**change):
                                             [next(x for x in c if 'wardrobe' in x['id'])]}),
     ('failed case', {'cases': lambda c: [{**c[0], 'outcome': 'failed'}, *c[1:]]}),
     ('no cases', {'cases': lambda _: []}),
+    ('nonzero exit', {'exit_code': lambda _: 1}),
+    ('negative exit', {'exit_code': lambda _: -1}),
+    ('missing exit code', {'exit_code': lambda _: ...}),
 ])
 def test_head_check_denies_reuse_without_matching_passing_run(form, change):
     with pytest.raises(AssertionError):

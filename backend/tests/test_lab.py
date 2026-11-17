@@ -919,3 +919,150 @@ def test_the_lock_resolves_every_reference_or_names_its_blocker():
     named = [x for k in ("comfyui", "custom_nodes") for x in lock[k]]
     assert all((x.get("commit") is not None) != bool(x.get("blocker")) for x in named)
     assert len(lock["unresolved"]) == sum(1 for m in lock["models"] if m.get("blocker")) + sum(1 for x in named if x.get("blocker"))
+
+
+def _code_repo(tmp_path, monkeypatch):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=tmp_path,
+                       check=True, capture_output=True)
+
+    for rel in (*lab.CODE, "docs/notes.md"):
+        _edit(tmp_path, rel, "x = 1\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "c")
+    monkeypatch.setattr(lab, "ROOT", tmp_path)
+    return git
+
+
+def _edit(root, rel, text="x = 2\n"):
+    path = root / rel / "module.py" if "." not in rel.rsplit("/", 1)[-1] else root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+@pytest.mark.parametrize("rel", lab.CODE)
+def test_a_run_is_stale_after_any_code_path_changes(tmp_path, monkeypatch, rel):
+    git = _code_repo(tmp_path, monkeypatch)
+    recorded = lab.source()
+    _edit(tmp_path, rel)
+    assert any(r.startswith("checkout uncommitted") for r in lab.stale(recorded))
+    git("commit", "-qam", "edit")
+    assert lab.stale(recorded) == [f"code differs: {rel}"]
+
+
+@pytest.mark.parametrize("form", ["code path missing", "ran uncommitted", "dirty unrecorded"])
+def test_a_run_is_stale_when_its_record_cannot_vouch_for_the_code(tmp_path, monkeypatch, form):
+    _code_repo(tmp_path, monkeypatch)
+    recorded = lab.source()
+    assert lab.stale(recorded) == []
+    if form == "code path missing":
+        del recorded["code"]["tools"]
+    elif form == "ran uncommitted":
+        recorded["dirty"] = ["outside/target.txt"]
+    else:
+        del recorded["dirty"]
+    assert lab.stale(recorded)
+
+
+def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path, monkeypatch):
+    git = _code_repo(tmp_path, monkeypatch)
+    recorded = lab.source()
+    _edit(tmp_path, "docs/notes.md")
+    git("commit", "-qam", "results")
+    assert lab.stale(recorded) == []
+
+
+# The runs that measured the reviewed code, and what each was expected to show before it ran.
+FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = "20261117-gpu11", "20261117-gpu12", "20261117-gpu8"
+RESULTS = DOCS / "results"
+EXPECTED_FOCUSED = {
+    ("anima-baseline", "r0"): ("passed", None), ("anima-baseline", "r1"): ("passed", None),
+    ("h3-baseline", "r0"): ("passed", None), ("h3-baseline", "r1"): ("passed", None),
+    ("fault-stalled-service", "r0"): ("timed-out", "stall"),
+    ("fault-missing-service", "r0"): ("failed", "dependency"),
+    ("fault-oom", "r0"): ("failed", "oom"),
+}
+
+
+def _report(run):
+    return json.loads((RESULTS / f"{run}.json").read_text(encoding="utf-8"))
+
+
+def _trials(report):
+    return {(t["case"], t["trial"].rsplit("-", 1)[-1]): t for t in report["trials"]}
+
+
+def assert_test_receipt(receipt, code):
+    """A focused-test receipt vouches for code only when the whole pytest process succeeded on it."""
+    assert receipt.get("exit_code") == 0, "test process did not exit 0"
+    assert receipt["code"] == code and receipt["dirty"] == [], "tests ran on other code"
+    assert receipt["cases"] and all(c["outcome"] == "passed" for c in receipt["cases"]), "a case did not pass"
+
+
+@pytest.mark.parametrize("form", ["missing exit code", "nonzero exit", "failed case", "no cases", "other code", "dirty"])
+def test_a_test_receipt_is_refused_unless_the_whole_process_passed_on_the_code(form):
+    code = {"tools": "a" * 40}
+    receipt = {"exit_code": 0, "code": dict(code), "dirty": [], "cases": [{"id": "x::t", "outcome": "passed"}]}
+    assert_test_receipt(copy.deepcopy(receipt), code)
+    if form == "missing exit code":
+        del receipt["exit_code"]
+    elif form == "nonzero exit":
+        receipt["exit_code"] = 1
+    elif form == "failed case":
+        receipt["cases"][0]["outcome"] = "failed"
+    elif form == "no cases":
+        receipt["cases"] = []
+    elif form == "other code":
+        receipt["code"]["tools"] = "b" * 40
+    else:
+        receipt["dirty"] = ["outside/target.txt"]
+    with pytest.raises(AssertionError):
+        assert_test_receipt(receipt, code)
+
+
+def _all_started_stopped(report):
+    started = {p["pid"] for p in report["processes"] if p["event"] == "start"}
+    stopped = {p["pid"] for p in report["processes"] if p["event"] == "stop"}
+    return bool(started) and started <= stopped
+
+
+def _close_to_history(trial, history):
+    """Before/after on the same case and repeat: same warmth and steps, sampling within 1.5x, reserve within 0.25 GiB."""
+    now, then = trial["metrics"], history["metrics"]
+    assert now["warmth"] == then["warmth"] and now.get("steps") == then.get("steps")
+    assert 2 / 3 <= now["phases_s"]["sampling"] / then["phases_s"]["sampling"] <= 3 / 2
+    assert abs(now["peak_reserved_gib"] - then["peak_reserved_gib"]) <= 0.25
+
+
+@pytest.mark.parametrize("run", [FOCUSED_RUN, RESUMED_RUN])
+def test_the_current_runs_measured_the_checked_out_code(run):
+    report = _report(run)
+    assert lab.stale(report["source"]) == [] and lab.stale(report["reported_by"]) == []
+    receipt = json.loads((RESULTS / f"{FOCUSED_RUN}-tests.json").read_text(encoding="utf-8"))
+    assert_test_receipt(receipt, report["source"]["code"])
+    assert report["host"]["gpu"]["name"] == "NVIDIA GeForce RTX 3080" and _all_started_stopped(report)
+
+
+def test_the_focused_run_shows_what_was_expected_before_it_ran():
+    report, history = _report(FOCUSED_RUN), _trials(_report(HISTORY_RUN))
+    trials = _trials(report)
+    for key, trial in trials.items():
+        assert (trial["status"], trial["reason"]) == EXPECTED_FOCUSED.get(key, ("not yet run", None)), key
+    for case in ("anima-baseline", "h3-baseline"):
+        cold, warm = trials[(case, "r0")], trials[(case, "r1")]
+        assert cold["metrics"]["warmth"] == "cold-load" and warm["metrics"]["warmth"].startswith("warm-")
+        assert warm["metrics"]["total_s"] < cold["metrics"]["total_s"]
+        for repeat in (cold, warm):
+            assert repeat["metrics"]["spill"] == "none"
+            _close_to_history(repeat, history[(case, repeat["trial"].rsplit("-", 1)[-1])])
+    assert all(trials[("h3-baseline", r)]["metrics"]["browser"]["ok"] for r in ("r0", "r1"))
+
+
+def test_the_resumed_run_reattached_its_job_without_resubmitting():
+    trials = _trials(_report(RESUMED_RUN))
+    first, second = trials[("h3-baseline", "r0")], trials[("h3-baseline", "r1")]
+    assert first["status"] == second["status"] == "passed" and first["attempts"] == second["attempts"] == 1
+    assert first["metrics"]["warmth"] == "unknown (reattached)" and first["metrics"]["browser"]["ok"]
+    assert second["metrics"]["job"] == first["metrics"]["job"] + 1
+    _close_to_history(second, _trials(_report(HISTORY_RUN))[("h3-baseline", "r1")])
