@@ -162,6 +162,15 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    journals any the earlier runner left unstopped (`by: "resume"`), and only then starts
    anything. A browser check writes into a directory no other check has written to: an earlier
    check's files are moved to `<trial>.set-aside-<n>` and kept, and the result names them.
+   A check writes `browser.json` only when it ends, ok or not; one killed with the runner never
+   does. So a reattached attempt first reads back a check that completed for its job before the
+   runner stopped (`recovered: true`) and runs none again. A reattached job that ended while no
+   runner watched it, with no completed check, can no longer show a reload. That attempt is
+   journaled as interrupted and the trial runs again on a fresh job; it is not a `browser`
+   failure.
+   A reattached attempt's sampler starts mid-job. Its device and process peaks, RAM minimum and
+   disk growth are therefore `null`, and a spill verdict of `none` from those samples becomes
+   `unknown`. The job's own record (phases, total, PyTorch's peaks) still covers the whole job.
 
 Statuses: `passed`, `failed`, `timed-out`, `incompatible`, `unexecuted`, and `not yet run` for a
 planned trial with no record. Each count is reported over the number of planned trials. A metric
@@ -201,15 +210,60 @@ only processes it started.
 
 ## Outcome
 
-### Current-code record (review round 8): gpu19 and gpu20
+### Current-code record (review round 9): gpu21, gpu22 and gpu23
+
+Review round 9 found that a runner stopped after its browser check completed, and before the
+attempt row, lost the check's result. The reattached job had ended, no check ran again, and the
+trial failed as `browser`. The resume now reads the completed check back, and leaves what a
+reattached sampler saw from mid-job unknown (lifecycle step 6). Three runs measure that code, at
+`438741f`. Every later commit on this branch changes only documents and results. They are
+named by `docs/lab/results/CURRENT.json`.
+
+- `20261118-gpu21` ran the focused set, 17:13–17:25 UTC (2026-11-17).
+- `20261118-gpu22` killed the runner while r0's browser check ran (job 196 at 8 %), as gpu20
+  did, 17:25–17:32 UTC.
+- `20261118-gpu23` killed it at the round-9 boundary, 17:32–17:39 UTC. The kill script read
+  the journal every 0.2 s. It killed the runner once r0's check had journaled its stop (exit
+  code 0) and before any r0 attempt row. Job 198 was `done`, and the check's `browser.json`
+  and three screenshots were on disk (`20261118-gpu23-kill.json`). The same run ID was then
+  resumed.
+
+All three reports carry `source` and `reported_by` at `438741f`, with no uncommitted change under
+the code paths. The host is the same as in round 7. The focused tests at the same code are
+`20261118-gpu21-tests.json`: 187 passed, exit code 0, with the 7 run-evidence tests deselected.
+The expectations were committed in `8d9ec4b`, before any of these runs.
+
+| Expectation, written before the run | Observed |
+| --- | --- |
+| gpu21 statuses as before | Passed 4, failed 2, timed-out 1, not yet run 25. Each fault took two attempts with the same reason |
+| Cold below warm, no spill, sampling within 1.5× and reserve within 0.25 GiB of gpu8 | Anima 33.6 s cold, 10.4 s warm, sampling 0.84× and 0.99×, reserve 6.04 and 6.12 GiB. H3 259.4 s cold, 132.3 s warm, sampling 1.02× and 1.03×, reserve 5.82 and 5.84 GiB. Spill `none` on all four |
+| gpu22: the killed check ends with the runner, the resume settles it and writes the only receipt | Node and 8 Chrome processes, none alive 5 s after the kill. The resume journaled the check and sampler stopped (`was_running: false`), then ran its own check. Two screenshots are set aside as `r0.set-aside-1`, and r0's receipt parses |
+| gpu23: the completed check is kept, none runs again, the job is not resubmitted | r0 passed on one attempt with `recovered: true`, browser ok, job 198. r0 has one browser-check start/stop pair, the killed runner's. r1 is job 199 |
+| A reattached attempt's mid-job samples stay unknown | gpu22 and gpu23 r0: spill `unknown`, RAM minimum and disk growth `null`. Phases and reserve peak 5.82 GiB come from the job's record |
+| Every process a run started is recorded stopped | gpu21: 23 of 23. gpu22: 9 of 9. gpu23: 8 of 8, with nothing left to settle |
+
+`test_the_runner_killed_after_its_browser_check_completed_kept_that_check` holds the gpu23
+rows. Its offline property,
+`test_a_resumed_browser_trial_is_decided_only_by_evidence_that_survived_the_restart`, runs the
+real trial, attempt and observe code against a scripted backend in five forms:
+
+- a passing check left on disk: kept, nothing re-run or resubmitted;
+- a failing check left on disk: kept as `browser`;
+- no check, job ended: interrupted, then a fresh job;
+- another job's check, job ended: interrupted, then a fresh job;
+- no check, job still running: a new check on the reattached job.
+
+All five failed before the fix; in the first form the trial came out `failed (browser)`.
+`test_a_reattached_attempt_leaves_what_it_sampled_from_the_middle_of_the_job_unknown` holds
+the sampled metrics.
+
+### Round-8 record: gpu19 and gpu20 (history)
 
 Review round 8 found that a killed runner left its browser check (node and Chrome) and
 `typeperf` running, unjournaled, and that the resumed run started a second check on the same
 receipt (gpu16, corrected below). The attempt children are now contained and journaled, and a
-resume settles them (lifecycle step 6). Two runs measure that code, at `d220a04`. Every later
-commit on this branch changes only documents and results. The runs are named by
-`docs/lab/results/CURRENT.json`, a document, so naming them does not change the code they
-measured.
+resume settles them (lifecycle step 6). Two runs measured that code, at `d220a04`; the round-9
+change superseded them. They are kept as written.
 
 - `20261118-gpu19` ran the same focused set as gpu15, 16:29–16:41 UTC (2026-11-17).
 - `20261118-gpu20` ran `--only h3-baseline`, 16:41–16:48 UTC. The kill script waited until r0's
@@ -459,7 +513,7 @@ What the comparisons say:
 | Stalled job | `fault-stalled-service` | The expansion service accepted the connection and never answered. The job sat at 0 % until the 45 s watchdog cancelled it (gpu8: after 86.8 s and 79.8 s), twice, and the run moved on |
 | Failed dependency | `fault-missing-service`, and gpu1's absent encoder | The job failed on the dependency (connection refused), was retried once and recorded; independent trials continued |
 | Browser reload | `anima-fidelity` ×2 and `h3-baseline` ×2 (gpu8; screenshots in `results/20261117-gpu8-browser/`) | Chrome over CDP reloaded the app mid-job; the job chip came back from the server's queue (H3: #92 at 8 % before and after), and the result appeared in the gallery with no page errors |
-| Runner killed | gpu1, gpu9 (job 112 at 46 %), gpu10 (job 126 at 27 %) | The resumed run reattached to the job in `state.json` instead of submitting it again; job IDs stay consecutive, and the kept backend and Vite are reused |
+| Runner killed | gpu1, gpu9 (job 112 at 46 %), gpu10 (job 126 at 27 %); during a browser check gpu20, gpu22; after it, before the attempt row, gpu23 | The resumed run reattached to the job in `state.json` instead of submitting it again; job IDs stay consecutive, and the kept backend and Vite are reused. A check the killed runner ran ends with it and is settled; a check that completed is kept |
 | Slow backend | gpu6 (before the fix), gpu7 and gpu8 (after) | A backend that answers late under memory pressure is now waited for: gpu7 and gpu8 finished every H3 trial on the first attempt |
 | Spill | `anima-vae-untiled` ×2, `anima-fidelity` ×2 (gpu8) | Recorded as a failed trial with its numbers kept; a spilled repeat is never a comparison reference |
 
