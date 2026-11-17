@@ -1,0 +1,650 @@
+{
+ "denominator": 24,
+ "counts": {
+  "passed": 6,
+  "failed": 2,
+  "timed-out": 1,
+  "incompatible": 1,
+  "unexecuted": 11,
+  "not yet run": 3
+ },
+ "trials": [
+  {
+   "trial": "anima-baseline-8f4b77659655-r0",
+   "case": "anima-baseline",
+   "role": "baseline",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 74.665,
+    "phases_s": {
+     "model load": 22.005,
+     "text encode": 0.634,
+     "sampling": 38.987,
+     "VAE decode": 2.609,
+     "tagging": 10.139
+    },
+    "steps": 30,
+    "peak_allocated_gib": 6.01,
+    "peak_reserved_gib": 6.04,
+    "resident_after_gib": 0.97,
+    "device_peak_used_gib": 6.808101654052734,
+    "backend_rss_peak_gib": 8.555831909179688,
+    "ram_available_min_gib": 31.201061248779297,
+    "disk_delta_gib": 0.0007,
+    "spill": "none",
+    "warmth": "cold-load",
+    "files": [
+     "outputs\\11.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-baseline-8f4b77659655-r1",
+   "case": "anima-baseline",
+   "role": "baseline",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 16.68,
+    "phases_s": {
+     "model move": 1.928,
+     "text encode": 0.253,
+     "sampling": 7.012,
+     "VAE decode": 1.24,
+     "tagging": 4.664
+    },
+    "steps": 30,
+    "peak_allocated_gib": 6.07,
+    "peak_reserved_gib": 6.1,
+    "resident_after_gib": 0.99,
+    "device_peak_used_gib": 6.687038421630859,
+    "backend_rss_peak_gib": 13.211700439453125,
+    "ram_available_min_gib": 26.810840606689453,
+    "disk_delta_gib": 0.0007,
+    "spill": "none",
+    "warmth": "warm-from-ram",
+    "files": [
+     "outputs\\12.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-fidelity-67f0947eabd3-r0",
+   "case": "anima-fidelity",
+   "role": "fidelity",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 80.797,
+    "phases_s": {
+     "model load": 16.335,
+     "text encode": 0.734,
+     "sampling": 52.738,
+     "VAE decode": 1.661,
+     "tagging": 9.049
+    },
+    "steps": 30,
+    "peak_allocated_gib": 8.2,
+    "peak_reserved_gib": 8.23,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 9.48452377319336,
+    "backend_rss_peak_gib": 10.867061614990234,
+    "ram_available_min_gib": 28.136314392089844,
+    "disk_delta_gib": 0.0007,
+    "spill": "none",
+    "warmth": "cold-load",
+    "files": [
+     "outputs\\13.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-fidelity-67f0947eabd3-r1",
+   "case": "anima-fidelity",
+   "role": "fidelity",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 77.561,
+    "phases_s": {
+     "model load": 13.459,
+     "text encode": 0.72,
+     "sampling": 47.901,
+     "VAE decode": 1.177,
+     "tagging": 8.466
+    },
+    "steps": 30,
+    "peak_allocated_gib": 8.2,
+    "peak_reserved_gib": 8.23,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 9.554508209228516,
+    "backend_rss_peak_gib": 10.8638916015625,
+    "ram_available_min_gib": 27.276309967041016,
+    "disk_delta_gib": 0.0007,
+    "spill": "none",
+    "warmth": "cold-load",
+    "files": [
+     "outputs\\14.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-vae-untiled-cc1802b8b502-r0",
+   "case": "anima-vae-untiled",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "vae-spatial-temporal",
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": "spill",
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "expected_fault_seen": false,
+   "metrics": {
+    "total_s": 87.387,
+    "phases_s": {
+     "model load": 17.282,
+     "text encode": 0.624,
+     "sampling": 8.12,
+     "VAE decode": 51.39,
+     "tagging": 9.542
+    },
+    "steps": 30,
+    "peak_allocated_gib": 8.82,
+    "peak_reserved_gib": 9.23,
+    "resident_after_gib": 0.97,
+    "device_peak_used_gib": 9.678993225097656,
+    "backend_rss_peak_gib": 8.780281066894531,
+    "ram_available_min_gib": 28.549285888671875,
+    "disk_delta_gib": 0.0007,
+    "spill": "none",
+    "warmth": "cold-load",
+    "files": [
+     "outputs\\15.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-first-block-cache-8f4b77659655-r0",
+   "case": "anima-first-block-cache",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "first-block-cache",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs lab-switch-step-cache-kind: engine/step_cache.py can install FirstBlockCache but no setting selects it over MagCache",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-teacache-8f4b77659655-r0",
+   "case": "anima-teacache",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "teacache",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-teacache-anima: no TeaCache hook and no calibrated coefficients for Anima",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-taylorseer-lite-8f4b77659655-r0",
+   "case": "anima-taylorseer-lite",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "taylorseer",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs lab-switch-step-cache-kind: no setting installs diffusers' TaylorSeerCacheConfig (lite mode)",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-dbcache-8f4b77659655-r0",
+   "case": "anima-dbcache",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "dbcache",
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: python packages absent: cache_dit | implementation: needs impl-dbcache-anima: cache-dit is not installed and has no adapter for Anima's CosmosTransformerBlock",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-cpu-encoder-8f4b77659655-r0",
+   "case": "anima-cpu-encoder",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "cpu-encoder",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-cpu-encoder-anima: no setting places Anima's Qwen3-0.6B text encoder on the CPU",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-svdquant-8f4b77659655-r0",
+   "case": "anima-svdquant",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "svdquant",
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: python packages absent: nunchaku | blocked-dependency: model files absent under models/: diffusion_models/anima-2.9b/svdq-int4-anima.safetensors | implementation: needs impl-svdquant-anima: no SVDQuant weights exist for Anima and producing them needs a deepcompressor calibration",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-baseline-c72482c1db80-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-fidelity-efca38574d22-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "h3-head-chunking-c72482c1db80-r0",
+   "case": "h3-head-chunking",
+   "role": "candidate",
+   "workload": "h3-t2va-5s",
+   "candidate": "head-chunking",
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors | implementation: needs impl-h3-head-chunks: H3 attention runs over all 56 heads; no head-group setting exists",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-spectrum-c72482c1db80-r0",
+   "case": "h3-spectrum",
+   "role": "candidate",
+   "workload": "h3-t2va-5s",
+   "candidate": "spectrum",
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors | implementation: needs impl-h3-spectrum: a reimplementation is needed (WanGP licence) and a 4-step turbo schedule leaves no step to forecast",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-sparse-attention-c72482c1db80-r0",
+   "case": "h3-sparse-attention",
+   "role": "candidate",
+   "workload": "h3-t2va-5s",
+   "candidate": "sparse-attention",
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: python packages absent: spas_sage_attn | blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors | implementation: needs impl-h3-sparse-attention: no sparse-attention kernel is installed or wired to H3",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-exact-attention-4c926ce02595-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "moss-baseline-03512b9e46cb-r0",
+   "case": "moss-baseline",
+   "role": "baseline",
+   "workload": "moss-sft-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 338.848,
+    "phases_s": {
+     "model load": 228.264,
+     "text encode": 24.04,
+     "sampling": 81.235,
+     "VAE decode": 0.965,
+     "tagging": 4.161
+    },
+    "steps": 50,
+    "peak_allocated_gib": 6.0,
+    "peak_reserved_gib": 6.16,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 7.5088348388671875,
+    "backend_rss_peak_gib": 10.978763580322266,
+    "ram_available_min_gib": 24.249740600585938,
+    "disk_delta_gib": 0.0017,
+    "spill": "none",
+    "warmth": "cold-load",
+    "files": [
+     "outputs\\16.png"
+    ]
+   }
+  },
+  {
+   "trial": "freefield-moss-image-fidelity-e337b2509ffa-r0",
+   "case": "freefield-moss-image-fidelity",
+   "role": "fidelity",
+   "workload": "freefield-moss-image",
+   "candidate": null,
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: model files absent under models/: diffusion_models/moss-image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors | implementation: needs impl-moss-upstream: t2i.moss has no er_sde sampler or start/end window for the skip-layer guidance, and reads the INT8 ConvRot encoder, not the W4A8 GPTQ one",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "freefield-h3-video-fidelity-5e9c53abbf64-r0",
+   "case": "freefield-h3-video-fidelity",
+   "role": "fidelity",
+   "workload": "freefield-h3-video",
+   "candidate": null,
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/minimax_h3_fl2va_pruned_int8_convrot.safetensors | implementation: needs impl-h3-official: the studio loads the DaSiWa Hybrid v2, has no res_multistep sampler, and accepts 5-14 s clips, not 2 s",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "panorama-pika-h3-fidelity-7f90985810d1-r0",
+   "case": "panorama-pika-h3-fidelity",
+   "role": "fidelity",
+   "workload": "panorama-pika-h3-crossview",
+   "candidate": null,
+   "status": "incompatible",
+   "reason": "hardware",
+   "detail": "hardware: needs compute capability 10.0, this GPU is 8.6 | implementation: needs impl-pano-panoramastudio + impl-aux-moge3 + impl-h3-official: the workflow's NVFP4 text encoder needs Blackwell; Panorama Studio, MoGe 3 and the Ref2VA pruned checkpoint are not in the studio",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "fault-stalled-service-bde5e1e0d1cf-r0",
+   "case": "fault-stalled-service",
+   "role": "fault",
+   "workload": "anima-t2i-expand-local",
+   "candidate": null,
+   "status": "timed-out",
+   "reason": "stall",
+   "detail": "",
+   "expect": "stall",
+   "attempts": 2,
+   "attempt_reasons": [
+    "stall",
+    "stall"
+   ],
+   "expected_fault_seen": true,
+   "metrics": null
+  },
+  {
+   "trial": "fault-missing-service-d690b0c1e856-r0",
+   "case": "fault-missing-service",
+   "role": "fault",
+   "workload": "anima-t2i-expand-local",
+   "candidate": null,
+   "status": "failed",
+   "reason": "dependency",
+   "detail": "ExpandError('cannot reach Ollama at http://127.0.0.1:38694; is Ollama running? (<urlopen error [WinError 10061] 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다>)')",
+   "expect": "dependency",
+   "attempts": 2,
+   "attempt_reasons": [
+    "dependency",
+    "dependency"
+   ],
+   "expected_fault_seen": true,
+   "metrics": null
+  },
+  {
+   "trial": "fault-oom-d9cdb5c4fad4-r0",
+   "case": "fault-oom",
+   "role": "fault",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "failed",
+   "reason": "oom",
+   "detail": "OutOfMemoryError('CUDA out of memory. Tried to allocate 16.00 MiB. GPU 0 has a total capacity of 10.00 GiB of which 6.88 GiB is free. Process 1720 has 17179869184.00 GiB memory in use. Process 5164 has 17179869184.00 GiB memory in use. Process 6528 has 17179869184.00 GiB memory in use. Process 11436 has 17179869184.00 GiB memory in use. Process 4980 has 17179869184.00 GiB memory in use. Process 16496 has 17179869184.00 GiB memory in use. Process 1168 has 17179869184.00 GiB memory in use. Process 6924 has 17179869184.00 GiB memory in use. Process 2312 has 17179869184.00 GiB memory in use. Process 15516 has 17179869184.00 GiB memory in use. Process 18072 has 17179869184.00 GiB memory in use. Process 24276 has 17179869184.00 GiB memory in use. Process 18692 has 17179869184.00 GiB memory in us",
+   "expect": "oom",
+   "attempts": 2,
+   "attempt_reasons": [
+    "oom",
+    "oom"
+   ],
+   "expected_fault_seen": true,
+   "metrics": null
+  }
+ ],
+ "comparisons": [
+  {
+   "trial": "anima-vae-untiled-cc1802b8b502-r0",
+   "candidate": "vae-spatial-temporal",
+   "status": "passed",
+   "vs_baseline": {
+    "reference": "anima-baseline-8f4b77659655-r1",
+    "time_ratio": 5.239,
+    "peak_reserved_delta_gib": 3.13,
+    "mean_abs_pixel": 0.19
+   },
+   "vs_fidelity": {
+    "reference": "anima-fidelity-67f0947eabd3-r1",
+    "time_ratio": 1.127,
+    "peak_reserved_delta_gib": 1.0,
+    "mean_abs_pixel": 7.46
+   }
+  },
+  {
+   "trial": "anima-first-block-cache-8f4b77659655-r0",
+   "candidate": "first-block-cache",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-teacache-8f4b77659655-r0",
+   "candidate": "teacache",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-taylorseer-lite-8f4b77659655-r0",
+   "candidate": "taylorseer",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-dbcache-8f4b77659655-r0",
+   "candidate": "dbcache",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-cpu-encoder-8f4b77659655-r0",
+   "candidate": "cpu-encoder",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-svdquant-8f4b77659655-r0",
+   "candidate": "svdquant",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "h3-head-chunking-c72482c1db80-r0",
+   "candidate": "head-chunking",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "h3-spectrum-c72482c1db80-r0",
+   "candidate": "spectrum",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "h3-sparse-attention-c72482c1db80-r0",
+   "candidate": "sparse-attention",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  }
+ ],
+ "blockers": {
+  "implementation": [
+   {
+    "case": "anima-first-block-cache",
+    "detail": "implementation: needs lab-switch-step-cache-kind: engine/step_cache.py can install FirstBlockCache but no setting selects it over MagCache"
+   },
+   {
+    "case": "anima-teacache",
+    "detail": "implementation: needs impl-teacache-anima: no TeaCache hook and no calibrated coefficients for Anima"
+   },
+   {
+    "case": "anima-taylorseer-lite",
+    "detail": "implementation: needs lab-switch-step-cache-kind: no setting installs diffusers' TaylorSeerCacheConfig (lite mode)"
+   },
+   {
+    "case": "anima-cpu-encoder",
+    "detail": "implementation: needs impl-cpu-encoder-anima: no setting places Anima's Qwen3-0.6B text encoder on the CPU"
+   }
+  ],
+  "blocked-dependency": [
+   {
+    "case": "anima-dbcache",
+    "detail": "blocked-dependency: python packages absent: cache_dit | implementation: needs impl-dbcache-anima: cache-dit is not installed and has no adapter for Anima's CosmosTransformerBlock"
+   },
+   {
+    "case": "anima-svdquant",
+    "detail": "blocked-dependency: python packages absent: nunchaku | blocked-dependency: model files absent under models/: diffusion_models/anima-2.9b/svdq-int4-anima.safetensors | implementation: needs impl-svdquant-anima: no SVDQuant weights exist for Anima and producing them needs a deepcompressor calibration"
+   },
+   {
+    "case": "h3-head-chunking",
+    "detail": "blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors | implementation: needs impl-h3-head-chunks: H3 attention runs over all 56 heads; no head-group setting exists"
+   },
+   {
+    "case": "h3-spectrum",
+    "detail": "blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors | implementation: needs impl-h3-spectrum: a reimplementation is needed (WanGP licence) and a 4-step turbo schedule leaves no step to forecast"
+   },
+   {
+    "case": "h3-sparse-attention",
+    "detail": "blocked-dependency: python packages absent: spas_sage_attn | blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors | implementation: needs impl-h3-sparse-attention: no sparse-attention kernel is installed or wired to H3"
+   },
+   {
+    "case": "freefield-moss-image-fidelity",
+    "detail": "blocked-dependency: model files absent under models/: diffusion_models/moss-image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors | implementation: needs impl-moss-upstream: t2i.moss has no er_sde sampler or start/end window for the skip-layer guidance, and reads the INT8 ConvRot encoder, not the W4A8 GPTQ one"
+   },
+   {
+    "case": "freefield-h3-video-fidelity",
+    "detail": "blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/minimax_h3_fl2va_pruned_int8_convrot.safetensors | implementation: needs impl-h3-official: the studio loads the DaSiWa Hybrid v2, has no res_multistep sampler, and accepts 5-14 s clips, not 2 s"
+   }
+  ],
+  "hardware": [
+   {
+    "case": "panorama-pika-h3-fidelity",
+    "detail": "hardware: needs compute capability 10.0, this GPU is 8.6 | implementation: needs impl-pano-panoramastudio + impl-aux-moge3 + impl-h3-official: the workflow's NVFP4 text encoder needs Blackwell; Panorama Studio, MoGe 3 and the Ref2VA pruned checkpoint are not in the studio"
+   }
+  ]
+ },
+ "run": "20261117-gpu3",
+ "manifest_sha256": "094c8fd4b51c56a44804bcecf886cb64227c197b0852f3e2662b6796be7205d1",
+ "started": "2026-11-17T02:46:47+00:00",
+ "lock": {
+  "manifest_sha256": "094c8fd4b51c56a44804bcecf886cb64227c197b0852f3e2662b6796be7205d1",
+  "frozen_at": "2026-11-17T02:46:20+00:00",
+  "trials": {
+   "anima-baseline-8f4b77659655-r0": "8f4b77659655",
+   "anima-baseline-8f4b77659655-r1": "8f4b77659655",
+   "anima-fidelity-67f0947eabd3-r0": "67f0947eabd3",
+   "anima-fidelity-67f0947eabd3-r1": "67f0947eabd3",
+   "anima-vae-untiled-cc1802b8b502-r0": "cc1802b8b502",
+   "anima-first-block-cache-8f4b77659655-r0": "8f4b77659655",
+   "anima-teacache-8f4b77659655-r0": "8f4b77659655",
+   "anima-taylorseer-lite-8f4b77659655-r0": "8f4b77659655",
+   "anima-dbcache-8f4b77659655-r0": "8f4b77659655",
+   "anima-cpu-encoder-8f4b77659655-r0": "8f4b77659655",
+   "anima-svdquant-8f4b77659655-r0": "8f4b77659655",
+   "h3-baseline-c72482c1db80-r0": "c72482c1db80",
+   "h3-fidelity-efca38574d22-r0": "efca38574d22",
+   "h3-head-chunking-c72482c1db80-r0": "c72482c1db80",
+   "h3-spectrum-c72482c1db80-r0": "c72482c1db80",
+   "h3-sparse-attention-c72482c1db80-r0": "c72482c1db80",
+   "h3-exact-attention-4c926ce02595-r0": "4c926ce02595",
+   "moss-baseline-03512b9e46cb-r0": "03512b9e46cb",
+   "freefield-moss-image-fidelity-e337b2509ffa-r0": "e337b2509ffa",
+   "freefield-h3-video-fidelity-5e9c53abbf64-r0": "5e9c53abbf64",
+   "panorama-pika-h3-fidelity-7f90985810d1-r0": "7f90985810d1",
+   "fault-stalled-service-bde5e1e0d1cf-r0": "bde5e1e0d1cf",
+   "fault-missing-service-d690b0c1e856-r0": "d690b0c1e856",
+   "fault-oom-d9cdb5c4fad4-r0": "d9cdb5c4fad4"
+  }
+ }
+}
