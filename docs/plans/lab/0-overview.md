@@ -230,6 +230,27 @@ to a source revision. Each one changed the lab:
 - `gpu7` ran all 32 trials, but its host receipt held an `UnboundLocalError` instead of the GPU.
   Its numbers agree with gpu8's except where noted below.
 
+### Resume across a killed runner (gpu9, gpu10)
+
+Review round 2 found that a resume could run on edited code, give up a live job, or fail on a
+checkpoint torn by the kill. After those fixes, two more runs killed the runner mid-job and
+resumed with the same run ID:
+
+- `20261117-gpu9`, the whole programme at commit `962df79` (clean code trees, same host as
+  gpu8), 08:51–09:47 UTC. The runner was killed with H3 job 112 (`h3-baseline` r0) at 46 %,
+  and the backend and Vite were left running. The resumed runner reattached to job 112 (attempt
+  1 passed, browser reload ok). It recorded no interrupted attempt, and job IDs 106–125 run
+  without a gap, so nothing was submitted twice. All 19 processes it started are recorded
+  stopped. Statuses: passed 12, failed 4, timed-out 1, incompatible 1, unexecuted 14, not yet
+  run 0. This time `anima-fidelity` passed both repeats (shared usage 0.08 GiB), where gpu8
+  saw a spill: the edge case above, again. One defect showed: after the resume the kept H3
+  backend's next job was labelled `cold-process`, because the count of jobs since boot was
+  not checkpointed.
+- `20261117-gpu10`, `--only h3-baseline` at commit `d569d0a`, which checkpoints that count.
+  The runner was killed with job 126 at 27 %. On resume it reattached to 126 (passed) and
+  labelled the next job, 127, `warm-resident` (136.7 s). Vite was reused, and every process it
+  started is recorded stopped. The other 30 trials are `not yet run`, by `--only`.
+
 ### Statuses (gpu8, denominator 32)
 
 | Status | Count | Trials |
@@ -301,7 +322,7 @@ What the comparisons say:
 | Stalled job | `fault-stalled-service` | The expansion service accepted the connection and never answered. The job sat at 0 % until the 45 s watchdog cancelled it (gpu8: after 86.8 s and 79.8 s), twice, and the run moved on |
 | Failed dependency | `fault-missing-service`, and gpu1's absent encoder | The job failed on the dependency (connection refused), was retried once and recorded; independent trials continued |
 | Browser reload | `anima-fidelity` ×2 and `h3-baseline` ×2 (gpu8; screenshots in `results/20261117-gpu8-browser/`) | Chrome over CDP reloaded the app mid-job; the job chip came back from the server's queue (H3: #92 at 8 % before and after), and the result appeared in the gallery with no page errors |
-| Runner killed | gpu1 | The resumed run reattached to the job in `state.json` instead of submitting it again |
+| Runner killed | gpu1, gpu9 (job 112 at 46 %), gpu10 (job 126 at 27 %) | The resumed run reattached to the job in `state.json` instead of submitting it again; job IDs stay consecutive, and the kept backend and Vite are reused |
 | Slow backend | gpu6 (before the fix), gpu7 and gpu8 (after) | A backend that answers late under memory pressure is now waited for: gpu7 and gpu8 finished every H3 trial on the first attempt |
 | Spill | `anima-vae-untiled` ×2, `anima-fidelity` ×2 (gpu8) | Recorded as a failed trial with its numbers kept; a spilled repeat is never a comparison reference |
 

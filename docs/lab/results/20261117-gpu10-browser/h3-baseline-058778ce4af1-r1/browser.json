@@ -1,0 +1,33 @@
+{
+ "ok": true,
+ "job": 127,
+ "steps": [
+  {
+   "what": "chip before reload",
+   "t": 1794909379784,
+   "label": "#127 텍스트→영상\n8%"
+  },
+  {
+   "what": "reloaded",
+   "t": 1794909381093,
+   "status": "running"
+  },
+  {
+   "what": "chip after reload",
+   "t": 1794909381108,
+   "label": "#127 텍스트→영상\n8%"
+  },
+  {
+   "what": "job ended",
+   "t": 1794909453345,
+   "status": "done"
+  },
+  {
+   "what": "result in gallery",
+   "t": 1794909453352,
+   "artifact": 83
+  }
+ ],
+ "errors": [],
+ "reattached": true
+}
