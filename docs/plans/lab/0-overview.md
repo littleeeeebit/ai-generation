@@ -154,6 +154,14 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    processes the run owns. A backend the checkpoint missed (the runner killed between the two)
    is still the run's to stop, and the next trial replaces it, since its settings are unknown. A
    checkpoint that cannot be read (left by an older lab) is rebuilt from the journal alone.
+   An attempt's own children (the browser check, with node and its Chrome, `typeperf`, the
+   `ffmpeg` probe and the contact sheet) run in a Windows job object that kills everything in it
+   when its last handle closes. That happens when the runner exits or is killed, so none of them
+   outlives a killed runner. Each starts suspended and joins the job before it runs. The browser
+   check and the sampler are journaled from start to stop. On load, a resumed run first stops and
+   journals any the earlier runner left unstopped (`by: "resume"`), and only then starts
+   anything. A browser check writes into a directory no other check has written to: an earlier
+   check's files are moved to `<trial>.set-aside-<n>` and kept, and the result names them.
 
 Statuses: `passed`, `failed`, `timed-out`, `incompatible`, `unexecuted`, and `not yet run` for a
 planned trial with no record. Each count is reported over the number of planned trials. A metric
@@ -193,12 +201,62 @@ only processes it started.
 
 ## Outcome
 
-### Current-code record (review round 7): gpu15 and gpu16
+### Current-code record (review round 8): gpu19 and gpu20
+
+Review round 8 found that a killed runner left its browser check (node and Chrome) and
+`typeperf` running, unjournaled, and that the resumed run started a second check on the same
+receipt (gpu16, corrected below). The attempt children are now contained and journaled, and a
+resume settles them (lifecycle step 6). Two runs measure that code, at `d220a04`. Every later
+commit on this branch changes only documents and results. The runs are named by
+`docs/lab/results/CURRENT.json`, a document, so naming them does not change the code they
+measured.
+
+- `20261118-gpu19` ran the same focused set as gpu15, 16:29–16:41 UTC (2026-11-17).
+- `20261118-gpu20` ran `--only h3-baseline`, 16:41–16:48 UTC. The kill script waited until r0's
+  browser check was journaled as started and had written a file, then killed the runner with
+  job 184 at 8 %. It recorded the check's process tree before the kill and what was still
+  alive 5 s after it (`20261118-gpu20-kill.json`; the script is the implementation owner's,
+  outside the lab's code). The same run ID was then resumed.
+
+Both reports carry `source` and `reported_by` at `d220a04`, with no uncommitted change under the
+code paths. The host is the same as in round 7. The focused tests at the same code are
+`20261118-gpu19-tests.json`: 181 passed, exit code 0. The 5 run-evidence tests are deselected
+there, because they read these reports. The expectations were committed in `916f581` and
+`5f89f22`, before either run.
+
+| Expectation, written before the run | Observed |
+| --- | --- |
+| gpu19 statuses as in gpu15 | As expected: passed 4, failed 2, timed-out 1, not yet run 25. Each fault took two attempts with the same reason |
+| Cold below warm, no spill, sampling within 1.5× and reserve within 0.25 GiB of gpu8 | Anima 42.0 s cold, 10.8 s warm, sampling 0.97× and 0.99×, reserve 6.04 and 6.12 GiB. H3 262.9 s cold, 134.9 s warm, sampling 1.03× both, reserve 5.82 GiB. Spill `none` on all four |
+| Each browser check is journaled from start to stop and writes one receipt | gpu19: two checks, each with exit code 0 and a receipt that parses, for its own job (176, 177). Ten sampler start/stop pairs |
+| The killed runner's check ends with it | gpu20: node and 8 Chrome processes in the check's tree before the kill, none alive 5 s after it |
+| The resume settles it before starting anything, and writes the only receipt | gpu20's resume journaled the killed check and sampler stopped (`by: "resume"`, `was_running: false`), then started its own. The killed check's two screenshots are kept as `r0.set-aside-1`. r0's receipt parses and names job 184 |
+| Resume reattaches, one attempt each | r0 job 184, `unknown (reattached)`, passed. r1 job 185, `warm-resident`, sampling 1.00× gpu8, passed |
+| Every process a run started is recorded stopped | gpu19: 23 of 23. gpu20: 9 of 9, now including the browser checks and samplers |
+
+`test_the_killed_runners_browser_check_ended_with_it_and_the_resume_wrote_the_only_receipt`
+holds the last three rows. The offline properties beside it:
+
+- A contained child and the process it starts end when a runner is killed; a plain child, the
+  control, survives.
+- A resume settles a journaled browser check or sampler whether it is still running, already
+  ended or already stopped.
+- An earlier check's files are set aside, with none, an empty directory, one or two earlier
+  checks.
+- A resumed check over a gpu16-style torn receipt leaves one valid receipt and a start/stop
+  pair.
+
+Runs on the way here, kept as history: `20261118-gpu17` and `gpu18` at `4a36370` met the same
+expectations. The killed-runner test then failed on its own comparison: it counted every
+planned trial, including those not yet run, instead of the trials that ran a browser check.
+Fixing it, and moving the run names out of `backend/tests`, changed the code those runs
+measured, so gpu19 and gpu20 were run on the fixed code.
+
+### Round-7 record: gpu15 and gpu16 (history)
 
 Review round 7 found that no lab run had measured the code under review: gpu8 ran at `2f4f468`,
 the resume runs at `962df79` and `d569d0a`, and the runner changed after each of them. Two focused
-runs now measure commit `8f801d2`. Every later commit on this branch changes only documents and
-results, so `HEAD`'s code trees are the ones they measured.
+runs measured commit `8f801d2`. The round-8 change to the runner superseded them.
 
 - `20261117-gpu15` ran `anima-baseline`, `h3-baseline` (with the browser reload), and the
   stalled-service, missing-service and OOM faults, 15:14–15:30 UTC.
@@ -224,10 +282,19 @@ code paths. The host receipt reads Windows 11 10.0.26200, 63.8 GiB RAM, NVIDIA G
 | Statuses: both baselines pass both repeats; stalled service times out (stall), missing service fails (dependency), OOM fails (oom); every other trial `not yet run` | As expected: passed 4, failed 2, timed-out 1, not yet run 25 (gpu15). Each fault took two attempts with the same reason, and the baseline was restored after it |
 | r0 `cold-load`, r1 `warm-*`, and warm total below cold total | Anima 42.3 s cold, 10.8 s warm-from-ram. H3 324.0 s cold, 133.1 s warm-resident |
 | No spill on either baseline repeat | `none` on all four. H3's 19.7 GiB shared usage is its pinned offload arena, as in gpu8 |
-| The H3 browser reload succeeds | Both repeats ok, with no missed API reads (gpu15). In gpu16, r0's check ran across the kill and reattached |
+| The H3 browser reload succeeds | Both repeats ok, with no missed API reads (gpu15). gpu16's r0 did not show this: two checks ran (see the correction below) |
 | Before/after against gpu8, same case, repeat and warmth: sampling within 1.5×, reserve peak within 0.25 GiB, same steps | Anima sampling 11.2 / 6.4 s against 11.3 / 6.1 (0.99×, 1.05×), reserve 6.04 / 6.12 GiB, unchanged. H3 sampling 42.9 / 40.9 s against 40.6 / 39.5 (1.06×, 1.04×), reserve 5.82 / 5.82 against 5.82 / 5.84, 4 steps |
 | Resume: r0 reattached, not resubmitted; r1 the next job; one attempt each | gpu16 r0 is job 160, `unknown (reattached)`, passed, browser ok. r1 is job 161, `warm-resident`, 138.2 s, sampling 40.1 s (1.02× gpu8), passed. No interrupted attempt is recorded |
-| Every process a run started is recorded stopped | gpu15: 11 of 11. gpu16: 3 of 3; Vite and the backend outlived the killed runner and were stopped by the resumed one |
+| Every process a run started is recorded stopped | gpu15: 11 of 11. gpu16: 3 of 3; Vite and the backend outlived the killed runner and were stopped by the resumed one. The journal had no browser-check or `typeperf` rows, so "every process" covered only those three |
+
+Correction (review round 8). The table first said that gpu16's r0 browser check "ran across the
+kill and reattached". It did not. The killed runner's check (node and Chrome) kept running
+unowned and saw job 160 at 8 % and then 27 %. The resumed runner started a second check, which
+saw 47 %, and its result is the one the report embeds. Both checks wrote
+`20261117-gpu16-browser/h3-baseline-058778ce4af1-r0/browser.json`. The committed file holds the
+first check's steps and does not parse: an extra `}` follows the JSON at line 34. It stays as
+committed, as the record of the defect. gpu15's process count has the same gap, since it had
+no browser-check rows. gpu19 and gpu20 above measure the fix.
 
 Not asserted, but observed: H3's cold total was 324.0 s here against 292.5 s in gpu8, almost all
 of it model load (175.3 s against 144.4 s). Load reads 40+ GB from disk and varies with the OS
