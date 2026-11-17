@@ -71,9 +71,9 @@
  "cases": [
   {"id": "anima-baseline", "role": "baseline", "workload": "anima-t2i-1mp", "repeats": 2,
    "note": "repeat 0 starts a fresh backend (model load, compile); repeat 1 is warm"},
-  {"id": "anima-fidelity", "role": "fidelity", "workload": "anima-t2i-1mp", "repeats": 2,
+  {"id": "anima-fidelity", "role": "fidelity", "workload": "anima-t2i-1mp", "repeats": 2, "browser": "reload",
    "env": {"STUDIO_ANIMA_INT8": "0", "STUDIO_STEP_CACHE": "0", "STUDIO_SAGE": "0"}, "request": {"cfg_end": 1.0},
-   "note": "the same workflow with its approximations off: bf16 linears, no step cache, SDPA attention, CFG on every step. VAE tiling stays on: untiled 1024² peaks at 11 GiB (settings.py), past the card; that is anima-vae-untiled's measurement"},
+   "note": "the same workflow with its approximations off: bf16 linears, no step cache, SDPA attention, CFG on every step. VAE tiling stays on: untiled 1024² peaks at 11 GiB (settings.py), past the card; that is anima-vae-untiled's measurement. Its 80-200 s jobs also carry the browser reload check, so that check does not rest on H3 alone"},
   {"id": "anima-vae-untiled", "role": "candidate", "candidate": "vae-spatial-temporal", "workload": "anima-t2i-1mp",
    "env": {"STUDIO_VAE_TILING": "0"}, "attempts": 2, "expect": "spill",
    "note": "exact decode without tiles; does not fit 10 GB. Run 20261117-gpu1 saw Windows hold it in system memory (decode 298 s against 1.2 s) instead of an OOM, so the spill rule is what it checks"},

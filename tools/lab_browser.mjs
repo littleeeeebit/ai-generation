@@ -10,7 +10,8 @@ const [job, out] = process.argv.slice(2)
 const api = async (path) => (await fetch(`http://127.0.0.1:8765${path}`)).json()
 const result = { ok: false, job: Number(job), steps: [], errors: [] }
 const step = (what, extra = {}) => result.steps.push({ what, t: Date.now(), ...extra })
-const browser = await chromium.launch({ headless: false, args: ['--start-maximized'] })
+// Visible, but off the GPU: the trial's device-memory readings are not to include Chrome's.
+const browser = await chromium.launch({ headless: false, args: ['--start-maximized', '--disable-gpu'] })
 try {
   const page = await (await browser.newContext({ viewport: null })).newPage()
   page.on('pageerror', (e) => result.errors.push(e.message))

@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "00178c18345d3ac11c6b1be9d9811b6c3ddb9c1028e72fea96c559eb17507ced",
- "frozen_at": "2026-11-17T02:13:02+00:00",
+ "manifest_sha256": "094c8fd4b51c56a44804bcecf886cb64227c197b0852f3e2662b6796be7205d1",
+ "frozen_at": "2026-11-17T02:46:20+00:00",
  "trials": {
   "anima-baseline-8f4b77659655-r0": "8f4b77659655",
   "anima-baseline-8f4b77659655-r1": "8f4b77659655",
