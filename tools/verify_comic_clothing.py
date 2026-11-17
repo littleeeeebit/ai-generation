@@ -203,7 +203,7 @@ def serve(phase, saved_only=False):
         RunContext.step = saved_steps(RunContext.step)
     llm.Expander._hosted = no_paid_calls
     llm.Expander.generate_structured = no_paid_calls
-    sys.argv = ['studio.server', '--port', '8765']
+    sys.argv = ['studio.server', '--port', '10765']
     runpy.run_module('studio.server', run_name='__main__')
 
 

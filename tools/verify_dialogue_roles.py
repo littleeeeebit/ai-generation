@@ -2,7 +2,7 @@
 
 Run through the ai-generation conda environment, with STUDIO_DATA_DIR set to the isolated
 artifacts/dialogue-action-roles/review-r1/korean-first-data directory. `serve` runs studio.server on
-8765; replays use the tracked case pack. This continuation shares the original approved ledger.
+10765; replays use the tracked case pack. This continuation shares the original approved ledger.
 """
 
 import argparse
@@ -113,7 +113,7 @@ def artwork():
 
     held = json.loads((RESULTS / "episode-reopened.json").read_text(encoding="utf-8"))
     font = ImageFont.truetype(str(REPO_ROOT / "assets/comic/fonts/NotoSansKR-Regular.otf"), 30)
-    with httpx.Client(base_url="http://127.0.0.1:8765", timeout=30) as api:
+    with httpx.Client(base_url="http://127.0.0.1:10765", timeout=30) as api:
         ep = api.get(f"/comics/{held['id']}").raise_for_status().json()
         lines = [p["lines"] for p in ep["pages"][0]["panels"]]
         for i, panel in enumerate(ep["pages"][0]["panels"]):
@@ -211,7 +211,7 @@ def main():
         record_lock = threading.Lock()
         if args.action == "serve":
             llm.Expander = MeasuredExpander
-            sys.argv = ["studio.server", "--port", "8765"]
+            sys.argv = ["studio.server", "--port", "10765"]
             runpy.run_module("studio.server", run_name="__main__")
         else:
             implementation = script

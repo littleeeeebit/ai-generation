@@ -52,7 +52,7 @@ DOCS = ROOT / "docs" / "lab"
 MANIFEST, LOCK = DOCS / "manifest.json", DOCS / "manifest.lock.json"
 LAB = ROOT / "artifacts" / "lab"
 DATA, RUNS = LAB / "data", LAB / "runs"
-PORT, VITE_PORT = 8765, 5173
+PORT, VITE_PORT = 10765, 5173  # off the studio's usual 8765, so a run never meets another session's server
 API = f"http://127.0.0.1:{PORT}"
 TERMINAL = ("done", "failed", "cancelled")
 FINAL = ("passed", "failed", "timed-out", "incompatible", "unexecuted")
@@ -880,6 +880,7 @@ class Run:
             raise RuntimeError(f"port {VITE_PORT} is held by pid {p.pid} ({p.name()}), not by this run")
         npm = shutil.which("npm.cmd") or shutil.which("npm")
         proc = subprocess.Popen([npm, "--prefix", "frontend", "run", "dev"], cwd=ROOT,  # strictPort: vite.config
+                                env={**os.environ, "VITE_API_URL": API},
                                 stdin=subprocess.DEVNULL, stdout=open(self.dir / "vite.log", "w"), stderr=subprocess.STDOUT)
         self.vite = [v for v in [ident(proc.pid)] if v]
         self.save_state()  # recorded before anything can orphan it

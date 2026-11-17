@@ -5,8 +5,9 @@ requests also supply API evidence, as the host's verification contract permits. 
 entry covers this dialogue change; it does not claim coverage of unrelated studio features.
 
 The command runs in the existing `ai-generation` conda environment. Node, the installed
-frontend dependencies and Playwright Chromium are prerequisites. Ports 8765 and 5173 must
-be free. The flow refuses an occupied port rather than stopping another service.
+frontend dependencies and Playwright Chromium are prerequisites. Ports 10765 and 5173 must
+be free (the backend port moved off the studio's usual 8765 so a flow never meets another
+session's server; the frontend is built with `VITE_API_URL` pointing at it). The flow refuses an occupied port rather than stopping another service.
 
 The host-approved command contains an inline Python bootstrap and uses `-I`. Before executing
 any worktree verifier code, the bootstrap accepts only a literal lowercase 40-digit commit
@@ -119,7 +120,7 @@ every registered assertion. The server remains responsible for receipt judgment 
 verification; running the command manually does not authorize a review or merge.
 
 Local verification settings are approved through wiki-agent, not committed by this branch.
-The supported test API origin is `http://127.0.0.1:8765`; the browser opens
+The supported test API origin is `http://127.0.0.1:10765`; the browser opens
 `http://localhost:5173`. The browser-tool label must describe Playwright Chromium. The scope
 is agent-owned disposable dialogue fixtures, with no production account or external dataset.
 Changing the manifest requires the host's approval of its new digest.

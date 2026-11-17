@@ -19,8 +19,10 @@ local = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local)
 
 
-RETAINED_INPUTS = tuple(json.loads((Path(__file__).parents[2] /
-    'docs/verification/evidence/clothing/ededfb7/manifest.json').read_text(encoding='utf-8'))['runtime_inputs'])
+# The current packet is named in a document, so pointing at a fresh packet changes no code a lab run measured.
+CLOTHING = Path(__file__).parents[2] / 'docs/verification/evidence/clothing'
+PACKET = CLOTHING / (CLOTHING / 'CURRENT').read_text(encoding='utf-8').strip()
+RETAINED_INPUTS = tuple(json.loads((PACKET / 'manifest.json').read_text(encoding='utf-8'))['runtime_inputs'])
 
 
 def assert_retained_runtime_inputs(manifest):
@@ -35,7 +37,7 @@ def assert_retained_runtime_inputs(manifest):
 
 @pytest.mark.parametrize('flow_id', ['comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor'])
 def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs(flow_id):
-    evidence = local.REPO / 'docs/verification/evidence/clothing/ededfb7'
+    evidence = PACKET
     manifest = json.loads((evidence / 'manifest.json').read_text(encoding='utf-8'))
     packet = next(p for p in manifest['packets'] if p['flow'] == flow_id)
     receipt = json.loads((evidence / flow_id / 'receipt.json').read_text(encoding='utf-8'))
@@ -58,7 +60,6 @@ def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_input
     assert_retained_runtime_inputs(manifest)
 
 
-PACKET = Path(__file__).parents[2] / 'docs/verification/evidence/clothing/ededfb7'
 HEAD_CHECK_CASES = (
     *(f'test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs[{flow}]'
       for flow in ('comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor')),

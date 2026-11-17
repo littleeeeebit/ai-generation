@@ -7,7 +7,7 @@ import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 const root = process.env.DIALOGUE_VERIFICATION_RESULTS
 assert(root, 'An owned attempt directory is required')
 const api = async (path, method = 'GET', body) => {
-  const response = await fetch(`http://127.0.0.1:8765${path}`, { method,
+  const response = await fetch(`http://127.0.0.1:10765${path}`, { method,
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) })
   assert(response.ok, `${method} ${path}: ${response.status}`)
   return response.json()
@@ -19,7 +19,7 @@ const errors = [], clicks = [], requests = [], rows = []
 page.on('pageerror', error => errors.push(error.message))
 page.on('response', response => {
   if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`)
-  if (response.url().startsWith('http://127.0.0.1:8765/')) requests.push({ method: response.request().method(), url: response.url(), status: response.status() })
+  if (response.url().startsWith('http://127.0.0.1:10765/')) requests.push({ method: response.request().method(), url: response.url(), status: response.status() })
 })
 const click = async (target, label) => { await target.click(); clicks.push(label) }
 let buildHead

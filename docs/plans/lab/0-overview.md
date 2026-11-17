@@ -119,7 +119,9 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    `STUDIO_ANIMA_INT8`, `STUDIO_VAE_TILING`, `STUDIO_LOCAL_LLM_URL`) changed, plus
    `PYTORCH_CUDA_ALLOC_CONF` for the OOM fault case, which caps the allocator so the job raises a real
    CUDA OOM (this card's driver spills to system memory instead). A port held by another
-   process stops the run (8765) or blocks the browser trials (5173) instead of being taken over.
+   process stops the run (10765) or blocks the browser trials (5173) instead of being taken over.
+   The backend port is off the studio's usual 8765 so that a run never meets another session's
+   server there; Vite gets the backend's URL through `VITE_API_URL`.
    The run records each process it starts, the backend, npm and the node that listens, by pid and
    creation time, and stops only a process that still matches that record. Repeats of one case
    share one backend: the first after a (re)start is the cold measurement, the next one warm. After
@@ -186,7 +188,7 @@ python tools/lab.py run --run <id>       # the same id resumes
 python tools/lab.py report --run <id>
 ```
 
-The run needs ports 8765 and 5173 free; it starts and stops its own backend and Vite, and stops
+The run needs ports 10765 and 5173 free; it starts and stops its own backend and Vite, and stops
 only processes it started.
 
 ## Outcome

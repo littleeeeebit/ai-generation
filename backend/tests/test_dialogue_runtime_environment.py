@@ -72,7 +72,7 @@ def test_runtime_launches_exclude_undeclared_startup_inputs(runtime_root, tmp_pa
 
 
 @pytest.mark.parametrize("name", ["NODE_OPTIONS", "NODE_PATH", "NODE_EXTRA_CA_CERTS", "PYTHONPATH", "PYTHONHOME",
-                                  "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "VITE_API_URL", "HTTP_PROXY", "HTTPS_PROXY",
+                                  "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "HTTP_PROXY", "HTTPS_PROXY",
                                   "PLAYWRIGHT_BROWSERS_PATH", "GIT_CONFIG_COUNT", "GIT_EXTERNAL_DIFF",
                                   "NPM_CONFIG_USERCONFIG", "BASH_ENV", "ENV", "SSL_CERT_FILE", "UNRELATED_FIXTURE_VALUE",
                                   "WIKI_VERIFICATION_EXTRA"])
@@ -84,7 +84,8 @@ def test_runtime_environment_excludes_every_undeclared_variable(runtime_root, mo
 
 def test_tool_paths_and_fixture_settings_do_not_follow_parent_overrides(runtime_root, tmp_path, monkeypatch):
     outside = tmp_path / "outside folder"
-    for name in ("PATH", "STUDIO_DATA_DIR", "STUDIO_ENV_FILE", "STUDIO_GEMINI_MODEL", "DIALOGUE_VERIFICATION_RESULTS"):
+    for name in ("PATH", "STUDIO_DATA_DIR", "STUDIO_ENV_FILE", "STUDIO_GEMINI_MODEL", "DIALOGUE_VERIFICATION_RESULTS",
+                 "VITE_API_URL"):
         monkeypatch.setenv(name, str(outside))
     monkeypatch.setenv("STUDIO_COMPILE", "1")
     with closing(local.Runtime(runtime_root)) as runtime:
@@ -97,6 +98,7 @@ def test_tool_paths_and_fixture_settings_do_not_follow_parent_overrides(runtime_
         assert runtime.env["STUDIO_ENV_FILE"] == str(runtime_root / "provider.env")
         assert runtime.env["STUDIO_GEMINI_MODEL"] == local.MODEL and runtime.env["STUDIO_COMPILE"] == "0"
         assert runtime.env["DIALOGUE_VERIFICATION_RESULTS"] == str(runtime_root)
+        assert runtime.env["VITE_API_URL"] == "http://127.0.0.1:10765"  # the flow's own backend, never the parent's
         assert runtime.env["GIT_CONFIG_GLOBAL"] == os.devnull and runtime.env["GIT_CONFIG_NOSYSTEM"] == "1"
 
 

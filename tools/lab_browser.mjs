@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
 const [job, out] = process.argv.slice(2)
-const api = async (path) => (await fetch(`http://127.0.0.1:8765${path}`)).json()
+const api = async (path) => (await fetch(`http://127.0.0.1:10765${path}`)).json()
 const result = { ok: false, job: Number(job), steps: [], errors: [] }
 const step = (what, extra = {}) => result.steps.push({ what, t: Date.now(), ...extra })
 // Visible, but off the GPU: the trial's device-memory readings are not to include Chrome's.
