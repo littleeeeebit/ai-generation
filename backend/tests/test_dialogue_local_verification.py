@@ -81,7 +81,8 @@ def assert_head_check(check, manifest):
         assert actual == oid, f'head check misreports runtime input: {path}'
     assert check['uncommitted_runtime_inputs'] == 0, 'head check ran on an uncommitted tree'
     outcomes = {case['id'].rsplit('::', 1)[-1]: case['outcome'] for case in check['cases']}
-    assert set(HEAD_CHECK_CASES) <= set(outcomes), 'head check skipped a packet or offline case'
+    ran = set(outcomes) | {name.split('[', 1)[0] for name in outcomes}
+    assert set(HEAD_CHECK_CASES) <= ran, 'head check skipped a packet or offline case'
     assert all(outcome == 'passed' for outcome in outcomes.values()), 'head check recorded a failure'
 
 
@@ -113,6 +114,7 @@ def _head_check(**change):
     ('extra runtime input', {'runtime_inputs': lambda r: {**r, 'outside/target.txt': '3' * 40}}),
     ('dirty tree', {'uncommitted_runtime_inputs': lambda _: 1}),
     ('skipped flow case', {'cases': lambda c: c[1:]}),
+    ('skipped offline case', {'cases': lambda c: c[:-1]}),
     ('failed case', {'cases': lambda c: [{**c[0], 'outcome': 'failed'}, *c[1:]]}),
     ('no cases', {'cases': lambda _: []}),
 ])
