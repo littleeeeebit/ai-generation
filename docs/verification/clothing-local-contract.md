@@ -58,9 +58,12 @@ Reuse at a later commit also needs an inspectable machine result: a record under
 `head-checks/` directory, written by an actual run of the packet-integrity, guard and wardrobe
 cases at that commit, with the commit's runtime-input ids and per-case outcomes. The test
 `test_committed_head_checks_validate_the_packet_at_their_heads` holds every record to the packet
-manifest and to Git at the recorded commit. Its ten-form denial table refuses a commit outside
-`HEAD` history, another packet, a changed, missing or extra runtime input, an uncommitted tree,
-a skipped flow case, a skipped offline case, a failed case and an empty case list.
+manifest and to Git at the recorded commit. Every required case is an exact collected id (three
+flows, three destinations, three wardrobe forms in both document modes), and
+`test_head_check_cases_are_every_collected_variant` keeps that list equal to what pytest collects.
+Its eleven-form denial table refuses a commit outside `HEAD` history, another packet, a changed,
+missing or extra runtime input, an uncommitted tree, a skipped flow case, a skipped offline case,
+one variant of a parametrized case standing in for all, a failed case and an empty case list.
 
 The denial regression uses disposable Git repositories and advances their actual `HEAD`
 after recording a manifest. Its table changes or removes an input in each of the seven

@@ -36,11 +36,11 @@ update rather than relabelling these results.
 Reuse at a later commit is shown only by a recorded check in [`head-checks/`](head-checks/), named
 by the commit it ran at. Each record holds that commit, the seven runtime-input object ids read from
 it, a zero count of uncommitted runtime-input changes, the environment and the per-case JUnit outcomes of
-the packet-integrity cases, the provider/destination guard cases and the wardrobe inheritance
-cases, beside the plain pytest output (`<commit>.txt`). The test
+the three packet-integrity cases, the three provider/destination guard cases and all six wardrobe
+inheritance cases, beside the plain pytest output (`<commit>.txt`). The test
 `test_committed_head_checks_validate_the_packet_at_their_heads` refuses a record whose commit is not
 in `HEAD`'s history, whose ids differ from this manifest or from Git at that commit, or which skipped
-or failed a case. The text of this README, and a later commit without a record, establish nothing.
+or failed any of those twelve exact case ids. The text of this README, and a later commit without a record, establish nothing.
 
 [Focused offline output](offline.txt), [JUnit cases](offline.xml) and
 [execution identity](offline.json) retain the rerun at the same application head:

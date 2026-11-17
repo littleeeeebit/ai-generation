@@ -64,8 +64,14 @@ HEAD_CHECK_CASES = (
       for flow in ('comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor')),
     *(f'test_clothing_runtime_denies_provider_jobs_and_unowned_destinations[{d}]'
       for d in ('owned', 'outside-data', 'outside-provider')),
-    'test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients',
+    *(f'test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients[{w}-{doc}]'
+      for w in ('omitted', 'replaced', 'cleared') for doc in (False, True)),
 )
+HEAD_CHECK_FILES = {
+    'test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs': 'test_dialogue_local_verification.py',
+    'test_clothing_runtime_denies_provider_jobs_and_unowned_destinations': 'test_dialogue_local_verification.py',
+    'test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients': 'test_comic_hybrid_api.py',
+}
 
 
 def assert_head_check(check, manifest):
@@ -81,8 +87,7 @@ def assert_head_check(check, manifest):
         assert actual == oid, f'head check misreports runtime input: {path}'
     assert check['uncommitted_runtime_inputs'] == 0, 'head check ran on an uncommitted tree'
     outcomes = {case['id'].rsplit('::', 1)[-1]: case['outcome'] for case in check['cases']}
-    ran = set(outcomes) | {name.split('[', 1)[0] for name in outcomes}
-    assert set(HEAD_CHECK_CASES) <= ran, 'head check skipped a packet or offline case'
+    assert set(HEAD_CHECK_CASES) <= set(outcomes), 'head check skipped a packet or offline case'
     assert all(outcome == 'passed' for outcome in outcomes.values()), 'head check recorded a failure'
 
 
@@ -115,6 +120,8 @@ def _head_check(**change):
     ('dirty tree', {'uncommitted_runtime_inputs': lambda _: 1}),
     ('skipped flow case', {'cases': lambda c: c[1:]}),
     ('skipped offline case', {'cases': lambda c: c[:-1]}),
+    ('one variant of a parametrized case', {'cases': lambda c: [x for x in c if 'wardrobe' not in x['id']] +
+                                            [next(x for x in c if 'wardrobe' in x['id'])]}),
     ('failed case', {'cases': lambda c: [{**c[0], 'outcome': 'failed'}, *c[1:]]}),
     ('no cases', {'cases': lambda _: []}),
 ])
@@ -125,6 +132,15 @@ def test_head_check_denies_reuse_without_matching_passing_run(form, change):
 
 def test_head_check_accepts_a_passing_run_on_the_packet_inputs():
     assert_head_check(*_head_check())
+
+
+def test_head_check_cases_are_every_collected_variant():
+    """The required ids must stay equal to what pytest collects, so a new parametrization is required too."""
+    nodes = [f'backend/tests/{file}::{name}' for name, file in HEAD_CHECK_FILES.items()]
+    out = subprocess.run([sys.executable, '-m', 'pytest', '--collect-only', '-q', '-p', 'no:cacheprovider', *nodes],
+                         cwd=local.REPO, capture_output=True, text=True, check=True).stdout
+    collected = {line.rsplit('::', 1)[-1] for line in out.splitlines() if '::' in line}
+    assert collected == set(HEAD_CHECK_CASES)
 
 
 def identity(monkeypatch):
