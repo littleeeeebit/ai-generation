@@ -5,10 +5,11 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
+import { apiReader } from './lab_api.mjs'
 
 const [job, out] = process.argv.slice(2)
-const api = async (path) => (await fetch(`http://127.0.0.1:10765${path}`)).json()
-const result = { ok: false, job: Number(job), steps: [], errors: [] }
+const result = { ok: false, job: Number(job), steps: [], errors: [], api_misses: [] }
+const api = apiReader('http://127.0.0.1:10765', result.api_misses)
 const step = (what, extra = {}) => result.steps.push({ what, t: Date.now(), ...extra })
 // Visible, but off the GPU: the trial's device-memory readings are not to include Chrome's.
 const browser = await chromium.launch({ headless: false, args: ['--start-maximized', '--disable-gpu'] })

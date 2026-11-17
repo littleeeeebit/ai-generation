@@ -921,6 +921,33 @@ def test_the_lock_resolves_every_reference_or_names_its_blocker():
     assert len(lock["unresolved"]) == sum(1 for m in lock["models"] if m.get("blocker")) + sum(1 for x in named if x.get("blocker"))
 
 
+@pytest.mark.parametrize("form, config, expected", [
+    ("a few unanswered requests", {"fails": 3}, {"value": "running", "misses": 3}),
+    ("unanswered past the stall window", {"fails": 200}, {"thrown": "TypeError", "misses": 120}),
+    ("an HTTP error status", {"fails": 0, "status": 500}, {"value": "http-500", "misses": 0}),
+    ("a broken body", {"fails": 0, "broken": True}, {"thrown": "SyntaxError", "misses": 0}),
+])
+def test_the_browser_check_reads_through_unanswered_requests_only_within_the_stall_window(form, config, expected):
+    """tools/lab_api.mjs: a rejected fetch from a starved backend is retried for 120 s and recorded;
+    an HTTP answer of any status and a broken body are not retried."""
+    module = (REPO_ROOT / "tools" / "lab_api.mjs").as_uri()
+    js = f"""
+    import {{ apiReader }} from '{module}'
+    const {{ fails, status = 200, broken = false }} = {json.dumps(config)}
+    let clock = 0, calls = 0
+    const misses = []
+    const fetchImpl = async () => {{
+      if (calls++ < fails) throw new TypeError('fetch failed')
+      return {{ json: async () => {{ if (broken) throw new SyntaxError('bad'); return {{ status: status === 200 ? 'running' : 'http-' + status }} }} }}
+    }}
+    const api = apiReader('http://127.0.0.1:1', misses, {{ fetchImpl, sleep: async (ms) => {{ clock += ms }}, now: () => clock }})
+    try {{ console.log(JSON.stringify({{ value: (await api('/jobs/1')).status, misses: misses.length }})) }}
+    catch (e) {{ console.log(JSON.stringify({{ thrown: e.constructor.name, misses: misses.length }})) }}
+    """
+    out = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == expected, form
+
+
 def stale(recorded):
     """Why a run's recorded source does not measure the checkout's code; empty when it does. Only the
     code trees count, so a later commit of results or documents leaves a run current. It lives here, not
@@ -984,7 +1011,7 @@ def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path,
 
 
 # The runs that measured the reviewed code, and what each was expected to show before it ran.
-FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = "20261117-gpu11", "20261117-gpu12", "20261117-gpu8"
+FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = "20261117-gpu13", "20261117-gpu14", "20261117-gpu8"
 RESULTS = DOCS / "results"
 EXPECTED_FOCUSED = {
     ("anima-baseline", "r0"): ("passed", None), ("anima-baseline", "r1"): ("passed", None),
