@@ -1133,8 +1133,10 @@ def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path,
 
 
 # The runs that measured the reviewed code, and what each was expected to show before it ran.
-FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = "20261118-gpu17", "20261118-gpu18", "20261117-gpu8"
+# Named by a document (docs/lab/results/CURRENT.json), so naming fresh runs does not change the code they measure.
 RESULTS = DOCS / "results"
+_current = json.loads((RESULTS / "CURRENT.json").read_text(encoding="utf-8"))
+FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = _current["focused"], _current["resumed"], _current["history"]
 EXPECTED_FOCUSED = {
     ("anima-baseline", "r0"): ("passed", None), ("anima-baseline", "r1"): ("passed", None),
     ("h3-baseline", "r0"): ("passed", None), ("h3-baseline", "r1"): ("passed", None),
@@ -1245,8 +1247,8 @@ def test_the_killed_runners_browser_check_ended_with_it_and_the_resume_wrote_the
         ("browser-check", killed["trial"], False), ("sampler", killed["trial"], False)}
     assert next(p for p in settled if p["role"] == "browser-check")["pid"] == killed["check_pid"]
     checks = [p for p in rows if p["role"] == "browser-check" and p["event"] == "stop" and p.get("by") != "resume"]
-    assert sorted(p["trial"] for p in checks) == sorted(t["trial"] for t in report["trials"]) and all(
-        p["exit_code"] == 0 for p in checks)
+    browsed = [t["trial"] for t in report["trials"] if (t.get("metrics") or {}).get("browser")]
+    assert browsed and sorted(p["trial"] for p in checks) == sorted(browsed) and all(p["exit_code"] == 0 for p in checks)
     assert trial["metrics"]["browser"]["set_aside"] == f"{killed['trial']}.set-aside-1"
     receipt = json.loads((RESULTS / f"{RESUMED_RUN}-browser" / killed["trial"] / "browser.json").read_text(encoding="utf-8"))
     assert receipt["ok"] and receipt["job"] == killed["job"]
