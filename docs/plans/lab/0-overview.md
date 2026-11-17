@@ -220,14 +220,16 @@ only processes it started.
 
 ## Outcome
 
-### Current-code record (review round 10): gpu24 to gpu27
+### Measured revision record (review round 10): gpu24 to gpu27
 
 Review round 10 found that a reattached browser trial whose job had failed or been cancelled,
 with no completed check, was journaled as interrupted. Its error was never classified, and the
 uncounted row let the trial submit jobs past its attempt budget, with no bound across restarts.
 The fix judges such a job from its own error and counts every submitted job against
 `attempts`. It also saves the watchdog's verdict before the cancel (lifecycle step 6). Four runs
-measure that code, at `67cc350`; every later commit changes only documents and results.
+measure that code, at `67cc350`. They are historical evidence after the Panorama integration
+changes the engine and lab. Their committed reports and focused-test receipt remain bound to
+the original code trees; they do not establish results for the newer checkout.
 
 - `20261118-gpu24` ran the focused set, 18:08–18:20 UTC (2026-11-17).
 - `20261118-gpu25` killed the runner during r0's browser check (job 210 at 8 %), 18:20–18:27.
@@ -377,8 +379,10 @@ code paths. The host receipt reads Windows 11 10.0.26200, 63.8 GiB RAM, NVIDIA G
 `docs/lab/results/20261117-gpu15-tests.json`: 169 passed, exit code 0, every case listed.
 `backend/tests/test_lab.py` holds the checks below:
 
-- `test_the_current_runs_measured_the_checked_out_code` compares each report's recorded code trees
-  with the checkout's and requires the test receipt's exit code 0. The property tables beside it
+- `test_historical_runs_remain_bound_to_their_measured_revision` compares each report's recorded
+  code trees with its immutable measured revision and requires the test receipt's exit code 0.
+  It no longer presents those historical measurements as evidence for later feature changes.
+  The current-code provenance property tables beside it still
   refuse a run after a change to any code path, an uncommitted or unrecorded change, a missing code
   path, and a test receipt with a missing or non-zero exit code.
 - `test_the_focused_run_shows_what_was_expected_before_it_ran` and

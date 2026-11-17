@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from studio.panorama import (
     Camera, Point, Scene, Sticker, Stroke, basis, erp_rays, frame_rays,
-    project_erp, project_sticker, render, rgba, seam_prepare,
+    project_erp, project_sticker, render, rgba, seam_prepare, brush_hit,
 )
 
 
@@ -89,6 +89,15 @@ def test_paint_and_mask_cross_seam_and_cover_pole_with_independent_erase():
     erased, kept_mask = render(scene, {})
     assert erased.getpixel((0, 32)) == (0, 0, 0, 255)
     np.testing.assert_array_equal(mask, kept_mask)
+
+
+@pytest.mark.parametrize("points,centre,outside", [
+    ([Point(yaw=170, pitch=0), Point(yaw=-170, pitch=0)], [-0., 0., -1.], [0., 0., 1.]),
+    ([Point(yaw=0, pitch=80), Point(yaw=180, pitch=80)], [0., 1., 0.], [0., -1., 0.]),
+])
+def test_sparse_brush_segments_join_across_seam_and_pole(points, centre, outside):
+    rays = np.array([[centre, outside]], dtype=np.float32)
+    np.testing.assert_array_equal(brush_hit(rays, Stroke(points=points, radius=2)), [[True, False]])
 
 
 @pytest.mark.parametrize("image_width,band_width,offset", [(32, 5, 0), (33, 6, 0), (33, 5, 100), (32, 5, -100), (33, 33, 10)])

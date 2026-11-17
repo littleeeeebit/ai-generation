@@ -29,6 +29,49 @@ def manifest() -> dict:
     }
 
 
+def test_panorama_inputs_are_hashed_and_refused_if_changed(tmp_path, monkeypatch):
+    import hashlib
+
+    monkeypatch.setattr(lab, "ROOT", tmp_path)
+    folder = tmp_path / "artifacts/panorama/fixtures"
+    folder.mkdir(parents=True)
+    path = folder / "synthetic.png"
+    path.write_bytes(b"synthetic")
+    fixture = {"path": "artifacts/panorama/fixtures/synthetic.png", "sha256": hashlib.sha256(b"synthetic").hexdigest()}
+    assert lab.fixture_bytes(fixture) == b"synthetic"
+    m = manifest()
+    m["workloads"]["w"]["panorama"] = {"assets": {"background": fixture}, "scene": {"camera": {"roll": 20}}}
+    before = lab.trials(m)[0]["hash"]
+    m["workloads"]["w"]["panorama"]["scene"]["camera"]["roll"] = 25
+    assert lab.trials(m)[0]["hash"] != before
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        lab.fixture_bytes(fixture)
+    with pytest.raises(ValueError, match="synthetic fixtures"):
+        lab.fixture_bytes({**fixture, "path": "outside.png"})
+
+
+def test_panorama_trial_uses_backend_capture_identity(tmp_path, monkeypatch):
+    import io
+    monkeypatch.setattr(lab, "fixture_bytes", lambda fixture: b"synthetic")
+    monkeypatch.setattr(lab.urllib.request, "urlopen", lambda *args, **kw: io.BytesIO(b'{"id": 17}'))
+    calls = []
+    def http(route, body, **kwargs):
+        calls.append((route, body))
+        if route == "/panoramas":
+            return {"id": "scene", "revision": 1}
+        if "/capture?" in route:
+            return {"id": "immutable-capture"}
+        return {"id": 123}
+    monkeypatch.setattr(lab, "http", http)
+    cfg = {"panorama": {"assets": {"bg": {}}, "scene": {"background": "bg"}},
+           "request": {"mode": "capture", "cache": False}}
+    assert lab.submit_panorama(cfg) == {"id": 123}
+    assert calls == [("/panoramas", {"background": 17}), ("/panoramas/scene/capture?revision=1", {}),
+                     ("/panoramas/scene/generate", {"mode": "capture", "cache": False, "revision": 1, "capture": "immutable-capture"})]
+    assert cfg["panorama"]["scene"]["background"] == "bg"
+
+
 def test_a_trial_id_carries_the_hash_of_everything_that_decides_its_output():
     m = manifest()
     ids = [t["id"] for t in lab.trials(m)]
@@ -1364,9 +1407,13 @@ def _close_to_history(trial, history):
 
 
 @pytest.mark.parametrize("run", [FOCUSED_RUN, RESUMED_RUN, RECOVERED_RUN, CANCELLED_RUN])
-def test_the_current_runs_measured_the_checked_out_code(run):
+def test_historical_runs_remain_bound_to_their_measured_revision(run):
     report = _report(run)
-    assert stale(report["source"]) == [] and stale(report["reported_by"]) == []
+    measured = lab.git("rev-parse", "67cc350")
+    for provenance in (report["source"], report["reported_by"]):
+        assert provenance["head"] == measured and provenance["dirty"] == []
+        assert set(provenance["code"]) == set(lab.CODE)
+        assert provenance["code"] == {path: lab.git("rev-parse", f"{measured}:{path}") for path in lab.CODE}
     receipt = json.loads((RESULTS / f"{FOCUSED_RUN}-tests.json").read_text(encoding="utf-8"))
     assert_test_receipt(receipt, report["source"]["code"])
     assert report["host"]["gpu"]["name"] == "NVIDIA GeForce RTX 3080" and _all_started_stopped(report)

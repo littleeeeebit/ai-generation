@@ -31,6 +31,7 @@ from fetch_mica import download  # the same streamed, hash-checked download
 from huggingface_hub import hf_hub_download
 from studio import settings as settings_mod
 from studio.engine.catalogue import CIVITAI, CODE, ENTRIES, STAMP, Civitai, Code
+from studio.engine.comic_dependencies import valid
 
 
 def fetch_code(name: str, c: Code, vendor: Path) -> None:
@@ -97,11 +98,12 @@ def main() -> None:
         e = ENTRIES[name]
         dest = models / e.dir
         for f in e.files:
-            if (dest / e.saved(f)).is_file():
+            present = (dest / e.saved(f)).is_file()
+            if present and (not e.sha256 or valid(dest / e.saved(f), e.sha256)):
                 print(f"{name}: {e.saved(f)} present")
                 continue
             print(f"{name}: fetching {f}")
-            got = Path(hf_hub_download(e.repo, f, revision=e.revision, local_dir=dest))
+            got = Path(hf_hub_download(e.repo, f, revision=e.revision, local_dir=dest, force_download=present))
             if e.flat:  # local_dir keeps the repository subfolder; lift the file out of it
                 got.replace(dest / e.saved(f))
                 shutil.rmtree(dest / f.split("/")[0], ignore_errors=True)
@@ -112,6 +114,9 @@ def main() -> None:
                     (dest / f).unlink(missing_ok=True)  # fetched again next time
                 raise SystemExit(f"{name}: {', '.join(bad)} do not match {e.sums}; removed")
             print(f"{name}: {len(e.files) - 1} files match {e.sums}")
+        if e.sha256:
+            if not all(valid(dest / e.saved(f), e.sha256) for f in e.files):
+                raise SystemExit(f"{name}: file does not match its pinned SHA256; installation is not ready")
         print(f"{name}: ready in {dest}")
 
 

@@ -1,0 +1,74 @@
+"""Native, queue-owned Qwen editing of a saved Panorama capture or ERP."""
+
+from pathlib import Path
+from typing import Literal
+
+from PIL import Image
+from pydantic import Field, PrivateAttr, ValidationInfo, model_validator
+
+from studio.engine import qwen21
+from studio.panorama import Model
+from studio.pipelines.anima_base import artifact
+from studio.pipelines.base import ArtifactRef, Output
+
+
+class EditRequest(Model):
+    source: int = Field(gt=0)
+    mask: int | None = Field(None, gt=0)
+    prompt: str = Field(min_length=1, max_length=4000)
+    seed: int = Field(123, ge=0, le=2**63 - 1)
+    steps: int = Field(25, ge=1, le=100)
+    mode: Literal["capture", "outpaint", "seam"] = "capture"
+    cache: bool = False
+    scene_id: str = Field(min_length=1, max_length=64)
+    capture_id: str | None = Field(None, max_length=64)
+    scene_revision: int = Field(ge=1)
+    seam_shift: int = 0
+    _source: ArtifactRef | None = PrivateAttr(None)
+    _mask: ArtifactRef | None = PrivateAttr(None)
+
+    @model_validator(mode="after")
+    def inputs(self, info: ValidationInfo):
+        if not self.prompt.strip():
+            raise ValueError("Describe the edit")
+        self._source = artifact(info, self.source, "image", "source")
+        w, h = self._source.width, self._source.height
+        if w % 32 or h % 32 or min(w, h) < 64:
+            raise ValueError("Native Qwen editing requires dimensions divisible by 32, at least 64 pixels; recapture at that size")
+        if w * h > 4_194_304:
+            raise ValueError("This Qwen implementation is bounded to 4 megapixels; the requested workload remains unverified")
+        if self.mask is not None:
+            self._mask = artifact(info, self.mask, "mask", "mask")
+            if (self._mask.width, self._mask.height) != (w, h):
+                raise ValueError("Mask dimensions differ from the captured image")
+        models = (info.context or {}).get("models_dir")
+        if models is None:
+            raise ValueError("Model directory is unavailable")
+        if missing := qwen21.missing(Path(models), self.mode == "outpaint"):
+            raise ValueError("Missing pinned Qwen models: " + ", ".join(missing) + "; open Models to recover")
+        return self
+
+
+class PanoramaEdit:
+    name = "panorama.edit"
+    Request = EditRequest
+
+    def run(self, req, ctx):
+        ctx.check_cancel()
+        with Image.open(req._source.path) as image:
+            source = image.convert("RGBA")
+        model = ctx.engine.get(qwen21.NAME)
+        result = model.run(source, req.prompt, req.seed, req.steps, req.cache, req.mode == "outpaint", ctx.progress, ctx.check_cancel)
+        ctx.check_cancel()
+        if result.size != source.size:
+            raise ValueError("Generated size differs from capture geometry; the result was not reinserted")
+        result = result.convert("RGBA")
+        parents = [req.source]
+        if req._mask:
+            with Image.open(req._mask.path) as mask:
+                result = Image.composite(result, source, mask.convert("L"))
+            parents.append(req.mask)
+        if req.mode == "seam":
+            import numpy as np
+            result = Image.fromarray(np.roll(np.asarray(result), -req.seam_shift, axis=1))
+        return [Output(image=result, seed=req.seed, params=req.model_dump(), parents=parents)]

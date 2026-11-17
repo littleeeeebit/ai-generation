@@ -1,0 +1,258 @@
+"""Managed still scenes and immutable camera captures; no filesystem paths in requests."""
+
+import asyncio
+import io
+import json
+import uuid
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi.responses import Response
+from PIL import Image, ImageOps
+from pydantic import Field
+
+from studio import panorama as pano, storage
+from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene
+from studio.pipelines.panorama_edit import EditRequest
+from studio.pipelines.base import Output
+from studio.settings import Settings
+
+
+class Save(pano.Model):
+    revision: int = Field(ge=0)
+    scene: pano.Scene
+
+
+class Saved(pano.Model):
+    id: str
+    revision: int
+    scene: pano.Scene
+
+
+class Reinsert(pano.Model):
+    revision: int = Field(ge=1)
+    capture: str
+    asset: int = Field(gt=0)
+
+
+class Seam(pano.SeamSettings):
+    revision: int = Field(ge=1)
+
+
+class Generate(pano.Model):
+    revision: int = Field(ge=1)
+    capture: str | None = None
+    prompt: str = Field(min_length=1, max_length=4000)
+    seed: int = Field(123, ge=0, le=2**63 - 1)
+    steps: int = Field(25, ge=1, le=100)
+    cache: bool = False
+    mode: Literal["capture", "outpaint", "seam"] = "capture"
+    use_mask: bool = False
+
+
+def router(settings: Settings):
+    routes = APIRouter(prefix="/panoramas", tags=["panorama"])
+
+    def store(request):
+        return request.app.state.store
+
+    def found(request, id):
+        row = store(request).get(PanoramaScene, id)
+        if row is None:
+            raise HTTPException(404, "Panorama not found")
+        return row
+
+    def saved(row):
+        return Saved(id=row.id, revision=row.revision, scene=pano.Scene.model_validate_json(row.document))
+
+    def artifact(request, id):
+        row = store(request).get(Artifact, id)
+        if row is None or row.kind not in {"image", "mask"}:
+            raise HTTPException(422, f"Image artifact {id} is unavailable")
+        path = (settings.data_dir / row.path).resolve()
+        if not path.is_relative_to(settings.data_dir.resolve() / "outputs") or not path.is_file():
+            raise HTTPException(422, f"Image artifact {id} is missing")
+        return row, path
+
+    def validate_assets(request, scene):
+        pixels = 0
+        for id in scene.assets():
+            row, _ = artifact(request, id)
+            pixels += row.width * row.height
+            if row.kind != "image":
+                raise HTTPException(422, "Scene sources must be image artifacts")
+            if id == scene.background and row.width * 180 != row.height * scene.coverage:
+                raise HTTPException(422, "A 360° background must be 2:1; a 180° background must be square")
+        if pixels > 67_108_864:
+            raise HTTPException(422, "Scene sources exceed 64 megapixels")
+
+    def current(request, id, revision):
+        row = found(request, id)
+        if row.revision != revision:
+            raise HTTPException(409, "Scene changed; reopen it before writing")
+        scene = pano.Scene.model_validate_json(row.document)
+        validate_assets(request, scene)
+        return row, scene
+
+    async def draw(request, scene, camera=None):
+        paths = {id: artifact(request, id)[1] for id in scene.assets()}
+
+        def work():
+            images = {}
+            for id, path in paths.items():
+                with Image.open(path) as image:
+                    images[id] = image.convert("RGBA")
+            return pano.render(scene, images, camera)
+
+        return await asyncio.to_thread(work)
+
+    async def save_image(request, image, params, parents=(), kind="image"):
+        row, _ = await request.app.state.queue.upload(Output(image=image, seed=None, params=params,
+                                                             parents=list(parents), kind=kind), pipeline="panorama", tag=False)
+        return row
+
+    @routes.get("", response_model=list[Saved])
+    def listing(request: Request):
+        return [saved(row) for row in store(request).panoramas()]
+
+    @routes.post("", response_model=Saved)
+    def create(body: pano.Scene, request: Request):
+        validate_assets(request, body)
+        return saved(store(request).save_panorama(uuid.uuid4().hex, 0, body.model_dump_json(), body.title))
+
+    @routes.post("/assets", response_model=Artifact)
+    async def upload(request: Request, file: UploadFile):
+        data = await file.read(storage.UPLOAD_BYTES + 1)
+        if len(data) > storage.UPLOAD_BYTES:
+            raise HTTPException(422, "Image exceeds the upload limit")
+
+        def decode():
+            with Image.open(io.BytesIO(data)) as image:
+                if image.format not in storage.UPLOAD_FORMATS or not all(16 <= n <= 8192 for n in image.size):
+                    raise ValueError("Use PNG, JPEG or WebP with sides between 16 and 8192 pixels")
+                if image.width * image.height > 33_554_432:
+                    raise ValueError("Image exceeds 32 megapixels")
+                return ImageOps.exif_transpose(image).convert("RGBA")
+
+        try:
+            image = await asyncio.to_thread(decode)
+        except (OSError, ValueError, Image.DecompressionBombError) as e:
+            raise HTTPException(422, str(e)) from None
+        return await save_image(request, image, {"filename": (file.filename or "")[:255]})
+
+    @routes.get("/{id}", response_model=Saved)
+    def get(id: str, request: Request):
+        return saved(found(request, id))
+
+    @routes.put("/{id}", response_model=Saved)
+    def save(id: str, body: Save, request: Request):
+        found(request, id)
+        validate_assets(request, body.scene)
+        if body.revision == 0:
+            raise HTTPException(422, "A saved scene requires its current revision")
+        row = store(request).save_panorama(id, body.revision, body.scene.model_dump_json(), body.scene.title)
+        if row is None:
+            raise HTTPException(409, "Scene changed; reopen it before writing")
+        return saved(row)
+
+    @routes.get("/{id}/history", response_model=list[Saved])
+    def history(id: str, request: Request):
+        found(request, id)
+        return [Saved(id=id, revision=row.revision, scene=pano.Scene.model_validate_json(row.document))
+                for row in store(request).panorama_history(id)]
+
+    @routes.get("/{id}/captures", response_model=list[PanoramaCapture])
+    def captures(id: str, request: Request):
+        found(request, id)
+        return store(request).panorama_captures(id)
+
+    @routes.post("/{id}/preview")
+    async def preview(id: str, body: Save, request: Request, frame: bool = True, mask: bool = False):
+        found(request, id)
+        validate_assets(request, body.scene)
+        scene = body.scene.model_copy(deep=True)
+        scene.width = min(scene.width, 1024)
+        camera = scene.camera.model_copy(deep=True) if frame else None
+        if camera:
+            scale = min(1, 768 / max(camera.width, camera.height))
+            camera.width, camera.height = round(camera.width * scale), round(camera.height * scale)
+        images = await draw(request, scene, camera)
+        data = await asyncio.to_thread(storage.encode_png, images[int(mask)], {})
+        return Response(data, media_type="image/png")
+
+    @routes.post("/{id}/capture", response_model=PanoramaCapture)
+    async def capture(id: str, revision: int, request: Request):
+        _, scene = current(request, id, revision)
+        image, mask = await draw(request, scene, scene.camera)
+        capture_id = uuid.uuid4().hex
+        params = {"scene": id, "revision": revision, "capture": capture_id, "camera": scene.camera.model_dump()}
+        image_row = await save_image(request, image, params, scene.assets())
+        mask_row = await save_image(request, mask, params, [image_row.id], "mask")
+        return store(request).add(PanoramaCapture(id=capture_id, scene_id=id, revision=revision,
+                                                  camera=scene.camera.model_dump_json(), image=image_row.id, mask=mask_row.id))
+
+    @routes.post("/{id}/reinsert", response_model=Saved)
+    def reinsert(id: str, body: Reinsert, request: Request):
+        _, scene = current(request, id, body.revision)
+        capture = store(request).get(PanoramaCapture, body.capture)
+        if capture is None or capture.scene_id != id:
+            raise HTTPException(422, "Capture does not belong to this scene")
+        row, _ = artifact(request, body.asset)
+        camera = pano.Camera.model_validate_json(capture.camera)
+        if row.kind != "image" or row.width * camera.height != row.height * camera.width:
+            raise HTTPException(422, "Returned image must preserve the captured aspect ratio")
+        scene.stickers.append(pano.Sticker(id=uuid.uuid4().hex, asset=body.asset, camera=camera, capture=capture.id))
+        return save(id, Save(revision=body.revision, scene=pano.Scene.model_validate(scene.model_dump())), request)
+
+    @routes.post("/{id}/export", response_model=Artifact)
+    async def export(id: str, revision: int, request: Request, mask: bool = False):
+        _, scene = current(request, id, revision)
+        images = await draw(request, scene)
+        return await save_image(request, images[int(mask)], {"scene": id, "revision": revision}, scene.assets(), "mask" if mask else "image")
+
+    @routes.post("/{id}/seam", response_model=list[Artifact])
+    async def seam(id: str, body: Seam, request: Request):
+        _, scene = current(request, id, body.revision)
+        if scene.coverage != 360 or body.width > scene.width:
+            raise HTTPException(422, "Seam preparation requires a 360° panorama and a band within its width")
+        image, _ = await draw(request, scene)
+        prepared, mask, blurred, shift = await asyncio.to_thread(pano.seam_prepare, image, body.width, body.offset, body.blur)
+        params = {"scene": id, "revision": body.revision, "seam_shift": shift}
+        return [await save_image(request, im, params, scene.assets(), "image" if i == 0 else "mask")
+                for i, im in enumerate((prepared, mask, blurred))]
+
+    @routes.get("/{id}/edits", response_model=list[Job])
+    def edits(id: str, request: Request):
+        found(request, id)
+        return store(request).panorama_jobs(id)
+
+    @routes.post("/{id}/generate", response_model=Job)
+    async def generate(id: str, body: Generate, request: Request):
+        _, scene = current(request, id, body.revision)
+        shift = 0
+        if body.mode == "capture":
+            capture = store(request).get(PanoramaCapture, body.capture) if body.capture else None
+            if capture is None or capture.scene_id != id:
+                raise HTTPException(422, "Select a capture from this scene")
+            image_id, mask_id = capture.image, capture.mask if body.use_mask else None
+        elif body.mode == "seam":
+            images = await seam(id, Seam(revision=body.revision, **scene.seam.model_dump()), request)
+            image_id, mask_id = images[0].id, images[2].id
+            shift = json.loads(images[0].request_json)["seam_shift"]
+        else:
+            if scene.coverage != 360:
+                raise HTTPException(422, "The upstream panorama outpaint LoRA requires a 360° panorama")
+            image_id = (await export(id, body.revision, request)).id
+            mask_id = (await export(id, body.revision, request, True)).id if body.use_mask else None
+        queue = request.app.state.queue
+        payload = dict(source=image_id, mask=mask_id, prompt=body.prompt, seed=body.seed, steps=body.steps,
+                       mode=body.mode, cache=body.cache, scene_id=id, capture_id=body.capture if body.mode == "capture" else None,
+                       scene_revision=body.revision, seam_shift=shift)
+        try:
+            from pydantic import ValidationError
+            EditRequest.model_validate(payload, context=queue.context)
+            return queue.submit("panorama.edit", payload)
+        except ValidationError as e:
+            raise HTTPException(422, json.loads(e.json(include_url=False))) from None
+
+    return routes

@@ -15,9 +15,8 @@
 # --- inference core
 torch==2.14.0+cu130
 torchvision==0.29.0+cu130
-# diffusers 0.40.0 is the first release with Anima t2i + img2img; its Anima LoRA loader still
-# rejects ComfyUI-format `.alpha` keys (diffusers PR #14165), which the engine patches around.
-diffusers==0.40.0
+# Qwen-Image 2.1 supplies Panorama's native capture-edit workflow.
+diffusers==0.43.0
 transformers==5.17.0
 accelerate==1.15.0
 peft==0.21.0

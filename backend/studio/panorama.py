@@ -54,6 +54,12 @@ class Stroke(Model):
     erase: bool = False
 
 
+class SeamSettings(Model):
+    width: int = Field(64, ge=1, le=2048)
+    offset: int = Field(0, ge=-8192, le=8192)
+    blur: int = Field(10, ge=0, le=256)
+
+
 class Scene(Model):
     title: str = Field("Panorama", min_length=1, max_length=100)
     coverage: Literal[180, 360] = 360
@@ -63,6 +69,7 @@ class Scene(Model):
     camera: Camera = Field(default_factory=Camera)
     stickers: list[Sticker] = Field(default_factory=list, max_length=128)
     strokes: list[Stroke] = Field(default_factory=list, max_length=512)
+    seam: SeamSettings = Field(default_factory=SeamSettings)
 
     @property
     def height(self):
@@ -116,7 +123,9 @@ def rgba(image: Image.Image) -> np.ndarray:
 
 def sample(data: np.ndarray, x: np.ndarray, y: np.ndarray, wrap=False) -> np.ndarray:
     h, w = data.shape[:2]
-    x = np.mod(x, w) if wrap else np.clip(x, 0, w - 1)
+    x = np.mod(x.astype(np.float64), w) if wrap else np.clip(x, 0, w - 1)
+    if wrap:
+        x = np.where(x >= w, 0, x)  # A negative subpixel epsilon can round its remainder to w.
     y = np.clip(y, 0, h - 1)
     x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
     x1 = (x0 + 1) % w if wrap else np.minimum(x0 + 1, w - 1)
@@ -149,6 +158,29 @@ def color(value: str) -> np.ndarray:
     return np.array([int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)], dtype=np.float32)
 
 
+def brush_hit(rays: np.ndarray, stroke: Stroke) -> np.ndarray:
+    angles = np.radians([[p.yaw, p.pitch] for p in stroke.points])
+    yaw, pitch = angles.T
+    axes = np.stack((np.sin(yaw) * np.cos(pitch), np.sin(pitch), np.cos(yaw) * np.cos(pitch)), axis=-1)
+    hit = np.zeros(rays.shape[:2], dtype=bool)
+    radius = math.radians(stroke.radius)
+    for i, axis in enumerate(axes):
+        hit |= rays @ axis >= math.cos(radius)
+        if not i:
+            continue
+        previous = axes[i - 1]
+        normal = np.cross(previous, axis)
+        length = np.linalg.norm(normal)
+        if length < 1e-8:
+            continue
+        normal /= length
+        tangent = np.cross(normal, previous)
+        along = np.arctan2(rays @ tangent, rays @ previous)
+        arc = math.atan2(length, previous @ axis)
+        hit |= (along >= 0) & (along <= arc) & (np.abs(rays @ normal) <= math.sin(radius))
+    return hit
+
+
 def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None = None) -> tuple[Image.Image, Image.Image]:
     """Render in bounded row strips; mask white means selected for editing."""
     width, height = (camera.width, camera.height) if camera else (scene.width, scene.height)
@@ -170,11 +202,7 @@ def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None =
                 dst = src + dst * (1 - src[..., 3:4])
         paint = np.zeros_like(dst)
         for stroke in scene.strokes:
-            hit = np.zeros(rays.shape[:2], dtype=bool)
-            for point in stroke.points:
-                yaw, pitch = np.radians([point.yaw, point.pitch])
-                axis = np.array([np.sin(yaw) * np.cos(pitch), np.sin(pitch), np.cos(yaw) * np.cos(pitch)])
-                hit |= (rays @ axis) >= math.cos(math.radians(stroke.radius))
+            hit = brush_hit(rays, stroke)
             alpha = hit.astype(np.float32) * stroke.opacity
             if stroke.target == "mask":
                 selected = selected * (1 - alpha) if stroke.erase else alpha + selected * (1 - alpha)

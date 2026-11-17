@@ -27,6 +27,34 @@ class Entry:
 
 
 ENTRIES = {
+    "qwen21-transformer": Entry(
+        "Comfy-Org/Qwen-Image-2.1", "aacf31a6d48e707f352ecba714cee0680da3479b",
+        ("diffusion_models/qwen_image_2.1_int8_convrot.safetensors",), "diffusion_models/qwen-image-2.1",
+        sha256="cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+    ),
+    "qwen21-encoder": Entry(
+        "Comfy-Org/Qwen-Image-2.1", "aacf31a6d48e707f352ecba714cee0680da3479b",
+        ("text_encoders/qwen3vl_8b_int8_convrot.safetensors",), "diffusion_models/qwen-image-2.1",
+        sha256="8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+    ),
+    "qwen21-vae": Entry(
+        "Comfy-Org/Qwen-Image-2.1", "aacf31a6d48e707f352ecba714cee0680da3479b",
+        ("vae/qwen_image_2.1_vae_bf16.safetensors",), "diffusion_models/qwen-image-2.1",
+        sha256="bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+    ),
+    "qwen21-panorama-lora": Entry(
+        "nomadoor/qwen-image-2.1-360-panorama-outpaint-lora", "e559d4437d9d4a997f21a98713d501c8743cce1d",
+        ("qwen_image_2_1_360_panorama_outpaint_lora_v0_1.safetensors",), "diffusion_models/qwen-image-2.1",
+        sha256="340453ec90c87d241f73979adc1be149e591867d45d92df250ddeb8446393dd6",
+    ),
+    "qwen21-configs": Entry(
+        "Qwen/Qwen-Image-2.1", "d26bb61231c349cf6b7896fa83353113880e1ba3",
+        ("model_index.json", "LICENSE", "transformer/config.json", "text_encoder/config.json", "vae/config.json",
+         "scheduler/scheduler_config.json", "processor/added_tokens.json", "processor/chat_template.jinja",
+         "processor/merges.txt", "processor/preprocessor_config.json", "processor/special_tokens_map.json",
+         "processor/tokenizer.json", "processor/tokenizer_config.json", "processor/video_preprocessor_config.json",
+         "processor/vocab.json"), "diffusion_models/qwen-image-2.1",
+    ),
     # Apache-2.0, ungated. transformers' Sam2Model layout (not the .pt checkpoint).
     "sam2.1-hiera-large": Entry(
         "facebook/sam2.1-hiera-large",
@@ -323,6 +351,11 @@ def specs(s: Settings) -> list[Spec]:
     convert = "python tools/convert_anima29b.py"
     wan_parts = ("wan22-high", "wan22-low", "wan22-umt5", "wan21-vae")
     return [
+        *(fetched(name, title, "image", ("panorama.edit",), "qwen-image-2.1" if name == "qwen21-transformer" else None)
+          for name, title in (("qwen21-transformer", "Qwen-Image 2.1 (INT8 ConvRot)"),
+                              ("qwen21-encoder", "Qwen3-VL 8B (INT8 ConvRot)"),
+                              ("qwen21-vae", "Qwen-Image 2.1 VAE"), ("qwen21-configs", "Qwen-Image 2.1 설정"))),
+        fetched("qwen21-panorama-lora", "Qwen 파노라마 확장 LoRA", "image"),
         Spec("anima-2.9b", "Anima 2.9B (변환본)", "image",
              (anima / "modular_model_index.json", anima / BLOCK_MAP,
               *(anima / d for d in ("transformer", "text_conditioner", "text_encoder", "vae", "tokenizer",

@@ -10,6 +10,7 @@ import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
 import { Models } from './Models'
+import { Panorama } from './Panorama'
 import { PoseMapEditor } from './PoseEditor'
 import { detailValues, initialValues, ownRequest, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
@@ -390,6 +391,8 @@ export default function App() {
               />
             )}
           </div>
+        ) : view === 'Panorama' ? (
+          <Panorama onModels={() => setView('Models')} />
         ) : view === 'Comics' ? (
           <Comics />
         ) : view === 'Characters' ? (

@@ -145,7 +145,8 @@ def config(m: dict, case: dict) -> dict:
     """Everything that decides a trial's output; its hash names the trial."""
     w = m["workloads"][case["workload"]]
     return {"pipeline": w["pipeline"], "request": {**w["request"], **case.get("request", {})},
-            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"]}
+            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"],
+            **({"panorama": w["panorama"]} if "panorama" in w else {})}
 
 
 def trials(m: dict, ident: dict | None = None) -> list[dict]:
@@ -226,6 +227,9 @@ def identity(m: dict, models_dir: Path, cache_path: Path = HASH_CACHE) -> dict:
 
 
 def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache_path: Path = HASH_CACHE) -> dict:
+    for workload in m["workloads"].values():
+        for fixture in workload.get("panorama", {}).get("assets", {}).values():
+            fixture_bytes(fixture)
     ident = identity(m, models_dir, cache_path)
     data = {"manifest_sha256": digest(m), "frozen_at": now(), "identity": ident,
             "trials": {t["id"]: t["hash"] for t in trials(m, ident)}}
@@ -557,6 +561,42 @@ def http(path: str, body: dict | None = None, method: str | None = None, timeout
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = r.read()
     return raw if path.endswith("/file") else json.loads(raw)
+
+
+def fixture_bytes(fixture: dict) -> bytes:
+    path = (ROOT / fixture["path"]).resolve()
+    if not path.is_relative_to((ROOT / "artifacts" / "panorama" / "fixtures").resolve()):
+        raise ValueError("Panorama lab inputs must be synthetic fixtures under artifacts/panorama/fixtures")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != fixture["sha256"]:
+        raise ValueError(f"Panorama fixture changed: {fixture['path']}")
+    return data
+
+
+def submit_panorama(cfg: dict) -> dict:
+    """Resolve frozen synthetic inputs into this backend's managed scene and capture IDs."""
+    spec = cfg["panorama"]
+    assets = {}
+    for name, fixture in spec["assets"].items():
+        data = fixture_bytes(fixture)
+        boundary = "studio-panorama-lab"
+        body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic.png"\r\n'
+                'Content-Type: image/png\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
+        req = urllib.request.Request(API + "/panoramas/assets", data=body,
+                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        with urllib.request.urlopen(req, timeout=60) as response:
+            assets[name] = json.loads(response.read())["id"]
+    scene = json.loads(json.dumps(spec["scene"]))
+    if scene.get("background"):
+        scene["background"] = assets[scene["background"]]
+    for sticker in scene.get("stickers", []):
+        sticker["asset"] = assets[sticker["asset"]]
+    saved = http("/panoramas", scene)
+    base = f"/panoramas/{saved['id']}"
+    payload = {**cfg["request"], "revision": saved["revision"]}
+    if payload.get("mode", "capture") == "capture":
+        payload["capture"] = http(f"{base}/capture?revision={saved['revision']}", {}, timeout=120)["id"]
+    return http(base + "/generate", payload, timeout=120)
 
 
 def listener(port: int):
@@ -904,8 +944,9 @@ def reconcile(state: dict, rows: list[dict]) -> dict:
 
 
 class Run:
-    def __init__(self, run_id: str, m: dict, only: set[str] | None):
+    def __init__(self, run_id: str, m: dict, only: set[str] | None, lock_path: Path = LOCK):
         self.id, self.m, self.only = run_id, m, only
+        self.lock_path = lock_path
         self.dir = RUNS / run_id
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "outputs").mkdir(exist_ok=True)
@@ -1150,7 +1191,7 @@ class Run:
         t0 = time.time()
         if reattach is None:
             try:
-                job = http("/jobs", {"pipeline": cfg["pipeline"], "request": cfg["request"]})
+                job = submit_panorama(cfg) if "panorama" in cfg else http("/jobs", {"pipeline": cfg["pipeline"], "request": cfg["request"]})
             except urllib.error.HTTPError as e:
                 detail = e.read().decode(errors="replace")[:600]
                 return {"reason": "incompatible-request", "error": f"HTTP {e.code}: {detail}"}
@@ -1292,7 +1333,7 @@ class Run:
         write_atomic(inputs / "manifest.lock.json", json.dumps(lock, indent=1) + "\n")  # last: it marks the inputs pinned
 
     def go(self) -> None:
-        lock = check_frozen(self.m)
+        lock = check_frozen(self.m, self.lock_path)
         self.pin_inputs(lock)
         if changed := check_identity(self.m, lock, ROOT / "models"):
             raise SystemExit("the models or packages differ from the frozen identity; freeze again and start a "
@@ -1504,6 +1545,7 @@ def sources() -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--manifest", type=Path, default=MANIFEST)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("freeze")
     r = sub.add_parser("run")
@@ -1513,12 +1555,13 @@ def main() -> None:
     p.add_argument("--run", required=True)
     sub.add_parser("sources")
     args = ap.parse_args()
+    lock_path = args.manifest.with_suffix(".lock.json")
     if args.cmd == "freeze":
-        lock = freeze(load_manifest())
+        lock = freeze(load_manifest(args.manifest), lock=lock_path)
         print(f"frozen: {len(lock['trials'])} trials, manifest {lock['manifest_sha256'][:12]}")
     elif args.cmd == "run":
         print(f"run {args.run}", flush=True)
-        Run(args.run, load_manifest(), set(args.only.split(",")) if args.only else None).go()
+        Run(args.run, load_manifest(args.manifest), set(args.only.split(",")) if args.only else None, lock_path).go()
         report(args.run)
     elif args.cmd == "report":
         report(args.run)
