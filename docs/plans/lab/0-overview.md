@@ -107,9 +107,10 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    that changed after `freeze`, and models or packages that hash differently from the lock.
    A run copies its manifest, lock and a receipt (start time, `HEAD`, the git tree of `backend`,
    `tools` and `frontend/src`, the OS, CPU, RAM, GPU name, driver, memory and compute capability)
-   into `runs/<id>/inputs/` when it starts, and refuses to start with uncommitted code there. A
-   resume with another manifest, lock or code trees is refused, and `report` reads the pinned
-   copies, never today's manifest.
+   into `runs/<id>/inputs/` when it starts. Uncommitted changes under those paths (and the
+   frontend's `index.html`, `vite.config.ts`, `package.json`, `package-lock.json`) are refused at
+   the start and at every resume. A resume with another manifest, lock or code trees is
+   refused, and `report` reads the pinned copies, never today's manifest.
 2. Precheck, before any GPU work: compute capability, Python packages, model files and a declared
    missing implementation. A blocked case is recorded `unexecuted` or `incompatible` with every
    blocker, and the run moves on.
@@ -138,9 +139,17 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    or output that does not decode is an `error` attempt. A request the backend refuses (422) is
    `incompatible` and not retried. None of these stops the next trial.
 6. Every attempt and the trial's final status go to `results.jsonl`; `state.json` names the job in
-   flight, so a killed run resumes by reattaching to it. An attempt already recorded is never
-   observed again, and one that settled its trial (a pass, or a failure no retry helps) finalises
-   the trial on resume without submitting anything.
+   flight, so a killed run resumes by reattaching to it. It reattaches while the backend it
+   started is alive, unless that backend answers that it has no such job; a slow or missing
+   reply is no answer, and the watchdog judges the job from there. Nor does a slow reply restart
+   a backend: the run keeps its own backend while the settings match. An attempt already recorded
+   is never observed again, and one that settled its trial (a pass, or a failure no retry helps)
+   finalises the trial on resume without submitting anything. `state.json`, the hash cache, the
+   lock and the pinned inputs are written whole or not at all (temporary file, then replace), so a
+   killed runner leaves the previous file. A journal line cut short is set aside to
+   `results.jsonl.partial` before the next append. A checkpoint that cannot be read (left by an
+   older lab) is rebuilt from the journal's process records, so cleanup still finds what the run
+   started.
 
 Statuses: `passed`, `failed`, `timed-out`, `incompatible`, `unexecuted`, and `not yet run` for a
 planned trial with no record. Each count is reported over the number of planned trials. A metric

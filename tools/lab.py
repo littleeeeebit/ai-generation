@@ -79,6 +79,53 @@ def digest(x) -> str:
     return hashlib.sha256(canon(x)).hexdigest()
 
 
+def write_atomic(path: Path, text: str) -> None:
+    """Replaces `path` whole or not at all: a runner killed while writing leaves the previous file."""
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def read_journal(path: Path) -> list[dict]:
+    """A JSONL journal's complete records. Each record is one append ending in a newline, so only
+    the text after the last newline can be cut short (the runner killed mid-append): it counts
+    when it parses whole and is left out when it does not. A damaged line before it is an error."""
+    if not path.is_file():
+        return []
+    *lines, tail = path.read_text(encoding="utf-8").split("\n")
+    out = [json.loads(line) for line in lines if line.strip()]
+    if tail.strip():
+        try:
+            out.append(json.loads(tail))
+        except json.JSONDecodeError:
+            pass
+    return out
+
+
+def repair_journal(path: Path) -> None:
+    """Ends the journal on a newline before anything is appended to it: a complete last record
+    whose newline was lost gets it, a cut-short one moves to `<name>.partial`."""
+    if not path.is_file():
+        return
+    raw = path.read_bytes()
+    cut = raw.rfind(b"\n") + 1
+    tail = raw[cut:]
+    if not tail.strip():
+        return
+    try:
+        json.loads(tail)
+        with path.open("ab") as f:
+            f.write(b"\n")
+    except ValueError:
+        with path.with_name(path.name + ".partial").open("ab") as f:
+            f.write(tail + b"\n")
+        with path.open("r+b") as f:
+            f.truncate(cut)
+
+
 # ---- manifest ------------------------------------------------------------------------------------
 
 def load_manifest(path: Path = MANIFEST) -> dict:
@@ -174,7 +221,7 @@ def identity(m: dict, models_dir: Path, cache_path: Path = HASH_CACHE) -> dict:
     files = sorted({f for c in m["cases"] for f in model_files(m, c)})
     out = {"models": {f: model_identity(models_dir, f, cache) for f in files}, "packages": packages()}
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache_path.write_text(json.dumps(cache, indent=1))
+    write_atomic(cache_path, json.dumps(cache, indent=1))
     return out
 
 
@@ -182,7 +229,7 @@ def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache
     ident = identity(m, models_dir, cache_path)
     data = {"manifest_sha256": digest(m), "frozen_at": now(), "identity": ident,
             "trials": {t["id"]: t["hash"] for t in trials(m, ident)}}
-    lock.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    write_atomic(lock, json.dumps(data, indent=1) + "\n")
     return data
 
 
@@ -644,12 +691,20 @@ class Backend:
                 raise RuntimeError(f"backend did not start: {tail}")
             time.sleep(1)
 
+    def serving(self) -> bool:
+        """Ours and holding the port, answering in time or not: a backend busy with a job under
+        memory pressure (H3) can take 40 s to reply, and that is no reason to kill it."""
+        return (own := owned(self.proc)) is not None and (p := listener(PORT)) is not None and p.pid == own.pid
+
     def ensure(self, env: dict, hole: Hole) -> None:
-        if self.env != env or not self.alive():
+        """A backend with `env`: the running one when it is ours with those settings (start() saw it
+        ready), else a fresh one. One that holds the port but never answers fails the request sent
+        to it as a transport error, and the attempt's retry starts a fresh one."""
+        if self.env != env or not self.serving():
             self.start(env, hole)
 
     def running_settings(self) -> dict:
-        return {r["name"]: r["running"] for r in http("/settings") if r["name"] in CONTROLLED}
+        return {r["name"]: r["running"] for r in http("/settings", timeout=120) if r["name"] in CONTROLLED}
 
 
 def scratch_models() -> Path:
@@ -674,10 +729,14 @@ def restore_after(todo: list[dict], i: int, baseline_env: dict) -> bool:
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    # Trailing newline only: `status --porcelain` lines start with a space that is part of the format.
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.rstrip("\n")
 
 
-CODE = ("backend", "tools", "frontend/src")  # what decides a trial's result, beside models and packages
+# What decides a trial's result beside models and packages: the backend and the lab, and for the
+# browser checks the app with its build config and locked dependencies.
+CODE = ("backend", "tools", "frontend/src", "frontend/index.html", "frontend/vite.config.ts", "frontend/package.json",
+        "frontend/package-lock.json")
 
 
 def source() -> dict:
@@ -723,6 +782,24 @@ def compute_capability() -> tuple[int, int] | None:
 
 # ---- the run -------------------------------------------------------------------------------------
 
+def recover_state(rows: list[dict]) -> dict:
+    """A checkpoint rebuilt from the journal: the processes the run started and has not stopped
+    (each start and stop is journaled), so cleanup still finds them, and no attempt in flight."""
+    live: dict[tuple, dict] = {}
+    for r in rows:
+        if r.get("type") == "process":
+            key = (r["role"], r["pid"], r["created"])
+            if r["event"] == "start":
+                live[key] = r
+            else:
+                live.pop(key, None)
+    backends = [r for (role, *_), r in live.items() if role == "backend"]
+    return {"server": {"pid": backends[-1]["pid"], "created": backends[-1]["created"]} if backends else None,
+            "server_env": None,  # unknown: the next trial starts its own backend after stopping this one
+            "boots": max([r.get("boot") or 0 for r in rows if r.get("type") == "process"], default=0),
+            "vite": [{"pid": r["pid"], "created": r["created"]} for (role, *_), r in live.items() if role == "vite"]}
+
+
 class Run:
     def __init__(self, run_id: str, m: dict, only: set[str] | None):
         self.id, self.m, self.only = run_id, m, only
@@ -731,26 +808,36 @@ class Run:
         (self.dir / "outputs").mkdir(exist_ok=True)
         self.results = self.dir / "results.jsonl"
         self.state_path = self.dir / "state.json"
-        self.state = json.loads(self.state_path.read_text()) if self.state_path.is_file() else {}
+        repair_journal(self.results)
+        self.state = self.load_state()
         self.backend = Backend(self.dir, self.state, self.record)
         self.hole = Hole()
         self.vite: list[dict] = self.state.get("vite") or []  # ident() of the npm shell and its vite
         self.vite_error: str | None = None
         self.frozen: dict = {}
 
+    def load_state(self) -> dict:
+        """The checkpoint; written atomically, so a kill leaves the previous one. One that still
+        cannot be read (written by an older lab) is set aside and rebuilt from the journal."""
+        if not self.state_path.is_file():
+            return {}
+        try:
+            return json.loads(self.state_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            os.replace(self.state_path, self.state_path.with_name("state.json.unreadable"))
+            return recover_state(read_journal(self.results))
+
     def save_state(self, **kw) -> None:
         self.state.update(kw, server=self.backend.proc, server_env=self.backend.env, boots=self.backend.boots,
                           vite=self.vite)
-        self.state_path.write_text(json.dumps(self.state, indent=1))
+        write_atomic(self.state_path, json.dumps(self.state, indent=1))
 
     def record(self, row: dict) -> None:
         with self.results.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"at": now(), **row}, ensure_ascii=False) + "\n")
 
     def rows(self) -> list[dict]:
-        if not self.results.is_file():
-            return []
-        return [json.loads(line) for line in self.results.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return read_journal(self.results)
 
     def baseline(self) -> None:
         """Back to the shipped settings, checked against what the backend says it runs with."""
@@ -774,6 +861,8 @@ class Run:
                                 stdin=subprocess.DEVNULL, stdout=open(self.dir / "vite.log", "w"), stderr=subprocess.STDOUT)
         self.vite = [v for v in [ident(proc.pid)] if v]
         self.save_state()  # recorded before anything can orphan it
+        for v in self.vite:
+            self.record({"type": "process", "event": "start", "role": "vite", **v})
         for _ in range(60):
             if (p := listener(VITE_PORT)) is not None:
                 ours = {c.pid for v in self.vite if (o := owned(v)) for c in o.children(recursive=True)}
@@ -794,6 +883,7 @@ class Run:
         for v in reversed(self.vite):
             if (o := owned(v)) is not None:
                 kill_tree(o.pid)
+            self.record({"type": "process", "event": "stop", "role": "vite", **v, "was_running": o is not None})
         self.vite = []
         self.save_state(current=None)
 
@@ -849,6 +939,18 @@ class Run:
             browser_thread.join(timeout=900)
         return {"job": job, "end": end, "host": host, "browser": browser,
                 "stalled_at": None if end not in ("stall", "timeout") else dog.progress}
+
+    def job_known(self, job_id: int) -> bool:
+        """Whether the backend this run started may still hold the job: False only when it answers
+        that it has none. A reply that does not come in time is no answer, and observe() and its
+        watchdog judge the job from there."""
+        try:
+            http(f"/jobs/{job_id}")
+        except urllib.error.HTTPError as e:
+            return e.code != 404
+        except (urllib.error.URLError, OSError):
+            pass
+        return True
 
     def safe_job(self, job_id: int) -> dict | None:
         try:
@@ -948,7 +1050,7 @@ class Run:
         if cur.get("trial") == t["id"] and cur.get("job") in {r.get("job") for r in rows}:
             cur = {}  # the run stopped after recording this job's attempt: it is not observed twice
         reattach = cur.get("job") if cur.get("trial") == t["id"] and owned(self.backend.proc) is not None else None
-        if reattach is not None and self.safe_job(reattach) is None:
+        if reattach is not None and not self.job_known(reattach):
             reattach = None
         if not rows and not reattach and (blocks := precheck(requirements(self.m, case), DATA / "models",
                                                              compute_capability())):
@@ -997,22 +1099,23 @@ class Run:
     def pin_inputs(self, lock: dict) -> None:
         """The run's own copy of what it runs: the manifest, the lock and the source revision, written
         when it starts. A resume with another programme or other code is refused, so a run's trials
-        and its report always belong to one frozen programme."""
+        and its report always belong to one frozen programme. Uncommitted code is refused at the
+        start and at every resume alike: the code trees name what runs only when nothing is
+        changed on top of them."""
         inputs, src = self.dir / "inputs", source()
+        if src["dirty"]:
+            raise SystemExit(f"uncommitted code changes {src['dirty'][:5]}: commit them, so the run is bound to a revision")
         if (inputs / "manifest.lock.json").is_file():
             was = json.loads((inputs / "manifest.lock.json").read_text(encoding="utf-8"))
             if was["manifest_sha256"] != lock["manifest_sha256"] or was["trials"] != lock["trials"]:
                 raise SystemExit(f"run {self.id} was started from another frozen programme; start a new run id")
-            if (old := json.loads((inputs / "receipt.json").read_text())["source"])["code"] != src["code"]:
+            if (old := json.loads((inputs / "receipt.json").read_text(encoding="utf-8"))["source"])["code"] != src["code"]:
                 raise SystemExit(f"run {self.id} was started at {old['head']}; the code changed since: start a new run id")
             return
-        if src["dirty"]:
-            raise SystemExit(f"uncommitted code changes {src['dirty'][:5]}: commit them, so the run is bound to a revision")
         inputs.mkdir(parents=True, exist_ok=True)
-        (inputs / "manifest.json").write_text(json.dumps(self.m, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-        (inputs / "manifest.lock.json").write_text(json.dumps(lock, indent=1) + "\n", encoding="utf-8")
-        (inputs / "receipt.json").write_text(json.dumps({"started": now(), "source": src, "host": host_receipt()},
-                                                        indent=1), encoding="utf-8")
+        write_atomic(inputs / "manifest.json", json.dumps(self.m, indent=1, ensure_ascii=False) + "\n")
+        write_atomic(inputs / "receipt.json", json.dumps({"started": now(), "source": src, "host": host_receipt()}, indent=1))
+        write_atomic(inputs / "manifest.lock.json", json.dumps(lock, indent=1) + "\n")  # last: it marks the inputs pinned
 
     def go(self) -> None:
         lock = check_frozen(self.m)
@@ -1161,7 +1264,7 @@ def report(run_id: str) -> dict:
     m = load_manifest(inputs / "manifest.json")
     lock = json.loads((inputs / "manifest.lock.json").read_text(encoding="utf-8"))
     receipt = json.loads((inputs / "receipt.json").read_text(encoding="utf-8"))
-    rows = [json.loads(x) for x in (run / "results.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    rows = read_journal(run / "results.jsonl")
     def diff(a: list[str] | None, b: list[str] | None) -> float | None:
         if not a or not b or len(a) != len(b):
             return None

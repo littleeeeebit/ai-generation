@@ -393,6 +393,135 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
     assert cancelled == ([7] if end == "stall" else [])
 
 
+def refusal(code):
+    import urllib.error
+
+    return urllib.error.HTTPError("http://127.0.0.1/jobs/41", code, "x", {}, None)
+
+
+@pytest.mark.parametrize("reply, reattached", [
+    ("timeout", True),  # no answer in time is no answer: the saved job is observed, not submitted again
+    ("reset", True),
+    ("answer", True),
+    (500, True),  # an error from a live backend says nothing about the job
+    (404, False),  # the backend says it has no such job: only then a new attempt
+])
+def test_resume_keeps_the_saved_job_of_a_live_backend_unless_the_backend_denies_it(tmp_path, monkeypatch, reply, reattached):
+    import urllib.error
+
+    m = manifest()
+    t = lab.trials(m)[2]
+    run, calls = make_run(tmp_path, monkeypatch, m, [None])
+    run.state["current"] = {"trial": t["id"], "attempt": 1, "job": 41}
+    monkeypatch.setattr(lab, "owned", lambda proc: object())  # the backend this run started is still up
+
+    def http(path, *a, **k):
+        if reply == "timeout":
+            raise urllib.error.URLError(TimeoutError("timed out"))
+        if reply == "reset":
+            raise ConnectionResetError(10054, "reset")
+        if reply == "answer":
+            return {"id": 41, "status": "running", "progress": 0.4}
+        raise refusal(reply)
+
+    monkeypatch.setattr(lab, "http", http)
+    run.trial(t)
+    assert calls == [(t["id"], 1, 41 if reattached else None)]
+    assert any(r.get("interrupted") for r in run.rows()) == (not reattached)
+
+
+@pytest.mark.parametrize("settings, process, port, started", [
+    ("same", "ours", "ours", False),  # ours, with these settings: kept, however slowly it answers
+    ("other", "ours", "ours", True),
+    ("same", "gone", "none", True),
+    ("same", "ours", "another", True),  # someone else answers on the port: start() refuses it
+])
+def test_ensure_keeps_its_own_backend_and_never_judges_it_by_a_slow_reply(monkeypatch, settings, process, port, started):
+    import psutil
+
+    me = psutil.Process()
+    monkeypatch.setattr(lab, "owned", lambda proc: me if process == "ours" else None)
+    monkeypatch.setattr(lab, "listener", lambda p: {"ours": me, "none": None,
+                                                    "another": type("P", (), {"pid": -1})()}[port])
+
+    def http(*a, **k):
+        raise AssertionError("ensure() must not ask the backend")
+
+    monkeypatch.setattr(lab, "http", http)
+    b = lab.Backend(REPO_ROOT, {"server": {"pid": me.pid, "created": me.create_time()}, "server_env": {"A": "1"}})
+    starts = []
+    b.start = lambda env, hole: starts.append(env)
+    b.ensure({"A": "1"} if settings == "same" else {"A": "2"}, None)
+    assert bool(starts) == started
+
+
+# ---- checkpoint and journal across a killed runner -----------------------------------------------
+
+def test_a_checkpoint_write_cut_short_leaves_the_previous_checkpoint(tmp_path, monkeypatch):
+    m = manifest()
+    run, _ = make_run(tmp_path, monkeypatch, m, [])
+    run.save_state(current={"trial": "t", "attempt": 1, "job": 7})
+
+    def killed(fd):
+        raise KeyboardInterrupt  # the runner terminated after writing part of the new checkpoint
+
+    monkeypatch.setattr(lab.os, "fsync", killed)
+    with pytest.raises(KeyboardInterrupt):
+        run.save_state(current={"trial": "t", "attempt": 2, "job": 8})
+    monkeypatch.undo()
+    monkeypatch.setattr(lab, "RUNS", tmp_path)
+    assert lab.Run("r", m, None).state["current"] == {"trial": "t", "attempt": 1, "job": 7}
+
+
+@pytest.mark.parametrize("damaged", ["", "{\"server\": {\"pid\": 12", "\x00\x00\x00", "[1, 2"])
+def test_an_unreadable_checkpoint_is_rebuilt_from_the_journal(tmp_path, monkeypatch, damaged):
+    # A checkpoint an older lab left torn: the run still resumes, and cleanup still finds the
+    # processes the journal says it started and never stopped.
+    m = manifest()
+    monkeypatch.setattr(lab, "RUNS", tmp_path)
+    run = lab.Run("r", m, None)
+    for row in ({"event": "start", "role": "vite", "pid": 11, "created": 1.0},
+                {"event": "start", "role": "backend", "pid": 21, "created": 2.0, "boot": 1},
+                {"event": "stop", "role": "backend", "pid": 21, "created": 2.0},
+                {"event": "start", "role": "backend", "pid": 22, "created": 3.0, "boot": 2}):
+        run.record({"type": "process", **row})
+    run.state_path.write_text(damaged, encoding="utf-8")
+    again = lab.Run("r", m, None)
+    assert again.backend.proc == {"pid": 22, "created": 3.0} and again.backend.env is None
+    assert again.vite == [{"pid": 11, "created": 1.0}] and again.backend.boots == 2
+    assert again.state.get("current") is None
+    assert (again.dir / "state.json.unreadable").read_text(encoding="utf-8") == damaged
+
+
+@pytest.mark.parametrize("tail, kept", [
+    ("", 2),  # a clean journal
+    ('{"type": "attempt", "trial": "t", "rea', 2),  # an append cut short: left out
+    ('{"type": "trial", "trial": "t", "status": "passed"}', 3),  # complete, only its newline lost
+    ('{"type": "attempt", "trial": "t", "note": "é', 2),
+])
+def test_a_journal_append_cut_short_keeps_every_complete_record(tmp_path, monkeypatch, tail, kept):
+    m = manifest()
+    run, _ = make_run(tmp_path, monkeypatch, m, [])
+    run.record({"type": "process", "event": "start", "role": "backend", "pid": 1, "created": 1.0})
+    run.record({"type": "attempt", "trial": "t", "attempt": 1, "reason": "oom"})
+    with run.results.open("a", encoding="utf-8") as f:
+        f.write(tail)
+    assert len(run.rows()) == kept and len(lab.read_journal(run.results)) == kept
+    monkeypatch.setattr(lab, "RUNS", tmp_path)
+    again = lab.Run("r", m, None)  # resuming repairs the end before appending to it
+    again.record({"type": "attempt", "trial": "t", "attempt": 2, "reason": None})
+    assert len(again.rows()) == kept + 1 and again.rows()[-1]["attempt"] == 2
+    partial = again.dir / "results.jsonl.partial"
+    assert partial.is_file() == (kept == 2 and bool(tail))
+
+
+def test_a_damaged_record_before_the_end_of_the_journal_is_an_error(tmp_path):
+    path = tmp_path / "results.jsonl"
+    path.write_text('{"a": 1}\n{"b": \n{"c": 3}\n', encoding="utf-8")
+    with pytest.raises(json.JSONDecodeError):
+        lab.read_journal(path)
+
+
 def test_repeats_of_one_case_share_a_backend_and_the_baseline_comes_back_between_cases():
     m = manifest()
     m["cases"][1]["repeats"] = 2
@@ -531,10 +660,7 @@ def pinned_run(tmp_path, monkeypatch, src):
 
 def test_a_run_pins_its_inputs_and_refuses_a_resume_with_another_programme_or_code(tmp_path, monkeypatch):
     clean = {"head": "a" * 40, "code": {"tools": "t1", "backend": "b1"}, "dirty": []}
-    run, m, lock = pinned_run(tmp_path, monkeypatch, {**clean, "dirty": ["tools/lab.py"]})
-    with pytest.raises(SystemExit, match="uncommitted"):
-        run.pin_inputs(lock)
-    monkeypatch.setattr(lab, "source", lambda: clean)
+    run, m, lock = pinned_run(tmp_path, monkeypatch, clean)
     run.pin_inputs(lock)
     pinned = run.dir / "inputs"
     assert json.loads((pinned / "manifest.json").read_text(encoding="utf-8")) == m
@@ -551,6 +677,43 @@ def test_a_run_pins_its_inputs_and_refuses_a_resume_with_another_programme_or_co
     with pytest.raises(SystemExit, match="code changed"):
         run.pin_inputs(lock)
     assert json.loads((pinned / "manifest.lock.json").read_text()) == lock  # the pinned copy is untouched
+
+
+@pytest.mark.parametrize("phase", ["start", "resume"])
+@pytest.mark.parametrize("dirty", [["backend/module.py"], ["tools/runner.py"], ["frontend/src/view.tsx"],
+                                   ["frontend/vite.config.ts"], ["backend/module.py", "tools/runner.py"]])
+def test_uncommitted_code_is_refused_at_the_start_and_at_every_resume(tmp_path, monkeypatch, phase, dirty):
+    # The code trees name what runs only when nothing is changed on top of them: a working-tree
+    # edit keeps HEAD's trees, so it must be refused, before the inputs are pinned and after.
+    clean = {"head": "a" * 40, "code": {"tools": "t1", "backend": "b1"}, "dirty": []}
+    run, m, lock = pinned_run(tmp_path, monkeypatch, clean)
+    if phase == "resume":
+        run.pin_inputs(lock)
+    pinned = sorted(p.name for p in (run.dir / "inputs").glob("*")) if phase == "resume" else []
+    monkeypatch.setattr(lab, "source", lambda: {**clean, "dirty": dirty})
+    with pytest.raises(SystemExit, match="uncommitted"):
+        run.pin_inputs(lock)
+    assert sorted(p.name for p in (run.dir / "inputs").glob("*")) == pinned  # nothing written or replaced
+
+
+def test_source_reports_a_working_tree_edit_under_unchanged_trees(tmp_path, monkeypatch):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=tmp_path,
+                       check=True, capture_output=True)
+
+    for rel in lab.CODE:
+        path = tmp_path / rel / "module.py" if "." not in rel.rsplit("/", 1)[-1] else tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x = 1\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "c")
+    monkeypatch.setattr(lab, "ROOT", tmp_path)
+    before = lab.source()
+    assert before["dirty"] == []
+    (tmp_path / "backend" / "module.py").write_text("x = 2\n")
+    after = lab.source()
+    assert after["code"] == before["code"] and after["dirty"] == ["backend/module.py"]
 
 
 @pytest.mark.parametrize("text", [str, str.encode])  # pynvml returns bytes in older releases
