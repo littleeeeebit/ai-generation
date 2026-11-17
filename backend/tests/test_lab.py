@@ -1011,7 +1011,7 @@ def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path,
 
 
 # The runs that measured the reviewed code, and what each was expected to show before it ran.
-FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = "20261117-gpu13", "20261117-gpu14", "20261117-gpu8"
+FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = "20261117-gpu15", "20261117-gpu16", "20261117-gpu8"
 RESULTS = DOCS / "results"
 EXPECTED_FOCUSED = {
     ("anima-baseline", "r0"): ("passed", None), ("anima-baseline", "r1"): ("passed", None),
@@ -1027,7 +1027,8 @@ def _report(run):
 
 
 def _trials(report):
-    return {(t["case"], t["trial"].rsplit("-", 1)[-1]): t for t in report["trials"]}
+    """Keyed by (case, repeat) read from the trial id: a `not yet run` row has no other fields."""
+    return {(t["trial"].rsplit("-", 2)[0], t["trial"].rsplit("-", 1)[-1]): t for t in report["trials"]}
 
 
 def assert_test_receipt(receipt, code):
@@ -1085,7 +1086,7 @@ def test_the_focused_run_shows_what_was_expected_before_it_ran():
     report, history = _report(FOCUSED_RUN), _trials(_report(HISTORY_RUN))
     trials = _trials(report)
     for key, trial in trials.items():
-        assert (trial["status"], trial["reason"]) == EXPECTED_FOCUSED.get(key, ("not yet run", None)), key
+        assert (trial["status"], trial.get("reason")) == EXPECTED_FOCUSED.get(key, ("not yet run", None)), key
     for case in ("anima-baseline", "h3-baseline"):
         cold, warm = trials[(case, "r0")], trials[(case, "r1")]
         assert cold["metrics"]["warmth"] == "cold-load" and warm["metrics"]["warmth"].startswith("warm-")
