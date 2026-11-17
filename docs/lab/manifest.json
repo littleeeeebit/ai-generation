@@ -75,8 +75,8 @@
    "env": {"STUDIO_ANIMA_INT8": "0", "STUDIO_STEP_CACHE": "0", "STUDIO_SAGE": "0"}, "request": {"cfg_end": 1.0},
    "note": "the same workflow with its approximations off: bf16 linears, no step cache, SDPA attention, CFG on every step. VAE tiling stays on: untiled 1024² peaks at 11 GiB (settings.py), past the card; that is anima-vae-untiled's measurement"},
   {"id": "anima-vae-untiled", "role": "candidate", "candidate": "vae-spatial-temporal", "workload": "anima-t2i-1mp",
-   "env": {"STUDIO_VAE_TILING": "0"}, "attempts": 2, "expect": "oom",
-   "note": "exact decode without tiles; expected not to fit, and run as the OOM recovery case"},
+   "env": {"STUDIO_VAE_TILING": "0"}, "attempts": 2, "expect": "spill",
+   "note": "exact decode without tiles; does not fit 10 GB. Run 20261117-gpu1 saw Windows hold it in system memory (decode 298 s against 1.2 s) instead of an OOM, so the spill rule is what it checks"},
   {"id": "anima-first-block-cache", "role": "candidate", "candidate": "first-block-cache", "workload": "anima-t2i-1mp",
    "requires": {"implementation": "lab-switch-step-cache-kind", "why": "engine/step_cache.py can install FirstBlockCache but no setting selects it over MagCache"}},
   {"id": "anima-teacache", "role": "candidate", "candidate": "teacache", "workload": "anima-t2i-1mp",
@@ -119,7 +119,11 @@
    "note": "the local LLM URL points at a lab-owned port that accepts and never answers: the job sits at 0% until the watchdog cancels it"},
   {"id": "fault-missing-service", "role": "fault", "workload": "anima-t2i-expand-local", "env": {"STUDIO_LOCAL_LLM_URL": "{closed}"},
    "attempts": 2, "expect": "dependency",
-   "note": "the local LLM URL points at a port nothing listens on: the job fails on the dependency"}
+   "note": "the local LLM URL points at a port nothing listens on: the job fails on the dependency"},
+  {"id": "fault-oom", "role": "fault", "workload": "anima-t2i-1mp",
+   "env": {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.2"},
+   "attempts": 2, "expect": "oom",
+   "note": "the allocator is capped at 2 GiB, under the INT8 transformer alone, so loading raises a real CUDA OOM; each attempt gets a fresh backend and the next trial a restored baseline"}
  ],
  "covered_by_baseline": {
   "offload-granularity": "h3-baseline", "prefetch-pinned": "h3-baseline", "lazy-sharded-load": "h3-baseline",

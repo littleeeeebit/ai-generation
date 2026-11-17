@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "ea9e8f2cf019971a19025f7963016018b18f86033a3a841da931882a6f38f071",
- "frozen_at": "2026-11-17T02:05:15+00:00",
+ "manifest_sha256": "00178c18345d3ac11c6b1be9d9811b6c3ddb9c1028e72fea96c559eb17507ced",
+ "frozen_at": "2026-11-17T02:13:02+00:00",
  "trials": {
   "anima-baseline-8f4b77659655-r0": "8f4b77659655",
   "anima-baseline-8f4b77659655-r1": "8f4b77659655",
@@ -24,6 +24,7 @@
   "freefield-h3-video-fidelity-5e9c53abbf64-r0": "5e9c53abbf64",
   "panorama-pika-h3-fidelity-7f90985810d1-r0": "7f90985810d1",
   "fault-stalled-service-bde5e1e0d1cf-r0": "bde5e1e0d1cf",
-  "fault-missing-service-d690b0c1e856-r0": "d690b0c1e856"
+  "fault-missing-service-d690b0c1e856-r0": "d690b0c1e856",
+  "fault-oom-d9cdb5c4fad4-r0": "d9cdb5c4fad4"
  }
 }

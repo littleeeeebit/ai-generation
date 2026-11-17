@@ -53,6 +53,10 @@ FINAL = ("passed", "failed", "timed-out", "incompatible", "unexecuted")
 # The settings a trial may change; anything else a case names is refused at freeze.
 CONTROLLED = ("STUDIO_SAGE", "STUDIO_COMPILE", "STUDIO_STEP_CACHE", "STUDIO_ANIMA_INT8", "STUDIO_VAE_TILING",
               "STUDIO_LOCAL_LLM_URL")
+# Read by the process, not a studio setting: a case may cap the allocator to force a real OOM
+# (this card's Windows driver spills to system memory instead of raising one). The server's own
+# default is expandable_segments:True, so a case setting it keeps that.
+PROCESS = ("PYTORCH_CUDA_ALLOC_CONF",)
 GIB = 2**30
 
 
@@ -78,7 +82,7 @@ def load_manifest(path: Path = MANIFEST) -> dict:
     for c in m["cases"]:
         if c["workload"] not in m["workloads"]:
             raise SystemExit(f"{c['id']}: unknown workload {c['workload']}")
-        if bad := set(c.get("env", {})) - set(CONTROLLED):
+        if bad := set(c.get("env", {})) - set(CONTROLLED + PROCESS):
             raise SystemExit(f"{c['id']}: settings outside the lab's control: {sorted(bad)}")
     return m
 
@@ -493,7 +497,7 @@ class Backend:
         if (p := listener(PORT)) is not None:
             raise RuntimeError(f"port {PORT} is held by pid {p.pid} ({p.name()}), not by this run")
         self.boots += 1
-        full = {k: v for k, v in os.environ.items() if k not in CONTROLLED}
+        full = {k: v for k, v in os.environ.items() if k not in CONTROLLED + PROCESS}
         full.update(STUDIO_DATA_DIR=str(DATA), STUDIO_ENV_FILE=str(LAB / "lab.env"), PYTHONUNBUFFERED="1")
         full.update({k: hole.fill(v) for k, v in env.items()})
         log = open(self.run / f"backend-{self.boots}.log", "w", encoding="utf-8")
@@ -819,7 +823,9 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
     planned = [t["id"] for t in trials(m)]
     counts = {s: sum(1 for t in planned if final.get(t, {}).get("status") == s) for s in FINAL}
     counts["not yet run"] = sum(1 for t in planned if t not in final)
-    passing = {r["trial"]: r for r in attempts if r.get("reason") is None}
+    # A spilled attempt finished its job, so its numbers are real (and are the finding); its trial
+    # still failed.
+    passing = {r["trial"]: r for r in attempts if r.get("reason") in (None, "spill")}
 
     def metrics(trial: str) -> dict:
         a = passing.get(trial)
@@ -841,6 +847,7 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
         f = final.get(tid)
         table.append({"trial": tid, **({k: f[k] for k in ("case", "role", "workload", "candidate", "status", "reason",
                                                            "detail", "expect", "attempts", "attempt_reasons")} if f else {"status": "not yet run"}),
+                      **({"expected_fault_seen": f["expect"] in f["attempt_reasons"]} if f and f.get("expect") else {}),
                       "metrics": metrics(tid) or None})
 
     def reference(workload: str, role: str) -> dict | None:
@@ -863,7 +870,7 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
         comparisons.append(row)
     blockers: dict[str, list] = {}
     for x in table:
-        if x["status"] in ("unexecuted", "incompatible") or (x["status"] in ("failed", "timed-out") and not x.get("expect")):
+        if x["status"] in ("unexecuted", "incompatible") or (x["status"] in ("failed", "timed-out") and not x.get("expected_fault_seen")):
             blockers.setdefault(x.get("reason") or "unknown", []).append({"case": x.get("case"), "detail": x.get("detail")})
     return {"denominator": len(planned), "counts": counts, "trials": table, "comparisons": comparisons, "blockers": blockers}
 

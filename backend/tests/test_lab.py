@@ -190,6 +190,27 @@ def test_the_summary_keeps_denominators_and_leaves_the_unmeasured_unknown():
     assert unrun["status"] == "not yet run" and unrun["metrics"] is None
 
 
+def test_an_expected_fault_is_a_blocker_only_when_a_different_failure_happened():
+    m = manifest()
+    m["cases"] += [{"id": "oom", "role": "fault", "workload": "w", "expect": "oom",
+                    "env": {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.2"}},
+                   {"id": "spill", "role": "candidate", "candidate": "z", "workload": "w", "expect": "spill"}]
+    ts = {t["case"]["id"]: t["id"] for t in lab.trials(m)}
+
+    def trial(case, reasons):
+        return {"type": "trial", "trial": ts[case], "case": case, "role": "fault", "workload": "w", "status": "failed",
+                "reason": reasons[-1], "detail": "d", "expect": "oom", "attempts": len(reasons),
+                "attempt_reasons": reasons, "candidate": None}
+
+    spilled = {"type": "attempt", "trial": ts["spill"], "reason": "spill", "timings": {"total": 300.0}, "host": {}, "files": []}
+    out = lab.summarise([trial("oom", ["oom", "oom"]), spilled, {**trial("spill", ["spill"]), "expect": "spill"}], m)
+    rows = {x["case"]: x for x in out["trials"] if "case" in x}
+    assert rows["oom"]["expected_fault_seen"] and out["blockers"] == {}
+    assert rows["spill"]["metrics"]["total_s"] == 300.0  # a spilled job's numbers are the finding
+    out = lab.summarise([trial("oom", ["error"])], m)
+    assert out["blockers"] == {"error": [{"case": "oom", "detail": "d"}]}
+
+
 class StubBackend:
     pid, env, boots = None, None, 0
 
