@@ -54,6 +54,14 @@ only when it was actually executed; repair responses distinguish fresh checks fr
 reused under this gate. Committing an emitted receipt would itself create another head.
 The server still owns independent certification and final verification.
 
+Reuse at a later commit also needs an inspectable machine result: a record under the packet's
+`head-checks/` directory, written by an actual run of the packet-integrity, guard and wardrobe
+cases at that commit, with the commit's runtime-input ids and per-case outcomes. The test
+`test_committed_head_checks_validate_the_packet_at_their_heads` holds every record to the packet
+manifest and to Git at the recorded commit. Its nine-form denial table refuses a commit outside
+`HEAD` history, another packet, a changed, missing or extra runtime input, an uncommitted tree,
+a skipped case, a failed case and an empty case list.
+
 The denial regression uses disposable Git repositories and advances their actual `HEAD`
 after recording a manifest. Its table changes or removes an input in each of the seven
 recorded categories and requires refusal in all 14 cases. A separate later documentation
