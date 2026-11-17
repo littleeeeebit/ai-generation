@@ -136,6 +136,16 @@ def retryable(reason: str | None) -> bool:
     return reason in ("oom", "dependency", "stall", "timeout", "crash", "error")
 
 
+def requirements(m: dict, case: dict) -> dict:
+    """The workload's requirements (its model files) with the case's added; not part of the trial
+    hash, since they decide whether a trial can run, not what it outputs."""
+    w, c = m["workloads"][case["workload"]].get("requires", {}), case.get("requires", {})
+    merged = {**w, **c}
+    for k in ("files", "modules"):
+        merged[k] = list(dict.fromkeys(w.get(k, []) + c.get(k, [])))
+    return {"requires": merged}
+
+
 def precheck(case: dict, models_dir: Path, cc: tuple[int, int] | None) -> list[tuple[str, str]]:
     """Every (reason, detail) that keeps a case from running here, found before any GPU work; the
     first is the one its status follows (hardware, then packages, files, then implementation)."""
@@ -212,9 +222,13 @@ class Sampler:
     def _read_counters(self) -> None:
         header = None
         for line in self._typeperf.stdout:
+            if not line.startswith('"'):  # typeperf's leading blank line and closing messages
+                continue
             cells = [c.strip('"') for c in line.strip().split('","')]
-            if header is None:
+            if cells[0].startswith("(PDH-CSV"):
                 header = cells
+                continue
+            if header is None:
                 continue
             for name, cell in zip(header[1:], cells[1:]):
                 kind = "shared" if "Shared Usage" in name else "dedicated"
@@ -265,14 +279,19 @@ class Sampler:
 def spill(memory: dict | None, host: dict, explicit_offload: bool) -> str:
     """Whether Windows' system-memory fallback held GPU allocations: "suspected", "none" or "unknown".
     Pinned host memory (explicit offload) also shows as shared usage, so shared usage alone is never
-    the evidence; an allocator reserve beyond the card's dedicated memory is."""
+    the evidence. The evidence is PyTorch reserving more than Windows counts as the process's
+    dedicated memory, a reserve past the card, or the whole device full (other programs' VRAM
+    included: the desktop holds ~1.6 GiB here)."""
     total = host.get("device_total_gib")
     reserved = (memory or {}).get("peak_reserved_gib")
     if total is None or reserved is None:
         return "unknown"
-    if reserved > total - 0.25:
+    dedicated = host.get("process_dedicated_peak_gib")
+    if dedicated is not None and reserved - dedicated > 0.25:
         return "suspected"
-    dedicated, shared = host.get("process_dedicated_peak_gib"), host.get("process_shared_peak_gib")
+    if reserved > total - 0.25 or (host.get("device_peak_used_gib") or 0) >= total - 0.05:
+        return "suspected"
+    shared = host.get("process_shared_peak_gib")
     if not explicit_offload and dedicated is not None and shared is not None and dedicated > total - 0.3 and shared > 0.5:
         return "suspected"
     return "none"
@@ -709,6 +728,8 @@ class Run:
             row["reason"] = "browser"
         explicit = self.m["workloads"][case["workload"]].get("explicit_offload", False)
         row["spill"] = spill((row["timings"] or {}).get("memory"), seen["host"], explicit)
+        if row["reason"] is None and row["spill"] == "suspected":
+            row["reason"] = "spill"  # it finished by borrowing system RAM: it does not fit the 10 GB card
         return row
 
     def safe_health(self) -> dict | None:
@@ -725,7 +746,7 @@ class Run:
         reattach = cur.get("job") if cur.get("trial") == t["id"] and self.backend.alive() else None
         if reattach is not None and self.safe_job(reattach) is None:
             reattach = None
-        if blocks := precheck(case, DATA / "models", compute_capability()):
+        if blocks := precheck(requirements(self.m, case), DATA / "models", compute_capability()):
             self.finish(t, final_status(blocks[0][0]), blocks[0][0], " | ".join(f"{r}: {d}" for r, d in blocks), [])
             return
         rows = [r for r in done if not r.get("interrupted")]
@@ -760,7 +781,7 @@ class Run:
                      "hash": t["hash"], "status": status, "reason": reason, "detail": detail,
                      "expect": case.get("expect"), "attempts": len(rows),
                      "attempt_reasons": [r.get("reason") for r in rows]})
-        print(f"{t['id']}: {status}" + (f" ({reason}: {(detail or '')[:120]})" if reason else ""), flush=True)
+        print(f"{t['id']}: {status}" + (f" ({reason}; {(detail or '')[:160]})" if reason else ""), flush=True)
 
     def go(self) -> None:
         check_frozen(self.m)
@@ -810,7 +831,9 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
                 "peak_allocated_gib": t.get("peak_vram_gib"), "peak_reserved_gib": mem.get("peak_reserved_gib"),
                 "resident_after_gib": mem.get("resident_allocated_gib"), "device_peak_used_gib": host.get("device_peak_used_gib"),
                 "backend_rss_peak_gib": host.get("backend_rss_peak_gib"), "ram_available_min_gib": host.get("system_ram_available_min_gib"),
-                "disk_delta_gib": a.get("disk_delta_gib"), "warmth": a.get("warmth"), "spill": a.get("spill"),
+                # A reattached attempt's counters start mid-job: its warmth is not known.
+                "disk_delta_gib": a.get("disk_delta_gib"), "spill": a.get("spill"),
+                "warmth": "unknown (reattached)" if a.get("reattached") else a.get("warmth"),
                 "files": a.get("files")}
 
     table = []

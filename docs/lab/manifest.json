@@ -9,6 +9,7 @@
    "request": {"prompt": "masterpiece, best quality, score_7, safe, 1girl, solo, upper body, short hair, green eyes, yellow raincoat, holding umbrella, rain, street, puddle, evening, city lights",
                "negative_prompt": "", "ratios": ["1:1"], "megapixels": 1.0, "steps": 30, "cfg": 4.5, "cfg_end": 0.6, "sampler": "euler",
                "scheduler": "sgm_uniform", "shift": 3.0, "seed": 4101, "batch": 1, "engine": 2, "loras": []},
+   "requires": {"files": ["diffusion_models/anima-2.9b/anima-2.9b-int8-convrot.safetensors", "diffusion_models/anima-2.9b/transformer"]},
    "contract": {"kind": "image", "count": 1, "size": [1024, 1024]},
    "stall_s": 120, "max_s": 900
   },
@@ -18,6 +19,7 @@
    "request": {"prompt": "masterpiece, best quality, score_7, safe", "expand": {"idea": "a girl reading a book under a cherry tree", "provider": "local"},
                "negative_prompt": "", "ratios": ["1:1"], "megapixels": 1.0, "steps": 30, "cfg": 4.5, "cfg_end": 0.6, "sampler": "euler",
                "scheduler": "sgm_uniform", "shift": 3.0, "seed": 4102, "batch": 1, "engine": 2, "loras": []},
+   "requires": {"files": ["diffusion_models/anima-2.9b/anima-2.9b-int8-convrot.safetensors"]},
    "contract": {"kind": "image", "count": 1, "size": [1024, 1024]},
    "stall_s": 45, "max_s": 600
   },
@@ -27,6 +29,10 @@
    "request": {"prompt": "A paper boat drifts down a rain-filled gutter past glowing shop windows, raindrops patter on the water, a distant tram bell rings twice.",
                "ratio": "16:9", "megapixels": 0.4, "seconds": 5, "steps": 4, "turbo": true, "turbo_strength": 1.0,
                "video_shift": 8.0, "audio_shift": 4.0, "loras": [], "mute": false, "seed": 4103},
+   "requires": {"files": ["diffusion_models/minimax-h3/DasiwaMinimaxH3_dasiwaHybridV2_int8.safetensors",
+                          "diffusion_models/minimax-h3/minimax_h3_fl2va_bf16_turbo_multistep_fro099_r48_pruned.safetensors",
+                          "diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+                          "diffusion_models/minimax-h3/vae", "diffusion_models/minimax-h3/audio_vae"]},
    "contract": {"kind": "video", "count": 1, "size": [832, 480], "fps": 24, "frames": 124, "audio": true},
    "explicit_offload": true, "stall_s": 240, "max_s": 2400
   },
@@ -35,6 +41,9 @@
    "pipeline": "t2i.moss",
    "request": {"prompt": "a red bicycle against a white wall", "negative_prompt": "", "variant": "sft", "ratios": ["1:1"],
                "megapixels": 1.0, "steps": 50, "cfg": 3.0, "shift": 5.0, "uncond_skip_layer": 22, "seed": 1, "batch": 1},
+   "requires": {"files": ["diffusion_models/moss-image/diffusion_models/moss_image_sft_int8_convrot.safetensors",
+                          "diffusion_models/moss-image/text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+                          "diffusion_models/moss-image/vae/flux2-vae_small.safetensors"]},
    "contract": {"kind": "image", "count": 1, "size": [1024, 1024]},
    "stall_s": 180, "max_s": 1500
   },

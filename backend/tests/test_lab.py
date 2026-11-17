@@ -101,6 +101,11 @@ def test_precheck_lists_every_blocker_with_hardware_first(tmp_path):
     gated = lab.precheck({"requires": {"files": ["absent"], "gated": True}}, tmp_path, None)
     assert gated[0][0] == "access" and lab.final_status("access") == "unexecuted"
     assert lab.final_status("hardware") == "incompatible" and lab.final_status("stall") == "timed-out"
+    # A workload's model files block every case on it, alongside the case's own requirements.
+    m = {"workloads": {"w": {"requires": {"files": ["a", "b"]}}}}
+    req = lab.requirements(m, {"workload": "w", "requires": {"files": ["b", "c"], "implementation": "impl-z"}})
+    assert req == {"requires": {"files": ["a", "b", "c"], "modules": [], "implementation": "impl-z"}}
+    assert lab.requirements(m, {"workload": "w"})["requires"]["files"] == ["a", "b"]
 
 
 def test_spill_is_evidenced_by_reserve_past_the_card_not_by_shared_usage_alone():
@@ -108,6 +113,12 @@ def test_spill_is_evidenced_by_reserve_past_the_card_not_by_shared_usage_alone()
     assert lab.spill({"peak_reserved_gib": 11.2}, host, explicit_offload=True) == "suspected"
     assert lab.spill({"peak_reserved_gib": 6.0}, host, explicit_offload=True) == "none"  # pinned RAM counts as shared
     assert lab.spill({"peak_reserved_gib": 6.0}, host, explicit_offload=False) == "suspected"
+    # The untiled-VAE case seen on this card: a reserve under the card, but the device full and
+    # Windows counting less dedicated memory than PyTorch reserved; decode ran 250x slower.
+    full = {"device_total_gib": 10.0, "device_peak_used_gib": 9.97, "process_dedicated_peak_gib": 9.5}
+    assert lab.spill({"peak_reserved_gib": 9.23}, full, explicit_offload=True) == "suspected"
+    short = {"device_total_gib": 10.0, "device_peak_used_gib": 8.0, "process_dedicated_peak_gib": 7.0}
+    assert lab.spill({"peak_reserved_gib": 7.6}, short, explicit_offload=True) == "suspected"
     assert lab.spill(None, host, False) == "unknown"
     assert lab.spill({"peak_reserved_gib": 6.0}, {"device_total_gib": None}, False) == "unknown"
 
