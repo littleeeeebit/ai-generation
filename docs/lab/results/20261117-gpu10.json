@@ -492,6 +492,19 @@
    "fault-oom-8d9bd826bc8b-r0": "8d9bd826bc8b"
   }
  },
+ "reported_by": {
+  "head": "47955580503912275ae0b23b356be691e43610a4",
+  "code": {
+   "backend": "4e094915babfebf42400e70d66ae35e1226cc04f",
+   "tools": "44c1b7b4de8c057cd8df3447cbe32d62dc513e6a",
+   "frontend/src": "6d452c05d03f5aa3e8d911af69d04ed639c308ae",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
  "browser_evidence": [
   "20261117-gpu10-browser/h3-baseline-058778ce4af1-r0/after-reload.jpg",
   "20261117-gpu10-browser/h3-baseline-058778ce4af1-r0/before.jpg",

@@ -1040,7 +1040,9 @@
    "candidate": "vae-spatial-temporal",
    "status": "failed",
    "vs_baseline": {
-    "reference": "anima-baseline-df521f6604c7-r0",
+    "reference": "anima-baseline-df521f6604c7-r1",
+    "timing_reference": "anima-baseline-df521f6604c7-r0",
+    "warmth": "cold-load",
     "time_ratio": 11.425,
     "phase_ratios": {
      "model load": 0.703,
@@ -1053,7 +1055,9 @@
     "mean_abs_pixel": 0.19
    },
    "vs_fidelity": {
-    "reference": "anima-fidelity-524f66d33655-r0",
+    "reference": "anima-fidelity-524f66d33655-r1",
+    "timing_reference": "anima-fidelity-524f66d33655-r0",
+    "warmth": "cold-load",
     "time_ratio": 5.121,
     "phase_ratios": {
      "model load": 0.558,
@@ -1072,6 +1076,8 @@
    "status": "failed",
    "vs_baseline": {
     "reference": "anima-baseline-df521f6604c7-r1",
+    "timing_reference": "anima-baseline-df521f6604c7-r1",
+    "warmth": "warm-from-ram",
     "time_ratio": 13.633,
     "phase_ratios": {
      "model move": 0.947,
@@ -1085,6 +1091,8 @@
    },
    "vs_fidelity": {
     "reference": "anima-fidelity-524f66d33655-r1",
+    "timing_reference": "anima-fidelity-524f66d33655-r1",
+    "warmth": "warm-from-ram",
     "time_ratio": 3.696,
     "phase_ratios": {
      "model move": 0.76,
@@ -1166,22 +1174,17 @@
    "status": "passed",
    "vs_baseline": {
     "reference": "h3-baseline-058778ce4af1-r1",
-    "time_ratio": 2.536,
-    "phase_ratios": {
-     "model load": null,
-     "LoRA merge": null,
-     "text encode": 1.018,
-     "VAE encode": 1.249,
-     "sampling": 1.548,
-     "VAE decode": 0.974,
-     "audio decode": 3.201,
-     "tagging": 2.288
-    },
-    "peak_reserved_delta_gib": 0.02,
+    "timing_reference": null,
+    "warmth": "cold-load",
+    "time_ratio": null,
+    "phase_ratios": null,
+    "peak_reserved_delta_gib": null,
     "mean_abs_pixel": 14.7
    },
    "vs_fidelity": {
-    "reference": "h3-fidelity-af23c3399507-r0",
+    "reference": "h3-fidelity-af23c3399507-r1",
+    "timing_reference": "h3-fidelity-af23c3399507-r0",
+    "warmth": "cold-load",
     "time_ratio": 0.494,
     "phase_ratios": {
      "model load": 1.133,
@@ -1203,20 +1206,17 @@
    "status": "passed",
    "vs_baseline": {
     "reference": "h3-baseline-058778ce4af1-r1",
-    "time_ratio": 1.177,
-    "phase_ratios": {
-     "text encode": 0.988,
-     "VAE encode": 1.246,
-     "sampling": 1.513,
-     "VAE decode": 1.006,
-     "audio decode": 1.058,
-     "tagging": 1.26
-    },
-    "peak_reserved_delta_gib": 0.04,
+    "timing_reference": null,
+    "warmth": "warm-resident",
+    "time_ratio": null,
+    "phase_ratios": null,
+    "peak_reserved_delta_gib": null,
     "mean_abs_pixel": 14.7
    },
    "vs_fidelity": {
     "reference": "h3-fidelity-af23c3399507-r1",
+    "timing_reference": "h3-fidelity-af23c3399507-r1",
+    "warmth": "warm-resident",
     "time_ratio": 0.376,
     "phase_ratios": {
      "text encode": 0.852,
@@ -1758,6 +1758,19 @@
    "fault-missing-service-ca35ad541a02-r0": "ca35ad541a02",
    "fault-oom-8d9bd826bc8b-r0": "8d9bd826bc8b"
   }
+ },
+ "reported_by": {
+  "head": "47955580503912275ae0b23b356be691e43610a4",
+  "code": {
+   "backend": "4e094915babfebf42400e70d66ae35e1226cc04f",
+   "tools": "44c1b7b4de8c057cd8df3447cbe32d62dc513e6a",
+   "frontend/src": "6d452c05d03f5aa3e8d911af69d04ed639c308ae",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
  },
  "browser_evidence": [
   "20261117-gpu9-browser/anima-fidelity-524f66d33655-r0/after-reload.jpg",
