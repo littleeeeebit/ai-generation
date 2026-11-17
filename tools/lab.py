@@ -270,11 +270,12 @@ def final_status(reason: str | None) -> str:
     """An attempt's reason -> the trial status it ends in when no attempt passes."""
     return {None: "passed", "stall": "timed-out", "timeout": "timed-out", "hardware": "incompatible",
             "implementation": "unexecuted", "access": "unexecuted", "licensing": "unexecuted",
-            "blocked-dependency": "unexecuted"}.get(reason, "failed")
+            "blocked-dependency": "unexecuted", "interrupted": "unexecuted"}.get(reason, "failed")
 
 
 def retryable(reason: str | None) -> bool:
-    return reason in ("oom", "dependency", "stall", "timeout", "crash", "error", "transport")
+    """`interrupted`: the run stopped and the attempt's outcome cannot be seen, so another may run."""
+    return reason in ("oom", "dependency", "stall", "timeout", "crash", "error", "transport", "interrupted")
 
 
 def settled(row: dict) -> bool:
@@ -1078,6 +1079,9 @@ class Run:
                     break
                 time.sleep(1)
             if end in ("stall", "timeout"):
+                # Saved before the DELETE: a runner stopped from here on leaves a `cancelled` job,
+                # and the resume must record this verdict, not that one (attempt()).
+                self.save_state(current={**(self.state.get("current") or {}), "ending": end, "stalled_at": dog.progress})
                 self.cancel(job_id)
                 job = self.safe_job(job_id) or job
         finally:
@@ -1154,14 +1158,25 @@ class Run:
             job_id = job["id"]
         else:
             job_id = reattach
-        self.save_state(current={"trial": t["id"], "attempt": n, "job": job_id})
+        # A verdict the earlier runner saved before cancelling this job (observe) is the attempt's:
+        # the job's `cancelled` is that runner's own doing, not the app's.
+        was = (self.state.get("current") or {}) if reattach is not None else {}
+        ending = {k: was[k] for k in ("ending", "stalled_at") if k in was}
+        self.save_state(current={"trial": t["id"], "attempt": n, "job": job_id, **ending})
+        if ending:
+            self.cancel(job_id)  # the earlier runner may have stopped before its cancel landed
+            job = self.safe_job(job_id) or {}
+            return {"job": job_id, "status": job.get("status"), "reason": ending["ending"],
+                    "stalled_at_progress": ending.get("stalled_at"), "reattached": True,
+                    "note": "the runner stopped while cancelling this job; the verdict it saved before the cancel"}
         seen = self.observe(job_id, case, t["id"], t0, reattach is not None)
         job = seen["job"] or {}
-        if case.get("browser") == "reload" and reattach is not None and not seen["browser"] and job.get("status") in TERMINAL:
-            # The job ended while no runner watched it and no check completed: a reload can no longer
-            # be observed on it. That is the run's interruption, not the app's failure: run it again.
-            return {"job": job_id, "interrupted": True, "status": job.get("status"),
-                    "note": "the job ended while the runner was stopped, before its browser check completed"}
+        if case.get("browser") == "reload" and reattach is not None and not seen["browser"] and job.get("status") == "done":
+            # The job finished while no runner watched it and no check completed: a reload can no
+            # longer be observed on it. Only a finished job loses anything unwatched; a failed or
+            # cancelled one is judged from its own error below, as when watched. It used an attempt.
+            return {"job": job_id, "interrupted": True, "reason": "interrupted", "status": "done",
+                    "note": "the job finished while the runner was stopped, before its browser check completed"}
         row = {"job": job_id, "seconds": round(time.time() - t0, 1), "status": job.get("status"),
                "error": (job.get("error") or "")[:800] or None, "timings": job.get("timings"), "host": seen["host"],
                "warmth": warmth(health0, self.safe_health(), fresh), "browser": seen["browser"],
@@ -1199,8 +1214,9 @@ class Run:
     def trial(self, t: dict) -> None:
         case = t["case"]
         attempts = case.get("attempts", 2)
-        done = [r for r in self.rows() if r.get("type") == "attempt" and r["trial"] == t["id"]]
-        rows = [r for r in done if not r.get("interrupted")]
+        # Every job the trial submitted is one of its attempts, an interrupted one included: no
+        # number of restarts takes a trial past its budget.
+        rows = [r for r in self.rows() if r.get("type") == "attempt" and r["trial"] == t["id"]]
         cur = self.state.get("current") or {}
         if cur.get("trial") == t["id"] and cur.get("job") in {r.get("job") for r in rows}:
             cur = {}  # the run stopped after recording this job's attempt: it is not observed twice
@@ -1215,8 +1231,10 @@ class Run:
             self.finish(t, "unexecuted", "blocked-dependency", f"browser check: {self.vite_error}", [])
             return
         if cur.get("trial") == t["id"] and reattach is None and cur.get("job") is not None:
-            self.record({"type": "attempt", "trial": t["id"], "attempt": cur["attempt"], "interrupted": True,
-                         "job": cur["job"], "note": "the run stopped during this attempt and its job could not be reattached"})
+            row = {"type": "attempt", "trial": t["id"], "attempt": cur["attempt"], "interrupted": True, "reason": "interrupted",
+                   "job": cur["job"], "note": "the run stopped during this attempt and its job could not be reattached"}
+            self.record(row)
+            rows.append(row)
         # A recorded attempt that settled the trial (a pass, or a failure no retry helps) is final
         # even when the run stopped before writing the trial's row: resuming never runs it again.
         while len(rows) < attempts and not (rows and settled(rows[-1])):
@@ -1233,16 +1251,15 @@ class Run:
             row = {"type": "attempt", "trial": t["id"], "attempt": n, **row}
             self.record(row)
             self.save_state(current=None)
-            if row.get("interrupted"):  # only a reattached attempt is; the next one submits afresh
-                continue
             rows.append(row)
             if not settled(row) and row["reason"] in ("oom", "stall", "timeout", "crash", "transport"):
                 self.backend.stop()  # a fresh process and allocator before the retry
-        last = rows[-1]
+        # The verdict is the last attempt the lab saw end; with none seen, the trial was interrupted.
+        last = next((r for r in reversed(rows) if r.get("reason") != "interrupted"), rows[-1])
         status = final_status(last["reason"])
         if last["reason"] == "incompatible-request":
             status = "incompatible"
-        self.finish(t, status, last["reason"], last.get("error") or "; ".join(last.get("contract", [])), rows)
+        self.finish(t, status, last["reason"], last.get("error") or "; ".join(last.get("contract", [])) or last.get("note"), rows)
 
     def finish(self, t: dict, status: str, reason: str | None, detail: str | None, rows: list[dict]) -> None:
         case = t["case"]

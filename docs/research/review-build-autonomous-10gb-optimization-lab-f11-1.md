@@ -97,7 +97,41 @@ In backend/tests/test_lab.py, extend the parametrization at line 1073 (or add a 
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Observed in the round-10 fix (draft; not verified by review). The fix is the commit that adds
+this text, on top of `ac890fd`:
+
+- The experiment, widened to the full product the hypothesis named, is
+  `test_a_resumed_browser_trial_reaches_the_verdict_an_uninterrupted_run_would_within_its_budget`.
+  It covers job state at the resume {done, failed with an OOM error, cancelled, running} ×
+  leftover evidence {none, passing, failing, another job's} × budget {1, 2}: 32 forms, running
+  the real trial(), attempt() and observe() code against a scripted backend.
+  - Against `d4320c0`'s `tools/lab.py`, 12 forms failed: failed, cancelled or done × no check or
+    another job's check, at both budgets. The finding's form (failed, no check, budget 1) was
+    journaled as interrupted and submitted a second job. The other 20 forms passed on both
+    versions, because kept evidence and running jobs were already handled. The hypothesis held.
+  - With the fix, all 32 pass. A failed job records `oom` and a cancelled one `cancelled`, with
+    no interrupted row and no new job at budget 1. Only a finished job whose check was lost is
+    interrupted.
+- The loop experiment is `test_restarts_never_take_a_trial_past_its_attempt_budget`: an earlier
+  attempt (interrupted or `oom`), then a second restart on job 42, which is either finished with
+  its check lost or has a gone backend; budgets 2 and 3. All 6 forms failed at `d4320c0` and
+  pass now. At budget 2, no third job is submitted, and the trial ends `unexecuted
+  (interrupted)`, or `failed (oom)` when an observed attempt exists.
+- Counterevidence 1, the cancel boundary, was fixed rather than left open. The watchdog's
+  verdict is saved to `state.json` before the DELETE, and a resume records that verdict and
+  sends the cancel again. `test_a_runner_stopped_while_cancelling_a_stalled_job_leaves_the_stall_as_the_verdict`
+  covers stall and timeout, with the job cancelled or still running: all 6 forms failed at
+  `d4320c0` and pass now. The observe stall test now reads the checkpoint on disk at the
+  moment of the cancel and finds `ending: stall` there.
+- Counterevidence 3, line 1217 (the job cannot be reattached), now writes a counted
+  `interrupted` row; the `backend gone` forms above hold it. `retryable("interrupted")` lets a
+  remaining attempt run, and `final_status("interrupted")` is `unexecuted`.
+- Superseded: `test_a_resumed_run_counts_finished_attempts_and_notes_the_interrupted_one`
+  asserted the unbounded behaviour (a budget-2 trial with an `oom` and an interrupted attempt
+  submitting a third job) and was removed. `test_resume_keeps_the_saved_job_of_a_live_backend_unless_the_backend_denies_it[404-False]`
+  now expects the fresh job to be attempt 2.
+- `backend/tests/test_lab.py` at the fix: 175 passed. The 9 failures are the run-evidence tests,
+  which read the gpu24–gpu27 reports that only the live reruns on this code produce.
 
 ## Unresolved limits
 

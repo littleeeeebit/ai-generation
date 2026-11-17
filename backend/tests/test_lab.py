@@ -306,19 +306,6 @@ def test_retries_are_bounded_and_a_pass_ends_the_trial(tmp_path, monkeypatch):
     assert len(calls3) == 1 and [r for r in run3.rows() if r["type"] == "trial"][-1]["status"] == "incompatible"
 
 
-def test_a_resumed_run_counts_finished_attempts_and_notes_the_interrupted_one(tmp_path, monkeypatch):
-    m = manifest()
-    t = lab.trials(m)[2]
-    run, calls = make_run(tmp_path, monkeypatch, m, [None])
-    run.record({"type": "attempt", "trial": t["id"], "attempt": 1, "reason": "oom"})
-    run.state["current"] = {"trial": t["id"], "attempt": 2, "job": 41}  # killed while job 41 ran; backend gone
-    run.trial(t)
-    rows = run.rows()
-    assert rows[1]["interrupted"] and rows[1]["job"] == 41
-    assert calls == [(t["id"], 2, None)]  # the second attempt, run afresh
-    assert rows[-1]["status"] == "passed" and rows[-1]["attempts"] == 2
-
-
 def test_a_blocked_case_is_recorded_without_any_attempt(tmp_path, monkeypatch):
     m = manifest()
     run, calls = make_run(tmp_path, monkeypatch, m, [])
@@ -425,11 +412,13 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
     monkeypatch.setattr(lab, "Sampler", Sampler)
     monkeypatch.setattr(lab, "http", http)
     cancelled = []
-    run.cancel = cancelled.append
+    # What a runner killed at the cancel leaves on disk: the verdict is saved before the DELETE.
+    run.cancel = lambda j: cancelled.append((j, json.loads(run.state_path.read_text())["current"].get("ending")))
+    run.state["current"] = {"trial": "t", "attempt": 1, "job": 7}
     seen = run.observe(7, {**m["cases"][0], "stall_s": 10, "max_s": 1000}, "t", 0.0)
     assert seen["end"] == end
     assert (seen["job"] or {}).get("status") == ("done" if end is None else None)
-    assert cancelled == ([7] if end == "stall" else [])
+    assert cancelled == ([(7, "stall")] if end == "stall" else [])
 
 
 def refusal(code):
@@ -465,7 +454,8 @@ def test_resume_keeps_the_saved_job_of_a_live_backend_unless_the_backend_denies_
 
     monkeypatch.setattr(lab, "http", http)
     run.trial(t)
-    assert calls == [(t["id"], 1, 41 if reattached else None)]
+    # A denied job was still submitted: it used attempt 1, and the fresh job is attempt 2.
+    assert calls == [(t["id"], 1, 41) if reattached else (t["id"], 2, None)]
     assert any(r.get("interrupted") for r in run.rows()) == (not reattached)
 
 
@@ -1070,43 +1060,42 @@ def test_a_resumed_browser_check_leaves_one_valid_receipt_and_journals_its_proce
     assert lab.recover_state(run.rows())["children"] == []
 
 
-@pytest.mark.parametrize("left, job_then, status, reason, checks, submitted", [
-    # The runner stopped after its check wrote browser.json and before the attempt row: read back, never re-run.
-    ("passing check", "done", "passed", None, 0, 0),
-    ("failing check", "done", "failed", "browser", 0, 0),  # a check that ended badly is evidence too
-    # No check completed (killed with the runner, or an earlier job's file) and the job ended
-    # unwatched: a reload can no longer be seen on it, so the trial runs again on a fresh job.
-    ("no check", "done", "passed", None, 1, 1),
-    ("another job's check", "done", "passed", None, 1, 1),
-    ("no check", "running", "passed", None, 1, 0),  # still running: the reattached job gets its check
-])
-def test_a_resumed_browser_trial_is_decided_only_by_evidence_that_survived_the_restart(
-        tmp_path, monkeypatch, left, job_then, status, reason, checks, submitted):
+OOM_ERROR = "OutOfMemoryError('CUDA out of memory')"
+
+
+def scripted_run(tmp_path, monkeypatch, budget, jobs, alive=True):
+    """A Run on the real trial(), attempt() and observe() code, with a scripted backend. `jobs` maps a
+    job id to its status at the resume; a running job ends once its browser check has started or
+    after two more polls, and a job submitted afresh (42 on) runs like one. The browser check is
+    stubbed and passes. Returns the run, its browser case's trial and what the backend saw."""
     m = manifest()
-    m["cases"][0].update(browser="reload", repeats=1)
+    m["cases"][0].update(browser="reload", repeats=1, attempts=budget)
     t = lab.trials(m)[0]
     monkeypatch.setattr(lab, "RUNS", tmp_path)
     run = lab.Run("r", m, None)
     run.backend = StubBackend()
     run.backend.ensure = run.backend.stop = lambda *a: None
-    run.state["current"] = {"trial": t["id"], "attempt": 1, "job": 41}
-    out = run.dir / "browser" / t["id"]
-    out.mkdir(parents=True)
-    if left in ("passing check", "failing check", "another job's check"):
-        (out / "browser.json").write_text(json.dumps(
-            {"ok": left == "passing check", "job": 40 if left == "another job's check" else 41, "steps": [], "errors": []}))
-    jobs, posts, started = {41: job_then}, [], []
+    seen = {"posts": [], "checks": [], "cancels": [], "polls": {}}
 
-    def http(path, body=None, **k):
+    def http(path, body=None, method=None, **k):
         if path == "/health":
             return {"loads": {}, "moves": {}}
         if path == "/jobs":
-            posts.append(body)
-            jobs[42] = "running"
-            return {"id": 42}
+            seen["posts"].append(body)
+            new = max(jobs) + 1
+            jobs[new] = "running"
+            return {"id": new}
         job = int(path.rsplit("/", 1)[-1])
-        now_, jobs[job] = jobs[job], "done" if started else jobs[job]  # a job ends once its check has started
-        return {"id": job, "status": now_, "progress": 0.5, "timings": {"memory": {"peak_reserved_gib": 5.0}}}
+        if method == "DELETE":
+            seen["cancels"].append(job)
+            jobs[job] = "cancelled" if jobs[job] == "running" else jobs[job]
+            return {}
+        polls = seen["polls"][job] = seen["polls"].get(job, 0) + 1
+        status = jobs[job]
+        if status == "running" and (job in seen["checks"] or polls > 2):
+            jobs[job] = "done"
+        return {"id": job, "status": status, "progress": 0.5, "error": OOM_ERROR if status == "failed" else None,
+                "timings": {"memory": {"peak_reserved_gib": 5.0}}}
 
     class Sampler:  # a normal job's host: no spill to be seen in what was sampled
         child = None
@@ -1121,29 +1110,106 @@ def test_a_resumed_browser_trial_is_decided_only_by_evidence_that_survived_the_r
             return {"device_total_gib": 10.0, "device_peak_used_gib": 6.0, "process_shared_peak_gib": 0.05}
 
     def browser_reload(job, trial):
-        started.append(job)
+        seen["checks"].append(job)
         return {"ok": True, "job": job}
 
     monkeypatch.setattr(lab, "http", http)
-    monkeypatch.setattr(lab, "owned", lambda proc: object())
+    monkeypatch.setattr(lab, "owned", lambda proc: object() if alive else None)
     monkeypatch.setattr(lab, "Sampler", Sampler)
     monkeypatch.setattr(lab, "tree_bytes", lambda *a, **k: 0)
     monkeypatch.setattr(lab, "inspect", lambda *a: [])
     monkeypatch.setattr(lab.time, "sleep", lambda s: None)
     run.browser_reload = browser_reload
     run.outputs = lambda job: ("image", [], [])
+    return run, t, seen
+
+
+def resumed_verdict(job_then, left, budget):
+    """What an uninterrupted run records from the same facts, plus the interruption rule: the job's
+    own failure decides a failed or cancelled job; browser evidence decides a finished one; a
+    finished job whose check was lost is an interrupted attempt, which counts against the budget.
+    (status, reason, attempts, jobs submitted, checks run, recovered)"""
+    kept = left in ("passing check", "failing check")
+    if job_then == "failed":
+        return ("failed", "oom", 1, 0, 0, None) if budget == 1 else ("passed", None, 2, 1, 1, None)
+    if job_then == "cancelled":
+        return "failed", "cancelled", 1, 0, 0, None
+    if kept:
+        return ("passed", None, 1, 0, 0, True) if left == "passing check" else ("failed", "browser", 1, 0, 0, True)
+    if job_then == "running":
+        return "passed", None, 1, 0, 1, None
+    return ("unexecuted", "interrupted", 1, 0, 0, None) if budget == 1 else ("passed", None, 2, 1, 1, None)
+
+
+@pytest.mark.parametrize("budget", [1, 2])
+@pytest.mark.parametrize("left", ["no check", "passing check", "failing check", "another job's check"])
+@pytest.mark.parametrize("job_then", ["done", "failed", "cancelled", "running"])
+def test_a_resumed_browser_trial_reaches_the_verdict_an_uninterrupted_run_would_within_its_budget(
+        tmp_path, monkeypatch, job_then, left, budget):
+    run, t, seen = scripted_run(tmp_path, monkeypatch, budget, {41: job_then})
+    run.state["current"] = {"trial": t["id"], "attempt": 1, "job": 41}
+    out = run.dir / "browser" / t["id"]
+    out.mkdir(parents=True)
+    if left != "no check":
+        (out / "browser.json").write_text(json.dumps(
+            {"ok": left == "passing check", "job": 40 if left == "another job's check" else 41, "steps": [], "errors": []}))
     run.trial(t)
     rows = run.rows()
     final = [r for r in rows if r["type"] == "trial"][-1]
-    counted = [r for r in rows if r["type"] == "attempt" and not r.get("interrupted")]
-    assert (final["status"], final["reason"], final["attempts"]) == (status, reason, 1)
-    assert (len(started), len(posts)) == (checks, submitted)
-    assert len(counted) == 1 and counted[0]["job"] == (42 if submitted else 41)
-    assert counted[0]["browser"].get("recovered") is (True if checks == 0 else None)
-    # Sampled from the reattach on, "no spill seen" is no evidence; a fresh job was sampled whole.
-    assert counted[0]["spill"] == ("none" if submitted else "unknown")
-    interrupted = [r for r in rows if r.get("interrupted")]
-    assert [r["job"] for r in interrupted] == ([41] if submitted else [])
+    tried = [r for r in rows if r["type"] == "attempt"]
+    status, reason, attempts, submitted, checks, recovered = resumed_verdict(job_then, left, budget)
+    assert (final["status"], final["reason"], final["attempts"]) == (status, reason, attempts)
+    assert len(tried) == final["attempts"] <= budget
+    assert (len(seen["posts"]), len(seen["checks"])) == (submitted, checks)
+    first = tried[0]
+    assert first["job"] == 41
+    if job_then in ("failed", "cancelled"):  # the job's own failure, classified as when watched
+        assert first["reason"] == {"failed": "oom", "cancelled": "cancelled"}[job_then] and not first.get("interrupted")
+    if job_then == "done" and recovered is None:  # finished unwatched, its check lost
+        assert first["interrupted"] and first["reason"] == "interrupted"
+    if final["status"] == "passed":
+        b, last = tried[-1]["browser"], tried[-1]
+        assert b.get("recovered") is recovered
+        # Sampled from the reattach on, "no spill seen" is no evidence; a fresh job was sampled whole.
+        assert last["spill"] == ("none" if last["job"] != 41 else "unknown")
+
+
+@pytest.mark.parametrize("earlier, now, budget, status, reason, submitted", [
+    # Restarts at the same point do not add attempts: every submitted job is one.
+    ("interrupted", "finished, check lost", 2, "unexecuted", "interrupted", 0),
+    ("interrupted", "backend gone", 2, "unexecuted", "interrupted", 0),
+    ("oom", "finished, check lost", 2, "failed", "oom", 0),  # the last attempt the lab saw end decides
+    ("oom", "backend gone", 2, "failed", "oom", 0),
+    ("interrupted", "finished, check lost", 3, "passed", None, 1),  # budget left: one fresh job
+    ("interrupted", "backend gone", 3, "passed", None, 1),
+])
+def test_restarts_never_take_a_trial_past_its_attempt_budget(tmp_path, monkeypatch, earlier, now, budget, status,
+                                                            reason, submitted):
+    run, t, seen = scripted_run(tmp_path, monkeypatch, budget, {41: "done", 42: "done"}, alive=now != "backend gone")
+    run.record({"type": "attempt", "trial": t["id"], "attempt": 1, "job": 41, "reason": earlier,
+                **({"interrupted": True} if earlier == "interrupted" else {})})
+    run.state["current"] = {"trial": t["id"], "attempt": 2, "job": 42}  # stopped again, on the second job
+    run.trial(t)
+    rows = run.rows()
+    final = [r for r in rows if r["type"] == "trial"][-1]
+    assert (final["status"], final["reason"], final["attempts"]) == (status, reason, 2 + submitted)
+    assert len(seen["posts"]) == submitted and len([r for r in rows if r["type"] == "attempt"]) == 2 + submitted
+
+
+@pytest.mark.parametrize("job_then", ["cancelled", "running"])  # the cancel landed, or the runner stopped before it
+@pytest.mark.parametrize("ending, budget, status, submitted", [
+    ("stall", 1, "timed-out", 0), ("timeout", 1, "timed-out", 0), ("stall", 2, "passed", 1)])
+def test_a_runner_stopped_while_cancelling_a_stalled_job_leaves_the_stall_as_the_verdict(
+        tmp_path, monkeypatch, job_then, ending, budget, status, submitted):
+    run, t, seen = scripted_run(tmp_path, monkeypatch, budget, {41: job_then})
+    run.state["current"] = {"trial": t["id"], "attempt": 1, "job": 41, "ending": ending, "stalled_at": 0.3}
+    run.trial(t)
+    rows = run.rows()
+    first = next(r for r in rows if r["type"] == "attempt")
+    final = [r for r in rows if r["type"] == "trial"][-1]
+    assert (first["job"], first["reason"], first["stalled_at_progress"]) == (41, ending, 0.3)
+    assert final["status"] == status and final["attempts"] == 1 + submitted and len(seen["posts"]) == submitted
+    assert seen["cancels"][:1] == [41]  # a cancel the earlier runner may not have landed is sent again
 
 
 def test_a_reattached_attempt_leaves_what_it_sampled_from_the_middle_of_the_job_unknown():
@@ -1235,7 +1301,8 @@ def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path,
 # Named by a document (docs/lab/results/CURRENT.json), so naming fresh runs does not change the code they measure.
 RESULTS = DOCS / "results"
 _current = json.loads((RESULTS / "CURRENT.json").read_text(encoding="utf-8"))
-FOCUSED_RUN, RESUMED_RUN, RECOVERED_RUN, HISTORY_RUN = (_current[k] for k in ("focused", "resumed", "recovered", "history"))
+FOCUSED_RUN, RESUMED_RUN, RECOVERED_RUN, CANCELLED_RUN, HISTORY_RUN = (
+    _current[k] for k in ("focused", "resumed", "recovered", "cancelled", "history"))
 EXPECTED_FOCUSED = {
     ("anima-baseline", "r0"): ("passed", None), ("anima-baseline", "r1"): ("passed", None),
     ("h3-baseline", "r0"): ("passed", None), ("h3-baseline", "r1"): ("passed", None),
@@ -1296,7 +1363,7 @@ def _close_to_history(trial, history):
     assert abs(now["peak_reserved_gib"] - then["peak_reserved_gib"]) <= 0.25
 
 
-@pytest.mark.parametrize("run", [FOCUSED_RUN, RESUMED_RUN, RECOVERED_RUN])
+@pytest.mark.parametrize("run", [FOCUSED_RUN, RESUMED_RUN, RECOVERED_RUN, CANCELLED_RUN])
 def test_the_current_runs_measured_the_checked_out_code(run):
     report = _report(run)
     assert stale(report["source"]) == [] and stale(report["reported_by"]) == []
@@ -1375,3 +1442,18 @@ def test_the_runner_killed_after_its_browser_check_completed_kept_that_check():
     assert m["device_peak_used_gib"] is m["ram_available_min_gib"] is m["disk_delta_gib"] is None
     assert m["peak_reserved_gib"] is not None and m["total_s"] is not None  # the job's own record covers it whole
     _close_to_history(second, _trials(_report(HISTORY_RUN))[("h3-baseline", "r1")])
+
+
+def test_the_runner_killed_while_cancelling_a_stalled_job_kept_the_stall_and_its_budget():
+    """Killed once the watchdog's stall verdict was saved and before the attempt row (killresume.py,
+    outside the lab's code): the resume recorded that stall, not the `cancelled` its own DELETE
+    left, retried within the two-attempt budget, and the trial timed out as an uninterrupted one does."""
+    report = _report(CANCELLED_RUN)
+    killed = json.loads((RESULTS / f"{CANCELLED_RUN}-kill.json").read_text(encoding="utf-8"))["killed"]
+    assert killed["boundary"] == "after the stall verdict was saved, before the attempt row"
+    assert killed["ending"] == "stall" and killed["attempt_rows"] == 0
+    trial = _trials(report)[("fault-stalled-service", "r0")]
+    assert trial["trial"] == killed["trial"]
+    assert (trial["status"], trial["reason"], trial["attempts"]) == ("timed-out", "stall", 2)
+    assert trial["attempt_reasons"] == ["stall", "stall"] and trial["expected_fault_seen"]
+    assert report["counts"]["timed-out"] == 1 and report["denominator"] == 32 and _all_started_stopped(report)
