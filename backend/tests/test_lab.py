@@ -230,7 +230,7 @@ def test_an_expected_fault_is_a_blocker_only_when_a_different_failure_happened()
 
 
 class StubBackend:
-    pid, proc, env, boots = None, None, None, 0
+    pid, proc, env, boots, jobs_since_boot = None, None, None, 0, 0
 
     def alive(self):
         return False
@@ -456,6 +456,21 @@ def test_ensure_keeps_its_own_backend_and_never_judges_it_by_a_slow_reply(monkey
 
 
 # ---- checkpoint and journal across a killed runner -----------------------------------------------
+
+@pytest.mark.parametrize("server, jobs, fresh_after_resume", [
+    ({"pid": 5, "created": 1.0}, 1, False),  # the kept backend already ran a job: the next one is warm
+    ({"pid": 5, "created": 1.0}, 0, True),
+    (None, 3, True),  # no backend recorded: whatever starts next is a fresh process
+])
+def test_a_resumed_run_keeps_what_its_backend_has_already_run(tmp_path, monkeypatch, server, jobs, fresh_after_resume):
+    m = manifest()
+    monkeypatch.setattr(lab, "RUNS", tmp_path)
+    run = lab.Run("r", m, None)
+    run.backend.proc, run.backend.jobs_since_boot = server, jobs
+    run.save_state(current={"trial": "t", "attempt": 1, "job": 9})
+    again = lab.Run("r", m, None)  # the runner killed and started again
+    assert (again.backend.jobs_since_boot == 0) == fresh_after_resume
+
 
 def test_a_checkpoint_write_cut_short_leaves_the_previous_checkpoint(tmp_path, monkeypatch):
     m = manifest()

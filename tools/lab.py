@@ -643,7 +643,9 @@ class Backend:
         self.proc: dict | None = state.get("server")  # ident() of the process this run started
         self.env: dict | None = state.get("server_env")
         self.boots = state.get("boots", 0)
-        self.jobs_since_boot = 0
+        # Checkpointed with the process: a resumed run keeps a backend that already ran jobs, and its
+        # next job is warm, not the first of a fresh process.
+        self.jobs_since_boot = state.get("jobs_since_boot", 0) if self.proc else 0
 
     @property
     def pid(self) -> int | None:
@@ -829,7 +831,7 @@ class Run:
 
     def save_state(self, **kw) -> None:
         self.state.update(kw, server=self.backend.proc, server_env=self.backend.env, boots=self.backend.boots,
-                          vite=self.vite)
+                          jobs_since_boot=self.backend.jobs_since_boot, vite=self.vite)
         write_atomic(self.state_path, json.dumps(self.state, indent=1))
 
     def record(self, row: dict) -> None:
