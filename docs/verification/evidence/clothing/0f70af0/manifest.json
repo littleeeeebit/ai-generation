@@ -1,0 +1,71 @@
+{
+ "version": 1,
+ "owner": "implementation agent on the local Windows host",
+ "certification": "Executed owner receipts; independent server certification is not claimed",
+ "text_hash_format": "UTF-8 with LF line endings",
+ "head": "0f70af0b96dd852a11999a7381707f010d831521",
+ "runtime_inputs": {
+  "backend/studio": "4821cac456d32db3717198094762206a8a08fd4d",
+  "backend/tests/fixtures": "d005a157a2e434344621ad378077ef2fae571e02",
+  "frontend": "e5d139be124bba6cd10ac68a6610703591e3610f",
+  "tools": "1538e333440f8fb6aab54c564ca2c970b5f8788c",
+  "assets": "a396677731e167e7713a5debd81c418240925205",
+  "requirements.txt": "750a585ebc8d19d0873f5aed594f1fc381c70b0f",
+  "verification.json": "f6c9c11e474b65eba7457d7eea1642b32a75472e"
+ },
+ "packets": [
+  {
+   "flow": "comic-boundary-editor",
+   "files": {
+    "receipt.json": "7777134b55ba00cb1459613d3331366187a2e79392f5ce2766877500a58961c0",
+    "browser-boundaries.json": "6ce7d7ed7e053e6c107a9b0c79980a3ea92287b70d16f4ba19b8c99ab10c0f8a",
+    "measurements.json": "41efa9826df7ae9478178a7bebf3e1c08cf52d8f6e7fccff05360226f82e075a",
+    "engine-calls.json": "4f3def565ee8062fb99ea115e35204f4323c4765538c3f773b7f159765049774",
+    "composition-editor.png": "3b35e2de0027b18445b7a425039b75bbe4820d3895bf770f410c355d4d6c7b39",
+    "composition-preview.png": "30dc0f1a92f597517ad7793640788e6e6badd79aa5b1dc94978a97dec1272107",
+    "composition.png": "01f1ae3f2aafc5995cb52b891828fa48bd823cc8b91d20a6a393c9a7b8e07290",
+    "composition.svg": "7fb69e90d1522794adfad4ac5256ca7a0fcaa3e9fdbabcf513856f0f301c229d",
+    "frame-redraw-editor.png": "34aca7ec4b328bf067fb84c57f1ca67b0b2007be5915359a18f6c1f16dddacb8",
+    "frame-redraw-preview.png": "314ff02ba2eb31406d5d7271c77da82adcc86b37737ee55e3f71a2f3a3451d49",
+    "frame-redraw.png": "ce422d6fb5a2b1d33d58022b1dc5765e9208ffec665a71d9dc19f1dca13db219",
+    "frame-redraw.svg": "5ebb084fefc4ed0944b9d203be919de06cbce48f3874ff8ac339771b42e209c6",
+    "assembled-editor.png": "209672a0a94ad09d87660f659a0acea527b38afaeae92d6a21eec25e8003d2e9",
+    "assembled-preview.png": "0984f906d0f26af5bb283dbf2d8d1c33b973f809e91f62054e4b13a7f3c409a6",
+    "assembled.png": "239deab8c2a1ef47f7b314f3de44d503080a690a1148fa92a8033a6d666e3320",
+    "assembled.svg": "00b4158d011df7ae923a560e7d66845942dd91c6e8f2de8eecdb6ac1ed288d96"
+   }
+  },
+  {
+   "flow": "comic-clothing-editor",
+   "files": {
+    "receipt.json": "01fc9f8f6c2362c6d6dbef01749388669d7ece856304e5b60e7559b152fae4ae",
+    "browser-clothing.json": "791f658818b0978b059e0e3dd9f457e477ff5bca1277c17c2352243da44fcce3",
+    "clothing-editor.png": "6859d8428fe891cfb29dacbe759e2dffe608e57f9fde9f3ad65389db0fdd9765",
+    "wardrobe.png": "3ad97c8955e9884b9ba0e763ba4e86b30204387f49f4534c109a07087632de14",
+    "wardrobe-layered.zip": "f801034c8a4dbc0fe4d2f80331e5a20653bd9febdd1e9f607f6d2912b26f15c1"
+   }
+  },
+  {
+   "flow": "comic-dialogue-editor",
+   "files": {
+    "receipt.json": "6126cec81dbc277758ab6d82bf7675adc03d63ed0e9f8c8411b0e3e728479e70",
+    "export-readback.json": "512ba1a36af5f48992e5cae9249d68183c5a921b8b451dbeb0abca0178ef436e",
+    "serve-calls.json": "3c403739a7a32faddb3d2f0be5347d69593789a3ca9a8fcd147885dac9b4c528",
+    "episode-reopened.json": "489ce5628e8d21e151e5736d6b5b3fad67b0ec4d36dd8834a87e6e151e323fad",
+    "dialogue-lettered.png": "85baa89be7af6c3faf4bdaad6090101e4470c6883bcbe973ab765d7c12f8c4de",
+    "dialogue-lettered.svg": "48cf07a76bbd9dd22aa5c02601a9c6d115c0c50a984b4bf7ff6211ab6032a72e",
+    "browser-generate.json": "70142ee2e1d8805df4904b8ca4dc0129f025c14618e6c553aa8f9c4ec102d951",
+    "browser-generate.png": "dafd86610519baa2c0bfd3725ebf401a7781c1390048e6a17b5ccdf5808775f9",
+    "browser-accept.json": "dce8f67bb151c1afcdda62db71383344a58d52216b9958dd6e91246f048f2aac",
+    "browser-accept.png": "ae776390e4c71ceea874d0ea8a598fbd42c6ab2fca43e0ccc9078fe51ad184d3",
+    "browser-export.json": "df65d47fc97fcfe7b7c0edb8151e6ed00b4d60679f3b43aaac84b7bd721b3931",
+    "browser-export.png": "3cb3b77c4306f864634f8106ab2af54a6891d9c4732adba0abf9e0fbea6a4b08"
+   }
+  }
+ ],
+ "offline_files": {
+  "offline.txt": "05c6bb8c4e8a05a9c5e8e19cf63e813aeb62c3fef16788eaf19cf1ed9e5a1309",
+  "offline.xml": "36d57cb2e5533b6f7d66248092e05c1286d2d87291a22a318b9affd88442b663",
+  "offline.json": "abc6a0c161f8c01c711a4a9ac4d71b22ab721c554d697254bc4d61c2128d59b6"
+ }
+}
