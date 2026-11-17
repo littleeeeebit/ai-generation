@@ -82,6 +82,7 @@ class JobQueue:
         self._running: dict[int, threading.Event] = {}
         self._task: asyncio.Task | None = None
         self._peak: float | None = None  # the running job's peak VRAM in GiB (_drain_peak)
+        self._peak_reserved: float | None = None  # and the caching allocator's peak reserve
 
     async def start(self) -> None:
         self.store.fail_interrupted()
@@ -142,6 +143,7 @@ class JobQueue:
         ctx.with_store = lambda fn: self._on_loop(loop, lambda: fn(self.store))
         self._running[id] = ctx.cancel
         rec, t0 = timing.Recorder(), time.perf_counter()
+        self._peak = self._peak_reserved = None  # a job refused before its pipeline ran reports none
         try:
             try:
                 pipeline = self.pipelines[job.pipeline]
@@ -161,7 +163,7 @@ class JobQueue:
                 await asyncio.to_thread(timing.run, rec, self._tag_saved, loop, self._saved.pop(id, []))
             except Exception:
                 log.exception("tagging what job %s saved failed", id)  # the job keeps its ending
-            self._set(id, **end, timings=rec.summary(time.perf_counter() - t0, self._peak))
+            self._set(id, **end, timings=rec.summary(time.perf_counter() - t0, self._peak, self._memory()))
         finally:
             self._saved.pop(id, None)
             del self._running[id]
@@ -171,7 +173,7 @@ class JobQueue:
         """_drain, with the job's peak allocated VRAM kept in `_peak` (None without CUDA)."""
         torch = sys.modules.get("torch")
         cuda = torch is not None and torch.cuda.is_available()
-        self._peak = None
+        self._peak = self._peak_reserved = None
         if cuda:
             torch.cuda.reset_peak_memory_stats()
         try:
@@ -179,6 +181,17 @@ class JobQueue:
         finally:
             if cuda:
                 self._peak = torch.cuda.max_memory_allocated() / 2**30
+                self._peak_reserved = torch.cuda.max_memory_reserved() / 2**30
+
+    def _memory(self) -> dict[str, float] | None:
+        """The job's reserve peak and what stays on the GPU after it, read after the job's last
+        GPU work (its tagging); None without CUDA or for a job that never reached its pipeline."""
+        torch = sys.modules.get("torch")
+        if torch is None or not torch.cuda.is_available() or self._peak_reserved is None:
+            return None
+        return {"peak_reserved_gib": self._peak_reserved,
+                "resident_allocated_gib": torch.cuda.memory_allocated() / 2**30,
+                "resident_reserved_gib": torch.cuda.memory_reserved() / 2**30}
 
     def _step(self, job: Job, loop, ctx: RunContext, name: str, request: dict, span) -> list[int]:
         """A recipe step, called from the GPU thread: validated and saved on the event loop (the

@@ -1,0 +1,7098 @@
+{
+ "upstreams": {
+  "panorama-stickers": "6db991a7ef077170ce51a2f32e29737678285183",
+  "freefield": "f0c2358a46c7008ff8503d4324b6cc8bc7657e75",
+  "comfyui-freefield": "56c2f6bb435510d1bb36b6c6218488052d974381"
+ },
+ "panorama": {
+  "nodes": [
+   {
+    "id": "PanoramaStickers",
+    "display_name": "Panorama Stickers",
+    "file": "nodes.py",
+    "inputs": [
+     "output_preset",
+     "coverage",
+     "bg_color",
+     "state_json",
+     "bg_erp",
+     "sticker_image",
+     "sticker_state"
+    ],
+    "outputs": [
+     "cond_erp",
+     "mask"
+    ],
+    "task": "impl-pano-panoramastickers",
+    "model_free": true,
+    "acceptance": {
+     "observable": "PanoramaStickers runs in the studio's port with the upstream test state and returns cond_erp, mask matching the ComfyUI node's output for the same state"
+    }
+   },
+   {
+    "id": "PanoramaCutout",
+    "display_name": "Panorama Cutout",
+    "file": "nodes.py",
+    "inputs": [
+     "erp_image",
+     "coverage",
+     "state_json",
+     "output_megapixels"
+    ],
+    "outputs": [
+     "rect_image",
+     "sticker_state_json",
+     "mask"
+    ],
+    "task": "impl-pano-panoramacutout",
+    "model_free": true,
+    "acceptance": {
+     "observable": "PanoramaCutout runs in the studio's port with the upstream test state and returns rect_image, sticker_state_json, mask matching the ComfyUI node's output for the same state"
+    }
+   },
+   {
+    "id": "PanoramaPreview",
+    "display_name": "Panorama Preview (legacy)",
+    "file": "nodes.py",
+    "inputs": [
+     "erp_image",
+     "coverage"
+    ],
+    "outputs": [
+     "image"
+    ],
+    "task": "impl-pano-panoramapreview",
+    "model_free": true,
+    "acceptance": {
+     "observable": "PanoramaPreview runs in the studio's port with the upstream test state and returns image matching the ComfyUI node's output for the same state"
+    }
+   },
+   {
+    "id": "PanoramaPreviewNode",
+    "display_name": "Panorama Preview",
+    "file": "preview_node.py",
+    "inputs": [
+     "source",
+     "background_range"
+    ],
+    "outputs": [],
+    "task": "impl-pano-panoramapreviewnode",
+    "model_free": true,
+    "acceptance": {
+     "observable": "PanoramaPreviewNode runs in the studio's port with the upstream test state and returns its ui payload matching the ComfyUI node's output for the same state"
+    }
+   },
+   {
+    "id": "PanoramaSeamPrep",
+    "display_name": "Panorama Seam Prep",
+    "file": "seam_prep.py",
+    "inputs": [
+     "image",
+     "seam_width_px",
+     "seam_center_offset_px",
+     "mask_blur_px"
+    ],
+    "outputs": [
+     "image",
+     "mask",
+     "mask_blurred"
+    ],
+    "task": "impl-pano-panoramaseamprep",
+    "model_free": true,
+    "acceptance": {
+     "observable": "PanoramaSeamPrep runs in the studio's port with the upstream test state and returns image, mask, mask_blurred matching the ComfyUI node's output for the same state"
+    }
+   },
+   {
+    "id": "PanoramaStudio",
+    "display_name": "Panorama Studio",
+    "file": "studio_node.py",
+    "inputs": [
+     "scene",
+     "background",
+     "world",
+     "sticker",
+     "sticker_state",
+     "background_color",
+     "background_range",
+     "megapixels",
+     "multiple",
+     "state_json"
+    ],
+    "outputs": [
+     "scene",
+     "first_frame",
+     "first_frame_mask",
+     "video",
+     "sticker_state"
+    ],
+    "task": "impl-pano-panoramastudio",
+    "model_free": true,
+    "acceptance": {
+     "observable": "PanoramaStudio runs in the studio's port with the upstream test state and returns scene, first_frame, first_frame_mask, video, sticker_state matching the ComfyUI node's output for the same state"
+    }
+   }
+  ],
+  "capabilities": [
+   {
+    "id": "paste-to-erp",
+    "what": "Paste images anywhere on a 360° panorama and shoot an ERP with the background colour around them",
+    "source": "README: Main uses 1",
+    "model_free": true,
+    "task": "impl-pano-paste-to-erp",
+    "acceptance": {
+     "observable": "two stickers placed at known yaw/pitch appear at those pixel centres in a 2:1 ERP; the rest is the background colour"
+    }
+   },
+   {
+    "id": "erp-outpaint",
+    "what": "Fill the panorama around pasted images with a panorama LoRA (Qwen-Image 2.1)",
+    "source": "README: Main uses 1, step 3",
+    "model_free": false,
+    "task": "impl-pano-erp-outpaint",
+    "acceptance": {
+     "observable": "the ERP's masked area is repainted and its left/right edges match within a seam tolerance"
+    }
+   },
+   {
+    "id": "frame-cutout",
+    "what": "Shoot part of a panorama with a Frame (perspective) camera",
+    "source": "README: Main uses 2",
+    "model_free": true,
+    "task": "impl-pano-frame-cutout",
+    "acceptance": {
+     "observable": "a perspective shot at a given yaw/pitch/FOV matches a reference reprojection of the ERP within 1 px RMS"
+    }
+   },
+   {
+    "id": "sticker-state-return",
+    "what": "Put a fixed shot back where it was shot through sticker_state",
+    "source": "README: Main uses 2, step 3",
+    "model_free": true,
+    "task": "impl-pano-sticker-state-return",
+    "acceptance": {
+     "observable": "a shot returned through sticker_state reprojects onto the source ERP with < 1 px drift"
+    }
+   },
+   {
+    "id": "world-reshoot",
+    "what": "Turn an image or video into 3D (MoGe 3) and shoot it from another angle",
+    "source": "README: Main uses 3",
+    "model_free": false,
+    "task": "impl-pano-world-reshoot",
+    "acceptance": {
+     "observable": "a camera translated from the source pose produces a shot whose disocclusion mask is non-empty and whose overlap matches the source"
+    }
+   },
+   {
+    "id": "world-mesh-splat",
+    "what": "Place meshes and Gaussian splats in the World with parallax",
+    "source": "README: Panorama Studio inputs",
+    "model_free": true,
+    "task": "impl-pano-world-mesh-splat",
+    "acceptance": {
+     "observable": "a mesh at a known position shifts by the expected parallax when the camera moves"
+    }
+   },
+   {
+    "id": "keyframes-video",
+    "what": "Move stickers and the camera with keyframes on a timeline; the video output holds every frame",
+    "source": "README: Make a video",
+    "model_free": true,
+    "task": "impl-pano-keyframes-video",
+    "acceptance": {
+     "observable": "a two-keyframe camera move yields frame_count = length × fps frames with the interpolated pose at the midpoint"
+    }
+   },
+   {
+    "id": "video-background",
+    "what": "Use a video as the background panorama",
+    "source": "README: Make a video",
+    "model_free": true,
+    "task": "impl-pano-video-background",
+    "acceptance": {
+     "observable": "an N-frame background video yields an N-frame output in step with it"
+    }
+   },
+   {
+    "id": "paint-mask",
+    "what": "Paint and draw masks in the editor and shoot them",
+    "source": "README: Panorama Studio editor",
+    "model_free": true,
+    "task": "impl-pano-paint-mask",
+    "acceptance": {
+     "observable": "a painted stroke appears in first_frame and its mask in first_frame_mask"
+    }
+   },
+   {
+    "id": "erp-180",
+    "what": "Shoot 180° as well as 360° panoramas",
+    "source": "studio_node.py: background_range",
+    "model_free": true,
+    "task": "impl-pano-erp-180",
+    "acceptance": {
+     "observable": "background_range 180 yields a 1:1 equirectangular half-sphere"
+    }
+   },
+   {
+    "id": "scene-chaining",
+    "what": "Carry one Studio's scene into another and edit upstream objects as overrides",
+    "source": "README: scene input; 2.0.3 notes",
+    "model_free": true,
+    "task": "impl-pano-scene-chaining",
+    "acceptance": {
+     "observable": "a downstream Studio reproduces the upstream shot when unchanged and applies an override when changed"
+    }
+   },
+   {
+    "id": "preview",
+    "what": "Look around panorama images, videos or a scene in a separate window",
+    "source": "README: Panorama Preview",
+    "model_free": true,
+    "task": "impl-pano-preview",
+    "acceptance": {
+     "observable": "the preview node returns its ui payload for an image, a video and a scene without error"
+    }
+   },
+   {
+    "id": "seam-prep",
+    "what": "Move the left-right seam to the centre and make a seam-fix mask",
+    "source": "README: Panorama Seam Prep",
+    "model_free": true,
+    "task": "impl-pano-seam-prep",
+    "acceptance": {
+     "observable": "the output is the input rolled by width/2 (+ offset) and the mask covers seam_width_px around the centre"
+    }
+   },
+   {
+    "id": "legacy-nodes",
+    "what": "The earlier Stickers, Cutout and Preview (legacy) nodes still work",
+    "source": "README: Other nodes",
+    "model_free": true,
+    "task": "impl-pano-legacy-nodes",
+    "acceptance": {
+     "observable": "each legacy node runs its own example state without error"
+    }
+   },
+   {
+    "id": "h3-crossview",
+    "what": "Fill what the original camera never saw with MiniMax H3 Ref2VA (Pika H3 Flex + CrossView-Warp LoRA)",
+    "source": "README: Workflows, pika-h3-flex-moge3-crossview.json",
+    "model_free": false,
+    "task": "impl-pano-h3-crossview",
+    "acceptance": {
+     "observable": "a reshot clip's disoccluded regions are filled; frame count, fps and audio follow the H3 contract"
+    }
+   },
+   {
+    "id": "ltx-360vr",
+    "what": "Make a 360° VR video with LTX-2 in three stages",
+    "source": "example_workflows/LTX-2.3_360vr_distilled_3stage.json",
+    "model_free": false,
+    "task": "impl-pano-ltx-360vr",
+    "acceptance": {
+     "observable": "a 2:1 video whose left and right edges match within a seam tolerance in every frame"
+    }
+   }
+  ],
+  "workflows": [
+   {
+    "id": "LTX-2.3_360vr_distilled_3stage.json",
+    "node_types": [
+     "CFGGuider",
+     "CLIPTextEncode",
+     "CheckpointLoaderSimple",
+     "ComfyMathExpression",
+     "EmptyLTXVLatentVideo",
+     "KSamplerSelect",
+     "LTXAVTextEncoderLoader",
+     "LTXVAudioVAEDecode",
+     "LTXVAudioVAELoader",
+     "LTXVConcatAVLatent",
+     "LTXVConditioning",
+     "LTXVEmptyLatentAudio",
+     "LTXVLatentUpsampler",
+     "LTXVSeparateAVLatent",
+     "LatentUpscaleModelLoader",
+     "LoraLoaderModelOnly",
+     "ManualSigmas",
+     "PanoramaCutout",
+     "PanoramaPreview",
+     "PrimitiveInt",
+     "RandomNoise",
+     "SamplerCustomAdvanced",
+     "VAEDecodeTiled",
+     "VHS_VideoCombine"
+    ],
+    "models": [
+     "gemma_3_12B_it.safetensors",
+     "ltx-2-19b-dev-fp8.safetensors",
+     "ltx-2-19b-distilled-lora-384.safetensors",
+     "ltx-2-spatial-upscaler-x2-1.0.safetensors"
+    ],
+    "tasks": [
+     "impl-ltx2-19b",
+     "impl-pano-panoramacutout",
+     "impl-pano-panoramapreview"
+    ],
+    "ampere": [
+     "ltx-2-19b-dev-fp8.safetensors: FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+    ],
+    "acceptance": {
+     "observable": "the studio's port of LTX-2.3_360vr_distilled_3stage.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
+    }
+   },
+   {
+    "id": "pika-h3-flex-moge3-crossview.json",
+    "node_types": [
+     "BasicGuider",
+     "CLIPLoader",
+     "ComfyMathExpression",
+     "CreateVideo",
+     "GetImageSize",
+     "GetVideoComponents",
+     "KSamplerSelect",
+     "LoadMoGeModel",
+     "LoraLoaderModelOnly",
+     "ManualSigmas",
+     "MiniMaxH3AddGuide",
+     "MiniMaxH3ReferenceToVideo",
+     "MoGeInference",
+     "ModelAttentionBackend",
+     "PanoramaStudio",
+     "PrimitiveFloat",
+     "RandomNoise",
+     "ResizeImageMaskNode",
+     "SamplerCustomAdvanced",
+     "SaveVideo",
+     "UNETLoader",
+     "VAEDecode",
+     "VAEDecodeAudio",
+     "VAELoader",
+     "VHS_LoadVideo"
+    ],
+    "models": [
+     "MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1_3500.safetensors",
+     "minimax_h3_audio_vae_fp32.safetensors",
+     "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+     "minimax_h3_video_vae_int8_convrot.safetensors",
+     "moge_3_vitg_fp16.safetensors",
+     "pika_h3_flex_ref2va_v1_bf16.safetensors",
+     "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    ],
+    "tasks": [
+     "impl-aux-moge3",
+     "impl-h3-official",
+     "impl-pano-panoramastudio"
+    ],
+    "ampere": [
+     "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors: NVFP4 needs Blackwell (compute capability 10+): incompatible here; an INT8 file is a declared substitution"
+    ],
+    "acceptance": {
+     "observable": "the studio's port of pika-h3-flex-moge3-crossview.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
+    }
+   },
+   {
+    "id": "qwen-image-2.1-360-erp-outpaint.json",
+    "node_types": [
+     "CLIPLoader",
+     "EmptyLatentImage",
+     "GetImageSize",
+     "KSampler",
+     "LoraLoaderModelOnly",
+     "PanoramaPreviewNode",
+     "PanoramaStudio",
+     "SaveImage",
+     "TextEncodeQwenImage21",
+     "UNETLoader",
+     "VAEDecode",
+     "VAELoader"
+    ],
+    "models": [
+     "qwen3vl_8b_int8_convrot.safetensors",
+     "qwen_image_2.1_int8_convrot.safetensors",
+     "qwen_image_2.1_vae_bf16.safetensors",
+     "qwen_image_2_1_360_panorama_outpaint_lora_v0_1.safetensors"
+    ],
+    "tasks": [
+     "impl-pano-panoramapreviewnode",
+     "impl-pano-panoramastudio",
+     "impl-qwen-image-21"
+    ],
+    "ampere": [],
+    "acceptance": {
+     "observable": "the studio's port of qwen-image-2.1-360-erp-outpaint.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
+    }
+   },
+   {
+    "id": "qwen-image-2.1-moge3-anyangle.json",
+    "node_types": [
+     "CLIPLoader",
+     "EmptyLatentImage",
+     "GetImageSize",
+     "KSampler",
+     "LoadImage",
+     "LoadMoGeModel",
+     "LoraLoaderModelOnly",
+     "MoGeInference",
+     "PanoramaStudio",
+     "SaveImage",
+     "TextEncodeQwenImage21",
+     "UNETLoader",
+     "VAEDecode",
+     "VAELoader"
+    ],
+    "models": [
+     "QI2.1_AnyAngle.safetensors",
+     "moge_3_vitg_fp16.safetensors",
+     "qwen3vl_8b_int8_convrot.safetensors",
+     "qwen_image_2.1_int8_convrot.safetensors",
+     "qwen_image_2.1_vae_bf16.safetensors"
+    ],
+    "tasks": [
+     "impl-aux-moge3",
+     "impl-pano-panoramastudio",
+     "impl-qwen-image-21"
+    ],
+    "ampere": [],
+    "acceptance": {
+     "observable": "the studio's port of qwen-image-2.1-moge3-anyangle.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
+    }
+   },
+   {
+    "id": "qwen-image-2.1-panorama-cutout.json",
+    "node_types": [
+     "CLIPLoader",
+     "EmptyLatentImage",
+     "GetImageSize",
+     "KSampler",
+     "LoadImage",
+     "PanoramaStudio",
+     "SaveImage",
+     "TextEncodeQwenImage21",
+     "UNETLoader",
+     "VAEDecode",
+     "VAELoader"
+    ],
+    "models": [
+     "qwen3vl_8b_int8_convrot.safetensors",
+     "qwen_image_2.1_int8_convrot.safetensors",
+     "qwen_image_2.1_vae_bf16.safetensors"
+    ],
+    "tasks": [
+     "impl-pano-panoramastudio",
+     "impl-qwen-image-21"
+    ],
+    "ampere": [],
+    "acceptance": {
+     "observable": "the studio's port of qwen-image-2.1-panorama-cutout.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
+    }
+   },
+   {
+    "id": "qwen-image-2.1-panorama-with-3d.json",
+    "node_types": [
+     "CLIPLoader",
+     "EmptyLatentImage",
+     "GetImageSize",
+     "KSampler",
+     "LoadImage",
+     "PanoramaStudio",
+     "SaveImage",
+     "TextEncodeQwenImage21",
+     "UNETLoader",
+     "VAEDecode",
+     "VAELoader"
+    ],
+    "models": [
+     "qwen3vl_8b_int8_convrot.safetensors",
+     "qwen_image_2.1_int8_convrot.safetensors",
+     "qwen_image_2.1_vae_bf16.safetensors"
+    ],
+    "tasks": [
+     "impl-pano-panoramastudio",
+     "impl-qwen-image-21"
+    ],
+    "ampere": [],
+    "acceptance": {
+     "observable": "the studio's port of qwen-image-2.1-panorama-with-3d.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
+    }
+   }
+  ]
+ },
+ "freefield": {
+  "apps": [
+   {
+    "id": "ai-influencer",
+    "name": "AI Influencer",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "AI Influencer",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {},
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run ai-influencer in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "ai-influencer-photo",
+    "name": "AI Influencer · Your Photo",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "AI Influencer (your photo)",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "haircolor": "Platinum hair.",
+      "accessory": [
+       "Glasses."
+      ],
+      "scene": "Tasting a dish at a busy street food stall at night."
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run ai-influencer-photo in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "angles",
+    "name": "Angles",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Angles 2.0",
+    "tasks": [
+     "impl-qwen-image-edit-2509"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+      "phase": "denoise",
+      "gb": 20.43,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "phase": "encode",
+      "gb": 9.38,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/vae/qwen_image_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.85,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "镜头转换.safetensors",
+      "phase": "denoise",
+      "gb": 0.24,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run angles in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "asmr-host",
+    "name": "ASMR Host",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "ASMR Host",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "9:16 (Portrait Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run asmr-host in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "asmr-product",
+    "name": "ASMR Product",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "ASMR Add-On",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "9:16 (Portrait Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run asmr-product in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "asmr-whisper",
+    "name": "ASMR Whisper",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "ASMR Classic",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "9:16 (Portrait Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run asmr-whisper in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "behind-the-scenes",
+    "name": "Behind the Scenes",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Behind the Scenes",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "16:9 (Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run behind-the-scenes in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "billboard",
+    "name": "Billboard",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Billboard Ad",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run billboard in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "breakdown",
+    "name": "Breakdown",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Breakdown",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run breakdown in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "brick-toy",
+    "name": "Brick Toy",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Brick Cube",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run brick-toy in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "bullet-time-scene",
+    "name": "Bullet Time Scene",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Bullet Time Scene",
+    "tasks": [
+     "impl-wan21-i2v"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors",
+      "phase": "denoise",
+      "gb": 16.4,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "phase": "encode",
+      "gb": 6.74,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/clip_vision/clip_vision_h.safetensors",
+      "phase": "encode",
+      "gb": 1.26,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/vae/wan_2.1_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.74,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Wan21_I2V_rotation_000003750.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "subject": "a parkour athlete in a black t-shirt leaping between two rooftops"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run bullet-time-scene in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "bullet-time-splash",
+    "name": "Bullet Time Splash",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Bullet Time Splash",
+    "tasks": [
+     "impl-flux3-klein",
+     "impl-wan21-i2v"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors",
+      "phase": "denoise",
+      "gb": 16.4,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "phase": "encode",
+      "gb": 6.74,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/clip_vision/clip_vision_h.safetensors",
+      "phase": "encode",
+      "gb": 1.26,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/vae/wan_2.1_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.74,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Wan21_I2V_rotation_000003750.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "subject": "a sprinter in a teal singlet and black shorts"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run bullet-time-splash in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "bullet-time-white",
+    "name": "Bullet Time White",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Bullet Time White",
+    "tasks": [
+     "impl-flux3-klein",
+     "impl-wan21-i2v"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors",
+      "phase": "denoise",
+      "gb": 16.4,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "phase": "encode",
+      "gb": 6.74,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/clip_vision/clip_vision_h.safetensors",
+      "phase": "encode",
+      "gb": 1.26,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/vae/wan_2.1_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.74,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Wan21_I2V_rotation_000003750.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "subject": "a man in a red jacket, jeans and white sneakers"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run bullet-time-white in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "burning-sunset",
+    "name": "Burning Sunset",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Burning Sunset",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run burning-sunset in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "cafe-60s",
+    "name": "60s Cafe",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "60s Cafe",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run cafe-60s in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "camera-copy",
+    "name": "Camera Copy",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Camera Controls",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "LTX2.3-22B_IC-LoRA-Cameraman_v2_14000.safetensors",
+      "phase": "denoise",
+      "gb": 0.65,
+      "license": "Research only, non-commercial (see model card)"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "clip": "test/clip.mp4",
+      "size": 512
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run camera-copy in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "camera-moves",
+    "name": "Camera Moves",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Camera Controls",
+    "tasks": [
+     "impl-wan22-fun-camera"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/wan2.2_fun_camera_high_noise_14B_fp8_scaled.safetensors",
+      "phase": "denoise",
+      "gb": 15.3,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/diffusion_models/wan2.2_fun_camera_low_noise_14B_fp8_scaled.safetensors",
+      "phase": "denoise2",
+      "gb": 15.3,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "phase": "encode",
+      "gb": 6.74,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/vae/wan_2.1_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+      "phase": "denoise",
+      "gb": 1.23,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+      "phase": "denoise2",
+      "gb": 1.23,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "width": 480,
+      "height": 480,
+      "frames": 49
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run camera-moves in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "chameleon",
+    "name": "Chameleon",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Chameleon",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx2.3-transition.safetensors",
+      "phase": "denoise",
+      "gb": 0.39,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "aux",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "aux",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "aux",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 4,
+      "aspect": "landscape",
+      "colors": "bright white with bold red patches"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run chameleon in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "character",
+    "name": "Consistent Character",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Soul ID",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "reference": "test/portrait.png",
+      "scene": "on a beach at sunset"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run character in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "character-3",
+    "name": "Character (3 Photos)",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Soul ID",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "photo1": "test/portrait.png",
+      "photo2": "test/second.png",
+      "photo3": "test/third.png",
+      "scene": "on a beach"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run character-3 in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "character-swap",
+    "name": "Character Swap",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Character Swap",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "image2": "test/second.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run character-swap in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "cinema-studio",
+    "name": "Cinema Studio",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Cinematic Cameras",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "prompt": "a lighthouse in a storm"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run cinema-studio in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "cinema-video",
+    "name": "Cinema Studio Video",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Cinema Studio (video)",
+    "tasks": [
+     "impl-flux3-klein",
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "prompt": "a lighthouse on a cliff at dusk",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      },
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run cinema-video in the studio with these inputs and seed 1; the job ends done and returns image and video passing the checks"
+    }
+   },
+   {
+    "id": "cloud-surf",
+    "name": "Cloud Surf",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Cloud Surf",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx2.3-transition.safetensors",
+      "phase": "denoise",
+      "gb": 0.39,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "aux",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "aux",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "aux",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 4,
+      "aspect": "portrait"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run cloud-surf in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "color-grade",
+    "name": "Color Grade",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Color Grading",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "look": "a strong teal and orange cinematic grade, shadows pushed to deep teal, skin tones and highlights warm orange, high contrast, slightly lifted blacks, fine film grain, like a blockbuster movie still"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run color-grade in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "comic-book",
+    "name": "Comic Book",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Comic Book",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run comic-book in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "commercial-faces",
+    "name": "Commercial Faces",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Commercial Faces",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run commercial-faces in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "create-image",
+    "name": "Create Image",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Create Image",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+      "phase": "encode",
+      "gb": 6.72,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "prompt": "a red bicycle against a white wall",
+      "expand": false
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run create-image in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "depth-map",
+    "name": "Depth Map",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Depth Map",
+    "tasks": [
+     "impl-aux-moge2"
+    ],
+    "models": [
+     {
+      "file": "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+      "phase": "all",
+      "gb": 0.66,
+      "license": "MIT"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run depth-map in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "dub",
+    "name": "Dub",
+    "section": "video",
+    "status": "ready",
+    "kind": "ic-lora",
+    "higgsfield_feature": "Lipsync Studio (dub a clip)",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx-2.3-22b-ic-lora-dubit-0.9.safetensors",
+      "phase": "denoise",
+      "gb": 2.47,
+      "license": "LTX-2.x Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "size": 448
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run dub in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "edit",
+    "name": "Edit Image",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Inpaint / Edit",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "instruction": "make the background a beach"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run edit in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "edit-text",
+    "name": "Edit Text",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Edit Text",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "old": "OPEN",
+      "new": "CLOSED"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run edit-text in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "effects",
+    "name": "Effects",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Effects",
+    "tasks": [
+     "impl-wan21-i2v"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors",
+      "phase": "denoise",
+      "gb": 16.4,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "phase": "encode",
+      "gb": 6.74,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/clip_vision/clip_vision_h.safetensors",
+      "phase": "encode",
+      "gb": 1.26,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/vae/wan_2.1_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.74,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "cakeify_16_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "angry_face_5_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "crying_20_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "laughing_15_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "puppy_50_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "wan21_penqi_000003500.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "money_000003000.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "crush_20_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "deflate_20_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "electrify_50_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "explode_30_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "inflate_20_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "rotate_20_epochs.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "squish_18.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "360_Orbit.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Arc_shot.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Wan21_I2V_rotation_000003750.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "car_chase.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "crane_down.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "crane_overhead.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "crane_up.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "crash_zoom_in.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "wan_21_i2v_dolly_zoom.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Hero_run.safetensors",
+      "phase": "denoise",
+      "gb": 0.36,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "effect": "squish",
+      "aspect": "square",
+      "frames": 49
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run effects in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "expand-image",
+    "name": "Expand Image",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Expand Image",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "direction": "out"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run expand-image in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "extend-video",
+    "name": "Extend Video",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Extend Video",
+    "tasks": [
+     "impl-h3-official"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 20.97,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 27.14,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "phase": "decode",
+      "gb": 2.81,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "phase": "decode",
+      "gb": 0.61,
+      "license": "MiniMax H3 Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run extend-video in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "face-swap",
+    "name": "Face Swap",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Face Swap",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "detection/mediapipe_face_fp32.safetensors",
+      "phase": "encode",
+      "gb": 0.01,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "image2": "test/second.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run face-swap in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "fashion-factory",
+    "name": "Fashion Factory",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Fashion Factory",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "image2": "test/second.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run fashion-factory in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "figure-3d",
+    "name": "3D Figure",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "3D Figure",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run figure-3d in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "fridge-ad",
+    "name": "Fridge Ad",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Fridge Ad",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run fridge-ad in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "game-styles",
+    "name": "Game Styles",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Game Dump",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "style": "a cel-shaded action game"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run game-styles in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "genjutsu",
+    "name": "Genjutsu",
+    "section": "video",
+    "status": "ready",
+    "kind": "ic-lora",
+    "higgsfield_feature": "Genjutsu",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "ltx-2.5-22b-ic-lora-ingredients-0.9.safetensors",
+      "phase": "denoise",
+      "gb": 1.31,
+      "license": "LTX-2.x Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "sheet": "test/sheet.png",
+      "duration": 2,
+      "size": 448
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run genjutsu in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "giallo",
+    "name": "Giallo Horror",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Giallo Horror",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run giallo in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "giant-product",
+    "name": "Giant Product",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Giant Product",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run giant-product in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "glitter-sticker",
+    "name": "Glitter Sticker",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Glitter Sticker",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run glitter-sticker in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "graffiti-ad",
+    "name": "Graffiti Ad",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Graffiti Ad",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run graffiti-ad in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "h3-photo",
+    "name": "H3 Photo to Video",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Create Video",
+    "tasks": [
+     "impl-h3-official"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 20.97,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 27.14,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "phase": "decode",
+      "gb": 2.81,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "phase": "decode",
+      "gb": 0.61,
+      "license": "MiniMax H3 Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "prompt": "she smiles",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run h3-photo in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "h3-video",
+    "name": "H3 Video",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Create Video",
+    "tasks": [
+     "impl-h3-official"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 20.97,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 27.14,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "phase": "decode",
+      "gb": 2.81,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "phase": "decode",
+      "gb": 0.61,
+      "license": "MiniMax H3 Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "prompt": "a cat yawns on a sunny windowsill",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run h3-video in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "headshot",
+    "name": "Studio Headshot",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "AI Headshot Generator",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run headshot in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "idol",
+    "name": "Idol",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Idol",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "9:16 (Portrait Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run idol in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "image-effects",
+    "name": "Image Effects",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Image Effects",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "effect": "a heavy digital glitch effect: strong horizontal displacement bands, red and cyan RGB channel split, blocky pixel corruption, scan lines and data-mosh smears across the frame"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run image-effects in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "inpaint",
+    "name": "Inpaint",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Inpaint",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "mask": "test/second.png",
+      "instruction": "a red scarf"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run inpaint in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "j-magazine",
+    "name": "J-Magazine",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "J-Magazine",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run j-magazine in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "j-poster",
+    "name": "J-Poster",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "J-Poster",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run j-poster in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "japanese-show",
+    "name": "Japanese Show",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Japanese Show",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run japanese-show in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "kick-ad",
+    "name": "Kick Ad",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Kick Ad",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "16:9 (Widescreen)",
+      "enhance": false
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run kick-ad in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "macro-product",
+    "name": "Macro Product",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Macroshot Product",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run macro-product in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "macro-scene",
+    "name": "Macro Scene",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Macroshot Scene",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run macro-scene in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "magic-button",
+    "name": "Magic Button",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Magic button",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "9:16 (Portrait Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run magic-button in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "mascot",
+    "name": "Mascot",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Mascot",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run mascot in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "melting-doodle",
+    "name": "Melting Doodle",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Melting Doodle",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "9:16 (Portrait Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run melting-doodle in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "meme",
+    "name": "Meme Generator",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Meme Generator",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "scene": "a golden retriever sitting at a desk in front of three monitors, looking proud",
+      "top": "WHEN THE TESTS",
+      "bottom": "PASS FIRST TRY"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run meme in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "micro-beasts",
+    "name": "Micro-Beasts",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Surrounded by Animals",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run micro-beasts in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "mixed-media",
+    "name": "Mixed Media",
+    "section": "video",
+    "status": "ready",
+    "kind": "ic-lora",
+    "higgsfield_feature": "Mixed Media",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors",
+      "phase": "denoise",
+      "gb": 0.65,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "aux",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "aux",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "aux",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "size": 448
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run mixed-media in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "moodboard",
+    "name": "Moodboard",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Soul Moodboard",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "style1": "test/portrait.png",
+      "style2": "test/second.png",
+      "style3": "test/third.png",
+      "prompt": "a lighthouse"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run moodboard in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "morph",
+    "name": "Transformations",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Effects (transformations)",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx2.3-transition.safetensors",
+      "phase": "denoise",
+      "gb": 0.39,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "aux",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "aux",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "aux",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run morph in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "moss-image",
+    "name": "Layout Image",
+    "section": "image",
+    "status": "draft",
+    "kind": "draft",
+    "higgsfield_feature": "Create Image",
+    "tasks": [
+     "impl-moss-upstream"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.41,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+      "phase": "encode",
+      "gb": 7.34,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "vae/flux2-vae_small.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "prompt": "a red bicycle against a white wall",
+      "rewrite": false
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run moss-image in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "motion-transfer",
+    "name": "Motion Transfer",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Character swap / Genjutsu-style motion",
+    "tasks": [
+     "impl-wan-animate-2"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/wan_animate_2_distill_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 16.65,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "phase": "encode",
+      "gb": 6.74,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "clip_vision/clip_vision_h.safetensors",
+      "phase": "encode",
+      "gb": 1.26,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "vae/Wan2_1_VAE_bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "character": "test/portrait.png",
+      "motion": "test/clip.mp4"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run motion-transfer in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "mukbang",
+    "name": "Mukbang",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Mukbang",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "9:16 (Portrait Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run mukbang in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "mural",
+    "name": "Street Mural",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Signboard",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run mural in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "music",
+    "name": "Music",
+    "section": "audio",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Audio",
+    "tasks": [
+     "impl-minimax-music3"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/minimax_music3_dit_fp16.safetensors",
+      "phase": "denoise",
+      "gb": 4.91,
+      "license": "MiniMax-Music3 Community License"
+     },
+     {
+      "file": "text_encoders/minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 9.2,
+      "license": "MiniMax-Music3 Community License"
+     },
+     {
+      "file": "vae/minimax_music3_dav.safetensors",
+      "phase": "decode",
+      "gb": 0.22,
+      "license": "MiniMax-Music3 Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "style": "lofi piano",
+      "seconds": 10
+     },
+     "expect": [
+      {
+       "type": "audio",
+       "check": "a decodable audio stream of non-zero RMS and the requested duration"
+      }
+     ],
+     "observable": "run music in the studio with these inputs and seed 1; the job ends done and returns audio passing the checks"
+    }
+   },
+   {
+    "id": "outfit-shot",
+    "name": "Outfit Shot",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Outfit Shot",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "image2": "test/second.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run outfit-shot in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "outfit-swap",
+    "name": "Outfit Swap",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Outfit Swap",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "image2": "test/second.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run outfit-swap in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "outfit-vending",
+    "name": "Outfit Vending",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Outfit Vending Machine",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run outfit-vending in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "packshot",
+    "name": "Packshot",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Packshot",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run packshot in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "paint-app",
+    "name": "Paint App",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Paint App",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run paint-app in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "photodump",
+    "name": "Photodump",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Photodump",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "photo": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run photodump in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "pixel-game",
+    "name": "Pixel Game",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Pixel Game",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run pixel-game in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "plushie",
+    "name": "Plushie",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Plushies",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run plushie in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "poster",
+    "name": "Poster",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Poster",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "headline": "NOIR"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run poster in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "product-shot",
+    "name": "Product Shot",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Product placement",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "product": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run product-shot in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "rap-video",
+    "name": "Rap Video",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Rap God",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "9:16 (Portrait Widescreen)"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run rap-video in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "recast",
+    "name": "Recast",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Character swap",
+    "tasks": [
+     "impl-scail2"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/wan2.1_14B_SCAIL_2_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 16.65,
+      "license": "MIT"
+     },
+     {
+      "file": "loras/wan2.1_SCAIL_2_DPO_lora_bf16.safetensors",
+      "phase": "denoise",
+      "gb": 1.23,
+      "license": "MIT"
+     },
+     {
+      "file": "Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.74,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "phase": "encode",
+      "gb": 6.74,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/clip_vision/clip_vision_h.safetensors",
+      "phase": "encode",
+      "gb": 1.26,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Wan2_1_VAE_bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+      "phase": "aux",
+      "gb": 1.75,
+      "license": "SAM License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "character": "test/portrait.png",
+      "width": 512,
+      "height": 512
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run recast in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "reframe",
+    "name": "Reframe",
+    "section": "video",
+    "status": "ready",
+    "kind": "ic-lora",
+    "higgsfield_feature": "Reframe",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors",
+      "phase": "denoise",
+      "gb": 1.31,
+      "license": "LTX-2.x Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "aspect": "9:16"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run reframe in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "relight",
+    "name": "Relight",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Relight",
+    "tasks": [
+     "impl-qwen-image-edit-2509"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+      "phase": "denoise",
+      "gb": 20.43,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "phase": "encode",
+      "gb": 9.38,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/vae/qwen_image_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.85,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/loras/Qwen-Image-Edit-2509-Relight.safetensors",
+      "phase": "denoise",
+      "gb": 0.24,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run relight in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "remove-bg",
+    "name": "Remove Background",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": null,
+    "tasks": [
+     "impl-aux-birefnet"
+    ],
+    "models": [
+     {
+      "file": "background_removal/birefnet.safetensors",
+      "phase": "all",
+      "gb": 0.44,
+      "license": "MIT"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run remove-bg in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "renaissance",
+    "name": "Renaissance",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Renaissance",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run renaissance in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "render-3d",
+    "name": "3D Render",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "3D Render",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run render-3d in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "reshoot",
+    "name": "Re-shoot",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Camera angles",
+    "tasks": [
+     "impl-h3-official"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 20.97,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 27.14,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "phase": "decode",
+      "gb": 2.81,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "phase": "decode",
+      "gb": 0.61,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+      "phase": "aux",
+      "gb": 0.66,
+      "license": "MIT"
+     },
+     {
+      "file": "MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1_3500.safetensors",
+      "phase": "denoise",
+      "gb": 0.6,
+      "license": "MiniMax H3 Community License"
+     },
+     {
+      "file": "minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+      "phase": "denoise",
+      "gb": 1.96,
+      "license": "Not stated on the model card (its code, ModelTC/Minimax-H3-Turbo, is Apache-2.0)"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "duration": 5
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run reshoot in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "roller-coaster",
+    "name": "Roller Coaster",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Roller Coaster",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx2.3-transition.safetensors",
+      "phase": "denoise",
+      "gb": 0.39,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "aux",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "aux",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "aux",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 4,
+      "aspect": "portrait"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run roller-coaster in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "sdr-hdr",
+    "name": "SDR to HDR",
+    "section": "video",
+    "status": "ready",
+    "kind": "ic-lora",
+    "higgsfield_feature": "SDR to HDR",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "ltx-2.5-22b-ic-lora-sdr-to-hdr-1.0.safetensors",
+      "phase": "denoise",
+      "gb": 1.31,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "ltx-2.5-22b-ic-lora-sdr-to-hdr-scene-emb.safetensors",
+      "phase": "encode",
+      "gb": 0.01,
+      "license": "LTX-2.x Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "size": 544
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run sdr-hdr in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "sfx",
+    "name": "Sound Effects",
+    "section": "audio",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Audio",
+    "tasks": [
+     "impl-stable-audio3"
+    ],
+    "models": [
+     {
+      "file": "checkpoints/stable_audio_3_medium.safetensors",
+      "phase": "all",
+      "gb": 9.22,
+      "license": "Stable Audio Community License"
+     },
+     {
+      "file": "text_encoders/t5gemma_b_b_ul2.safetensors",
+      "phase": "encode",
+      "gb": 1.19,
+      "license": "Stable Audio Community License"
+     },
+     {
+      "file": "text_encoders/qwen3.5_2b_bf16.safetensors",
+      "phase": "encode",
+      "gb": 4.55,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "description": "a door slam",
+      "seconds": 3
+     },
+     "expect": [
+      {
+       "type": "audio",
+       "check": "a decodable audio stream of non-zero RMS and the requested duration"
+      }
+     ],
+     "observable": "run sfx in the studio with these inputs and seed 1; the job ends done and returns audio passing the checks"
+    }
+   },
+   {
+    "id": "shots",
+    "name": "Shots",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Shots",
+    "tasks": [
+     "impl-qwen-image-edit-2509"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+      "phase": "denoise",
+      "gb": 20.43,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "phase": "encode",
+      "gb": 9.38,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/vae/qwen_image_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.85,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "镜头转换.safetensors",
+      "phase": "denoise",
+      "gb": 0.24,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "shot": "将镜头转为特写镜头 Turn the camera to a close-up."
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run shots in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "sketch-to-real",
+    "name": "Sketch to Real",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Sketch-to-Real",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run sketch-to-real in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "skin-enhancer",
+    "name": "Skin Enhancer",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Skin Enhancer",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run skin-enhancer in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "smooth",
+    "name": "Smooth & Slow-mo",
+    "section": "utility",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": null,
+    "tasks": [
+     "impl-aux-film"
+    ],
+    "models": [
+     {
+      "file": "frame_interpolation/film_net_fp16.safetensors",
+      "phase": "all",
+      "gb": 0.07,
+      "license": "Apache-2.0 (FILM, Google Research)"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run smooth in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "speak",
+    "name": "Speak",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Speak",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 3
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run speak in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "storm-creature",
+    "name": "Storm Creature",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Storm Creature",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "16:9 (Widescreen)",
+      "enhance": false
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run storm-creature in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "style-reference",
+    "name": "Style Reference",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Style transfer",
+    "tasks": [
+     "impl-krea2-turbo"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/krea2_turbo_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 13.49,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+      "phase": "encode",
+      "gb": 5.24,
+      "license": "Krea 2 Community License",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "vae/qwen_image_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_style_reference.safetensors",
+      "phase": "denoise",
+      "gb": 0.46,
+      "license": "Krea 2 Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "style": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run style-reference in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "style-snap",
+    "name": "Style Snap",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Style Snap",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "style": "streetwear"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run style-snap in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "styles",
+    "name": "Styles",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Image styles",
+    "tasks": [
+     "impl-krea2-turbo"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/krea2_turbo_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 13.49,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+      "phase": "encode",
+      "gb": 5.24,
+      "license": "Krea 2 Community License",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "vae/qwen_image_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_softwatercolor.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_darkbrush.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_dotmatrix.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_kidsdrawing.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_neondrip.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_rainywindow.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_retroanime.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_sunsetblur.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     },
+     {
+      "file": "loras/krea2_vintagetarot.safetensors",
+      "phase": "denoise",
+      "gb": 0.47,
+      "license": "Krea 2 Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "style": "vintage tarot style"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run styles in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "talking",
+    "name": "Talking Avatar",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Lipsync / Speak",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "LTX-2.3-22b-AV-LoRA-talking-head-v1.safetensors",
+      "phase": "denoise",
+      "gb": 0.43,
+      "license": "OpenRAIL"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "portrait": "test/portrait.png",
+      "audio": "test/voice.wav",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run talking in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "transitions",
+    "name": "Transitions",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Effects / Transitions",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx2.3-transition.safetensors",
+      "phase": "denoise",
+      "gb": 0.39,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "first": "test/portrait.png",
+      "last": "test/portrait.png",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run transitions in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "truck-ad",
+    "name": "Truck Ad",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Truck Ad",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 2,
+      "aspect": "16:9 (Widescreen)",
+      "enhance": false
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run truck-ad in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "try-on",
+    "name": "Virtual Try-On",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "AI Stylist",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "image2": "test/second.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run try-on in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "ugc-shot",
+    "name": "UGC Shot",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Marketing (UGC)",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run ugc-shot in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "upscale",
+    "name": "Upscale Image",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Image Upscale",
+    "tasks": [
+     "impl-seedvr2-int8"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 3.46,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "vae/seedvr2_ema_vae_fp16.safetensors",
+      "phase": "decode",
+      "gb": 0.5,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "scale": 2
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run upscale in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "upscale-video",
+    "name": "Upscale Video",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Video Upscale",
+    "tasks": [
+     "impl-seedvr2-int8"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 3.46,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "vae/seedvr2_ema_vae_fp16.safetensors",
+      "phase": "decode",
+      "gb": 0.5,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run upscale-video in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "vfx-clean-plate",
+    "name": "Clean Plate",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "VFX: remove people",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors",
+      "phase": "denoise",
+      "gb": 0.33,
+      "license": "LTX-2.x Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "size": 448
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run vfx-clean-plate in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "vfx-day-to-night",
+    "name": "Day to Night",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "VFX: relight",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx-2.5-22b-ic-lora-day-to-night-0.9.safetensors",
+      "phase": "denoise",
+      "gb": 0.33,
+      "license": "LTX-2.x Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "size": 448
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run vfx-day-to-night in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "vfx-water",
+    "name": "Water Simulation",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "VFX: water",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx-2.5-22b-ic-lora-water-simulation-0.9.safetensors",
+      "phase": "denoise",
+      "gb": 0.91,
+      "license": "LTX-2.x Community License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4",
+      "size": 448
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run vfx-water in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "victory-card",
+    "name": "Victory Card",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Victory Card",
+    "tasks": [
+     "impl-flux3-klein"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run victory-card in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "video",
+    "name": "Image to Video",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Create Video",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "prompt": "she smiles and looks at the camera",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run video in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "video-remove-bg",
+    "name": "Video Background Remover",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Video Background Remover",
+    "tasks": [
+     "impl-aux-birefnet"
+    ],
+    "models": [
+     {
+      "file": "background_removal/birefnet.safetensors",
+      "phase": "all",
+      "gb": 0.44,
+      "license": "MIT"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "clip": "test/clip.mp4"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run video-remove-bg in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "video-t2v",
+    "name": "Text to Video",
+    "section": "video",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Create Video",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+      "phase": "aux",
+      "gb": 1.0,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "prompt": "waves crashing on black volcanic rocks",
+      "duration": 2
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run video-t2v in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "volcano-ad",
+    "name": "Volcano Ad",
+    "section": "video",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Volcano Ad",
+    "tasks": [
+     "impl-ltx25"
+    ],
+    "models": [
+     {
+      "file": "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+      "phase": "denoise",
+      "gb": 21.5,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+      "phase": "encode",
+      "gb": 15.37,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-video-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 1.47,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "phase": "decode",
+      "gb": 0.36,
+      "license": "LTX-2.x Community License"
+     },
+     {
+      "file": "text_encoders/gemma4_e2b_it_int8_convrot.safetensors",
+      "phase": "encode",
+      "gb": 5.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "ltx2.3-transition.safetensors",
+      "phase": "denoise",
+      "gb": 0.39,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "phase": "aux",
+      "gb": 5.83,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "phase": "aux",
+      "gb": 4.86,
+      "license": "FLUX Kommunity License"
+     },
+     {
+      "file": "vae/flux2-vae.safetensors",
+      "phase": "aux",
+      "gb": 0.34,
+      "license": "FLUX Kommunity License"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png",
+      "duration": 4,
+      "aspect": "landscape"
+     },
+     "expect": [
+      {
+       "type": "video",
+       "check": "a decodable MP4 whose frame count and fps match the requested duration"
+      }
+     ],
+     "observable": "run volcano-ad in the studio with these inputs and seed 1; the job ends done and returns video passing the checks"
+    }
+   },
+   {
+    "id": "whats-next",
+    "name": "What's Next",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "What's Next?",
+    "tasks": [
+     "impl-qwen-image-edit-2509"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+      "phase": "denoise",
+      "gb": 20.43,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "phase": "encode",
+      "gb": 9.38,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/vae/qwen_image_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.85,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "next-scene_lora-v2-3000.safetensors",
+      "phase": "denoise",
+      "gb": 0.3,
+      "license": "MIT"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run whats-next in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "z-image",
+    "name": "Z-Image Turbo",
+    "section": "image",
+    "status": "ready",
+    "kind": "workflow",
+    "higgsfield_feature": "Create Image",
+    "tasks": [
+     "impl-z-image-turbo"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+      "phase": "denoise",
+      "gb": 6.2,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+      "phase": "encode",
+      "gb": 5.63,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/vae/ae.safetensors",
+      "phase": "decode",
+      "gb": 0.34,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "prompt": "a red bicycle against a white wall"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run z-image in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "zooms",
+    "name": "Zooms",
+    "section": "image",
+    "status": "ready",
+    "kind": "template",
+    "higgsfield_feature": "Zooms",
+    "tasks": [
+     "impl-qwen-image-edit-2509"
+    ],
+    "models": [
+     {
+      "file": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+      "phase": "denoise",
+      "gb": 20.43,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "phase": "encode",
+      "gb": 9.38,
+      "license": "Apache-2.0",
+      "ampere": "FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     },
+     {
+      "file": "split_files/vae/qwen_image_vae.safetensors",
+      "phase": "decode",
+      "gb": 0.25,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+      "phase": "denoise",
+      "gb": 0.85,
+      "license": "Apache-2.0"
+     },
+     {
+      "file": "镜头转换.safetensors",
+      "phase": "denoise",
+      "gb": 0.24,
+      "license": "Apache-2.0"
+     }
+    ],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run zooms in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   }
+  ],
+  "counts": {
+   "workflow": 40,
+   "ic-lora": 5,
+   "template": 72,
+   "draft": 1,
+   "smoke": 2
+  }
+ },
+ "smoke": {
+  "freefield": [
+   {
+    "id": "smoke",
+    "name": "Smoke test",
+    "section": "utility",
+    "status": "ready",
+    "kind": "smoke",
+    "higgsfield_feature": null,
+    "tasks": [
+     "impl-smoke"
+    ],
+    "models": [],
+    "acceptance": {
+     "inputs": {
+      "width": 128,
+      "height": 128
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run smoke in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   },
+   {
+    "id": "smoke-invert",
+    "name": "Smoke test (file input)",
+    "section": "utility",
+    "status": "ready",
+    "kind": "smoke",
+    "higgsfield_feature": null,
+    "tasks": [
+     "impl-smoke"
+    ],
+    "models": [],
+    "acceptance": {
+     "inputs": {
+      "image": "test/portrait.png"
+     },
+     "expect": [
+      {
+       "type": "image",
+       "check": "a decodable image, not uniform (pixel std > 2)"
+      }
+     ],
+     "observable": "run smoke-invert in the studio with these inputs and seed 1; the job ends done and returns image passing the checks"
+    }
+   }
+  ],
+  "panorama": [
+   "paste-to-erp",
+   "frame-cutout",
+   "sticker-state-return",
+   "world-mesh-splat",
+   "keyframes-video",
+   "video-background",
+   "paint-mask",
+   "erp-180",
+   "scene-chaining",
+   "preview",
+   "seam-prep",
+   "legacy-nodes",
+   "PanoramaStickers",
+   "PanoramaCutout",
+   "PanoramaPreview",
+   "PanoramaPreviewNode",
+   "PanoramaSeamPrep",
+   "PanoramaStudio"
+  ]
+ },
+ "tasks": [
+  {
+   "id": "impl-aux-birefnet",
+   "studio": "none"
+  },
+  {
+   "id": "impl-aux-film",
+   "studio": "none"
+  },
+  {
+   "id": "impl-aux-moge2",
+   "studio": "none"
+  },
+  {
+   "id": "impl-aux-moge3",
+   "studio": "none"
+  },
+  {
+   "id": "impl-flux3-klein",
+   "studio": "none"
+  },
+  {
+   "id": "impl-h3-official",
+   "studio": "partial: ref2va.h3 loads the DaSiWa Hybrid v2, not this file"
+  },
+  {
+   "id": "impl-krea2-turbo",
+   "studio": "none"
+  },
+  {
+   "id": "impl-ltx2-19b",
+   "studio": "none"
+  },
+  {
+   "id": "impl-ltx25",
+   "studio": "none"
+  },
+  {
+   "id": "impl-minimax-music3",
+   "studio": "none"
+  },
+  {
+   "id": "impl-moss-upstream",
+   "studio": "partial: t2i.moss runs the SFT INT8 file; no er_sde sampler"
+  },
+  {
+   "id": "impl-pano-erp-180",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-erp-outpaint",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-frame-cutout",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-h3-crossview",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-keyframes-video",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-legacy-nodes",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-ltx-360vr",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-paint-mask",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-panoramacutout",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-panoramapreview",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-panoramapreviewnode",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-panoramaseamprep",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-panoramastickers",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-panoramastudio",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-paste-to-erp",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-preview",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-scene-chaining",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-seam-prep",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-sticker-state-return",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-video-background",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-world-mesh-splat",
+   "studio": "none"
+  },
+  {
+   "id": "impl-pano-world-reshoot",
+   "studio": "none"
+  },
+  {
+   "id": "impl-qwen-image-21",
+   "studio": "none"
+  },
+  {
+   "id": "impl-qwen-image-edit-2509",
+   "studio": "none"
+  },
+  {
+   "id": "impl-scail2",
+   "studio": "none"
+  },
+  {
+   "id": "impl-seedvr2-int8",
+   "studio": "partial: upscale.seedvr2 runs the 3B FP8 file through the CLI"
+  },
+  {
+   "id": "impl-smoke",
+   "studio": "none"
+  },
+  {
+   "id": "impl-stable-audio3",
+   "studio": "none"
+  },
+  {
+   "id": "impl-wan-animate-2",
+   "studio": "none"
+  },
+  {
+   "id": "impl-wan21-i2v",
+   "studio": "none (the studio's Wan is the 2.2 DaSiWa Lightspeed i2v)"
+  },
+  {
+   "id": "impl-wan22-fun-camera",
+   "studio": "none"
+  },
+  {
+   "id": "impl-z-image-turbo",
+   "studio": "none"
+  }
+ ]
+}

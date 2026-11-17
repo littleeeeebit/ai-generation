@@ -37,6 +37,9 @@ def test_a_phase_counts_once_at_the_outermost_level_and_steps_only_in_sampling(m
     s = rec.summary(total=6.5, peak_vram_gib=7.123)
     assert s == {"phases": {"text encode": 2, "sampling": 1, "detailer": 1}, "steps": 3, "total": 6.5,
                  "other": 2.5, "peak_vram_gib": 7.12}
+    memory = {"peak_reserved_gib": 8.456, "resident_allocated_gib": 6.001, "resident_reserved_gib": 6.5}
+    assert rec.summary(6.5, 7.123, memory)["memory"] == {"peak_reserved_gib": 8.46, "resident_allocated_gib": 6.0,
+                                                         "resident_reserved_gib": 6.5}
 
 
 def test_outside_a_job_nothing_is_recorded_and_an_idle_block_is_left_out():
@@ -64,6 +67,14 @@ def test_a_finished_job_carries_its_timings(settings):
         assert job["timings"] is None  # written when it ends
         t = wait_for(c, job["id"], "done", "failed")["timings"]
     assert t["steps"] == 4 and set(t["phases"]) <= {"sampling"} and t["total"] >= t["other"] >= 0
+    import torch
+
+    # The reserve peak and the post-job residency come with CUDA and are absent without it.
+    if torch.cuda.is_available():
+        assert set(t["memory"]) == {"peak_reserved_gib", "resident_allocated_gib", "resident_reserved_gib"}
+        assert t["memory"]["peak_reserved_gib"] >= t["peak_vram_gib"]
+    else:
+        assert "memory" not in t
 
 
 def test_an_old_database_gains_the_timings_column(tmp_path):

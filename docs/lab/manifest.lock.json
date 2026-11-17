@@ -1,0 +1,29 @@
+{
+ "manifest_sha256": "b6bc7bc2e43d9d9f21064a02ebc07585fa8aa519baa046966ce502bd52fe2169",
+ "frozen_at": "2026-11-17T01:42:53+00:00",
+ "trials": {
+  "anima-baseline-8f4b77659655-r0": "8f4b77659655",
+  "anima-baseline-8f4b77659655-r1": "8f4b77659655",
+  "anima-fidelity-67f0947eabd3-r0": "67f0947eabd3",
+  "anima-fidelity-67f0947eabd3-r1": "67f0947eabd3",
+  "anima-vae-untiled-cc1802b8b502-r0": "cc1802b8b502",
+  "anima-first-block-cache-8f4b77659655-r0": "8f4b77659655",
+  "anima-teacache-8f4b77659655-r0": "8f4b77659655",
+  "anima-taylorseer-lite-8f4b77659655-r0": "8f4b77659655",
+  "anima-dbcache-8f4b77659655-r0": "8f4b77659655",
+  "anima-cpu-encoder-8f4b77659655-r0": "8f4b77659655",
+  "anima-svdquant-8f4b77659655-r0": "8f4b77659655",
+  "h3-baseline-c72482c1db80-r0": "c72482c1db80",
+  "h3-fidelity-efca38574d22-r0": "efca38574d22",
+  "h3-head-chunking-c72482c1db80-r0": "c72482c1db80",
+  "h3-spectrum-c72482c1db80-r0": "c72482c1db80",
+  "h3-sparse-attention-c72482c1db80-r0": "c72482c1db80",
+  "h3-exact-attention-4c926ce02595-r0": "4c926ce02595",
+  "moss-baseline-03512b9e46cb-r0": "03512b9e46cb",
+  "freefield-moss-image-fidelity-e337b2509ffa-r0": "e337b2509ffa",
+  "freefield-h3-video-fidelity-5e9c53abbf64-r0": "5e9c53abbf64",
+  "panorama-pika-h3-fidelity-7f90985810d1-r0": "7f90985810d1",
+  "fault-stalled-service-bde5e1e0d1cf-r0": "bde5e1e0d1cf",
+  "fault-missing-service-d690b0c1e856-r0": "d690b0c1e856"
+ }
+}

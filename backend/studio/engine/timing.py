@@ -22,9 +22,11 @@ class Recorder:
     notes: list[str] = field(default_factory=list)  # what ran differently than asked, and why
     _outer: str | None = None  # the outermost phase running now
 
-    def summary(self, total: float, peak_vram_gib: float | None) -> dict:
+    def summary(self, total: float, peak_vram_gib: float | None, memory: dict[str, float] | None = None) -> dict:
         """What the job row stores: `phases` in seconds, `steps`, `total`, `other` (time in no
-        phase: expansion, saving), and the peak allocated VRAM."""
+        phase: expansion, saving), the peak allocated VRAM, and `memory` (GiB, PyTorch's view):
+        the caching allocator's peak reserve and what was still allocated and reserved once the
+        job and its tagging had ended (the models the registry keeps on the GPU)."""
         # A block that ran without work (the VAE encoder of a text-to-image run) is left out.
         phases = {k: round(v, 3) for k, v in self.phases.items() if v >= 0.005}
         return {
@@ -33,6 +35,7 @@ class Recorder:
             "total": round(total, 3),
             "other": round(max(total - sum(self.phases.values()), 0.0), 3),
             "peak_vram_gib": None if peak_vram_gib is None else round(peak_vram_gib, 2),
+            **({"memory": {k: round(v, 2) for k, v in memory.items()}} if memory else {}),
             **({"notes": self.notes} if self.notes else {}),
         }
 

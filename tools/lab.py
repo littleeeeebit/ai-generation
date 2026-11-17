@@ -1,0 +1,935 @@
+"""The optimization lab: frozen trials of optimization candidates, run one at a time through the app.
+
+python tools/lab.py freeze                    # hash docs/lab/manifest.json into docs/lab/manifest.lock.json
+python tools/lab.py run [--run ID] [--only CASE,...]   # sequential trials; the same ID resumes
+python tools/lab.py report --run ID           # docs/lab/results/<ID>.json and the contact sheet
+python tools/lab.py sources                   # checks every research-register URL -> docs/lab/sources.json
+
+It is not a generation engine. Each trial is a POST /jobs to the studio backend this tool starts on a
+scratch data dir (artifacts/lab/data, models linked in without the user's LoRAs) with the trial's own
+settings; the job's timings come from engine.timing, the grid from tools/contact_sheet.py. A trial is
+one case of the manifest at one repeat; its ID carries the hash of everything that decides its output
+(pipeline, request, settings, output contract), and `run` refuses a manifest that changed after
+`freeze`. Between trials the backend goes back to the baseline settings and is checked there.
+
+Per attempt the tool records the job's phases, total, steps and PyTorch peaks (allocated, reserved,
+post-job residency), and samples once a second: NVML device memory and utilisation, the backend
+process tree's RSS and disk reads, system RAM available, and Windows' per-process GPU dedicated and
+shared usage. Watchdog: an attempt is alive while its progress moves, the GPU works or the backend
+reads from disk; `stall_s` without any of them, or `max_s` in all, cancels it and, if the cancel does
+not land, restarts the backend. Failures are classified (oom, dependency, stall, crash, contract,
+error) and retried up to the case's `attempts`. Every attempt and every trial's final status
+(passed, failed, timed-out, incompatible, unexecuted) is appended to
+artifacts/lab/runs/<ID>/results.jsonl; `state.json` names the attempt in flight, so a killed run
+resumes by reattaching to that job.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs" / "lab"
+MANIFEST, LOCK = DOCS / "manifest.json", DOCS / "manifest.lock.json"
+LAB = ROOT / "artifacts" / "lab"
+DATA, RUNS = LAB / "data", LAB / "runs"
+PORT, VITE_PORT = 8765, 5173
+API = f"http://127.0.0.1:{PORT}"
+TERMINAL = ("done", "failed", "cancelled")
+FINAL = ("passed", "failed", "timed-out", "incompatible", "unexecuted")
+# The settings a trial may change; anything else a case names is refused at freeze.
+CONTROLLED = ("STUDIO_SAGE", "STUDIO_COMPILE", "STUDIO_STEP_CACHE", "STUDIO_ANIMA_INT8", "STUDIO_VAE_TILING",
+              "STUDIO_LOCAL_LLM_URL")
+GIB = 2**30
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def canon(x) -> bytes:
+    return json.dumps(x, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def digest(x) -> str:
+    return hashlib.sha256(canon(x)).hexdigest()
+
+
+# ---- manifest ------------------------------------------------------------------------------------
+
+def load_manifest(path: Path = MANIFEST) -> dict:
+    m = json.loads(path.read_text(encoding="utf-8"))
+    ids = [c["id"] for c in m["cases"]]
+    if len(ids) != len(set(ids)):
+        raise SystemExit("case ids repeat")
+    for c in m["cases"]:
+        if c["workload"] not in m["workloads"]:
+            raise SystemExit(f"{c['id']}: unknown workload {c['workload']}")
+        if bad := set(c.get("env", {})) - set(CONTROLLED):
+            raise SystemExit(f"{c['id']}: settings outside the lab's control: {sorted(bad)}")
+    return m
+
+
+def config(m: dict, case: dict) -> dict:
+    """Everything that decides a trial's output; its hash names the trial."""
+    w = m["workloads"][case["workload"]]
+    return {"pipeline": w["pipeline"], "request": {**w["request"], **case.get("request", {})},
+            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"]}
+
+
+def trials(m: dict) -> list[dict]:
+    out = []
+    for case in m["cases"]:
+        cfg = config(m, case)
+        h = digest(cfg)[:12]
+        out += [{"id": f"{case['id']}-{h}-r{r}", "case": case, "config": cfg, "hash": h, "repeat": r}
+                for r in range(case.get("repeats", 1))]
+    return out
+
+
+def freeze(m: dict, lock: Path = LOCK) -> dict:
+    data = {"manifest_sha256": digest(m), "frozen_at": now(), "trials": {t["id"]: t["hash"] for t in trials(m)}}
+    lock.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return data
+
+
+def check_frozen(m: dict, lock: Path = LOCK) -> None:
+    if not lock.is_file():
+        raise SystemExit("not frozen: run `python tools/lab.py freeze` before any comparison")
+    if json.loads(lock.read_text(encoding="utf-8"))["manifest_sha256"] != digest(m):
+        raise SystemExit("docs/lab/manifest.json changed after it was frozen; freeze again and start a new run")
+
+
+# ---- classification ------------------------------------------------------------------------------
+
+def classify(error: str | None) -> str:
+    e = error or ""
+    if re.search(r"OutOfMemoryError|out of memory|CUBLAS_STATUS_ALLOC_FAILED", e, re.I):
+        return "oom"
+    if re.search(r"ExpandError|Ollama|URLError|Connection(Refused|Reset)|ModuleNotFoundError|FileNotFoundError|"
+                 r"No such file|not installed|timed out", e):
+        return "dependency"
+    return "error"
+
+
+def final_status(reason: str | None) -> str:
+    """An attempt's reason -> the trial status it ends in when no attempt passes."""
+    return {None: "passed", "stall": "timed-out", "timeout": "timed-out", "hardware": "incompatible",
+            "implementation": "unexecuted", "access": "unexecuted", "licensing": "unexecuted",
+            "blocked-dependency": "unexecuted"}.get(reason, "failed")
+
+
+def retryable(reason: str | None) -> bool:
+    return reason in ("oom", "dependency", "stall", "timeout", "crash", "error")
+
+
+def precheck(case: dict, models_dir: Path, cc: tuple[int, int] | None) -> list[tuple[str, str]]:
+    """Every (reason, detail) that keeps a case from running here, found before any GPU work; the
+    first is the one its status follows (hardware, then packages, files, then implementation)."""
+    req, out = case.get("requires", {}), []
+    if (need := req.get("compute_capability")) and cc is not None and cc < tuple(need):
+        out.append(("hardware", f"needs compute capability {need[0]}.{need[1]}, this GPU is {cc[0]}.{cc[1]}"))
+    if missing := [mod for mod in req.get("modules", []) if importlib.util.find_spec(mod) is None]:
+        out.append(("blocked-dependency", f"python packages absent: {', '.join(missing)}"))
+    if missing := [f for f in req.get("files", []) if not (models_dir / f).exists()]:
+        out.append(("access" if req.get("gated") else "blocked-dependency",
+                    f"model files absent under models/: {', '.join(missing)}"))
+    if (task := req.get("implementation")) is not None:
+        out.append(("implementation", f"needs {task}: {req.get('why', 'not implemented in the studio')}"))
+    return out
+
+
+# ---- watchdog ------------------------------------------------------------------------------------
+
+class Watchdog:
+    """Alive while the job's progress moves, the backend process works (CPU time: it launches every
+    GPU kernel, compiles and streams) or reads from disk. Device-wide GPU utilisation is not a
+    signal: another program on the card would keep a stalled job alive."""
+
+    def __init__(self, stall_s: float, max_s: float, t0: float):
+        self.stall_s, self.max_s, self.t0 = stall_s, max_s, t0
+        self.last_alive, self.last_t, self.progress, self.io, self.cpu = t0, t0, None, None, None
+
+    def see(self, t: float, progress: float, cpu_s: float | None, io_read: int | None) -> str | None:
+        moved = progress != self.progress
+        reading = io_read is not None and self.io is not None and io_read - self.io > 1 << 20
+        working = cpu_s is not None and self.cpu is not None and cpu_s - self.cpu > 0.05 * max(t - self.last_t, 1e-3)
+        if moved or reading or working:
+            self.last_alive = t
+        self.progress, self.io, self.cpu, self.last_t = progress, io_read, cpu_s, t
+        if t - self.t0 > self.max_s:
+            return "timeout"
+        if t - self.last_alive > self.stall_s:
+            return "stall"
+        return None
+
+
+# ---- sampling ------------------------------------------------------------------------------------
+
+class Sampler:
+    """Device and host readings while an attempt runs; None where a reading is unavailable."""
+
+    def __init__(self, pid: int):
+        import psutil
+
+        self.psutil, self.proc = psutil, psutil.Process(pid)
+        self.nvml = None
+        try:
+            import pynvml
+
+            pynvml.nvmlInit()
+            self.nvml, self.dev = pynvml, pynvml.nvmlDeviceGetHandleByIndex(0)
+        except Exception:
+            pass
+        self.peak: dict[str, float] = {}
+        self.min_avail: float | None = None
+        self.counters: dict[str, float] = {}
+        self._typeperf = None
+        self._start_counters(pid)
+
+    def _start_counters(self, pid: int) -> None:
+        if os.name != "nt" or shutil.which("typeperf") is None:
+            return
+        paths = [f"\\GPU Process Memory(pid_{pid}_*)\\{c}" for c in ("Dedicated Usage", "Shared Usage")]
+        # Bounded: a killed lab run leaves no sampler behind for more than 3 hours.
+        self._typeperf = subprocess.Popen(["typeperf", *paths, "-si", "1", "-sc", "10800"], stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+        threading.Thread(target=self._read_counters, daemon=True).start()
+
+    def _read_counters(self) -> None:
+        header = None
+        for line in self._typeperf.stdout:
+            cells = [c.strip('"') for c in line.strip().split('","')]
+            if header is None:
+                header = cells
+                continue
+            for name, cell in zip(header[1:], cells[1:]):
+                kind = "shared" if "Shared Usage" in name else "dedicated"
+                try:
+                    self.counters[kind] = max(self.counters.get(kind, 0.0), float(cell) / GIB)
+                except ValueError:
+                    pass
+
+    def _tree(self):
+        try:
+            return [self.proc, *self.proc.children(recursive=True)]
+        except self.psutil.Error:
+            return []
+
+    def sample(self) -> dict:
+        s: dict = {}
+        procs = self._tree()
+        try:
+            s["rss_gib"] = sum(p.memory_info().rss for p in procs) / GIB
+            s["io_read"] = sum(p.io_counters().read_bytes for p in procs)
+            s["cpu_s"] = sum(sum(p.cpu_times()[:2]) for p in procs)
+        except self.psutil.Error:
+            pass
+        avail = self.psutil.virtual_memory().available / GIB
+        self.min_avail = avail if self.min_avail is None else min(self.min_avail, avail)
+        if self.nvml:
+            mem = self.nvml.nvmlDeviceGetMemoryInfo(self.dev)
+            s["device_used_gib"], s["device_total_gib"] = mem.used / GIB, mem.total / GIB
+            s["util"] = float(self.nvml.nvmlDeviceGetUtilizationRates(self.dev).gpu)
+        for k in ("rss_gib", "device_used_gib", "util"):
+            if k in s:
+                self.peak[k] = max(self.peak.get(k, 0.0), s[k])
+        return s
+
+    def close(self) -> dict:
+        if self._typeperf:
+            self._typeperf.kill()
+        total = None
+        if self.nvml:
+            total = self.nvml.nvmlDeviceGetMemoryInfo(self.dev).total / GIB
+        return {"device_peak_used_gib": self.peak.get("device_used_gib"), "device_total_gib": total,
+                "gpu_util_peak": self.peak.get("util"), "backend_rss_peak_gib": self.peak.get("rss_gib"),
+                "system_ram_available_min_gib": self.min_avail,
+                "process_dedicated_peak_gib": self.counters.get("dedicated"),
+                "process_shared_peak_gib": self.counters.get("shared")}
+
+
+def spill(memory: dict | None, host: dict, explicit_offload: bool) -> str:
+    """Whether Windows' system-memory fallback held GPU allocations: "suspected", "none" or "unknown".
+    Pinned host memory (explicit offload) also shows as shared usage, so shared usage alone is never
+    the evidence; an allocator reserve beyond the card's dedicated memory is."""
+    total = host.get("device_total_gib")
+    reserved = (memory or {}).get("peak_reserved_gib")
+    if total is None or reserved is None:
+        return "unknown"
+    if reserved > total - 0.25:
+        return "suspected"
+    dedicated, shared = host.get("process_dedicated_peak_gib"), host.get("process_shared_peak_gib")
+    if not explicit_offload and dedicated is not None and shared is not None and dedicated > total - 0.3 and shared > 0.5:
+        return "suspected"
+    return "none"
+
+
+def warmth(before: dict | None, after: dict | None, fresh: bool) -> str:
+    if before is None or after is None:
+        return "unknown"
+    loads = any(after["loads"].get(k, 0) > before["loads"].get(k, 0) for k in after["loads"])
+    moves = any(after["moves"].get(k, 0) > before["moves"].get(k, 0) for k in after["moves"])
+    return "cold-load" if loads else "warm-from-ram" if moves else ("cold-process" if fresh else "warm-resident")
+
+
+def tree_bytes(path: Path, skip: str = "models") -> int:
+    total = 0
+    for p in path.iterdir() if path.is_dir() else []:
+        if p.name == skip:
+            continue
+        if p.is_file():
+            total += p.stat().st_size
+        elif p.is_dir():
+            total += sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+    return total
+
+
+# ---- output inspection ---------------------------------------------------------------------------
+
+def probe_video(path: Path) -> dict:
+    import imageio_ffmpeg
+
+    gen = imageio_ffmpeg.read_frames(str(path))
+    meta = next(gen)
+    gen.close()
+    frames, _ = imageio_ffmpeg.count_frames_and_secs(str(path))
+    err = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", str(path)],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    return {"fps": meta["fps"], "size": tuple(meta["size"]), "frames": frames, "audio": "Audio:" in err}
+
+
+def video_frames(path: Path, n: int = 8):
+    import imageio_ffmpeg
+    import numpy as np
+
+    count, _ = imageio_ffmpeg.count_frames_and_secs(str(path))
+    want = {round(i * (count - 1) / max(n - 1, 1)) for i in range(n)}
+    gen = imageio_ffmpeg.read_frames(str(path))
+    w, h = next(gen)["size"]
+    out = [np.frombuffer(f, np.uint8).reshape(h, w, 3) for i, f in enumerate(gen) if i in want]
+    gen.close()
+    return out
+
+
+def inspect(kind: str, paths: list[Path], contract: dict) -> list[str]:
+    """What breaks the workload's output contract; empty when it holds."""
+    import numpy as np
+    from PIL import Image
+
+    problems = []
+    if len(paths) != contract.get("count", 1):
+        problems.append(f"{len(paths)} outputs, contract {contract.get('count', 1)}")
+    for p in paths:
+        if kind != contract["kind"]:
+            problems.append(f"{p.name}: kind {kind}, contract {contract['kind']}")
+            continue
+        if kind == "image":
+            with Image.open(p) as im:
+                size, arr = im.size, np.asarray(im.convert("RGB"), np.float32)
+        else:
+            v = probe_video(p)
+            size = v["size"]
+            if "fps" in contract and abs(v["fps"] - contract["fps"]) > 0.01:
+                problems.append(f"{p.name}: {v['fps']} fps, contract {contract['fps']}")
+            if "frames" in contract and v["frames"] != contract["frames"]:
+                problems.append(f"{p.name}: {v['frames']} frames, contract {contract['frames']}")
+            if "audio" in contract and v["audio"] != contract["audio"]:
+                problems.append(f"{p.name}: audio {v['audio']}, contract {contract['audio']}")
+            arr = np.stack(video_frames(p, 4)).astype(np.float32)
+        if "size" in contract and list(size) != contract["size"]:
+            problems.append(f"{p.name}: {size[0]}x{size[1]}, contract {contract['size'][0]}x{contract['size'][1]}")
+        if "aspect" in contract and abs(size[0] / size[1] - contract["aspect"]) > 0.02 * contract["aspect"]:
+            problems.append(f"{p.name}: aspect {size[0] / size[1]:.3f}, contract {contract['aspect']:.3f}")
+        if "megapixels" in contract and abs(size[0] * size[1] / 1024**2 / contract["megapixels"] - 1) > 0.15:
+            problems.append(f"{p.name}: {size[0] * size[1] / 1024**2:.2f} MP, contract {contract['megapixels']}")
+        if float(arr.std()) <= 2.0:
+            problems.append(f"{p.name}: uniform output (std {arr.std():.2f})")
+    return problems
+
+
+def difference(a: Path, b: Path) -> float | None:
+    """Mean absolute pixel difference (0-255) of two outputs of the same contract; None when they
+    cannot be compared (different sizes or frame counts)."""
+    import numpy as np
+    from PIL import Image
+
+    if a.suffix != b.suffix:
+        return None
+    if a.suffix == ".png":
+        with Image.open(a) as x, Image.open(b) as y:
+            if x.size != y.size:
+                return None
+            return float(np.abs(np.asarray(x.convert("RGB"), np.float32) - np.asarray(y.convert("RGB"), np.float32)).mean())
+    fa, fb = video_frames(a), video_frames(b)
+    if len(fa) != len(fb) or fa[0].shape != fb[0].shape:
+        return None
+    return float(np.mean([np.abs(x.astype(np.float32) - y.astype(np.float32)).mean() for x, y in zip(fa, fb)]))
+
+
+# ---- processes -----------------------------------------------------------------------------------
+
+def http(path: str, body: dict | None = None, method: str | None = None, timeout: float = 30):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(API + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+    return raw if path.endswith("/file") else json.loads(raw)
+
+
+def listener(port: int):
+    import psutil
+
+    for c in psutil.net_connections("tcp"):
+        if c.laddr and c.laddr.port == port and c.status == psutil.CONN_LISTEN and c.pid:
+            try:
+                return psutil.Process(c.pid)
+            except psutil.Error:
+                return None
+    return None
+
+
+def kill_tree(pid: int) -> None:
+    import psutil
+
+    try:
+        root = psutil.Process(pid)
+    except psutil.Error:
+        return
+    procs = root.children(recursive=True) + [root]
+    for p in procs:  # children first, as SeedVR2's cancel does
+        try:
+            p.kill()
+        except psutil.Error:
+            pass
+    psutil.wait_procs(procs, timeout=30)
+
+
+class Hole:
+    """Task-owned stand-ins for a dependency: a port that accepts and never answers (a stalled
+    service) and a port nothing listens on (a missing one)."""
+
+    def __init__(self):
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(16)
+        self.held: list[socket.socket] = []
+        threading.Thread(target=self._accept, daemon=True).start()
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        self.closed = probe.getsockname()[1]
+        probe.close()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                self.held.append(self.sock.accept()[0])
+            except OSError:
+                return
+
+    def fill(self, value: str) -> str:
+        return value.replace("{stalled}", f"http://127.0.0.1:{self.sock.getsockname()[1]}").replace(
+            "{closed}", f"http://127.0.0.1:{self.closed}")
+
+
+class Backend:
+    """The studio backend this run started, on the scratch data dir, with one trial's settings."""
+
+    def __init__(self, run: Path, state: dict):
+        self.run, self.state = run, state
+        self.pid: int | None = state.get("server_pid")
+        self.env: dict | None = state.get("server_env")
+        self.boots = state.get("boots", 0)
+        self.jobs_since_boot = 0
+
+    def alive(self) -> bool:
+        """Ours and answering: the process listening on the port is the one this run started."""
+        if self.pid is None or (p := listener(PORT)) is None or p.pid != self.pid:
+            return False
+        try:
+            return http("/health", timeout=5)["ready"]
+        except (urllib.error.URLError, OSError):
+            return False
+
+    def stop(self) -> None:
+        if self.pid is not None:
+            kill_tree(self.pid)
+        self.pid = self.env = None
+
+    def start(self, env: dict, hole: Hole) -> None:
+        self.stop()
+        if (p := listener(PORT)) is not None:
+            raise RuntimeError(f"port {PORT} is held by pid {p.pid} ({p.name()}), not by this run")
+        self.boots += 1
+        full = {k: v for k, v in os.environ.items() if k not in CONTROLLED}
+        full.update(STUDIO_DATA_DIR=str(DATA), STUDIO_ENV_FILE=str(LAB / "lab.env"), PYTHONUNBUFFERED="1")
+        full.update({k: hole.fill(v) for k, v in env.items()})
+        log = open(self.run / f"backend-{self.boots}.log", "w", encoding="utf-8")
+        proc = subprocess.Popen([sys.executable, "-m", "studio.server", "--port", str(PORT)], cwd=ROOT, env=full,
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        self.pid, self.env, self.jobs_since_boot = proc.pid, dict(env), 0
+        t0 = time.time()
+        while not self.alive():
+            if proc.poll() is not None or time.time() - t0 > 300:
+                tail = (self.run / f"backend-{self.boots}.log").read_text(encoding="utf-8", errors="replace")[-1500:]
+                self.stop()
+                raise RuntimeError(f"backend did not start: {tail}")
+            time.sleep(1)
+
+    def ensure(self, env: dict, hole: Hole) -> None:
+        if self.env != env or not self.alive():
+            self.start(env, hole)
+
+    def running_settings(self) -> dict:
+        return {r["name"]: r["running"] for r in http("/settings") if r["name"] in CONTROLLED}
+
+
+def scratch_models() -> Path:
+    """artifacts/lab/data/models: a junction per model kind of the repository's models/, without
+    loras/ (the user's LoRAs stay out of the lab)."""
+    models = DATA / "models"
+    models.mkdir(parents=True, exist_ok=True)
+    (LAB / "lab.env").touch()
+    for kind in (ROOT / "models").iterdir():
+        link = models / kind.name
+        if kind.is_dir() and kind.name not in ("loras", ".downloads") and not link.exists():
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(kind)], check=True, capture_output=True)
+    return models
+
+
+def compute_capability() -> tuple[int, int] | None:
+    try:
+        import pynvml
+
+        pynvml.nvmlInit()
+        return tuple(pynvml.nvmlDeviceGetCudaComputeCapability(pynvml.nvmlDeviceGetHandleByIndex(0)))
+    except Exception:
+        return None
+
+
+# ---- the run -------------------------------------------------------------------------------------
+
+class Run:
+    def __init__(self, run_id: str, m: dict, only: set[str] | None):
+        self.id, self.m, self.only = run_id, m, only
+        self.dir = RUNS / run_id
+        self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / "outputs").mkdir(exist_ok=True)
+        self.results = self.dir / "results.jsonl"
+        self.state_path = self.dir / "state.json"
+        self.state = json.loads(self.state_path.read_text()) if self.state_path.is_file() else {}
+        self.backend = Backend(self.dir, self.state)
+        self.hole = Hole()
+        self.vite: int | None = self.state.get("vite_pid")
+
+    def save_state(self, **kw) -> None:
+        self.state.update(kw, server_pid=self.backend.pid, server_env=self.backend.env, boots=self.backend.boots,
+                          vite_pid=self.vite)
+        self.state_path.write_text(json.dumps(self.state, indent=1))
+
+    def record(self, row: dict) -> None:
+        with self.results.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": now(), **row}, ensure_ascii=False) + "\n")
+
+    def rows(self) -> list[dict]:
+        if not self.results.is_file():
+            return []
+        return [json.loads(line) for line in self.results.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def baseline(self) -> None:
+        """Back to the shipped settings, checked against what the backend says it runs with."""
+        env = self.m["baseline_env"]
+        self.backend.ensure(env, self.hole)
+        got = self.backend.running_settings()
+        want = {k: self.hole.fill(env[k]) if k in env else None for k in CONTROLLED}
+        if got != want:
+            raise RuntimeError(f"baseline not restored: running {got}, expected {want}")
+        self.save_state()
+
+    def ensure_vite(self) -> None:
+        if (p := listener(VITE_PORT)) is not None:
+            if "node" not in p.name().lower():
+                raise RuntimeError(f"port {VITE_PORT} is held by {p.name()} pid {p.pid}")
+            self.vite = self.vite or p.pid
+            return
+        npm = shutil.which("npm.cmd") or shutil.which("npm")
+        proc = subprocess.Popen([npm, "--prefix", "frontend", "run", "dev"], cwd=ROOT, stdin=subprocess.DEVNULL,
+                                stdout=open(self.dir / "vite.log", "w"), stderr=subprocess.STDOUT)
+        self.vite = proc.pid
+        for _ in range(60):
+            if listener(VITE_PORT) is not None:
+                return
+            time.sleep(1)
+        raise RuntimeError("vite did not start on 5173")
+
+    def stop_all(self) -> None:
+        self.backend.stop()
+        if (p := listener(VITE_PORT)) is not None and "node" in p.name().lower():
+            kill_tree(p.pid)  # the vite node.exe outlives its npm shell
+        if self.vite:
+            kill_tree(self.vite)
+        self.vite = None
+        self.save_state(current=None)
+
+    def browser_reload(self, job: int, trial: str) -> dict:
+        out = self.dir / "browser" / trial
+        out.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(["node", str(ROOT / "tools" / "lab_browser.mjs"), str(job), str(out)], cwd=ROOT,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (IndexError, json.JSONDecodeError):
+            return {"ok": False, "error": (r.stderr or r.stdout)[-500:]}
+
+    def observe(self, job_id: int, case: dict, trial: str, t0: float) -> dict:
+        w = self.m["workloads"][case["workload"]]
+        dog = Watchdog(case.get("stall_s", w.get("stall_s", 120)), case.get("max_s", w.get("max_s", 1800)), t0)
+        sampler = Sampler(self.backend.pid)
+        browser, browser_thread, end, job = None, None, None, None
+        try:
+            while True:
+                try:
+                    job = http(f"/jobs/{job_id}")
+                except (urllib.error.URLError, OSError):
+                    if not self.backend.alive():
+                        end = "crash"
+                        break
+                    time.sleep(1)
+                    continue
+                s = sampler.sample()
+                if job["status"] in TERMINAL:
+                    break
+                if case.get("browser") == "reload" and browser_thread is None and job["status"] == "running" and job["progress"] > 0:
+                    holder: dict = {}
+                    browser_thread = threading.Thread(target=lambda: holder.update(self.browser_reload(job_id, trial)))
+                    browser_thread.start()
+                    browser = holder
+                if verdict := dog.see(time.time(), job["progress"], s.get("cpu_s"), s.get("io_read")):
+                    end = verdict
+                    break
+                time.sleep(1)
+            if end in ("stall", "timeout"):
+                self.cancel(job_id)
+                job = self.safe_job(job_id) or job
+        finally:
+            host = sampler.close()
+        if browser_thread is not None:
+            browser_thread.join(timeout=900)
+        return {"job": job, "end": end, "host": host, "browser": browser,
+                "stalled_at": None if end not in ("stall", "timeout") else dog.progress}
+
+    def safe_job(self, job_id: int) -> dict | None:
+        try:
+            return http(f"/jobs/{job_id}")
+        except (urllib.error.URLError, OSError):
+            return None
+
+    def cancel(self, job_id: int) -> None:
+        """DELETE the job; if it has not ended within 30 s, restart the backend."""
+        try:
+            http(f"/jobs/{job_id}", method="DELETE")
+        except (urllib.error.URLError, OSError):
+            pass
+        for _ in range(30):
+            j = self.safe_job(job_id)
+            if j is None or j["status"] in TERMINAL:
+                return
+            time.sleep(1)
+        self.backend.stop()
+
+    def outputs(self, job_id: int) -> tuple[str | None, list[Path], list[int]]:
+        arts = http(f"/jobs/{job_id}/artifacts")
+        paths, ids, kind = [], [], None
+        for a in arts:
+            if a["kind"] not in ("image", "video"):
+                continue
+            kind = a["kind"]
+            ext = ".png" if kind == "image" else ".mp4"
+            p = self.dir / "outputs" / f"{a['id']}{ext}"
+            if not p.is_file():
+                p.write_bytes(http(f"/artifacts/{a['id']}/file"))
+            paths.append(p)
+            ids.append(a["id"])
+        return kind, paths, ids
+
+    def attempt(self, t: dict, n: int, reattach: int | None) -> dict:
+        case, cfg = t["case"], t["config"]
+        if reattach is None:
+            self.backend.ensure(cfg["env"], self.hole)
+        fresh = self.backend.jobs_since_boot == 0
+        health0 = self.safe_health()
+        disk0 = tree_bytes(DATA)
+        t0 = time.time()
+        if reattach is None:
+            try:
+                job = http("/jobs", {"pipeline": cfg["pipeline"], "request": cfg["request"]})
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode(errors="replace")[:600]
+                return {"reason": "incompatible-request", "error": f"HTTP {e.code}: {detail}"}
+            self.backend.jobs_since_boot += 1
+            job_id = job["id"]
+        else:
+            job_id = reattach
+        self.save_state(current={"trial": t["id"], "attempt": n, "job": job_id})
+        seen = self.observe(job_id, case, t["id"], t0)
+        job = seen["job"] or {}
+        row = {"job": job_id, "seconds": round(time.time() - t0, 1), "status": job.get("status"),
+               "error": (job.get("error") or "")[:800] or None, "timings": job.get("timings"), "host": seen["host"],
+               "warmth": warmth(health0, self.safe_health(), fresh), "browser": seen["browser"],
+               "disk_delta_gib": round((tree_bytes(DATA) - disk0) / GIB, 4), "reattached": reattach is not None}
+        if seen["end"] is not None:
+            row["reason"] = seen["end"]
+            row["stalled_at_progress"] = seen["stalled_at"]
+            return row
+        if job.get("status") != "done":
+            row["reason"] = "cancelled" if job.get("status") == "cancelled" else classify(job.get("error"))
+            return row
+        kind, paths, ids = self.outputs(job_id)
+        row["artifacts"], row["files"] = ids, [str(p.relative_to(self.dir)) for p in paths]
+        if problems := inspect(kind, paths, cfg["contract"]):
+            row["reason"], row["contract"] = "contract", problems
+        else:
+            row["reason"] = None
+        b = seen["browser"]
+        if case.get("browser") == "reload" and not (b and b.get("ok")):
+            row["reason"] = "browser"
+        explicit = self.m["workloads"][case["workload"]].get("explicit_offload", False)
+        row["spill"] = spill((row["timings"] or {}).get("memory"), seen["host"], explicit)
+        return row
+
+    def safe_health(self) -> dict | None:
+        try:
+            return http("/health", timeout=10)
+        except (urllib.error.URLError, OSError):
+            return None
+
+    def trial(self, t: dict) -> None:
+        case = t["case"]
+        attempts = case.get("attempts", 2)
+        done = [r for r in self.rows() if r.get("type") == "attempt" and r["trial"] == t["id"]]
+        cur = self.state.get("current") or {}
+        reattach = cur.get("job") if cur.get("trial") == t["id"] and self.backend.alive() else None
+        if reattach is not None and self.safe_job(reattach) is None:
+            reattach = None
+        if blocks := precheck(case, DATA / "models", compute_capability()):
+            self.finish(t, final_status(blocks[0][0]), blocks[0][0], " | ".join(f"{r}: {d}" for r, d in blocks), [])
+            return
+        rows = [r for r in done if not r.get("interrupted")]
+        if cur.get("trial") == t["id"] and reattach is None and cur.get("job") is not None:
+            self.record({"type": "attempt", "trial": t["id"], "attempt": cur["attempt"], "interrupted": True,
+                         "job": cur["job"], "note": "the run stopped during this attempt and its job could not be reattached"})
+        while len(rows) < attempts:
+            n = len(rows) + 1
+            try:
+                row = self.attempt(t, n, reattach)
+            except RuntimeError as e:  # the backend could not start with these settings
+                row = {"reason": "crash", "error": str(e)[:800]}
+            reattach = None
+            row = {"type": "attempt", "trial": t["id"], "attempt": n, **row}
+            self.record(row)
+            rows.append(row)
+            self.save_state(current=None)
+            if row["reason"] is None or not retryable(row["reason"]):
+                break
+            if row["reason"] in ("oom", "stall", "timeout", "crash"):
+                self.backend.stop()  # a fresh process and allocator before the retry
+        last = rows[-1]
+        status = final_status(last["reason"])
+        if last["reason"] == "incompatible-request":
+            status = "incompatible"
+        self.finish(t, status, last["reason"], last.get("error") or "; ".join(last.get("contract", [])), rows)
+
+    def finish(self, t: dict, status: str, reason: str | None, detail: str | None, rows: list[dict]) -> None:
+        case = t["case"]
+        self.record({"type": "trial", "trial": t["id"], "case": case["id"], "role": case["role"],
+                     "workload": case["workload"], "candidate": case.get("candidate"), "repeat": t["repeat"],
+                     "hash": t["hash"], "status": status, "reason": reason, "detail": detail,
+                     "expect": case.get("expect"), "attempts": len(rows),
+                     "attempt_reasons": [r.get("reason") for r in rows]})
+        print(f"{t['id']}: {status}" + (f" ({reason}: {(detail or '')[:120]})" if reason else ""), flush=True)
+
+    def go(self) -> None:
+        check_frozen(self.m)
+        scratch_models()
+        finished = {r["trial"] for r in self.rows() if r.get("type") == "trial"}
+        todo = [t for t in trials(self.m) if t["id"] not in finished and (not self.only or t["case"]["id"] in self.only)]
+        if any(t["case"].get("browser") for t in todo):
+            self.ensure_vite()
+        self.save_state(manifest_sha256=digest(self.m), started=self.state.get("started", now()))
+        try:
+            for t in todo:
+                self.trial(t)  # independent: a blocked or failed trial never stops the next
+                if t["config"]["env"] != self.m["baseline_env"]:
+                    self.baseline()
+            self.baseline()
+            self.sheet()
+        finally:
+            self.stop_all()
+
+    def sheet(self) -> None:
+        ids = [a for r in self.rows() if r.get("type") == "attempt" and r.get("reason") is None for a in r.get("artifacts", [])]
+        if ids:
+            subprocess.run([sys.executable, str(ROOT / "tools" / "contact_sheet.py"), ",".join(map(str, ids)),
+                            "--out", str(self.dir / "sheet.png"), "--api", API], cwd=ROOT, check=False)
+
+
+# ---- report --------------------------------------------------------------------------------------
+
+def summarise(rows: list[dict], m: dict, diff=None) -> dict:
+    """Statuses with their denominator, per-trial metrics (null where unmeasured) and comparisons
+    against the baseline and the fidelity reference of the same workload (null without one).
+    `diff(files_a, files_b)` gives the mean absolute pixel difference, None when not comparable."""
+    final = {r["trial"]: r for r in rows if r.get("type") == "trial"}
+    attempts = [r for r in rows if r.get("type") == "attempt" and not r.get("interrupted")]
+    planned = [t["id"] for t in trials(m)]
+    counts = {s: sum(1 for t in planned if final.get(t, {}).get("status") == s) for s in FINAL}
+    counts["not yet run"] = sum(1 for t in planned if t not in final)
+    passing = {r["trial"]: r for r in attempts if r.get("reason") is None}
+
+    def metrics(trial: str) -> dict:
+        a = passing.get(trial)
+        if a is None:
+            return {}
+        t, host = a.get("timings") or {}, a.get("host") or {}
+        mem = t.get("memory") or {}
+        return {"total_s": t.get("total"), "phases_s": t.get("phases"), "steps": t.get("steps"),
+                "peak_allocated_gib": t.get("peak_vram_gib"), "peak_reserved_gib": mem.get("peak_reserved_gib"),
+                "resident_after_gib": mem.get("resident_allocated_gib"), "device_peak_used_gib": host.get("device_peak_used_gib"),
+                "backend_rss_peak_gib": host.get("backend_rss_peak_gib"), "ram_available_min_gib": host.get("system_ram_available_min_gib"),
+                "disk_delta_gib": a.get("disk_delta_gib"), "warmth": a.get("warmth"), "spill": a.get("spill"),
+                "files": a.get("files")}
+
+    table = []
+    for tid in planned:
+        f = final.get(tid)
+        table.append({"trial": tid, **({k: f[k] for k in ("case", "role", "workload", "candidate", "status", "reason",
+                                                           "detail", "expect", "attempts", "attempt_reasons")} if f else {"status": "not yet run"}),
+                      "metrics": metrics(tid) or None})
+
+    def reference(workload: str, role: str) -> dict | None:
+        cands = [x for x in table if x.get("workload") == workload and x.get("role") == role and x["metrics"]]
+        return cands[-1] if cands else None  # the last repeat: warm where there are two
+
+    comparisons = []
+    for x in table:
+        if x.get("role") != "candidate":
+            continue
+        row = {"trial": x["trial"], "candidate": x.get("candidate"), "status": x["status"]}
+        for role in ("baseline", "fidelity"):
+            ref = reference(x["workload"], role)
+            ok = ref is not None and x["metrics"]
+            row[f"vs_{role}"] = None if not ok else {
+                "reference": ref["trial"],
+                "time_ratio": ratio(x["metrics"]["total_s"], ref["metrics"]["total_s"]),
+                "peak_reserved_delta_gib": delta(x["metrics"]["peak_reserved_gib"], ref["metrics"]["peak_reserved_gib"]),
+                "mean_abs_pixel": diff(x["metrics"]["files"], ref["metrics"]["files"]) if diff else None}
+        comparisons.append(row)
+    blockers: dict[str, list] = {}
+    for x in table:
+        if x["status"] in ("unexecuted", "incompatible") or (x["status"] in ("failed", "timed-out") and not x.get("expect")):
+            blockers.setdefault(x.get("reason") or "unknown", []).append({"case": x.get("case"), "detail": x.get("detail")})
+    return {"denominator": len(planned), "counts": counts, "trials": table, "comparisons": comparisons, "blockers": blockers}
+
+
+def ratio(a, b):
+    return None if a is None or not b else round(a / b, 3)
+
+
+def delta(a, b):
+    return None if a is None or b is None else round(a - b, 2)
+
+
+def report(run_id: str) -> dict:
+    m = load_manifest()
+    run = RUNS / run_id
+    rows = [json.loads(x) for x in (run / "results.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    def diff(a: list[str] | None, b: list[str] | None) -> float | None:
+        if not a or not b or len(a) != len(b):
+            return None
+        d = [difference(run / x, run / y) for x, y in zip(a, b)]
+        return None if None in d else round(sum(d) / len(d), 2)
+
+    out = summarise(rows, m, diff)
+    state = json.loads((run / "state.json").read_text()) if (run / "state.json").is_file() else {}
+    out.update(run=run_id, manifest_sha256=state.get("manifest_sha256"), started=state.get("started"),
+               lock=json.loads(LOCK.read_text()) if LOCK.is_file() else None)
+    (DOCS / "results").mkdir(parents=True, exist_ok=True)
+    (DOCS / "results" / f"{run_id}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    c = out["counts"]
+    print(f"{run_id}: {out['denominator']} trials — " + ", ".join(f"{k} {v}" for k, v in c.items()))
+    return out
+
+
+# ---- sources -------------------------------------------------------------------------------------
+
+def raw_url(url: str) -> str:
+    m = re.match(r"https://github\.com/([^/]+/[^/]+)/blob/([0-9a-f]{40})/(.+)", url)
+    return f"https://raw.githubusercontent.com/{m[1]}/{m[2]}/{m[3]}" if m else url
+
+
+def sources() -> dict:
+    reg = json.loads((DOCS / "research.json").read_text(encoding="utf-8"))
+    rows = []
+    for c in reg["candidates"]:
+        for s in c["sources"]:
+            row = {"candidate": c["id"], "url": s["url"], "kind": s["kind"]}
+            try:
+                req = urllib.request.Request(raw_url(s["url"]), headers={"User-Agent": "studio-lab"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    body = r.read()
+                    row["status"] = r.status
+                if "contains" in s:
+                    row["contains"] = s["contains"].encode() in body
+            except urllib.error.HTTPError as e:
+                row["status"] = e.code
+            except (urllib.error.URLError, OSError) as e:
+                row["status"], row["error"] = None, str(e)[:200]
+            rows.append(row)
+            time.sleep(0.5)
+    out = {"checked_on": now()[:10], "sources": rows,
+           "failing": [r for r in rows if r["status"] != 200 or r.get("contains") is False]}
+    (DOCS / "sources.json").write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(rows)} sources, {len(out['failing'])} failing")
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("freeze")
+    r = sub.add_parser("run")
+    r.add_argument("--run", default=datetime.now().strftime("%Y%m%d-%H%M%S"))
+    r.add_argument("--only", help="comma-separated case ids")
+    p = sub.add_parser("report")
+    p.add_argument("--run", required=True)
+    sub.add_parser("sources")
+    args = ap.parse_args()
+    if args.cmd == "freeze":
+        lock = freeze(load_manifest())
+        print(f"frozen: {len(lock['trials'])} trials, manifest {lock['manifest_sha256'][:12]}")
+    elif args.cmd == "run":
+        print(f"run {args.run}", flush=True)
+        Run(args.run, load_manifest(), set(args.only.split(",")) if args.only else None).go()
+        report(args.run)
+    elif args.cmd == "report":
+        report(args.run)
+    else:
+        sources()
+
+
+if __name__ == "__main__":
+    main()
