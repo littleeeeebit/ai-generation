@@ -1,9 +1,9 @@
 {
-  "id": "6a4d2cf4-04f4-4def-88ca-b721869178e9",
+  "id": "6738844e-4455-4581-8971-647d254a53b1",
   "title": "짐을 들어 줄까?",
   "revision": 8,
-  "created_at": "2026-11-16T07:56:01.858369Z",
-  "updated_at": "2026-11-16T07:56:38.408091Z",
+  "created_at": "2026-11-17T11:21:48.897453Z",
+  "updated_at": "2026-11-17T11:22:11.436297Z",
   "settings": {
     "max_chars": 40,
     "bubbles_per_panel": 3,
@@ -35,12 +35,12 @@
   },
   "pages": [
     {
-      "id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+      "id": "a97855ef-7728-42b8-a565-3cb90d811111",
       "index": 0,
       "side": "left",
       "panels": [
         {
-          "id": "241c163a-2123-4a8f-b709-5e79604aea58",
+          "id": "d58763b0-2cf5-4060-bf36-a5af6cf6cd9e",
           "order": 0,
           "polygon": [
             [
@@ -82,7 +82,7 @@
           },
           "lines": [
             {
-              "id": "b06f9699-94fb-4c83-bbac-59d96453cc29",
+              "id": "8b4f4476-90e6-4270-915a-5f2a7296f7f8",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "도와줄까?"
@@ -92,7 +92,7 @@
             1,
             2
           ],
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "shot": "wide",
           "angle": "eye_level",
           "extras": [],
@@ -119,7 +119,7 @@
           "render_size": null
         },
         {
-          "id": "097dd8f7-8e2d-459c-8ee4-f4416d4de48d",
+          "id": "ad8245c9-172a-464e-808c-481655db2d24",
           "order": 1,
           "polygon": [
             [
@@ -161,7 +161,7 @@
           },
           "lines": [
             {
-              "id": "d9ca7dfb-a8c7-49dc-9d28-5e64bc790f84",
+              "id": "607d1eed-932c-4b84-b12a-e519f810056b",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "도와줄래?"
@@ -171,7 +171,7 @@
             1,
             2
           ],
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "shot": "bust",
           "angle": "eye_level",
           "extras": [],
@@ -198,7 +198,7 @@
           "render_size": null
         },
         {
-          "id": "60a6aa59-965e-4464-924f-25065d8e543c",
+          "id": "9226069a-3b65-422d-ba25-18966cd9423c",
           "order": 2,
           "polygon": [
             [
@@ -240,7 +240,7 @@
           },
           "lines": [
             {
-              "id": "ad1ce3b0-cbe5-467c-b563-b353d48141d1",
+              "id": "c047ed3d-3003-40d4-9c29-6224ce335b4d",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "난 네 짐을 들어 줄 수 없어."
@@ -250,7 +250,7 @@
             1,
             2
           ],
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "shot": "cowboy",
           "angle": "eye_level",
           "extras": [],
@@ -277,7 +277,7 @@
           "render_size": null
         },
         {
-          "id": "748e7b8e-cee2-4de8-a324-3fc0dfa71c49",
+          "id": "4456005f-3faf-483d-9d9f-bbc436a0e970",
           "order": 3,
           "polygon": [
             [
@@ -319,7 +319,7 @@
           },
           "lines": [
             {
-              "id": "539f1d92-1342-4d92-8626-284110b0960f",
+              "id": "f6f39f5d-4cf3-4403-9333-6f3950c11964",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "난 네 짐을 들어 주고 있었어."
@@ -329,7 +329,7 @@
             1,
             2
           ],
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "shot": "bust",
           "angle": "eye_level",
           "extras": [],
@@ -356,7 +356,7 @@
           "render_size": null
         },
         {
-          "id": "ea2120d2-cc92-4470-a38c-db9563d66719",
+          "id": "fe827ddd-0fce-4b8c-bbcf-18e84efc0b05",
           "order": 4,
           "polygon": [
             [
@@ -398,7 +398,7 @@
           },
           "lines": [
             {
-              "id": "75a0a6a8-a5a1-42d1-9e5d-87809ecf8a6f",
+              "id": "0841fc60-2239-448b-a612-f909e9c250e2",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "나는 아이를 학교 앞까지 데려다줄게."
@@ -408,7 +408,7 @@
             1,
             2
           ],
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "shot": "wide",
           "angle": "eye_level",
           "extras": [],
@@ -437,8 +437,8 @@
       ],
       "bubbles": [
         {
-          "id": "cbe497a6-52bc-4a93-b57b-5dcf1c07e1bd",
-          "line_id": "b06f9699-94fb-4c83-bbac-59d96453cc29",
+          "id": "72df3c07-0c65-472c-8c03-b36de593428d",
+          "line_id": "8b4f4476-90e6-4270-915a-5f2a7296f7f8",
           "mode": "vector",
           "generated": null,
           "box": {
@@ -455,8 +455,8 @@
           "position_locked": false
         },
         {
-          "id": "70166077-d032-4516-8437-550329f8b8c6",
-          "line_id": "d9ca7dfb-a8c7-49dc-9d28-5e64bc790f84",
+          "id": "f024e251-7b62-4184-95cf-926210c0e0b0",
+          "line_id": "607d1eed-932c-4b84-b12a-e519f810056b",
           "mode": "vector",
           "generated": null,
           "box": {
@@ -473,8 +473,8 @@
           "position_locked": false
         },
         {
-          "id": "1edfe6f2-92ae-40a9-8301-5c2b660f9719",
-          "line_id": "ad1ce3b0-cbe5-467c-b563-b353d48141d1",
+          "id": "e7a84d43-0c34-4254-b233-727c46c1c5e6",
+          "line_id": "c047ed3d-3003-40d4-9c29-6224ce335b4d",
           "mode": "vector",
           "generated": null,
           "box": {
@@ -491,8 +491,8 @@
           "position_locked": false
         },
         {
-          "id": "eff3a441-eb8f-448e-a98d-fe06c4725932",
-          "line_id": "539f1d92-1342-4d92-8626-284110b0960f",
+          "id": "d6c4706b-236b-42c1-8bf9-ef34a73f08a4",
+          "line_id": "f6f39f5d-4cf3-4403-9333-6f3950c11964",
           "mode": "vector",
           "generated": null,
           "box": {
@@ -509,8 +509,8 @@
           "position_locked": false
         },
         {
-          "id": "60291b73-1eb9-4e0d-9e69-f3fd3a183cdc",
-          "line_id": "75a0a6a8-a5a1-42d1-9e5d-87809ecf8a6f",
+          "id": "c1d7b234-2ae2-4ad2-8385-5ff397097f23",
+          "line_id": "0841fc60-2239-448b-a612-f909e9c250e2",
           "mode": "vector",
           "generated": null,
           "box": {
@@ -533,7 +533,7 @@
   ],
   "scenes": [
     {
-      "id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+      "id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
       "location_id": null,
       "lighting_tags": "",
       "time_tags": "",
@@ -571,7 +571,7 @@
       "version": 1,
       "beats": [
         {
-          "id": "f79a5957-f3ec-484d-9fca-788eba976f87",
+          "id": "6f469f7f-2f99-4d9e-97d6-7a19fcfa1a5a",
           "summary": "가게 앞에서 준이 커다란 상자를 든 채 잠시 멈춘다. 미나가 무거워 보이는 짐을 나눠 들어 주겠다고 제안한다. 미나가 행동하고 준이 도움을 받는 장면이며, 준에게 자기 짐을 들어 달라는 부탁이 아니다.",
           "scene_hint": "가게 앞 오후",
           "purpose": "도움의 방향을 분명히 함",
@@ -581,7 +581,7 @@
           ]
         },
         {
-          "id": "53e01c55-784b-4697-9d8d-9e0e1e112e04",
+          "id": "b321dfee-d541-4b19-a613-c95086ac5b1e",
           "summary": "미나가 바닥에 내려놓은 가방을 가리키며 준에게 잠깐 들어 달라고 부탁한다. 준이 행동하고 미나가 도움을 받는다. 둘 다 어떤 가방을 말하는지 보고 있으므로 대사로 물건의 소유자를 설명할 필요는 없다.",
           "scene_hint": "가게 앞 오후",
           "purpose": "도움의 방향을 분명히 함",
@@ -591,7 +591,7 @@
           ]
         },
         {
-          "id": "3416585a-d8db-4464-9937-15d7c7a35157",
+          "id": "4d97ecbb-ab89-4197-97ee-723a85f0d464",
           "summary": "준이 손을 내밀자 미나는 준이 자기 가방을 들어 줄 필요는 없다고 거절한다. 미나가 도움을 받지 않겠다는 말이며 준을 돕지 않겠다는 말이 아니다.",
           "scene_hint": "가게 앞 오후",
           "purpose": "도움의 방향을 분명히 함",
@@ -601,7 +601,7 @@
           ]
         },
         {
-          "id": "cefe4f03-25fd-489e-a6eb-aac36335d01c",
+          "id": "7dbc462e-30b6-4041-b8ff-790164635035",
           "summary": "준은 커다란 상자 때문에 두 손이 꽉 차서 미나의 짐까지 맡을 수 없다고 말한다. 준이 행동할 수 없고 미나가 도움을 받지 못한다. 못 돕는다는 뜻과 손이 차 있다는 이유를 유지한다.",
           "scene_hint": "가게 앞 오후",
           "purpose": "도움의 방향을 분명히 함",
@@ -611,7 +611,7 @@
           ]
         },
         {
-          "id": "ba03e36c-a846-4025-ba88-4c0da0450e3b",
+          "id": "eae114e2-3957-4c52-bd3f-245282100891",
           "summary": "준은 조금 전까지 미나의 짐을 계속 나르고 있던 일을 속으로 회상한다. 준이 행동하고 미나가 도움을 받았으며, 과거에 계속 돕고 있었다는 뜻이다. 화자는 준이며 속말로 쓴다.",
           "scene_hint": "가게 앞 오후",
           "purpose": "도움의 방향을 분명히 함",
@@ -623,7 +623,7 @@
       ],
       "source_snapshot_hash": null
     },
-    "beats_hash": "c65453e1d36adda626e7e4eb805022e0fb930e9eadb58c7bcd9ec5b362673d6e",
+    "beats_hash": "86cf84f8d12d32b7aa7f16ff6dab50affdf61d072195263f1b0b0350cced1e83",
     "beats_status": "accepted",
     "beats_edited": false,
     "beats_run": null,
@@ -632,15 +632,15 @@
       "version": 1,
       "pages": [
         {
-          "id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+          "id": "a97855ef-7728-42b8-a565-3cb90d811111",
           "index": 0,
           "side": "left",
           "beat_ids": [
-            "f79a5957-f3ec-484d-9fca-788eba976f87",
-            "53e01c55-784b-4697-9d8d-9e0e1e112e04",
-            "3416585a-d8db-4464-9937-15d7c7a35157",
-            "cefe4f03-25fd-489e-a6eb-aac36335d01c",
-            "ba03e36c-a846-4025-ba88-4c0da0450e3b"
+            "6f469f7f-2f99-4d9e-97d6-7a19fcfa1a5a",
+            "b321dfee-d541-4b19-a613-c95086ac5b1e",
+            "4d97ecbb-ab89-4197-97ee-723a85f0d464",
+            "7dbc462e-30b6-4041-b8ff-790164635035",
+            "eae114e2-3957-4c52-bd3f-245282100891"
           ],
           "continued_beat_ids": [],
           "summary": "가게 앞에서 두 친구 미나와 준이 짐을 옮긴다. 다섯 비트를 각각 한 컷씩 그려 제안, 부탁, 거절, 불가능, 준이 과거에 미나를 돕고 있었던 회상을 보여 준다. 둘은 서로 반말을 쓴다.",
@@ -651,7 +651,7 @@
       ],
       "source_snapshot_hash": null
     },
-    "split_hash": "e7dc41dc402d9d3ea9ff1a912cbd17ad221fa2a5c7decc2713ba07de85fcb891",
+    "split_hash": "03f5c79bd5dda8c5a0fd16e8cce42edc0e512306904af52e1374b781b5ca5517",
     "split_status": "accepted",
     "split_edited": false,
     "split_run": null,
@@ -667,7 +667,7 @@
       "version": 1,
       "scenes": [
         {
-          "id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "location_id": null,
           "lighting_tags": "",
           "time_tags": "",
@@ -681,10 +681,10 @@
       "extras": [],
       "panels": [
         {
-          "id": "241c163a-2123-4a8f-b709-5e79604aea58",
-          "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+          "id": "d58763b0-2cf5-4060-bf36-a5af6cf6cd9e",
+          "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
           "order": 0,
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "cast_refs": [
             "lead:1",
             "lead:2"
@@ -703,7 +703,7 @@
           "continues_from": null,
           "lines": [
             {
-              "id": "b06f9699-94fb-4c83-bbac-59d96453cc29",
+              "id": "8b4f4476-90e6-4270-915a-5f2a7296f7f8",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "도와줄까?"
@@ -712,10 +712,10 @@
           "sfx": []
         },
         {
-          "id": "097dd8f7-8e2d-459c-8ee4-f4416d4de48d",
-          "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+          "id": "ad8245c9-172a-464e-808c-481655db2d24",
+          "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
           "order": 1,
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "cast_refs": [
             "lead:1",
             "lead:2"
@@ -734,7 +734,7 @@
           "continues_from": null,
           "lines": [
             {
-              "id": "d9ca7dfb-a8c7-49dc-9d28-5e64bc790f84",
+              "id": "607d1eed-932c-4b84-b12a-e519f810056b",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "도와줄래?"
@@ -743,10 +743,10 @@
           "sfx": []
         },
         {
-          "id": "60a6aa59-965e-4464-924f-25065d8e543c",
-          "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+          "id": "9226069a-3b65-422d-ba25-18966cd9423c",
+          "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
           "order": 2,
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "cast_refs": [
             "lead:1",
             "lead:2"
@@ -765,7 +765,7 @@
           "continues_from": null,
           "lines": [
             {
-              "id": "ad1ce3b0-cbe5-467c-b563-b353d48141d1",
+              "id": "c047ed3d-3003-40d4-9c29-6224ce335b4d",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "난 네 짐을 들어 줄 수 없어."
@@ -774,10 +774,10 @@
           "sfx": []
         },
         {
-          "id": "748e7b8e-cee2-4de8-a324-3fc0dfa71c49",
-          "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+          "id": "4456005f-3faf-483d-9d9f-bbc436a0e970",
+          "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
           "order": 3,
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "cast_refs": [
             "lead:1",
             "lead:2"
@@ -796,7 +796,7 @@
           "continues_from": null,
           "lines": [
             {
-              "id": "539f1d92-1342-4d92-8626-284110b0960f",
+              "id": "f6f39f5d-4cf3-4403-9333-6f3950c11964",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "난 네 짐을 들어 주고 있었어."
@@ -805,10 +805,10 @@
           "sfx": []
         },
         {
-          "id": "ea2120d2-cc92-4470-a38c-db9563d66719",
-          "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+          "id": "fe827ddd-0fce-4b8c-bbcf-18e84efc0b05",
+          "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
           "order": 4,
-          "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+          "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
           "cast_refs": [
             "lead:1",
             "lead:2"
@@ -827,7 +827,7 @@
           "continues_from": null,
           "lines": [
             {
-              "id": "75a0a6a8-a5a1-42d1-9e5d-87809ecf8a6f",
+              "id": "0841fc60-2239-448b-a612-f909e9c250e2",
               "speaker_ref": "lead:1",
               "emotion": "normal",
               "text": "나는 아이를 학교 앞까지 데려다줄게."
@@ -836,14 +836,14 @@
           "sfx": []
         }
       ],
-      "source_snapshot_hash": "56b78cad1ce27994bcbaa45b2cad9014fa855a871c293e1da76d575ea747f01b",
+      "source_snapshot_hash": "9fef35ac9d5b7aa2126d19ddd6a8826b6a6a6b565f0ebc4dfa4c2f3e386ccad8",
       "settled": []
     },
-    "panels_hash": "ce935c44d78f00807c4ca398d5c693b0dce85b8b25b3ad8e7a945188dafc1b6b",
+    "panels_hash": "0f39dd217a6dd24b27b53ee31f0743e68dc16bbe03647215c2392472589cc77d",
     "panels_status": "accepted",
     "panels_edited": false,
     "panels_run": {
-      "id": "3f659c2d-25a3-48a2-8fa0-6dfa27ea9eaf",
+      "id": "48c173b9-7dd7-47fd-b151-03def8ea714d",
       "job_id": 1,
       "status": "accepted",
       "error": null,
@@ -855,7 +855,7 @@
         "version": 1,
         "scenes": [
           {
-            "id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+            "id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
             "location_id": null,
             "lighting_tags": "",
             "time_tags": "",
@@ -869,10 +869,10 @@
         "extras": [],
         "panels": [
           {
-            "id": "241c163a-2123-4a8f-b709-5e79604aea58",
-            "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+            "id": "d58763b0-2cf5-4060-bf36-a5af6cf6cd9e",
+            "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
             "order": 0,
-            "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+            "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
             "cast_refs": [
               "lead:1",
               "lead:2"
@@ -891,7 +891,7 @@
             "continues_from": null,
             "lines": [
               {
-                "id": "b06f9699-94fb-4c83-bbac-59d96453cc29",
+                "id": "8b4f4476-90e6-4270-915a-5f2a7296f7f8",
                 "speaker_ref": "lead:1",
                 "emotion": "normal",
                 "text": "도와줄까?"
@@ -900,10 +900,10 @@
             "sfx": []
           },
           {
-            "id": "097dd8f7-8e2d-459c-8ee4-f4416d4de48d",
-            "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+            "id": "ad8245c9-172a-464e-808c-481655db2d24",
+            "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
             "order": 1,
-            "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+            "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
             "cast_refs": [
               "lead:1",
               "lead:2"
@@ -922,7 +922,7 @@
             "continues_from": null,
             "lines": [
               {
-                "id": "d9ca7dfb-a8c7-49dc-9d28-5e64bc790f84",
+                "id": "607d1eed-932c-4b84-b12a-e519f810056b",
                 "speaker_ref": "lead:1",
                 "emotion": "normal",
                 "text": "도와줄래?"
@@ -931,10 +931,10 @@
             "sfx": []
           },
           {
-            "id": "60a6aa59-965e-4464-924f-25065d8e543c",
-            "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+            "id": "9226069a-3b65-422d-ba25-18966cd9423c",
+            "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
             "order": 2,
-            "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+            "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
             "cast_refs": [
               "lead:1",
               "lead:2"
@@ -953,7 +953,7 @@
             "continues_from": null,
             "lines": [
               {
-                "id": "ad1ce3b0-cbe5-467c-b563-b353d48141d1",
+                "id": "c047ed3d-3003-40d4-9c29-6224ce335b4d",
                 "speaker_ref": "lead:1",
                 "emotion": "normal",
                 "text": "난 네 짐을 들어 줄 수 없어."
@@ -962,10 +962,10 @@
             "sfx": []
           },
           {
-            "id": "748e7b8e-cee2-4de8-a324-3fc0dfa71c49",
-            "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+            "id": "4456005f-3faf-483d-9d9f-bbc436a0e970",
+            "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
             "order": 3,
-            "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+            "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
             "cast_refs": [
               "lead:1",
               "lead:2"
@@ -984,7 +984,7 @@
             "continues_from": null,
             "lines": [
               {
-                "id": "539f1d92-1342-4d92-8626-284110b0960f",
+                "id": "f6f39f5d-4cf3-4403-9333-6f3950c11964",
                 "speaker_ref": "lead:1",
                 "emotion": "normal",
                 "text": "난 네 짐을 들어 주고 있었어."
@@ -993,10 +993,10 @@
             "sfx": []
           },
           {
-            "id": "ea2120d2-cc92-4470-a38c-db9563d66719",
-            "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+            "id": "fe827ddd-0fce-4b8c-bbcf-18e84efc0b05",
+            "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
             "order": 4,
-            "scene_id": "d31f652c-9b4d-4599-9b8a-b802ff23da77",
+            "scene_id": "b19154fd-f9b2-417a-a218-19f9f9b7f54b",
             "cast_refs": [
               "lead:1",
               "lead:2"
@@ -1015,7 +1015,7 @@
             "continues_from": null,
             "lines": [
               {
-                "id": "75a0a6a8-a5a1-42d1-9e5d-87809ecf8a6f",
+                "id": "0841fc60-2239-448b-a612-f909e9c250e2",
                 "speaker_ref": "lead:1",
                 "emotion": "normal",
                 "text": "나는 아이를 학교 앞까지 데려다줄게."
@@ -1024,7 +1024,7 @@
             "sfx": []
           }
         ],
-        "source_snapshot_hash": "56b78cad1ce27994bcbaa45b2cad9014fa855a871c293e1da76d575ea747f01b",
+        "source_snapshot_hash": "9fef35ac9d5b7aa2126d19ddd6a8826b6a6a6b565f0ebc4dfa4c2f3e386ccad8",
         "settled": []
       },
       "usage": {
@@ -1077,7 +1077,7 @@
     ],
     "craft": [
       {
-        "page_id": "d1fb0da4-0368-46b2-942a-b9ed4fce011b",
+        "page_id": "a97855ef-7728-42b8-a565-3cb90d811111",
         "page": 1,
         "rows": [
           {
@@ -1189,7 +1189,7 @@
   "render_estimate": null,
   "scorer_missing": "scoring needs the provisional scorer (cafeai/cafe_aesthetic): fetch it with `python tools/fetch_comic_scorer.py` (listed on the Models screen), or render 1 candidate, which is not scored",
   "colour_scenes": {
-    "d31f652c-9b4d-4599-9b8a-b802ff23da77": {
+    "b19154fd-f9b2-417a-a218-19f9f9b7f54b": {
       "reference_panel_id": null,
       "reference_artifact_id": null,
       "reference_by": "accepted",
@@ -1207,7 +1207,7 @@
   "upscale_run": null,
   "upscale_estimate": null,
   "bubbles": {
-    "d1fb0da4-0368-46b2-942a-b9ed4fce011b": {
+    "a97855ef-7728-42b8-a565-3cb90d811111": {
       "status": "none",
       "run_id": null,
       "placements": {},
@@ -1216,31 +1216,31 @@
   },
   "bubbles_run": null,
   "occupancy": {
-    "241c163a-2123-4a8f-b709-5e79604aea58": {
+    "d58763b0-2cf5-4060-bf36-a5af6cf6cd9e": {
       "image_id": null,
       "detected": null,
       "uncertain": "the panel has no art yet, so nothing was detected",
       "people": 2
     },
-    "097dd8f7-8e2d-459c-8ee4-f4416d4de48d": {
+    "ad8245c9-172a-464e-808c-481655db2d24": {
       "image_id": null,
       "detected": null,
       "uncertain": "the panel has no art yet, so nothing was detected",
       "people": 2
     },
-    "60a6aa59-965e-4464-924f-25065d8e543c": {
+    "9226069a-3b65-422d-ba25-18966cd9423c": {
       "image_id": null,
       "detected": null,
       "uncertain": "the panel has no art yet, so nothing was detected",
       "people": 2
     },
-    "748e7b8e-cee2-4de8-a324-3fc0dfa71c49": {
+    "4456005f-3faf-483d-9d9f-bbc436a0e970": {
       "image_id": null,
       "detected": null,
       "uncertain": "the panel has no art yet, so nothing was detected",
       "people": 2
     },
-    "ea2120d2-cc92-4470-a38c-db9563d66719": {
+    "fe827ddd-0fce-4b8c-bbcf-18e84efc0b05": {
       "image_id": null,
       "detected": null,
       "uncertain": "the panel has no art yet, so nothing was detected",

@@ -1,10 +1,10 @@
 {
-  "head": "4df35c40b939ecb7dcc832340433ce9af616d0df",
+  "head": "ededfb7d843a8448363fd28e4f5cbe009f7871d9",
   "flow": "comic-clothing-editor",
   "environment_id": "windows-local-ai-generation-py312",
-  "test_scope": "assembled-style-clothing",
+  "test_scope": "optimization-lab-clothing",
   "browser_tool": "playwright-chromium",
-  "build_head": "4df35c40b939ecb7dcc832340433ce9af616d0df",
+  "build_head": "ededfb7d843a8448363fd28e4f5cbe009f7871d9",
   "observations": [
     {
       "expected": "Omitted, replaced and cleared wardrobes yield identical preview and saved prompts and hashes in both request forms",
@@ -27,7 +27,7 @@
     {
       "expected": "Browser and backend use the requested commit without browser or HTTP errors",
       "id": "served-build",
-      "actual": "Frontend and backend from 4df35c40b939ecb7dcc832340433ce9af616d0df; Python 3.12.14; Chromium 149.0.7827.55; synthetic imported art; no browser/HTTP errors",
+      "actual": "Frontend and backend from ededfb7d843a8448363fd28e4f5cbe009f7871d9; Python 3.12.14; Chromium 149.0.7827.55; synthetic imported art; no browser/HTTP errors",
       "pass": true
     },
     {
@@ -60,157 +60,157 @@
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/imports",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/imports",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/preview",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/exports",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/exports",
       "status": 202
     },
     {
       "method": "GET",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/exports/73108822-bd5f-40a4-84e1-09eb0b2f260c",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/exports/6ebfd692-249a-4e76-9dc1-2655cf1e0837",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/comics/f0a5551c-ccd8-401a-8ffc-d7e81f34ee7b/exports/73108822-bd5f-40a4-84e1-09eb0b2f260c",
+      "url": "/comics/77460672-6b9e-4e1c-add1-ab30cad77480/exports/6ebfd692-249a-4e76-9dc1-2655cf1e0837",
       "status": 200
     },
     {
@@ -220,7 +220,7 @@
     },
     {
       "method": "GET",
-      "url": "/comics/47f06c40-1d25-47ce-bb7b-f5ee959f85c4",
+      "url": "/comics/462d275d-cbba-4b11-86e2-bb2f2dc02b21",
       "status": 200
     }
   ],

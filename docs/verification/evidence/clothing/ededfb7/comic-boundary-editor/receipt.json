@@ -1,10 +1,10 @@
 {
-  "head": "4df35c40b939ecb7dcc832340433ce9af616d0df",
+  "head": "ededfb7d843a8448363fd28e4f5cbe009f7871d9",
   "flow": "comic-boundary-editor",
   "environment_id": "windows-local-ai-generation-py312",
-  "test_scope": "assembled-style-boundaries",
+  "test_scope": "optimization-lab-clothing",
   "browser_tool": "playwright-chromium",
-  "build_head": "4df35c40b939ecb7dcc832340433ce9af616d0df",
+  "build_head": "ededfb7d843a8448363fd28e4f5cbe009f7871d9",
   "observations": [
     {
       "id": "requested-boundaries",
@@ -39,7 +39,7 @@
     {
       "id": "served-build",
       "expected": "Browser actions load the frontend built from the requested commit without browser or HTTP errors",
-      "actual": "Browser loaded build 4df35c40b939ecb7dcc832340433ce9af616d0df; no page or HTTP errors",
+      "actual": "Browser loaded build ededfb7d843a8448363fd28e4f5cbe009f7871d9; no page or HTTP errors",
       "pass": true
     },
     {
@@ -92,12 +92,12 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
@@ -112,7 +112,7 @@
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/preflight",
       "status": 200
     },
     {
@@ -131,88 +131,113 @@
       "status": 200
     },
     {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/runs",
+      "status": 202
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/run-to-end/preflight",
+      "status": 200
+    },
+    {
       "method": "GET",
       "url": "http://127.0.0.1:8765/models",
       "status": 200
     },
     {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/runs",
-      "status": 202
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/run-to-end/preflight",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/preview",
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/preflight",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/run-to-end/preflight",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24",
+      "url": "http://127.0.0.1:8765/health",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/run-to-end/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/preview",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/preflight",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/preview",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/run-to-end/preflight",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/run-to-end/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/preview",
       "status": 200
     },
     {
       "method": "PATCH",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
@@ -222,132 +247,57 @@
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/runs",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/runs",
       "status": 202
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/preview",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/preview",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/run-to-end/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/run-to-end/preflight",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/health",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/pipelines",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/loras",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/models",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comic-poses",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/locations",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/preflight",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/locations",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/loras",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/llm",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/run-to-end/preflight",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comic-dependencies",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
@@ -357,212 +307,17 @@
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/preview",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/models",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/preflight",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports",
-      "status": 202
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/057f14ba-8595-41f3-b92c-62c9aa0edaa2",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/run-to-end/preflight",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/run-to-end/preflight",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/057f14ba-8595-41f3-b92c-62c9aa0edaa2",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/057f14ba-8595-41f3-b92c-62c9aa0edaa2",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/exports/057f14ba-8595-41f3-b92c-62c9aa0edaa2/download?file=0",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/db7f8bb5-7bfb-409d-8e4b-4b6d1b401f24",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/pipelines",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/loras",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/models",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/locations",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comic-poses",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/locations",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports/preflight",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/loras",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comic-dependencies",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/characters",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/llm",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/runs",
-      "status": 202
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/run-to-end/preflight",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/preview",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/models",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/stamp",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports/preflight",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/run-to-end/preflight",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/artifacts/13/poster",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/preview",
       "status": 200
     },
     {
@@ -602,22 +357,22 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/stamp",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/artifacts/13/poster",
+      "url": "http://127.0.0.1:8765/artifacts/4/poster",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/preflight",
       "status": 200
     },
     {
@@ -628,6 +383,16 @@
     {
       "method": "GET",
       "url": "http://127.0.0.1:8765/loras",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/run-to-end/preflight",
       "status": 200
     },
     {
@@ -647,47 +412,42 @@
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/run-to-end/preflight",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports",
       "status": 202
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports/9156ea01-c380-4b9b-813a-e56a789402c8",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/1f08ebb3-89c4-4d32-9deb-51b708ebc798",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/run-to-end/preflight",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports/9156ea01-c380-4b9b-813a-e56a789402c8",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/1f08ebb3-89c4-4d32-9deb-51b708ebc798",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports/9156ea01-c380-4b9b-813a-e56a789402c8",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/1f08ebb3-89c4-4d32-9deb-51b708ebc798",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/exports/9156ea01-c380-4b9b-813a-e56a789402c8/download?file=0",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/exports/1f08ebb3-89c4-4d32-9deb-51b708ebc798/download?file=0",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4/stamp",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/dc495ef4-674f-45c3-8800-882ebec883c4",
+      "url": "http://127.0.0.1:8765/comics/38a5797b-d468-49f1-a116-c07c42ef7d0d",
       "status": 200
     },
     {
@@ -727,12 +487,12 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10",
       "status": 200
     },
     {
@@ -742,7 +502,7 @@
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports/preflight",
       "status": 200
     },
     {
@@ -766,103 +526,88 @@
       "status": 200
     },
     {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/runs",
-      "status": 202
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/run-to-end/preflight",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/preview",
-      "status": 200
-    },
-    {
       "method": "GET",
       "url": "http://127.0.0.1:8765/models",
       "status": 200
     },
     {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
-      "status": 200
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/runs",
+      "status": 202
     },
     {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/run-to-end/preflight",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/preview",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/stamp",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/preview",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/run-to-end/preflight",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/run-to-end/preflight",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/health",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports/preflight",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
+      "url": "http://127.0.0.1:8765/artifacts/13/poster",
       "status": 200
     },
     {
@@ -902,17 +647,22 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/artifacts/13/poster",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/exports/preflight",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports/preflight",
       "status": 200
     },
     {
@@ -923,6 +673,236 @@
     {
       "method": "GET",
       "url": "http://127.0.0.1:8765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/llm",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comic-dependencies",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/models",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports",
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports/02aaeeb3-96a9-402c-be61-0d3713532cb0",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports/02aaeeb3-96a9-402c-be61-0d3713532cb0",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports/02aaeeb3-96a9-402c-be61-0d3713532cb0",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/exports/02aaeeb3-96a9-402c-be61-0d3713532cb0/download?file=0",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/ba998641-85c4-46f5-a9e5-de0814921a10",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/pipelines",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comic-poses",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comic-dependencies",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/llm",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/characters",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/runs",
+      "status": 202
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/preview",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/stamp",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports/preflight",
       "status": 200
     },
     {
@@ -932,6 +912,71 @@
     },
     {
       "method": "GET",
+      "url": "http://127.0.0.1:8765/comics",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/pipelines",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comic-poses",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/artifacts/34/poster",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
       "url": "http://127.0.0.1:8765/llm",
       "status": 200
     },
@@ -947,47 +992,47 @@
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/preview",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/run-to-end/preflight",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/run-to-end/preflight",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/exports",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports",
       "status": 202
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/exports/4bd4305b-1f8d-4472-996b-de7a0db23a8f",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports/ab926e54-fd7b-4671-96f4-b1d8e385caf6",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/exports/4bd4305b-1f8d-4472-996b-de7a0db23a8f",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports/ab926e54-fd7b-4671-96f4-b1d8e385caf6",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/exports/4bd4305b-1f8d-4472-996b-de7a0db23a8f",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports/ab926e54-fd7b-4671-96f4-b1d8e385caf6",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/exports/4bd4305b-1f8d-4472-996b-de7a0db23a8f/download?file=0",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/exports/ab926e54-fd7b-4671-96f4-b1d8e385caf6/download?file=0",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304/stamp",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00/stamp",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:8765/comics/eb964659-b089-4b9a-aac3-309fbee4c304",
+      "url": "http://127.0.0.1:8765/comics/0e9cf9e7-a8a6-42e1-b043-151440bdcf00",
       "status": 200
     }
   ],
