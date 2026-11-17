@@ -1,0 +1,210 @@
+"""Still-image panorama geometry, in Studio's managed artifact coordinate system.
+
+Camera axes and pixel centres follow Panorama Stickers 6db991a7ef077170ce51a2f32e29737678285183.
+Images are sampled with premultiplied alpha so transparent sticker borders do not bleed.
+"""
+
+import math
+from typing import Literal
+
+import numpy as np
+from PIL import Image
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class Camera(Model):
+    yaw: float = Field(0, ge=-180, le=180)
+    pitch: float = Field(0, ge=-90, le=90)
+    roll: float = Field(0, ge=-180, le=180)
+    hfov: float = Field(90, ge=1, le=170)
+    width: int = Field(768, ge=16, le=4096)
+    height: int = Field(512, ge=16, le=4096)
+
+    @model_validator(mode="after")
+    def pixels(self):
+        if self.width * self.height > 8_388_608:
+            raise ValueError("A camera frame must be at most 8 megapixels")
+        return self
+
+
+class Sticker(Model):
+    id: str = Field(min_length=1, max_length=64)
+    asset: int = Field(gt=0)
+    camera: Camera = Field(default_factory=Camera)
+    opacity: float = Field(1, ge=0, le=1)
+    visible: bool = True
+    capture: str | None = Field(None, max_length=64)
+
+
+class Point(Model):
+    yaw: float = Field(ge=-180, le=180)
+    pitch: float = Field(ge=-90, le=90)
+
+
+class Stroke(Model):
+    points: list[Point] = Field(min_length=1, max_length=2048)
+    radius: float = Field(2, ge=0.05, le=45)
+    color: str = Field("#ffffff", pattern=r"^#[0-9a-fA-F]{6}$")
+    opacity: float = Field(1, ge=0, le=1)
+    target: Literal["paint", "mask"] = "paint"
+    erase: bool = False
+
+
+class Scene(Model):
+    title: str = Field("Panorama", min_length=1, max_length=100)
+    coverage: Literal[180, 360] = 360
+    width: int = Field(2048, ge=32, le=8192)
+    background: int | None = Field(None, gt=0)
+    background_color: str = Field("#202020", pattern=r"^#[0-9a-fA-F]{6}$")
+    camera: Camera = Field(default_factory=Camera)
+    stickers: list[Sticker] = Field(default_factory=list, max_length=128)
+    strokes: list[Stroke] = Field(default_factory=list, max_length=512)
+
+    @property
+    def height(self):
+        return self.width // 2 if self.coverage == 360 else self.width
+
+    @model_validator(mode="after")
+    def dimensions(self):
+        if self.width % 2 or self.width * self.height > 33_554_432:
+            raise ValueError("Use an even width and at most 32 megapixels")
+        if len({s.id for s in self.stickers}) != len(self.stickers):
+            raise ValueError("Sticker IDs must be unique")
+        if sum(len(s.points) for s in self.strokes) > 16_384:
+            raise ValueError("A scene may contain at most 16384 brush points")
+        return self
+
+    def assets(self):
+        return ({self.background} if self.background else set()) | {s.asset for s in self.stickers}
+
+
+def basis(camera: Camera) -> np.ndarray:
+    """Columns are right, up, forward; positive roll is clockwise in the image."""
+    yaw, pitch, roll = np.radians([camera.yaw, camera.pitch, camera.roll])
+    cy, sy, cp, sp, cr, sr = np.cos(yaw), np.sin(yaw), np.cos(pitch), np.sin(pitch), np.cos(roll), np.sin(roll)
+    return np.array([[cy * cr - sy * sp * sr, -cy * sr - sy * sp * cr, sy * cp],
+                     [cp * sr, cp * cr, sp],
+                     [-sy * cr - cy * sp * sr, sy * sr - cy * sp * cr, cy * cp]], dtype=np.float32)
+
+
+def frame_rays(camera: Camera, start: int, stop: int) -> np.ndarray:
+    tangent = math.tan(math.radians(camera.hfov) / 2)
+    x = (2 * (np.arange(camera.width, dtype=np.float32) + .5) / camera.width - 1) * tangent
+    y = (camera.height - 2 * (np.arange(start, stop, dtype=np.float32) + .5)) / camera.width * tangent
+    xx, yy = np.broadcast_arrays(x[None, :], y[:, None])
+    rays = np.stack((xx, yy, np.ones_like(xx)), axis=-1)
+    rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
+    return rays @ basis(camera).T
+
+
+def erp_rays(width: int, height: int, coverage: int, start: int, stop: int) -> np.ndarray:
+    longitude = ((np.arange(width, dtype=np.float32) + .5) / width - .5) * math.radians(coverage)
+    latitude = (.5 - (np.arange(start, stop, dtype=np.float32) + .5) / height) * math.pi
+    lon, lat = np.broadcast_arrays(longitude[None, :], latitude[:, None])
+    return np.stack((np.sin(lon) * np.cos(lat), np.sin(lat), np.cos(lon) * np.cos(lat)), axis=-1)
+
+
+def rgba(image: Image.Image) -> np.ndarray:
+    data = np.asarray(image.convert("RGBA"), dtype=np.float32) / 255
+    data[..., :3] *= data[..., 3:4]
+    return data
+
+
+def sample(data: np.ndarray, x: np.ndarray, y: np.ndarray, wrap=False) -> np.ndarray:
+    h, w = data.shape[:2]
+    x = np.mod(x, w) if wrap else np.clip(x, 0, w - 1)
+    y = np.clip(y, 0, h - 1)
+    x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+    x1 = (x0 + 1) % w if wrap else np.minimum(x0 + 1, w - 1)
+    y1 = np.minimum(y0 + 1, h - 1)
+    fx, fy = (x - x0)[..., None], (y - y0)[..., None]
+    return (data[y0, x0] * (1 - fx) + data[y0, x1] * fx) * (1 - fy) + (data[y1, x0] * (1 - fx) + data[y1, x1] * fx) * fy
+
+
+def project_erp(data: np.ndarray, rays: np.ndarray, coverage: int) -> np.ndarray:
+    lon, lat = np.arctan2(rays[..., 0], rays[..., 2]), np.arcsin(np.clip(rays[..., 1], -1, 1))
+    x = (lon / math.radians(coverage) + .5) * data.shape[1] - .5
+    y = (.5 - lat / math.pi) * data.shape[0] - .5
+    result = sample(data, x, y, wrap=coverage == 360)
+    if coverage == 180:
+        result *= (np.abs(lon) <= math.pi / 2)[..., None]
+    return result
+
+
+def project_sticker(data: np.ndarray, rays: np.ndarray, camera: Camera) -> np.ndarray:
+    local = rays @ basis(camera)
+    z = np.maximum(local[..., 2], 1e-8)
+    tx = math.tan(math.radians(camera.hfov) / 2)
+    u = local[..., 0] / z / tx
+    v = -local[..., 1] / z / (tx * camera.height / camera.width)
+    valid = (local[..., 2] > 0) & (np.abs(u) <= 1) & (np.abs(v) <= 1)
+    return sample(data, (u + 1) * data.shape[1] / 2 - .5, (v + 1) * data.shape[0] / 2 - .5) * valid[..., None]
+
+
+def color(value: str) -> np.ndarray:
+    return np.array([int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)], dtype=np.float32)
+
+
+def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None = None) -> tuple[Image.Image, Image.Image]:
+    """Render in bounded row strips; mask white means selected for editing."""
+    width, height = (camera.width, camera.height) if camera else (scene.width, scene.height)
+    output = np.empty((height, width, 4), dtype=np.uint8)
+    mask = np.zeros((height, width), dtype=np.uint8)
+    sources = {id: rgba(image) for id, image in images.items()}
+    for start in range(0, height, 64):
+        stop = min(start + 64, height)
+        rays = frame_rays(camera, start, stop) if camera else erp_rays(width, height, scene.coverage, start, stop)
+        dst = np.ones((*rays.shape[:2], 4), dtype=np.float32)
+        dst[..., :3] = color(scene.background_color)
+        if scene.background:
+            src = project_erp(sources[scene.background], rays, scene.coverage)
+            dst = src + dst * (1 - src[..., 3:4])
+        selected = np.zeros(rays.shape[:2], dtype=np.float32)
+        for sticker in scene.stickers:
+            if sticker.visible:
+                src = project_sticker(sources[sticker.asset], rays, sticker.camera) * sticker.opacity
+                dst = src + dst * (1 - src[..., 3:4])
+        paint = np.zeros_like(dst)
+        for stroke in scene.strokes:
+            hit = np.zeros(rays.shape[:2], dtype=bool)
+            for point in stroke.points:
+                yaw, pitch = np.radians([point.yaw, point.pitch])
+                axis = np.array([np.sin(yaw) * np.cos(pitch), np.sin(pitch), np.cos(yaw) * np.cos(pitch)])
+                hit |= (rays @ axis) >= math.cos(math.radians(stroke.radius))
+            alpha = hit.astype(np.float32) * stroke.opacity
+            if stroke.target == "mask":
+                selected = selected * (1 - alpha) if stroke.erase else alpha + selected * (1 - alpha)
+            elif stroke.erase:
+                paint *= 1 - alpha[..., None]
+            else:
+                paint *= 1 - alpha[..., None]
+                paint[..., :3] += alpha[..., None] * color(stroke.color)
+                paint[..., 3] += alpha
+        dst = paint + dst * (1 - paint[..., 3:4])
+        output[start:stop] = np.rint(np.clip(dst, 0, 1) * 255).astype(np.uint8)
+        mask[start:stop] = np.rint(selected * 255).astype(np.uint8)
+    return Image.fromarray(output), Image.fromarray(mask)
+
+
+def seam_prepare(image: Image.Image, width: int, offset: int, blur: int) -> tuple[Image.Image, Image.Image, Image.Image, int]:
+    """Pinned upstream seam band and finite Gaussian kernel, including odd widths."""
+    data = np.asarray(image)
+    w, h = image.size
+    if not 1 <= width <= w or not 0 <= blur <= 256:
+        raise ValueError("Seam width must fit the image; blur must be between 0 and 256")
+    offset = 0 if width == w else max(width // 2 - (w + 1) // 2, min(offset, w // 2 - (width + 1) // 2))
+    shift = w - (w // 2 - offset)
+    band = ((np.arange(w) >= shift - width // 2) & (np.arange(w) < shift + (width + 1) // 2)).astype(np.float32)
+    if width == w:
+        band[:] = 1
+    blurred = band
+    if blur:
+        coords = np.arange(-blur, blur + 1, dtype=np.float32)
+        kernel = np.exp(-coords ** 2 / (2 * max(.5, blur / 3) ** 2))
+        blurred = np.convolve(np.pad(band, blur, mode="edge"), kernel / kernel.sum(), mode="valid")
+    masks = [Image.fromarray(np.broadcast_to(np.rint(v * 255).astype(np.uint8), (h, w)).copy()) for v in (band, blurred)]
+    return Image.fromarray(np.roll(data, shift, axis=1)), *masks, shift
