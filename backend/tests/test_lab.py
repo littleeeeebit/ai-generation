@@ -921,6 +921,16 @@ def test_the_lock_resolves_every_reference_or_names_its_blocker():
     assert len(lock["unresolved"]) == sum(1 for m in lock["models"] if m.get("blocker")) + sum(1 for x in named if x.get("blocker"))
 
 
+def stale(recorded):
+    """Why a run's recorded source does not measure the checkout's code; empty when it does. Only the
+    code trees count, so a later commit of results or documents leaves a run current. It lives here, not
+    in tools/, so adding it did not change the code the runs measure."""
+    now = lab.source()
+    return ([f"code differs: {p}" for p in lab.CODE if recorded.get("code", {}).get(p) != now["code"][p]] +
+            [f"ran uncommitted: {p}" for p in recorded.get("dirty", ["(unrecorded)"])] +
+            [f"checkout uncommitted: {p}" for p in now["dirty"]])
+
+
 def _code_repo(tmp_path, monkeypatch):
     def git(*args):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=tmp_path,
@@ -946,23 +956,23 @@ def test_a_run_is_stale_after_any_code_path_changes(tmp_path, monkeypatch, rel):
     git = _code_repo(tmp_path, monkeypatch)
     recorded = lab.source()
     _edit(tmp_path, rel)
-    assert any(r.startswith("checkout uncommitted") for r in lab.stale(recorded))
+    assert any(r.startswith("checkout uncommitted") for r in stale(recorded))
     git("commit", "-qam", "edit")
-    assert lab.stale(recorded) == [f"code differs: {rel}"]
+    assert stale(recorded) == [f"code differs: {rel}"]
 
 
 @pytest.mark.parametrize("form", ["code path missing", "ran uncommitted", "dirty unrecorded"])
 def test_a_run_is_stale_when_its_record_cannot_vouch_for_the_code(tmp_path, monkeypatch, form):
     _code_repo(tmp_path, monkeypatch)
     recorded = lab.source()
-    assert lab.stale(recorded) == []
+    assert stale(recorded) == []
     if form == "code path missing":
         del recorded["code"]["tools"]
     elif form == "ran uncommitted":
         recorded["dirty"] = ["outside/target.txt"]
     else:
         del recorded["dirty"]
-    assert lab.stale(recorded)
+    assert stale(recorded)
 
 
 def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path, monkeypatch):
@@ -970,7 +980,7 @@ def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path,
     recorded = lab.source()
     _edit(tmp_path, "docs/notes.md")
     git("commit", "-qam", "results")
-    assert lab.stale(recorded) == []
+    assert stale(recorded) == []
 
 
 # The runs that measured the reviewed code, and what each was expected to show before it ran.
@@ -1038,7 +1048,7 @@ def _close_to_history(trial, history):
 @pytest.mark.parametrize("run", [FOCUSED_RUN, RESUMED_RUN])
 def test_the_current_runs_measured_the_checked_out_code(run):
     report = _report(run)
-    assert lab.stale(report["source"]) == [] and lab.stale(report["reported_by"]) == []
+    assert stale(report["source"]) == [] and stale(report["reported_by"]) == []
     receipt = json.loads((RESULTS / f"{FOCUSED_RUN}-tests.json").read_text(encoding="utf-8"))
     assert_test_receipt(receipt, report["source"]["code"])
     assert report["host"]["gpu"]["name"] == "NVIDIA GeForce RTX 3080" and _all_started_stopped(report)

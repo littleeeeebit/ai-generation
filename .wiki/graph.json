@@ -773,6 +773,7 @@
   "docs/plans/speed/3-anima-int8.md",
   "docs/plans/speed/4-tensorrt.md",
   "docs/research/review-anima-identity-snapref-reference-f4-1.md",
+  "docs/research/review-build-autonomous-10gb-optimization-lab-f9-1.md",
   "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
   "docs/research/review-expand-structured-order-f1-1.md",
   "docs/research/review-expand-structured-order-f1-2.md",
@@ -789,10 +790,10 @@
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 79,
+  "docs": 80,
   "linked": 49,
   "read": 9,
-  "orphans": 21,
+  "orphans": 22,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11
