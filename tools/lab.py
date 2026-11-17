@@ -853,7 +853,8 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
                       "metrics": metrics(tid) or None})
 
     def reference(workload: str, role: str) -> dict | None:
-        cands = [x for x in table if x.get("workload") == workload and x.get("role") == role and x["metrics"]]
+        cands = [x for x in table if x.get("workload") == workload and x.get("role") == role and x["metrics"]
+                 and x["status"] == "passed"]  # a spilled repeat has numbers, but is no reference
         return cands[-1] if cands else None  # the last repeat: warm where there are two
 
     comparisons = []

@@ -208,10 +208,16 @@ def test_an_expected_fault_is_a_blocker_only_when_a_different_failure_happened()
                 "attempt_reasons": reasons, "candidate": None}
 
     spilled = {"type": "attempt", "trial": ts["spill"], "reason": "spill", "timings": {"total": 300.0}, "host": {}, "files": []}
-    out = lab.summarise([trial("oom", ["oom", "oom"]), spilled, {**trial("spill", ["spill"]), "expect": "spill"}], m)
+    base = lab.trials(m)[0]["id"]
+    spilled_base = [{"type": "attempt", "trial": base, "reason": "spill", "timings": {"total": 90.0}, "host": {}, "files": []},
+                    {**trial("base", ["spill"]), "trial": base, "role": "baseline", "expect": None}]
+    spill = {**trial("spill", ["spill"]), "expect": "spill", "role": "candidate", "candidate": "z"}
+    out = lab.summarise([trial("oom", ["oom", "oom"]), spilled, spill, *spilled_base], m)
     rows = {x["case"]: x for x in out["trials"] if "case" in x}
-    assert rows["oom"]["expected_fault_seen"] and out["blockers"] == {}
+    assert rows["oom"]["expected_fault_seen"] and set(out["blockers"]) == {"spill"}  # the baseline's spill
     assert rows["spill"]["metrics"]["total_s"] == 300.0  # a spilled job's numbers are the finding
+    z = next(c for c in out["comparisons"] if c["candidate"] == "z")
+    assert z["vs_baseline"] is None  # ... but a spilled baseline is no reference
     out = lab.summarise([trial("oom", ["error"])], m)
     assert out["blockers"] == {"error": [{"case": "oom", "detail": "d"}]}
 
