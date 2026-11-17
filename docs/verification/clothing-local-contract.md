@@ -33,10 +33,11 @@ run is a server-certified result.
 
 ## Retained execution results
 
-The [committed execution packet](evidence/clothing/0f70af0/README.md), named by
+The [committed execution packet](evidence/clothing/d7ebf2f/README.md), named by
 [`evidence/clothing/CURRENT`](evidence/clothing/CURRENT), contains the actual
-emitted receipts for all three registered flows at `0f70af0` (rerun after the optimization-lab
-change altered `backend/studio` and `tools`, last by moving the flow backend to port 10765; the review-time [`66b57e4` packet](evidence/clothing/66b57e4/README.md)
+emitted receipts for all three registered flows at `d7ebf2f` (rerun after the optimization-lab
+change altered `backend/studio` and `tools`, last by moving the flow backend to port 10765 and
+adding the lab browser check's API reader; the review-time [`66b57e4` packet](evidence/clothing/66b57e4/README.md)
 is kept), their browser action/request
 records, screenshots, synthetic exports and focused offline output. These are execution
 results, separate from the verifier source. Each file has a SHA-256 entry in the packet
