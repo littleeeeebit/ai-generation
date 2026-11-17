@@ -186,6 +186,7 @@ def test_the_summary_keeps_denominators_and_leaves_the_unmeasured_unknown():
     assert out["counts"]["passed"] == 2 and out["counts"]["unexecuted"] == 1 and out["counts"]["not yet run"] == 1
     cand = next(c for c in out["comparisons"] if c["candidate"] == "x")
     assert cand["vs_baseline"]["time_ratio"] == 0.5 and cand["vs_baseline"]["mean_abs_pixel"] == 3.5
+    assert cand["vs_baseline"]["phase_ratios"] == {"sampling": 1.0}
     assert cand["vs_baseline"]["peak_reserved_delta_gib"] is None  # the candidate's reserve was not measured
     assert cand["vs_fidelity"] is None  # no fidelity reference ran: unknown, not zero
     blocked = next(c for c in out["comparisons"] if c["candidate"] == "y")
@@ -193,6 +194,12 @@ def test_the_summary_keeps_denominators_and_leaves_the_unmeasured_unknown():
     assert out["blockers"] == {"implementation": [{"case": "blocked", "detail": "needs impl-y"}]}
     unrun = next(x for x in out["trials"] if x["trial"] == ts["base1"])
     assert unrun["status"] == "not yet run" and unrun["metrics"] is None
+    # With a warm repeat beside the cold one, a cold candidate is held to the cold repeat.
+    warm = [{"type": "attempt", "trial": ts["base1"], "reason": None, "timings": {**timings, "total": 5.0}, "host": {},
+             "files": [], "warmth": "warm-from-ram"}, {**rows[1], "trial": ts["base1"]}]
+    cold = [{**r, "warmth": "cold-load"} if r["type"] == "attempt" else r for r in rows]
+    cand = next(c for c in lab.summarise(cold + warm, m)["comparisons"] if c["candidate"] == "x")
+    assert cand["vs_baseline"]["reference"] == ts["base0"]
 
 
 def test_an_expected_fault_is_a_blocker_only_when_a_different_failure_happened():

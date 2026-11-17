@@ -852,10 +852,13 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
                       **({"expected_fault_seen": f["expect"] in f["attempt_reasons"]} if f and f.get("expect") else {}),
                       "metrics": metrics(tid) or None})
 
-    def reference(workload: str, role: str) -> dict | None:
+    def reference(workload: str, role: str, warmth: str | None) -> dict | None:
         cands = [x for x in table if x.get("workload") == workload and x.get("role") == role and x["metrics"]
                  and x["status"] == "passed"]  # a spilled repeat has numbers, but is no reference
-        return cands[-1] if cands else None  # the last repeat: warm where there are two
+        # A candidate with other settings starts a fresh backend, so it is cold: compare it with a
+        # repeat as warm as it was, else the last repeat.
+        same = [x for x in cands if x["metrics"].get("warmth") == warmth]
+        return (same or cands or [None])[-1]
 
     comparisons = []
     for x in table:
@@ -863,11 +866,14 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
             continue
         row = {"trial": x["trial"], "candidate": x.get("candidate"), "status": x["status"]}
         for role in ("baseline", "fidelity"):
-            ref = reference(x["workload"], role)
+            ref = reference(x["workload"], role, (x["metrics"] or {}).get("warmth"))
             ok = ref is not None and x["metrics"]
             row[f"vs_{role}"] = None if not ok else {
                 "reference": ref["trial"],
                 "time_ratio": ratio(x["metrics"]["total_s"], ref["metrics"]["total_s"]),
+                # Per phase too: a cold load (disk and file-cache bound) can swamp the total.
+                "phase_ratios": {k: ratio(v, (ref["metrics"]["phases_s"] or {}).get(k))
+                                 for k, v in (x["metrics"]["phases_s"] or {}).items()},
                 "peak_reserved_delta_gib": delta(x["metrics"]["peak_reserved_gib"], ref["metrics"]["peak_reserved_gib"]),
                 "mean_abs_pixel": diff(x["metrics"]["files"], ref["metrics"]["files"]) if diff else None}
         comparisons.append(row)
