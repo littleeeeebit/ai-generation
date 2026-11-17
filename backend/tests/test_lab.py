@@ -5,6 +5,7 @@ import copy
 import importlib.util
 import json
 import subprocess
+import sys
 
 import pytest
 from PIL import Image
@@ -405,6 +406,8 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
     monkeypatch.setattr(lab, "owned", lambda proc: object() if process == "alive" else None)
 
     class Sampler:
+        child = None
+
         def __init__(self, pid):
             pass
 
@@ -948,6 +951,125 @@ def test_the_browser_check_reads_through_unanswered_requests_only_within_the_sta
     assert json.loads(out) == expected, form
 
 
+RUNNER = """
+import importlib.util, json, subprocess, sys, time
+spec = importlib.util.spec_from_file_location("lab", sys.argv[1]); lab = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(lab)
+sleep = [sys.executable, "-c", "import time; time.sleep(120)"]
+starter = [sys.executable, "-c", "import subprocess, sys, time; g = subprocess.Popen(sys.argv[1:]); "
+           "print(g.pid, flush=True); time.sleep(120)", *sleep]
+child = lab.CHILDREN.popen(starter, stdout=subprocess.PIPE, text=True)
+grandchild = int(child.stdout.readline())
+sampler = lab.CHILDREN.popen(sleep)
+plain = subprocess.Popen(sleep)
+print(json.dumps({"contained child": child.pid, "what it started": grandchild, "contained sampler": sampler.pid,
+                  "plain child": plain.pid}), flush=True)
+time.sleep(120)
+"""
+
+
+def test_contained_children_end_with_a_killed_runner_and_plain_ones_do_not():
+    """The property behind the resume fix: what an attempt starts ends with the runner, however the
+    runner ends. A plain child (the control) outlives it, which is what the containment prevents."""
+    import psutil
+
+    runner = subprocess.Popen([sys.executable, "-c", RUNNER, str(REPO_ROOT / "tools" / "lab.py")],
+                              stdout=subprocess.PIPE, text=True)
+    procs = {form: psutil.Process(pid) for form, pid in json.loads(runner.stdout.readline()).items()}
+    assert all(p.is_running() for p in procs.values())
+    psutil.Process(runner.pid).kill()  # as a killed runner ends: no cleanup code runs
+    runner.wait()
+    gone, alive = psutil.wait_procs([p for f, p in procs.items() if f != "plain child"], timeout=15)
+    survivor = procs["plain child"]
+    try:
+        assert not alive, [f for f, p in procs.items() if p in alive]
+        assert survivor.is_running()
+    finally:
+        for p in procs.values():
+            try:
+                p.kill()
+            except psutil.Error:
+                pass
+
+
+@pytest.mark.parametrize("role", lab.CHILD_ROLES)
+@pytest.mark.parametrize("form", ["still running", "ended with the runner", "already stopped"])
+def test_a_resumed_run_settles_every_journaled_attempt_child_before_starting(tmp_path, monkeypatch, role, form):
+    import psutil
+
+    run, _ = make_run(tmp_path, monkeypatch, manifest(), [])
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    child = lab.ident(proc.pid)
+    if form == "ended with the runner":
+        proc.kill()
+        proc.wait()
+    run.record({"type": "process", "event": "start", "role": role, **child, "trial": "t"})
+    run.record({"type": "process", "event": "start", "role": "backend", "pid": 1, "created": 1.0, "boot": 1})
+    if form == "already stopped":
+        run.record({"type": "process", "event": "stop", "role": role, **child})
+    before = len(run.rows())
+    try:
+        run.settle_children()
+        stops = [r for r in run.rows()[before:] if r.get("event") == "stop"]
+        if form == "already stopped":
+            assert stops == []
+        else:
+            assert [(r["role"], r["pid"], r["was_running"]) for r in stops] == [(role, child["pid"], form == "still running")]
+            assert not psutil.pid_exists(proc.pid) or proc.poll() is not None
+        assert lab.recover_state(run.rows())["children"] == []
+        assert lab.recover_state(run.rows())["server"] == {"pid": 1, "created": 1.0}  # the backend is not an attempt child
+    finally:
+        proc.kill()
+
+
+@pytest.mark.parametrize("earlier", [None, "empty", "one check", "two checks"])
+def test_a_browser_check_writes_where_no_earlier_check_wrote(tmp_path, earlier):
+    out = tmp_path / "browser" / "trial-r0"
+    for n in range({"one check": 1, "two checks": 2}.get(earlier, 0)):
+        out.mkdir(parents=True)
+        (out / "browser.json").write_text(json.dumps({"check": n}))
+        assert lab.set_aside(out) == f"trial-r0.set-aside-{n + 1}"
+    if earlier == "empty":
+        out.mkdir(parents=True)
+    elif earlier in ("one check", "two checks"):
+        out.mkdir(parents=True)
+        (out / "browser.json").write_text(json.dumps({"check": "last"}))
+    aside = lab.set_aside(out)
+    assert not out.exists()
+    kept = sorted(p.name for p in out.parent.iterdir()) if out.parent.exists() else []
+    if earlier in (None, "empty"):
+        assert aside is None and kept == []
+    else:
+        n = {"one check": 2, "two checks": 3}[earlier]
+        assert aside == f"trial-r0.set-aside-{n}" and len(kept) == n
+        assert json.loads((out.parent / aside / "browser.json").read_text()) == {"check": "last"}
+
+
+def test_a_resumed_browser_check_leaves_one_valid_receipt_and_journals_its_process(tmp_path, monkeypatch):
+    """The gpu16 case: a check settled with a killed runner left files in the trial's directory; the
+    resumed check sets them aside and writes the only receipt there, and its node process is
+    journaled from start to stop."""
+    run, _ = make_run(tmp_path, monkeypatch, manifest(), [])
+    fake = tmp_path / "repo"
+    (fake / "tools").mkdir(parents=True)
+    (fake / "tools" / "lab_browser.mjs").write_text(
+        "import { writeFile } from 'node:fs/promises'\n"
+        "const [job, out] = process.argv.slice(2)\n"
+        "const r = { ok: true, job: Number(job), steps: [], errors: [] }\n"
+        "await writeFile(out + '/browser.json', JSON.stringify(r))\n"
+        "console.log(JSON.stringify(r))\n")
+    monkeypatch.setattr(lab, "ROOT", fake)
+    stale_dir = run.dir / "browser" / "trial-r0"
+    stale_dir.mkdir(parents=True)
+    (stale_dir / "browser.json").write_text('{"ok": true, "job": 160, "steps": [{"what": "chip before reload"')
+    result = run.browser_reload(160, "trial-r0")
+    assert result["ok"] and result["set_aside"] == "trial-r0.set-aside-1"
+    assert json.loads((stale_dir / "browser.json").read_text()) == {"ok": True, "job": 160, "steps": [], "errors": []}
+    events = [(r["event"], r["role"], r.get("exit_code")) for r in run.rows() if r.get("type") == "process"]
+    assert events == [("start", "browser-check", None), ("stop", "browser-check", 0)]
+    assert lab.recover_state(run.rows())["children"] == []
+
+
 def stale(recorded):
     """Why a run's recorded source does not measure the checkout's code; empty when it does. Only the
     code trees count, so a later commit of results or documents leaves a run current. It lives here, not
@@ -1011,7 +1133,7 @@ def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path,
 
 
 # The runs that measured the reviewed code, and what each was expected to show before it ran.
-FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = "20261117-gpu15", "20261117-gpu16", "20261117-gpu8"
+FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = "20261118-gpu17", "20261118-gpu18", "20261117-gpu8"
 RESULTS = DOCS / "results"
 EXPECTED_FOCUSED = {
     ("anima-baseline", "r0"): ("passed", None), ("anima-baseline", "r1"): ("passed", None),
@@ -1104,3 +1226,27 @@ def test_the_resumed_run_reattached_its_job_without_resubmitting():
     assert first["metrics"]["warmth"] == "unknown (reattached)" and first["metrics"]["browser"]["ok"]
     assert second["metrics"]["job"] == first["metrics"]["job"] + 1
     _close_to_history(second, _trials(_report(HISTORY_RUN))[("h3-baseline", "r1")])
+
+
+def test_the_killed_runners_browser_check_ended_with_it_and_the_resume_wrote_the_only_receipt():
+    """The runner was killed while r0's browser check ran (killresume.py, outside the lab's code):
+    the check's node and Chrome ended with the runner, the resume journaled it stopped before
+    starting its own, set the killed check's files aside, and wrote one valid receipt for the job."""
+    report, kill = _report(RESUMED_RUN), json.loads((RESULTS / f"{RESUMED_RUN}-kill.json").read_text(encoding="utf-8"))
+    killed = kill["killed"]
+    assert len(killed["check_tree"]) > 1 and killed["survivors_after_5s"] == []
+    trial = _trials(report)[("h3-baseline", "r0")]
+    assert trial["trial"] == killed["trial"] and trial["metrics"]["job"] == killed["job"]
+    rows = [p for p in report["processes"] if p["role"] in lab.CHILD_ROLES]
+    for pid in {p["pid"] for p in rows}:
+        assert sorted(p["event"] for p in rows if p["pid"] == pid) == ["start", "stop"], pid
+    settled = [p for p in rows if p.get("by") == "resume"]
+    assert {(p["role"], p["trial"], p["was_running"]) for p in settled} == {
+        ("browser-check", killed["trial"], False), ("sampler", killed["trial"], False)}
+    assert next(p for p in settled if p["role"] == "browser-check")["pid"] == killed["check_pid"]
+    checks = [p for p in rows if p["role"] == "browser-check" and p["event"] == "stop" and p.get("by") != "resume"]
+    assert sorted(p["trial"] for p in checks) == sorted(t["trial"] for t in report["trials"]) and all(
+        p["exit_code"] == 0 for p in checks)
+    assert trial["metrics"]["browser"]["set_aside"] == f"{killed['trial']}.set-aside-1"
+    receipt = json.loads((RESULTS / f"{RESUMED_RUN}-browser" / killed["trial"] / "browser.json").read_text(encoding="utf-8"))
+    assert receipt["ok"] and receipt["job"] == killed["job"]

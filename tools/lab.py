@@ -353,16 +353,17 @@ class Sampler:
         self.peak: dict[str, float] = {}
         self.min_avail: float | None = None
         self.counters: dict[str, float] = {}
-        self._typeperf = None
+        self._typeperf, self.child = None, None
         self._start_counters(pid)
 
     def _start_counters(self, pid: int) -> None:
         if os.name != "nt" or shutil.which("typeperf") is None:
             return
         paths = [f"\\GPU Process Memory(pid_{pid}_*)\\{c}" for c in ("Dedicated Usage", "Shared Usage")]
-        # Bounded: a killed lab run leaves no sampler behind for more than 3 hours.
-        self._typeperf = subprocess.Popen(["typeperf", *paths, "-si", "1", "-sc", "10800"], stdout=subprocess.PIPE,
-                                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+        # Contained: it ends with the runner, so a killed run leaves no sampler behind.
+        self._typeperf = CHILDREN.popen(["typeperf", *paths, "-si", "1", "-sc", "10800"], stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+        self.child = ident(self._typeperf.pid)
         threading.Thread(target=self._read_counters, daemon=True).start()
 
     def _read_counters(self) -> None:
@@ -412,6 +413,7 @@ class Sampler:
     def close(self) -> dict:
         if self._typeperf:
             self._typeperf.kill()
+            self._typeperf.wait()
         total = None
         if self.nvml:
             total = self.nvml.nvmlDeviceGetMemoryInfo(self.dev).total / GIB
@@ -473,8 +475,8 @@ def probe_video(path: Path) -> dict:
     meta = next(gen)
     gen.close()
     frames, _ = imageio_ffmpeg.count_frames_and_secs(str(path))
-    err = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", str(path)],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    err = CHILDREN.run([imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", str(path)], timeout=120,
+                       text=True, encoding="utf-8", errors="replace").stderr
     return {"fps": meta["fps"], "size": tuple(meta["size"]), "frames": frames, "audio": "Audio:" in err}
 
 
@@ -606,6 +608,79 @@ def kill_tree(pid: int) -> None:
         except psutil.Error:
             pass
     psutil.wait_procs(procs, timeout=30)
+
+
+def set_aside(out: Path) -> str | None:
+    """Moves an earlier check's files out of `out` (to `<name>.set-aside-<n>`, kept as its record);
+    returns the new name, or None when there was nothing."""
+    if not out.exists() or not any(out.iterdir()):
+        if out.exists():
+            out.rmdir()
+        return None
+    n = 1
+    while (dst := out.with_name(f"{out.name}.set-aside-{n}")).exists():
+        n += 1
+    os.replace(out, dst)
+    return dst.name
+
+
+class Contained:
+    """Children that end with the runner: a Windows job object that kills every process in it when
+    its last handle closes, which happens when the runner exits or is killed. Each child starts
+    suspended and joins the job before it runs, so nothing it starts (Chrome under the browser check)
+    can leave first. The backend and Vite are not in it: a resumed run reattaches to them."""
+
+    def __init__(self):
+        self.job = None
+        if os.name != "nt":  # ponytail: the lab measures a Windows host; elsewhere children are plain
+            return
+        import ctypes
+        from ctypes import wintypes
+
+        class Basic(ctypes.Structure):
+            _fields_ = [("user_time", ctypes.c_int64), ("job_time", ctypes.c_int64), ("flags", wintypes.DWORD),
+                        ("min_ws", ctypes.c_size_t), ("max_ws", ctypes.c_size_t), ("processes", wintypes.DWORD),
+                        ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD)]
+
+        class Extended(ctypes.Structure):
+            _fields_ = [("basic", Basic), ("io", ctypes.c_uint64 * 6), ("process_memory", ctypes.c_size_t),
+                        ("job_memory", ctypes.c_size_t), ("peak_process", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]
+
+        k, self.nt = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("ntdll")
+        k.CreateJobObjectW.restype = wintypes.HANDLE
+        k.CreateJobObjectW.argtypes = (wintypes.LPVOID, wintypes.LPCWSTR)
+        k.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
+        k.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+        self.nt.NtResumeProcess.argtypes = (wintypes.HANDLE,)
+        info = Extended()
+        info.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        job = k.CreateJobObjectW(None, None)
+        if not job or not k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            raise OSError(ctypes.get_last_error(), "job object")
+        self.job, self.k = job, k
+
+    def popen(self, args: list[str], **kw) -> subprocess.Popen:
+        if self.job is None:
+            return subprocess.Popen(args, **kw)
+        p = subprocess.Popen(args, creationflags=kw.pop("creationflags", 0) | 0x4, **kw)  # CREATE_SUSPENDED
+        if not self.k.AssignProcessToJobObject(self.job, int(p._handle)):
+            p.kill()
+            raise OSError("could not contain " + args[0])
+        self.nt.NtResumeProcess(int(p._handle))
+        return p
+
+    def run(self, args: list[str], timeout: float, **kw) -> subprocess.CompletedProcess:
+        """subprocess.run inside the job; on timeout the child and everything it started are killed."""
+        p = self.popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_tree(p.pid)
+            out, err = p.communicate()
+        return subprocess.CompletedProcess(args, p.returncode, out, err)
+
+
+CHILDREN = Contained()
 
 
 class Hole:
@@ -799,7 +874,13 @@ def recover_state(rows: list[dict]) -> dict:
     return {"server": {"pid": backends[-1]["pid"], "created": backends[-1]["created"]} if backends else None,
             "server_env": None,  # unknown: the next trial starts its own backend after stopping this one
             "boots": max([r.get("boot") or 0 for r in rows if r.get("type") == "process"], default=0),
-            "vite": [{"pid": r["pid"], "created": r["created"]} for (role, *_), r in live.items() if role == "vite"]}
+            "vite": [{"pid": r["pid"], "created": r["created"]} for (role, *_), r in live.items() if role == "vite"],
+            "children": [r for (role, *_), r in live.items() if role in CHILD_ROLES]}
+
+
+# Processes an attempt starts beside the backend: contained (they end with the runner), journaled,
+# and settled by a resumed run before it starts anything, so no check runs twice.
+CHILD_ROLES = ("browser-check", "sampler")
 
 
 def reconcile(state: dict, rows: list[dict]) -> dict:
@@ -828,6 +909,7 @@ class Run:
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "outputs").mkdir(exist_ok=True)
         self.results = self.dir / "results.jsonl"
+        self._journal = threading.Lock()
         self.state_path = self.dir / "state.json"
         repair_journal(self.results)
         self.state = self.load_state()
@@ -855,8 +937,25 @@ class Run:
         write_atomic(self.state_path, json.dumps(self.state, indent=1))
 
     def record(self, row: dict) -> None:
-        with self.results.open("a", encoding="utf-8") as f:
+        with self._journal, self.results.open("a", encoding="utf-8") as f:  # the browser check writes from its thread
             f.write(json.dumps({"at": now(), **row}, ensure_ascii=False) + "\n")
+
+    def settle_children(self) -> None:
+        """Ends the attempt children an earlier runner journaled and did not stop (the job object
+        normally ended them with it), and journals each stop, before this run starts anything."""
+        for c in recover_state(self.rows())["children"]:
+            if (o := owned(c)) is not None:
+                kill_tree(o.pid)
+            self.record({"type": "process", "event": "stop", "role": c["role"], "pid": c["pid"], "created": c["created"],
+                         "trial": c.get("trial"), "was_running": o is not None, "by": "resume"})
+
+    def start_child(self, role: str, child: dict | None, **extra) -> None:
+        if child:
+            self.record({"type": "process", "event": "start", "role": role, **child, **extra})
+
+    def stop_child(self, role: str, child: dict | None, **extra) -> None:
+        if child:
+            self.record({"type": "process", "event": "stop", "role": role, **child, **extra})
 
     def rows(self) -> list[dict]:
         return read_journal(self.results)
@@ -911,19 +1010,32 @@ class Run:
         self.save_state(current=None)
 
     def browser_reload(self, job: int, trial: str) -> dict:
+        """One browser check, contained and journaled; it writes into a directory no other check has
+        written to, so a check settled with a killed runner never mixes into this one's receipt."""
         out = self.dir / "browser" / trial
-        out.mkdir(parents=True, exist_ok=True)
-        r = subprocess.run(["node", str(ROOT / "tools" / "lab_browser.mjs"), str(job), str(out)], cwd=ROOT,
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+        aside = set_aside(out)
+        out.mkdir(parents=True)
+        p = CHILDREN.popen(["node", str(ROOT / "tools" / "lab_browser.mjs"), str(job), str(out)], cwd=ROOT,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        child = ident(p.pid)
+        self.start_child("browser-check", child, trial=trial, job=job)
         try:
-            return json.loads(r.stdout.strip().splitlines()[-1])
+            stdout, stderr = p.communicate(timeout=900)
+        except subprocess.TimeoutExpired:
+            kill_tree(p.pid)
+            stdout, stderr = p.communicate()
+        self.stop_child("browser-check", child, trial=trial, job=job, exit_code=p.returncode)
+        try:
+            result = json.loads(stdout.strip().splitlines()[-1])
         except (IndexError, json.JSONDecodeError):
-            return {"ok": False, "error": (r.stderr or r.stdout)[-500:]}
+            result = {"ok": False, "error": (stderr or stdout)[-500:]}
+        return {**result, "set_aside": aside} if aside else result
 
     def observe(self, job_id: int, case: dict, trial: str, t0: float) -> dict:
         w = self.m["workloads"][case["workload"]]
         dog = Watchdog(case.get("stall_s", w.get("stall_s", 120)), case.get("max_s", w.get("max_s", 1800)), t0)
         sampler = Sampler(self.backend.pid)
+        self.start_child("sampler", sampler.child, trial=trial)
         browser, browser_thread, end, job = None, None, None, None
         try:
             while True:
@@ -958,6 +1070,7 @@ class Run:
                 job = self.safe_job(job_id) or job
         finally:
             host = sampler.close()
+            self.stop_child("sampler", sampler.child, trial=trial)
         if browser_thread is not None:
             browser_thread.join(timeout=900)
         return {"job": job, "end": end, "host": host, "browser": browser,
@@ -1147,6 +1260,7 @@ class Run:
             raise SystemExit("the models or packages differ from the frozen identity; freeze again and start a "
                              "new run:\n  " + "\n  ".join(changed))
         scratch_models()
+        self.settle_children()
         finished = {r["trial"] for r in self.rows() if r.get("type") == "trial"}
         todo = [t for t in trials(self.m, lock["identity"])
                 if t["id"] not in finished and (not self.only or t["case"]["id"] in self.only)]
@@ -1169,8 +1283,10 @@ class Run:
     def sheet(self) -> None:
         ids = [a for r in self.rows() if r.get("type") == "attempt" and r.get("reason") is None for a in r.get("artifacts", [])]
         if ids:
-            subprocess.run([sys.executable, str(ROOT / "tools" / "contact_sheet.py"), ",".join(map(str, ids)),
-                            "--out", str(self.dir / "sheet.png"), "--api", API], cwd=ROOT, check=False)
+            r = CHILDREN.run([sys.executable, str(ROOT / "tools" / "contact_sheet.py"), ",".join(map(str, ids)),
+                              "--out", str(self.dir / "sheet.png"), "--api", API], timeout=600, cwd=ROOT,
+                             text=True, encoding="utf-8", errors="replace")
+            print(r.stdout, end="")
 
 
 # ---- report --------------------------------------------------------------------------------------
@@ -1251,7 +1367,7 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
     for x in table:
         if x["status"] in ("unexecuted", "incompatible") or (x["status"] in ("failed", "timed-out") and not x.get("expected_fault_seen")):
             blockers.setdefault(x.get("reason") or "unknown", []).append({"case": x.get("case"), "detail": x.get("detail")})
-    processes = [{k: r.get(k) for k in ("at", "event", "role", "pid", "created", "was_running", "boot")}
+    processes = [{k: r.get(k) for k in ("at", "event", "role", "pid", "created", "was_running", "boot", "trial", "by", "exit_code")}
                  for r in rows if r.get("type") == "process"]
     return {"denominator": len(planned), "counts": counts, "trials": table, "comparisons": comparisons,
             "blockers": blockers, "processes": processes}
