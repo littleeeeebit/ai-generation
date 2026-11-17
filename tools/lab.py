@@ -9,16 +9,22 @@ It is not a generation engine. Each trial is a POST /jobs to the studio backend 
 scratch data dir (artifacts/lab/data, models linked in without the user's LoRAs) with the trial's own
 settings; the job's timings come from engine.timing, the grid from tools/contact_sheet.py. A trial is
 one case of the manifest at one repeat; its ID carries the hash of everything that decides its output
-(pipeline, request, settings, output contract), and `run` refuses a manifest that changed after
-`freeze`. Between trials the backend goes back to the baseline settings and is checked there.
+(pipeline, request, settings, output contract, the sha256 of every model file it loads, the package
+versions). `run` refuses a manifest that changed after `freeze` and models or packages that differ
+from the frozen identity; a run pins its manifest, lock and source revision under inputs/ when it
+starts, refuses a resume with other ones, and `report` reads them from there. Repeats of one case
+share a backend (the first after a restart is cold, the next warm); between cases the backend goes
+back to the baseline settings and is checked there. The run stops only processes it started,
+recorded by pid and creation time.
 
 Per attempt the tool records the job's phases, total, steps and PyTorch peaks (allocated, reserved,
 post-job residency), and samples once a second: NVML device memory and utilisation, the backend
 process tree's RSS and disk reads, system RAM available, and Windows' per-process GPU dedicated and
 shared usage. Watchdog: an attempt is alive while its progress moves, the GPU works or the backend
 reads from disk; `stall_s` without any of them, or `max_s` in all, cancels it and, if the cancel does
-not land, restarts the backend. Failures are classified (oom, dependency, stall, crash, contract,
-error) and retried up to the case's `attempts`. Every attempt and every trial's final status
+not land, restarts the backend. Failures are classified (oom, dependency, stall, crash, transport,
+contract, error) and retried up to the case's `attempts`; an attempt that settled its trial is never
+run again on resume. Every attempt and every trial's final status
 (passed, failed, timed-out, incompatible, unexecuted) is appended to
 artifacts/lab/runs/<ID>/results.jsonl; `state.json` names the attempt in flight, so a killed run
 resumes by reattaching to that job.
@@ -95,27 +101,110 @@ def config(m: dict, case: dict) -> dict:
             "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"]}
 
 
-def trials(m: dict) -> list[dict]:
+def trials(m: dict, ident: dict | None = None) -> list[dict]:
+    """Every planned trial. With the frozen `ident` (identity()), a trial's hash also covers the
+    content of the model files it loads and the package versions, so a file replaced at the same
+    path, or another torch, makes another trial."""
     out = []
     for case in m["cases"]:
         cfg = config(m, case)
-        h = digest(cfg)[:12]
+        key = cfg if ident is None else {**cfg, "packages": ident["packages"],
+                                         "models": {f: ident["models"].get(f) for f in model_files(m, case)}}
+        h = digest(key)[:12]
         out += [{"id": f"{case['id']}-{h}-r{r}", "case": case, "config": cfg, "hash": h, "repeat": r}
                 for r in range(case.get("repeats", 1))]
     return out
 
 
-def freeze(m: dict, lock: Path = LOCK) -> dict:
-    data = {"manifest_sha256": digest(m), "frozen_at": now(), "trials": {t["id"]: t["hash"] for t in trials(m)}}
+# The packages whose versions decide what a trial computes.
+PACKAGES = ("torch", "diffusers", "transformers", "accelerate", "safetensors", "comfy-kitchen", "sageattention",
+            "numpy", "pillow", "av")
+
+
+def packages() -> dict[str, str | None]:
+    import importlib.metadata
+
+    out: dict[str, str | None] = {"python": sys.version.split()[0]}
+    for name in PACKAGES:
+        try:
+            out[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            out[name] = None
+    return out
+
+
+def model_files(m: dict, case: dict) -> list[str]:
+    return requirements(m, case)["requires"].get("files", [])
+
+
+def file_sha256(path: Path, cache: dict) -> str:
+    """A file's sha256, cached by path, size and modification time (a model is hashed once)."""
+    st = path.stat()
+    key, stamp = str(path.resolve()), [st.st_size, st.st_mtime_ns]
+    if (hit := cache.get(key)) and hit["stamp"] == stamp:
+        return hit["sha256"]
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 24):
+            h.update(chunk)
+    cache[key] = {"stamp": stamp, "sha256": h.hexdigest()}
+    return cache[key]["sha256"]
+
+
+def model_identity(models_dir: Path, rel: str, cache: dict) -> str | None:
+    """A required model's content identity: a file's sha256, or for a directory the digest of every
+    file's relative name and sha256 (hidden download caches left out); None when absent."""
+    p = models_dir / rel
+    if p.is_file():
+        return "sha256:" + file_sha256(p, cache)
+    if p.is_dir():
+        files = sorted(f for f in p.rglob("*") if f.is_file()
+                       and not any(part.startswith(".") for part in f.relative_to(p).parts))
+        return "tree:" + digest({f.relative_to(p).as_posix(): file_sha256(f, cache) for f in files})
+    return None
+
+
+HASH_CACHE = LAB / "hash-cache.json"
+
+
+def identity(m: dict, models_dir: Path, cache_path: Path = HASH_CACHE) -> dict:
+    """What the programme runs on beside its manifest: the content of every model file a trial
+    loads, and the package versions."""
+    cache = json.loads(cache_path.read_text()) if cache_path.is_file() else {}
+    files = sorted({f for c in m["cases"] for f in model_files(m, c)})
+    out = {"models": {f: model_identity(models_dir, f, cache) for f in files}, "packages": packages()}
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps(cache, indent=1))
+    return out
+
+
+def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache_path: Path = HASH_CACHE) -> dict:
+    ident = identity(m, models_dir, cache_path)
+    data = {"manifest_sha256": digest(m), "frozen_at": now(), "identity": ident,
+            "trials": {t["id"]: t["hash"] for t in trials(m, ident)}}
     lock.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
     return data
 
 
-def check_frozen(m: dict, lock: Path = LOCK) -> None:
+def check_frozen(m: dict, lock: Path = LOCK) -> dict:
+    """The lock, when it was frozen from this manifest."""
     if not lock.is_file():
         raise SystemExit("not frozen: run `python tools/lab.py freeze` before any comparison")
-    if json.loads(lock.read_text(encoding="utf-8"))["manifest_sha256"] != digest(m):
+    data = json.loads(lock.read_text(encoding="utf-8"))
+    if data["manifest_sha256"] != digest(m):
         raise SystemExit("docs/lab/manifest.json changed after it was frozen; freeze again and start a new run")
+    return data
+
+
+def check_identity(m: dict, frozen: dict, models_dir: Path, cache_path: Path = HASH_CACHE) -> list[str]:
+    """How the models and packages here differ from the frozen identity; empty when they match."""
+    now_ = identity(m, models_dir, cache_path)
+    was = frozen.get("identity") or {"models": {}, "packages": {}}
+    out = [f"model {f}: frozen {was['models'].get(f)}, now {v}" for f, v in now_["models"].items()
+           if was["models"].get(f) != v]
+    out += [f"package {p}: frozen {was['packages'].get(p)}, now {v}" for p, v in now_["packages"].items()
+            if was["packages"].get(p) != v]
+    return out
 
 
 # ---- classification ------------------------------------------------------------------------------
@@ -138,7 +227,12 @@ def final_status(reason: str | None) -> str:
 
 
 def retryable(reason: str | None) -> bool:
-    return reason in ("oom", "dependency", "stall", "timeout", "crash", "error")
+    return reason in ("oom", "dependency", "stall", "timeout", "crash", "error", "transport")
+
+
+def settled(row: dict) -> bool:
+    """An attempt after which the trial takes no further attempt: it passed or cannot be helped by one."""
+    return row.get("reason") is None or not retryable(row.get("reason"))
 
 
 def requirements(m: dict, case: dict) -> dict:
@@ -427,6 +521,30 @@ def listener(port: int):
     return None
 
 
+def ident(pid: int) -> dict | None:
+    """A process as this run records it: its pid and creation time, so that a pid Windows hands to
+    another program later is never taken for it."""
+    import psutil
+
+    try:
+        return {"pid": pid, "created": psutil.Process(pid).create_time()}
+    except psutil.Error:
+        return None
+
+
+def owned(proc: dict | None):
+    """The live process `proc` (ident()) names; None when it has ended or its pid is another's now."""
+    import psutil
+
+    if not proc:
+        return None
+    try:
+        p = psutil.Process(proc["pid"])
+        return p if abs(p.create_time() - proc["created"]) < 0.01 else None
+    except psutil.Error:
+        return None
+
+
 def kill_tree(pid: int) -> None:
     import psutil
 
@@ -473,16 +591,20 @@ class Hole:
 class Backend:
     """The studio backend this run started, on the scratch data dir, with one trial's settings."""
 
-    def __init__(self, run: Path, state: dict):
-        self.run, self.state = run, state
-        self.pid: int | None = state.get("server_pid")
+    def __init__(self, run: Path, state: dict, note=lambda row: None):
+        self.run, self.state, self.note = run, state, note
+        self.proc: dict | None = state.get("server")  # ident() of the process this run started
         self.env: dict | None = state.get("server_env")
         self.boots = state.get("boots", 0)
         self.jobs_since_boot = 0
 
+    @property
+    def pid(self) -> int | None:
+        return self.proc["pid"] if self.proc else None
+
     def alive(self) -> bool:
         """Ours and answering: the process listening on the port is the one this run started."""
-        if self.pid is None or (p := listener(PORT)) is None or p.pid != self.pid:
+        if (own := owned(self.proc)) is None or (p := listener(PORT)) is None or p.pid != own.pid:
             return False
         try:
             return http("/health", timeout=5)["ready"]
@@ -490,9 +612,13 @@ class Backend:
             return False
 
     def stop(self) -> None:
-        if self.pid is not None:
-            kill_tree(self.pid)
-        self.pid = self.env = None
+        """Ends the backend this run started; a recorded pid now held by another program is left."""
+        if self.proc is not None:
+            own = owned(self.proc)
+            if own is not None:
+                kill_tree(own.pid)
+            self.note({"type": "process", "event": "stop", "role": "backend", **self.proc, "was_running": own is not None})
+        self.proc = self.env = None
 
     def start(self, env: dict, hole: Hole) -> None:
         self.stop()
@@ -506,7 +632,10 @@ class Backend:
         proc = subprocess.Popen([sys.executable, "-m", "studio.server", "--port", str(PORT)], cwd=ROOT, env=full,
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                 creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-        self.pid, self.env, self.jobs_since_boot = proc.pid, dict(env), 0
+        self.proc, self.env, self.jobs_since_boot = ident(proc.pid), dict(env), 0
+        if self.proc is not None:
+            self.note({"type": "process", "event": "start", "role": "backend", **self.proc, "boot": self.boots,
+                       "settings": sorted(env)})
         t0 = time.time()
         while not self.alive():
             if proc.poll() is not None or time.time() - t0 > 300:
@@ -536,6 +665,52 @@ def scratch_models() -> Path:
     return models
 
 
+def restore_after(todo: list[dict], i: int, baseline_env: dict) -> bool:
+    """Whether the baseline is restored after todo[i]: when it ran other settings and the next trial
+    is another case. Repeats of one case share a backend, so the second is measured warm."""
+    t = todo[i]
+    nxt = todo[i + 1] if i + 1 < len(todo) else None
+    return t["config"]["env"] != baseline_env and (nxt is None or nxt["case"]["id"] != t["case"]["id"])
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+
+CODE = ("backend", "tools", "frontend/src")  # what decides a trial's result, beside models and packages
+
+
+def source() -> dict:
+    """The revision a run measures: HEAD, the tree of each code path (equal trees are equal code,
+    whatever the commit), and any uncommitted change under them."""
+    dirty = [line[3:] for line in git("status", "--porcelain", "--", *CODE).splitlines()]
+    return {"head": git("rev-parse", "HEAD"), "code": {p: git("rev-parse", f"HEAD:{p}") for p in CODE},
+            "dirty": dirty}
+
+
+def host_receipt() -> dict:
+    """The machine a run measured on."""
+    import platform
+
+    import psutil
+
+    out = {"os": platform.platform(), "cpu": platform.processor(), "ram_gib": round(psutil.virtual_memory().total / GIB, 1),
+           "packages": packages()}
+    try:
+        import pynvml
+
+        pynvml.nvmlInit()
+        h = pynvml.nvmlDeviceGetHandleByIndex(0)
+        name = pynvml.nvmlDeviceGetName(h)
+        out["gpu"] = {"name": name.decode() if isinstance(name, bytes) else name,
+                      "driver": (d := pynvml.nvmlSystemGetDriverVersion()).decode() if isinstance(d, bytes) else d,
+                      "memory_gib": round(pynvml.nvmlDeviceGetMemoryInfo(h).total / GIB, 2),
+                      "compute_capability": list(pynvml.nvmlDeviceGetCudaComputeCapability(h))}
+    except Exception as e:  # recorded, not fatal: the run's own readings say what was measurable
+        out["gpu"] = {"error": repr(e)[:200]}
+    return out
+
+
 def compute_capability() -> tuple[int, int] | None:
     try:
         import pynvml
@@ -557,13 +732,15 @@ class Run:
         self.results = self.dir / "results.jsonl"
         self.state_path = self.dir / "state.json"
         self.state = json.loads(self.state_path.read_text()) if self.state_path.is_file() else {}
-        self.backend = Backend(self.dir, self.state)
+        self.backend = Backend(self.dir, self.state, self.record)
         self.hole = Hole()
-        self.vite: int | None = self.state.get("vite_pid")
+        self.vite: list[dict] = self.state.get("vite") or []  # ident() of the npm shell and its vite
+        self.vite_error: str | None = None
+        self.frozen: dict = {}
 
     def save_state(self, **kw) -> None:
-        self.state.update(kw, server_pid=self.backend.pid, server_env=self.backend.env, boots=self.backend.boots,
-                          vite_pid=self.vite)
+        self.state.update(kw, server=self.backend.proc, server_env=self.backend.env, boots=self.backend.boots,
+                          vite=self.vite)
         self.state_path.write_text(json.dumps(self.state, indent=1))
 
     def record(self, row: dict) -> None:
@@ -586,28 +763,38 @@ class Run:
         self.save_state()
 
     def ensure_vite(self) -> None:
+        """The Vite dev server for the browser checks, started by this run. A port held by any
+        process this run did not start is refused, never adopted: stop_all() would end it."""
         if (p := listener(VITE_PORT)) is not None:
-            if "node" not in p.name().lower():
-                raise RuntimeError(f"port {VITE_PORT} is held by {p.name()} pid {p.pid}")
-            self.vite = self.vite or p.pid
-            return
+            if any((o := owned(v)) is not None and o.pid == p.pid for v in self.vite):
+                return
+            raise RuntimeError(f"port {VITE_PORT} is held by pid {p.pid} ({p.name()}), not by this run")
         npm = shutil.which("npm.cmd") or shutil.which("npm")
-        proc = subprocess.Popen([npm, "--prefix", "frontend", "run", "dev"], cwd=ROOT, stdin=subprocess.DEVNULL,
-                                stdout=open(self.dir / "vite.log", "w"), stderr=subprocess.STDOUT)
-        self.vite = proc.pid
+        proc = subprocess.Popen([npm, "--prefix", "frontend", "run", "dev"], cwd=ROOT,  # strictPort: vite.config
+                                stdin=subprocess.DEVNULL, stdout=open(self.dir / "vite.log", "w"), stderr=subprocess.STDOUT)
+        self.vite = [v for v in [ident(proc.pid)] if v]
+        self.save_state()  # recorded before anything can orphan it
         for _ in range(60):
-            if listener(VITE_PORT) is not None:
+            if (p := listener(VITE_PORT)) is not None:
+                ours = {c.pid for v in self.vite if (o := owned(v)) for c in o.children(recursive=True)}
+                if p.pid not in ours:
+                    raise RuntimeError(f"port {VITE_PORT} was taken by pid {p.pid} ({p.name()}) while vite started")
+                if (v := ident(p.pid)) is not None:  # the node.exe that listens outlives its npm shell
+                    self.vite.append(v)
+                    self.record({"type": "process", "event": "start", "role": "vite", **v})
+                self.save_state()
                 return
             time.sleep(1)
-        raise RuntimeError("vite did not start on 5173")
+        raise RuntimeError(f"vite did not start on {VITE_PORT}")
 
     def stop_all(self) -> None:
+        """Ends what this run started, and nothing else: the backend and vite it recorded, each
+        checked by pid and creation time."""
         self.backend.stop()
-        if (p := listener(VITE_PORT)) is not None and "node" in p.name().lower():
-            kill_tree(p.pid)  # the vite node.exe outlives its npm shell
-        if self.vite:
-            kill_tree(self.vite)
-        self.vite = None
+        for v in reversed(self.vite):
+            if (o := owned(v)) is not None:
+                kill_tree(o.pid)
+        self.vite = []
         self.save_state(current=None)
 
     def browser_reload(self, job: int, trial: str) -> dict:
@@ -748,31 +935,41 @@ class Run:
         case = t["case"]
         attempts = case.get("attempts", 2)
         done = [r for r in self.rows() if r.get("type") == "attempt" and r["trial"] == t["id"]]
+        rows = [r for r in done if not r.get("interrupted")]
         cur = self.state.get("current") or {}
+        if cur.get("trial") == t["id"] and cur.get("job") in {r.get("job") for r in rows}:
+            cur = {}  # the run stopped after recording this job's attempt: it is not observed twice
         reattach = cur.get("job") if cur.get("trial") == t["id"] and self.backend.alive() else None
         if reattach is not None and self.safe_job(reattach) is None:
             reattach = None
-        if blocks := precheck(requirements(self.m, case), DATA / "models", compute_capability()):
+        if not rows and not reattach and (blocks := precheck(requirements(self.m, case), DATA / "models",
+                                                             compute_capability())):
             self.finish(t, final_status(blocks[0][0]), blocks[0][0], " | ".join(f"{r}: {d}" for r, d in blocks), [])
             return
-        rows = [r for r in done if not r.get("interrupted")]
+        if case.get("browser") and self.vite_error and not rows:
+            self.finish(t, "unexecuted", "blocked-dependency", f"browser check: {self.vite_error}", [])
+            return
         if cur.get("trial") == t["id"] and reattach is None and cur.get("job") is not None:
             self.record({"type": "attempt", "trial": t["id"], "attempt": cur["attempt"], "interrupted": True,
                          "job": cur["job"], "note": "the run stopped during this attempt and its job could not be reattached"})
-        while len(rows) < attempts:
+        # A recorded attempt that settled the trial (a pass, or a failure no retry helps) is final
+        # even when the run stopped before writing the trial's row: resuming never runs it again.
+        while len(rows) < attempts and not (rows and settled(rows[-1])):
             n = len(rows) + 1
             try:
                 row = self.attempt(t, n, reattach)
             except RuntimeError as e:  # the backend could not start with these settings
                 row = {"reason": "crash", "error": str(e)[:800]}
+            except OSError as e:  # a reset connection, a download cut short, an unreadable output file
+                row = {"reason": "transport", "error": repr(e)[:800]}
+            except ValueError as e:  # a response or output that does not decode
+                row = {"reason": "error", "error": repr(e)[:800]}
             reattach = None
             row = {"type": "attempt", "trial": t["id"], "attempt": n, **row}
             self.record(row)
             rows.append(row)
             self.save_state(current=None)
-            if row["reason"] is None or not retryable(row["reason"]):
-                break
-            if row["reason"] in ("oom", "stall", "timeout", "crash"):
+            if not settled(row) and row["reason"] in ("oom", "stall", "timeout", "crash", "transport"):
                 self.backend.stop()  # a fresh process and allocator before the retry
         last = rows[-1]
         status = final_status(last["reason"])
@@ -789,18 +986,46 @@ class Run:
                      "attempt_reasons": [r.get("reason") for r in rows]})
         print(f"{t['id']}: {status}" + (f" ({reason}; {(detail or '')[:160]})" if reason else ""), flush=True)
 
+    def pin_inputs(self, lock: dict) -> None:
+        """The run's own copy of what it runs: the manifest, the lock and the source revision, written
+        when it starts. A resume with another programme or other code is refused, so a run's trials
+        and its report always belong to one frozen programme."""
+        inputs, src = self.dir / "inputs", source()
+        if (inputs / "manifest.lock.json").is_file():
+            was = json.loads((inputs / "manifest.lock.json").read_text(encoding="utf-8"))
+            if was["manifest_sha256"] != lock["manifest_sha256"] or was["trials"] != lock["trials"]:
+                raise SystemExit(f"run {self.id} was started from another frozen programme; start a new run id")
+            if (old := json.loads((inputs / "receipt.json").read_text())["source"])["code"] != src["code"]:
+                raise SystemExit(f"run {self.id} was started at {old['head']}; the code changed since: start a new run id")
+            return
+        if src["dirty"]:
+            raise SystemExit(f"uncommitted code changes {src['dirty'][:5]}: commit them, so the run is bound to a revision")
+        inputs.mkdir(parents=True, exist_ok=True)
+        (inputs / "manifest.json").write_text(json.dumps(self.m, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        (inputs / "manifest.lock.json").write_text(json.dumps(lock, indent=1) + "\n", encoding="utf-8")
+        (inputs / "receipt.json").write_text(json.dumps({"started": now(), "source": src, "host": host_receipt()},
+                                                        indent=1), encoding="utf-8")
+
     def go(self) -> None:
-        check_frozen(self.m)
+        lock = check_frozen(self.m)
+        self.pin_inputs(lock)
+        if changed := check_identity(self.m, lock, ROOT / "models"):
+            raise SystemExit("the models or packages differ from the frozen identity; freeze again and start a "
+                             "new run:\n  " + "\n  ".join(changed))
         scratch_models()
         finished = {r["trial"] for r in self.rows() if r.get("type") == "trial"}
-        todo = [t for t in trials(self.m) if t["id"] not in finished and (not self.only or t["case"]["id"] in self.only)]
+        todo = [t for t in trials(self.m, lock["identity"])
+                if t["id"] not in finished and (not self.only or t["case"]["id"] in self.only)]
         if any(t["case"].get("browser") for t in todo):
-            self.ensure_vite()
-        self.save_state(manifest_sha256=digest(self.m), started=self.state.get("started", now()))
+            try:
+                self.ensure_vite()
+            except RuntimeError as e:  # the browser trials are blocked; the others still run
+                self.vite_error = str(e)
+        self.save_state(manifest_sha256=lock["manifest_sha256"], started=self.state.get("started", now()))
         try:
-            for t in todo:
+            for i, t in enumerate(todo):
                 self.trial(t)  # independent: a blocked or failed trial never stops the next
-                if t["config"]["env"] != self.m["baseline_env"]:
+                if restore_after(todo, i, self.m["baseline_env"]):
                     self.baseline()
             self.baseline()
             self.sheet()
@@ -816,13 +1041,14 @@ class Run:
 
 # ---- report --------------------------------------------------------------------------------------
 
-def summarise(rows: list[dict], m: dict, diff=None) -> dict:
+def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -> dict:
     """Statuses with their denominator, per-trial metrics (null where unmeasured) and comparisons
     against the baseline and the fidelity reference of the same workload (null without one).
-    `diff(files_a, files_b)` gives the mean absolute pixel difference, None when not comparable."""
+    `diff(files_a, files_b)` gives the mean absolute pixel difference, None when not comparable;
+    `ident` is the frozen identity the run's trial ids were made with."""
     final = {r["trial"]: r for r in rows if r.get("type") == "trial"}
     attempts = [r for r in rows if r.get("type") == "attempt" and not r.get("interrupted")]
-    planned = [t["id"] for t in trials(m)]
+    planned = [t["id"] for t in trials(m, ident)]
     counts = {s: sum(1 for t in planned if final.get(t, {}).get("status") == s) for s in FINAL}
     counts["not yet run"] = sum(1 for t in planned if t not in final)
     # A spilled attempt finished its job, so its numbers are real (and are the finding); its trial
@@ -842,7 +1068,10 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
                 # A reattached attempt's counters start mid-job: its warmth is not known.
                 "disk_delta_gib": a.get("disk_delta_gib"), "spill": a.get("spill"),
                 "warmth": "unknown (reattached)" if a.get("reattached") else a.get("warmth"),
-                "files": a.get("files")}
+                "process_dedicated_peak_gib": host.get("process_dedicated_peak_gib"),
+                "process_shared_peak_gib": host.get("process_shared_peak_gib"),
+                "job": a.get("job"), "artifacts": a.get("artifacts"), "files": a.get("files"),
+                **({"browser": a["browser"]} if a.get("browser") else {})}
 
     table = []
     for tid in planned:
@@ -881,7 +1110,30 @@ def summarise(rows: list[dict], m: dict, diff=None) -> dict:
     for x in table:
         if x["status"] in ("unexecuted", "incompatible") or (x["status"] in ("failed", "timed-out") and not x.get("expected_fault_seen")):
             blockers.setdefault(x.get("reason") or "unknown", []).append({"case": x.get("case"), "detail": x.get("detail")})
-    return {"denominator": len(planned), "counts": counts, "trials": table, "comparisons": comparisons, "blockers": blockers}
+    processes = [{k: r.get(k) for k in ("at", "event", "role", "pid", "created", "was_running", "boot")}
+                 for r in rows if r.get("type") == "process"]
+    return {"denominator": len(planned), "counts": counts, "trials": table, "comparisons": comparisons,
+            "blockers": blockers, "processes": processes}
+
+
+def browser_evidence(src: Path, dst: Path) -> list[str]:
+    """The browser checks' screenshots, as committable JPEGs 960 px wide, and their step logs."""
+    from PIL import Image
+
+    out = []
+    for d in sorted(p for p in src.iterdir() if p.is_dir()) if src.is_dir() else []:
+        (dst / d.name).mkdir(parents=True, exist_ok=True)
+        for f in sorted(d.iterdir()):
+            if f.suffix == ".png":
+                im = Image.open(f).convert("RGB")
+                im.thumbnail((960, 960))
+                im.save(target := dst / d.name / (f.stem + ".jpg"), quality=80)
+            elif f.suffix == ".json":
+                shutil.copyfile(f, target := dst / d.name / f.name)
+            else:
+                continue
+            out.append(target.relative_to(dst.parent).as_posix())
+    return out
 
 
 def ratio(a, b):
@@ -893,8 +1145,14 @@ def delta(a, b):
 
 
 def report(run_id: str) -> dict:
-    m = load_manifest()
+    """The run's report, from the inputs the run pinned when it started (not today's manifest)."""
     run = RUNS / run_id
+    inputs = run / "inputs"
+    if not (inputs / "manifest.lock.json").is_file():
+        raise SystemExit(f"run {run_id} has no pinned inputs (it predates them); its committed report stands as written")
+    m = load_manifest(inputs / "manifest.json")
+    lock = json.loads((inputs / "manifest.lock.json").read_text(encoding="utf-8"))
+    receipt = json.loads((inputs / "receipt.json").read_text(encoding="utf-8"))
     rows = [json.loads(x) for x in (run / "results.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
     def diff(a: list[str] | None, b: list[str] | None) -> float | None:
         if not a or not b or len(a) != len(b):
@@ -902,11 +1160,11 @@ def report(run_id: str) -> dict:
         d = [difference(run / x, run / y) for x, y in zip(a, b)]
         return None if None in d else round(sum(d) / len(d), 2)
 
-    out = summarise(rows, m, diff)
-    state = json.loads((run / "state.json").read_text()) if (run / "state.json").is_file() else {}
-    out.update(run=run_id, manifest_sha256=state.get("manifest_sha256"), started=state.get("started"),
-               lock=json.loads(LOCK.read_text()) if LOCK.is_file() else None)
+    out = summarise(rows, m, diff, lock.get("identity"))
+    out.update(run=run_id, manifest_sha256=lock["manifest_sha256"], started=receipt["started"],
+               source=receipt["source"], host=receipt["host"], lock=lock)
     (DOCS / "results").mkdir(parents=True, exist_ok=True)
+    out["browser_evidence"] = browser_evidence(run / "browser", DOCS / "results" / f"{run_id}-browser")
     (DOCS / "results" / f"{run_id}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     c = out["counts"]
     print(f"{run_id}: {out['denominator']} trials — " + ", ".join(f"{k} {v}" for k, v in c.items()))

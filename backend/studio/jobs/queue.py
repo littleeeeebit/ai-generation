@@ -81,8 +81,9 @@ class JobQueue:
         self._pending: asyncio.Queue[int] = asyncio.Queue()
         self._running: dict[int, threading.Event] = {}
         self._task: asyncio.Task | None = None
-        self._peak: float | None = None  # the running job's peak VRAM in GiB (_drain_peak)
+        self._peak: float | None = None  # the running job's peak VRAM in GiB (_tag_and_measure)
         self._peak_reserved: float | None = None  # and the caching allocator's peak reserve
+        self._measuring = False  # the running job reached its pipeline with CUDA: its peaks are read
 
     async def start(self) -> None:
         self.store.fail_interrupted()
@@ -144,6 +145,7 @@ class JobQueue:
         self._running[id] = ctx.cancel
         rec, t0 = timing.Recorder(), time.perf_counter()
         self._peak = self._peak_reserved = None  # a job refused before its pipeline ran reports none
+        self._measuring = False
         try:
             try:
                 pipeline = self.pipelines[job.pipeline]
@@ -160,7 +162,7 @@ class JobQueue:
             # What was saved is tagged however the job ended, once a stopped job's frames have let
             # go of what they held on the GPU, and before the job is reported.
             try:
-                await asyncio.to_thread(timing.run, rec, self._tag_saved, loop, self._saved.pop(id, []))
+                await asyncio.to_thread(timing.run, rec, self._tag_and_measure, loop, self._saved.pop(id, []))
             except Exception:
                 log.exception("tagging what job %s saved failed", id)  # the job keeps its ending
             self._set(id, **end, timings=rec.summary(time.perf_counter() - t0, self._peak, self._memory()))
@@ -170,16 +172,21 @@ class JobQueue:
             shutil.rmtree(ctx.scratch, ignore_errors=True)
 
     def _drain_peak(self, job: Job, loop, pipeline, req, ctx: RunContext) -> None:
-        """_drain, with the job's peak allocated VRAM kept in `_peak` (None without CUDA)."""
+        """_drain, with the peak counters reset at the job's start; _tag_and_measure reads them."""
         torch = sys.modules.get("torch")
-        cuda = torch is not None and torch.cuda.is_available()
-        self._peak = self._peak_reserved = None
-        if cuda:
+        self._measuring = torch is not None and torch.cuda.is_available()
+        if self._measuring:
             torch.cuda.reset_peak_memory_stats()
+        self._drain(job, loop, pipeline, req, ctx)
+
+    def _tag_and_measure(self, loop, arts: list[Artifact]) -> None:
+        """_tag_saved, then the job's peaks (allocated in `_peak`, reserved in `_peak_reserved`; None
+        without CUDA or for a job refused before its pipeline ran), read after the tagging: that is
+        the job's GPU work too. job_peaks() keeps what a per-phase reset (H3) cleared."""
         try:
-            self._drain(job, loop, pipeline, req, ctx)
+            self._tag_saved(loop, arts)
         finally:
-            if cuda:  # across the resets of a pipeline that logs a peak per phase (H3)
+            if self._measuring:
                 allocated, reserved = timing.job_peaks()
                 self._peak, self._peak_reserved = allocated / 2**30, reserved / 2**30
 

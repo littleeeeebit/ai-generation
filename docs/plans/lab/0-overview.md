@@ -98,7 +98,16 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
 
 1. `freeze` hashes the manifest. A trial's ID is `<case>-<hash12>-r<repeat>`, the hash covering the
    pipeline, the full request (prompt, seed, size, duration, steps, sampler, guidance, LoRAs), the
-   settings and the output contract. `run` refuses a manifest that changed after `freeze`.
+   settings and the output contract, and the identity `freeze` writes into the lock: the sha256 of
+   every model file the workload loads (the whole model folder, so checkpoints, LoRAs, encoders, VAEs
+   and configs, plus the tagger every job runs; hidden download caches left out) and the versions of
+   Python and the packages that compute (`PACKAGES` in `tools/lab.py`). `run` refuses a manifest
+   that changed after `freeze`, and models or packages that hash differently from the lock.
+   A run copies its manifest, lock and a receipt (start time, `HEAD`, the git tree of `backend`,
+   `tools` and `frontend/src`, the OS, CPU, RAM, GPU name, driver, memory and compute capability)
+   into `runs/<id>/inputs/` when it starts, and refuses to start with uncommitted code there. A
+   resume with another manifest, lock or code trees is refused, and `report` reads the pinned
+   copies, never today's manifest.
 2. Precheck, before any GPU work: compute capability, Python packages, model files and a declared
    missing implementation. A blocked case is recorded `unexecuted` or `incompatible` with every
    blocker, and the run moves on.
@@ -107,8 +116,12 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    `STUDIO_ANIMA_INT8`, `STUDIO_VAE_TILING`, `STUDIO_LOCAL_LLM_URL`) changed, plus
    `PYTORCH_CUDA_ALLOC_CONF` for the OOM fault case, which caps the allocator so the job raises a real
    CUDA OOM (this card's driver spills to system memory instead). A port held by another
-   process stops the run instead of being taken over. After a trial with other settings the backend
-   restarts at the baseline and `/settings` must report the baseline before the next one.
+   process stops the run (8765) or blocks the browser trials (5173) instead of being taken over.
+   The run records each process it starts, the backend, npm and the node that listens, by pid and
+   creation time, and stops only a process that still matches that record. Repeats of one case
+   share one backend: the first after a (re)start is the cold measurement, the next one warm. After
+   the last repeat of a case with other settings the backend restarts at the baseline and
+   `/settings` must report the baseline before the next case.
 4. Observation, once a second: the job's status and progress, NVML device memory, the backend
    tree's RSS, CPU time and disk reads, available RAM, and Windows' per-process GPU dedicated and
    shared usage (`typeperf`). The watchdog keeps an attempt alive while progress moves, the backend
@@ -116,9 +129,13 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    a cancel that has not landed in 30 s restarts the backend.
 5. Inspection: the outputs are downloaded and held to the contract (count, kind, size, fps, frame
    count, audio stream, not uniform). Retries up to `attempts`, with a fresh backend after an OOM,
-   a stall or a crash; a request the backend refuses (422) is `incompatible` and not retried.
+   a stall, a crash or a transport failure (a reset connection, a download cut short); a response
+   or output that does not decode is an `error` attempt. A request the backend refuses (422) is
+   `incompatible` and not retried. None of these stops the next trial.
 6. Every attempt and the trial's final status go to `results.jsonl`; `state.json` names the job in
-   flight, so a killed run resumes by reattaching to it.
+   flight, so a killed run resumes by reattaching to it. An attempt already recorded is never
+   observed again, and one that settled its trial (a pass, or a failure no retry helps) finalises
+   the trial on resume without submitting anything.
 
 Statuses: `passed`, `failed`, `timed-out`, `incompatible`, `unexecuted`, and `not yet run` for a
 planned trial with no record. Each count is reported over the number of planned trials. A metric

@@ -49,32 +49,67 @@ def test_outside_a_job_nothing_is_recorded_and_an_idle_block_is_left_out():
     assert rec.summary(2.0, None)["phases"] == {"sampling": 2.0}
 
 
-def test_the_job_peak_survives_a_pipeline_resetting_the_counters_per_phase(monkeypatch):
-    class Cuda:  # torch.cuda's peak counters, as H3's per-phase log resets them
-        alloc, reserved = 0, 0
+class FakeCuda:  # torch.cuda's peak counters and residency
+    alloc, reserved = 0, 0
 
-        def is_available(self):
-            return True
+    def is_available(self):
+        return True
 
-        def max_memory_allocated(self):
-            return self.alloc
+    def max_memory_allocated(self):
+        return self.alloc
 
-        def max_memory_reserved(self):
-            return self.reserved
+    def max_memory_reserved(self):
+        return self.reserved
 
-        def reset_peak_memory_stats(self):
-            self.alloc = self.reserved = 0
+    def reset_peak_memory_stats(self):
+        self.alloc = self.reserved = 0
 
-    cuda = Cuda()
+    def memory_allocated(self):
+        return 2 * 2**30
+
+    def memory_reserved(self):
+        return 10 * 2**30
+
+
+def fake_cuda(monkeypatch) -> FakeCuda:
+    cuda = FakeCuda()
     monkeypatch.setitem(timing.sys.modules, "torch", type("Torch", (), {"cuda": cuda}))
+    return cuda
 
-    def job():
+
+def test_the_job_peak_survives_a_pipeline_resetting_the_counters_per_phase(monkeypatch):
+    cuda = fake_cuda(monkeypatch)
+
+    def job():  # as H3's per-phase memory log does
         cuda.alloc, cuda.reserved = 7, 8  # sampling
         timing.reset_peak()
         cuda.alloc, cuda.reserved = 3, 9  # decode: a lower allocation peak, a higher reserve
         return timing.job_peaks()
 
     assert timing.run(timing.Recorder(), job) == (7, 9)
+
+
+def test_the_job_peak_is_read_after_its_tagging(monkeypatch):
+    # Tagging is GPU work of the job too: a tagger that reserves more than generation did raises the
+    # job's reserve peak, which is then never under what stays resident after the job.
+    from studio.jobs.queue import JobQueue
+
+    cuda = fake_cuda(monkeypatch)
+    q = object.__new__(JobQueue)
+    q._measuring, q._peak, q._peak_reserved = True, None, None
+
+    def tag(loop, arts):  # a peak counter only rises
+        cuda.alloc, cuda.reserved = max(cuda.alloc, 5 * 2**30), max(cuda.reserved, 10 * 2**30)
+
+    q._tag_saved = tag
+
+    def generate_then_tag():
+        cuda.alloc, cuda.reserved = 6 * 2**30, 7 * 2**30
+        q._tag_and_measure(None, [])
+
+    timing.run(timing.Recorder(), generate_then_tag)
+    assert (q._peak, q._peak_reserved) == (6, 10)
+    assert q._memory()["peak_reserved_gib"] >= q._memory()["resident_reserved_gib"]
 
 
 class TimedPipeline:

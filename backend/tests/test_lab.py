@@ -230,7 +230,7 @@ def test_an_expected_fault_is_a_blocker_only_when_a_different_failure_happened()
 
 
 class StubBackend:
-    pid, env, boots = None, None, 0
+    pid, proc, env, boots = None, None, None, 0
 
     def alive(self):
         return False
@@ -290,6 +290,254 @@ def test_a_blocked_case_is_recorded_without_any_attempt(tmp_path, monkeypatch):
     assert calls == [] and row["status"] == "unexecuted" and row["reason"] == "implementation"
 
 
+@pytest.mark.parametrize("persisted, current, budget, calls_expected, status", [
+    # A settled attempt (a pass, or a reason no retry helps) recorded before the run stopped,
+    # with or without the job still named in state.json: the trial is finalised, nothing re-run.
+    ([None], None, 2, 0, "passed"),
+    ([None], "recorded", 2, 0, "passed"),
+    (["oom", None], None, 3, 0, "passed"),
+    (["incompatible-request"], None, 2, 0, "incompatible"),
+    (["contract"], "recorded", 2, 0, "failed"),
+    # A retryable failure inside the budget gets the remaining attempt; at the budget, none.
+    (["oom"], None, 2, 1, "passed"),
+    (["oom", "oom"], None, 2, 0, "failed"),
+])
+def test_resuming_never_runs_a_settled_attempt_again(tmp_path, monkeypatch, persisted, current, budget,
+                                                      calls_expected, status):
+    m = manifest()
+    m["cases"][1]["attempts"] = budget
+    t = lab.trials(m)[2]
+    run, calls = make_run(tmp_path, monkeypatch, m, [None])
+    run.backend.alive = lambda: True  # even with the backend up, a recorded job is not observed twice
+    for n, reason in enumerate(persisted, 1):
+        run.record({"type": "attempt", "trial": t["id"], "attempt": n, "job": 40 + n, "reason": reason})
+    if current == "recorded":
+        run.state["current"] = {"trial": t["id"], "attempt": len(persisted), "job": 40 + len(persisted)}
+    run.safe_job = lambda j: {"id": j, "status": "done"}
+    run.trial(t)
+    final = run.rows()[-1]
+    assert len(calls) == calls_expected and all(r is None for _, _, r in calls)
+    assert final["type"] == "trial" and final["status"] == status and final["attempts"] == len(persisted) + calls_expected
+    assert not any(r.get("interrupted") for r in run.rows())
+
+
+@pytest.mark.parametrize("exc, reason", [
+    (ConnectionResetError(10054, "reset by peer"), "transport"),
+    (TimeoutError("read timed out"), "transport"),
+    (json.JSONDecodeError("Expecting value", "", 0), "error"),
+    (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"), "error"),
+    (RuntimeError("backend did not start"), "crash"),
+])
+def test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs(tmp_path, monkeypatch, exc, reason):
+    m = manifest()
+    ts = lab.trials(m)
+    run, _ = make_run(tmp_path, monkeypatch, m, [])
+    stopped, script = [], [exc, None, None]
+
+    def attempt(t, n, reattach):
+        step = script.pop(0)
+        if isinstance(step, BaseException):
+            raise step
+        return {"reason": step}
+
+    run.attempt = attempt
+    run.backend.stop = lambda: stopped.append(1)
+    run.trial(ts[2])  # cand: the failure, then its retry passes
+    run.trial(ts[0])  # an independent trial afterwards
+    finals = [r for r in run.rows() if r["type"] == "trial"]
+    assert [f["status"] for f in finals] == ["passed", "passed"]
+    assert finals[0]["attempt_reasons"] == [reason, None]
+    first = next(r for r in run.rows() if r["type"] == "attempt")
+    assert first["reason"] == reason and first["error"]
+    assert stopped == ([1] if reason in ("transport", "crash") else [])  # a fresh backend before the retry
+
+
+def test_repeats_of_one_case_share_a_backend_and_the_baseline_comes_back_between_cases():
+    m = manifest()
+    m["cases"][1]["repeats"] = 2
+    todo = lab.trials(m)  # base r0, base r1, cand r0, cand r1, blocked r0
+    got = [lab.restore_after(todo, i, m["baseline_env"]) for i in range(len(todo))]
+    # base runs the baseline settings: nothing to restore; cand's two repeats share one backend (the
+    # second is the warm measurement), then the baseline returns before the next case.
+    assert got == [False, False, False, True, False]
+    assert lab.restore_after(todo[2:3], 0, m["baseline_env"])  # the last trial of a run, too
+
+
+# ---- processes: the run stops only what it started -----------------------------------------------
+
+@pytest.fixture
+def sleeper():
+    import sys
+
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    yield p
+    p.kill()
+    p.wait()
+
+
+@pytest.mark.parametrize("record, killed", [
+    ("owned", True),
+    ("reused pid", False),  # the pid it recorded now belongs to another program (another creation time)
+    ("ended", False),
+    ("none", False),
+])
+def test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process(tmp_path, monkeypatch, sleeper, record, killed):
+    me = lab.ident(sleeper.pid)
+    proc = {"owned": me, "reused pid": {**me, "created": me["created"] - 5.0}, "ended": {"pid": 2**22 + 3, "created": 1.0},
+            "none": None}[record]
+    assert (lab.owned(proc) is not None) == (record == "owned")
+    for stop in ("backend", "vite"):
+        monkeypatch.setattr(lab, "RUNS", tmp_path / stop)
+        run = lab.Run("r", manifest(), None)
+        if stop == "backend":
+            run.backend.proc = proc
+        else:
+            run.vite = [proc] if proc else []
+        run.stop_all()
+        assert (sleeper.poll() is not None) == killed, stop
+        assert run.state["server"] is None and run.state["vite"] == []
+        if killed:
+            break
+
+
+def test_a_vite_port_held_by_another_program_is_refused_not_adopted(tmp_path, monkeypatch, sleeper):
+    import psutil
+
+    monkeypatch.setattr(lab, "RUNS", tmp_path)
+    run = lab.Run("r", manifest(), None)
+    monkeypatch.setattr(lab, "listener", lambda port: psutil.Process(sleeper.pid) if port == lab.VITE_PORT else None)
+    spawned = []
+    monkeypatch.setattr(lab.subprocess, "Popen", lambda *a, **k: spawned.append(a))
+    with pytest.raises(RuntimeError, match=f"held by pid {sleeper.pid}"):
+        run.ensure_vite()
+    assert spawned == [] and run.vite == []
+    run.stop_all()
+    assert sleeper.poll() is None  # the foreign listener survives the run's cleanup
+    run.vite = [lab.ident(sleeper.pid)]  # one this run recorded is reused as its own
+    run.ensure_vite()
+    assert spawned == []
+
+
+def test_a_browser_case_is_unexecuted_when_vite_could_not_start(tmp_path, monkeypatch):
+    m = manifest()
+    m["cases"][0]["browser"] = "reload"
+    run, calls = make_run(tmp_path, monkeypatch, m, [None])
+    run.vite_error = "port 5173 is held by pid 1 (x), not by this run"
+    run.trial(lab.trials(m)[0])
+    [row] = run.rows()
+    assert calls == [] and row["status"] == "unexecuted" and "5173" in row["detail"]
+
+
+# ---- identities and pinned inputs ----------------------------------------------------------------
+
+def with_files(m: dict) -> dict:
+    m["workloads"]["w"]["requires"] = {"files": ["w.safetensors", "dir"]}
+    return m
+
+
+def test_a_trial_id_follows_the_content_of_every_model_it_loads_and_the_packages(tmp_path, monkeypatch):
+    m, models, cache = with_files(manifest()), tmp_path / "models", tmp_path / "cache.json"
+    (models / "dir" / "sub").mkdir(parents=True)
+    (models / "w.safetensors").write_bytes(b"weights-1")
+    (models / "dir" / "sub" / "config.json").write_text("{}")
+    (models / "dir" / ".cache").mkdir()
+    (models / "dir" / ".cache" / "lock").write_text("download bookkeeping")
+    monkeypatch.setattr(lab, "packages", lambda: {"python": "3.12.0", "torch": "2.9.0"})
+    lock = lab.freeze(m, tmp_path / "lock.json", models, cache)
+    assert lock["identity"]["models"]["w.safetensors"].startswith("sha256:")
+    assert lock["identity"]["models"]["dir"].startswith("tree:")
+    ids = list(lock["trials"])
+    assert lab.check_identity(m, lock, models, cache) == []
+    (models / "dir" / ".cache" / "lock").write_text("other bookkeeping")
+    assert lab.check_identity(m, lock, models, cache) == []  # hidden download caches are not the model
+
+    def changed(mutate) -> tuple[list[str], list[str]]:
+        mutate()
+        ident = lab.identity(m, models, cache)
+        return [t["id"] for t in lab.trials(m, ident)], lab.check_identity(m, lock, models, cache)
+
+    for what, mutate in (
+        ("model w.safetensors", lambda: (models / "w.safetensors").write_bytes(b"weights-2-other")),  # same path
+        ("model dir", lambda: (models / "dir" / "sub" / "config.json").write_text('{"a": 1}')),
+        ("model dir", lambda: (models / "dir" / "extra.bin").write_bytes(b"x")),
+        ("package torch", lambda: monkeypatch.setattr(lab, "packages", lambda: {"python": "3.12.0", "torch": "2.9.1"})),
+    ):
+        new_ids, report = changed(mutate)
+        assert new_ids != ids and any(r.startswith(what) for r in report), what
+
+
+def test_the_committed_lock_holds_every_model_a_runnable_workload_loads():
+    m, lock = lab.load_manifest(), lab.check_frozen(lab.load_manifest())
+    for wid, w in m["workloads"].items():
+        if w["pipeline"].split(":")[0] in ("freefield", "panorama"):
+            continue
+        files = w["requires"]["files"]
+        folder = {"t2i.anima": "anima-2.9b", "t2va.h3": "minimax-h3", "t2i.moss": "moss-image"}[w["pipeline"]]
+        # the whole model folder (checkpoint, LoRA, encoders, VAE, configs) and the tagger every job runs
+        assert f"diffusion_models/{folder}" in files and "taggers/pixai-tagger-v1.0" in files, wid
+        assert all(lock["identity"]["models"].get(f) for f in files), wid
+    assert lock["identity"]["packages"]["torch"]
+
+
+def pinned_run(tmp_path, monkeypatch, src):
+    monkeypatch.setattr(lab, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(lab, "source", lambda: src)
+    monkeypatch.setattr(lab, "host_receipt", lambda: {"gpu": {"name": "test"}})
+    m = manifest()
+    lock = lab.freeze(m, tmp_path / "lock.json", tmp_path, tmp_path / "cache.json")
+    return lab.Run("r", m, None), m, lock
+
+
+def test_a_run_pins_its_inputs_and_refuses_a_resume_with_another_programme_or_code(tmp_path, monkeypatch):
+    clean = {"head": "a" * 40, "code": {"tools": "t1", "backend": "b1"}, "dirty": []}
+    run, m, lock = pinned_run(tmp_path, monkeypatch, {**clean, "dirty": ["tools/lab.py"]})
+    with pytest.raises(SystemExit, match="uncommitted"):
+        run.pin_inputs(lock)
+    monkeypatch.setattr(lab, "source", lambda: clean)
+    run.pin_inputs(lock)
+    pinned = run.dir / "inputs"
+    assert json.loads((pinned / "manifest.json").read_text(encoding="utf-8")) == m
+    assert json.loads((pinned / "receipt.json").read_text())["source"] == clean
+    run.pin_inputs(lock)  # the same programme and code: resumes
+    monkeypatch.setattr(lab, "source", lambda: {**clean, "head": "b" * 40})
+    run.pin_inputs(lock)  # another commit with the same code trees is the same code
+    other = {**lock, "manifest_sha256": "0" * 64}
+    with pytest.raises(SystemExit, match="another frozen programme"):
+        run.pin_inputs(other)
+    with pytest.raises(SystemExit, match="another frozen programme"):
+        run.pin_inputs({**lock, "trials": {**lock["trials"], "x-1-r0": "1"}})
+    monkeypatch.setattr(lab, "source", lambda: {**clean, "code": {"tools": "t2", "backend": "b1"}})
+    with pytest.raises(SystemExit, match="code changed"):
+        run.pin_inputs(lock)
+    assert json.loads((pinned / "manifest.lock.json").read_text()) == lock  # the pinned copy is untouched
+
+
+def test_the_report_reads_the_programme_the_run_pinned(tmp_path, monkeypatch):
+    src = {"head": "a" * 40, "code": {"tools": "t1"}, "dirty": []}
+    run, m, lock = pinned_run(tmp_path, monkeypatch, src)
+    run.pin_inputs(lock)
+    t = lab.trials(m, lock["identity"])[0]
+    run.record({"type": "trial", "trial": t["id"], "case": "base", "role": "baseline", "workload": "w", "status": "passed",
+                "reason": None, "detail": None, "expect": None, "attempts": 1, "attempt_reasons": [None], "candidate": None})
+    shots = run.dir / "browser" / t["id"]
+    shots.mkdir(parents=True)
+    Image.new("RGB", (1920, 1080), (20, 30, 40)).save(shots / "after-reload.png")
+    (shots / "browser.json").write_text('{"ok": true}')
+    monkeypatch.setattr(lab, "DOCS", tmp_path / "docs")
+    monkeypatch.setattr(lab, "MANIFEST", tmp_path / "elsewhere.json")  # today's manifest is not read
+    out = lab.report("r")
+    assert out["denominator"] == 4 and out["counts"]["passed"] == 1
+    # the browser check's screenshots and step log, committable beside the report
+    assert out["browser_evidence"] == [f"r-browser/{t['id']}/after-reload.jpg", f"r-browser/{t['id']}/browser.json"]
+    assert Image.open(tmp_path / "docs" / "results" / out["browser_evidence"][0]).size == (960, 540)
+    assert out["source"] == src and out["lock"] == lock and out["host"] == {"gpu": {"name": "test"}}
+    assert json.loads((tmp_path / "docs" / "results" / "r.json").read_text(encoding="utf-8"))["source"] == src
+    monkeypatch.setattr(lab, "RUNS", tmp_path / "none")
+    (tmp_path / "none" / "old").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="no pinned inputs"):
+        lab.report("old")
+
+
 # ---- the committed records -----------------------------------------------------------------------
 
 def test_the_committed_manifest_is_frozen_and_covers_every_register_entry():
@@ -303,6 +551,14 @@ def test_the_committed_manifest_is_frozen_and_covers_every_register_entry():
     # Every workload that runs has a baseline; the ones with experimental approximations, a fidelity reference.
     runs = {c["workload"] for c in m["cases"] if not c.get("requires")}
     assert {c["workload"] for c in m["cases"] if c["role"] == "baseline"} >= runs - {"anima-t2i-expand-local"}
+    # ... and every workload with a baseline, a fidelity reference with every approximation off: run
+    # here, or recorded as blocked with what it needs. One that keeps an approximation says which.
+    for w in {c["workload"] for c in m["cases"] if c["role"] == "baseline"}:
+        fid = [c for c in m["cases"] if c["workload"] == w and c["role"] == "fidelity"]
+        exact = [c for c in fid if not c.get("retains")]
+        assert exact, w
+        assert all(c.get("requires", {}).get("why") for c in exact if c.get("requires")), w
+    assert all(isinstance(c["retains"], dict) and c["retains"] for c in m["cases"] if "retains" in c)
 
 
 def test_every_register_entry_records_what_the_spec_asks_for():
