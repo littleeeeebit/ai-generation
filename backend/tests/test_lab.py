@@ -170,11 +170,12 @@ def test_the_summary_keeps_denominators_and_leaves_the_unmeasured_unknown():
     timings = {"total": 20.0, "phases": {"sampling": 15.0}, "steps": 30, "peak_vram_gib": 6.0,
                "memory": {"peak_reserved_gib": 7.0, "resident_allocated_gib": 5.0}}
     rows = [
-        {"type": "attempt", "trial": ts["base0"], "reason": None, "timings": timings, "host": {}, "files": ["outputs/1.png"]},
+        {"type": "attempt", "trial": ts["base0"], "reason": None, "timings": timings, "host": {}, "files": ["outputs/1.png"],
+         "warmth": "cold-load"},
         {"type": "trial", "trial": ts["base0"], "case": "base", "role": "baseline", "workload": "w", "status": "passed",
          "reason": None, "detail": None, "expect": None, "attempts": 1, "attempt_reasons": [None], "candidate": None},
         {"type": "attempt", "trial": ts["cand0"], "reason": None, "timings": {**timings, "total": 10.0, "memory": None},
-         "host": {}, "files": ["outputs/2.png"]},
+         "host": {}, "files": ["outputs/2.png"], "warmth": "cold-load"},
         {"type": "trial", "trial": ts["cand0"], "case": "cand", "role": "candidate", "workload": "w", "status": "passed",
          "reason": None, "detail": None, "expect": None, "attempts": 1, "attempt_reasons": [None], "candidate": "x"},
         {"type": "trial", "trial": ts["blocked0"], "case": "blocked", "role": "candidate", "workload": "w",
@@ -194,12 +195,47 @@ def test_the_summary_keeps_denominators_and_leaves_the_unmeasured_unknown():
     assert out["blockers"] == {"implementation": [{"case": "blocked", "detail": "needs impl-y"}]}
     unrun = next(x for x in out["trials"] if x["trial"] == ts["base1"])
     assert unrun["status"] == "not yet run" and unrun["metrics"] is None
-    # With a warm repeat beside the cold one, a cold candidate is held to the cold repeat.
+    # With a warm repeat beside the cold one, a cold candidate's times are held to the cold repeat.
     warm = [{"type": "attempt", "trial": ts["base1"], "reason": None, "timings": {**timings, "total": 5.0}, "host": {},
              "files": [], "warmth": "warm-from-ram"}, {**rows[1], "trial": ts["base1"]}]
-    cold = [{**r, "warmth": "cold-load"} if r["type"] == "attempt" else r for r in rows]
-    cand = next(c for c in lab.summarise(cold + warm, m)["comparisons"] if c["candidate"] == "x")
-    assert cand["vs_baseline"]["reference"] == ts["base0"]
+    cand = next(c for c in lab.summarise(rows + warm, m)["comparisons"] if c["candidate"] == "x")
+    assert cand["vs_baseline"]["timing_reference"] == ts["base0"] and cand["vs_baseline"]["time_ratio"] == 0.5
+
+
+@pytest.mark.parametrize("candidate, references, timed", [
+    ("cold-load", ["cold-load", "warm-from-ram"], 0),
+    ("warm-resident", ["unknown (reattached)", "warm-resident"], 1),
+    ("cold-load", ["warm-resident", "warm-from-ram"], None),  # no cold reference: times unknown, not mixed
+    ("cold-load", ["unknown (reattached)", "warm-resident"], None),
+    ("unknown (reattached)", ["cold-load", "warm-resident"], None),  # the candidate's own warmth unknown
+    (None, [None, None], None),  # warmth not recorded on either side
+])
+def test_times_compare_only_under_the_same_known_warmth_while_outputs_always_compare(candidate, references, timed):
+    m = manifest()
+    ts = {t["case"]["id"] + str(t["repeat"]): t["id"] for t in lab.trials(m)}
+
+    def attempt(trial, total, warmth):
+        return {"type": "attempt", "trial": trial, "reason": None, "host": {}, "files": [f"outputs/{trial}.png"],
+                "timings": {"total": total, "phases": {"sampling": total / 2}, "memory": {"peak_reserved_gib": 6.0}},
+                **({"warmth": warmth} if warmth else {})}
+
+    def final(trial, case, role):
+        return {"type": "trial", "trial": trial, "case": case, "role": role, "workload": "w", "status": "passed",
+                "reason": None, "detail": None, "expect": None, "attempts": 1, "attempt_reasons": [None],
+                "candidate": "x" if role == "candidate" else None}
+
+    rows = [attempt(ts["base0"], 100.0, references[0]), final(ts["base0"], "base", "baseline"),
+            attempt(ts["base1"], 40.0, references[1]), final(ts["base1"], "base", "baseline"),
+            attempt(ts["cand0"], 50.0, candidate), final(ts["cand0"], "cand", "candidate")]
+    vs = next(c for c in lab.summarise(rows, m, diff=lambda a, b: 2.5)["comparisons"] if c["candidate"] == "x")["vs_baseline"]
+    assert vs["mean_abs_pixel"] == 2.5 and vs["reference"] == ts["base1"]  # the output is compared regardless
+    if timed is None:
+        assert vs["timing_reference"] is None and vs["time_ratio"] is None and vs["phase_ratios"] is None
+        assert vs["peak_reserved_delta_gib"] is None
+    else:
+        ref = ts[f"base{timed}"]
+        assert vs["timing_reference"] == ref and vs["time_ratio"] == round(50.0 / (100.0, 40.0)[timed], 3)
+        assert vs["phase_ratios"] == {"sampling": vs["time_ratio"]} and vs["peak_reserved_delta_gib"] == 0.0
 
 
 def test_an_expected_fault_is_a_blocker_only_when_a_different_failure_happened():
@@ -506,6 +542,59 @@ def test_an_unreadable_checkpoint_is_rebuilt_from_the_journal(tmp_path, monkeypa
     assert again.vite == [{"pid": 11, "created": 1.0}] and again.backend.boots == 2
     assert again.state.get("current") is None
     assert (again.dir / "state.json.unreadable").read_text(encoding="utf-8") == damaged
+
+
+A, B, NPM, NODE = ({"pid": 21, "created": 2.0}, {"pid": 22, "created": 3.0}, {"pid": 11, "created": 1.0},
+                   {"pid": 12, "created": 1.5})
+
+
+def started(role, p, boot=None):
+    return {"type": "process", "event": "start", "role": role, **p, **({"boot": boot} if boot else {})}
+
+
+def stopped(role, p):
+    return {"type": "process", "event": "stop", "role": role, **p}
+
+
+@pytest.mark.parametrize("checkpoint, journal, server, env, vite", [
+    # killed after start() journaled backend B, before the checkpoint was saved again
+    ({"server": None, "server_env": None}, [started("backend", B, 1)], B, None, []),
+    ({"server": A, "server_env": {"S": "1"}}, [started("backend", A, 1), stopped("backend", A), started("backend", B, 2)],
+     B, None, []),
+    # killed after a stop was journaled
+    ({"server": A, "server_env": {"S": "1"}}, [started("backend", A, 1), stopped("backend", A)], None, None, []),
+    # checkpoint and journal agree: the checkpoint's settings stand
+    ({"server": A, "server_env": {"S": "1"}}, [started("backend", A, 1)], A, {"S": "1"}, []),
+    # vite: the npm shell is checkpointed before it is journaled, the listening node the other way round
+    ({"server": None, "vite": [NPM]}, [started("vite", NODE)], None, None, [NPM, NODE]),
+    ({"server": None, "vite": [NPM, NODE]}, [started("vite", NPM), started("vite", NODE), stopped("vite", NODE),
+                                            stopped("vite", NPM)], None, None, []),
+    # a journal without process records (an older lab): the checkpoint stands
+    ({"server": A, "server_env": {"S": "1"}}, [{"type": "attempt", "trial": "t", "attempt": 1}], A, {"S": "1"}, []),
+])
+def test_a_readable_checkpoint_is_reconciled_with_the_processes_the_journal_records(tmp_path, monkeypatch, checkpoint,
+                                                                                     journal, server, env, vite):
+    m = manifest()
+    monkeypatch.setattr(lab, "RUNS", tmp_path)
+    run = lab.Run("r", m, None)
+    for row in journal:
+        run.record(row)
+    run.state_path.write_text(json.dumps(checkpoint), encoding="utf-8")
+    again = lab.Run("r", m, None)
+    assert again.backend.proc == server and again.backend.env == env and again.vite == vite
+
+
+def test_cleanup_ends_a_backend_the_checkpoint_missed_but_the_journal_recorded(tmp_path, monkeypatch, sleeper):
+    m = manifest()
+    monkeypatch.setattr(lab, "RUNS", tmp_path)
+    run = lab.Run("r", m, None)
+    run.save_state()  # a valid checkpoint without a server
+    run.record(started("backend", lab.ident(sleeper.pid), 1))  # the runner was killed right after this
+    again = lab.Run("r", m, None)
+    assert again.backend.serving() is False  # not on the port, so the next trial would start its own...
+    again.stop_all()  # ...after cleanup has ended this one
+    assert sleeper.wait(timeout=30) is not None
+    assert lab.read_journal(again.results)[-1]["event"] == "stop"
 
 
 @pytest.mark.parametrize("tail, kept", [

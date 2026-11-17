@@ -785,8 +785,8 @@ def compute_capability() -> tuple[int, int] | None:
 # ---- the run -------------------------------------------------------------------------------------
 
 def recover_state(rows: list[dict]) -> dict:
-    """A checkpoint rebuilt from the journal: the processes the run started and has not stopped
-    (each start and stop is journaled), so cleanup still finds them, and no attempt in flight."""
+    """What the journal says the run owns: the processes it started and has not stopped (each
+    start and stop is journaled), so cleanup still finds them, and no attempt in flight."""
     live: dict[tuple, dict] = {}
     for r in rows:
         if r.get("type") == "process":
@@ -800,6 +800,25 @@ def recover_state(rows: list[dict]) -> dict:
             "server_env": None,  # unknown: the next trial starts its own backend after stopping this one
             "boots": max([r.get("boot") or 0 for r in rows if r.get("type") == "process"], default=0),
             "vite": [{"pid": r["pid"], "created": r["created"]} for (role, *_), r in live.items() if role == "vite"]}
+
+
+def reconcile(state: dict, rows: list[dict]) -> dict:
+    """The checkpoint brought in line with the journal, which is appended before the checkpoint is
+    saved: a runner killed between the two leaves a valid checkpoint that misses a process it
+    started (or names one it stopped). The journal decides which backend and vite processes the
+    run owns; a backend the checkpoint did not know runs with unknown settings, so the next trial
+    stops it and starts its own."""
+    if not any(r.get("type") == "process" for r in rows):
+        return state  # a journal from before processes were journaled: the checkpoint stands
+    live = recover_state(rows)
+    out = dict(state)
+    if live["server"] != state.get("server"):
+        out.update(server=live["server"], server_env=None, jobs_since_boot=0)
+    stopped = {(r["role"], r["pid"], r["created"]) for r in rows if r.get("type") == "process" and r["event"] == "stop"}
+    vite = [v for v in state.get("vite") or [] if ("vite", v["pid"], v["created"]) not in stopped]
+    out["vite"] = vite + [v for v in live["vite"] if v not in vite]
+    out["boots"] = max(state.get("boots", 0), live["boots"])
+    return out
 
 
 class Run:
@@ -819,15 +838,16 @@ class Run:
         self.frozen: dict = {}
 
     def load_state(self) -> dict:
-        """The checkpoint; written atomically, so a kill leaves the previous one. One that still
+        """The checkpoint, reconciled with the journal. Written atomically, so a kill leaves the
+        previous one; that one can still lag the journal, which reconcile() settles. One that
         cannot be read (written by an older lab) is set aside and rebuilt from the journal."""
-        if not self.state_path.is_file():
-            return {}
-        try:
-            return json.loads(self.state_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            os.replace(self.state_path, self.state_path.with_name("state.json.unreadable"))
-            return recover_state(read_journal(self.results))
+        state = {}
+        if self.state_path.is_file():
+            try:
+                state = json.loads(self.state_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                os.replace(self.state_path, self.state_path.with_name("state.json.unreadable"))
+        return reconcile(state, read_journal(self.results))
 
     def save_state(self, **kw) -> None:
         self.state.update(kw, server=self.backend.proc, server_env=self.backend.env, boots=self.backend.boots,
@@ -1194,13 +1214,15 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
                       **({"expected_fault_seen": f["expect"] in f["attempt_reasons"]} if f and f.get("expect") else {}),
                       "metrics": metrics(tid) or None})
 
-    def reference(workload: str, role: str, warmth: str | None) -> dict | None:
+    def references(workload: str, role: str, warmth: str | None) -> tuple[dict | None, dict | None]:
+        """(output reference, timing reference). Any passed repeat shows what the output should
+        be; times and memory compare only with a repeat measured under the same known warmth
+        (cold with cold, warm with warm), and without one they stay unknown."""
         cands = [x for x in table if x.get("workload") == workload and x.get("role") == role and x["metrics"]
                  and x["status"] == "passed"]  # a spilled repeat has numbers, but is no reference
-        # A candidate with other settings starts a fresh backend, so it is cold: compare it with a
-        # repeat as warm as it was, else the last repeat.
-        same = [x for x in cands if x["metrics"].get("warmth") == warmth]
-        return (same or cands or [None])[-1]
+        known = warmth is not None and not warmth.startswith("unknown")
+        same = [x for x in cands if known and x["metrics"].get("warmth") == warmth]
+        return (cands or [None])[-1], (same or [None])[-1]
 
     comparisons = []
     for x in table:
@@ -1208,16 +1230,21 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
             continue
         row = {"trial": x["trial"], "candidate": x.get("candidate"), "status": x["status"]}
         for role in ("baseline", "fidelity"):
-            ref = reference(x["workload"], role, (x["metrics"] or {}).get("warmth"))
-            ok = ref is not None and x["metrics"]
-            row[f"vs_{role}"] = None if not ok else {
+            ref, timed = references(x["workload"], role, (x["metrics"] or {}).get("warmth"))
+            if ref is None or not x["metrics"]:
+                row[f"vs_{role}"] = None
+                continue
+            m, t = x["metrics"], (timed or {}).get("metrics")
+            row[f"vs_{role}"] = {
                 "reference": ref["trial"],
-                "time_ratio": ratio(x["metrics"]["total_s"], ref["metrics"]["total_s"]),
+                "timing_reference": timed["trial"] if timed else None,
+                "warmth": m.get("warmth"),
+                "time_ratio": ratio(m["total_s"], t["total_s"]) if t else None,
                 # Per phase too: a cold load (disk and file-cache bound) can swamp the total.
-                "phase_ratios": {k: ratio(v, (ref["metrics"]["phases_s"] or {}).get(k))
-                                 for k, v in (x["metrics"]["phases_s"] or {}).items()},
-                "peak_reserved_delta_gib": delta(x["metrics"]["peak_reserved_gib"], ref["metrics"]["peak_reserved_gib"]),
-                "mean_abs_pixel": diff(x["metrics"]["files"], ref["metrics"]["files"]) if diff else None}
+                "phase_ratios": {k: ratio(v, (t["phases_s"] or {}).get(k)) for k, v in (m["phases_s"] or {}).items()}
+                                if t else None,
+                "peak_reserved_delta_gib": delta(m["peak_reserved_gib"], t["peak_reserved_gib"]) if t else None,
+                "mean_abs_pixel": diff(m["files"], ref["metrics"]["files"]) if diff else None}
         comparisons.append(row)
     blockers: dict[str, list] = {}
     for x in table:
@@ -1275,7 +1302,8 @@ def report(run_id: str) -> dict:
 
     out = summarise(rows, m, diff, lock.get("identity"))
     out.update(run=run_id, manifest_sha256=lock["manifest_sha256"], started=receipt["started"],
-               source=receipt["source"], host=receipt["host"], lock=lock)
+               source=receipt["source"], host=receipt["host"], lock=lock,
+               reported_by=source())  # the code that summarised it, which can be newer than the run's
     (DOCS / "results").mkdir(parents=True, exist_ok=True)
     out["browser_evidence"] = browser_evidence(run / "browser", DOCS / "results" / f"{run_id}-browser")
     (DOCS / "results" / f"{run_id}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
