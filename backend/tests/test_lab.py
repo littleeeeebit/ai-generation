@@ -1070,6 +1070,105 @@ def test_a_resumed_browser_check_leaves_one_valid_receipt_and_journals_its_proce
     assert lab.recover_state(run.rows())["children"] == []
 
 
+@pytest.mark.parametrize("left, job_then, status, reason, checks, submitted", [
+    # The runner stopped after its check wrote browser.json and before the attempt row: read back, never re-run.
+    ("passing check", "done", "passed", None, 0, 0),
+    ("failing check", "done", "failed", "browser", 0, 0),  # a check that ended badly is evidence too
+    # No check completed (killed with the runner, or an earlier job's file) and the job ended
+    # unwatched: a reload can no longer be seen on it, so the trial runs again on a fresh job.
+    ("no check", "done", "passed", None, 1, 1),
+    ("another job's check", "done", "passed", None, 1, 1),
+    ("no check", "running", "passed", None, 1, 0),  # still running: the reattached job gets its check
+])
+def test_a_resumed_browser_trial_is_decided_only_by_evidence_that_survived_the_restart(
+        tmp_path, monkeypatch, left, job_then, status, reason, checks, submitted):
+    m = manifest()
+    m["cases"][0].update(browser="reload", repeats=1)
+    t = lab.trials(m)[0]
+    monkeypatch.setattr(lab, "RUNS", tmp_path)
+    run = lab.Run("r", m, None)
+    run.backend = StubBackend()
+    run.backend.ensure = run.backend.stop = lambda *a: None
+    run.state["current"] = {"trial": t["id"], "attempt": 1, "job": 41}
+    out = run.dir / "browser" / t["id"]
+    out.mkdir(parents=True)
+    if left in ("passing check", "failing check", "another job's check"):
+        (out / "browser.json").write_text(json.dumps(
+            {"ok": left == "passing check", "job": 40 if left == "another job's check" else 41, "steps": [], "errors": []}))
+    jobs, posts, started = {41: job_then}, [], []
+
+    def http(path, body=None, **k):
+        if path == "/health":
+            return {"loads": {}, "moves": {}}
+        if path == "/jobs":
+            posts.append(body)
+            jobs[42] = "running"
+            return {"id": 42}
+        job = int(path.rsplit("/", 1)[-1])
+        now_, jobs[job] = jobs[job], "done" if started else jobs[job]  # a job ends once its check has started
+        return {"id": job, "status": now_, "progress": 0.5, "timings": {"memory": {"peak_reserved_gib": 5.0}}}
+
+    class Sampler:  # a normal job's host: no spill to be seen in what was sampled
+        child = None
+
+        def __init__(self, pid):
+            pass
+
+        def sample(self):
+            return {}
+
+        def close(self):
+            return {"device_total_gib": 10.0, "device_peak_used_gib": 6.0, "process_shared_peak_gib": 0.05}
+
+    def browser_reload(job, trial):
+        started.append(job)
+        return {"ok": True, "job": job}
+
+    monkeypatch.setattr(lab, "http", http)
+    monkeypatch.setattr(lab, "owned", lambda proc: object())
+    monkeypatch.setattr(lab, "Sampler", Sampler)
+    monkeypatch.setattr(lab, "tree_bytes", lambda *a, **k: 0)
+    monkeypatch.setattr(lab, "inspect", lambda *a: [])
+    monkeypatch.setattr(lab.time, "sleep", lambda s: None)
+    run.browser_reload = browser_reload
+    run.outputs = lambda job: ("image", [], [])
+    run.trial(t)
+    rows = run.rows()
+    final = [r for r in rows if r["type"] == "trial"][-1]
+    counted = [r for r in rows if r["type"] == "attempt" and not r.get("interrupted")]
+    assert (final["status"], final["reason"], final["attempts"]) == (status, reason, 1)
+    assert (len(started), len(posts)) == (checks, submitted)
+    assert len(counted) == 1 and counted[0]["job"] == (42 if submitted else 41)
+    assert counted[0]["browser"].get("recovered") is (True if checks == 0 else None)
+    # Sampled from the reattach on, "no spill seen" is no evidence; a fresh job was sampled whole.
+    assert counted[0]["spill"] == ("none" if submitted else "unknown")
+    interrupted = [r for r in rows if r.get("interrupted")]
+    assert [r["job"] for r in interrupted] == ([41] if submitted else [])
+
+
+def test_a_reattached_attempt_leaves_what_it_sampled_from_the_middle_of_the_job_unknown():
+    """Its sampler starts at the reattach: peaks, the RAM minimum and disk growth miss the job's start,
+    so they are unknown. What the job itself records (phases, PyTorch's peaks) covers the whole job."""
+    m = manifest()
+    host = {"device_peak_used_gib": 9.0, "backend_rss_peak_gib": 20.0, "system_ram_available_min_gib": 1.0,
+            "process_dedicated_peak_gib": 5.0, "process_shared_peak_gib": 0.1}
+    timings = {"total": 10.0, "phases": {"sampling": 5.0}, "peak_vram_gib": 4.0, "memory": {"peak_reserved_gib": 5.0}}
+    tids = [t["id"] for t in lab.trials(m)][:2]
+    rows = []
+    for tid, reattached in zip(tids, (False, True)):
+        rows += [{"type": "attempt", "trial": tid, "attempt": 1, "reason": None, "timings": timings, "host": host,
+                  "disk_delta_gib": 0.01, "spill": "unknown" if reattached else "none", "reattached": reattached},
+                 {"type": "trial", "trial": tid, "case": "base", "role": "baseline", "workload": "w", "candidate": None,
+                  "status": "passed", "reason": None, "detail": None, "expect": None, "attempts": 1, "attempt_reasons": [None]}]
+    whole, partial = (next(x["metrics"] for x in lab.summarise(rows, m)["trials"] if x["trial"] == tid) for tid in tids)
+    sampled = ("device_peak_used_gib", "backend_rss_peak_gib", "ram_available_min_gib", "process_dedicated_peak_gib",
+               "process_shared_peak_gib", "disk_delta_gib")
+    assert all(whole[k] is not None for k in sampled) and all(partial[k] is None for k in sampled)
+    assert {k: partial[k] for k in ("total_s", "peak_allocated_gib", "peak_reserved_gib")} == {
+        k: whole[k] for k in ("total_s", "peak_allocated_gib", "peak_reserved_gib")}
+    assert partial["warmth"] == "unknown (reattached)"
+
+
 def stale(recorded):
     """Why a run's recorded source does not measure the checkout's code; empty when it does. Only the
     code trees count, so a later commit of results or documents leaves a run current. It lives here, not
@@ -1136,7 +1235,7 @@ def test_a_run_stays_current_after_results_and_documents_are_committed(tmp_path,
 # Named by a document (docs/lab/results/CURRENT.json), so naming fresh runs does not change the code they measure.
 RESULTS = DOCS / "results"
 _current = json.loads((RESULTS / "CURRENT.json").read_text(encoding="utf-8"))
-FOCUSED_RUN, RESUMED_RUN, HISTORY_RUN = _current["focused"], _current["resumed"], _current["history"]
+FOCUSED_RUN, RESUMED_RUN, RECOVERED_RUN, HISTORY_RUN = (_current[k] for k in ("focused", "resumed", "recovered", "history"))
 EXPECTED_FOCUSED = {
     ("anima-baseline", "r0"): ("passed", None), ("anima-baseline", "r1"): ("passed", None),
     ("h3-baseline", "r0"): ("passed", None), ("h3-baseline", "r1"): ("passed", None),
@@ -1197,7 +1296,7 @@ def _close_to_history(trial, history):
     assert abs(now["peak_reserved_gib"] - then["peak_reserved_gib"]) <= 0.25
 
 
-@pytest.mark.parametrize("run", [FOCUSED_RUN, RESUMED_RUN])
+@pytest.mark.parametrize("run", [FOCUSED_RUN, RESUMED_RUN, RECOVERED_RUN])
 def test_the_current_runs_measured_the_checked_out_code(run):
     report = _report(run)
     assert stale(report["source"]) == [] and stale(report["reported_by"]) == []
@@ -1252,3 +1351,27 @@ def test_the_killed_runners_browser_check_ended_with_it_and_the_resume_wrote_the
     assert trial["metrics"]["browser"]["set_aside"] == f"{killed['trial']}.set-aside-1"
     receipt = json.loads((RESULTS / f"{RESUMED_RUN}-browser" / killed["trial"] / "browser.json").read_text(encoding="utf-8"))
     assert receipt["ok"] and receipt["job"] == killed["job"]
+
+
+def test_the_runner_killed_after_its_browser_check_completed_kept_that_check():
+    """Killed after r0's check journaled its stop and before r0's attempt row (killresume.py, outside
+    the lab's code): the resume read the completed check back, ran none again, reattached the job
+    and passed the trial; what its sampler saw from mid-job on is left unknown."""
+    report = _report(RECOVERED_RUN)
+    killed = json.loads((RESULTS / f"{RECOVERED_RUN}-kill.json").read_text(encoding="utf-8"))["killed"]
+    assert killed["boundary"] == "after the check's stop, before the attempt row"
+    assert killed["check_stop"]["exit_code"] == 0 and killed["attempt_rows"] == 0
+    trials = _trials(report)
+    first, second = trials[("h3-baseline", "r0")], trials[("h3-baseline", "r1")]
+    assert first["trial"] == killed["trial"] and first["metrics"]["job"] == killed["job"]
+    assert first["status"] == second["status"] == "passed" and first["attempts"] == 1
+    assert second["metrics"]["job"] == first["metrics"]["job"] + 1  # nothing was submitted again
+    b = first["metrics"]["browser"]
+    assert b["ok"] and b["recovered"] and b["job"] == killed["job"]
+    checks = [p for p in report["processes"] if p["role"] == "browser-check" and p["trial"] == killed["trial"]]
+    assert [(p["event"], p["pid"]) for p in checks] == [("start", killed["check_stop"]["pid"]), ("stop", killed["check_stop"]["pid"])]
+    m = first["metrics"]
+    assert m["warmth"] == "unknown (reattached)" and m["spill"] == "unknown"
+    assert m["device_peak_used_gib"] is m["ram_available_min_gib"] is m["disk_delta_gib"] is None
+    assert m["peak_reserved_gib"] is not None and m["total_s"] is not None  # the job's own record covers it whole
+    _close_to_history(second, _trials(_report(HISTORY_RUN))[("h3-baseline", "r1")])

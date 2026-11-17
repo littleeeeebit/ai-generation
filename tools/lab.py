@@ -1031,12 +1031,24 @@ class Run:
             result = {"ok": False, "error": (stderr or stdout)[-500:]}
         return {**result, "set_aside": aside} if aside else result
 
-    def observe(self, job_id: int, case: dict, trial: str, t0: float) -> dict:
+    def completed_check(self, job: int, trial: str) -> dict | None:
+        """The result of a browser check that completed for this job before the runner stopped: it
+        writes browser.json only when it ends (ok or not), and a check killed with the runner never
+        does. One verifier writes each directory (browser_reload), so the file is that check's."""
+        try:
+            result = json.loads((self.dir / "browser" / trial / "browser.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return {**result, "recovered": True} if isinstance(result, dict) and result.get("job") == job else None
+
+    def observe(self, job_id: int, case: dict, trial: str, t0: float, reattached: bool = False) -> dict:
         w = self.m["workloads"][case["workload"]]
         dog = Watchdog(case.get("stall_s", w.get("stall_s", 120)), case.get("max_s", w.get("max_s", 1800)), t0)
         sampler = Sampler(self.backend.pid)
         self.start_child("sampler", sampler.child, trial=trial)
         browser, browser_thread, end, job = None, None, None, None
+        if case.get("browser") == "reload" and reattached:
+            browser = self.completed_check(job_id, trial)  # a check that ended before the runner did is not run again
         try:
             while True:
                 try:
@@ -1056,7 +1068,7 @@ class Run:
                 s = sampler.sample()
                 if job["status"] in TERMINAL:
                     break
-                if case.get("browser") == "reload" and browser_thread is None and job["status"] == "running" and job["progress"] > 0:
+                if case.get("browser") == "reload" and browser is None and job["status"] == "running" and job["progress"] > 0:
                     holder: dict = {}
                     browser_thread = threading.Thread(target=lambda: holder.update(self.browser_reload(job_id, trial)))
                     browser_thread.start()
@@ -1143,8 +1155,13 @@ class Run:
         else:
             job_id = reattach
         self.save_state(current={"trial": t["id"], "attempt": n, "job": job_id})
-        seen = self.observe(job_id, case, t["id"], t0)
+        seen = self.observe(job_id, case, t["id"], t0, reattach is not None)
         job = seen["job"] or {}
+        if case.get("browser") == "reload" and reattach is not None and not seen["browser"] and job.get("status") in TERMINAL:
+            # The job ended while no runner watched it and no check completed: a reload can no longer
+            # be observed on it. That is the run's interruption, not the app's failure: run it again.
+            return {"job": job_id, "interrupted": True, "status": job.get("status"),
+                    "note": "the job ended while the runner was stopped, before its browser check completed"}
         row = {"job": job_id, "seconds": round(time.time() - t0, 1), "status": job.get("status"),
                "error": (job.get("error") or "")[:800] or None, "timings": job.get("timings"), "host": seen["host"],
                "warmth": warmth(health0, self.safe_health(), fresh), "browser": seen["browser"],
@@ -1167,6 +1184,8 @@ class Run:
             row["reason"] = "browser"
         explicit = self.m["workloads"][case["workload"]].get("explicit_offload", False)
         row["spill"] = spill((row["timings"] or {}).get("memory"), seen["host"], explicit)
+        if reattach is not None and row["spill"] == "none":
+            row["spill"] = "unknown"  # the host was sampled from the reattach on: a spill before it went unseen
         if row["reason"] is None and row["spill"] == "suspected":
             row["reason"] = "spill"  # it finished by borrowing system RAM: it does not fit the 10 GB card
         return row
@@ -1213,8 +1232,10 @@ class Run:
             reattach = None
             row = {"type": "attempt", "trial": t["id"], "attempt": n, **row}
             self.record(row)
-            rows.append(row)
             self.save_state(current=None)
+            if row.get("interrupted"):  # only a reattached attempt is; the next one submits afresh
+                continue
+            rows.append(row)
             if not settled(row) and row["reason"] in ("oom", "stall", "timeout", "crash", "transport"):
                 self.backend.stop()  # a fresh process and allocator before the retry
         last = rows[-1]
@@ -1310,13 +1331,15 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
         if a is None:
             return {}
         t, host = a.get("timings") or {}, a.get("host") or {}
+        if a.get("reattached"):
+            host = {}  # sampled from the reattach on: its peaks, minimum and disk growth miss the job's start
         mem = t.get("memory") or {}
         return {"total_s": t.get("total"), "phases_s": t.get("phases"), "steps": t.get("steps"),
                 "peak_allocated_gib": t.get("peak_vram_gib"), "peak_reserved_gib": mem.get("peak_reserved_gib"),
                 "resident_after_gib": mem.get("resident_allocated_gib"), "device_peak_used_gib": host.get("device_peak_used_gib"),
                 "backend_rss_peak_gib": host.get("backend_rss_peak_gib"), "ram_available_min_gib": host.get("system_ram_available_min_gib"),
                 # A reattached attempt's counters start mid-job: its warmth is not known.
-                "disk_delta_gib": a.get("disk_delta_gib"), "spill": a.get("spill"),
+                "disk_delta_gib": None if a.get("reattached") else a.get("disk_delta_gib"), "spill": a.get("spill"),
                 "warmth": "unknown (reattached)" if a.get("reattached") else a.get("warmth"),
                 "process_dedicated_peak_gib": host.get("process_dedicated_peak_gib"),
                 "process_shared_peak_gib": host.get("process_shared_peak_gib"),
