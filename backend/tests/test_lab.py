@@ -113,10 +113,13 @@ def test_spill_is_evidenced_by_reserve_past_the_card_not_by_shared_usage_alone()
     assert lab.spill({"peak_reserved_gib": 11.2}, host, explicit_offload=True) == "suspected"
     assert lab.spill({"peak_reserved_gib": 6.0}, host, explicit_offload=True) == "none"  # pinned RAM counts as shared
     assert lab.spill({"peak_reserved_gib": 6.0}, host, explicit_offload=False) == "suspected"
-    # The untiled-VAE case seen on this card: a reserve under the card, but the device full; decode
-    # ran 250x slower.
+    # The untiled-VAE case as two runs saw it: once with the device full (decode 250x slower), once
+    # with the device sampled under full but 0.28 GiB shared (decode 40x slower).
     full = {"device_total_gib": 10.0, "device_peak_used_gib": 9.97, "process_dedicated_peak_gib": None}
     assert lab.spill({"peak_reserved_gib": 9.23}, full, explicit_offload=True) == "suspected"
+    shared = {"device_total_gib": 10.0, "device_peak_used_gib": 9.68, "process_dedicated_peak_gib": 9.29,
+              "process_shared_peak_gib": 0.28}
+    assert lab.spill({"peak_reserved_gib": 9.23}, shared, explicit_offload=False) == "suspected"
     # A normal warm Anima job: the 1 Hz dedicated sample missed the reserve's sub-second peak.
     sampled = {"device_total_gib": 10.0, "device_peak_used_gib": 7.25, "process_dedicated_peak_gib": 5.31,
                "process_shared_peak_gib": 0.08}

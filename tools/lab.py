@@ -58,6 +58,7 @@ CONTROLLED = ("STUDIO_SAGE", "STUDIO_COMPILE", "STUDIO_STEP_CACHE", "STUDIO_ANIM
 # default is expandable_segments:True, so a case setting it keeps that.
 PROCESS = ("PYTORCH_CUDA_ALLOC_CONF",)
 GIB = 2**30
+SHARED_FLOOR_GIB = 0.08  # Windows' shared GPU usage of a backend that never spilled, on this machine
 
 
 def now() -> str:
@@ -282,21 +283,22 @@ class Sampler:
 
 def spill(memory: dict | None, host: dict, explicit_offload: bool) -> str:
     """Whether Windows' system-memory fallback held GPU allocations: "suspected", "none" or "unknown".
-    Pinned host memory (explicit offload) also shows as shared usage, so shared usage alone is never
-    the evidence. The evidence is a reserve past the card or the whole device full (other programs'
-    VRAM included: the desktop holds ~1.6 GiB here). PyTorch's exact reserve peak is not compared
-    with Windows' dedicated count: that is sampled at 1 Hz and misses peaks shorter than a second
-    (run 20261117-gpu2 saw a 6.12 GiB reserve against 5.31 GiB dedicated on a normal job), while a
-    real spill slows the job and so stays full long enough to be sampled."""
+    Evidence on any workload: a reserve past the card or the whole device full (other programs' VRAM
+    included: the desktop holds ~1.6 GiB here). On a workload without explicit offload, also the
+    process's shared GPU usage above the 0.08 GiB every normal job shows here: run 20261117-gpu3's
+    untiled VAE decode held 0.28 GiB shared and ran 40x slower with the device sampled at 9.7 GiB.
+    With explicit offload, pinned host memory counts as shared too, so shared usage is no evidence.
+    PyTorch's exact reserve peak is not compared with Windows' dedicated count: that is sampled at
+    1 Hz and misses sub-second peaks (run 20261117-gpu2: 6.12 GiB reserved, 5.31 GiB dedicated, on
+    a normal job)."""
     total = host.get("device_total_gib")
     reserved = (memory or {}).get("peak_reserved_gib")
     if total is None or reserved is None:
         return "unknown"
-    dedicated = host.get("process_dedicated_peak_gib")
     if reserved > total - 0.25 or (host.get("device_peak_used_gib") or 0) >= total - 0.05:
         return "suspected"
     shared = host.get("process_shared_peak_gib")
-    if not explicit_offload and dedicated is not None and shared is not None and dedicated > total - 0.3 and shared > 0.5:
+    if not explicit_offload and shared is not None and shared > SHARED_FLOOR_GIB + 0.1:
         return "suspected"
     return "none"
 
