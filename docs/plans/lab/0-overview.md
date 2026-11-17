@@ -27,8 +27,10 @@ Decisions this plan rests on (spec `build-autonomous-10gb-optimization-lab`, 202
 | `docs/lab/inventory.json` | Every Panorama Stickers node, capability and example workflow and every Freefield app, each with its implementation task and an observable acceptance case; the model-free smoke entries apart | `tools/lab_upstream.py inventory` |
 | `docs/lab/research.json` | The research register: one entry per technique | by hand, from primary sources |
 | `docs/lab/sources.json` | Each register URL fetched, with its status and the quoted-text checks | `tools/lab.py sources` |
-| `docs/lab/manifest.json`, `manifest.lock.json` | The frozen programme: workloads, cases, the baseline, and the hash of each trial | by hand; `tools/lab.py freeze` |
-| `docs/lab/results/<run>.json` | A run's statuses with denominators, per-trial metrics, comparisons and consolidated blockers | `tools/lab.py report` |
+| `docs/lab/manifest.json`, `manifest.lock.json` | The frozen programme: workloads, cases, the baseline; the lock adds the sha256 of every model file the workloads load, the package versions and the hash of each trial | by hand; `tools/lab.py freeze` |
+| `docs/lab/results/<run>.json` | A run's statuses with denominators, per-trial metrics, comparisons, consolidated blockers, the processes it started and stopped, and the inputs it pinned (lock, source revision, host receipt) | `tools/lab.py report` |
+| `docs/lab/results/<run>-browser/` | The browser reload checks' screenshots and step logs | `tools/lab.py report` |
+| `docs/lab/results/<run>-tests.txt` | The focused tests at the run's commit, with the revision and environment they ran on | by hand, after the run |
 | `artifacts/lab/` (not committed) | The upstream trees, the scratch data dir, each run's `results.jsonl`, `state.json`, backend logs, outputs, browser screenshots and contact sheet | `tools/lab.py run` |
 
 ## Upstreams (resolved 2026-11-17)
@@ -174,9 +176,28 @@ only processes it started.
 
 ## Outcome
 
-The record is run `20261117-gpu5` (`docs/lab/results/20261117-gpu5.json`): the whole frozen
-programme in one run on the final code, unattended, 04:14–05:14 UTC. Earlier runs are kept
-because each one changed the lab:
+The record is run `20261117-gpu8` (`docs/lab/results/20261117-gpu8.json`): the whole frozen
+programme, 32 trials, in one unattended run, 07:45–08:34 UTC. It is bound to what it measured:
+
+- Source: commit `2f4f468`, with no uncommitted change under `backend`, `tools` or `frontend/src`
+  (the report's `source`).
+- Inputs: the manifest and lock the run pinned (`lock`), including the sha256 of every model file
+  and the package versions.
+- Host (`host`): Windows 11 10.0.26200, 63.8 GiB RAM, NVIDIA GeForce RTX 3080, 10.0 GiB,
+  compute capability 8.6, driver 610.88, Python 3.12.14, torch 2.14.0+cu130.
+- Browser: each reload check's screenshots (before, after the reload, done) and step log, in
+  `docs/lab/results/20261117-gpu8-browser/`.
+- Processes: every backend and Vite process the run started or stopped, with pid and creation
+  time (`processes`: 17 backend boots, each stopped by the run).
+- Tests: the focused tests at the same commit (`docs/lab/results/20261117-gpu8-tests.txt`,
+  101 passed).
+
+The desktop evidence is the native host itself: NVML device memory, Windows' per-process GPU
+dedicated and shared counters (`typeperf`), the backend tree's RSS and disk reads, and a
+visible Chrome window driven over CDP.
+
+Runs `gpu1`–`gpu5` predate the pinned inputs: their reports stand as written but are not tied
+to a source revision. Each one changed the lab:
 
 - `gpu1` was the first programme. Every H3 trial failed because the pinned INT8 text encoder
   was absent. That led to workload-level file requirements, so a missing file now blocks a
@@ -190,61 +211,90 @@ because each one changed the lab:
 - `gpu4` was stopped after the H3 baseline. H3 reported no sampling or decode phases and a
   0.01 GiB peak. The studio fix is in `engine/timing.py` and `pipelines/h3.py`: H3 now marks
   its phases, and per-phase peak resets keep the job's peak.
+- `gpu5` was the first whole programme on one code version (24 trials, one repeat for most
+  cases). Review then found that its trial IDs left out the model contents, that it had no
+  warm repeat outside Anima, and that it had no reference for MOSS. Those led to the identity
+  hash, the pinned inputs, two repeats per measured case and the explicit fidelity cases.
+- `gpu6` was stopped by hand after 13 trials. Under H3, free RAM fell to 0.88 GiB, the backend
+  took 40 s to answer, and the lab read the timed-out `/health` as a crash, killing a job that
+  was finishing. A crash is now an ended process.
+- `gpu7` ran all 32 trials, but its host receipt held an `UnboundLocalError` instead of the GPU.
+  Its numbers agree with gpu8's except where noted below.
 
-### Statuses (gpu5, denominator 24)
+### Statuses (gpu8, denominator 32)
 
 | Status | Count | Trials |
 | --- | --- | --- |
-| passed | 7 | anima-baseline ×2, anima-fidelity r0, h3-baseline, h3-fidelity, h3-exact-attention, moss-baseline |
-| failed | 4 | anima-fidelity r1 (spill, not expected), anima-vae-untiled (spill, expected), fault-missing-service (dependency, expected), fault-oom (oom ×2, expected) |
+| passed | 10 | anima-baseline ×2, h3-baseline ×2, h3-fidelity ×2, h3-exact-attention ×2, moss-baseline ×2 |
+| failed | 6 | anima-fidelity ×2 (spill, not expected), anima-vae-untiled ×2 (spill, expected), fault-missing-service (dependency ×2, expected), fault-oom (oom ×2, expected) |
 | timed-out | 1 | fault-stalled-service (stall ×2, expected) |
 | incompatible | 1 | panorama-pika-h3-fidelity (NVFP4 encoder: compute capability 10.0) |
-| unexecuted | 11 | the cache candidates, CPU encoder, SVDQuant, H3 head chunking, Spectrum, sparse attention, and the two Freefield fidelity references |
+| unexecuted | 14 | anima-fidelity-exact, h3-fidelity-exact and moss-fidelity (implementation); the cache candidates, CPU encoder, SVDQuant, H3 head chunking, Spectrum and sparse attention; the two Freefield fidelity references |
 | not yet run | 0 | |
 
-### Measurements (gpu5)
+### Measurements (gpu8), cold then warm in the same backend
 
-| Trial | Warmth | Total s | Main phases, s | Peak alloc / reserved GiB | Device peak GiB | Backend RSS GiB | Free RAM min GiB | Spill |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| anima-baseline r0 | cold-load | 322.9 | load 193.5, sampling 65.7 (compile), decode 11.5, tagging 48.8 | 6.01 / 6.04 | 6.71 | 8.6 | 31.9 | none |
-| anima-baseline r1 | warm-from-ram | 14.5 | move 1.3, sampling 6.4, decode 1.2 | 6.07 / 6.12 | 6.75 | 9.8 | 30.8 | none |
-| anima-fidelity r0 | cold-load | 223.4 | load 162.1, sampling 52.2, decode 1.3 | 8.20 / 8.23 | 9.62 | 10.9 | 25.5 | none |
-| anima-fidelity r1 | cold-load | 121.0 | load 32.7, text encode 24.7, sampling 55.3 | 8.20 / 8.23 | 9.83 | 11.0 | 24.9 | suspected |
-| anima-vae-untiled | cold-load | 59.2 | load 33.5, sampling 11.2, decode 3.1 | 8.82 / 9.23 | 9.95 | 8.8 | 29.9 | suspected |
-| h3-baseline | cold-load | 576.8 | load 217.8, LoRA 19.5, text encode 83.0, sampling 54.3 (4 steps), video decode 38.9, tagging 155.5 | 5.51 / 5.82 | 6.87 | 40.0 | 0.67 | none |
-| h3-fidelity | cold-load | 797.4 | load 409.2, text encode 73.0, sampling 268.1 (20 steps), video decode 20.7 | 5.51 / 5.82 | 7.21 | 40.0 | 0.34 | none |
-| h3-exact-attention | cold-load | 705.3 | load 365.5, sampling 93.9 (4 steps), video decode 31.4 | 5.51 / 5.84 | 6.93 | 38.7 | 0.34 | none |
-| moss-baseline | cold-load | 217.5 | load 101.6, text encode 19.4, sampling 86.7 (50 steps) | 6.00 / 6.16 | 7.62 | 10.9 | 31.3 | none |
+| Trial | Warmth | Total s | Main phases, s | Peak alloc / reserved GiB | Device peak GiB | Process dedicated / shared GiB | Backend RSS GiB | Free RAM min GiB | Spill |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| anima-baseline r0 | cold-load | 36.2 | load 19.6, sampling 11.3, decode 1.3, tagging 3.1 | 6.01 / 6.04 | 7.11 | 5.29 / 0.08 | 8.6 | 31.1 | none |
+| anima-baseline r1 | warm-from-ram | 10.5 | sampling 6.1, decode 1.1, tagging 2.0 | 6.07 / 6.12 | 7.87 | 5.31 / 0.08 | 9.8 | 29.9 | none |
+| anima-fidelity r0 | cold-load | 76.2 | load 21.0, sampling 48.7, decode 1.2, tagging 4.1 | 8.20 / 8.23 | 9.64 | 8.16 / 0.20 | 11.0 | 27.6 | suspected |
+| anima-fidelity r1 | warm-from-ram | 43.9 | move 1.2, sampling 36.7, decode 1.1, tagging 3.4 | 8.21 / 8.25 | 9.74 | 8.30 / 0.28 | 17.8 | 20.8 | suspected |
+| anima-vae-untiled r0 | cold-load | 35.1 | load 12.9, sampling 9.0, decode 2.8, tagging 9.4 | 8.82 / 9.23 | 9.92 | 9.29 / 0.28 | 8.8 | 29.3 | suspected |
+| anima-vae-untiled r1 | warm-from-ram | 11.2 | sampling 6.4, decode 0.9, tagging 2.4 | 8.80 / 9.05 | 9.91 | 9.15 / 0.25 | 9.7 | 28.4 | suspected |
+| h3-baseline r0 | cold-load | 292.5 | load 144.4, LoRA 7.0, text encode 57.1, sampling 40.6 (4 steps), video decode 19.9, tagging 20.0 | 5.51 / 5.82 | 7.17 | 5.81 / 19.69 | 39.6 | 0.30 | none |
+| h3-baseline r1 | warm-resident | 133.1 | text encode 56.1, sampling 39.5, video decode 22.4, tagging 12.3 | 5.52 / 5.84 | 7.19 | 5.82 / 19.69 | 32.1 | 7.33 | none |
+| h3-fidelity r0 | cold-load | 589.5 | load 136.4, text encode 66.5, sampling 289.7 (20 steps), video decode 24.2, tagging 60.5 | 5.51 / 5.82 | 7.18 | 6.14 / 19.69 | 39.5 | 1.13 | none |
+| h3-fidelity r1 | warm-resident | 385.4 | text encode 57.6, sampling 283.5, video decode 22.8, tagging 18.5 | 5.52 / 5.82 | 7.27 | 5.84 / 19.69 | 30.1 | 7.89 | none |
+| h3-exact-attention r0 | cold-load | 367.8 | load 165.4, LoRA 8.3, text encode 61.1, sampling 64.6 (4 steps), video decode 22.0, tagging 42.5 | 5.51 / 5.84 | 7.48 | 5.83 / 19.69 | 40.0 | 0.33 | none |
+| h3-exact-attention r1 | warm-resident | 177.6 | text encode 57.7, sampling 64.2, video decode 22.5, tagging 28.9 | 5.51 / 5.84 | 7.75 | 5.83 / 19.69 | 32.0 | 6.39 | none |
+| moss-baseline r0 | cold-load | 194.6 | load 67.7, text encode 20.3, sampling 83.1 (50 steps), decode 2.4, tagging 18.6 | 6.00 / 6.16 | 8.02 | 6.41 / 0.08 | 10.9 | 28.3 | none |
+| moss-baseline r1 | warm-from-ram | 98.7 | move 3.4, sampling 82.3, tagging 7.3 | 6.01 / 6.16 | 7.98 | 6.42 / 0.08 | 14.6 | 23.0 | none |
 
-Post-job residency is 0.92–0.98 GiB allocated after Anima and MOSS (the registry keeps the last
-model) and 0.01 GiB after H3 (its pinned arena is released). Scratch-disk growth is 0.7–2.7 MB
-per job, the output and database rows only.
+The reserve peak now includes tagging, which runs after generation. Post-job residency is
+0.93–0.98 GiB allocated after Anima and MOSS (the registry keeps the last model) and
+0.01–0.02 GiB after H3 (its pinned arena is released). H3's 19.7 GiB of shared GPU usage is its
+explicit offload's pinned host memory, not a spill. Scratch-disk growth is 0.7–2.7 MB per job,
+the output and database rows only.
 
 What the comparisons say:
 
+- Warm against cold, same settings, same backend: Anima's shipped path takes 36.2 s cold and
+  10.5 s warm. H3 takes 292.5 s cold and 133.1 s warm; its text encode stays at 56 s warm,
+  because the encoder is offloaded and comes back from RAM every job. MOSS takes 194.6 s cold
+  and 98.7 s warm.
 - Spatial VAE tiling costs no fidelity: untiled against tiled differs by 0.19 mean absolute
-  pixel. Untiled decode reserves 3.2 GiB more and fills the card.
-- SageAttention against exact SDPA on H3: sampling is 1.73× faster (54.3 s against 93.9 s,
-  same 4 steps), and the clip differs by 14.7 mean absolute pixel over 8 frames.
-- The H3 fidelity reference (turbo off, 20 steps, SDPA) samples in 268 s against the shipped
-  54 s.
-- The Anima fidelity reference (bf16, no step cache, SDPA, CFG on every step) samples in
-  52 s cold against 6.4 s warm for the shipped path. Its 9.6 GiB device peak leaves almost no
-  headroom; r1 spilled during text encode.
+  pixel. Untiled decode reserves 2.9–3.2 GiB more and fills the card (9.9 GiB device peak),
+  and Windows spilled it in both repeats. The same warm decode took 0.9 s here and 153.5 s in
+  gpu7, so how badly the spill hurts varies from run to run.
+- SageAttention against exact SDPA on H3: sampling is 1.59× faster cold (40.6 s against 64.6 s)
+  and 1.63× faster warm (39.5 s against 64.2 s), at the same 4 steps. The clip differs by
+  14.7 mean absolute pixel over 8 frames; against the H3 fidelity reference it differs by
+  18.9.
+- The H3 fidelity reference (turbo off, 20 steps, SDPA) samples in 284–290 s against the
+  shipped 40 s, and fits the card (7.3 GiB device peak, no spill).
+- The Anima fidelity reference (bf16, no step cache, SDPA, CFG on every step, tiling kept)
+  samples in 48.7 s cold and 36.7 s warm, against 11.3 s and 6.1 s for the shipped path. It
+  sits on the 10 GB edge: device peak 9.6–9.7 GiB. Windows' shared usage reached 0.20 and
+  0.28 GiB here (suspected spill, both repeats) but stayed at 0.14 GiB in gpu7 (both
+  passed). A spilled fidelity run is no reference, so gpu8's Anima candidates have
+  `vs_fidelity: null`.
 - Cold totals vary run to run with the OS file cache and torch.compile's cache: the Anima
-  baseline's cold total was 46.8 s in gpu1, 74.7 s in gpu3 and 322.9 s in gpu5. Compare
-  candidates by phase.
+  baseline's cold total was 46.8 s in gpu1, 322.9 s in gpu5, 166.6 s in gpu7 and 36.2 s in
+  gpu8. Compare candidates by phase, cold with cold and warm with warm (the report pairs
+  them).
 
 ### Recovery demonstrated without intervention
 
 | Fault | Where | What happened |
 | --- | --- | --- |
-| OOM | `fault-oom`, gpu3 and gpu5 | Allocator capped at 2 GiB: a real CUDA OOM, a fresh backend for the second attempt, then the baseline restored and checked through `/settings` before the next trial |
-| Stalled job | `fault-stalled-service` | The expansion service accepted the connection and never answered. The job sat at 0 % until the 45 s watchdog cancelled it, twice, and the run moved on |
-| Failed dependency | `fault-missing-service`, and gpu1's absent encoder | The job failed on the dependency, was retried once and recorded; independent trials continued |
-| Browser reload | `anima-fidelity` ×2, `h3-baseline` (gpu5) | Chrome over CDP reloaded the app mid-job; the job chip came back from the server's queue (H3: #46 at 8 % before and after), and the result appeared in the gallery with no page errors |
+| OOM | `fault-oom`, gpu3, gpu5, gpu7, gpu8 | Allocator capped at 2 GiB: a real CUDA OOM (gpu8: 15.1 s and 11.7 s), a fresh backend for the second attempt, then the baseline restored and checked through `/settings` before the next case |
+| Stalled job | `fault-stalled-service` | The expansion service accepted the connection and never answered. The job sat at 0 % until the 45 s watchdog cancelled it (gpu8: after 86.8 s and 79.8 s), twice, and the run moved on |
+| Failed dependency | `fault-missing-service`, and gpu1's absent encoder | The job failed on the dependency (connection refused), was retried once and recorded; independent trials continued |
+| Browser reload | `anima-fidelity` ×2 and `h3-baseline` ×2 (gpu8; screenshots in `results/20261117-gpu8-browser/`) | Chrome over CDP reloaded the app mid-job; the job chip came back from the server's queue (H3: #92 at 8 % before and after), and the result appeared in the gallery with no page errors |
 | Runner killed | gpu1 | The resumed run reattached to the job in `state.json` instead of submitting it again |
-| Spill | `anima-vae-untiled`, `anima-fidelity` r1 | Recorded as a failed trial with its numbers kept; a spilled repeat is never a comparison reference |
+| Slow backend | gpu6 (before the fix), gpu7 and gpu8 (after) | A backend that answers late under memory pressure is now waited for: gpu7 and gpu8 finished every H3 trial on the first attempt |
+| Spill | `anima-vae-untiled` ×2, `anima-fidelity` ×2 (gpu8) | Recorded as a failed trial with its numbers kept; a spilled repeat is never a comparison reference |
 
 ### Consolidated blockers (for the user's decision; none was asked during the run)
 
@@ -253,7 +303,10 @@ What the comparisons say:
     `envs\ai-generation\python.exe`: over-full jobs spill silently rather than OOM. It is a
     per-program setting only the user can make.
   - Panorama's PIKA → H3 workflow names an NVFP4 encoder, which needs Blackwell.
-  - H3 brings 64 GB of RAM down to 0.34 GiB free.
+  - H3 brings 64 GB of RAM down to 0.3 GiB free when it loads cold.
+  - The Anima fidelity reference sits on the 10 GB edge: some runs spill, some do not.
+  - Exact references (every approximation off) need more than 10 GB without an offloaded or
+    CPU path: Anima's untiled decode; H3's and MOSS's weights, which exist here only as INT8.
 - Missing implementations (each has its inventory or register task):
   - a setting that selects FirstBlockCache or TaylorSeer over MagCache;
   - TeaCache coefficients for Anima;
@@ -263,7 +316,9 @@ What the comparisons say:
   - a sparse-attention kernel;
   - MOSS's er_sde sampler and window;
   - the official H3 checkpoint path;
-  - Panorama Studio, MoGe 3 and CrossViewWarp.
+  - Panorama Studio, MoGe 3 and CrossViewWarp;
+  - the exact fidelity references: `impl-anima-exact-decode-10gb`, `impl-h3-bf16-reference`,
+    `impl-moss-bf16-reference` (the bf16 MOSS and H3 weights are not here either).
 - Missing packages or files:
   - `cache_dit` and `nunchaku`, and SVDQuant weights for Anima (none published);
   - `spas_sage_attn`;
@@ -276,9 +331,10 @@ What the comparisons say:
 
 - The upstream workflows' fidelity references are frozen, but none can run here until those
   implementation tasks land. The fidelity references that ran are the studio's own workloads
-  with their approximations off.
-- One run per configuration, two repeats only for the Anima baseline and fidelity: the
-  numbers are observations, not distributions.
+  with their approximations off, except the ones they `retain` in the manifest: Anima keeps
+  VAE tiling; H3 keeps INT8 weights and tiled decode. The exact ones are frozen and blocked.
+- Two repeats per measured configuration, one cold and one warm: the numbers are
+  observations, not distributions.
 - The device peak and the per-process GPU counters are 1 Hz samples. The spill verdict is
   "suspected", from the rules above, not a driver report.
 - The H3 encoder was fetched for the lab: the catalogue's pinned file, sha256 checked against

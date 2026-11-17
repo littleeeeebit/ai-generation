@@ -1,0 +1,1735 @@
+{
+ "denominator": 32,
+ "counts": {
+  "passed": 10,
+  "failed": 6,
+  "timed-out": 1,
+  "incompatible": 1,
+  "unexecuted": 14,
+  "not yet run": 0
+ },
+ "trials": [
+  {
+   "trial": "anima-baseline-df521f6604c7-r0",
+   "case": "anima-baseline",
+   "role": "baseline",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 36.173,
+    "phases_s": {
+     "model load": 19.602,
+     "text encode": 0.706,
+     "sampling": 11.264,
+     "VAE decode": 1.271,
+     "tagging": 3.129
+    },
+    "steps": 30,
+    "peak_allocated_gib": 6.01,
+    "peak_reserved_gib": 6.04,
+    "resident_after_gib": 0.98,
+    "device_peak_used_gib": 7.111228942871094,
+    "backend_rss_peak_gib": 8.579505920410156,
+    "ram_available_min_gib": 31.127845764160156,
+    "disk_delta_gib": 0.0007,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 5.286533355712891,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 86,
+    "artifacts": [
+     54
+    ],
+    "files": [
+     "outputs\\54.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-baseline-df521f6604c7-r1",
+   "case": "anima-baseline",
+   "role": "baseline",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 10.515,
+    "phases_s": {
+     "model move": 0.842,
+     "text encode": 0.206,
+     "sampling": 6.069,
+     "VAE decode": 1.063,
+     "tagging": 2.008
+    },
+    "steps": 30,
+    "peak_allocated_gib": 6.07,
+    "peak_reserved_gib": 6.12,
+    "resident_after_gib": 0.98,
+    "device_peak_used_gib": 7.874412536621094,
+    "backend_rss_peak_gib": 9.766159057617188,
+    "ram_available_min_gib": 29.93950653076172,
+    "disk_delta_gib": 0.0007,
+    "spill": "none",
+    "warmth": "warm-from-ram",
+    "process_dedicated_peak_gib": 5.311923980712891,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 87,
+    "artifacts": [
+     55
+    ],
+    "files": [
+     "outputs\\55.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-fidelity-524f66d33655-r0",
+   "case": "anima-fidelity",
+   "role": "fidelity",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "failed",
+   "reason": "spill",
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    "spill"
+   ],
+   "metrics": {
+    "total_s": 76.216,
+    "phases_s": {
+     "model load": 21.041,
+     "text encode": 0.902,
+     "sampling": 48.716,
+     "VAE decode": 1.208,
+     "tagging": 4.142
+    },
+    "steps": 30,
+    "peak_allocated_gib": 8.2,
+    "peak_reserved_gib": 8.23,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 9.642417907714844,
+    "backend_rss_peak_gib": 10.973613739013672,
+    "ram_available_min_gib": 27.603477478027344,
+    "disk_delta_gib": 0.0007,
+    "spill": "suspected",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 8.155685424804688,
+    "process_shared_peak_gib": 0.203125,
+    "job": 88,
+    "artifacts": [
+     56
+    ],
+    "files": [
+     "outputs\\56.png"
+    ],
+    "browser": {
+     "ok": true,
+     "job": 88,
+     "steps": [
+      {
+       "what": "chip before reload",
+       "t": 1794901601529,
+       "label": "#88 그림\n13%"
+      },
+      {
+       "what": "reloaded",
+       "t": 1794901602837,
+       "status": "running"
+      },
+      {
+       "what": "chip after reload",
+       "t": 1794901602856,
+       "label": "#88 그림\n17%"
+      },
+      {
+       "what": "job ended",
+       "t": 1794901637171,
+       "status": "done"
+      },
+      {
+       "what": "result in gallery",
+       "t": 1794901637203,
+       "artifact": 56
+      }
+     ],
+     "errors": [],
+     "reattached": true
+    }
+   }
+  },
+  {
+   "trial": "anima-fidelity-524f66d33655-r1",
+   "case": "anima-fidelity",
+   "role": "fidelity",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "failed",
+   "reason": "spill",
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    "spill"
+   ],
+   "metrics": {
+    "total_s": 43.897,
+    "phases_s": {
+     "model move": 1.181,
+     "text encode": 1.044,
+     "sampling": 36.733,
+     "VAE decode": 1.089,
+     "tagging": 3.441
+    },
+    "steps": 30,
+    "peak_allocated_gib": 8.21,
+    "peak_reserved_gib": 8.25,
+    "resident_after_gib": 0.95,
+    "device_peak_used_gib": 9.736656188964844,
+    "backend_rss_peak_gib": 17.755306243896484,
+    "ram_available_min_gib": 20.820384979248047,
+    "disk_delta_gib": 0.0007,
+    "spill": "suspected",
+    "warmth": "warm-from-ram",
+    "process_dedicated_peak_gib": 8.300609588623047,
+    "process_shared_peak_gib": 0.27734375,
+    "job": 89,
+    "artifacts": [
+     57
+    ],
+    "files": [
+     "outputs\\57.png"
+    ],
+    "browser": {
+     "ok": true,
+     "job": 89,
+     "steps": [
+      {
+       "what": "chip before reload",
+       "t": 1794901645165,
+       "label": "#89 그림\n7%"
+      },
+      {
+       "what": "reloaded",
+       "t": 1794901646473,
+       "status": "running"
+      },
+      {
+       "what": "chip after reload",
+       "t": 1794901646488,
+       "label": "#89 그림\n10%"
+      },
+      {
+       "what": "job ended",
+       "t": 1794901682810,
+       "status": "done"
+      },
+      {
+       "what": "result in gallery",
+       "t": 1794901682817,
+       "artifact": 57
+      }
+     ],
+     "errors": [],
+     "reattached": true
+    }
+   }
+  },
+  {
+   "trial": "anima-fidelity-exact-5bfb8f710d3f-r0",
+   "case": "anima-fidelity-exact",
+   "role": "fidelity",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-anima-exact-decode-10gb: every approximation off, untiled decode included, within 10 GB needs a decode that offloads to or runs on the CPU; the GPU decode spills past the card (anima-vae-untiled)",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-vae-untiled-253ed5b7a888-r0",
+   "case": "anima-vae-untiled",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "vae-spatial-temporal",
+   "status": "failed",
+   "reason": "spill",
+   "detail": "",
+   "expect": "spill",
+   "attempts": 1,
+   "attempt_reasons": [
+    "spill"
+   ],
+   "expected_fault_seen": true,
+   "metrics": {
+    "total_s": 35.108,
+    "phases_s": {
+     "model load": 12.884,
+     "text encode": 0.747,
+     "sampling": 9.028,
+     "VAE decode": 2.816,
+     "tagging": 9.411
+    },
+    "steps": 30,
+    "peak_allocated_gib": 8.82,
+    "peak_reserved_gib": 9.23,
+    "resident_after_gib": 0.98,
+    "device_peak_used_gib": 9.924251556396484,
+    "backend_rss_peak_gib": 8.79876708984375,
+    "ram_available_min_gib": 29.32463836669922,
+    "disk_delta_gib": 0.0007,
+    "spill": "suspected",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 9.288898468017578,
+    "process_shared_peak_gib": 0.27734375,
+    "job": 90,
+    "artifacts": [
+     58
+    ],
+    "files": [
+     "outputs\\58.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-vae-untiled-253ed5b7a888-r1",
+   "case": "anima-vae-untiled",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "vae-spatial-temporal",
+   "status": "failed",
+   "reason": "spill",
+   "detail": "",
+   "expect": "spill",
+   "attempts": 1,
+   "attempt_reasons": [
+    "spill"
+   ],
+   "expected_fault_seen": true,
+   "metrics": {
+    "total_s": 11.187,
+    "phases_s": {
+     "model move": 0.872,
+     "text encode": 0.221,
+     "sampling": 6.373,
+     "VAE decode": 0.917,
+     "tagging": 2.395
+    },
+    "steps": 30,
+    "peak_allocated_gib": 8.8,
+    "peak_reserved_gib": 9.05,
+    "resident_after_gib": 0.98,
+    "device_peak_used_gib": 9.91119384765625,
+    "backend_rss_peak_gib": 9.698585510253906,
+    "ram_available_min_gib": 28.444847106933594,
+    "disk_delta_gib": 0.0007,
+    "spill": "suspected",
+    "warmth": "warm-from-ram",
+    "process_dedicated_peak_gib": 9.154075622558594,
+    "process_shared_peak_gib": 0.24609375,
+    "job": 91,
+    "artifacts": [
+     59
+    ],
+    "files": [
+     "outputs\\59.png"
+    ]
+   }
+  },
+  {
+   "trial": "anima-first-block-cache-df521f6604c7-r0",
+   "case": "anima-first-block-cache",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "first-block-cache",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs lab-switch-step-cache-kind: engine/step_cache.py can install FirstBlockCache but no setting selects it over MagCache",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-teacache-df521f6604c7-r0",
+   "case": "anima-teacache",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "teacache",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-teacache-anima: no TeaCache hook and no calibrated coefficients for Anima",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-taylorseer-lite-df521f6604c7-r0",
+   "case": "anima-taylorseer-lite",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "taylorseer",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs lab-switch-step-cache-kind: no setting installs diffusers' TaylorSeerCacheConfig (lite mode)",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-dbcache-df521f6604c7-r0",
+   "case": "anima-dbcache",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "dbcache",
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: python packages absent: cache_dit | implementation: needs impl-dbcache-anima: cache-dit is not installed and has no adapter for Anima's CosmosTransformerBlock",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-cpu-encoder-df521f6604c7-r0",
+   "case": "anima-cpu-encoder",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "cpu-encoder",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-cpu-encoder-anima: no setting places Anima's Qwen3-0.6B text encoder on the CPU",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "anima-svdquant-76700c14dbc8-r0",
+   "case": "anima-svdquant",
+   "role": "candidate",
+   "workload": "anima-t2i-1mp",
+   "candidate": "svdquant",
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: python packages absent: nunchaku | blocked-dependency: model files absent under models/: diffusion_models/anima-2.9b/svdq-int4-anima.safetensors | implementation: needs impl-svdquant-anima: no SVDQuant weights exist for Anima and producing them needs a deepcompressor calibration",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-baseline-058778ce4af1-r0",
+   "case": "h3-baseline",
+   "role": "baseline",
+   "workload": "h3-t2va-5s",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 292.484,
+    "phases_s": {
+     "model load": 144.382,
+     "LoRA merge": 7.039,
+     "text encode": 57.124,
+     "VAE encode": 0.837,
+     "sampling": 40.622,
+     "VAE decode": 19.946,
+     "audio decode": 0.995,
+     "tagging": 19.982
+    },
+    "steps": 4,
+    "peak_allocated_gib": 5.51,
+    "peak_reserved_gib": 5.82,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": 7.170566558837891,
+    "backend_rss_peak_gib": 39.579246520996094,
+    "ram_available_min_gib": 0.3029823303222656,
+    "disk_delta_gib": 0.0027,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 5.8054656982421875,
+    "process_shared_peak_gib": 19.693790435791016,
+    "job": 92,
+    "artifacts": [
+     60
+    ],
+    "files": [
+     "outputs\\60.mp4"
+    ],
+    "browser": {
+     "ok": true,
+     "job": 92,
+     "steps": [
+      {
+       "what": "chip before reload",
+       "t": 1794901963205,
+       "label": "#92 텍스트→영상\n8%"
+      },
+      {
+       "what": "reloaded",
+       "t": 1794901964998,
+       "status": "running"
+      },
+      {
+       "what": "chip after reload",
+       "t": 1794901965045,
+       "label": "#92 텍스트→영상\n8%"
+      },
+      {
+       "what": "job ended",
+       "t": 1794902043519,
+       "status": "done"
+      },
+      {
+       "what": "result in gallery",
+       "t": 1794902043570,
+       "artifact": 60
+      }
+     ],
+     "errors": [],
+     "reattached": true
+    }
+   }
+  },
+  {
+   "trial": "h3-baseline-058778ce4af1-r1",
+   "case": "h3-baseline",
+   "role": "baseline",
+   "workload": "h3-t2va-5s",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 133.136,
+    "phases_s": {
+     "text encode": 56.125,
+     "VAE encode": 0.978,
+     "sampling": 39.5,
+     "VAE decode": 22.393,
+     "audio decode": 0.258,
+     "tagging": 12.287
+    },
+    "steps": 4,
+    "peak_allocated_gib": 5.52,
+    "peak_reserved_gib": 5.84,
+    "resident_after_gib": 0.02,
+    "device_peak_used_gib": 7.191135406494141,
+    "backend_rss_peak_gib": 32.102333068847656,
+    "ram_available_min_gib": 7.330696105957031,
+    "disk_delta_gib": 0.0027,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 5.817180633544922,
+    "process_shared_peak_gib": 19.693790435791016,
+    "job": 93,
+    "artifacts": [
+     61
+    ],
+    "files": [
+     "outputs\\61.mp4"
+    ],
+    "browser": {
+     "ok": true,
+     "job": 93,
+     "steps": [
+      {
+       "what": "chip before reload",
+       "t": 1794902105203,
+       "label": "#93 텍스트→영상\n8%"
+      },
+      {
+       "what": "reloaded",
+       "t": 1794902106532,
+       "status": "running"
+      },
+      {
+       "what": "chip after reload",
+       "t": 1794902106547,
+       "label": "#93 텍스트→영상\n8%"
+      },
+      {
+       "what": "job ended",
+       "t": 1794902178525,
+       "status": "done"
+      },
+      {
+       "what": "result in gallery",
+       "t": 1794902178531,
+       "artifact": 61
+      }
+     ],
+     "errors": [],
+     "reattached": true
+    }
+   }
+  },
+  {
+   "trial": "h3-fidelity-af23c3399507-r0",
+   "case": "h3-fidelity",
+   "role": "fidelity",
+   "workload": "h3-t2va-5s",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 589.515,
+    "phases_s": {
+     "model load": 136.447,
+     "text encode": 66.517,
+     "VAE encode": 1.318,
+     "sampling": 289.732,
+     "VAE decode": 24.245,
+     "audio decode": 3.352,
+     "tagging": 60.521
+    },
+    "steps": 20,
+    "peak_allocated_gib": 5.51,
+    "peak_reserved_gib": 5.82,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": 7.181987762451172,
+    "backend_rss_peak_gib": 39.499595642089844,
+    "ram_available_min_gib": 1.1332206726074219,
+    "disk_delta_gib": 0.0027,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 6.1374969482421875,
+    "process_shared_peak_gib": 19.693790435791016,
+    "job": 94,
+    "artifacts": [
+     62
+    ],
+    "files": [
+     "outputs\\62.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "h3-fidelity-af23c3399507-r1",
+   "case": "h3-fidelity",
+   "role": "fidelity",
+   "workload": "h3-t2va-5s",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 385.379,
+    "phases_s": {
+     "text encode": 57.559,
+     "VAE encode": 1.329,
+     "sampling": 283.549,
+     "VAE decode": 22.813,
+     "audio decode": 0.279,
+     "tagging": 18.461
+    },
+    "steps": 20,
+    "peak_allocated_gib": 5.52,
+    "peak_reserved_gib": 5.82,
+    "resident_after_gib": 0.02,
+    "device_peak_used_gib": 7.268787384033203,
+    "backend_rss_peak_gib": 30.101932525634766,
+    "ram_available_min_gib": 7.886295318603516,
+    "disk_delta_gib": 0.0027,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 5.836711883544922,
+    "process_shared_peak_gib": 19.693790435791016,
+    "job": 95,
+    "artifacts": [
+     63
+    ],
+    "files": [
+     "outputs\\63.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "h3-fidelity-exact-af23c3399507-r0",
+   "case": "h3-fidelity-exact",
+   "role": "fidelity",
+   "workload": "h3-t2va-5s",
+   "candidate": null,
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-h3-bf16-reference: no bf16 DaSiWa Hybrid v2 or bf16 encoder file is here, t2va.h3 loads INT8 ConvRot only, and an untiled decode needs an offloaded or CPU path to fit 10 GB",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-head-chunking-058778ce4af1-r0",
+   "case": "h3-head-chunking",
+   "role": "candidate",
+   "workload": "h3-t2va-5s",
+   "candidate": "head-chunking",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-h3-head-chunks: H3 attention runs over all 56 heads; no head-group setting exists",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-spectrum-058778ce4af1-r0",
+   "case": "h3-spectrum",
+   "role": "candidate",
+   "workload": "h3-t2va-5s",
+   "candidate": "spectrum",
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-h3-spectrum: a reimplementation is needed (WanGP licence) and a 4-step turbo schedule leaves no step to forecast",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-sparse-attention-058778ce4af1-r0",
+   "case": "h3-sparse-attention",
+   "role": "candidate",
+   "workload": "h3-t2va-5s",
+   "candidate": "sparse-attention",
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: python packages absent: spas_sage_attn | implementation: needs impl-h3-sparse-attention: no sparse-attention kernel is installed or wired to H3",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "h3-exact-attention-0979ae2b8572-r0",
+   "case": "h3-exact-attention",
+   "role": "candidate",
+   "workload": "h3-t2va-5s",
+   "candidate": "exact-attention-tiling",
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 367.815,
+    "phases_s": {
+     "model load": 165.411,
+     "LoRA merge": 8.304,
+     "text encode": 61.102,
+     "VAE encode": 0.893,
+     "sampling": 64.623,
+     "VAE decode": 22.02,
+     "audio decode": 0.646,
+     "tagging": 42.549
+    },
+    "steps": 4,
+    "peak_allocated_gib": 5.51,
+    "peak_reserved_gib": 5.84,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": 7.483409881591797,
+    "backend_rss_peak_gib": 40.00564956665039,
+    "ram_available_min_gib": 0.33176422119140625,
+    "disk_delta_gib": 0.0027,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 5.825000762939453,
+    "process_shared_peak_gib": 19.693790435791016,
+    "job": 96,
+    "artifacts": [
+     64
+    ],
+    "files": [
+     "outputs\\64.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "h3-exact-attention-0979ae2b8572-r1",
+   "case": "h3-exact-attention",
+   "role": "candidate",
+   "workload": "h3-t2va-5s",
+   "candidate": "exact-attention-tiling",
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 177.647,
+    "phases_s": {
+     "text encode": 57.669,
+     "VAE encode": 0.899,
+     "sampling": 64.237,
+     "VAE decode": 22.48,
+     "audio decode": 0.395,
+     "tagging": 28.865
+    },
+    "steps": 4,
+    "peak_allocated_gib": 5.51,
+    "peak_reserved_gib": 5.84,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": 7.747753143310547,
+    "backend_rss_peak_gib": 32.04548645019531,
+    "ram_available_min_gib": 6.393482208251953,
+    "disk_delta_gib": 0.0027,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 5.8269500732421875,
+    "process_shared_peak_gib": 19.693790435791016,
+    "job": 97,
+    "artifacts": [
+     65
+    ],
+    "files": [
+     "outputs\\65.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "moss-baseline-2627744e6276-r0",
+   "case": "moss-baseline",
+   "role": "baseline",
+   "workload": "moss-sft-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 194.633,
+    "phases_s": {
+     "model load": 67.707,
+     "text encode": 20.308,
+     "sampling": 83.096,
+     "VAE decode": 2.395,
+     "tagging": 18.638
+    },
+    "steps": 50,
+    "peak_allocated_gib": 6.0,
+    "peak_reserved_gib": 6.16,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 8.016338348388672,
+    "backend_rss_peak_gib": 10.91824722290039,
+    "ram_available_min_gib": 28.267578125,
+    "disk_delta_gib": 0.0017,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 6.413490295410156,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 98,
+    "artifacts": [
+     66
+    ],
+    "files": [
+     "outputs\\66.png"
+    ]
+   }
+  },
+  {
+   "trial": "moss-baseline-2627744e6276-r1",
+   "case": "moss-baseline",
+   "role": "baseline",
+   "workload": "moss-sft-1mp",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": "",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 98.659,
+    "phases_s": {
+     "model move": 3.398,
+     "sampling": 82.297,
+     "VAE decode": 0.72,
+     "tagging": 7.337
+    },
+    "steps": 50,
+    "peak_allocated_gib": 6.01,
+    "peak_reserved_gib": 6.16,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 7.982295989990234,
+    "backend_rss_peak_gib": 14.623294830322266,
+    "ram_available_min_gib": 22.96430206298828,
+    "disk_delta_gib": 0.0017,
+    "spill": "none",
+    "warmth": "warm-from-ram",
+    "process_dedicated_peak_gib": 6.423255920410156,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 99,
+    "artifacts": [
+     67
+    ],
+    "files": [
+     "outputs\\67.png"
+    ]
+   }
+  },
+  {
+   "trial": "moss-fidelity-2627744e6276-r0",
+   "case": "moss-fidelity",
+   "role": "fidelity",
+   "workload": "moss-sft-1mp",
+   "candidate": null,
+   "status": "unexecuted",
+   "reason": "implementation",
+   "detail": "implementation: needs impl-moss-bf16-reference: t2i.moss loads only Comfy-Org's INT8 ConvRot transformer and Qwen3.5-9B encoder (engine/moss.py) and has no setting for another precision; a reference without that quantization needs OpenMOSS's bf16 weights and a loader that offloads them",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "freefield-moss-image-fidelity-2584bb0669b7-r0",
+   "case": "freefield-moss-image-fidelity",
+   "role": "fidelity",
+   "workload": "freefield-moss-image",
+   "candidate": null,
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: model files absent under models/: diffusion_models/moss-image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors | implementation: needs impl-moss-upstream: t2i.moss has no er_sde sampler or start/end window for the skip-layer guidance, and reads the INT8 ConvRot encoder, not the W4A8 GPTQ one",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "freefield-h3-video-fidelity-06664d914405-r0",
+   "case": "freefield-h3-video-fidelity",
+   "role": "fidelity",
+   "workload": "freefield-h3-video",
+   "candidate": null,
+   "status": "unexecuted",
+   "reason": "blocked-dependency",
+   "detail": "blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/minimax_h3_fl2va_pruned_int8_convrot.safetensors | implementation: needs impl-h3-official: the studio loads the DaSiWa Hybrid v2, has no res_multistep sampler, and accepts 5-14 s clips, not 2 s",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "panorama-pika-h3-fidelity-a43e05522575-r0",
+   "case": "panorama-pika-h3-fidelity",
+   "role": "fidelity",
+   "workload": "panorama-pika-h3-crossview",
+   "candidate": null,
+   "status": "incompatible",
+   "reason": "hardware",
+   "detail": "hardware: needs compute capability 10.0, this GPU is 8.6 | implementation: needs impl-pano-panoramastudio + impl-aux-moge3 + impl-h3-official: the workflow's NVFP4 text encoder needs Blackwell; Panorama Studio, MoGe 3 and the Ref2VA pruned checkpoint are not in the studio",
+   "expect": null,
+   "attempts": 0,
+   "attempt_reasons": [],
+   "metrics": null
+  },
+  {
+   "trial": "fault-stalled-service-222316e69ac0-r0",
+   "case": "fault-stalled-service",
+   "role": "fault",
+   "workload": "anima-t2i-expand-local",
+   "candidate": null,
+   "status": "timed-out",
+   "reason": "stall",
+   "detail": "",
+   "expect": "stall",
+   "attempts": 2,
+   "attempt_reasons": [
+    "stall",
+    "stall"
+   ],
+   "expected_fault_seen": true,
+   "metrics": null
+  },
+  {
+   "trial": "fault-missing-service-ca35ad541a02-r0",
+   "case": "fault-missing-service",
+   "role": "fault",
+   "workload": "anima-t2i-expand-local",
+   "candidate": null,
+   "status": "failed",
+   "reason": "dependency",
+   "detail": "ExpandError('cannot reach Ollama at http://127.0.0.1:47132; is Ollama running? (<urlopen error [WinError 10061] 대상 컴퓨터에서 연결을 거부했으므로 연결하지 못했습니다>)')",
+   "expect": "dependency",
+   "attempts": 2,
+   "attempt_reasons": [
+    "dependency",
+    "dependency"
+   ],
+   "expected_fault_seen": true,
+   "metrics": null
+  },
+  {
+   "trial": "fault-oom-8d9bd826bc8b-r0",
+   "case": "fault-oom",
+   "role": "fault",
+   "workload": "anima-t2i-1mp",
+   "candidate": null,
+   "status": "failed",
+   "reason": "oom",
+   "detail": "OutOfMemoryError('CUDA out of memory. Tried to allocate 16.00 MiB. GPU 0 has a total capacity of 10.00 GiB of which 6.88 GiB is free. Process 1720 has 17179869184.00 GiB memory in use. Process 5164 has 17179869184.00 GiB memory in use. Process 6528 has 17179869184.00 GiB memory in use. Process 11436 has 17179869184.00 GiB memory in use. Process 4980 has 17179869184.00 GiB memory in use. Process 16496 has 17179869184.00 GiB memory in use. Process 1168 has 17179869184.00 GiB memory in use. Process 6924 has 17179869184.00 GiB memory in use. Process 2312 has 17179869184.00 GiB memory in use. Process 15516 has 17179869184.00 GiB memory in use. Process 18072 has 17179869184.00 GiB memory in use. Process 24276 has 17179869184.00 GiB memory in use. Process 18692 has 17179869184.00 GiB memory in us",
+   "expect": "oom",
+   "attempts": 2,
+   "attempt_reasons": [
+    "oom",
+    "oom"
+   ],
+   "expected_fault_seen": true,
+   "metrics": null
+  }
+ ],
+ "comparisons": [
+  {
+   "trial": "anima-vae-untiled-253ed5b7a888-r0",
+   "candidate": "vae-spatial-temporal",
+   "status": "failed",
+   "vs_baseline": {
+    "reference": "anima-baseline-df521f6604c7-r0",
+    "time_ratio": 0.971,
+    "phase_ratios": {
+     "model load": 0.657,
+     "text encode": 1.058,
+     "sampling": 0.801,
+     "VAE decode": 2.216,
+     "tagging": 3.008
+    },
+    "peak_reserved_delta_gib": 3.19,
+    "mean_abs_pixel": 0.19
+   },
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-vae-untiled-253ed5b7a888-r1",
+   "candidate": "vae-spatial-temporal",
+   "status": "failed",
+   "vs_baseline": {
+    "reference": "anima-baseline-df521f6604c7-r1",
+    "time_ratio": 1.064,
+    "phase_ratios": {
+     "model move": 1.036,
+     "text encode": 1.073,
+     "sampling": 1.05,
+     "VAE decode": 0.863,
+     "tagging": 1.193
+    },
+    "peak_reserved_delta_gib": 2.93,
+    "mean_abs_pixel": 0.19
+   },
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-first-block-cache-df521f6604c7-r0",
+   "candidate": "first-block-cache",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-teacache-df521f6604c7-r0",
+   "candidate": "teacache",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-taylorseer-lite-df521f6604c7-r0",
+   "candidate": "taylorseer",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-dbcache-df521f6604c7-r0",
+   "candidate": "dbcache",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-cpu-encoder-df521f6604c7-r0",
+   "candidate": "cpu-encoder",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "anima-svdquant-76700c14dbc8-r0",
+   "candidate": "svdquant",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "h3-head-chunking-058778ce4af1-r0",
+   "candidate": "head-chunking",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "h3-spectrum-058778ce4af1-r0",
+   "candidate": "spectrum",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "h3-sparse-attention-058778ce4af1-r0",
+   "candidate": "sparse-attention",
+   "status": "unexecuted",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "h3-exact-attention-0979ae2b8572-r0",
+   "candidate": "exact-attention-tiling",
+   "status": "passed",
+   "vs_baseline": {
+    "reference": "h3-baseline-058778ce4af1-r0",
+    "time_ratio": 1.258,
+    "phase_ratios": {
+     "model load": 1.146,
+     "LoRA merge": 1.18,
+     "text encode": 1.07,
+     "VAE encode": 1.067,
+     "sampling": 1.591,
+     "VAE decode": 1.104,
+     "audio decode": 0.649,
+     "tagging": 2.129
+    },
+    "peak_reserved_delta_gib": 0.02,
+    "mean_abs_pixel": 14.7
+   },
+   "vs_fidelity": {
+    "reference": "h3-fidelity-af23c3399507-r0",
+    "time_ratio": 0.624,
+    "phase_ratios": {
+     "model load": 1.212,
+     "LoRA merge": null,
+     "text encode": 0.919,
+     "VAE encode": 0.678,
+     "sampling": 0.223,
+     "VAE decode": 0.908,
+     "audio decode": 0.193,
+     "tagging": 0.703
+    },
+    "peak_reserved_delta_gib": 0.02,
+    "mean_abs_pixel": 18.93
+   }
+  },
+  {
+   "trial": "h3-exact-attention-0979ae2b8572-r1",
+   "candidate": "exact-attention-tiling",
+   "status": "passed",
+   "vs_baseline": {
+    "reference": "h3-baseline-058778ce4af1-r1",
+    "time_ratio": 1.334,
+    "phase_ratios": {
+     "text encode": 1.028,
+     "VAE encode": 0.919,
+     "sampling": 1.626,
+     "VAE decode": 1.004,
+     "audio decode": 1.531,
+     "tagging": 2.349
+    },
+    "peak_reserved_delta_gib": 0.0,
+    "mean_abs_pixel": 14.7
+   },
+   "vs_fidelity": {
+    "reference": "h3-fidelity-af23c3399507-r1",
+    "time_ratio": 0.461,
+    "phase_ratios": {
+     "text encode": 1.002,
+     "VAE encode": 0.676,
+     "sampling": 0.227,
+     "VAE decode": 0.985,
+     "audio decode": 1.416,
+     "tagging": 1.564
+    },
+    "peak_reserved_delta_gib": 0.02,
+    "mean_abs_pixel": 18.93
+   }
+  }
+ ],
+ "blockers": {
+  "spill": [
+   {
+    "case": "anima-fidelity",
+    "detail": ""
+   },
+   {
+    "case": "anima-fidelity",
+    "detail": ""
+   }
+  ],
+  "implementation": [
+   {
+    "case": "anima-fidelity-exact",
+    "detail": "implementation: needs impl-anima-exact-decode-10gb: every approximation off, untiled decode included, within 10 GB needs a decode that offloads to or runs on the CPU; the GPU decode spills past the card (anima-vae-untiled)"
+   },
+   {
+    "case": "anima-first-block-cache",
+    "detail": "implementation: needs lab-switch-step-cache-kind: engine/step_cache.py can install FirstBlockCache but no setting selects it over MagCache"
+   },
+   {
+    "case": "anima-teacache",
+    "detail": "implementation: needs impl-teacache-anima: no TeaCache hook and no calibrated coefficients for Anima"
+   },
+   {
+    "case": "anima-taylorseer-lite",
+    "detail": "implementation: needs lab-switch-step-cache-kind: no setting installs diffusers' TaylorSeerCacheConfig (lite mode)"
+   },
+   {
+    "case": "anima-cpu-encoder",
+    "detail": "implementation: needs impl-cpu-encoder-anima: no setting places Anima's Qwen3-0.6B text encoder on the CPU"
+   },
+   {
+    "case": "h3-fidelity-exact",
+    "detail": "implementation: needs impl-h3-bf16-reference: no bf16 DaSiWa Hybrid v2 or bf16 encoder file is here, t2va.h3 loads INT8 ConvRot only, and an untiled decode needs an offloaded or CPU path to fit 10 GB"
+   },
+   {
+    "case": "h3-head-chunking",
+    "detail": "implementation: needs impl-h3-head-chunks: H3 attention runs over all 56 heads; no head-group setting exists"
+   },
+   {
+    "case": "h3-spectrum",
+    "detail": "implementation: needs impl-h3-spectrum: a reimplementation is needed (WanGP licence) and a 4-step turbo schedule leaves no step to forecast"
+   },
+   {
+    "case": "moss-fidelity",
+    "detail": "implementation: needs impl-moss-bf16-reference: t2i.moss loads only Comfy-Org's INT8 ConvRot transformer and Qwen3.5-9B encoder (engine/moss.py) and has no setting for another precision; a reference without that quantization needs OpenMOSS's bf16 weights and a loader that offloads them"
+   }
+  ],
+  "blocked-dependency": [
+   {
+    "case": "anima-dbcache",
+    "detail": "blocked-dependency: python packages absent: cache_dit | implementation: needs impl-dbcache-anima: cache-dit is not installed and has no adapter for Anima's CosmosTransformerBlock"
+   },
+   {
+    "case": "anima-svdquant",
+    "detail": "blocked-dependency: python packages absent: nunchaku | blocked-dependency: model files absent under models/: diffusion_models/anima-2.9b/svdq-int4-anima.safetensors | implementation: needs impl-svdquant-anima: no SVDQuant weights exist for Anima and producing them needs a deepcompressor calibration"
+   },
+   {
+    "case": "h3-sparse-attention",
+    "detail": "blocked-dependency: python packages absent: spas_sage_attn | implementation: needs impl-h3-sparse-attention: no sparse-attention kernel is installed or wired to H3"
+   },
+   {
+    "case": "freefield-moss-image-fidelity",
+    "detail": "blocked-dependency: model files absent under models/: diffusion_models/moss-image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors | implementation: needs impl-moss-upstream: t2i.moss has no er_sde sampler or start/end window for the skip-layer guidance, and reads the INT8 ConvRot encoder, not the W4A8 GPTQ one"
+   },
+   {
+    "case": "freefield-h3-video-fidelity",
+    "detail": "blocked-dependency: model files absent under models/: diffusion_models/minimax-h3/minimax_h3_fl2va_pruned_int8_convrot.safetensors | implementation: needs impl-h3-official: the studio loads the DaSiWa Hybrid v2, has no res_multistep sampler, and accepts 5-14 s clips, not 2 s"
+   }
+  ],
+  "hardware": [
+   {
+    "case": "panorama-pika-h3-fidelity",
+    "detail": "hardware: needs compute capability 10.0, this GPU is 8.6 | implementation: needs impl-pano-panoramastudio + impl-aux-moge3 + impl-h3-official: the workflow's NVFP4 text encoder needs Blackwell; Panorama Studio, MoGe 3 and the Ref2VA pruned checkpoint are not in the studio"
+   }
+  ]
+ },
+ "processes": [
+  {
+   "at": "2026-11-17T07:45:02+00:00",
+   "event": "start",
+   "role": "vite",
+   "pid": 5964,
+   "created": 1794901500.4391036,
+   "was_running": null,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T07:45:02+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 33020,
+   "created": 1794901502.0251992,
+   "was_running": null,
+   "boot": 1
+  },
+  {
+   "at": "2026-11-17T07:45:55+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 33020,
+   "created": 1794901502.0251992,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T07:45:55+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 20804,
+   "created": 1794901555.6427822,
+   "was_running": null,
+   "boot": 2
+  },
+  {
+   "at": "2026-11-17T07:48:04+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 20804,
+   "created": 1794901555.6427822,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T07:48:04+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 25516,
+   "created": 1794901684.7568395,
+   "was_running": null,
+   "boot": 3
+  },
+  {
+   "at": "2026-11-17T07:48:10+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 25516,
+   "created": 1794901684.7568395,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T07:48:10+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 15276,
+   "created": 1794901690.0405517,
+   "was_running": null,
+   "boot": 4
+  },
+  {
+   "at": "2026-11-17T07:49:03+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 15276,
+   "created": 1794901690.0405517,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T07:49:03+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 36708,
+   "created": 1794901743.9616396,
+   "was_running": null,
+   "boot": 5
+  },
+  {
+   "at": "2026-11-17T07:56:21+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 36708,
+   "created": 1794901743.9616396,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T07:56:21+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 16992,
+   "created": 1794902181.9430664,
+   "was_running": null,
+   "boot": 6
+  },
+  {
+   "at": "2026-11-17T08:12:50+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 16992,
+   "created": 1794902181.9430664,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:12:50+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 29364,
+   "created": 1794903170.6751363,
+   "was_running": null,
+   "boot": 7
+  },
+  {
+   "at": "2026-11-17T08:13:03+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 29364,
+   "created": 1794903170.6751363,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:13:03+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 34412,
+   "created": 1794903183.119435,
+   "was_running": null,
+   "boot": 8
+  },
+  {
+   "at": "2026-11-17T08:22:25+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 34412,
+   "created": 1794903183.119435,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:22:25+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 33260,
+   "created": 1794903745.1633728,
+   "was_running": null,
+   "boot": 9
+  },
+  {
+   "at": "2026-11-17T08:29:43+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 33260,
+   "created": 1794903745.1633728,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:29:43+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 36240,
+   "created": 1794904183.5551627,
+   "was_running": null,
+   "boot": 10
+  },
+  {
+   "at": "2026-11-17T08:31:24+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 36240,
+   "created": 1794904183.5551627,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:31:28+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 22200,
+   "created": 1794904288.6032567,
+   "was_running": null,
+   "boot": 11
+  },
+  {
+   "at": "2026-11-17T08:32:57+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 22200,
+   "created": 1794904288.6032567,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:33:01+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 18616,
+   "created": 1794904381.6863909,
+   "was_running": null,
+   "boot": 12
+  },
+  {
+   "at": "2026-11-17T08:33:09+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 18616,
+   "created": 1794904381.6863909,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:33:09+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 35880,
+   "created": 1794904389.9959614,
+   "was_running": null,
+   "boot": 13
+  },
+  {
+   "at": "2026-11-17T08:33:26+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 35880,
+   "created": 1794904389.9959614,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:33:26+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 32428,
+   "created": 1794904406.7051992,
+   "was_running": null,
+   "boot": 14
+  },
+  {
+   "at": "2026-11-17T08:33:32+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 32428,
+   "created": 1794904406.7051992,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:33:32+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 37676,
+   "created": 1794904412.997697,
+   "was_running": null,
+   "boot": 15
+  },
+  {
+   "at": "2026-11-17T08:33:54+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 37676,
+   "created": 1794904412.997697,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:33:54+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 23952,
+   "created": 1794904434.4528296,
+   "was_running": null,
+   "boot": 16
+  },
+  {
+   "at": "2026-11-17T08:34:12+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 23952,
+   "created": 1794904434.4528296,
+   "was_running": true,
+   "boot": null
+  },
+  {
+   "at": "2026-11-17T08:34:12+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 35996,
+   "created": 1794904452.4865613,
+   "was_running": null,
+   "boot": 17
+  },
+  {
+   "at": "2026-11-17T08:34:19+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 35996,
+   "created": 1794904452.4865613,
+   "was_running": true,
+   "boot": null
+  }
+ ],
+ "run": "20261117-gpu8",
+ "manifest_sha256": "a463a7586cb5dca88e29c584993f2709f9586bb432838e4d449207f8dbd33536",
+ "started": "2026-11-17T07:44:59+00:00",
+ "source": {
+  "head": "2f4f468f7e7075ed765edcc62523905893186302",
+  "code": {
+   "backend": "b2aa5d98a5cb35207849d96fc171c34fc223ebdc",
+   "tools": "ea975c34a9ff9f3e02c783359243cc82155bcdf0",
+   "frontend/src": "6d452c05d03f5aa3e8d911af69d04ed639c308ae"
+  },
+  "dirty": []
+ },
+ "host": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+  "ram_gib": 63.8,
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.40.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  },
+  "gpu": {
+   "name": "NVIDIA GeForce RTX 3080",
+   "driver": "610.88",
+   "memory_gib": 10.0,
+   "compute_capability": [
+    8,
+    6
+   ]
+  }
+ },
+ "lock": {
+  "manifest_sha256": "a463a7586cb5dca88e29c584993f2709f9586bb432838e4d449207f8dbd33536",
+  "frozen_at": "2026-11-17T05:49:08+00:00",
+  "identity": {
+   "models": {
+    "diffusion_models/anima-2.9b": "tree:145b14604b6d4cb5703e067dc53be41e1c7aa4953bd0ca9e35ad5d6f3ad08aef",
+    "diffusion_models/anima-2.9b/anima-2.9b-int8-convrot.safetensors": "sha256:74e91cb3d0f5d6021649644e0da6d8dc992db69dde12e88dd0738488082ee915",
+    "diffusion_models/anima-2.9b/svdq-int4-anima.safetensors": null,
+    "diffusion_models/anima-2.9b/transformer": "tree:53dfea98e792861dad2b7439d0a8f396db1a2f4da365323c67ce96709fdb19a0",
+    "diffusion_models/minimax-h3": "tree:d4d562f13c32d5ade7c224d64992296eb38759ad8ff68a8ab8a8ffda11faf400",
+    "diffusion_models/minimax-h3/DasiwaMinimaxH3_dasiwaHybridV2_int8.safetensors": "sha256:4cb8e1eaa9c3e5c664822760890bcbe6078455401cfa43205baf322e856d25f8",
+    "diffusion_models/minimax-h3/audio_vae": "tree:a578307e3826f389880fb8877a22e5027c59f84b1b2e966c8175a30594db6ed1",
+    "diffusion_models/minimax-h3/minimax_h3_fl2va_bf16_turbo_multistep_fro099_r48_pruned.safetensors": "sha256:da8cd063d8e960fd5052901ae05d144f6c4ecc1b9362c1561a21c472649bea52",
+    "diffusion_models/minimax-h3/minimax_h3_fl2va_pruned_int8_convrot.safetensors": null,
+    "diffusion_models/minimax-h3/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors": "sha256:bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923",
+    "diffusion_models/minimax-h3/vae": "tree:d248eed9883634cc0250e51394524976b9cafbdb2e460644d4677d738f6bb92f",
+    "diffusion_models/moss-image": "tree:9cb4b180b1eb1dd047c7d3433a7643333a83511bd2f1cd368c3bd60d1d468451",
+    "diffusion_models/moss-image/diffusion_models/moss_image_sft_int8_convrot.safetensors": "sha256:b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f",
+    "diffusion_models/moss-image/text_encoders/qwen3.5_9b_int8_convrot.safetensors": "sha256:32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a",
+    "diffusion_models/moss-image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors": null,
+    "diffusion_models/moss-image/vae/flux2-vae_small.safetensors": "sha256:d8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b",
+    "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+    "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+   },
+   "packages": {
+    "python": "3.12.14",
+    "torch": "2.14.0+cu130",
+    "diffusers": "0.40.0",
+    "transformers": "5.17.0",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "comfy-kitchen": "0.2.35",
+    "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+    "numpy": "2.5.3",
+    "pillow": "12.3.0",
+    "av": null
+   }
+  },
+  "trials": {
+   "anima-baseline-df521f6604c7-r0": "df521f6604c7",
+   "anima-baseline-df521f6604c7-r1": "df521f6604c7",
+   "anima-fidelity-524f66d33655-r0": "524f66d33655",
+   "anima-fidelity-524f66d33655-r1": "524f66d33655",
+   "anima-fidelity-exact-5bfb8f710d3f-r0": "5bfb8f710d3f",
+   "anima-vae-untiled-253ed5b7a888-r0": "253ed5b7a888",
+   "anima-vae-untiled-253ed5b7a888-r1": "253ed5b7a888",
+   "anima-first-block-cache-df521f6604c7-r0": "df521f6604c7",
+   "anima-teacache-df521f6604c7-r0": "df521f6604c7",
+   "anima-taylorseer-lite-df521f6604c7-r0": "df521f6604c7",
+   "anima-dbcache-df521f6604c7-r0": "df521f6604c7",
+   "anima-cpu-encoder-df521f6604c7-r0": "df521f6604c7",
+   "anima-svdquant-76700c14dbc8-r0": "76700c14dbc8",
+   "h3-baseline-058778ce4af1-r0": "058778ce4af1",
+   "h3-baseline-058778ce4af1-r1": "058778ce4af1",
+   "h3-fidelity-af23c3399507-r0": "af23c3399507",
+   "h3-fidelity-af23c3399507-r1": "af23c3399507",
+   "h3-fidelity-exact-af23c3399507-r0": "af23c3399507",
+   "h3-head-chunking-058778ce4af1-r0": "058778ce4af1",
+   "h3-spectrum-058778ce4af1-r0": "058778ce4af1",
+   "h3-sparse-attention-058778ce4af1-r0": "058778ce4af1",
+   "h3-exact-attention-0979ae2b8572-r0": "0979ae2b8572",
+   "h3-exact-attention-0979ae2b8572-r1": "0979ae2b8572",
+   "moss-baseline-2627744e6276-r0": "2627744e6276",
+   "moss-baseline-2627744e6276-r1": "2627744e6276",
+   "moss-fidelity-2627744e6276-r0": "2627744e6276",
+   "freefield-moss-image-fidelity-2584bb0669b7-r0": "2584bb0669b7",
+   "freefield-h3-video-fidelity-06664d914405-r0": "06664d914405",
+   "panorama-pika-h3-fidelity-a43e05522575-r0": "a43e05522575",
+   "fault-stalled-service-222316e69ac0-r0": "222316e69ac0",
+   "fault-missing-service-ca35ad541a02-r0": "ca35ad541a02",
+   "fault-oom-8d9bd826bc8b-r0": "8d9bd826bc8b"
+  }
+ },
+ "browser_evidence": [
+  "20261117-gpu8-browser/anima-fidelity-524f66d33655-r0/after-reload.jpg",
+  "20261117-gpu8-browser/anima-fidelity-524f66d33655-r0/before.jpg",
+  "20261117-gpu8-browser/anima-fidelity-524f66d33655-r0/browser.json",
+  "20261117-gpu8-browser/anima-fidelity-524f66d33655-r0/done.jpg",
+  "20261117-gpu8-browser/anima-fidelity-524f66d33655-r1/after-reload.jpg",
+  "20261117-gpu8-browser/anima-fidelity-524f66d33655-r1/before.jpg",
+  "20261117-gpu8-browser/anima-fidelity-524f66d33655-r1/browser.json",
+  "20261117-gpu8-browser/anima-fidelity-524f66d33655-r1/done.jpg",
+  "20261117-gpu8-browser/h3-baseline-058778ce4af1-r0/after-reload.jpg",
+  "20261117-gpu8-browser/h3-baseline-058778ce4af1-r0/before.jpg",
+  "20261117-gpu8-browser/h3-baseline-058778ce4af1-r0/browser.json",
+  "20261117-gpu8-browser/h3-baseline-058778ce4af1-r0/done.jpg",
+  "20261117-gpu8-browser/h3-baseline-058778ce4af1-r1/after-reload.jpg",
+  "20261117-gpu8-browser/h3-baseline-058778ce4af1-r1/before.jpg",
+  "20261117-gpu8-browser/h3-baseline-058778ce4af1-r1/browser.json",
+  "20261117-gpu8-browser/h3-baseline-058778ce4af1-r1/done.jpg"
+ ]
+}

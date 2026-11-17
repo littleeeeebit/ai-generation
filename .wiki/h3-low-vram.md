@@ -100,7 +100,11 @@ is in our implementation, not in the model.
 - Host RAM is H3's tight resource here, not VRAM (lab run 20261117-gpu5, 0.4 MP × 5 s, 64 GB RAM):
   the backend reached 40 GiB RSS, Windows counted 19.7 GiB of it as shared GPU memory (the pinned
   arena), and free system RAM fell to 0.34–0.67 GiB. Model load took 218–409 s and the tagging
-  after the job 155 s, against VRAM peaks of 5.5 GiB allocated and 5.8 GiB reserved.
+  after the job 155 s, against VRAM peaks of 5.5 GiB allocated and 5.8 GiB reserved. Run
+  20261117-gpu8 measured cold and warm in one backend: 292 s cold and 133 s warm. Free RAM
+  fell to 0.3 GiB cold and recovered to 7 GiB warm. The text encode stays at 56 s warm (the
+  offloaded encoder comes back from RAM every job). Under that pressure the server once took
+  40 s to answer an HTTP request (run gpu6), so a client must not read a slow reply as a crash.
 - PyTorch `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` works on this Windows machine
   (torch 2.14+cu130, checked 2026-09-26: the segment reports `is_expandable`). It is the
   standard answer to reserved-but-unused fragmentation.

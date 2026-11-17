@@ -1,0 +1,120 @@
+Focused tests for run 20261117-gpu8, at the run's own source revision.
+HEAD 2f4f468f7e7075ed765edcc62523905893186302
+tree backend b2aa5d98a5cb35207849d96fc171c34fc223ebdc
+tree tools ea975c34a9ff9f3e02c783359243cc82155bcdf0
+tree frontend/src 6d452c05d03f5aa3e8d911af69d04ed639c308ae
+uncommitted under code paths: 0
+ran 2026-11-17T08:35:07Z
+python 3.12.14 torch 2.14.0+cu130 cuda True
+command: conda run -n ai-generation python -m pytest backend/tests/test_lab.py backend/tests/test_timing.py backend/tests/test_screens.py backend/tests/test_fetch_tags.py -v -p no:cacheprovider
+
+============================= test session starts =============================
+platform win32 -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- %USERPROFILE%\anaconda3\envs\ai-generation\python.exe
+rootdir: %USERPROFILE%\PycharmProjects\ai-generation
+configfile: pytest.ini
+plugins: anyio-4.15.1
+collecting ... collected 101 items
+
+backend/tests/test_lab.py::test_a_trial_id_carries_the_hash_of_everything_that_decides_its_output PASSED
+backend/tests/test_lab.py::test_a_run_refuses_an_unfrozen_or_changed_manifest PASSED
+backend/tests/test_lab.py::test_a_case_may_change_only_the_settings_the_lab_controls PASSED
+backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[OutOfMemoryError('CUDA out of memory. Tried to allocate 2.00 GiB')-oom] PASSED
+backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[ExpandError('Ollama at http://127.0.0.1:9 is unreachable')-dependency] PASSED
+backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[URLError(ConnectionRefusedError(10061))-dependency] PASSED
+backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[ValueError('bad latent shape')-error] PASSED
+backend/tests/test_lab.py::test_failures_are_classified_from_the_job_error[None-error] PASSED
+backend/tests/test_lab.py::test_the_watchdog_needs_progress_backend_work_or_disk_reads_to_stay_alive PASSED
+backend/tests/test_lab.py::test_precheck_lists_every_blocker_with_hardware_first PASSED
+backend/tests/test_lab.py::test_spill_is_evidenced_by_reserve_past_the_card_not_by_shared_usage_alone PASSED
+backend/tests/test_lab.py::test_warmth_reads_the_registry_counters_around_the_job PASSED
+backend/tests/test_lab.py::test_an_image_output_is_held_to_its_contract PASSED
+backend/tests/test_lab.py::test_a_video_output_is_held_to_frames_fps_and_audio PASSED
+backend/tests/test_lab.py::test_the_summary_keeps_denominators_and_leaves_the_unmeasured_unknown PASSED
+backend/tests/test_lab.py::test_an_expected_fault_is_a_blocker_only_when_a_different_failure_happened PASSED
+backend/tests/test_lab.py::test_retries_are_bounded_and_a_pass_ends_the_trial PASSED
+backend/tests/test_lab.py::test_a_resumed_run_counts_finished_attempts_and_notes_the_interrupted_one PASSED
+backend/tests/test_lab.py::test_a_blocked_case_is_recorded_without_any_attempt PASSED
+backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted0-None-2-0-passed] PASSED
+backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted1-recorded-2-0-passed] PASSED
+backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted2-None-3-0-passed] PASSED
+backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted3-None-2-0-incompatible] PASSED
+backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted4-recorded-2-0-failed] PASSED
+backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted5-None-2-1-passed] PASSED
+backend/tests/test_lab.py::test_resuming_never_runs_a_settled_attempt_again[persisted6-None-2-0-failed] PASSED
+backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc0-transport] PASSED
+backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc1-transport] PASSED
+backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc2-error] PASSED
+backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc3-error] PASSED
+backend/tests/test_lab.py::test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still_runs[exc4-crash] PASSED
+backend/tests/test_lab.py::test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply[alive-40-True-None] PASSED
+backend/tests/test_lab.py::test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply[alive-40-False-stall] PASSED
+backend/tests/test_lab.py::test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply[gone-3-True-crash] PASSED
+backend/tests/test_lab.py::test_repeats_of_one_case_share_a_backend_and_the_baseline_comes_back_between_cases PASSED
+backend/tests/test_lab.py::test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process[owned-True] PASSED
+backend/tests/test_lab.py::test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process[reused pid-False] PASSED
+backend/tests/test_lab.py::test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process[ended-False] PASSED
+backend/tests/test_lab.py::test_cleanup_ends_a_recorded_process_only_while_it_is_the_same_process[none-False] PASSED
+backend/tests/test_lab.py::test_a_vite_port_held_by_another_program_is_refused_not_adopted PASSED
+backend/tests/test_lab.py::test_a_browser_case_is_unexecuted_when_vite_could_not_start PASSED
+backend/tests/test_lab.py::test_a_trial_id_follows_the_content_of_every_model_it_loads_and_the_packages PASSED
+backend/tests/test_lab.py::test_the_committed_lock_holds_every_model_a_runnable_workload_loads PASSED
+backend/tests/test_lab.py::test_a_run_pins_its_inputs_and_refuses_a_resume_with_another_programme_or_code PASSED
+backend/tests/test_lab.py::test_the_host_receipt_names_the_gpu_and_driver[str] PASSED
+backend/tests/test_lab.py::test_the_host_receipt_names_the_gpu_and_driver[encode] PASSED
+backend/tests/test_lab.py::test_the_report_reads_the_programme_the_run_pinned PASSED
+backend/tests/test_lab.py::test_the_committed_manifest_is_frozen_and_covers_every_register_entry PASSED
+backend/tests/test_lab.py::test_every_register_entry_records_what_the_spec_asks_for PASSED
+backend/tests/test_lab.py::test_the_inventory_assigns_every_upstream_item_a_task_and_an_acceptance_case PASSED
+backend/tests/test_lab.py::test_the_lock_resolves_every_reference_or_names_its_blocker PASSED
+backend/tests/test_timing.py::test_a_phase_counts_once_at_the_outermost_level_and_steps_only_in_sampling PASSED
+backend/tests/test_timing.py::test_outside_a_job_nothing_is_recorded_and_an_idle_block_is_left_out PASSED
+backend/tests/test_timing.py::test_the_job_peak_survives_a_pipeline_resetting_the_counters_per_phase PASSED
+backend/tests/test_timing.py::test_the_job_peak_is_read_after_its_tagging PASSED
+backend/tests/test_timing.py::test_a_finished_job_carries_its_timings PASSED
+backend/tests/test_timing.py::test_an_old_database_gains_the_timings_column PASSED
+backend/tests/test_screens.py::test_write_env_changes_only_the_named_lines PASSED
+backend/tests/test_screens.py::test_write_env_creates_the_file PASSED
+backend/tests/test_screens.py::test_write_env_crash_before_replace_keeps_the_old_file PASSED
+backend/tests/test_screens.py::test_overlapping_writes_keep_both_changes PASSED
+backend/tests/test_screens.py::test_settings_patch_refuses_what_it_must PASSED
+backend/tests/test_screens.py::test_secret_round_trip_never_returns_the_value PASSED
+backend/tests/test_screens.py::test_the_real_environment_wins_and_is_shown PASSED
+backend/tests/test_screens.py::test_snapref_preview_is_explicit_and_uses_its_own_pinned_files PASSED
+backend/tests/test_screens.py::test_a_blank_environment_variable_does_not_hide_the_file PASSED
+backend/tests/test_screens.py::test_env_file_setting_leaves_the_repository_env_untouched PASSED
+backend/tests/test_screens.py::test_env_file_must_be_absolute PASSED
+backend/tests/test_screens.py::test_restart_answers_then_exits_75 PASSED
+backend/tests/test_screens.py::test_restart_needs_the_server PASSED
+backend/tests/test_screens.py::test_catalogue_presence_fetch_and_location PASSED
+backend/tests/test_screens.py::test_registry_status_unload_and_smalls PASSED
+backend/tests/test_screens.py::test_small_models_use_the_gpu_only_when_lent_it PASSED
+backend/tests/test_screens.py::test_unload_is_refused_while_a_job_runs PASSED
+backend/tests/test_screens.py::test_the_queue_tags_each_image_after_saving PASSED
+backend/tests/test_screens.py::test_tags_are_stored_before_the_job_is_reported_done PASSED
+backend/tests/test_screens.py::test_a_tag_storing_failure_keeps_the_job_and_the_upload PASSED
+backend/tests/test_screens.py::test_a_tagger_failure_keeps_the_job_and_the_artifact PASSED
+backend/tests/test_screens.py::test_an_expanded_images_adherence_is_read_from_the_tags_the_queue_stored PASSED
+backend/tests/test_screens.py::test_an_image_tagged_on_demand_announces_its_stored_adherence PASSED
+backend/tests/test_screens.py::test_an_older_database_gains_the_adherence_column PASSED
+backend/tests/test_screens.py::test_the_tagger_vocabulary_comes_from_its_config_alone PASSED
+backend/tests/test_screens.py::test_a_stopped_jobs_frames_are_freed_before_what_it_saved_is_tagged[error0-cancelled] PASSED
+backend/tests/test_screens.py::test_a_stopped_jobs_frames_are_freed_before_what_it_saved_is_tagged[error1-failed] PASSED
+backend/tests/test_screens.py::test_backfill_tags_only_the_untagged_and_cancel_keeps_rows PASSED
+backend/tests/test_screens.py::test_retag_replaces_every_tagged_artifacts_rows_and_cancel_keeps_what_was_done PASSED
+backend/tests/test_screens.py::test_a_retag_that_cannot_tag_one_image_keeps_its_rows_and_fails_naming_it PASSED
+backend/tests/test_screens.py::test_search_and_exclude_with_scores_and_paging PASSED
+backend/tests/test_screens.py::test_search_parameters_are_normalised PASSED
+backend/tests/test_screens.py::test_suggest_by_post_count PASSED
+backend/tests/test_fetch_tags.py::test_scan_stops_at_the_first_page_under_min_count PASSED
+backend/tests/test_fetch_tags.py::test_scan_stops_on_a_short_page PASSED
+backend/tests/test_fetch_tags.py::test_resume_after_a_torn_write_equals_an_uninterrupted_run PASSED
+backend/tests/test_fetch_tags.py::test_a_tag_repeated_across_pages_is_kept_once PASSED
+backend/tests/test_fetch_tags.py::test_resume_after_a_write_torn_inside_a_multibyte_name PASSED
+backend/tests/test_fetch_tags.py::test_a_page_that_does_not_advance_stops PASSED
+backend/tests/test_fetch_tags.py::test_network_errors_are_retried PASSED
+backend/tests/test_fetch_tags.py::test_failed_checks_leave_the_existing_csv_untouched[bad0] PASSED
+backend/tests/test_fetch_tags.py::test_failed_checks_leave_the_existing_csv_untouched[bad1] PASSED
+backend/tests/test_fetch_tags.py::test_failed_checks_leave_the_existing_csv_untouched[bad2] PASSED
+backend/tests/test_fetch_tags.py::test_from_csv PASSED
+
+============================ 101 passed in 38.04s =============================
