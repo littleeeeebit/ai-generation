@@ -128,7 +128,40 @@ The lab has no mechanism that ties its runtime receipts to HEAD, and its final r
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+Observed in the round-7 fix (draft; not verified by review):
+
+- Experiment 1: at `2e4ae1b`, `HEAD:tools` was `44c1b7b`, equal to 4795558's runner tree. It
+  differed from every measured run: gpu8 `ea975c3`, gpu9 `b89194b`, gpu10 `2e27389`. `backend`
+  differed from 4795558 (`4e09491`) only in the clothing test file. The hypothesis held: the final
+  runner had never run live.
+- Experiment 2: done in several steps.
+  - gpu11 at `678c61c` exposed a defect in the lab's browser check: one rejected API read under
+    0.14 GiB of free RAM failed the check. `tools/lab_api.mjs` fixed it; the test is
+    `test_the_browser_check_reads_through_unanswered_requests_only_within_the_stall_window`.
+  - gpu13 and gpu14 at `64afe3d` met the expectations, but the run tests' trial lookup failed on
+    `not yet run` rows. Fixing it changed the backend tree.
+  - gpu15 (focused) and gpu16 (killed with job 160 at 27 % and resumed) at `8f801d2` met every
+    expectation in `backend/tests/test_lab.py`:
+    - statuses as expected;
+    - warm totals below cold;
+    - no spill;
+    - browser reload ok;
+    - sampling 0.99–1.06× gpu8's, at the same warmth;
+    - reserve peaks within 0.02 GiB;
+    - r0 reattached and r1 the next job;
+    - all started processes stopped.
+- Experiment 3: `test_the_current_runs_measured_the_checked_out_code` compares each report's code
+  trees with the checkout's. The tables refuse every one of the seven code paths after an edit in a
+  disposable repository, a missing path, and an uncommitted or unrecorded change, and accept a later
+  documents-only commit: `test_a_run_is_stale_after_any_code_path_changes`,
+  `test_a_run_is_stale_when_its_record_cannot_vouch_for_the_code` and
+  `test_a_run_stays_current_after_results_and_documents_are_committed`.
+- Two corrections to the plan:
+  - Moving the backend port (another session held 8765) and adding the API reader changed `tools`,
+    which is also a runtime input of the clothing packet. That packet was rerun twice and is now
+    `d7ebf2f`, named by `docs/verification/evidence/clothing/CURRENT`.
+  - `stale()` was first added to `tools/lab.py` and moved into the test module, so a test helper
+    would not change the measured runner.
 
 ## Unresolved limits
 

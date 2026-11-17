@@ -193,8 +193,67 @@ only processes it started.
 
 ## Outcome
 
-The record is run `20261117-gpu8` (`docs/lab/results/20261117-gpu8.json`): the whole frozen
-programme, 32 trials, in one unattended run, 07:45–08:34 UTC. It is bound to what it measured:
+### Current-code record (review round 7): gpu15 and gpu16
+
+Review round 7 found that no lab run had measured the code under review: gpu8 ran at `2f4f468`,
+the resume runs at `962df79` and `d569d0a`, and the runner changed after each of them. Two focused
+runs now measure commit `8f801d2`. Every later commit on this branch changes only documents and
+results, so `HEAD`'s code trees are the ones they measured.
+
+- `20261117-gpu15` ran `anima-baseline`, `h3-baseline` (with the browser reload), and the
+  stalled-service, missing-service and OOM faults, 15:14–15:30 UTC.
+- `20261117-gpu16` ran `--only h3-baseline`. The runner was killed with job 160 at 27 %, and the
+  same run ID was resumed.
+
+Both reports carry `source` and `reported_by` at `8f801d2`, with no uncommitted change under the
+code paths. The host receipt reads Windows 11 10.0.26200, 63.8 GiB RAM, NVIDIA GeForce RTX 3080,
+10.0 GiB, compute capability 8.6, driver 610.88. The focused tests at the same code are
+`docs/lab/results/20261117-gpu15-tests.json`: 169 passed, exit code 0, every case listed.
+`backend/tests/test_lab.py` holds the checks below:
+
+- `test_the_current_runs_measured_the_checked_out_code` compares each report's recorded code trees
+  with the checkout's and requires the test receipt's exit code 0. The property tables beside it
+  refuse a run after a change to any code path, an uncommitted or unrecorded change, a missing code
+  path, and a test receipt with a missing or non-zero exit code.
+- `test_the_focused_run_shows_what_was_expected_before_it_ran` and
+  `test_the_resumed_run_reattached_its_job_without_resubmitting` hold the expectations, which were
+  committed in `471625a`, before any of these runs.
+
+| Expectation, written before the run | Observed (gpu15, gpu16) |
+| --- | --- |
+| Statuses: both baselines pass both repeats; stalled service times out (stall), missing service fails (dependency), OOM fails (oom); every other trial `not yet run` | As expected: passed 4, failed 2, timed-out 1, not yet run 25 (gpu15). Each fault took two attempts with the same reason, and the baseline was restored after it |
+| r0 `cold-load`, r1 `warm-*`, and warm total below cold total | Anima 42.3 s cold, 10.8 s warm-from-ram. H3 324.0 s cold, 133.1 s warm-resident |
+| No spill on either baseline repeat | `none` on all four. H3's 19.7 GiB shared usage is its pinned offload arena, as in gpu8 |
+| The H3 browser reload succeeds | Both repeats ok, with no missed API reads (gpu15). In gpu16, r0's check ran across the kill and reattached |
+| Before/after against gpu8, same case, repeat and warmth: sampling within 1.5×, reserve peak within 0.25 GiB, same steps | Anima sampling 11.2 / 6.4 s against 11.3 / 6.1 (0.99×, 1.05×), reserve 6.04 / 6.12 GiB, unchanged. H3 sampling 42.9 / 40.9 s against 40.6 / 39.5 (1.06×, 1.04×), reserve 5.82 / 5.82 against 5.82 / 5.84, 4 steps |
+| Resume: r0 reattached, not resubmitted; r1 the next job; one attempt each | gpu16 r0 is job 160, `unknown (reattached)`, passed, browser ok. r1 is job 161, `warm-resident`, 138.2 s, sampling 40.1 s (1.02× gpu8), passed. No interrupted attempt is recorded |
+| Every process a run started is recorded stopped | gpu15: 11 of 11. gpu16: 3 of 3; Vite and the backend outlived the killed runner and were stopped by the resumed one |
+
+Not asserted, but observed: H3's cold total was 324.0 s here against 292.5 s in gpu8, almost all
+of it model load (175.3 s against 144.4 s). Load reads 40+ GB from disk and varies with the OS
+file cache and other work on the host. Free RAM fell to 0.26 GiB under H3's cold load, the same
+edge as gpu8's 0.30. Post-job residency was 0.98 GiB after Anima and 0.02 GiB after H3. Disk
+growth was 0.7–2.8 MB per job.
+
+The round-7 runs that led here are kept in `docs/lab/results`:
+
+- `gpu11` at `678c61c` failed `h3-baseline` r0 on its browser check although the job finished.
+  One `fetch` from the check's job poll was rejected while H3 held the host at 0.14 GiB of free
+  RAM. The lab's own job poll already treats an unanswered request from a live backend as no
+  answer; the browser check now does the same through `tools/lab_api.mjs`, retrying a rejected
+  read for up to the 120 s stall window and recording each miss in `api_misses`.
+- `gpu13` and `gpu14` at `64afe3d` met every expectation above. The run tests could not read
+  them, though: a `not yet run` row carries only its trial id, so their lookup failed. Fixing it
+  changed the backend tree those runs measured, so gpu15 and gpu16 were run on the fixed code.
+- Every run since round 7 uses backend port 10765. Another session's server held 8765, and the
+  lab refuses a port it did not open.
+
+### Full programme (gpu8)
+
+The full-programme record is run `20261117-gpu8` (`docs/lab/results/20261117-gpu8.json`): the whole frozen
+programme, 32 trials, in one unattended run, 07:45–08:34 UTC. It measured earlier code
+(`2f4f468`), so it stands as the programme's history. The current-code runs above repeat its
+baselines, faults, browser reload and resume. It is bound to what it measured:
 
 - Source: commit `2f4f468`, with no uncommitted change under `backend`, `tools` or `frontend/src`
   (the report's `source`).
