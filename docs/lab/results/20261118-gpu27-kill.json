@@ -1,0 +1,14 @@
+{
+ "killed": {
+  "boundary": "after the stall verdict was saved, before the attempt row",
+  "job": 214,
+  "trial": "fault-stalled-service-222316e69ac0-r0",
+  "ending": "stall",
+  "stalled_at": 0.0,
+  "at": "2026-11-17T18:34:35Z",
+  "attempt_rows": 0
+ },
+ "first_exit": 1,
+ "resume_exit": 0,
+ "by": "killresume.py (implementation owner), outside the lab's code"
+}

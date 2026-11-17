@@ -429,6 +429,11 @@
    "kind": "link"
   },
   {
+   "a": "docs/plans/lab/0-overview.md",
+   "b": "docs/research/review-build-autonomous-10gb-optimization-lab-f11-1.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/plans/moss/5-hybrid.md",
    "b": "DESIGN.md",
    "kind": "link"
@@ -773,7 +778,6 @@
   "docs/plans/speed/3-anima-int8.md",
   "docs/plans/speed/4-tensorrt.md",
   "docs/research/review-anima-identity-snapref-reference-f4-1.md",
-  "docs/research/review-build-autonomous-10gb-optimization-lab-f11-1.md",
   "docs/research/review-build-autonomous-10gb-optimization-lab-f9-1.md",
   "docs/research/review-comic-phase-23-run-to-end-f3-1.md",
   "docs/research/review-expand-structured-order-f1-1.md",
@@ -792,9 +796,9 @@
  ],
  "counts": {
   "docs": 81,
-  "linked": 49,
+  "linked": 50,
   "read": 9,
-  "orphans": 23,
+  "orphans": 22,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11

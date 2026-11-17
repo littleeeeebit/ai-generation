@@ -1,0 +1,24 @@
+{
+ "killed": {
+  "boundary": "after the check's stop, before the attempt row",
+  "job": 212,
+  "trial": "h3-baseline-058778ce4af1-r0",
+  "status": "done",
+  "at": "2026-11-17T18:31:20Z",
+  "check_stop": {
+   "at": "2026-11-17T18:31:20+00:00",
+   "pid": 20672,
+   "exit_code": 0
+  },
+  "attempt_rows": 0,
+  "receipt_on_disk": [
+   "after-reload.png",
+   "before.png",
+   "browser.json",
+   "done.png"
+  ]
+ },
+ "first_exit": 1,
+ "resume_exit": 0,
+ "by": "killresume.py (implementation owner), outside the lab's code"
+}

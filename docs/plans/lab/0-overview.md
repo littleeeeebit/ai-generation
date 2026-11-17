@@ -136,7 +136,8 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    host under 1 GiB of free RAM, and in run gpu6 that held a reply back for 40 s) is judged by the
    same watchdog, on its CPU time and disk reads.
 5. Inspection: the outputs are downloaded and held to the contract (count, kind, size, fps, frame
-   count, audio stream, not uniform). Retries up to `attempts`, with a fresh backend after an OOM,
+   count, audio stream, not uniform). Retries up to `attempts`, counting every submitted job
+   (step 6), with a fresh backend after an OOM,
    a stall, a crash or a transport failure (a reset connection, a download cut short); a response
    or output that does not decode is an `error` attempt. A request the backend refuses (422) is
    `incompatible` and not retried. None of these stops the next trial.
@@ -164,10 +165,19 @@ studio model, not built), `hypothesis` (no primary evidence that it applies here
    check's files are moved to `<trial>.set-aside-<n>` and kept, and the result names them.
    A check writes `browser.json` only when it ends, ok or not; one killed with the runner never
    does. So a reattached attempt first reads back a check that completed for its job before the
-   runner stopped (`recovered: true`) and runs none again. A reattached job that ended while no
-   runner watched it, with no completed check, can no longer show a reload. That attempt is
-   journaled as interrupted and the trial runs again on a fresh job; it is not a `browser`
-   failure.
+   runner stopped (`recovered: true`) and runs none again. Only a finished (`done`) reattached
+   job loses anything by going unwatched. If it has no completed check, it can no longer show a
+   reload, so the attempt is journaled as `interrupted` rather than as a `browser` failure. A
+   reattached job that failed or was cancelled is judged from its own error, as when watched
+   (`oom`, `cancelled`, and so on). The watchdog saves its stall or timeout verdict to
+   `state.json` before it sends the cancel. A runner stopped from there on leaves that verdict
+   for the resume, which sends the cancel again; the `cancelled` its own cancel produced is not
+   recorded.
+   Every submitted job is one of the trial's `attempts`, an interrupted one included, so no
+   number of restarts takes a trial past its budget. `interrupted` is retried while attempts
+   remain. The trial's verdict is the last attempt the lab saw end, or `unexecuted
+   (interrupted)` when it saw none. A trial with one attempt whose finished job's check was lost
+   therefore ends `unexecuted` instead of running again.
    A reattached attempt's sampler starts mid-job. Its device and process peaks, RAM minimum and
    disk growth are therefore `null`, and a spill verdict of `none` from those samples becomes
    `unknown`. The job's own record (phases, total, PyTorch's peaks) still covers the whole job.
@@ -210,14 +220,58 @@ only processes it started.
 
 ## Outcome
 
-### Current-code record (review round 9): gpu21, gpu22 and gpu23
+### Current-code record (review round 10): gpu24 to gpu27
+
+Review round 10 found that a reattached browser trial whose job had failed or been cancelled,
+with no completed check, was journaled as interrupted. Its error was never classified, and the
+uncounted row let the trial submit jobs past its attempt budget, with no bound across restarts.
+The fix judges such a job from its own error and counts every submitted job against
+`attempts`. It also saves the watchdog's verdict before the cancel (lifecycle step 6). Four runs
+measure that code, at `67cc350`; every later commit changes only documents and results.
+
+- `20261118-gpu24` ran the focused set, 18:08–18:20 UTC (2026-11-17).
+- `20261118-gpu25` killed the runner during r0's browser check (job 210 at 8 %), 18:20–18:27.
+- `20261118-gpu26` killed it after r0's check journaled its stop and before r0's attempt row
+  (job 212 `done`), 18:27–18:34.
+- `20261118-gpu27` ran `fault-stalled-service` and killed the runner once `state.json` held the
+  watchdog's `ending: stall`, before any attempt row (job 214 stalled at 0 %), 18:34–18:36.
+  The kill script polled `state.json` every 0.1 s.
+
+All four reports carry `source` and `reported_by` at `67cc350`, with no uncommitted change under
+the code paths. The focused tests at the same code are `20261118-gpu24-tests.json`: 225 passed,
+exit code 0, with the 9 run-evidence tests deselected. The expectations were committed in
+`28554b5`, before any of these runs.
+
+| Expectation, written before the run | Observed |
+| --- | --- |
+| gpu24 statuses as before | Passed 4, failed 2, timed-out 1, not yet run 25. Each fault took two attempts with the same reason |
+| Cold below warm, no spill, sampling within 1.5× and reserve within 0.25 GiB of gpu8 | Anima 34.8 s cold, 10.9 s warm, sampling 0.85× and 0.98×. H3 245.7 s cold, 133.4 s warm, sampling 1.01× and 1.02×. Reserve 6.04/6.12 and 5.82/5.84 GiB. Spill `none` on all four |
+| gpu25: the killed check ends with the runner, and the resume settles it | Node and 7 Chrome processes, none alive 5 s after the kill. The check and sampler were journaled stopped by the resume. The killed check's files were set aside, r0 passed and r1 is job 211 |
+| gpu26: the completed check is kept | r0 passed on one attempt, `recovered: true`, job 212. r1 is job 213 |
+| gpu27: the saved stall is the verdict, within the budget | Attempt 1, job 214: `stall`, `reattached`, with the note that the runner stopped while cancelling it. The backend reported it `failed` after the cancel. Without the saved verdict the resume would have classified that failure from the job's error; the row does not keep the error text, so which reason that would have been was not observed. Attempt 2, job 215: `stall`. The trial is `timed-out` (`stall`) with attempts `["stall", "stall"]`, the same as gpu24's uninterrupted fault. Two jobs were submitted for a two-attempt budget |
+| Every process a run started is recorded stopped | 23 of 23, 9 of 9, 8 of 8, 5 of 5 |
+
+`test_the_runner_killed_while_cancelling_a_stalled_job_kept_the_stall_and_its_budget` holds the
+gpu27 row. The offline properties are:
+
+- `test_a_resumed_browser_trial_reaches_the_verdict_an_uninterrupted_run_would_within_its_budget`
+  covers job state {done, failed, cancelled, running} × leftover evidence {none, passing,
+  failing, another job's} × budget {1, 2}: 32 forms.
+- `test_restarts_never_take_a_trial_past_its_attempt_budget` covers repeated restarts: 6 forms.
+- `test_a_runner_stopped_while_cancelling_a_stalled_job_leaves_the_stall_as_the_verdict` covers
+  stall and timeout, with the job cancelled or still running: 6 forms.
+
+24 of these 44 forms failed on the round-9 code, among them the finding's (failed, no check,
+budget 1). The draft research page `docs/research/review-build-autonomous-10gb-optimization-lab-f11-1.md`
+records the experiment.
+
+### Round-9 record: gpu21, gpu22 and gpu23 (history)
 
 Review round 9 found that a runner stopped after its browser check completed, and before the
 attempt row, lost the check's result. The reattached job had ended, no check ran again, and the
 trial failed as `browser`. The resume now reads the completed check back, and leaves what a
-reattached sampler saw from mid-job unknown (lifecycle step 6). Three runs measure that code, at
-`438741f`. Every later commit on this branch changes only documents and results. They are
-named by `docs/lab/results/CURRENT.json`.
+reattached sampler saw from mid-job unknown (lifecycle step 6). Three runs measured that code,
+at `438741f`; the round-10 change superseded them, and they are kept as written.
 
 - `20261118-gpu21` ran the focused set, 17:13–17:25 UTC (2026-11-17).
 - `20261118-gpu22` killed the runner while r0's browser check ran (job 196 at 8 %), as gpu20

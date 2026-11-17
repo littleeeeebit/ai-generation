@@ -132,6 +132,18 @@ this text, on top of `ac890fd`:
   now expects the fresh job to be attempt 2.
 - `backend/tests/test_lab.py` at the fix: 175 passed. The 9 failures are the run-evidence tests,
   which read the gpu24–gpu27 reports that only the live reruns on this code produce.
+- Live, at `67cc350` (the fix `28554b5` plus evidence commits), on the RTX 3080:
+  - gpu24 to gpu26 repeated the focused set, the kill during a browser check and the kill after
+    it, as expected.
+  - gpu27 killed the runner once `state.json` held `ending: stall` for job 214, before any
+    attempt row. The resume recorded attempt 1 as `stall` (`reattached`), although the backend
+    then reported the job `failed`; the row does not keep that error. It ran attempt 2
+    (`stall`) and ended `timed-out`, with two jobs for a two-attempt budget.
+  - With every report present, `backend/tests/test_lab.py` passes in full (184), including
+    `test_the_runner_killed_while_cancelling_a_stalled_job_kept_the_stall_and_its_budget`.
+- Not reproduced live: a reattached browser trial whose job failed. No case in the frozen
+  manifest fails a browser-checked job, so the finding's own form is held only by the offline
+  table above.
 
 ## Unresolved limits
 
