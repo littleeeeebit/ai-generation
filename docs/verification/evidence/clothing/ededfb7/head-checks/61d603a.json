@@ -1,0 +1,165 @@
+{
+ "head": "61d603a519ec0753c8a37cf5fe1b680888fd405d",
+ "packet_head": "ededfb7d843a8448363fd28e4f5cbe009f7871d9",
+ "ran": "2026-11-17T11:43:54Z",
+ "environment_id": "windows-local-ai-generation-py312",
+ "owner": "implementation owner (not server-certified)",
+ "python": "3.12.14",
+ "pytest": "9.1.1",
+ "platform": "Windows-11-10.0.26200-SP0",
+ "uncommitted_runtime_inputs": 0,
+ "runtime_inputs": {
+  "backend/studio": "4821cac456d32db3717198094762206a8a08fd4d",
+  "backend/tests/fixtures": "d005a157a2e434344621ad378077ef2fae571e02",
+  "frontend": "e5d139be124bba6cd10ac68a6610703591e3610f",
+  "tools": "44c1b7b4de8c057cd8df3447cbe32d62dc513e6a",
+  "assets": "a396677731e167e7713a5debd81c418240925205",
+  "requirements.txt": "750a585ebc8d19d0873f5aed594f1fc381c70b0f",
+  "verification.json": "f6c9c11e474b65eba7457d7eea1642b32a75472e"
+ },
+ "command": "python -m pytest backend/tests/test_dialogue_local_verification.py::test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs backend/tests/test_dialogue_local_verification.py::test_clothing_runtime_denies_provider_jobs_and_unowned_destinations backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run backend/tests/test_dialogue_local_verification.py::test_head_check_accepts_a_passing_run_on_the_packet_inputs backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients backend/tests/test_wiki_graph.py -v -p no:cacheprovider --junitxml=<tmp>/headcheck.xml",
+ "exit_code": 0,
+ "summary": "======================= 28 passed in 144.00s (0:02:23) ========================",
+ "cases": [
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs[comic-clothing-editor]",
+   "outcome": "passed",
+   "seconds": 5.111
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs[comic-boundary-editor]",
+   "outcome": "passed",
+   "seconds": 11.057
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs[comic-dialogue-editor]",
+   "outcome": "passed",
+   "seconds": 30.228
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_clothing_runtime_denies_provider_jobs_and_unowned_destinations[owned]",
+   "outcome": "passed",
+   "seconds": 0.13
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_clothing_runtime_denies_provider_jobs_and_unowned_destinations[outside-data]",
+   "outcome": "passed",
+   "seconds": 0.144
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_clothing_runtime_denies_provider_jobs_and_unowned_destinations[outside-provider]",
+   "outcome": "passed",
+   "seconds": 0.156
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[commit outside history-change0]",
+   "outcome": "passed",
+   "seconds": 0.24
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[another packet-change1]",
+   "outcome": "passed",
+   "seconds": 0.188
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[changed runtime input-change2]",
+   "outcome": "passed",
+   "seconds": 0.498
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[missing runtime input-change3]",
+   "outcome": "passed",
+   "seconds": 0.309
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[extra runtime input-change4]",
+   "outcome": "passed",
+   "seconds": 0.283
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[dirty tree-change5]",
+   "outcome": "passed",
+   "seconds": 2.638
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[skipped flow case-change6]",
+   "outcome": "passed",
+   "seconds": 2.729
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[skipped offline case-change7]",
+   "outcome": "passed",
+   "seconds": 2.124
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[failed case-change8]",
+   "outcome": "passed",
+   "seconds": 4.286
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_denies_reuse_without_matching_passing_run[no cases-change9]",
+   "outcome": "passed",
+   "seconds": 5.484
+  },
+  {
+   "id": "backend/tests/test_dialogue_local_verification.py::test_head_check_accepts_a_passing_run_on_the_packet_inputs",
+   "outcome": "passed",
+   "seconds": 3.099
+  },
+  {
+   "id": "backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients[omitted-False]",
+   "outcome": "passed",
+   "seconds": 28.524
+  },
+  {
+   "id": "backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients[omitted-True]",
+   "outcome": "passed",
+   "seconds": 9.441
+  },
+  {
+   "id": "backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients[replaced-False]",
+   "outcome": "passed",
+   "seconds": 4.354
+  },
+  {
+   "id": "backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients[replaced-True]",
+   "outcome": "passed",
+   "seconds": 10.492
+  },
+  {
+   "id": "backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients[cleared-False]",
+   "outcome": "passed",
+   "seconds": 9.057
+  },
+  {
+   "id": "backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients[cleared-True]",
+   "outcome": "passed",
+   "seconds": 8.388
+  },
+  {
+   "id": "backend/tests/test_wiki_graph.py::test_committed_indexes_cover_every_tracked_document[corpus]",
+   "outcome": "passed",
+   "seconds": 0.457
+  },
+  {
+   "id": "backend/tests/test_wiki_graph.py::test_committed_indexes_cover_every_tracked_document[graph]",
+   "outcome": "passed",
+   "seconds": 0.469
+  },
+  {
+   "id": "backend/tests/test_wiki_graph.py::test_graph_counts_use_only_tracked_sources[decisions]",
+   "outcome": "passed",
+   "seconds": 3.48
+  },
+  {
+   "id": "backend/tests/test_wiki_graph.py::test_graph_counts_use_only_tracked_sources[pages]",
+   "outcome": "passed",
+   "seconds": 0.066
+  },
+  {
+   "id": "backend/tests/test_wiki_graph.py::test_graph_counts_use_only_tracked_sources[docs]",
+   "outcome": "passed",
+   "seconds": 0.125
+  }
+ ]
+}
