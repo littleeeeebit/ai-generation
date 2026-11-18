@@ -170,7 +170,7 @@ def encoder(folder):
         weight = source.get_tensor(prefix + "weight").clone()
         if tuple(weight.shape) != (embed.num_embeddings, embed.embedding_dim):
             raise ValueError("Qwen embedding shape differs from the config")
-        model.model.language_model.embed_tokens = QuantEmbedding(weight, quant.layer_scale(tensors, prefix).clone(), quant.convrot_group(tensors, prefix))
+        model.model.language_model.embed_tokens = QuantEmbedding(weight, quant.layer_scale(tensors, prefix), quant.convrot_group(tensors, prefix))
     return model.eval().requires_grad_(False)
 
 

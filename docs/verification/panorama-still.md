@@ -182,9 +182,10 @@ Visual inspection of artifact 160 found the village retained in the centre but a
 around it instead of the requested completed landscape. Outpaint fidelity failed and remains open.
 
 The Qwen loader retained its contiguous weight arenas while non-streamed Diffusers offloading
-replaced their tensors. It now requests independent CPU allocations and copies small scales
-out of mapped checkpoints. Other models retain their existing contiguous, pinnable allocation.
-The storage test verifies values and independent ownership; a live memory comparison is pending.
+replaced their tensors. It now requests independent CPU allocations. The existing scale helper
+already copies scales out of mapped checkpoints; redundant extra scale clones were removed
+after the measurement. Other models retain their existing contiguous, pinnable allocation.
+The storage test verifies values and independent ownership.
 
 The lab now stops its owned backend immediately below 8 GiB available system RAM, saves a
 `memory-pressure` verdict, and stops the programme without retrying or continuing on resume.
@@ -203,3 +204,28 @@ ownership change, 12 in 6.97 s; lab, 188 in 155.02 s. The frontend build passed.
 retained distinct storage-ownership, cache-capacity and watchdog checks, extended the existing
 unresponsive-backend check, and found no obsolete tests, duplicate observations, skips or xfails
 to remove in the affected files. This is not final verification or task completion.
+
+The bounded follow-up `20261118-panorama-memory` ran only the two identical 2 MP baseline cases
+at `c13b95f`, with caching off. The source, manifest and model identities are in its committed
+report. It stopped its owned backend after the two cases; the remaining ten programme cases
+are explicitly not yet run.
+
+| Measurement | Before, cold / warm | Independent allocations, cold / warm |
+| --- | --- | --- |
+| Backend peak RSS, GiB | 34.52 / 37.27 | 21.85 / 21.66 |
+| Minimum free system RAM, GiB | 1.43 / 0.36 | 19.76 / 21.61 |
+| Allocated / reserved VRAM, GiB | 1.88 / 2.08, both | 1.88 / 2.08, both |
+| Sampling, seconds | 204.475 / 179.377 | 179.415 / 170.655 |
+| Whole job, seconds | 442.857 / 251.283 | 455.198 / 214.998 |
+
+The cold job's total did not improve; model loading and tagging vary independently of sampling.
+The cold before/after RGB images were pixel-identical. No model, input size, step count, prompt
+or seed was reduced to achieve the RAM saving. The lab sampler covers each entire attempt.
+An auxiliary PowerShell process-memory counter overflowed its initial Int32 accumulator; its
+`windows-memory.json` peak counters are invalid. Its corrected replacement starts partway
+through the first job and is not used for the table.
+Both source/result rows were inspected in the generated contact sheet. After cleanup, 43.81 GiB
+of system RAM was free. The final watchdog edge check refuses host exhaustion even when the
+same poll reports a finished job, before another trial can start. Its focused pass together
+with Qwen and generation checks was 17 passed, 184 deselected in 5.93 s; the test cleanup pass
+extended the existing table rather than adding a duplicate test.

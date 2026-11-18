@@ -138,8 +138,7 @@ def fill(
             read[k] = (arena.take(k) if arena else torch.empty(shapes[k], dtype=target)).copy_(t)
     model.load_state_dict({key: read[names[key]] for key in have}, strict=True, assign=True)
     for name in replaced:
-        scale = quant.layer_scale(small, f"{name}.")
-        model.get_submodule(name).scale = scale.clone() if not contiguous and isinstance(scale, torch.Tensor) else scale
+        model.get_submodule(name).scale = quant.layer_scale(small, f"{name}.")
     return arena
 
 

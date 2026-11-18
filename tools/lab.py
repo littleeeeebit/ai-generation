@@ -1112,6 +1112,10 @@ class Run:
                     time.sleep(1)
                     continue
                 s = sampler.sample()
+                verdict = dog.see(time.time(), job["progress"], s.get("cpu_s"), s.get("io_read"), s.get("available_ram_gib"))
+                if verdict == "memory-pressure":
+                    end = verdict
+                    break
                 if job["status"] in TERMINAL:
                     break
                 if case.get("browser") == "reload" and browser is None and job["status"] == "running" and job["progress"] > 0:
@@ -1119,7 +1123,7 @@ class Run:
                     browser_thread = threading.Thread(target=lambda: holder.update(self.browser_reload(job_id, trial)))
                     browser_thread.start()
                     browser = holder
-                if verdict := dog.see(time.time(), job["progress"], s.get("cpu_s"), s.get("io_read"), s.get("available_ram_gib")):
+                if verdict:
                     end = verdict
                     break
                 time.sleep(1)

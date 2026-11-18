@@ -439,6 +439,7 @@ def test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still
     ("alive", 40, False, "stall", 8),
     ("gone", 3, True, "crash", 8),
     ("alive", 40, True, "memory-pressure", 7.9),  # Active computation cannot excuse host exhaustion.
+    ("alive", 0, True, "memory-pressure", 7.9),  # A just-finished job must not start the next under pressure.
 ])
 def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply(tmp_path, monkeypatch, process,
                                                                                     silent_s, cpu_moves, end, available):
@@ -478,7 +479,7 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
     run.state["current"] = {"trial": "t", "attempt": 1, "job": 7}
     seen = run.observe(7, {**m["cases"][0], "stall_s": 10, "max_s": 1000}, "t", 0.0)
     assert seen["end"] == end
-    assert (seen["job"] or {}).get("status") == ("done" if end is None else None)
+    assert (seen["job"] or {}).get("status") == ("done" if end is None or silent_s == 0 else None)
     assert cancelled == ([(7, "stall")] if end == "stall" else [])
     assert stopped == (["memory-pressure"] if end == "memory-pressure" else [])
     assert not lab.retryable("memory-pressure")
