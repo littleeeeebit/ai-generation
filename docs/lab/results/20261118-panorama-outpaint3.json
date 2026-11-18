@@ -1,0 +1,349 @@
+{
+ "denominator": 12,
+ "counts": {
+  "passed": 1,
+  "failed": 1,
+  "timed-out": 0,
+  "incompatible": 2,
+  "unexecuted": 0,
+  "not yet run": 8
+ },
+ "trials": [
+  {
+   "trial": "panorama-capture-baseline-48f57e860bbc-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-capture-baseline-48f57e860bbc-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-capture-cache-61742d4e2f86-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-capture-cache-61742d4e2f86-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-outpaint-baseline-7a53b73a52f0-r0",
+   "case": "panorama-outpaint-baseline",
+   "role": "baseline",
+   "workload": "panorama-outpaint",
+   "candidate": null,
+   "status": "failed",
+   "reason": "transport",
+   "detail": "TimeoutError('timed out')",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    "transport"
+   ],
+   "metrics": null
+  },
+  {
+   "trial": "panorama-outpaint-baseline-7a53b73a52f0-r1",
+   "case": "panorama-outpaint-baseline",
+   "role": "baseline",
+   "workload": "panorama-outpaint",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 1354.794,
+    "phases_s": {
+     "model load": 323.464,
+     "text encode": 31.969,
+     "vae encode": 40.201,
+     "sampling": 776.103,
+     "vae decode": 53.313,
+     "tagging": 114.123
+    },
+    "steps": 25,
+    "peak_allocated_gib": 3.41,
+    "peak_reserved_gib": 3.82,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": 6.462085723876953,
+    "backend_rss_peak_gib": 21.10269546508789,
+    "ram_available_min_gib": 17.396080017089844,
+    "disk_delta_gib": 0.0043,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 4.079486846923828,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 264,
+    "artifacts": [
+     176
+    ],
+    "files": [
+     "outputs\\176.png"
+    ]
+   }
+  },
+  {
+   "trial": "panorama-outpaint-cache-034a89543b10-r0",
+   "case": "panorama-outpaint-cache",
+   "role": "candidate",
+   "workload": "panorama-outpaint",
+   "candidate": "qwen21-kv-cache",
+   "status": "incompatible",
+   "reason": "incompatible-request",
+   "detail": "HTTP 422: {\"detail\":[{\"type\":\"value_error\",\"loc\":[],\"msg\":\"Value error, Condition caching is bounded to 2 megapixels on 10 GB; disable the cache for this workload\",\"input\":{\"source\":179,\"mask\":null,\"prompt\":\"Fill the green areas to complete a seamless 360° equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.\",\"seed\":1234,\"steps\":25,\"mode\":\"outpaint\",\"cache\":true,\"scene_id\":\"a797e3f6016e4522bcf7ee1a718b99e3\",\"capture_id\":null,\"scene_revision\":1,\"seam_shift\":0},\"ctx\":{\"error\":\"Condition caching is bounded to 2 megapixels on 10 G",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    "incompatible-request"
+   ],
+   "metrics": null
+  },
+  {
+   "trial": "panorama-outpaint-cache-034a89543b10-r1",
+   "case": "panorama-outpaint-cache",
+   "role": "candidate",
+   "workload": "panorama-outpaint",
+   "candidate": "qwen21-kv-cache",
+   "status": "incompatible",
+   "reason": "incompatible-request",
+   "detail": "HTTP 422: {\"detail\":[{\"type\":\"value_error\",\"loc\":[],\"msg\":\"Value error, Condition caching is bounded to 2 megapixels on 10 GB; disable the cache for this workload\",\"input\":{\"source\":182,\"mask\":null,\"prompt\":\"Fill the green areas to complete a seamless 360° equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.\",\"seed\":1234,\"steps\":25,\"mode\":\"outpaint\",\"cache\":true,\"scene_id\":\"8034eab20b744a1fa4053c1b1ea5f4da\",\"capture_id\":null,\"scene_revision\":1,\"seam_shift\":0},\"ctx\":{\"error\":\"Condition caching is bounded to 2 megapixels on 10 G",
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    "incompatible-request"
+   ],
+   "metrics": null
+  },
+  {
+   "trial": "panorama-seam-baseline-c5989c1d7bda-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-seam-baseline-c5989c1d7bda-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-seam-cache-2270362e3b1d-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-seam-cache-2270362e3b1d-r1",
+   "status": "not yet run",
+   "metrics": null
+  }
+ ],
+ "comparisons": [
+  {
+   "trial": "panorama-outpaint-cache-034a89543b10-r0",
+   "candidate": "qwen21-kv-cache",
+   "status": "incompatible",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  },
+  {
+   "trial": "panorama-outpaint-cache-034a89543b10-r1",
+   "candidate": "qwen21-kv-cache",
+   "status": "incompatible",
+   "vs_baseline": null,
+   "vs_fidelity": null
+  }
+ ],
+ "blockers": {
+  "transport": [
+   {
+    "case": "panorama-outpaint-baseline",
+    "detail": "TimeoutError('timed out')"
+   }
+  ],
+  "incompatible-request": [
+   {
+    "case": "panorama-outpaint-cache",
+    "detail": "HTTP 422: {\"detail\":[{\"type\":\"value_error\",\"loc\":[],\"msg\":\"Value error, Condition caching is bounded to 2 megapixels on 10 GB; disable the cache for this workload\",\"input\":{\"source\":179,\"mask\":null,\"prompt\":\"Fill the green areas to complete a seamless 360° equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.\",\"seed\":1234,\"steps\":25,\"mode\":\"outpaint\",\"cache\":true,\"scene_id\":\"a797e3f6016e4522bcf7ee1a718b99e3\",\"capture_id\":null,\"scene_revision\":1,\"seam_shift\":0},\"ctx\":{\"error\":\"Condition caching is bounded to 2 megapixels on 10 G"
+   },
+   {
+    "case": "panorama-outpaint-cache",
+    "detail": "HTTP 422: {\"detail\":[{\"type\":\"value_error\",\"loc\":[],\"msg\":\"Value error, Condition caching is bounded to 2 megapixels on 10 GB; disable the cache for this workload\",\"input\":{\"source\":182,\"mask\":null,\"prompt\":\"Fill the green areas to complete a seamless 360° equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.\",\"seed\":1234,\"steps\":25,\"mode\":\"outpaint\",\"cache\":true,\"scene_id\":\"8034eab20b744a1fa4053c1b1ea5f4da\",\"capture_id\":null,\"scene_revision\":1,\"seam_shift\":0},\"ctx\":{\"error\":\"Condition caching is bounded to 2 megapixels on 10 G"
+   }
+  ]
+ },
+ "processes": [
+  {
+   "at": "2026-11-18T01:40:50+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 35244,
+   "created": 1794966050.7633317,
+   "was_running": null,
+   "boot": 1,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T01:41:57+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 35244,
+   "created": 1794966050.7633317,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T01:41:57+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 21004,
+   "created": 1794966117.3434653,
+   "was_running": null,
+   "boot": 2,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T01:44:09+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 30168,
+   "created": 1794966249.8405795,
+   "was_running": null,
+   "boot": null,
+   "trial": "panorama-outpaint-baseline-7a53b73a52f0-r1",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T02:06:44+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 30168,
+   "created": 1794966249.8405795,
+   "was_running": null,
+   "boot": null,
+   "trial": "panorama-outpaint-baseline-7a53b73a52f0-r1",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T02:06:55+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 21004,
+   "created": 1794966117.3434653,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  }
+ ],
+ "run": "20261118-panorama-outpaint3",
+ "manifest_sha256": "1e01689350e1c06995f106ffe24be45f1faab8c7463c72ecc1f6f661af24d945",
+ "started": "2026-11-18T01:40:49+00:00",
+ "source": {
+  "head": "84f87a28f3127bbc1c083c067656fdf0bdd1e710",
+  "code": {
+   "backend": "e0259b3faa7246eb6a0164cd53f4d1db85b06da7",
+   "tools": "cbe824bb9155343a6eb1704fcdcae68ca58695d7",
+   "frontend/src": "2f9a3202b96794358758345af47d46b43f9d47f6",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "host": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+  "ram_gib": 63.8,
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.43.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  },
+  "gpu": {
+   "name": "NVIDIA GeForce RTX 3080",
+   "driver": "610.88",
+   "memory_gib": 10.0,
+   "compute_capability": [
+    8,
+    6
+   ]
+  }
+ },
+ "lock": {
+  "manifest_sha256": "1e01689350e1c06995f106ffe24be45f1faab8c7463c72ecc1f6f661af24d945",
+  "frozen_at": "2026-11-18T01:00:45+00:00",
+  "identity": {
+   "models": {
+    "diffusion_models/qwen-image-2.1": "tree:e497152586d2cc161c72941d89bb0b44842c270eb4e46073a65acc8f4952d20c",
+    "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+    "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+   },
+   "packages": {
+    "python": "3.12.14",
+    "torch": "2.14.0+cu130",
+    "diffusers": "0.43.0",
+    "transformers": "5.17.0",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "comfy-kitchen": "0.2.35",
+    "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+    "numpy": "2.5.3",
+    "pillow": "12.3.0",
+    "av": null
+   }
+  },
+  "trials": {
+   "panorama-capture-baseline-48f57e860bbc-r0": "48f57e860bbc",
+   "panorama-capture-baseline-48f57e860bbc-r1": "48f57e860bbc",
+   "panorama-capture-cache-61742d4e2f86-r0": "61742d4e2f86",
+   "panorama-capture-cache-61742d4e2f86-r1": "61742d4e2f86",
+   "panorama-outpaint-baseline-7a53b73a52f0-r0": "7a53b73a52f0",
+   "panorama-outpaint-baseline-7a53b73a52f0-r1": "7a53b73a52f0",
+   "panorama-outpaint-cache-034a89543b10-r0": "034a89543b10",
+   "panorama-outpaint-cache-034a89543b10-r1": "034a89543b10",
+   "panorama-seam-baseline-c5989c1d7bda-r0": "c5989c1d7bda",
+   "panorama-seam-baseline-c5989c1d7bda-r1": "c5989c1d7bda",
+   "panorama-seam-cache-2270362e3b1d-r0": "2270362e3b1d",
+   "panorama-seam-cache-2270362e3b1d-r1": "2270362e3b1d"
+  }
+ },
+ "reported_by": {
+  "head": "84f87a28f3127bbc1c083c067656fdf0bdd1e710",
+  "code": {
+   "backend": "e0259b3faa7246eb6a0164cd53f4d1db85b06da7",
+   "tools": "cbe824bb9155343a6eb1704fcdcae68ca58695d7",
+   "frontend/src": "2f9a3202b96794358758345af47d46b43f9d47f6",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "browser_evidence": []
+}

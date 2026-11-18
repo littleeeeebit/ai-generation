@@ -287,3 +287,35 @@ their assertions cover distinct current geometry, persistence, validation and UI
 No obsolete test, duplicate observation, skip or xfail was removed. This is not the repository
 gate or final verification. Version 2 Studio-state import, modern edge sampling fidelity and
 the pending generation cases are not established by this checkpoint.
+
+## Corrected-trigger outpaint trial, 2026-11-18
+
+`20261118-panorama-outpaint3` ran at `84f87a2`, frozen manifest `1e01689350e1`, with
+the exact `360°` trigger, seed 1234, 25 steps, the pinned LoRA at 0.8 and a 2880 × 1440
+synthetic input. The first baseline attempt timed out while creating its scene, before a
+generation job was submitted. That transport failure remains in the report. The second
+baseline submitted job 264 and produced artifact 176. Both cache attempts were refused
+before generation because the unchanged 4 MP workload exceeds the cache capacity bound.
+The remaining eight programme trials were not selected and remain not yet run.
+
+Job 264 took 1354.794 s: 323.464 s model load, 31.969 s text encode, 40.201 s VAE encode,
+776.103 s sampling, 53.313 s VAE decode and 114.123 s tagging. Peak backend RSS was
+21.10 GiB and minimum available system RAM was 17.40 GiB. Allocated/reserved VRAM peaks
+were 3.41/3.82 GiB; total device use peaked at 6.46 GiB. The run stopped both backends it
+started. No model, resolution or sampling workload was reduced.
+
+The runner's one `passed` result establishes only its automated output contract. The agent
+inspected the actual source and decoded PNG: the village remains in the centre, but a magenta
+grid fills the surrounding area. Visual fidelity failed again. Correcting the trigger did not
+resolve it; the still-image scope remains unfinished. The retained output is
+`artifacts/lab/data/outputs/2026-11-18/176-708c14ce.png`, also copied into the run's outputs.
+Neither the LoRA's style limitation nor the lower memory use establishes successful outpainting.
+
+RGBA readback narrows that observation: 91.09% of output pixels have alpha at most 10/255;
+the magenta grid is mostly hidden RGB in transparent regions. The input's green is opaque.
+The failure is missing panorama content, not merely a displayed colour error.
+An isolated VAE diagnostic retained green at 256 and 512 pixels with tiling off and at 512
+with tiling on. Reconstructing the actual 2880 × 1440 input with the production leaf offloader
+also retained green, with faint tile boundaries. That VAE-only round trip took 46.156 s and
+peaked at 0.50 GiB allocated VRAM. Its images and measurements are in
+`artifacts/panorama/vae-probe/`; no transformer or LoRA ran in that diagnostic.
