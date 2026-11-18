@@ -86,7 +86,9 @@ def test_only_the_active_qwen_phase_owns_its_weights(monkeypatch, tmp_path, fail
         return module
     monkeypatch.setattr(qwen21, 'encoder', new_encoder)
     monkeypatch.setattr(qwen21, 'load_transformer', new_transformer)
-    monkeypatch.setattr(qwen21, 'offload_all', released.append)
+    def offload(model):
+        released.append("vae" if model is pipe.vae else next(k for k, ref in weights.items() if ref() is model))
+    monkeypatch.setattr(qwen21, 'offload_all', offload)
     def cancel():
         if fail_at == "sample" and pipe.transformer is not None:
             raise RuntimeError("sample")
@@ -98,7 +100,8 @@ def test_only_the_active_qwen_phase_owns_its_weights(monkeypatch, tmp_path, fail
             run()
     else:
         assert run().size == (64, 96)
-    assert released == [pipe.vae]
+    expected = {"encode": ["encoder", "vae"], "sample": ["transformer", "vae"], None: ["vae"]}
+    assert released == expected[fail_at]
     assert pipe.encode_prompt == Pipe.encode_prompt.__get__(pipe)
     assert all(ref() is None for ref in weights.values())
 

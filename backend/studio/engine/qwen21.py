@@ -234,6 +234,10 @@ class Models:
             try:
                 with timing.phase("text encode"):
                     embeddings = encode_prompt(*args, **kwargs)
+            except BaseException:
+                # The traceback can keep a partially onloaded module alive after detaching it.
+                offload_all(self.pipe.text_encoder)
+                raise
             finally:
                 self.pipe.text_encoder = None
                 gc.collect()  # Diffusers offload hooks reference their own modules.
@@ -253,6 +257,10 @@ class Models:
                              output_resolution=math.sqrt(image.width * image.height), true_cfg_scale=1,
                              num_inference_steps=steps, sigmas=simple_sigmas(steps).tolist(), use_kv_cache=cache,
                              generator=torch.Generator(device="cpu").manual_seed(seed), callback_on_step_end=step).images[0]
+        except BaseException:
+            if self.pipe.transformer is not None:
+                offload_all(self.pipe.transformer)
+            raise
         finally:
             self.pipe.encode_prompt = encode_prompt
             self.pipe.transformer = None
