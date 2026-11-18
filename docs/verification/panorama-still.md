@@ -400,3 +400,35 @@ the requests, seeds, source links, timings and hashes. The top row below shows M
 and the bottom row shows Anima.
 
 ![Three MOSS originals paired with their Anima redraws](panorama-characters.jpg)
+
+## Rainy station at 2048 × 1024
+
+Job 274 stopped during cold Qwen loading when available system RAM crossed the lab's
+8 GiB floor. It saved zero generated artifacts. The prepared input, artifact 185, shows
+the woman under a clear umbrella beside the train. Exactly 85.8025% of its pixels are
+opaque green. Fill quality, output alpha and the wrap seam therefore remain unmeasured.
+
+The selected diagnostic used the lossless Anima station redraw in a 100° square camera
+view on a 360° canvas. The frozen case specifies seed 1234, 25 Euler steps, the panorama
+adapter at 0.8 and caching off. To reproduce the input, decode
+`assets/panorama/characters/station-anima.webp` with Pillow, convert to RGB and save
+as PNG at the path in the manifest. The resulting SHA256 was
+`07c634706cbce526951166096919e722530dfa8b9ee76275f7a568a982df4c6d`.
+
+| Observed during the attempt | GiB |
+| --- | ---: |
+| Available system RAM before launch | 27.90 |
+| Minimum available system RAM | 7.55 |
+| Peak backend resident memory | 20.03 |
+| Peak total device memory in use | 2.65 |
+
+The attempt took 301.4 s including submission. The backend and sampler both stopped,
+and the lab port had no listener afterward. The scratch database contained zero artifacts
+for job 274. The 4 MP outpaint fidelity failure and the separate cache capacity limit
+remain open.
+
+The focused command at `893eca6` was
+`python tools/lab.py --manifest docs/lab/panorama-station-2mp.manifest.json run --run 20261118-station-2mp`
+in the repository's conda environment. The runner recorded one failed trial in one attempt.
+The attempt counters are in the run's `results.jsonl`. The committed report records the
+frozen model identities, verdict and process cleanup. [Lab report](../lab/results/20261118-station-2mp.json)
