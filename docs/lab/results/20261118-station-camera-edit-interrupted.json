@@ -1,0 +1,186 @@
+{
+  "job": 347,
+  "request": {
+    "source": 254,
+    "mask": 255,
+    "prompt": "Repair the railway drawing in this perspective view. Continue the two steel rails and their sleepers from the left platform past the center into the bottom-right foreground. Follow the existing rail directions and widen their spacing toward the viewer. Replace the bush that cuts the track in half with ballast and sleepers. Reconnect the broken overhead catenary wires into clean continuous diagonals across the sky above the hillside. Keep the uniformed attendant with the yellow flag, the station shelter, lighting, and anime drawing style.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "capture",
+    "cache": false,
+    "scene_id": "5d7afac4899e40a6a1fbc3281438ecff",
+    "capture_id": "b2fdf94bba40441cb44399fbf4962b97",
+    "scene_revision": 2,
+    "seam_shift": 0
+  },
+  "sourceScene": "4a293d9cd6784eafb49a6d7521f23c8b",
+  "scene": "5d7afac4899e40a6a1fbc3281438ecff",
+  "capture": "b2fdf94bba40441cb44399fbf4962b97",
+  "camera": {
+    "yaw": 180,
+    "pitch": -10,
+    "roll": 0,
+    "hfov": 78,
+    "vfov": null,
+    "sampling": "modern",
+    "width": 768,
+    "height": 512
+  },
+  "minAvailableRamGiB": 7.738697052001953,
+  "source_commit": "4039543",
+  "prior_result": "20261118-station-patch-2mp.json",
+  "status_before_restart": "running",
+  "status_after_restart": "failed",
+  "error_after_restart": "interrupted",
+  "progress": 0,
+  "timings": null,
+  "output_artifacts": [],
+  "returned_sticker_count": 0,
+  "browser_errors": [],
+  "phase_at_cutoff": null,
+  "watchdog_ram_floor_gib": 8,
+  "host": {
+    "samples": 38,
+    "device_peak_used_gib": 3.862865447998047,
+    "device_total_gib": 10.0,
+    "gpu_util_peak": 38.0,
+    "backend_rss_peak_gib": 17.468666076660156,
+    "system_ram_available_min_gib": 7.783145904541016,
+    "process_dedicated_peak_gib": 0.8841514587402344,
+    "process_shared_peak_gib": 0.080078125
+  },
+  "capture_pixels": 393216,
+  "selected_pixels": 55923,
+  "source_rgba_matches_previous_capture": true,
+  "brush_radius_degrees": 4.5,
+  "scene_revision": 2,
+  "mask_strokes": [
+    {
+      "points": [
+        {
+          "yaw": 170.7712056974085,
+          "pitch": -3.0463748094512226
+        },
+        {
+          "yaw": 175.43496093750002,
+          "pitch": 0.45323694740852716
+        },
+        {
+          "yaw": 179.35256764481704,
+          "pitch": 3.46029677972561
+        },
+        {
+          "yaw": -176.7004244920684,
+          "pitch": 8.359598894817069
+        },
+        {
+          "yaw": -173.02961693740474,
+          "pitch": 13.536120903201223
+        },
+        {
+          "yaw": -170.4761812535728,
+          "pitch": 17.145917492378047
+        }
+      ],
+      "radius": 4.5,
+      "color": "#ffffff",
+      "opacity": 1,
+      "target": "mask",
+      "erase": false
+    },
+    {
+      "points": [
+        {
+          "yaw": 171.8538681402439,
+          "pitch": -1.9967892530487887
+        },
+        {
+          "yaw": 176.50658346036585,
+          "pitch": 1.1520102896341484
+        },
+        {
+          "yaw": -178.5219422875381,
+          "pitch": 1.965298685213412
+        },
+        {
+          "yaw": -174.41032439441216,
+          "pitch": 9.088941025152437
+        },
+        {
+          "yaw": -170.55912803091655,
+          "pitch": 12.952419969512192
+        }
+      ],
+      "radius": 4.5,
+      "color": "#ffffff",
+      "opacity": 1,
+      "target": "mask",
+      "erase": false
+    },
+    {
+      "points": [
+        {
+          "yaw": 169.9963319359756,
+          "pitch": -24.602729611280495
+        },
+        {
+          "yaw": 175.66309070121952,
+          "pitch": -26.99118950076219
+        },
+        {
+          "yaw": -178.23002617068408,
+          "pitch": -30.084639386432926
+        },
+        {
+          "yaw": -172.02789291754002,
+          "pitch": -32.76815453506097
+        },
+        {
+          "yaw": -165.7364501953125,
+          "pitch": -35.17207031250001
+        },
+        {
+          "yaw": -161.97799786823552,
+          "pitch": -36.92240139100609
+        }
+      ],
+      "radius": 4.5,
+      "color": "#ffffff",
+      "opacity": 1,
+      "target": "mask",
+      "erase": false
+    },
+    {
+      "points": [
+        {
+          "yaw": 168.80419207317073,
+          "pitch": -26.395655487804873
+        },
+        {
+          "yaw": 173.93631859756096,
+          "pitch": -29.424152057926833
+        },
+        {
+          "yaw": 179.6136671112805,
+          "pitch": -32.71370522103659
+        },
+        {
+          "yaw": -175.51739524283062,
+          "pitch": -35.64455745045731
+        },
+        {
+          "yaw": -172.3854376071837,
+          "pitch": -38.06924542682927
+        }
+      ],
+      "radius": 4.5,
+      "color": "#ffffff",
+      "opacity": 1,
+      "target": "mask",
+      "erase": false
+    }
+  ],
+  "source_png_sha256": "29b0fc3bd31e42cbb137cbc56d1773946f2bdd4a28464c5641766f409581cbff",
+  "mask_png_sha256": "9cd147deb963531b6749e7371dfbb1df5cd40183405276ad248e2c458da16311",
+  "visual_acceptance": "unmeasured: no edited frame or reinserted result"
+}

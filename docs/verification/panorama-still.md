@@ -955,3 +955,33 @@ and repeated-job memory remain open. [Run and pixel measurements](../lab/results
 
 The focused seam, wrap, fill and alignment command above passed 9 tests with
 211 deselected in 0.52 s. Server-owned final verification remains pending.
+
+### Interrupted masked camera edit of the station track
+
+Job 347 produced no edited frame. The agent duplicated the patched 4 MP scene in
+Studio and painted four spherical mask strokes over the broken wires and rails.
+It captured the saved 768 × 512 view at yaw 180°, pitch −10°, roll 0° and a 78°
+horizontal field of view. The RGBA capture matched the preceding inspection frame
+pixel for pixel. The mask selected 55,923 of 393,216 pixels and excluded the
+attendant. The browser selected masked capture editing with seed 123 and 25 steps.
+[Captured view and submitted mask](panorama-station-camera-mask.jpg)
+
+The job progress counter stayed at zero before the watchdog requested cancellation
+and the isolated backend stopped. Available system RAM had fallen from 24.9 GiB
+at the first job poll to 7.74 GiB, below the 8 GiB floor. Across 38 independent
+samples, the backend reached 17.47 GiB RSS and device-wide GPU use reached
+3.86 GiB. The queue had no phase timings at shutdown. These samples establish host
+memory pressure but cannot identify the allocation or model phase responsible.
+
+Before restart, the scratch database held one running job, progress zero, and no
+output for job 347. Normal Studio startup marked it failed with error
+`interrupted`. The browser reopened the capture and its mask, artifacts 254 and
+255, and verified the scene had no returned sticker. Rail and wire continuity
+after a camera edit, reinsertion and post-edit pixel preservation remain unmeasured.
+[Request, memory samples and recovery result](../lab/results/20261118-station-camera-edit-interrupted.json)
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_panorama_api.py::test_saved_paint_mask_preview_and_seam_outputs backend/tests/test_panorama_generation.py::test_native_mask_and_alignment_keep_geometry_and_processing_receipt backend/tests/test_lab.py::test_the_watchdog_needs_progress_backend_work_or_disk_reads_to_stay_alive -q --tb=short
+```
+
+The focused tests passed 4 cases in 15.01 s. Server-owned final verification remains pending.
