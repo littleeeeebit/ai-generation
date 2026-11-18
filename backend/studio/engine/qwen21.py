@@ -4,6 +4,7 @@ The pinned workflow uses Euler, simple sigmas at shift 0.69, CFG 1, full denoisi
 reference resolution 0, and (outpainting only) the panorama LoRA at strength 0.8.
 """
 
+import gc
 import json
 import math
 import re
@@ -162,16 +163,16 @@ def encoder(folder):
         names[name] = key
     checked_names(model, {k: v for k, v in header.items() if k not in ignored}, names)
     fill(model, path, names, contiguous=False)
-    with safe_open(str(path), framework="pt", device="cpu") as source:
+    with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
         prefix = "model.embed_tokens."
         tensors = {prefix + suffix: source.get_tensor(prefix + suffix) for suffix in ("comfy_quant", "weight_scale")}
         if quant.layer_format(tensors, prefix) != quant.INT8:
             raise ValueError("Qwen embedding must use the pinned INT8 format")
-        weight = source.get_tensor(prefix + "weight").clone()
+        weight = source.get_tensor(prefix + "weight")
         if tuple(weight.shape) != (embed.num_embeddings, embed.embedding_dim):
             raise ValueError("Qwen embedding shape differs from the config")
         model.model.language_model.embed_tokens = QuantEmbedding(weight, quant.layer_scale(tensors, prefix), quant.convrot_group(tensors, prefix))
-    return model.eval().requires_grad_(False)
+    return configure_offload(model)
 
 
 def attach_lora(transformer, path: Path, strength: float):
@@ -215,8 +216,7 @@ class Models:
         return self
 
     def release(self):
-        for model in (self.pipe.transformer, self.pipe.text_encoder, self.pipe.vae):
-            offload_all(model)
+        offload_all(self.pipe.vae)
 
     def run(self, image, prompt, seed, steps, cache, outpaint, progress, cancel):
         from PIL import Image
@@ -224,68 +224,62 @@ class Models:
         size = reference_size(*image.size)
         if image.size != size:
             image = image.resize(size, Image.Resampling.LANCZOS)
-        for module in self.pipe.transformer.modules():
-            if isinstance(module, quant.QuantLinear):
-                module.loras.clear()
-        if outpaint:
-            attach_lora(self.pipe.transformer, file(self.folder, LORA), .8)
+        encode_prompt = self.pipe.encode_prompt
+
+        def encode_then_load(*args, **kwargs):
+            # Let Diffusers prepare the reference image and token masks before the handoff.
+            cancel()
+            with timing.phase("model load"):
+                self.pipe.text_encoder = encoder(self.folder)
+            try:
+                with timing.phase("text encode"):
+                    embeddings = encode_prompt(*args, **kwargs)
+            finally:
+                self.pipe.text_encoder = None
+                gc.collect()  # Diffusers offload hooks reference their own modules.
+            cancel()
+            with timing.phase("model load"):
+                self.pipe.transformer = load_transformer(self.folder, outpaint)
+            return embeddings
 
         def step(pipe, index, timestep, values):
             cancel()
             progress((index + 1) / steps)
             return values
 
+        self.pipe.encode_prompt = encode_then_load
         try:
             return self.pipe(prompt=prompt, image=image, width=image.width, height=image.height,
                              output_resolution=math.sqrt(image.width * image.height), true_cfg_scale=1,
                              num_inference_steps=steps, sigmas=simple_sigmas(steps).tolist(), use_kv_cache=cache,
                              generator=torch.Generator(device="cpu").manual_seed(seed), callback_on_step_end=step).images[0]
         finally:
+            self.pipe.encode_prompt = encode_prompt
+            self.pipe.transformer = None
+            gc.collect()
             self.release()
-            for module in self.pipe.transformer.modules():
-                if isinstance(module, quant.QuantLinear):
-                    module.loras.clear()
             torch.cuda.empty_cache()
 
 
-def load(folder: Path):
-    from accelerate import init_empty_weights
-    from diffusers import AutoencoderKLQwenImage21, FlowMatchEulerDiscreteScheduler, QwenImage21Pipeline
+def configure_offload(model, **options):
     from diffusers.hooks import apply_group_offloading
-    from transformers import Qwen3VLProcessor
 
+    model.eval().requires_grad_(False)
+    apply_group_offloading(model, onload_device=torch.device("cuda"), use_stream=False,
+                           **(options or {"offload_type": "leaf_level"}))
+    return model
+
+
+def load_transformer(folder, outpaint):
     transformer = transformer_model(json.loads((folder / "transformer/config.json").read_text(encoding="utf-8")))
     path = file(folder, "qwen21-transformer")
     header, _ = read_header(path)
     names = {key: key for key in header if key not in {"__metadata__", ".comfy_attention.config"}}
     fill(transformer, path, checked_names(transformer, header, names), contiguous=False)
-    text_encoder = encoder(folder)
-    with init_empty_weights():
-        vae = AutoencoderKLQwenImage21.from_config(AutoencoderKLQwenImage21.load_config(folder / "vae"))
-    path = file(folder, "qwen21-vae")
-    header, _ = read_header(path)
-    names = checked_names(vae, header, vae_names(header), squeeze_time=True)
-    from safetensors import safe_open
-    with safe_open(str(path), framework="pt", device="cpu") as source:
-        state = {}
-        for name, key in names.items():
-            tensor = source.get_tensor(key)
-            state[name] = (tensor.squeeze(2) if tensor.ndim == 5 else tensor).to(torch.bfloat16)
-        vae.load_state_dict(state, strict=True, assign=True)
-    vae.enable_tiling()
-    # Pass the upstream simple grid unchanged; Diffusers must not shift it a second time.
-    scheduler = FlowMatchEulerDiscreteScheduler(shift=1, use_dynamic_shifting=False, shift_terminal=None)
-    pipe = QwenImage21Pipeline(scheduler=scheduler, vae=vae, text_encoder=text_encoder,
-                              processor=Qwen3VLProcessor.from_pretrained(folder / "processor", local_files_only=True),
-                              transformer=transformer)
-    for model in (transformer, text_encoder, vae):
-        model.eval().requires_grad_(False)
-        # A block stays resident across the MLP's token chunks; leaf hooks recopy its weights for each chunk.
-        options = {"offload_type": "block_level", "num_blocks_per_group": 1} if model is transformer else {"offload_type": "leaf_level"}
-        apply_group_offloading(model, onload_device=torch.device("cuda"), use_stream=False, **options)
-    pipe.encode_prompt = timing.phase("text encode")(pipe.encode_prompt)
-    vae.encode = timing.phase("vae encode")(vae.encode)
-    vae.decode = timing.phase("vae decode")(vae.decode)
+    if outpaint:
+        attach_lora(transformer, file(folder, LORA), .8)
+    # Keep a block resident across the MLP's token chunks.
+    configure_offload(transformer, offload_type="block_level", num_blocks_per_group=1)
     forward = transformer.forward
 
     @timing.phase("sampling")
@@ -296,4 +290,32 @@ def load(folder: Path):
         return forward(*args, **kwargs)
 
     transformer.forward = sample
+    return transformer
+
+
+def load(folder: Path):
+    from accelerate import init_empty_weights
+    from diffusers import AutoencoderKLQwenImage21, FlowMatchEulerDiscreteScheduler, QwenImage21Pipeline
+    from transformers import Qwen3VLProcessor
+
+    with init_empty_weights():
+        vae = AutoencoderKLQwenImage21.from_config(AutoencoderKLQwenImage21.load_config(folder / "vae"))
+    path = file(folder, "qwen21-vae")
+    header, _ = read_header(path)
+    names = checked_names(vae, header, vae_names(header), squeeze_time=True)
+    from safetensors import safe_open
+    with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
+        state = {}
+        for name, key in names.items():
+            tensor = source.get_tensor(key)
+            state[name] = (tensor.squeeze(2) if tensor.ndim == 5 else tensor).to(torch.bfloat16)
+        vae.load_state_dict(state, strict=True, assign=True)
+    vae.enable_tiling()
+    # Pass the upstream simple grid unchanged; Diffusers must not shift it a second time.
+    scheduler = FlowMatchEulerDiscreteScheduler(shift=1, use_dynamic_shifting=False, shift_terminal=None)
+    pipe = QwenImage21Pipeline(scheduler=scheduler, vae=configure_offload(vae), text_encoder=None,
+                              processor=Qwen3VLProcessor.from_pretrained(folder / "processor", local_files_only=True),
+                              transformer=None)
+    vae.encode = timing.phase("vae encode")(vae.encode)
+    vae.decode = timing.phase("vae decode")(vae.decode)
     return Models(pipe, folder)

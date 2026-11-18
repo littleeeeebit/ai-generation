@@ -103,7 +103,7 @@ def fill(
     from safetensors import safe_open
 
     dtype = dtype or torch.bfloat16
-    with safe_open(str(path), framework="pt", device="cpu") as f:
+    with safe_open(str(path), framework="pt", device="cpu", backend="mmap" if contiguous else "pread") as f:
         small = {k: f.get_tensor(names[k]) for k in names if k.endswith(quant.QUANT_SUFFIXES)}
         quantized = {k.rsplit(".", 1)[0] + "." for k in small}
         # layer_format refuses a format quant does not implement
@@ -135,7 +135,8 @@ def fill(
             t = f.get_tensor(k)
             if target in quant.FORMATS.values() and t.dtype != target:
                 raise WanLoadError(f"{path.name}: {k} is {t.dtype}, its comfy_quant says {target}")
-            read[k] = (arena.take(k) if arena else torch.empty(shapes[k], dtype=target)).copy_(t)
+            # A positional read already owns just this tensor's bytes.
+            read[k] = arena.take(k).copy_(t) if arena else t.to(target)
     model.load_state_dict({key: read[names[key]] for key in have}, strict=True, assign=True)
     for name in replaced:
         model.get_submodule(name).scale = quant.layer_scale(small, f"{name}.")

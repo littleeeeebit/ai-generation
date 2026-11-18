@@ -52,25 +52,55 @@ def test_lora_validation_is_atomic_and_preserves_pinned_strength(tmp_path):
     assert len(model.layer.loras) == 1 and model.layer.loras[0][2] == .8
 
 
-def test_cancelled_native_call_releases_models_and_runtime_loras(monkeypatch, tmp_path):
-    transformer = nn.Sequential(quant.QuantLinear(4, 4, False, quant.INT8))
+@pytest.mark.parametrize("fail_at", ["encode", "sample", None])
+def test_only_the_active_qwen_phase_owns_its_weights(monkeypatch, tmp_path, fail_at):
+    import weakref
+    from types import SimpleNamespace
+
     released = []
+    weights = {}
     class Pipe:
+        vae = nn.Linear(1, 1)
+        text_encoder = transformer = None
+        def encode_prompt(self):
+            assert self.text_encoder is weights["encoder"]() and self.transformer is None
+            if fail_at == "encode":
+                raise RuntimeError("encode")
+            return "embeddings"
         def __call__(self, **kwargs):
             assert kwargs['true_cfg_scale'] == 1 and kwargs['use_kv_cache'] is False
             assert kwargs['width'] == 64 and kwargs['height'] == 96
-            transformer[0].loras.append((torch.ones(1, 4), torch.ones(4, 1), .8))
-            return kwargs['callback_on_step_end'](self, 0, 1, {})
+            assert self.encode_prompt() == "embeddings"
+            assert self.text_encoder is None and self.transformer is weights["transformer"]()
+            kwargs['callback_on_step_end'](self, 0, 1, {})
+            return SimpleNamespace(images=[kwargs['image']])
     pipe = Pipe()
-    pipe.transformer, pipe.text_encoder, pipe.vae = transformer, nn.Linear(1, 1), nn.Linear(1, 1)
+    def new_encoder(folder):
+        module = nn.Linear(1, 1)
+        weights["encoder"] = weakref.ref(module)
+        return module
+    def new_transformer(folder, outpaint):
+        assert weights["encoder"]() is None and outpaint
+        module = nn.Linear(1, 1)
+        weights["transformer"] = weakref.ref(module)
+        return module
+    monkeypatch.setattr(qwen21, 'encoder', new_encoder)
+    monkeypatch.setattr(qwen21, 'load_transformer', new_transformer)
     monkeypatch.setattr(qwen21, 'offload_all', released.append)
     def cancel():
-        raise RuntimeError('cancelled')
-    with pytest.raises(RuntimeError, match='cancelled'):
-        qwen21.Models(pipe, tmp_path).run(Image.new('RGBA', (64, 96)), 'synthetic', 123, 25,
-                                         False, False, lambda value: None, cancel)
-    assert released == [pipe.transformer, pipe.text_encoder, pipe.vae]
-    assert transformer[0].loras == []
+        if fail_at == "sample" and pipe.transformer is not None:
+            raise RuntimeError("sample")
+    models = qwen21.Models(pipe, tmp_path)
+    def run():
+        return models.run(Image.new('RGBA', (64, 96)), 'synthetic', 123, 25, False, True, lambda value: None, cancel)
+    if fail_at:
+        with pytest.raises(RuntimeError, match=fail_at):
+            run()
+    else:
+        assert run().size == (64, 96)
+    assert released == [pipe.vae]
+    assert pipe.encode_prompt == Pipe.encode_prompt.__get__(pipe)
+    assert all(ref() is None for ref in weights.values())
 
 
 def test_checkpoint_mapper_refuses_unused_or_misshaped_weights():
@@ -91,6 +121,8 @@ def test_reference_zero_uses_upstream_alignment_and_preserves_rgba(monkeypatch, 
     source = Image.new('RGBA', (72, 104), (20, 40, 60, 100))
     class Pipe:
         transformer, text_encoder, vae = nn.Linear(1, 1), nn.Linear(1, 1), nn.Linear(1, 1)
+        def encode_prompt(self):
+            raise AssertionError("geometry check does not encode")
         def __call__(self, **kwargs):
             assert (kwargs['width'], kwargs['height']) == (64, 96)
             assert kwargs['image'].mode == 'RGBA'
