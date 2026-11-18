@@ -68,6 +68,7 @@ def test_only_the_active_qwen_phase_owns_its_weights(monkeypatch, tmp_path, fail
                 raise RuntimeError("encode")
             return "embeddings"
         def __call__(self, **kwargs):
+            assert self.vae.whole_reference
             assert kwargs['true_cfg_scale'] == 1 and kwargs['use_kv_cache'] is False
             assert kwargs['width'] == 64 and kwargs['height'] == 96
             assert self.encode_prompt() == "embeddings"
@@ -102,8 +103,45 @@ def test_only_the_active_qwen_phase_owns_its_weights(monkeypatch, tmp_path, fail
         assert run().size == (64, 96)
     expected = {"encode": ["encoder", "vae"], "sample": ["transformer", "vae"], None: ["vae"]}
     assert released == expected[fail_at]
+    assert not pipe.vae.whole_reference
     assert pipe.encode_prompt == Pipe.encode_prompt.__get__(pipe)
     assert all(ref() is None for ref in weights.values())
+
+
+@torch.inference_mode()
+def test_outpaint_encodes_one_spatial_field_and_keeps_tiled_decoding(monkeypatch):
+    from studio.engine.qwen21_vae import PanoramaVAE
+
+    vae = PanoramaVAE(base_dim=8, decoder_base_dim=8, z_dim=4, dim_mult=[1, 1],
+                      num_res_blocks=1, temperal_downsample=[False]).eval()
+    pixels = torch.randn(1, 4, 1, 32, 64)
+    vae.disable_tiling()
+    expected = vae._encode(pixels)
+    vae.bound_reference_normalization()
+    vae.enable_tiling(tile_sample_min_height=16, tile_sample_min_width=16)
+    vae.whole_reference = True
+    assert torch.equal(vae._encode(pixels), expected)
+    assert vae.use_tiling
+    vae.whole_reference = False
+    called = []
+    monkeypatch.setattr(vae, "tiled_encode", lambda x: called.append(x) or expected)
+    assert vae._encode(pixels) is expected and called[0] is pixels
+
+
+def test_reference_normalization_bands_preserve_pixel_values():
+    from diffusers.models.autoencoders.autoencoder_kl_qwenimage21 import QwenImage21RMS_norm
+    from studio.engine.qwen21_vae import normalize_reference_rows
+
+    values = torch.randn(1, 96, 1, 265, 256, dtype=torch.bfloat16)
+    norm = QwenImage21RMS_norm(96, images=False).to(torch.bfloat16).eval()
+    heights = []
+    with torch.inference_mode():
+        def measure(band):
+            heights.append(band.shape[-2])
+            return norm(band)
+        result = normalize_reference_rows(measure, values)
+        assert torch.equal(result, norm(values))
+    assert heights == [64, 64, 64, 64, 9]
 
 
 def test_checkpoint_mapper_refuses_unused_or_misshaped_weights():
@@ -127,6 +165,7 @@ def test_reference_zero_uses_upstream_alignment_and_preserves_rgba(monkeypatch, 
         def encode_prompt(self):
             raise AssertionError("geometry check does not encode")
         def __call__(self, **kwargs):
+            assert not self.vae.whole_reference
             assert (kwargs['width'], kwargs['height']) == (64, 96)
             assert kwargs['image'].mode == 'RGBA'
             assert np.array_equal(np.asarray(kwargs['image']), np.asarray(source.resize((64, 96), Image.Resampling.LANCZOS)))

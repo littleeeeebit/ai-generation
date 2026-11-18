@@ -252,6 +252,7 @@ class Models:
             return values
 
         self.pipe.encode_prompt = encode_then_load
+        self.pipe.vae.whole_reference = outpaint
         try:
             return self.pipe(prompt=prompt, image=image, width=image.width, height=image.height,
                              output_resolution=math.sqrt(image.width * image.height), true_cfg_scale=1,
@@ -262,6 +263,7 @@ class Models:
                 offload_all(self.pipe.transformer)
             raise
         finally:
+            self.pipe.vae.whole_reference = False
             self.pipe.encode_prompt = encode_prompt
             self.pipe.transformer = None
             gc.collect()
@@ -303,11 +305,13 @@ def load_transformer(folder, outpaint):
 
 def load(folder: Path):
     from accelerate import init_empty_weights
-    from diffusers import AutoencoderKLQwenImage21, FlowMatchEulerDiscreteScheduler, QwenImage21Pipeline
+    from diffusers import FlowMatchEulerDiscreteScheduler, QwenImage21Pipeline
     from transformers import Qwen3VLProcessor
+    from studio.engine.qwen21_vae import PanoramaVAE
 
     with init_empty_weights():
-        vae = AutoencoderKLQwenImage21.from_config(AutoencoderKLQwenImage21.load_config(folder / "vae"))
+        vae = PanoramaVAE.from_config(PanoramaVAE.load_config(folder / "vae"))
+    vae.bound_reference_normalization()
     path = file(folder, "qwen21-vae")
     header, _ = read_header(path)
     names = checked_names(vae, header, vae_names(header), squeeze_time=True)

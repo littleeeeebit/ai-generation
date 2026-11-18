@@ -1244,3 +1244,64 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 Eight focused checks passed with 194 deselected in 8.16 s. The scheduler, phase
 ownership, reference alignment, watchdog, fill and wrap checks guard separate
 behaviors. Server-owned final verification remains pending.
+
+### The whole 4 MP reference restores the rainy station
+
+Studio encoded the outpaint reference in overlapping 256-pixel tiles. A tile in the
+green area could contain only the key color. Its encoder could not attend to either
+station drawing outside the tile. The VAE reconstruction test above showed that these
+latents could reproduce green accurately. The loss of context is one explanation for
+their different effect during denoising. The comparison isolates encoding the reference
+in tiles as a whole, including its padding, attention and blending. It uses job 309's identical PNG,
+4 MP reference and target, weights, prompt, seed, adapter strength and 25-step schedule.
+
+| Rainy station at 2880 × 1440 | Tiled reference | Whole reference |
+| --- | ---: | ---: |
+| Median opacity in the green area at step 1 (out of 255) | 83 | 229 |
+| Median opacity there after 25 steps | 12 | 255 |
+| Nearly opaque non-green fill after 25 steps | 0.29% | 99.94% |
+| Wrap jump / strongest interior jump (levels out of 255) | 5.67 / 4.66 | 5.81 / 9.46 |
+| Peak allocated / reserved GPU memory (GiB) | 3.41 / 3.82 | 4.53 / 5.89 |
+
+All 16,200 spatial reference tokens kept their positions. The text vectors matched
+the full-resolution vision control byte for byte. The full run reproduced the short
+run's first predicted latent exactly. The whole-reference worker peaked at 10.91 GiB
+resident RAM and 8.66 GiB device-wide GPU use on the RTX 3080. The new trace also
+used a single CPU copy of the text encoder weights. These fresh-worker measurements
+do not settle the earlier same-backend capture memory failure.
+[Frozen request, raw pixels, timings and Studio receipts](../lab/results/20261118-station-whole-reference.json)
+
+Studio now encodes a still outpaint reference as one image. The encoder keeps its
+convolutions and attention across the full field. Single-frame encoding can omit
+the temporal cache. Computing channel normalization in horizontal bands bounds its
+FP32 temporary tensors. The decoder still uses its original tiles. The diagnostic
+checked every posterior value on a 256 × 256 station crop against the native encoder.
+Two earlier full-frame attempts reached the 6 GiB allocator limit during normalization.
+The successful run applied the row calculation directly to the offloaded modules.
+
+The agent imported the result in an isolated Studio, saved and reopened the scene,
+exported the PNG, and captured the passenger, platform, wrap and opposite views.
+Both raw output and export passed the lab's fill and wrap checks. The front view
+retains the passenger, clear umbrella and train. The side view now contains rails,
+trees and hillside houses. At 180° the track continues past the attendant's shelter.
+The browser reported zero page errors. The figure shows the original source, both
+25-step outcomes and the four actual camera frames.
+[Comparison and camera frames](panorama-station-whole-reference.jpg) · [Lossless Studio export](panorama-station-whole-reference.webp)
+
+Two single-step controls help explain the earlier resolution result. Both used
+the 2048 × 1024 VAE reference, full-resolution vision and a 2880 × 1440 target.
+Spreading the same 8,192 tokens over the target's spatial extent lowered median
+opacity from 156 to 138. Duplicating the tokens at their existing positions lowered
+it to 114. The encoded VAE values matched across these two interventions. The first
+duplicate-token attempt stopped at 7.93 GiB available RAM and produced no prediction.
+Using the single-copy encoder gave identical retained text and completed the control.
+The direct whole-reference comparison above establishes the larger effect on the
+original scene and includes the final image.
+[Step-one predictions](panorama-station-reference-tokens.jpg) · [Controls and failed attempts](../lab/results/20261118-station-reference-tokens.json)
+
+```powershell
+python tools/trace_panorama_denoising.py run --crossed-reference aligned-vae
+python tools/trace_panorama_denoising.py run --crossed-reference double-vae
+python tools/trace_panorama_denoising.py run --crossed-reference whole-vae
+python tools/trace_panorama_denoising.py run --whole-vae-full
+```
