@@ -254,5 +254,968 @@
       "reason": "memory-pressure",
       "stalled_at_progress": null
     }
-  ]
+  ],
+  "cold_memory_profile": {
+    "run": "profile-cold-2026-11-18T233524_0000",
+    "source": {
+      "head": "da62af4f35af5d0420be64c9d786441628b5f70b",
+      "code": {
+        "backend": "41b87d2b35674ca5c635497863f381edca5639dd",
+        "tools": "820bb10f918968f9c12be467a2f7adc1fb40b7b9",
+        "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
+        "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+        "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+        "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+        "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+      },
+      "dirty": []
+    },
+    "started": "2026-11-18T23:35:25+00:00",
+    "host": {
+      "os": "Windows-11-10.0.26200-SP0",
+      "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+      "ram_gib": 63.8,
+      "packages": {
+        "python": "3.12.14",
+        "torch": "2.14.0+cu130",
+        "diffusers": "0.43.0",
+        "transformers": "5.17.0",
+        "accelerate": "1.15.0",
+        "safetensors": "0.8.0",
+        "comfy-kitchen": "0.2.35",
+        "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+        "numpy": "2.5.3",
+        "pillow": "12.3.0",
+        "av": null
+      },
+      "gpu": {
+        "name": "NVIDIA GeForce RTX 3080",
+        "driver": "610.88",
+        "memory_gib": 10.0,
+        "compute_capability": [
+          8,
+          6
+        ]
+      }
+    },
+    "manifest_sha256": "c7696238ef6b95c1a318aa1403bbdad44c919607b2d9f11c0102083adda18a3f",
+    "source_sha256": "2c5b79fce51335c91329b87da4147824d826e3f26ec1b420f54c07a8b92db31c",
+    "diagnostic_only": true,
+    "method": "Only the first trial of the original frozen two-trial program ran. The lab used its production isolated queue and its 8 GiB stop condition. A separate process sampled the backend working set, private bytes and system available RAM every 0.5 seconds; the Python instrumentation also captured the same counters at phase boundaries. Times are seconds from immediately before creating Studio. Extremes in a phase may occur at different observations. Unclosed spans end at process termination.",
+    "probe_sha256": "0ab78b86a334c0537cd93ad66a9681869257db586815edf17d3dd35b94221d6b",
+    "limits": "Installing the Python probes imports the observed engine modules before server.main. The previous uninstrumented stop has no phase trace or pre-launch RAM reading. This single cold diagnostic cannot identify that run's stop phase or establish a same-backend repeat.",
+    "ambient_units": "GiB; free is system-wide available RAM, rss is backend working set, private is backend private committed memory.",
+    "backend_pid": 26416,
+    "sample_count": 1273,
+    "memory_floor_gib": 8,
+    "attempt": {
+      "job": 381,
+      "trial": "station-whole-reference-3ae9acf3cae8-r0",
+      "seconds": 673.7,
+      "status": "done",
+      "warmth": "cold-load",
+      "reason": null,
+      "host": {
+        "device_peak_used_gib": 5.715412139892578,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 13.113059997558594,
+        "system_ram_available_min_gib": 10.38199234008789,
+        "process_dedicated_peak_gib": 2.956432342529297,
+        "process_shared_peak_gib": 0.080078125
+      },
+      "timings": {
+        "phases": {
+          "model load": 67.896,
+          "text encode": 12.555,
+          "vae encode": 1.073,
+          "sampling": 438.498,
+          "vae decode": 20.659,
+          "tagging": 62.576
+        },
+        "steps": 25,
+        "total": 616.533,
+        "other": 13.276,
+        "peak_vram_gib": 2.29,
+        "memory": {
+          "peak_reserved_gib": 2.7,
+          "resident_allocated_gib": 0.01,
+          "resident_reserved_gib": 0.04
+        }
+      },
+      "artifact": 287,
+      "stored_tags": 42,
+      "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34"
+    },
+    "lowest_observation": {
+      "phase": "model load / load_transformer / fill",
+      "seconds": 154.257,
+      "free": 10.3599,
+      "rss": 12.9864,
+      "private": 18.1218
+    },
+    "interrupted_span": [],
+    "by_phase": {
+      "between marked phases": {
+        "observations": 126,
+        "min_free_gib": 10.8307,
+        "peak_rss_gib": 12.6389,
+        "peak_private_gib": 18.0203
+      },
+      "backend imports": {
+        "observations": 32,
+        "min_free_gib": 23.2356,
+        "peak_rss_gib": 0.677,
+        "peak_private_gib": 1.2838
+      },
+      "unload": {
+        "observations": 2,
+        "min_free_gib": 22.6119,
+        "peak_rss_gib": 0.6887,
+        "peak_private_gib": 1.2943
+      },
+      "model load": {
+        "observations": 6,
+        "min_free_gib": 10.3612,
+        "peak_rss_gib": 13.1144,
+        "peak_private_gib": 18.396
+      },
+      "model load / load": {
+        "observations": 74,
+        "min_free_gib": 21.2003,
+        "peak_rss_gib": 1.6404,
+        "peak_private_gib": 2.708
+      },
+      "model load / load / configure_offload": {
+        "observations": 3,
+        "min_free_gib": 21.3854,
+        "peak_rss_gib": 1.5489,
+        "peak_private_gib": 2.6172
+      },
+      "model load / encoder": {
+        "observations": 6,
+        "min_free_gib": 13.3027,
+        "peak_rss_gib": 9.8219,
+        "peak_private_gib": 10.8771
+      },
+      "model load / encoder / fill": {
+        "observations": 18,
+        "min_free_gib": 13.8794,
+        "peak_rss_gib": 9.2413,
+        "peak_private_gib": 10.2953
+      },
+      "model load / encoder / configure_offload": {
+        "observations": 3,
+        "min_free_gib": 13.3027,
+        "peak_rss_gib": 9.8219,
+        "peak_private_gib": 10.8771
+      },
+      "text encode": {
+        "observations": 26,
+        "min_free_gib": 12.6005,
+        "peak_rss_gib": 10.7522,
+        "peak_private_gib": 16.9699
+      },
+      "model load / load_transformer": {
+        "observations": 2,
+        "min_free_gib": 10.3612,
+        "peak_rss_gib": 13.1144,
+        "peak_private_gib": 18.396
+      },
+      "model load / load_transformer / transformer_model": {
+        "observations": 4,
+        "min_free_gib": 12.6318,
+        "peak_rss_gib": 10.7381,
+        "peak_private_gib": 16.9544
+      },
+      "model load / load_transformer / fill": {
+        "observations": 38,
+        "min_free_gib": 10.3599,
+        "peak_rss_gib": 13.1128,
+        "peak_private_gib": 18.2472
+      },
+      "model load / load_transformer / attach_lora": {
+        "observations": 2,
+        "min_free_gib": 10.3652,
+        "peak_rss_gib": 13.1144,
+        "peak_private_gib": 18.396
+      },
+      "model load / load_transformer / configure_offload": {
+        "observations": 2,
+        "min_free_gib": 10.3612,
+        "peak_rss_gib": 13.1144,
+        "peak_private_gib": 18.396
+      },
+      "vae encode": {
+        "observations": 4,
+        "min_free_gib": 10.9557,
+        "peak_rss_gib": 12.5313,
+        "peak_private_gib": 18.0341
+      },
+      "sampling": {
+        "observations": 847,
+        "min_free_gib": 10.9796,
+        "peak_rss_gib": 12.5112,
+        "peak_private_gib": 20.0951
+      },
+      "vae decode": {
+        "observations": 42,
+        "min_free_gib": 14.2565,
+        "peak_rss_gib": 9.8266,
+        "peak_private_gib": 17.6001
+      },
+      "tagging": {
+        "observations": 116,
+        "min_free_gib": 15.0343,
+        "peak_rss_gib": 9.6278,
+        "peak_private_gib": 14.9145
+      },
+      "tagging / _build": {
+        "observations": 10,
+        "min_free_gib": 15.0946,
+        "peak_rss_gib": 9.6495,
+        "peak_private_gib": 16.5289
+      }
+    },
+    "boundaries": [
+      {
+        "event": "before lab startup",
+        "transition": "point",
+        "seconds": -0.842,
+        "free": 23.8422
+      },
+      {
+        "event": "before Studio process",
+        "transition": "point",
+        "seconds": 0.0,
+        "free": 24.057
+      },
+      {
+        "event": "backend imports",
+        "transition": "enter",
+        "seconds": 0.299,
+        "free": 24.007,
+        "rss": 0.0276,
+        "private": 0.017
+      },
+      {
+        "event": "backend imports",
+        "transition": "exit",
+        "seconds": 16.016,
+        "free": 23.2356,
+        "rss": 0.677,
+        "private": 1.2838
+      },
+      {
+        "event": "unload",
+        "transition": "enter",
+        "seconds": 73.892,
+        "free": 22.6191,
+        "rss": 0.6887,
+        "private": 1.2943
+      },
+      {
+        "event": "unload",
+        "transition": "exit",
+        "seconds": 74.076,
+        "free": 22.6119,
+        "rss": 0.6887,
+        "private": 1.2943
+      },
+      {
+        "event": "model load",
+        "transition": "enter",
+        "seconds": 74.114,
+        "free": 22.5923,
+        "rss": 0.7046,
+        "private": 1.3099
+      },
+      {
+        "event": "load",
+        "transition": "enter",
+        "seconds": 74.224,
+        "free": 22.4977,
+        "rss": 0.7907,
+        "private": 1.5828
+      },
+      {
+        "event": "configure_offload",
+        "transition": "enter",
+        "seconds": 110.499,
+        "free": 21.4158,
+        "rss": 1.5486,
+        "private": 2.6172
+      },
+      {
+        "event": "configure_offload",
+        "transition": "exit",
+        "seconds": 110.558,
+        "free": 21.3854,
+        "rss": 1.5489,
+        "private": 2.6172
+      },
+      {
+        "event": "load",
+        "transition": "exit",
+        "seconds": 112.01,
+        "free": 21.2003,
+        "rss": 1.6404,
+        "private": 2.708
+      },
+      {
+        "event": "model load",
+        "transition": "exit",
+        "seconds": 112.011,
+        "free": 21.2041,
+        "rss": 1.6404,
+        "private": 2.708
+      },
+      {
+        "event": "model load",
+        "transition": "enter",
+        "seconds": 112.215,
+        "free": 21.1073,
+        "rss": 1.7177,
+        "private": 2.7848
+      },
+      {
+        "event": "encoder",
+        "transition": "enter",
+        "seconds": 112.218,
+        "free": 21.1054,
+        "rss": 1.7177,
+        "private": 2.7848
+      },
+      {
+        "event": "fill",
+        "transition": "enter",
+        "seconds": 114.347,
+        "free": 21.1772,
+        "rss": 1.6889,
+        "private": 2.7339
+      },
+      {
+        "event": "fill",
+        "transition": "exit",
+        "seconds": 122.497,
+        "free": 13.8794,
+        "rss": 9.2413,
+        "private": 10.2953
+      },
+      {
+        "event": "configure_offload",
+        "transition": "enter",
+        "seconds": 122.868,
+        "free": 13.3055,
+        "rss": 9.8215,
+        "private": 10.8761
+      },
+      {
+        "event": "configure_offload",
+        "transition": "exit",
+        "seconds": 122.89,
+        "free": 13.3027,
+        "rss": 9.8219,
+        "private": 10.8771
+      },
+      {
+        "event": "encoder",
+        "transition": "exit",
+        "seconds": 122.891,
+        "free": 13.3027,
+        "rss": 9.8219,
+        "private": 10.8771
+      },
+      {
+        "event": "model load",
+        "transition": "exit",
+        "seconds": 122.891,
+        "free": 13.3027,
+        "rss": 9.8219,
+        "private": 10.8771
+      },
+      {
+        "event": "text encode",
+        "transition": "enter",
+        "seconds": 122.892,
+        "free": 13.3027,
+        "rss": 9.8219,
+        "private": 10.8771
+      },
+      {
+        "event": "text encode",
+        "transition": "exit",
+        "seconds": 135.448,
+        "free": 12.6005,
+        "rss": 10.7522,
+        "private": 16.9699
+      },
+      {
+        "event": "model load",
+        "transition": "enter",
+        "seconds": 135.778,
+        "free": 12.6311,
+        "rss": 10.7381,
+        "private": 16.9544
+      },
+      {
+        "event": "load_transformer",
+        "transition": "enter",
+        "seconds": 135.78,
+        "free": 12.6317,
+        "rss": 10.7381,
+        "private": 16.9544
+      },
+      {
+        "event": "transformer_model",
+        "transition": "enter",
+        "seconds": 135.781,
+        "free": 12.6318,
+        "rss": 10.7381,
+        "private": 16.9544
+      },
+      {
+        "event": "transformer_model",
+        "transition": "exit",
+        "seconds": 136.519,
+        "free": 17.0278,
+        "rss": 6.3521,
+        "private": 11.4747
+      },
+      {
+        "event": "fill",
+        "transition": "enter",
+        "seconds": 136.524,
+        "free": 17.0264,
+        "rss": 6.3521,
+        "private": 11.4747
+      },
+      {
+        "event": "fill",
+        "transition": "exit",
+        "seconds": 154.892,
+        "free": 10.3897,
+        "rss": 13.1128,
+        "private": 18.2472
+      },
+      {
+        "event": "attach_lora",
+        "transition": "enter",
+        "seconds": 154.893,
+        "free": 10.3897,
+        "rss": 13.1128,
+        "private": 18.2472
+      },
+      {
+        "event": "attach_lora",
+        "transition": "exit",
+        "seconds": 155.195,
+        "free": 10.3652,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "configure_offload",
+        "transition": "enter",
+        "seconds": 155.195,
+        "free": 10.3652,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "configure_offload",
+        "transition": "exit",
+        "seconds": 155.211,
+        "free": 10.3612,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "load_transformer",
+        "transition": "exit",
+        "seconds": 155.212,
+        "free": 10.3612,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "model load",
+        "transition": "exit",
+        "seconds": 155.213,
+        "free": 10.3612,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "vae encode",
+        "transition": "enter",
+        "seconds": 155.301,
+        "free": 11.0414,
+        "rss": 12.4296,
+        "private": 17.0183
+      },
+      {
+        "event": "vae encode",
+        "transition": "exit",
+        "seconds": 156.387,
+        "free": 10.978,
+        "rss": 12.5109,
+        "private": 18.0318
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 156.409,
+        "free": 10.9796,
+        "rss": 12.5112,
+        "private": 18.0319
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 177.209,
+        "free": 12.4504,
+        "rss": 10.8211,
+        "private": 18.0631
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 177.214,
+        "free": 12.4499,
+        "rss": 10.8211,
+        "private": 18.0631
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 189.714,
+        "free": 13.2214,
+        "rss": 10.1662,
+        "private": 17.4047
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 189.72,
+        "free": 13.219,
+        "rss": 10.1663,
+        "private": 17.4047
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 213.785,
+        "free": 13.493,
+        "rss": 9.9324,
+        "private": 17.4048
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 213.791,
+        "free": 13.4951,
+        "rss": 9.9324,
+        "private": 17.4048
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 240.166,
+        "free": 13.4612,
+        "rss": 9.9324,
+        "private": 17.4048
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 240.169,
+        "free": 13.4592,
+        "rss": 9.9324,
+        "private": 17.4048
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 267.259,
+        "free": 13.4093,
+        "rss": 9.8545,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 267.265,
+        "free": 13.4098,
+        "rss": 9.8545,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 284.887,
+        "free": 13.7125,
+        "rss": 9.8546,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 284.889,
+        "free": 13.7125,
+        "rss": 9.8546,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 299.37,
+        "free": 13.54,
+        "rss": 9.8546,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 301.142,
+        "free": 13.5776,
+        "rss": 9.8547,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 319.015,
+        "free": 13.3216,
+        "rss": 9.8235,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 319.027,
+        "free": 13.3237,
+        "rss": 9.8235,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 333.045,
+        "free": 14.2422,
+        "rss": 9.8238,
+        "private": 17.4053
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 333.812,
+        "free": 14.3982,
+        "rss": 9.8238,
+        "private": 17.4053
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 355.837,
+        "free": 13.9828,
+        "rss": 9.8239,
+        "private": 17.4055
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 355.841,
+        "free": 13.9832,
+        "rss": 9.8239,
+        "private": 17.4055
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 369.821,
+        "free": 14.1662,
+        "rss": 9.8239,
+        "private": 17.4055
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 370.088,
+        "free": 14.2495,
+        "rss": 9.8239,
+        "private": 17.4055
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 386.681,
+        "free": 13.9069,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 386.684,
+        "free": 13.9078,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 398.316,
+        "free": 14.362,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 398.318,
+        "free": 14.3682,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 407.908,
+        "free": 14.2742,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 409.31,
+        "free": 14.2455,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 422.743,
+        "free": 14.061,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 422.753,
+        "free": 14.0612,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 439.442,
+        "free": 14.0466,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 439.454,
+        "free": 14.0455,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 453.212,
+        "free": 13.7925,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 453.229,
+        "free": 13.7931,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 484.924,
+        "free": 13.7714,
+        "rss": 9.8233,
+        "private": 17.4047
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 484.97,
+        "free": 13.7717,
+        "rss": 9.8233,
+        "private": 17.4047
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 499.197,
+        "free": 13.7277,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 499.438,
+        "free": 13.7201,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 530.247,
+        "free": 13.6823,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 530.254,
+        "free": 13.6822,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 546.246,
+        "free": 13.6008,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 548.706,
+        "free": 13.7026,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 565.408,
+        "free": 13.8045,
+        "rss": 9.8235,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 565.409,
+        "free": 13.8045,
+        "rss": 9.8235,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 579.381,
+        "free": 14.2942,
+        "rss": 9.8079,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 579.39,
+        "free": 14.281,
+        "rss": 9.8079,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 592.846,
+        "free": 14.3877,
+        "rss": 9.808,
+        "private": 17.4053
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 592.849,
+        "free": 14.3879,
+        "rss": 9.808,
+        "private": 17.4053
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 605.466,
+        "free": 14.6291,
+        "rss": 9.8081,
+        "private": 17.4054
+      },
+      {
+        "event": "vae decode",
+        "transition": "enter",
+        "seconds": 605.469,
+        "free": 14.6224,
+        "rss": 9.8081,
+        "private": 17.4054
+      },
+      {
+        "event": "vae decode",
+        "transition": "exit",
+        "seconds": 626.134,
+        "free": 14.8822,
+        "rss": 9.8266,
+        "private": 17.6001
+      },
+      {
+        "event": "tagging",
+        "transition": "enter",
+        "seconds": 627.838,
+        "free": 15.1328,
+        "rss": 9.609,
+        "private": 14.9067
+      },
+      {
+        "event": "_build",
+        "transition": "enter",
+        "seconds": 634.234,
+        "free": 15.1024,
+        "rss": 9.6284,
+        "private": 14.691
+      },
+      {
+        "event": "_build",
+        "transition": "exit",
+        "seconds": 638.253,
+        "free": 15.1212,
+        "rss": 9.6495,
+        "private": 16.5289
+      },
+      {
+        "event": "tagging",
+        "transition": "exit",
+        "seconds": 690.415,
+        "free": 20.044,
+        "rss": 4.7083,
+        "private": 6.3446
+      },
+      {
+        "event": "after lab shutdown",
+        "transition": "point",
+        "seconds": 693.359,
+        "free": 24.6451
+      }
+    ]
+  }
 }
