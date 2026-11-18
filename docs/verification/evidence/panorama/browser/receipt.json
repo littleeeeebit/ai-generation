@@ -1,7 +1,7 @@
 {
   "flow": "panorama-still-browser",
-  "head": "db43db768ba11db4673974448d82c80249852fba",
-  "build_head": "db43db768ba11db4673974448d82c80249852fba",
+  "head": "489a82dbde86e84a556ce79865589bfc2814169a",
+  "build_head": "489a82dbde86e84a556ce79865589bfc2814169a",
   "environment_id": "windows-rtx3080-isolated-panorama",
   "test_scope": "synthetic-panorama-native-edit",
   "browser_tool": "playwright-chromium",
@@ -10,7 +10,7 @@
       "id": "generation",
       "expected": "A native edit returns a generated asset to its saved capture geometry and exports it",
       "pass": true,
-      "actual": "Capture 9 edited by native job 11 in 126.554s; generated asset 11 returned at saved camera; export SHA256 3a5d636fd0b4385f96996cee092dd7031f72ce995b939fd8d9b1fa5c35fc32fc"
+      "actual": "Capture 9 edited by native job 11 in 115.083s; generated asset 11 returned at saved camera; export SHA256 241ac959f933e12d622dcd8284d57ce29a13e4be8794fc90faf9a49ed1f274a3"
     },
     {
       "id": "geometry",
@@ -34,7 +34,7 @@
       "id": "identity",
       "expected": "The real editor and its API run on the requested build and isolated host",
       "pass": true,
-      "actual": "browser 149.0.7827.55, Windows-11-10.0.26200-SP0, Python 3.12.14, API port 8765, PID 20340, build db43db768ba11db4673974448d82c80249852fba, JS SHA256 35ea246427dc5a22557a6f44b5b2e1e61224c82361a63ce0c192700a89c03514, native SHA256 None"
+      "actual": "browser 149.0.7827.55, Windows-11-10.0.26200-SP0, Python 3.12.14, API port 8765, PID 25120, build 489a82dbde86e84a556ce79865589bfc2814169a, JS SHA256 35ea246427dc5a22557a6f44b5b2e1e61224c82361a63ce0c192700a89c03514, native SHA256 None"
     },
     {
       "id": "cleanup",
@@ -63,7 +63,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -78,67 +78,67 @@
     },
     {
       "method": "PUT",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "PUT",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/capture",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/capture",
       "status": 200
     },
     {
@@ -148,187 +148,202 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/history",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/captures",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "PUT",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/reinsert",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/reinsert",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/export",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/export",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/seam",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/seam",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "PUT",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/fork",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/fork",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/captures",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/history",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/edits",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/preview",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/preview",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/preview",
       "status": 200
     },
     {
       "method": "PUT",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/history",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/captures",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "PUT",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/captures",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/history",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/edits",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/preview",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/6192b7f8b1f44b9a985d0ea4211e6e24/preview",
+      "url": "/panoramas/f0fac27a12384e738fc36a0f9848661f/preview",
       "status": 200
     },
     {
@@ -338,102 +353,102 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/captures",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/history",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/edits",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/preview",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/preview",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/preview",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/captures",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/history",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "PUT",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/captures",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/history",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/edits",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/preview",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/preview",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/preview",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/captures",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/history",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/history",
       "status": 200
     },
     {
@@ -443,57 +458,57 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/b9437fa263854595b6aa232b5ae0e333/edits",
+      "url": "/panoramas/5f5391a48c944327b964154fe0c15c31/edits",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/captures",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/history",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/captures",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/history",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/04ab0c1a16c14398ae7844b309775b0b/edits",
+      "url": "/panoramas/47012b222c2140da863989b42e2f4e53/edits",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/captures",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/history",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
@@ -503,42 +518,42 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/67117910738e4243b82cb725ca793d08",
+      "url": "/panoramas/1b83b2e279084291938c5d434941a433",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/67117910738e4243b82cb725ca793d08/captures",
+      "url": "/panoramas/1b83b2e279084291938c5d434941a433/history",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/67117910738e4243b82cb725ca793d08/history",
+      "url": "/panoramas/1b83b2e279084291938c5d434941a433/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/67117910738e4243b82cb725ca793d08/edits",
+      "url": "/panoramas/1b83b2e279084291938c5d434941a433/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/generate",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/generate",
       "status": 422
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/generate",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/generate",
       "status": 422
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/generate",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/generate",
       "status": 422
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/generate",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/generate",
       "status": 422
     },
     {
@@ -568,7 +583,7 @@
     },
     {
       "method": "GET",
-      "url": "/artifacts/6/poster",
+      "url": "/artifacts/1/poster",
       "status": 200
     },
     {
@@ -578,7 +593,7 @@
     },
     {
       "method": "GET",
-      "url": "/artifacts/1/poster",
+      "url": "/artifacts/6/poster",
       "status": 200
     },
     {
@@ -608,17 +623,17 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/captures",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/history",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/history",
       "status": 200
     },
     {
@@ -628,22 +643,22 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "PUT",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/capture",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
@@ -653,37 +668,22 @@
     },
     {
       "method": "PUT",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -693,7 +693,12 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -703,12 +708,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -718,12 +718,42 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/generate",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/generate",
       "status": 200
     },
     {
@@ -733,7 +763,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -748,77 +778,12 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -838,7 +803,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -848,7 +813,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -863,7 +828,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -878,7 +843,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -888,7 +853,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -903,7 +868,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -913,7 +878,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -928,7 +893,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -943,7 +908,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -953,7 +918,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -968,7 +933,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -978,7 +943,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -993,7 +958,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1008,7 +973,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1018,47 +983,7 @@
     },
     {
       "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1073,57 +998,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1138,7 +1013,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1148,22 +1023,7 @@
     },
     {
       "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1178,7 +1038,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1188,7 +1048,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1203,32 +1063,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1243,7 +1078,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1253,7 +1088,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1268,7 +1103,167 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11/artifacts",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
@@ -1282,28 +1277,23 @@
       "status": 200
     },
     {
-      "method": "GET",
-      "url": "/jobs/11",
+      "method": "POST",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/reinsert",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/jobs/11/artifacts",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/reinsert",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/preview",
       "status": 200
     },
     {
@@ -1313,22 +1303,12 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/preview",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/edits",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/275401dbd4b8457a91c0326853bf6472/export",
+      "url": "/panoramas/b082b6ddaed64f00a1c8e73959e640fd/export",
       "status": 200
     }
   ]
