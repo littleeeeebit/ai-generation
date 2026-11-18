@@ -9,6 +9,7 @@ import socket
 import sqlite3
 import sys
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -46,6 +47,21 @@ def check_rejections(root, stage):
     finally:
         db.close()
     return f"Four 422 responses; the same {len(before[0])} artifact rows, {len(before[1])} jobs and {len(before[2])} output files after each request"
+
+
+def native_backend(owner, shared):
+    native = psutil.Process(owner.pid)
+    deadline = time.monotonic() + 150
+    while time.monotonic() < deadline and owner.poll() is None:
+        for child in native.children():
+            if child.name().lower() != "python.exe" or "studio.server" not in child.cmdline():
+                continue
+            for connection in child.net_connections("tcp"):
+                if connection.status == "LISTEN" and connection.laddr.ip == "127.0.0.1":
+                    shared.ready(f"http://127.0.0.1:{connection.laddr.port}/health", owner, 30)
+                    return child
+        time.sleep(.25)
+    raise RuntimeError("The native application's Python child did not open its API")
 
 
 def run(shared, surface):
@@ -95,6 +111,7 @@ def run(shared, surface):
                        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9223")
             owner = runtime.start([str(exe)], "native.txt")
             shared.ready("http://127.0.0.1:9223/json/version", owner, 120)
+            api_process = native_backend(owner, shared)
         else:
             owner = runtime.start([sys.executable, "-m", "studio.server", "--port", "8765"], "api.txt")
             shared.ready("http://127.0.0.1:8765/health", owner, 120)
@@ -110,6 +127,8 @@ def run(shared, surface):
         listener, = [c.pid for c in psutil.net_connections("tcp") if c.status == "LISTEN" and c.laddr.port == url.port]
         child = psutil.Process(listener)
         assert child.pid == owner.pid or (desktop and owner.pid in [p.pid for p in child.parents()])
+        if desktop:
+            assert child == api_process
         assert Path(child.exe()).resolve() == Path(sys.executable).resolve()
         assert child.environ()["STUDIO_DATA_DIR"] == str(root / "data")
         assert (root / "data/studio.db").is_file()
@@ -117,11 +136,13 @@ def run(shared, surface):
     finally:
         runtime.close()
     assert all(p.poll() is not None for p in runtime.processes)
+    if desktop:
+        api_process.wait(timeout=30)
     flow_id = "panorama-still-" + surface
     flow = next(f for f in json.loads((repo / "verification.json").read_text())["flows"] if f["id"] == flow_id)
     actuals = {"geometry": f"Reloaded capture at 179° yaw and 20° roll, moved to 50°, verified returned camera, mask strokes, PNG export and seam masks; {stage['widths']}",
                "rejections": rejected,
-               "ownership": "New scene and its revision history remained selected after all three older GET responses arrived",
+               "ownership": "Create, select and legacy import each kept their chosen scene and history after all three older GET responses arrived",
                "identity": f"{surface} {stage['browser']}, {platform.platform()}, Python {platform.python_version()}, API port {url.port}, PID {listener}, build {head}, JS SHA256 {bundle}, native SHA256 {native_digest}",
                "cleanup": "Isolated synthetic store, blank settings file and owned servers closed"}
     receipt = dict(flow=flow_id, head=head, build_head=stage["head"], environment_id=environment,

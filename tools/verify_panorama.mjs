@@ -27,9 +27,17 @@ const ready = async () => { await page.getByAltText('카메라 미리보기').wa
 try {
   await page.setViewportSize({ width: 1440, height: 1000 })
   if (!desktop) await page.goto('http://localhost:5173')
-  const listing = page.waitForResponse(r => new URL(r.url()).pathname === '/panoramas' && r.request().method() === 'GET')
-  await click('파노라마')
-  const response = await listing
+  else if (registered) await page.reload()
+  const tab = page.getByRole('button', {name:'파노라마', exact:true})
+  try {
+    await tab.waitFor({timeout:90000})
+  } catch (error) {
+    throw new Error(`Editor unavailable at ${page.url()}: ${(await page.locator('body').innerText()).slice(0,500)}`, {cause:error})
+  }
+  const [response] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === '/panoramas' && r.request().method() === 'GET'),
+    click('파노라마'),
+  ])
   const host = new URL(response.url()).origin
   const buildHead = await page.locator('meta[name="verification-head"]').getAttribute('content', { timeout: 1500 }).catch(e => {
     if (registered) throw e
@@ -125,7 +133,9 @@ try {
   await page.getByLabel('스티커 선택').selectOption(stickerId)
   assert.equal(await page.getByLabel('불투명도').inputValue(), '0.4')
   if (registered) {
-    await testLatestScene(page, id, click, saved)
+    for (const next of ['create', 'select', 'import']) {
+      await testLatestScene(page, id, detached, next, click, saved)
+    }
     assert.ok(requests.some(r => r.method === 'POST' && r.url.endsWith('/capture') && r.status === 200))
     assert.ok(requests.some(r => r.method === 'POST' && r.url.endsWith('/reinsert') && r.status === 200))
     assert.deepEqual(requests.filter(r => r.status >= 400), [])
@@ -138,14 +148,21 @@ try {
   console.log(JSON.stringify({ status: 'passed', scene: id, actions: actions.length, widths, errors }))
 } finally { await browser.close() }
 
-async function testLatestScene(page, previous, click, saved) {
+async function testLatestScene(page, previous, detached, next, click, saved) {
   // Hold the three real scene reads at the browser, then let their results arrive after creation.
+  if (next === 'import') {
+    await page.getByText('레거시 state_json 가져오기', {exact:true}).click()
+    await page.getByLabel('레거시 상태 파일').setInputFiles({
+      name:'test-scene.json', mimeType:'application/json', buffer:Buffer.from('{"version":1,"stickers":[]}'),
+    })
+    await page.getByRole('button', {name:'상태 가져오기', exact:true}).waitFor()
+  }
   await page.evaluate(id => {
     const fetchOriginal = window.fetch.bind(window)
     const urls = new Set(['', '/captures', '/history'].map(s => '/panoramas/' + id + s))
     let resume
     const hold = new Promise(resolve => { resume = resolve })
-    const delayed = window.panoramaReads = { arrived:0, returned:0, resume }
+    const delayed = window.panoramaReads = { arrived:0, returned:0, resume, restore:() => { window.fetch = fetchOriginal } }
     window.fetch = async (...args) => {
       const response = await fetchOriginal(...args)
       if (urls.has(new URL(response.url).pathname) && (args[1]?.method ?? 'GET') === 'GET') {
@@ -159,13 +176,16 @@ async function testLatestScene(page, previous, click, saved) {
   const select = page.getByLabel('파노라마 선택')
   await select.selectOption(previous)
   await page.waitForFunction(() => window.panoramaReads.arrived === 3)
-  await click('새 파노라마')
+  if (next === 'select') await select.selectOption(detached)
+  else await click(next === 'create' ? '새 파노라마' : '상태 가져오기')
   await saved()
   const created = await select.inputValue()
   assert.ok(created && created !== previous)
+  const revisions = await page.getByLabel('저장 기록').locator('option').allTextContents()
   await page.evaluate(() => window.panoramaReads.resume())
   await page.waitForFunction(() => window.panoramaReads.returned === 3)
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  assert.equal(await select.inputValue(), created, 'Late scene reads replaced the newly created scene')
-  assert.equal(await page.getByLabel('저장 기록').locator('option').count(), 2)
+  assert.equal(await select.inputValue(), created, `Late scene reads replaced the result of ${next}`)
+  assert.deepEqual(await page.getByLabel('저장 기록').locator('option').allTextContents(), revisions)
+  await page.evaluate(() => window.panoramaReads.restore())
 }

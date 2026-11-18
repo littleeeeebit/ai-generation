@@ -15,7 +15,7 @@ from pydantic import Field, ValidationError
 from studio import panorama as pano, storage
 from studio.panorama_legacy import Import, import_scene
 from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene, now
-from studio.pipelines.panorama_edit import EditRequest, check_dimensions
+from studio.pipelines.panorama_edit import EditRequest, check_workload
 from studio.pipelines.base import ArtifactRef, Output
 from studio.settings import Settings
 
@@ -310,6 +310,7 @@ def router(settings: Settings):
         return store(request).panorama_jobs(id)
 
     def store_edit(queue, loop, payload, inputs, params, parents, mask_index):
+        pngs = [storage.encode_png(image, {"pipeline": "panorama", "request": params}) for image in inputs]
         # Reserve real IDs in a single transaction. Validation precedes every file write.
         with ExitStack() as cleanup, queue.store.transaction() as session:
             rows, refs = [], {}
@@ -330,8 +331,7 @@ def router(settings: Settings):
                 context={**queue.context, "artifacts": refs.get})
             job = Job(pipeline="panorama.edit", request_json=edit.model_dump_json())
             session.add(job)
-            for row, image in zip(rows, inputs, strict=True):
-                encoded = storage.encode_png(image, {"pipeline": row.pipeline, "request": params})
+            for row, encoded in zip(rows, pngs, strict=True):
                 row.path = storage.write_png(settings.data_dir, row.id, encoded)
                 cleanup.callback((settings.data_dir / row.path).unlink, missing_ok=True)
             session.commit()
@@ -361,9 +361,11 @@ def router(settings: Settings):
             if body.mode == "capture":
                 edit = await asyncio.to_thread(EditRequest.model_validate, payload, context=queue.context)
                 return queue.submit_validated("panorama.edit", edit)
-            check_dimensions(scene.width, scene.height, body.mode, body.cache)
             if scene.coverage != 360:
                 raise ValueError("Panorama seam repair and outpainting require a 360° panorama")
+            # Hash cold model files before rendering or acquiring SQLite's writer lock.
+            await asyncio.to_thread(check_workload, body.prompt, scene.width, scene.height, body.mode, body.cache,
+                                    queue.context.get("models_dir"))
             image, mask = await draw(request, scene)
             params = {"scene": id, "revision": body.revision}
             if body.mode == "seam":

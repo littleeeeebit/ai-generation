@@ -227,11 +227,17 @@ def test_prepared_edit_commits_files_with_job_or_rolls_back(client, settings, fa
         writes.append(write(*args))
         return writes[0]
 
+    store = client.app.state.store
+    with monkeypatch.context() as m:
+        availability = iter(([], ["synthetic-model"]))
+        m.setattr(qwen21, "missing", lambda *args: next(availability))
+        rejected = client.post(uri, json=data)
+        assert rejected.status_code == 422 and "synthetic-model" in rejected.text
+    assert store.jobs() == [] and not list(settings.outputs_dir.rglob("*.png"))
     with monkeypatch.context() as m:
         m.setattr(storage, "write_png", interrupted)
         with pytest.raises(OSError, match="interrupted write"):
             client.post(uri, json=data)
-    store = client.app.state.store
     assert store.jobs() == [] and not list(settings.outputs_dir.rglob("*.png"))
     result = client.post(uri, json=data)
     assert result.status_code == 200, result.text

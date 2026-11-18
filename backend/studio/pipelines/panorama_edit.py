@@ -12,7 +12,9 @@ from studio.pipelines.anima_base import artifact
 from studio.pipelines.base import ArtifactRef, Output
 
 
-def check_dimensions(w, h, mode, cache):
+def check_workload(prompt, w, h, mode, cache, models):
+    if not prompt.strip():
+        raise ValueError("Describe the edit")
     if min(w, h) < 64:
         raise ValueError("Native Qwen editing requires sides of at least 64 pixels")
     rw, rh = qwen21.reference_size(w, h)
@@ -22,6 +24,10 @@ def check_dimensions(w, h, mode, cache):
         raise ValueError("This Qwen implementation is bounded to 4 megapixels; the requested workload remains unverified")
     if cache and rw * rh > 2_097_152:
         raise ValueError("Condition caching is bounded to 2 megapixels on 10 GB; disable the cache for this workload")
+    if models is None:
+        raise ValueError("Model directory is unavailable")
+    if missing := qwen21.missing(Path(models), mode == "outpaint"):
+        raise ValueError("Missing pinned Qwen models: " + ", ".join(missing) + "; open Models to recover")
 
 
 class EditRequest(Model):
@@ -41,20 +47,13 @@ class EditRequest(Model):
 
     @model_validator(mode="after")
     def inputs(self, info: ValidationInfo):
-        if not self.prompt.strip():
-            raise ValueError("Describe the edit")
         self._source = artifact(info, self.source, "image", "source")
         w, h = self._source.width, self._source.height
-        check_dimensions(w, h, self.mode, self.cache)
         if self.mask is not None:
             self._mask = artifact(info, self.mask, "mask", "mask")
             if (self._mask.width, self._mask.height) != (w, h):
                 raise ValueError("Mask dimensions differ from the captured image")
-        models = (info.context or {}).get("models_dir")
-        if models is None:
-            raise ValueError("Model directory is unavailable")
-        if missing := qwen21.missing(Path(models), self.mode == "outpaint"):
-            raise ValueError("Missing pinned Qwen models: " + ", ".join(missing) + "; open Models to recover")
+        check_workload(self.prompt, w, h, self.mode, self.cache, (info.context or {}).get("models_dir"))
         return self
 
 
