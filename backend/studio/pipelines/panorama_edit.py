@@ -12,6 +12,18 @@ from studio.pipelines.anima_base import artifact
 from studio.pipelines.base import ArtifactRef, Output
 
 
+def check_dimensions(w, h, mode, cache):
+    if min(w, h) < 64:
+        raise ValueError("Native Qwen editing requires sides of at least 64 pixels")
+    rw, rh = qwen21.reference_size(w, h)
+    if mode == "seam" and (rw, rh) != (w, h):
+        raise ValueError("Seam repair requires aligned dimensions to preserve the saved pixel offset")
+    if max(w * h, rw * rh) > 4_194_304:
+        raise ValueError("This Qwen implementation is bounded to 4 megapixels; the requested workload remains unverified")
+    if cache and rw * rh > 2_097_152:
+        raise ValueError("Condition caching is bounded to 2 megapixels on 10 GB; disable the cache for this workload")
+
+
 class EditRequest(Model):
     source: int = Field(gt=0)
     mask: int | None = Field(None, gt=0)
@@ -33,15 +45,7 @@ class EditRequest(Model):
             raise ValueError("Describe the edit")
         self._source = artifact(info, self.source, "image", "source")
         w, h = self._source.width, self._source.height
-        if min(w, h) < 64:
-            raise ValueError("Native Qwen editing requires sides of at least 64 pixels")
-        rw, rh = qwen21.reference_size(w, h)
-        if self.mode == "seam" and (rw, rh) != (w, h):
-            raise ValueError("Seam repair requires aligned dimensions to preserve the saved pixel offset")
-        if max(w * h, rw * rh) > 4_194_304:
-            raise ValueError("This Qwen implementation is bounded to 4 megapixels; the requested workload remains unverified")
-        if self.cache and rw * rh > 2_097_152:
-            raise ValueError("Condition caching is bounded to 2 megapixels on 10 GB; disable the cache for this workload")
+        check_dimensions(w, h, self.mode, self.cache)
         if self.mask is not None:
             self._mask = artifact(info, self.mask, "mask", "mask")
             if (self._mask.width, self._mask.height) != (w, h):

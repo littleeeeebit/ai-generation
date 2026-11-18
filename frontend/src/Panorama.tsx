@@ -62,11 +62,14 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   }
 
   useEffect(() => {
-    const ticket = ++generation.current
-    request<Saved[]>('').then((rows) => { if (ticket === generation.current) setScenes(rows) }).catch((e) => {
-      if (ticket === generation.current) setError(String(e))
+    let mounted = true
+    const ticket = generation.current
+    request<Saved[]>('').then((rows) => {
+      if (mounted) setScenes((current) => [...current, ...rows.filter((row) => !current.some((s) => s.id === row.id))])
+    }).catch((e) => {
+      if (mounted && ticket === generation.current) setError(String(e))
     })
-    return () => { generation.current++ }
+    return () => { mounted = false; generation.current++ }
     // The backend URL is fixed for this screen's lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [host])
@@ -123,8 +126,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     } catch (e) { if (ticket === generation.current) setError(String(e)) }
   }
 
-  async function action(fn: (ticket: number) => Promise<void>) {
-    const ticket = generation.current
+  async function action(fn: (ticket: number) => Promise<void>, ticket = generation.current) {
     setBusy(true); setError('')
     try { await fn(ticket) } catch (e) { if (ticket === generation.current) setError(String(e)) }
     finally { if (ticket === generation.current) setBusy(false) }
@@ -220,7 +222,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
       <Button size="sm" disabled={busy || dirty} onClick={() => void action(async (ticket) => {
         const next = await request<Saved>('', 'POST', {})
         if (ticket === generation.current) { accept(next); setCaptures([]); setCaptureId(''); setHistory([next]); setSelected(''); setUndo([]); setRedo([]); setExports([]) }
-      })}>새 파노라마</Button>
+      }, ++generation.current)}>새 파노라마</Button>
       <select aria-label="파노라마 선택" className={`${field} max-w-full`} value={saved?.id ?? ''} disabled={dirty}
         onChange={(e) => void open(e.target.value)}><option value="" disabled>파노라마 선택</option>{scenes.map((s) => <option key={s.id} value={s.id}>{s.scene.title}</option>)}</select>
       {scene && <><Button size="sm" disabled={!dirty || busy} onClick={() => void action(async (ticket) => { await persist(ticket) })}>저장</Button>
@@ -228,12 +230,12 @@ export function Panorama({ onModels }: { onModels: () => void }) {
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async (ticket) => {
           const next = await request<Saved>('', 'POST', { ...scene, upstream: null, title: `${scene.title.slice(0, 95)} 복제` })
           if (ticket === generation.current) await open(next.id)
-        })}>장면 복제</Button>
+        }, ++generation.current)}>장면 복제</Button>
         <Button size="sm" variant="outline" disabled={busy} title="원본 장면의 변경을 이어받고 개별 수정은 유지합니다" onClick={() => void action(async (ticket) => {
           const current = dirty ? await persist(ticket) : saved!
           const next = await request<Saved>(`/${current.id}/fork?revision=${current.revision}`, 'POST')
           if (ticket === generation.current) await open(next.id)
-        })}>연결 복제</Button>
+        }, ++generation.current)}>연결 복제</Button>
         {scene.upstream && <span className="text-xs text-muted-foreground">연결 원본 · {scenes.find((s) => s.id === scene.upstream?.id)?.scene.title ?? scene.upstream.id}</span>}
         <Button size="sm" variant="outline" disabled={!undo.length || busy} onClick={() => { setRedo((rows) => [scene, ...rows]); setScene(undo.at(-1)!); setUndo(undo.slice(0, -1)) }}>실행 취소</Button>
         <Button size="sm" variant="outline" disabled={!redo.length || busy} onClick={() => { setUndo((rows) => [...rows, scene]); setScene(redo[0]); setRedo(redo.slice(1)) }}>다시 실행</Button>
@@ -241,7 +243,10 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           <option value="">저장 기록</option>{history.map((r) => <option key={r.revision} value={r.revision}>{r.revision} · {r.scene.title}</option>)}</select></>}
     </div>
     {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
-    <PanoramaImport host={host} disabled={busy || dirty} onImported={(id) => void open(id)} />
+    <PanoramaImport host={host} disabled={busy || dirty} beginImport={() => {
+      const ticket = ++generation.current
+      return (id) => { if (ticket === generation.current) void open(id) }
+    }} />
     {!scene || !saved ? <p className="text-sm text-muted-foreground">파노라마를 만들거나 선택하세요.</p> : <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_352px]">
       <section className="min-w-0 space-y-4" aria-label="파노라마 미리보기">
         <div className="flex gap-2 flex-wrap">{picker('배경 불러오기', 'background')}{picker('스티커 추가', 'sticker')}
@@ -362,7 +367,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
                   const next = await request<Saved>('', 'POST', { ...scene, upstream: null, legacy: null, title: `${scene.title.slice(0, 95)} 결과`, background: art.id, coverage: 360, width: art.width, stickers: [], strokes: [] })
                   if (ticket === generation.current) await open(next.id)
                 }
-              })}>{JSON.parse(job.request_json).mode === 'capture' ? '수정 결과 되넣기' : '결과로 새 장면'}</Button>
+              }, JSON.parse(job.request_json).mode === 'capture' ? generation.current : ++generation.current)}>{JSON.parse(job.request_json).mode === 'capture' ? '수정 결과 되넣기' : '결과로 새 장면'}</Button>
             </div>)}
           </div>)}
         </section>

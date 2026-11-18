@@ -322,6 +322,9 @@ class Store:
             s.commit()
             return row
 
+    def transaction(self):
+        return Session(self._engine, expire_on_commit=False)
+
     def get(self, model: type[SQLModel], id: int):
         with Session(self._engine) as s:
             return s.get(model, id)

@@ -182,6 +182,67 @@ def test_cold_native_validation_does_not_block_health(client, monkeypatch):
         assert pending.result(timeout=10).status_code == 422
 
 
+@pytest.mark.parametrize("mode", ["seam", "outpaint"])
+@pytest.mark.parametrize(("width", "cache", "prompt", "reason"), [
+    (128, False, "synthetic", "Missing pinned"),
+    (128, False, " ", "Describe the edit"),
+    (3072, False, "synthetic", "4 megapixels"),
+    (2560, True, "synthetic", "2 megapixels"),
+])
+def test_rejected_generation_preserves_storage(client, settings, mode, width, cache, prompt, reason):
+    from sqlmodel import Session, select
+    from studio.jobs.store import Artifact, Job
+
+    scene = client.post("/panoramas", json={"width": width}).json()
+    def snapshot():
+        with Session(client.app.state.store._engine) as session:
+            return (session.exec(select(Artifact.id)).all(), session.exec(select(Job.id)).all(),
+                    sorted(p.relative_to(settings.data_dir) for p in settings.outputs_dir.rglob("*") if p.is_file()))
+
+    before = snapshot()
+    for use_mask in (False, True):
+        response = client.post(f"/panoramas/{scene['id']}/generate", json={
+            "revision": 1, "mode": mode, "prompt": prompt, "cache": cache, "use_mask": use_mask})
+        assert response.status_code == 422 and reason in response.text, response.text
+        assert snapshot() == before
+
+
+def test_prepared_edit_commits_files_with_job_or_rolls_back(client, settings, fake, monkeypatch):
+    from studio import storage
+    from studio.engine import qwen21
+    from studio.jobs.store import Job
+    from studio.pipelines.panorama_edit import EditRequest
+
+    scene = client.post("/panoramas", json={"width": 128}).json()
+    uri = f"/panoramas/{scene['id']}/generate"
+    data = dict(revision=1, mode="seam", prompt="synthetic")
+    monkeypatch.setattr(qwen21, "missing", lambda *args: [])
+    monkeypatch.setattr(fake, "Request", EditRequest)
+    monkeypatch.setitem(client.app.state.queue.pipelines, "panorama.edit", fake)
+    write = storage.write_png
+    writes = []
+    def interrupted(*args):
+        if writes:
+            raise OSError("interrupted write")
+        writes.append(write(*args))
+        return writes[0]
+
+    with monkeypatch.context() as m:
+        m.setattr(storage, "write_png", interrupted)
+        with pytest.raises(OSError, match="interrupted write"):
+            client.post(uri, json=data)
+    store = client.app.state.store
+    assert store.jobs() == [] and not list(settings.outputs_dir.rglob("*.png"))
+    result = client.post(uri, json=data)
+    assert result.status_code == 200, result.text
+    job = store.get(Job, result.json()["id"])
+    request = json.loads(job.request_json)
+    assert request["seam_shift"] == 64
+    for key, mode in (("source", "RGBA"), ("mask", "L")):
+        with Image.open(io.BytesIO(client.get(f"/artifacts/{request[key]}/file").content)) as im:
+            assert im.size == (128, 64) and im.mode == mode
+
+
 def test_linked_scene_inherits_changes_keeps_overrides_and_pins_capture(client, settings):
     asset = upload(client, size=(32, 32))
     parent = client.post('/panoramas', json={'width': 64, 'stickers': [

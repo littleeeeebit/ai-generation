@@ -1546,7 +1546,7 @@ def delta(a, b):
     return None if a is None or b is None else round(a - b, 2)
 
 
-def report(run_id: str) -> dict:
+def report(run_id: str, results_dir: Path | None = None) -> dict:
     """The run's report, from the inputs the run pinned when it started (not today's manifest)."""
     run = RUNS / run_id
     inputs = run / "inputs"
@@ -1566,9 +1566,10 @@ def report(run_id: str) -> dict:
     out.update(run=run_id, manifest_sha256=lock["manifest_sha256"], started=receipt["started"],
                source=receipt["source"], host=receipt["host"], lock=lock,
                reported_by=source())  # the code that summarised it, which can be newer than the run's
-    (DOCS / "results").mkdir(parents=True, exist_ok=True)
-    out["browser_evidence"] = browser_evidence(run / "browser", DOCS / "results" / f"{run_id}-browser")
-    (DOCS / "results" / f"{run_id}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    results_dir = results_dir or DOCS / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    out["browser_evidence"] = browser_evidence(run / "browser", results_dir / f"{run_id}-browser")
+    (results_dir / f"{run_id}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     c = out["counts"]
     print(f"{run_id}: {out['denominator']} trials — " + ", ".join(f"{k} {v}" for k, v in c.items()))
     return out

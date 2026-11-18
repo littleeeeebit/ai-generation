@@ -3,7 +3,7 @@ import { Button } from './components/ui/button'
 
 const field = 'h-8 rounded-md border bg-background px-2 text-sm'
 
-export function PanoramaImport({ host, disabled, onImported }: { host: string; disabled: boolean; onImported: (id: string) => void }) {
+export function PanoramaImport({ host, disabled, beginImport }: { host: string; disabled: boolean; beginImport: () => (id: string) => void }) {
   const [state, setState] = useState<Record<string, unknown> | null>(null)
   const [keys, setKeys] = useState<string[]>([])
   const [bindings, setBindings] = useState<Record<string, number>>({})
@@ -74,6 +74,7 @@ export function PanoramaImport({ host, disabled, onImported }: { host: string; d
       </div>
       <Button size="sm" disabled={busy || disabled || !title || keys.some((key) => !bindings[key])} onClick={async () => {
         const ticket = epoch.current
+        const onImported = beginImport()
         setBusy(true); setError('')
         try {
           const response = await fetch(`${host}/panoramas/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' },

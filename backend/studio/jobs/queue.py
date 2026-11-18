@@ -111,7 +111,13 @@ class JobQueue:
         req = self.pipelines[pipeline].Request.model_validate(
             request, context=self.context
         )
-        job = self.store.add(Job(pipeline=pipeline, request_json=req.model_dump_json()))
+        return self.submit_validated(pipeline, req)
+
+    def submit_validated(self, pipeline, req):
+        return self.enqueue(self.store.add(Job(pipeline=pipeline, request_json=req.model_dump_json())))
+
+    def enqueue(self, job: Job) -> Job:
+        """Schedule a job after its inputs and job row have committed."""
         self._pending.put_nowait(job.id)
         self._publish(job)
         return job

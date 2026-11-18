@@ -78,7 +78,13 @@ def write_png(data_dir: Path, artifact_id: int, data: bytes) -> str:
     path, rel = _new_path(data_dir, artifact_id, "png")
     # "x": never overwrite an existing image, whoever wrote it.
     with open(path, "xb") as f:
-        f.write(data)
+        try:
+            f.write(data)
+            f.flush()
+        except OSError:
+            f.close()
+            path.unlink(missing_ok=True)
+            raise
     return rel
 
 

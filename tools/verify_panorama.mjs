@@ -2,17 +2,24 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
 const desktop = process.argv.includes('--desktop')
-const out = path.resolve(`artifacts/panorama/${desktop ? 'desktop-check' : 'browser'}`)
-const assets = path.resolve('artifacts/panorama/fixtures')
+const registered = process.env.PANORAMA_RESULTS
+const out = path.resolve(registered || `artifacts/panorama/${desktop ? 'desktop-check' : 'browser'}`)
+const assets = registered ? path.join(out, 'fixtures') : path.resolve('artifacts/panorama/fixtures')
 await fs.mkdir(out, { recursive: true })
 const browser = desktop ? await chromium.connectOverCDP('http://127.0.0.1:9223') : await chromium.launch({ headless: false })
 const page = desktop ? browser.contexts()[0].pages()[0] : await browser.newPage({ viewport: { width: 1440, height: 1000 } })
 const errors = []
 page.on('pageerror', (error) => errors.push(String(error)))
 const actions = []
+const requests = []
+page.on('response', r => {
+  const url = new URL(r.url())
+  if (url.pathname.startsWith('/panoramas')) requests.push({method:r.request().method(), url:url.pathname, status:r.status()})
+})
 const click = async (name) => { await page.getByRole('button', { name, exact: true }).click(); actions.push(name) }
 const fill = async (name, value) => { await page.getByLabel(name, { exact: true }).fill(String(value)); actions.push(`${name}=${value}`) }
 const saved = async () => { await page.getByRole('status').filter({ hasText: '저장됨' }).waitFor({ timeout: 120000 }) }
@@ -20,8 +27,23 @@ const ready = async () => { await page.getByAltText('카메라 미리보기').wa
 try {
   await page.setViewportSize({ width: 1440, height: 1000 })
   if (!desktop) await page.goto('http://localhost:5173')
+  const listing = page.waitForResponse(r => new URL(r.url()).pathname === '/panoramas' && r.request().method() === 'GET')
   await click('파노라마')
-  const host = await page.evaluate(async () => (await import('/src/api.ts')).baseUrl)
+  const response = await listing
+  const host = new URL(response.url()).origin
+  const buildHead = await page.locator('meta[name="verification-head"]').getAttribute('content', { timeout: 1500 }).catch(e => {
+    if (registered) throw e
+    return null
+  })
+  let bundle
+  if (registered) {
+    assert.equal(buildHead, process.env.WIKI_VERIFICATION_HEAD)
+    assert.deepEqual(await response.json(), [])
+    assert.equal(await page.evaluate(() => '__TAURI_INTERNALS__' in window), desktop)
+    const uri = await page.locator('script[type="module"][src]').first().getAttribute('src')
+    bundle = createHash('sha256').update(await (await page.request.get(new URL(uri, page.url()).href)).body()).digest('hex')
+    assert.equal(bundle, process.env.PANORAMA_BUNDLE)
+  }
   await click('새 파노라마')
   await saved()
   await fill('파노라마 이름', 'Synthetic panorama round trip')
@@ -102,7 +124,48 @@ try {
   await page.getByLabel('파노라마 선택').selectOption(detached); await saved(); await ready()
   await page.getByLabel('스티커 선택').selectOption(stickerId)
   assert.equal(await page.getByLabel('불투명도').inputValue(), '0.4')
+  if (registered) {
+    await testLatestScene(page, id, click, saved)
+    assert.ok(requests.some(r => r.method === 'POST' && r.url.endsWith('/capture') && r.status === 200))
+    assert.ok(requests.some(r => r.method === 'POST' && r.url.endsWith('/reinsert') && r.status === 200))
+    assert.deepEqual(requests.filter(r => r.status >= 400), [])
+  }
   assert.deepEqual(errors, [])
-  await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify({ desktop, host, scene: id, linkedScene: child, capture: shots[0], widths, actions, errors }, null, 2))
+  await fs.writeFile(path.join(out, registered ? 'editor.json' : 'receipt.json'), JSON.stringify({
+    head:buildHead, bundle, environment:process.env.WIKI_VERIFICATION_ENVIRONMENT ?? null,
+    browser:browser.version(), desktop, host, scene:id, linkedScene:child, capture:shots[0], widths, actions, requests, errors
+  }, null, 2))
   console.log(JSON.stringify({ status: 'passed', scene: id, actions: actions.length, widths, errors }))
 } finally { await browser.close() }
+
+async function testLatestScene(page, previous, click, saved) {
+  // Hold the three real scene reads at the browser, then let their results arrive after creation.
+  await page.evaluate(id => {
+    const fetchOriginal = window.fetch.bind(window)
+    const urls = new Set(['', '/captures', '/history'].map(s => '/panoramas/' + id + s))
+    let resume
+    const hold = new Promise(resolve => { resume = resolve })
+    const delayed = window.panoramaReads = { arrived:0, returned:0, resume }
+    window.fetch = async (...args) => {
+      const response = await fetchOriginal(...args)
+      if (urls.has(new URL(response.url).pathname) && (args[1]?.method ?? 'GET') === 'GET') {
+        delayed.arrived++
+        await hold
+        delayed.returned++
+      }
+      return response
+    }
+  }, previous)
+  const select = page.getByLabel('파노라마 선택')
+  await select.selectOption(previous)
+  await page.waitForFunction(() => window.panoramaReads.arrived === 3)
+  await click('새 파노라마')
+  await saved()
+  const created = await select.inputValue()
+  assert.ok(created && created !== previous)
+  await page.evaluate(() => window.panoramaReads.resume())
+  await page.waitForFunction(() => window.panoramaReads.returned === 3)
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  assert.equal(await select.inputValue(), created, 'Late scene reads replaced the newly created scene')
+  assert.equal(await page.getByLabel('저장 기록').locator('option').count(), 2)
+}

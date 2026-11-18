@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import uuid
+from contextlib import ExitStack
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile
@@ -13,9 +14,9 @@ from pydantic import Field, ValidationError
 
 from studio import panorama as pano, storage
 from studio.panorama_legacy import Import, import_scene
-from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene
-from studio.pipelines.panorama_edit import EditRequest
-from studio.pipelines.base import Output
+from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene, now
+from studio.pipelines.panorama_edit import EditRequest, check_dimensions
+from studio.pipelines.base import ArtifactRef, Output
 from studio.settings import Settings
 
 
@@ -308,34 +309,75 @@ def router(settings: Settings):
         found(request, id)
         return store(request).panorama_jobs(id)
 
+    def store_edit(queue, loop, payload, inputs, params, parents, mask_index):
+        # Reserve real IDs in a single transaction. Validation precedes every file write.
+        with ExitStack() as cleanup, queue.store.transaction() as session:
+            rows, refs = [], {}
+            for index, image in enumerate(inputs):
+                owner = Job(pipeline="panorama", request_json=json.dumps(params), status="done",
+                            progress=1, finished_at=now())
+                session.add(owner)
+                session.flush()
+                row = Artifact(job_id=owner.id, kind="mask" if index else "image", pipeline="panorama",
+                               parent_ids=json.dumps(sorted(parents)), request_json=owner.request_json,
+                               width=image.width, height=image.height)
+                session.add(row)
+                session.flush()
+                rows.append(row)
+                refs[row.id] = ArtifactRef(row.kind, settings.outputs_dir, row.width, row.height)
+            edit = EditRequest.model_validate(dict(payload, source=rows[0].id,
+                mask=rows[mask_index].id if mask_index is not None else None),
+                context={**queue.context, "artifacts": refs.get})
+            job = Job(pipeline="panorama.edit", request_json=edit.model_dump_json())
+            session.add(job)
+            for row, image in zip(rows, inputs, strict=True):
+                encoded = storage.encode_png(image, {"pipeline": row.pipeline, "request": params})
+                row.path = storage.write_png(settings.data_dir, row.id, encoded)
+                cleanup.callback((settings.data_dir / row.path).unlink, missing_ok=True)
+            session.commit()
+            cleanup.pop_all()
+        def publish():
+            for row in rows:
+                queue.hub.publish("artifact.created", id=row.id, job_id=row.job_id)
+                queue.hub.publish("job.updated", id=row.job_id, pipeline=row.pipeline, status="done", progress=1)
+            queue.enqueue(job)
+
+        # A client disconnect after commit must still wake the worker.
+        loop.call_soon_threadsafe(publish)
+        return job
+
     @routes.post("/{id}/generate", response_model=Job)
     async def generate(id: str, body: Generate, request: Request):
         _, scene = current(request, id, body.revision)
-        shift = 0
+        queue = request.app.state.queue
+        payload = dict(prompt=body.prompt, seed=body.seed, steps=body.steps, mode=body.mode, cache=body.cache,
+                       scene_id=id, scene_revision=body.revision, capture_id=body.capture if body.mode == "capture" else None)
         if body.mode == "capture":
             capture = store(request).get(PanoramaCapture, body.capture) if body.capture else None
             if capture is None or capture.scene_id != id:
                 raise HTTPException(422, "Select a capture from this scene")
-            image_id, mask_id = capture.image, capture.mask if body.use_mask else None
-        elif body.mode == "seam":
-            if scene.width % 32 or scene.height % 32:
-                raise HTTPException(422, "Seam repair requires sides divisible by 32 to preserve the saved pixel offset")
-            images = await seam(id, Seam(revision=body.revision, **scene.seam.model_dump()), request)
-            image_id, mask_id = images[0].id, images[2].id
-            shift = json.loads(images[0].request_json)["seam_shift"]
-        else:
-            if scene.coverage != 360:
-                raise HTTPException(422, "The upstream panorama outpaint LoRA requires a 360° panorama")
-            image_id = (await export(id, body.revision, request)).id
-            mask_id = (await export(id, body.revision, request, True)).id if body.use_mask else None
-        queue = request.app.state.queue
-        payload = dict(source=image_id, mask=mask_id, prompt=body.prompt, seed=body.seed, steps=body.steps,
-                       mode=body.mode, cache=body.cache, scene_id=id, capture_id=body.capture if body.mode == "capture" else None,
-                       scene_revision=body.revision, seam_shift=shift)
+            payload.update(source=capture.image, mask=capture.mask if body.use_mask else None)
         try:
-            await asyncio.to_thread(EditRequest.model_validate, payload, context=queue.context)
-            return queue.submit("panorama.edit", payload)
+            if body.mode == "capture":
+                edit = await asyncio.to_thread(EditRequest.model_validate, payload, context=queue.context)
+                return queue.submit_validated("panorama.edit", edit)
+            check_dimensions(scene.width, scene.height, body.mode, body.cache)
+            if scene.coverage != 360:
+                raise ValueError("Panorama seam repair and outpainting require a 360° panorama")
+            image, mask = await draw(request, scene)
+            params = {"scene": id, "revision": body.revision}
+            if body.mode == "seam":
+                image, hard, soft, shift = await asyncio.to_thread(pano.seam_prepare, image, **scene.seam.model_dump())
+                params["seam_shift"] = payload["seam_shift"] = shift
+                inputs, mask_index = [image, hard, soft], 2
+            else:
+                params["resolved_scene"] = scene.model_dump()
+                inputs, mask_index = ([image, mask], 1) if body.use_mask else ([image], None)
+            return await asyncio.to_thread(store_edit, queue, asyncio.get_running_loop(), payload,
+                                           inputs, params, scene.assets(), mask_index)
         except ValidationError as e:
             raise HTTPException(422, json.loads(e.json(include_url=False))) from None
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
 
     return routes

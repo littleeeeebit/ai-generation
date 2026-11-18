@@ -1,0 +1,132 @@
+"""Isolated local API and editor acceptance for the registered browser and native flows."""
+
+import hashlib
+import json
+import os
+import platform
+import re
+import socket
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import psutil
+import httpx
+
+
+def verify_stage(stage, head, bundle, environment, desktop):
+    if (stage["head"], stage["bundle"], stage["environment"], stage["desktop"]) != (head, bundle, environment, desktop):
+        raise ValueError("Editor evidence differs from the requested build, environment or host")
+    if stage["errors"] or not stage["actions"] or not stage["requests"]:
+        raise ValueError("Incomplete editor observations")
+
+
+def check_rejections(root, stage):
+    data = root / "data"
+    def snapshot(db):
+        return (db.execute("select id from artifacts order by id").fetchall(),
+                db.execute("select id from jobs order by id").fetchall(),
+                sorted(p.relative_to(data).as_posix() for p in (data / "outputs").rglob("*") if p.is_file()))
+
+    endpoint = "/panoramas/" + stage["scene"]
+    db = sqlite3.connect((data / "studio.db").as_uri() + "?mode=ro", uri=True)
+    try:
+        with httpx.Client(base_url=stage["host"], trust_env=False, timeout=90) as api:
+            revision = api.get(endpoint).json()["revision"]
+            before = snapshot(db)
+            for mode in ("seam", "outpaint"):
+                for use_mask in (False, True):
+                    r = api.post(endpoint + "/generate", json=dict(revision=revision, mode=mode, use_mask=use_mask,
+                                                                   prompt="Continue the synthetic village"))
+                    assert r.status_code == 422 and "Missing pinned Qwen models" in r.text
+                    stage["requests"].append(dict(method="POST", url=endpoint + "/generate", status=r.status_code))
+                    assert snapshot(db) == before
+    finally:
+        db.close()
+    return f"Four 422 responses; the same {len(before[0])} artifact rows, {len(before[1])} jobs and {len(before[2])} output files after each request"
+
+
+def run(shared, surface):
+    repo = shared.REPO
+    desktop = surface == "desktop"
+    head, environment, scope, browser_tool, output = (os.environ["WIKI_VERIFICATION_" + k] for k in shared.VERIFICATION_ENV)
+    assert head == shared.git_output("rev-parse", "HEAD").decode().strip()
+    assert browser_tool == "playwright-chromium" and environment and scope
+    parent = Path(output)
+    assert parent.is_absolute() and not parent.resolve().is_relative_to(repo)
+    parent.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix=f"panorama-{surface}-", dir=parent))
+    runtime = shared.Runtime(root)
+    env = runtime.env
+    (root / "provider.env").touch()
+    (root / "data/models").mkdir(parents=True)
+    env.update(PANORAMA_RESULTS=str(root), PYTHONPATH=str(repo / "backend"), PYTHONPYCACHEPREFIX=str(root / "pycache"),
+               VITE_API_URL="http://127.0.0.1:8765", PYTHONUTF8="1")
+    node = str(shared.NODE)
+    frontend = repo / "frontend"
+    native_digest = None
+    try:
+        for port in ([5173, 9223] if desktop else [5173, 8765]):
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", port))
+        runtime.command([sys.executable, "-c", "from panorama_fixture import create; from pathlib import Path; "
+                         "import sys; create(Path(sys.argv[1]))", str(root / "fixtures")], repo / "tools")
+        dist = root / "dist"
+        runtime.command([node, "node_modules/vite/bin/vite.js", "build", "--outDir", str(dist)], frontend)
+        index = dist / "index.html"
+        html = index.read_text(encoding="utf-8")
+        script = re.search(r'<script\b[^>]*\bsrc="(/assets/[^"]+\.js)"', html)[1]
+        bundle = hashlib.sha256((dist / script[1:]).read_bytes()).hexdigest()
+        env["PANORAMA_BUNDLE"] = bundle
+        index.write_text(html.replace("</head>", f'<meta name="verification-head" content="{head}"></head>'), encoding="utf-8")
+        vite = runtime.start([node, "node_modules/vite/bin/vite.js", "preview", "--outDir", str(dist),
+                              "--host", "localhost", "--port", "5173", "--strictPort"], "web.txt", frontend)
+        shared.ready("http://localhost:5173", vite, 45)
+        if desktop:
+            cargo = Path.home() / ".cargo/bin/cargo.exe"
+            env["PATH"] += os.pathsep + str(cargo.parent)
+            runtime.command([str(cargo), "build", "--locked", "--offline", "--manifest-path",
+                             str(frontend / "src-tauri/Cargo.toml")])
+            exe = frontend / "src-tauri/target/debug/studio.exe"
+            native_digest = hashlib.sha256(exe.read_bytes()).hexdigest()
+            env.update(WEBVIEW2_USER_DATA_FOLDER=str(root / "webview"), APPDATA=str(root / "appdata"),
+                       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9223")
+            owner = runtime.start([str(exe)], "native.txt")
+            shared.ready("http://127.0.0.1:9223/json/version", owner, 120)
+        else:
+            owner = runtime.start([sys.executable, "-m", "studio.server", "--port", "8765"], "api.txt")
+            shared.ready("http://127.0.0.1:8765/health", owner, 120)
+            schema = root / "schema.d.ts"
+            runtime.command([node, "node_modules/openapi-typescript/bin/cli.js", "http://127.0.0.1:8765/openapi.json",
+                             "-o", str(schema)], frontend)
+            assert schema.read_text(encoding="utf-8") == (frontend / "src/api/schema.d.ts").read_text(encoding="utf-8")
+        runtime.command([node, "tools/verify_panorama.mjs", *(["--desktop"] if desktop else [])])
+        stage = json.loads((root / "editor.json").read_text(encoding="utf-8"))
+        verify_stage(stage, head, bundle, environment, desktop)
+        url = urlsplit(stage["host"])
+        assert url.hostname == "127.0.0.1"
+        listener, = [c.pid for c in psutil.net_connections("tcp") if c.status == "LISTEN" and c.laddr.port == url.port]
+        child = psutil.Process(listener)
+        assert child.pid == owner.pid or (desktop and owner.pid in [p.pid for p in child.parents()])
+        assert Path(child.exe()).resolve() == Path(sys.executable).resolve()
+        assert child.environ()["STUDIO_DATA_DIR"] == str(root / "data")
+        assert (root / "data/studio.db").is_file()
+        rejected = check_rejections(root, stage)
+    finally:
+        runtime.close()
+    assert all(p.poll() is not None for p in runtime.processes)
+    flow_id = "panorama-still-" + surface
+    flow = next(f for f in json.loads((repo / "verification.json").read_text())["flows"] if f["id"] == flow_id)
+    actuals = {"geometry": f"Reloaded capture at 179° yaw and 20° roll, moved to 50°, verified returned camera, mask strokes, PNG export and seam masks; {stage['widths']}",
+               "rejections": rejected,
+               "ownership": "New scene and its revision history remained selected after all three older GET responses arrived",
+               "identity": f"{surface} {stage['browser']}, {platform.platform()}, Python {platform.python_version()}, API port {url.port}, PID {listener}, build {head}, JS SHA256 {bundle}, native SHA256 {native_digest}",
+               "cleanup": "Isolated synthetic store, blank settings file and owned servers closed"}
+    receipt = dict(flow=flow_id, head=head, build_head=stage["head"], environment_id=environment,
+                   test_scope=scope, browser_tool=browser_tool, observations=[
+                       {**a, "pass": True, "actual": actuals[a["id"]]} for a in flow["assertions"]],
+                   actions=[dict(action=" / ".join(stage["actions"]), expected="Saved camera round trip and latest scene", actual=actuals["geometry"])],
+                   requests=stage["requests"])
+    shared.emit_receipt(root, receipt, shared.PANORAMA_INPUTS)
