@@ -548,9 +548,16 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                     matte.alpha_composite(im.convert("RGBA"))
                     rgb = np.asarray(matte.convert("RGB"), dtype=np.int16)
                     wrap = np.abs(rgb[:, -1] - rgb[:, 0]).mean()
-                    strongest = np.abs(np.diff(rgb, axis=1)).mean(axis=(0, 2)).max()
+                    interior = np.abs(np.diff(rgb, axis=1)).mean(axis=(0, 2))
+                    offset = 0
+                    # A repair can move the discontinuity one column to either side of the join.
+                    if len(interior) >= 3:
+                        offset, wrap = max(((0, wrap), (-1, interior[-1]), (1, interior[0])), key=lambda pair: pair[1])
+                        interior = interior[1:-1]
+                    strongest = interior.max()
                     if wrap > strongest + 1:
-                        problems.append(f"{p.name}: wrap jump {wrap:.2f}/255 exceeds strongest interior jump {strongest:.2f}/255 by more than one level")
+                        location = f" at offset {offset:+d} px" if offset else ""
+                        problems.append(f"{p.name}: wrap jump {wrap:.2f}/255{location} exceeds strongest interior jump {strongest:.2f}/255 by more than one level")
         else:
             v = probe_video(p)
             size = v["size"]

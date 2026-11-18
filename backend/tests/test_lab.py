@@ -229,6 +229,8 @@ def test_outpaint_contract_measures_only_the_requested_fill_area(tmp_path):
 
 
 def test_wrap_contract_compares_visible_edges_with_interior_columns(tmp_path):
+    from PIL import ImageChops
+
     output = tmp_path / "panorama.png"
     image = Image.new("RGBA", (8, 8))
     for x in range(image.width):
@@ -237,6 +239,11 @@ def test_wrap_contract_compares_visible_edges_with_interior_columns(tmp_path):
     contract = {"kind": "image", "continuous_wrap": True}
     assert "wrap jump 70.00/255 exceeds strongest interior jump 10.00/255" in lab.inspect("image", [output], contract)[0]
     assert lab.inspect("image", [output], {"kind": "image"}) == []
+    for offset in (-1, 1):
+        ImageChops.offset(image, offset, 0).save(output)
+        assert f"wrap jump 70.00/255 at offset {offset:+d} px" in lab.inspect("image", [output], contract)[0]
+    ImageChops.offset(image, 2, 0).save(output)
+    assert lab.inspect("image", [output], contract) == []
     image.putalpha(0)
     image.save(output)
     assert lab.inspect("image", [output], contract) == []

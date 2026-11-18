@@ -872,3 +872,44 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 The focused checks passed 8 tests with 194 deselected in 18.68 s. The scheduler,
 reference alignment, phased model loading, watchdog, alpha and wrap tests each
 cover a distinct behavior. Server-owned final verification remains pending.
+
+### Masked repair of the 4 MP station seam
+
+Job 332 left a visible vertical cut in the station at 180°. In the matched camera
+captures the attendant and platform shelter stay in place, but the overhead wires,
+hillside and rails still end abruptly in the middle of the view. The measured RGB
+jump at the exact wrap fell from 48.55 to 6.66 on the 0–255 scale. The strongest
+jump moved one pixel to the left and measured 39.43, against 14.28 for the
+strongest column pair away from the join. The 4 MP seam repair failed visual
+acceptance. [Before and after at 180°](panorama-station-seam-4mp.jpg) · [Full-resolution Studio export](panorama-station-seam-4mp.webp)
+
+The agent reopened the saved station in Studio, set a 256 px band, offset 0 and
+24 px blur, and submitted one native Qwen seam edit at seed 123 and 25 steps.
+The queue used the full 2880 × 1440 rolled source (artifact 238) and its feathered
+mask (240). After undoing the recorded 1440 px roll, the input matched all
+4,147,200 pixels of the preceding editor export. The repair changed 401,070 of
+432,000 pixels inside the feathered band. Every RGBA channel at all 3,715,200
+pixels outside it matched the input, both in the model result and in the new
+Studio export. The reopened result scene supplied a 768 × 512 capture with the
+original yaw 180°, pitch −10°, roll 0° and horizontal field of view 78°. The
+browser reported zero page errors and both owned servers stopped.
+
+The RTX 3080 job took 678.09 s including tagging, with 492.46 s spent sampling.
+PyTorch peaked at 3.41 GiB allocated and 3.82 GiB reserved. Device-wide use
+reached 6.81 GiB. Sampling the backend process after submission observed up to
+12.88 GiB resident RAM and at least 15.74 GiB available system RAM. The earlier
+repeated-job memory failure and original upstream-size outpaint remain open.
+[Job, mask, camera and pixel measurements](../lab/results/20261118-station-seam-4mp.json)
+
+The previous lab check accepted this result because it treated the displaced cut
+as an interior edge. The corrected check compares the wrap and the immediately
+adjacent column pair on each side against the remaining interior pairs. It rejects
+both the raw repair and the downloaded export. The earlier 2 MP station repair
+still passes the same check. The focused regression covers shifts in both
+directions, a strong interior edge, transparency and the disabled check.
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_lab.py backend/tests/test_panorama.py backend/tests/test_panorama_generation.py -k 'wrap_contract or seam_preparation_is_reversible or native_mask_and_alignment or outpaint_contract' --tb=short -q
+```
+
+The focused run passed 9 tests with 211 deselected in 3.27 s. Server-owned final verification remains pending.
