@@ -11,6 +11,7 @@ type Job = components['schemas']['Job']
 type Stroke = components['schemas']['Stroke']
 const field = 'h-8 rounded-md border bg-background px-2 text-sm'
 const wrap = (n: number) => ((n + 540) % 360) - 180
+const statusLabel: Record<string, string> = { queued: '대기', running: '진행 중', done: '완료', failed: '실패', cancelled: '취소됨' }
 
 /** One local Studio backend, captured on mount. Scene generations own arriving results;
  * a completed write may persist after navigation, but must not replace the new scene's draft. */
@@ -221,7 +222,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
       {scene && <><Button size="sm" disabled={!dirty || busy} onClick={() => void action(async (ticket) => { await persist(ticket) })}>저장</Button>
         <span className="text-xs text-muted-foreground" role="status">{busy ? '처리 중' : dirty ? '저장 안 됨' : `저장됨 · ${saved?.revision}`}</span>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async (ticket) => {
-          const next = await request<Saved>('', 'POST', { ...scene, title: `${scene.title.slice(0, 95)} 복제` })
+          const next = await request<Saved>('', 'POST', { ...scene, upstream: null, title: `${scene.title.slice(0, 95)} 복제` })
           if (ticket === generation.current) await open(next.id)
         })}>장면 복제</Button>
         <Button size="sm" variant="outline" disabled={busy} title="원본 장면의 변경을 이어받고 개별 수정은 유지합니다" onClick={() => void action(async (ticket) => {
@@ -328,7 +329,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           <textarea aria-label="수정 프롬프트" className="min-h-24 w-full rounded-md border bg-background p-2 text-sm" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
           <div className="flex gap-2">{number('시드', seed, setSeed, 0, 2147483647)}{number('단계', steps, setSteps, 1, 100)}</div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={useMask} onChange={(e) => setUseMask(e.target.checked)} disabled={mode === 'seam'} />그린 마스크만 수정</label>
-          <label className="flex items-center gap-2 text-sm" title="같은 조건에서 기준 결과와 비교하는 실험용 최적화"><input type="checkbox" checked={cache} onChange={(e) => setCache(e.target.checked)} />조건 캐시 실험</label>
+          <label className="flex items-center gap-2 text-sm" title="10GB GPU에서 2MP 이하만 지원합니다. 더 큰 그림은 캐시를 끄세요."><input type="checkbox" checked={cache} onChange={(e) => setCache(e.target.checked)} />조건 캐시 실험 · 2MP 이하</label>
           <Button size="sm" disabled={busy || !prompt.trim() || (mode === 'capture' && !capture) || (mode !== 'capture' && scene.coverage !== 360)} onClick={() => void action(async (ticket) => {
             const next = dirty ? await persist(ticket) : saved
             if (ticket !== generation.current) return
@@ -336,7 +337,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             if (ticket === generation.current) setPoll((n) => n + 1)
           })}>수정 생성</Button>
           {jobs.slice().reverse().map((job) => <div key={job.id} className="rounded-md border p-2 space-y-2 text-xs">
-            <div className="flex justify-between gap-2"><span>#{job.id} · {job.status} · {Math.round(job.progress * 100)}%</span>
+            <div className="flex justify-between gap-2"><span>#{job.id} · {statusLabel[job.status] ?? job.status} · {Math.round(job.progress * 100)}%</span>
               {['queued', 'running'].includes(job.status) && <button type="button" aria-label={`작업 ${job.id} 취소`} className="underline" onClick={() => void action(async () => { const response = await fetch(`${host}/jobs/${job.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error('취소하지 못했습니다') })}>취소</button>}</div>
             {job.error && <p className="text-destructive wrap-anywhere">{job.error}</p>}
             {results[job.id!]?.map((art) => <div key={art.id} className="space-y-2"><img src={fileUrl(art.id!)} alt={`수정 결과 ${job.id}`} className="w-full rounded-md" />
@@ -348,7 +349,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
                   const returned = await request<Saved>(`/${next.id}/reinsert`, 'POST', { revision: next.revision, capture: params.capture_id, asset: art.id })
                   if (ticket === generation.current) { accept(returned); setHistory((rows) => [...rows, returned]) }
                 } else {
-                  const next = await request<Saved>('', 'POST', { ...scene, title: `${scene.title.slice(0, 95)} 결과`, background: art.id, coverage: 360, width: art.width, stickers: [], strokes: [] })
+                  const next = await request<Saved>('', 'POST', { ...scene, upstream: null, title: `${scene.title.slice(0, 95)} 결과`, background: art.id, coverage: 360, width: art.width, stickers: [], strokes: [] })
                   if (ticket === generation.current) await open(next.id)
                 }
               })}>{JSON.parse(job.request_json).mode === 'capture' ? '수정 결과 되넣기' : '결과로 새 장면'}</Button>

@@ -9,6 +9,20 @@ from studio.pipelines.base import ArtifactRef
 from studio.pipelines.panorama_edit import EditRequest, PanoramaEdit
 
 
+def test_large_cache_is_refused_before_model_validation_without_reducing_baseline(tmp_path, monkeypatch):
+    checks = []
+    monkeypatch.setattr(qwen21, 'missing', lambda *args: checks.append(args) or [])
+    source = ArtifactRef('image', tmp_path / 'synthetic.png', 2880, 1440)
+    context = {'artifacts': lambda id: source, 'models_dir': tmp_path}
+    data = {'source': 1, 'prompt': 'synthetic', 'scene_id': 'scene', 'scene_revision': 1}
+    with pytest.raises(ValueError, match='2 megapixels'):
+        EditRequest.model_validate({**data, 'cache': True}, context=context)
+    assert checks == []
+    baseline = EditRequest.model_validate(data, context=context)
+    assert (baseline._source.width, baseline._source.height) == (2880, 1440)
+    assert len(checks) == 1
+
+
 @pytest.mark.parametrize('size,mode,shift', [((72, 104), 'capture', 0), ((64, 96), 'seam', 32)])
 def test_native_mask_and_alignment_keep_geometry_and_processing_receipt(tmp_path, monkeypatch, size, mode, shift):
     source = Image.new('RGBA', size, (160, 20, 30, 255))

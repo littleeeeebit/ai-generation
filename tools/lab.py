@@ -324,7 +324,10 @@ class Watchdog:
         self.stall_s, self.max_s, self.t0 = stall_s, max_s, t0
         self.last_alive, self.last_t, self.progress, self.io, self.cpu = t0, t0, None, None, None
 
-    def see(self, t: float, progress: float, cpu_s: float | None, io_read: int | None) -> str | None:
+    def see(self, t: float, progress: float, cpu_s: float | None, io_read: int | None,
+            available_ram_gib: float | None = None) -> str | None:
+        if available_ram_gib is not None and available_ram_gib < 8:
+            return "memory-pressure"
         moved = progress != self.progress
         reading = io_read is not None and self.io is not None and io_read - self.io > 1 << 20
         working = cpu_s is not None and self.cpu is not None and cpu_s - self.cpu > 0.05 * max(t - self.last_t, 1e-3)
@@ -405,6 +408,7 @@ class Sampler:
         except self.psutil.Error:
             pass
         avail = self.psutil.virtual_memory().available / GIB
+        s["available_ram_gib"] = avail
         self.min_avail = avail if self.min_avail is None else min(self.min_avail, avail)
         if self.nvml:
             mem = self.nvml.nvmlDeviceGetMemoryInfo(self.dev)
@@ -1102,7 +1106,7 @@ class Run:
                     # Alive but not answering in time (H3 leaves the host < 1 GiB of free RAM and
                     # starves the event loop): the watchdog judges it by its CPU time and disk reads.
                     s = sampler.sample()
-                    if verdict := dog.see(time.time(), dog.progress, s.get("cpu_s"), s.get("io_read")):
+                    if verdict := dog.see(time.time(), dog.progress, s.get("cpu_s"), s.get("io_read"), s.get("available_ram_gib")):
                         end = verdict
                         break
                     time.sleep(1)
@@ -1115,11 +1119,14 @@ class Run:
                     browser_thread = threading.Thread(target=lambda: holder.update(self.browser_reload(job_id, trial)))
                     browser_thread.start()
                     browser = holder
-                if verdict := dog.see(time.time(), job["progress"], s.get("cpu_s"), s.get("io_read")):
+                if verdict := dog.see(time.time(), job["progress"], s.get("cpu_s"), s.get("io_read"), s.get("available_ram_gib")):
                     end = verdict
                     break
                 time.sleep(1)
-            if end in ("stall", "timeout"):
+            if end == "memory-pressure":
+                self.save_state(current={**(self.state.get("current") or {}), "ending": end})
+                self.backend.stop()  # Release owned weights immediately; a step-bound cancel can take minutes.
+            elif end in ("stall", "timeout"):
                 # Saved before the DELETE: a runner stopped from here on leaves a `cancelled` job,
                 # and the resume must record this verdict, not that one (attempt()).
                 self.save_state(current={**(self.state.get("current") or {}), "ending": end, "stalled_at": dog.progress})
@@ -1350,8 +1357,12 @@ class Run:
                 self.vite_error = str(e)
         self.save_state(manifest_sha256=lock["manifest_sha256"], started=self.state.get("started", now()))
         try:
+            if any(r.get("reason") == "memory-pressure" for r in self.rows()):
+                return
             for i, t in enumerate(todo):
                 self.trial(t)  # independent: a blocked or failed trial never stops the next
+                if any(r.get("reason") == "memory-pressure" for r in self.rows()):
+                    return  # Host exhaustion stops this programme, including on a later resume.
                 if restore_after(todo, i, self.m["baseline_env"]):
                     self.baseline()
             self.baseline()

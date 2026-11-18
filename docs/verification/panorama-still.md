@@ -163,3 +163,43 @@ Open: invisible boundaries for unmasked edits; 2 MP/4 MP baseline and optimizati
 outpaint seam fidelity; legacy state compatibility. Server-owned final
 verification and independent review are pending. The editor rendering is not completion evidence
 for these open items.
+
+## Host-memory correction
+
+The corrected programme `20261118-panorama2`, at `f0324b5`, completed four 2 MP capture trials.
+Warm baseline sampling took 179.377 s; the two cached samples took 148.744 and 141.989 s.
+All four decoded RGB outputs were pixel-identical. Reserved VRAM rose from 2.08 to 7.18 GiB
+with caching, and device-wide use reached 9.46 GiB. Caching remains an experiment, not a default.
+
+System memory was unacceptable: the baseline reached 37.27 GiB RSS with only 0.36 GiB free
+system RAM. The runner was stopped after the capture trials; its already-submitted 4 MP
+outpaint job 248 completed separately in 957.396 s, with 754.966 s sampling and 3.42/3.82 GiB
+allocated/reserved VRAM. Its process had approximately 69 GiB private committed memory while
+running. `artifacts/lab/runs/20261118-panorama2/stopped.json` retains that separate job and its
+artifact. It is not promoted to a completed lab trial. Both owned processes were stopped;
+free system RAM recovered to 46.47 GiB. The agent should have stopped at the earlier RAM pressure.
+Visual inspection of artifact 160 found the village retained in the centre but a magenta grid
+around it instead of the requested completed landscape. Outpaint fidelity failed and remains open.
+
+The Qwen loader retained its contiguous weight arenas while non-streamed Diffusers offloading
+replaced their tensors. It now requests independent CPU allocations and copies small scales
+out of mapped checkpoints. Other models retain their existing contiguous, pinnable allocation.
+The storage test verifies values and independent ownership; a live memory comparison is pending.
+
+The lab now stops its owned backend immediately below 8 GiB available system RAM, saves a
+`memory-pressure` verdict, and stops the programme without retrying or continuing on resume.
+This is a failed capacity case, not a reduced workload. Qwen cache requests above 2 MP are
+refused before model validation. The first cached transformer call also counts the actual
+condition-image and prompt prefix and refuses more than 8192 tokens (4 GiB of BF16 K/V across
+32 layers). A 4 MP image would need about 7.9 GiB for that cache alone; its cached cases remain
+open without attempting Windows memory fallback. Full-size uncached requests remain available.
+
+Ordinary scene copies and generated panorama result scenes now detach their source link.
+Linked copies continue to inherit source changes; the browser check distinguishes the two.
+The repeated browser flow passed 28 actions with zero page errors at 1280 and 400 px, including
+changing the source after making an ordinary copy and verifying that the copy stayed unchanged.
+Focused checks passed: Qwen/generation/Wan, 44 in 27.68 s; final Qwen/generation after the scale
+ownership change, 12 in 6.97 s; lab, 188 in 155.02 s. The frontend build passed. The cleanup audit
+retained distinct storage-ownership, cache-capacity and watchdog checks, extended the existing
+unresponsive-backend check, and found no obsolete tests, duplicate observations, skips or xfails
+to remove in the affected files. This is not final verification or task completion.

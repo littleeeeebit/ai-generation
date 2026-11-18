@@ -99,3 +99,33 @@ def test_reference_zero_uses_upstream_alignment_and_preserves_rgba(monkeypatch, 
     monkeypatch.setattr(qwen21, 'offload_all', lambda model: None)
     result = qwen21.Models(Pipe(), tmp_path).run(source, 'synthetic', 123, 25, False, False, lambda p: None, lambda: None)
     assert result.size == (64, 96) and source.size == (72, 104)
+
+
+def test_nonstreamed_weights_do_not_retain_other_layers_storage(tmp_path):
+    from studio.engine.wan import fill
+
+    path = tmp_path / 'independent.safetensors'
+    weights = {f'{i}.weight': torch.arange(16).reshape(4, 4).float() + i for i in range(2)}
+    save_file(weights, path)
+    for contiguous in (True, False):
+        model = nn.Sequential(nn.Linear(4, 4, bias=False, device='meta'), nn.Linear(4, 4, bias=False, device='meta'))
+        arena = fill(model, path, {key: key for key in weights}, contiguous=contiguous)
+        for key, value in model.state_dict().items():
+            torch.testing.assert_close(value, weights[key].bfloat16())
+        a, b = (layer.weight.untyped_storage() for layer in model)
+        assert (a.data_ptr() == b.data_ptr()) is contiguous
+        if not contiguous:
+            assert arena is None
+            assert a.nbytes() == b.nbytes() == 32
+            old = model[0].weight.data_ptr()
+            model[1].weight.data = model[1].weight.clone()
+            assert model[0].weight.data_ptr() == old  # An unused layer retains only its own 32 bytes.
+
+
+def test_cache_bound_counts_condition_latents_and_prompt_tokens():
+    shapes = [[(1, 90, 90), (1, 90, 90)]]
+    qwen21.check_cache_prefix(torch.empty(1, 2100, 1), shapes)  # 8175 prefix tokens
+    with pytest.raises(ValueError, match='prefix bound'):
+        qwen21.check_cache_prefix(torch.empty(1, 2200, 1), shapes)
+    with pytest.raises(ValueError, match='prefix bound'):
+        qwen21.check_cache_prefix(torch.empty(1, 4100, 1), [[(1, 90, 180), (1, 90, 180)]])

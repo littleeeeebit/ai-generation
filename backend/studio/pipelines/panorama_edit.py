@@ -40,6 +40,8 @@ class EditRequest(Model):
             raise ValueError("Seam repair requires aligned dimensions to preserve the saved pixel offset")
         if max(w * h, rw * rh) > 4_194_304:
             raise ValueError("This Qwen implementation is bounded to 4 megapixels; the requested workload remains unverified")
+        if self.cache and rw * rh > 2_097_152:
+            raise ValueError("Condition caching is bounded to 2 megapixels on 10 GB; disable the cache for this workload")
         if self.mask is not None:
             self._mask = artifact(info, self.mask, "mask", "mask")
             if (self._mask.width, self._mask.height) != (w, h):

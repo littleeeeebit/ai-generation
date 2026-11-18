@@ -44,6 +44,13 @@ def reference_size(width: int, height: int) -> tuple[int, int]:
     return tuple(max(32, round(n / 32) * 32) for n in (width, height))
 
 
+def check_cache_prefix(encoder_hidden_states, img_shapes):
+    # Each condition-image slot expands to four latents; 8192 tokens hold 4 GiB of BF16 K/V.
+    prefix = encoder_hidden_states.shape[1] + sum(math.prod(s) * 3 // 4 for s in img_shapes[0][:-1])
+    if encoder_hidden_states.shape[0] != 1 or prefix > 8192:
+        raise ValueError("Condition cache exceeds the 4 GiB prefix bound on 10 GB; disable the cache")
+
+
 def simple_sigmas(steps: int) -> np.ndarray:
     t = (10000 - np.floor(np.arange(steps) * (10000 / steps))) / 10000
     return (math.exp(.69) / (math.exp(.69) + 1 / t - 1)).astype(np.float32)
@@ -154,7 +161,7 @@ def encoder(folder):
         name = key.replace("model.layers.", "model.language_model.layers.").replace("model.norm.", "model.language_model.norm.")
         names[name] = key
     checked_names(model, {k: v for k, v in header.items() if k not in ignored}, names)
-    model.studio_arena = fill(model, path, names)
+    fill(model, path, names, contiguous=False)
     with safe_open(str(path), framework="pt", device="cpu") as source:
         prefix = "model.embed_tokens."
         tensors = {prefix + suffix: source.get_tensor(prefix + suffix) for suffix in ("comfy_quant", "weight_scale")}
@@ -163,7 +170,7 @@ def encoder(folder):
         weight = source.get_tensor(prefix + "weight").clone()
         if tuple(weight.shape) != (embed.num_embeddings, embed.embedding_dim):
             raise ValueError("Qwen embedding shape differs from the config")
-        model.model.language_model.embed_tokens = QuantEmbedding(weight, quant.layer_scale(tensors, prefix), quant.convrot_group(tensors, prefix))
+        model.model.language_model.embed_tokens = QuantEmbedding(weight, quant.layer_scale(tensors, prefix).clone(), quant.convrot_group(tensors, prefix))
     return model.eval().requires_grad_(False)
 
 
@@ -251,7 +258,7 @@ def load(folder: Path):
     path = file(folder, "qwen21-transformer")
     header, _ = read_header(path)
     names = {key: key for key in header if key not in {"__metadata__", ".comfy_attention.config"}}
-    transformer.studio_arena = fill(transformer, path, checked_names(transformer, header, names))
+    fill(transformer, path, checked_names(transformer, header, names), contiguous=False)
     text_encoder = encoder(folder)
     with init_empty_weights():
         vae = AutoencoderKLQwenImage21.from_config(AutoencoderKLQwenImage21.load_config(folder / "vae"))
@@ -283,6 +290,8 @@ def load(folder: Path):
 
     @timing.phase("sampling")
     def sample(*args, **kwargs):
+        if kwargs.get("kv_cache_mode") == "extract":
+            check_cache_prefix(kwargs["encoder_hidden_states"], kwargs["img_shapes"])
         timing.step()
         return forward(*args, **kwargs)
 

@@ -434,13 +434,14 @@ def test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still
     assert stopped == ([1] if reason in ("transport", "crash") else [])  # a fresh backend before the retry
 
 
-@pytest.mark.parametrize("process, silent_s, cpu_moves, end", [
-    ("alive", 40, True, None),  # starved of RAM, not answering for 40 s, but computing: the job is waited for
-    ("alive", 40, False, "stall"),  # not answering and doing nothing past stall_s: the watchdog's stall
-    ("gone", 3, True, "crash"),  # the process this run started has ended
+@pytest.mark.parametrize("process, silent_s, cpu_moves, end, available", [
+    ("alive", 40, True, None, 8),  # Slow replies with sufficient RAM still allow progress.
+    ("alive", 40, False, "stall", 8),
+    ("gone", 3, True, "crash", 8),
+    ("alive", 40, True, "memory-pressure", 7.9),  # Active computation cannot excuse host exhaustion.
 ])
 def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply(tmp_path, monkeypatch, process,
-                                                                                    silent_s, cpu_moves, end):
+                                                                                    silent_s, cpu_moves, end, available):
     import urllib.error
 
     m = manifest()
@@ -457,7 +458,7 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
             pass
 
         def sample(self):
-            return {"cpu_s": clock[0] if cpu_moves else 1.0, "io_read": 0}
+            return {"cpu_s": clock[0] if cpu_moves else 1.0, "io_read": 0, "available_ram_gib": available}
 
         def close(self):
             return {}
@@ -470,6 +471,8 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
     monkeypatch.setattr(lab, "Sampler", Sampler)
     monkeypatch.setattr(lab, "http", http)
     cancelled = []
+    stopped = []
+    run.backend.stop = lambda: stopped.append(json.loads(run.state_path.read_text())["current"].get("ending"))
     # What a runner killed at the cancel leaves on disk: the verdict is saved before the DELETE.
     run.cancel = lambda j: cancelled.append((j, json.loads(run.state_path.read_text())["current"].get("ending")))
     run.state["current"] = {"trial": "t", "attempt": 1, "job": 7}
@@ -477,6 +480,8 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
     assert seen["end"] == end
     assert (seen["job"] or {}).get("status") == ("done" if end is None else None)
     assert cancelled == ([(7, "stall")] if end == "stall" else [])
+    assert stopped == (["memory-pressure"] if end == "memory-pressure" else [])
+    assert not lab.retryable("memory-pressure")
 
 
 def refusal(code):
