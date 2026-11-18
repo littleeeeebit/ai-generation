@@ -1,0 +1,266 @@
+{
+ "denominator": 2,
+ "counts": {
+  "passed": 2,
+  "failed": 0,
+  "timed-out": 0,
+  "incompatible": 0,
+  "unexecuted": 0,
+  "not yet run": 0
+ },
+ "trials": [
+  {
+   "trial": "station-whole-reference-3ae9acf3cae8-r0",
+   "case": "station-whole-reference",
+   "role": "baseline",
+   "workload": "station-outpaint",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 461.005,
+    "phases_s": {
+     "model load": 47.707,
+     "text encode": 9.14,
+     "vae encode": 3.645,
+     "sampling": 327.478,
+     "vae decode": 19.259,
+     "tagging": 51.129
+    },
+    "steps": 25,
+    "peak_allocated_gib": 2.29,
+    "peak_reserved_gib": 2.7,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": 5.4637908935546875,
+    "backend_rss_peak_gib": 17.44220733642578,
+    "ram_available_min_gib": 8.900787353515625,
+    "disk_delta_gib": 0.003,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 2.956432342529297,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 366,
+    "artifacts": [
+     274
+    ],
+    "files": [
+     "outputs\\274.png"
+    ],
+    "reference": "outputs\\reference-187.png"
+   }
+  },
+  {
+   "trial": "station-whole-reference-3ae9acf3cae8-r1",
+   "case": "station-whole-reference",
+   "role": "baseline",
+   "workload": "station-outpaint",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 372.532,
+    "phases_s": {
+     "model load": 41.744,
+     "text encode": 6.842,
+     "vae encode": 0.701,
+     "sampling": 255.583,
+     "vae decode": 20.165,
+     "tagging": 44.065
+    },
+    "steps": 25,
+    "peak_allocated_gib": 2.29,
+    "peak_reserved_gib": 2.7,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": 5.479637145996094,
+    "backend_rss_peak_gib": 16.002750396728516,
+    "ram_available_min_gib": 9.73824691772461,
+    "disk_delta_gib": 0.003,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 2.956432342529297,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 367,
+    "artifacts": [
+     275
+    ],
+    "files": [
+     "outputs\\275.png"
+    ],
+    "reference": "outputs\\reference-187.png"
+   }
+  }
+ ],
+ "comparisons": [],
+ "blockers": {},
+ "processes": [
+  {
+   "at": "2026-11-18T13:02:18+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 27004,
+   "created": 1795006938.109593,
+   "was_running": null,
+   "boot": 1,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T13:03:45+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 36068,
+   "created": 1795007025.213931,
+   "was_running": null,
+   "boot": null,
+   "trial": "station-whole-reference-3ae9acf3cae8-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T13:11:26+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 36068,
+   "created": 1795007025.213931,
+   "was_running": null,
+   "boot": null,
+   "trial": "station-whole-reference-3ae9acf3cae8-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T13:11:27+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 37464,
+   "created": 1795007487.532487,
+   "was_running": null,
+   "boot": null,
+   "trial": "station-whole-reference-3ae9acf3cae8-r1",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T13:17:40+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 37464,
+   "created": 1795007487.532487,
+   "was_running": null,
+   "boot": null,
+   "trial": "station-whole-reference-3ae9acf3cae8-r1",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T13:17:47+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 27004,
+   "created": 1795006938.109593,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  }
+ ],
+ "run": "20261118-station-whole-reference-repeat",
+ "manifest_sha256": "c7696238ef6b95c1a318aa1403bbdad44c919607b2d9f11c0102083adda18a3f",
+ "started": "2026-11-18T13:02:17+00:00",
+ "source": {
+  "head": "4b29d6cfed60dc8e7a43e2c5aa32f9a6f75fc859",
+  "code": {
+   "backend": "f7496d36856aaf84d683a0685737451d75a95147",
+   "tools": "8831d742a6d5c4ce239967ececda34e82acd7dd2",
+   "frontend/src": "59d8ce6dc36c4ca8a0762dd2515588ea5953d389",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "host": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+  "ram_gib": 63.8,
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.43.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  },
+  "gpu": {
+   "name": "NVIDIA GeForce RTX 3080",
+   "driver": "610.88",
+   "memory_gib": 10.0,
+   "compute_capability": [
+    8,
+    6
+   ]
+  }
+ },
+ "lock": {
+  "manifest_sha256": "c7696238ef6b95c1a318aa1403bbdad44c919607b2d9f11c0102083adda18a3f",
+  "frozen_at": "2026-11-18T12:53:15+00:00",
+  "identity": {
+   "models": {
+    "diffusion_models/qwen-image-2.1": "tree:e497152586d2cc161c72941d89bb0b44842c270eb4e46073a65acc8f4952d20c",
+    "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+    "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+   },
+   "packages": {
+    "python": "3.12.14",
+    "torch": "2.14.0+cu130",
+    "diffusers": "0.43.0",
+    "transformers": "5.17.0",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "comfy-kitchen": "0.2.35",
+    "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+    "numpy": "2.5.3",
+    "pillow": "12.3.0",
+    "av": null
+   }
+  },
+  "trials": {
+   "station-whole-reference-3ae9acf3cae8-r0": "3ae9acf3cae8",
+   "station-whole-reference-3ae9acf3cae8-r1": "3ae9acf3cae8"
+  }
+ },
+ "reported_by": {
+  "head": "4b29d6cfed60dc8e7a43e2c5aa32f9a6f75fc859",
+  "code": {
+   "backend": "f7496d36856aaf84d683a0685737451d75a95147",
+   "tools": "8831d742a6d5c4ce239967ececda34e82acd7dd2",
+   "frontend/src": "59d8ce6dc36c4ca8a0762dd2515588ea5953d389",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "browser_evidence": []
+}

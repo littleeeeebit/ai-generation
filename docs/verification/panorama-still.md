@@ -1,8 +1,10 @@
 # Panorama still-image round trip
 
-This is implementation and development evidence for `integrate-panorama-still-roundtrip`.
-The still-image scope is unfinished until the native fidelity and 10 GB trials below settle.
-No production optimization default is chosen by these experiments.
+Studio captures, edits and reinserts still panorama views using saved camera geometry.
+Whole-frame outpaint reference encoding restored the missing surroundings in both
+4 MP cases on the RTX 3080. The dated records below retain the earlier fidelity and
+memory failures, including the same-backend capture repeat and the visible color
+boundary in an unmasked camera return. [Rainy station](#the-whole-4-mp-reference-restores-the-rainy-station) · [Original village](#original-4-mp-village-in-studio)
 
 ## Source and scope
 
@@ -21,7 +23,7 @@ never executed. Synthetic assets are made by `tools/panorama_fixture.py`.
 | `preview` | Perspective look-around and unfolded preview inside Studio | Browser and Tauri checks on synthetic imagery |
 | `seam-prep` | Saved width, offset and blur; rolled image and two masks | Odd/even widths, bounded offsets and inverse roll |
 | `legacy-nodes` | Version 1 state import with managed image bindings, separate Cutout sampling and ordered paint | Ten pinned PNG comparisons; browser and desktop import/reopen/capture/reinsert/export |
-| `erp-outpaint` | Native Qwen 2.1 and the pinned panorama LoRA | Real 4 MP run fits memory; missing-content fidelity failure remains open |
+| `erp-outpaint` | Native Qwen 2.1 and the pinned panorama LoRA | Frozen 4 MP station and village fill and wrap checks pass, with inspected camera views below |
 
 Painting and masks are saved spherical strokes with separate erase operations. Scene saves
 use compare-and-swap revisions and retain revision documents. Captures retain their scene
@@ -1305,3 +1307,73 @@ python tools/trace_panorama_denoising.py run --crossed-reference double-vae
 python tools/trace_panorama_denoising.py run --crossed-reference whole-vae
 python tools/trace_panorama_denoising.py run --whole-vae-full
 ```
+
+### Original 4 MP village in Studio
+
+The original village outpaint also recovered. With the same seed, prompt, weights,
+adapter and 25 steps, nearly opaque fill went from 0.00% to 99.97%. The original
+green region's median alpha rose from 1 to 255. In the editor the agent imported
+the frozen source, selected 360° outpaint and clicked Generate. Every submitted
+source pixel matched job 264. Job 13 used the production loader in a fresh scratch
+store. The agent opened the generated result as a scene, reloaded it, exported the
+PNG and captured the front, side and 180° wrap. The browser recorded zero errors.
+
+The blue sky and meadow continue around the viewer. The wrap view shows a row of
+houses at a consistent horizon. Faint bands remain in the flat colors. On the raw
+output the wrap jump was 2.01/255 against 5.46/255 for the strongest interior jump.
+The lab accepted both raw and exported images. Generation took 894.60 s, including
+802.14 s sampling. Peak allocation was 4.52 GiB and reservation 5.50 GiB. The
+backend peaked at 17.51 GiB RSS with at least 8.94 GiB available system RAM during
+the browser run. This scratch store did not load the tagger.
+[Village comparison and camera views](panorama-village-whole-reference.jpg) · [Lossless Studio export](panorama-village-whole-reference.webp) · [Request and measurements](../lab/results/20261118-village-whole-reference.json)
+
+A separate check used the production encoder on the frozen station PNG. All
+1,036,800 normalized VAE values had the same byte hash as the 25-step station
+diagnostic. The host's original 8 GiB memory watchdog stayed active in the lab
+and browser runs. Both owned Studio servers exited after the camera checks.
+
+### Repeated 2048 × 1024 station outpaint
+
+The lab submitted job 277's saved input and request twice through the production
+queue. Jobs 366 and 367 shared one backend, ran all 25 steps with the tagger
+enabled, and returned identical RGBA values at every one of the 2,097,152 pixels.
+Nearly opaque non-green fill rose from 0.58% in job 277 to 99.96% in each repeat.
+The new image extends the canopy, reflections and rails beyond the original
+cutout. The mean edge jump measured 13.82/255 on a gray matte, close to the
+strongest interior jump of 14.80/255. Both images passed the frozen wrap check.
+[Visual comparison](panorama-station-whole-reference-repeat.jpg) · [Lab run](../lab/results/20261118-station-whole-reference-repeat.json) · [Source, pixel and memory measurements](../lab/results/20261118-station-whole-reference-repeat-pixels.json)
+
+| Production measurement | Cold, job 366 | Repeat, job 367 |
+| --- | ---: | ---: |
+| Job duration including tagging | 461.01 s | 372.53 s |
+| Sampling | 327.48 s | 255.58 s |
+| Peak backend RSS | 17.44 GiB | 16.00 GiB |
+| Minimum available system RAM | 8.90 GiB | 9.74 GiB |
+| Peak device-wide GPU memory | 5.46 GiB | 5.48 GiB |
+
+Both jobs peaked at 2.29 GiB allocated and 2.70 GiB reserved. The lab observed
+no spill and stopped its sampler and backend. The separate warm camera capture
+(job 291) remains a recorded memory failure at 7.67 GiB available. The 4 MP KV
+cache still exceeds the capacity limit, and the visible color boundary in the
+unmasked camera edit remains a fidelity limitation.
+
+### Focused verification on the whole-reference change
+
+In a fresh Studio store with no model files, the agent opened Panorama, created
+a scene, chose 360° outpainting, entered a prompt and clicked Generate. Studio
+returned HTTP 422 with the transformer, encoder, VAE, configuration and panorama
+adapter IDs. Clicking Model Management displayed a separate pinned fetch command
+for each. The browser recorded zero page errors.
+
+The following checks ran with Python from the `ai-generation` environment.
+
+```powershell
+python -m pytest backend/tests/test_qwen21.py backend/tests/test_panorama_generation.py backend/tests/test_lab.py -k "qwen21 or panorama_generation or outpaint_contract or wrap_contract or the_watchdog_needs" -q --tb=short
+python -m pytest backend/tests/test_panorama.py backend/tests/test_panorama_api.py backend/tests/test_panorama_legacy.py backend/tests/test_fetch_models.py::test_pinned_huggingface_recovery_replaces_invalid_bytes_and_checks_download -q --tb=short
+python tools/verify_panorama_reference.py
+```
+
+The first command passed 19 checks and deselected 188. The second passed 59.
+All ten pinned legacy images matched within one channel level, including the
+paint mask. The test audit retained the whole-frame encoder and row-normalization
+regressions alongside the capture, geometry, legacy import and lab checks.

@@ -1,0 +1,126 @@
+{
+  "source_artifact": 187,
+  "source_sha256": "2c5b79fce51335c91329b87da4147824d826e3f26ec1b420f54c07a8b92db31c",
+  "green_pixels": 1799408,
+  "before": {
+    "rgba_sha256": "287b444100f918ebefefd3b7cc9e6cc1c0efa8b9d9f1abf04f5408afbb768c06",
+    "fill_fraction": 0.005794127846491735,
+    "median_key_alpha": 56.0,
+    "wrap_jump": 7.3447265625,
+    "strongest_interior": 15.499674479166666
+  },
+  "compared_job": 277,
+  "request": {
+    "source": 187,
+    "mask": null,
+    "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+    "seed": 1234,
+    "steps": 25,
+    "mode": "outpaint",
+    "cache": false,
+    "scene_id": "950e4df3e07a470da653edd786f243e6",
+    "capture_id": null,
+    "scene_revision": 1,
+    "seam_shift": 0
+  },
+  "trial_summary": {
+    "passed": 2,
+    "failed": 0,
+    "timed-out": 0,
+    "incompatible": 0,
+    "unexecuted": 0,
+    "not yet run": 0
+  },
+  "started_backends": [
+    27004
+  ],
+  "attempts": [
+    {
+      "job": 366,
+      "status": "done",
+      "reason": null,
+      "warmth": "cold-load",
+      "host": {
+        "device_peak_used_gib": 5.4637908935546875,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 17.44220733642578,
+        "system_ram_available_min_gib": 8.900787353515625,
+        "process_dedicated_peak_gib": 2.956432342529297,
+        "process_shared_peak_gib": 0.080078125
+      },
+      "seconds": 538.6,
+      "timings": {
+        "phases": {
+          "model load": 47.707,
+          "text encode": 9.14,
+          "vae encode": 3.645,
+          "sampling": 327.478,
+          "vae decode": 19.259,
+          "tagging": 51.129
+        },
+        "steps": 25,
+        "total": 461.005,
+        "other": 2.646,
+        "peak_vram_gib": 2.29,
+        "memory": {
+          "peak_reserved_gib": 2.7,
+          "resident_allocated_gib": 0.01,
+          "resident_reserved_gib": 0.04
+        }
+      },
+      "spill": "none",
+      "image": {
+        "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+        "fill_fraction": 0.9995776388678943,
+        "median_key_alpha": 255.0,
+        "wrap_jump": 13.817708333333334,
+        "strongest_interior": 14.800130208333334
+      }
+    },
+    {
+      "job": 367,
+      "status": "done",
+      "reason": null,
+      "warmth": "warm-resident",
+      "host": {
+        "device_peak_used_gib": 5.479637145996094,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 16.002750396728516,
+        "system_ram_available_min_gib": 9.73824691772461,
+        "process_dedicated_peak_gib": 2.956432342529297,
+        "process_shared_peak_gib": 0.080078125
+      },
+      "seconds": 373.3,
+      "timings": {
+        "phases": {
+          "model load": 41.744,
+          "text encode": 6.842,
+          "vae encode": 0.701,
+          "sampling": 255.583,
+          "vae decode": 20.165,
+          "tagging": 44.065
+        },
+        "steps": 25,
+        "total": 372.532,
+        "other": 3.432,
+        "peak_vram_gib": 2.29,
+        "memory": {
+          "peak_reserved_gib": 2.7,
+          "resident_allocated_gib": 0.01,
+          "resident_reserved_gib": 0.04
+        }
+      },
+      "spill": "none",
+      "image": {
+        "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+        "fill_fraction": 0.9995776388678943,
+        "median_key_alpha": 255.0,
+        "wrap_jump": 13.817708333333334,
+        "strongest_interior": 14.800130208333334
+      }
+    }
+  ],
+  "different_rgba_pixels_between_repeats": 0
+}

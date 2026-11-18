@@ -1,0 +1,132 @@
+{
+  "implementation": "4b29d6c",
+  "source_job": 264,
+  "source_artifact": 175,
+  "source_sha256": "bfa420fb95e61687bb3ad9098f13cf196361bedaa3b00e1db4bc432db66f3f76",
+  "source_pixel_differences": 0,
+  "original_green_pixels": 3794732,
+  "before": {
+    "sha256": "9e07e5a7456143ab1677c9e173070720ad337340f159bbf7bfb4fe5af135707e",
+    "fill_fraction": 0.0,
+    "median_key_alpha": 1.0,
+    "wrap_jump": 0.2847222222222222,
+    "max_interior_jump": 6.380324074074074,
+    "max_join_jump": 0.2847222222222222,
+    "contract": [
+      "176.png: 0.00% of green area filled, minimum 50%"
+    ]
+  },
+  "after": {
+    "sha256": "bad236c7b73f069013212d1c6e000557e8004da8abdf5a4cc5b7f995329b281b",
+    "fill_fraction": 0.9996679607413647,
+    "median_key_alpha": 255.0,
+    "wrap_jump": 2.0076388888888888,
+    "max_interior_jump": 5.461342592592593,
+    "max_join_jump": 2.0076388888888888,
+    "contract": []
+  },
+  "export": {
+    "sha256": "93f33adf32af392e2bf19def5c19196379061991c3ec8375d4347105fbc405d5",
+    "fill_fraction": 1.0,
+    "median_key_alpha": 255.0,
+    "wrap_jump": 2.0171296296296295,
+    "max_interior_jump": 5.4594907407407405,
+    "max_join_jump": 2.0171296296296295,
+    "contract": []
+  },
+  "worker": {
+    "device_peak_used_gib": 8.115791320800781,
+    "device_total_gib": 10.0,
+    "gpu_util_peak": 100.0,
+    "backend_rss_peak_gib": 17.51175308227539,
+    "system_ram_available_min_gib": 8.944343566894531,
+    "process_dedicated_peak_gib": 5.759189605712891,
+    "process_shared_peak_gib": 0.080078125,
+    "reason": null,
+    "driver_exit": 0,
+    "elapsed_s": 980.6089999999967
+  },
+  "browser": {
+    "job": 13,
+    "timings": {
+      "phases": {
+        "model load": 27.689,
+        "text encode": 8.694,
+        "vae encode": 1.948,
+        "sampling": 802.144,
+        "vae decode": 38.985
+      },
+      "steps": 25,
+      "total": 894.604,
+      "other": 15.144,
+      "peak_vram_gib": 4.52,
+      "memory": {
+        "peak_reserved_gib": 5.5,
+        "resident_allocated_gib": 0.01,
+        "resident_reserved_gib": 0.04
+      }
+    },
+    "source": 12,
+    "request": {
+      "source": 12,
+      "mask": null,
+      "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.",
+      "seed": 1234,
+      "steps": 25,
+      "mode": "outpaint",
+      "cache": false,
+      "scene_id": "c7b0330c840d4cd98b27fa4a5969e78a",
+      "capture_id": null,
+      "scene_revision": 2,
+      "seam_shift": 0
+    },
+    "artifact": 13,
+    "scene": "79ce918e71664e42960a4d104412c8ea",
+    "frames": [
+      {
+        "name": "front",
+        "artifact": 15,
+        "camera": {
+          "yaw": 0,
+          "pitch": 0,
+          "roll": 0,
+          "hfov": 85,
+          "vfov": null,
+          "sampling": "modern",
+          "width": 768,
+          "height": 512
+        }
+      },
+      {
+        "name": "side",
+        "artifact": 17,
+        "camera": {
+          "yaw": 90,
+          "pitch": 0,
+          "roll": 0,
+          "hfov": 85,
+          "vfov": null,
+          "sampling": "modern",
+          "width": 768,
+          "height": 512
+        }
+      },
+      {
+        "name": "wrap",
+        "artifact": 19,
+        "camera": {
+          "yaw": 180,
+          "pitch": 0,
+          "roll": 0,
+          "hfov": 85,
+          "vfov": null,
+          "sampling": "modern",
+          "width": 768,
+          "height": 512
+        }
+      }
+    ],
+    "errors": []
+  },
+  "lossless_export_sha256": "53d242e90089f0395b524acb0a89991eee9fbfe750f17dd819dba0a7a190f6e5"
+}
