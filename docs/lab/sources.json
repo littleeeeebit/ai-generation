@@ -255,6 +255,18 @@
    "url": "https://github.com/huggingface/diffusers/blob/1dabc292d8413638cf0666cca6d7a6c2c765befa/src/diffusers/guiders/classifier_free_guidance.py",
    "kind": "code",
    "status": 200
+  },
+  {
+   "candidate": "qwen21-kv-cache",
+   "url": "https://github.com/huggingface/diffusers/blob/423ab90580b2847998591669b8326f47b6d14d8b/src/diffusers/models/transformers/transformer_qwenimage21.py",
+   "kind": "code", "status": 200, "contains": true, "checked_on": "2026-11-18",
+   "sha256": "3a583a8d70f54d1926b7ce4a9109a098c8d9054d944197820aca29db4e1183e1"
+  },
+  {
+   "candidate": "qwen21-kv-cache",
+   "url": "https://github.com/huggingface/diffusers/blob/423ab90580b2847998591669b8326f47b6d14d8b/src/diffusers/pipelines/qwenimage21/pipeline_qwenimage21.py",
+   "kind": "code", "status": 200, "contains": true, "checked_on": "2026-11-18",
+   "sha256": "e75e4ce38d38e194edaac818bba99b2115b4bb2bfdbd15ce03a2813b0fe8856c"
   }
  ],
  "failing": []

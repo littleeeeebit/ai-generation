@@ -116,7 +116,7 @@
     }
    },
    "request": {
-    "prompt": "Fill the green areas to complete a seamless 360 degree equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.",
+    "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.",
     "seed": 1234,
     "steps": 25,
     "mode": "outpaint",

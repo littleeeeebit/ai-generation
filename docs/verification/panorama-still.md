@@ -229,3 +229,12 @@ of system RAM was free. The final watchdog edge check refuses host exhaustion ev
 same poll reports a finished job, before another trial can start. Its focused pass together
 with Qwen and generation checks was 17 passed, 184 deselected in 5.93 s; the test cleanup pass
 extended the existing table rather than adding a duplicate test.
+
+The 25th research entry records condition-prefix caching, its 2 MP pixel comparison and its
+memory constraint. Both new code sources were fetched at the Diffusers 0.43.0 commit
+`423ab90580b2847998591669b8326f47b6d14d8b`; the source receipt retains their hashes and text checks.
+The pinned LoRA card requires the trigger sentence containing `360°`. The fixture previously
+used `360 degree`; its corrected prompt is frozen as manifest `1e01689350e1`. Prior runs keep
+their original pinned prompt and unsuccessful fidelity verdict. The card also says its training
+data is mostly realistic scenery and other styles were untested. That is a possible limitation
+of this synthetic flat-illustration case, not evidence that the native implementation is correct.

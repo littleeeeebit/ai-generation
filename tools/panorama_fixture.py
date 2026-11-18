@@ -45,7 +45,7 @@ def lab_manifest(destination: Path, output: Path):
     workloads, cases = {}, []
     for mode, size, prompt, seed in (
         ('capture', [1440, 1440], 'Change the red roofs to blue. Keep the houses, sky, ground and circular sticker in exactly the same positions. Preserve the flat illustration style.', 123),
-        ('outpaint', [2880, 1440], 'Fill the green areas to complete a seamless 360 degree equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.', 1234),
+        ('outpaint', [2880, 1440], 'Fill the green areas to complete a seamless 360° equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.', 1234),
         ('seam', [2880, 1440], 'Repair the vertical join in the centre. Preserve the village, meadow and sky in the same flat illustration style.', 123),
     ):
         workload = f'panorama-{mode}'

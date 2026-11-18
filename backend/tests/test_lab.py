@@ -927,6 +927,9 @@ def test_the_committed_manifest_is_frozen_and_covers_every_register_entry():
     reg = json.loads((DOCS / "research.json").read_text(encoding="utf-8"))
     ids = {c["id"] for c in reg["candidates"]}
     covered = set(m["covered_by_baseline"]) | {c.get("candidate") for c in m["cases"]} - {None}
+    panorama = lab.load_manifest(DOCS / "panorama.manifest.json")
+    lab.check_frozen(panorama, DOCS / "panorama.manifest.lock.json")
+    covered |= {c.get("candidate") for c in panorama["cases"]} - {None}
     assert covered == ids
     assert {c["role"] for c in m["cases"]} == {"baseline", "fidelity", "candidate", "fault"}
     # Every workload that runs has a baseline; the ones with experimental approximations, a fidelity reference.
