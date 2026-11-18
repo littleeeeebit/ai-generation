@@ -5,7 +5,7 @@ import path from 'node:path'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
 const desktop = process.argv.includes('--desktop')
-const out = path.resolve(`artifacts/panorama/legacy-${desktop ? 'desktop' : 'browser'}`)
+const out = path.resolve(`artifacts/panorama/legacy-import-${desktop ? 'desktop' : 'browser'}`)
 await fs.mkdir(out, { recursive: true })
 const state = { version: 1, coverage: 180, output_preset: 512,
   assets: { synthetic: { filename: 'sticker.png', subfolder: 'unresolved-external-location' } },
@@ -23,10 +23,14 @@ const browser = desktop ? await chromium.connectOverCDP('http://127.0.0.1:9223')
 const page = desktop ? browser.contexts()[0].pages()[0] : await browser.newPage({ viewport: { width: 1280, height: 1000 } })
 const errors = [], actions = []
 page.on('pageerror', (error) => errors.push(String(error)))
+page.on('console', (message) => {
+  if (message.type() === 'error' && message.text().includes('unique "key"')) errors.push(message.text())
+})
 const click = async (name) => { await page.getByRole('button', { name, exact: true }).click(); actions.push(name) }
 const saved = () => page.getByRole('status').filter({ hasText: '저장됨' }).waitFor()
 try {
-  if (!desktop) await page.goto('http://localhost:5173')
+  if (desktop) await page.reload()
+  else await page.goto('http://127.0.0.1:5173')
   await click('파노라마')
   await page.getByText('레거시 state_json 가져오기', { exact: true }).click()
   await page.getByLabel('레거시 상태 파일').setInputFiles(file)
@@ -69,10 +73,64 @@ try {
     await page.screenshot({ path: path.join(out, `editor-${width}.png`), fullPage: true })
   }
   await page.getByAltText('카메라 미리보기').screenshot({ path: path.join(out, 'frame.png') })
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  const variants = []
+  async function importVariant(name, payload, uploads) {
+    const details = page.locator('details').filter({ has: page.getByText('레거시 state_json 가져오기', { exact: true }) })
+    if (await details.getAttribute('open') === null) await details.locator('summary').click()
+    const input = path.join(out, `${name}.json`)
+    await fs.writeFile(input, JSON.stringify(payload))
+    await page.getByLabel('레거시 상태 파일').setInputFiles(input)
+    for (const [index, [key, filename]] of Object.entries(uploads).entries()) {
+      await page.getByLabel(`레거시 소재 ${key}`).setInputFiles(path.resolve(`artifacts/panorama/fixtures/${filename}`))
+      await page.getByText('연결됨', { exact: true }).nth(index).waitFor()
+    }
+    await page.getByLabel('가져올 너비').fill('512')
+    await page.getByLabel('가져올 캡처 MP').fill('.03')
+    const response = page.waitForResponse((r) => r.url() === `${host}/panoramas/import` && r.request().method() === 'POST')
+    await click('상태 가져오기')
+    const created = await (await response).json()
+    await page.getByLabel('파노라마 선택').selectOption(created.id); await saved()
+    await click('PNG 내보내기')
+    const link = page.getByRole('link', { name: '파노라마 PNG', exact: true })
+    await link.waitFor()
+    await fs.writeFile(path.join(out, `${name}.png`), Buffer.from(await (await fetch(await link.getAttribute('href'))).arrayBuffer()))
+    await page.reload(); await click('파노라마')
+    await page.getByLabel('파노라마 선택').selectOption(created.id); await saved()
+    const restored = await (await fetch(`${host}/panoramas/${created.id}`)).json()
+    assert.deepEqual(restored.scene.legacy.source, payload)
+    variants.push({ name, restored })
+    return restored
+  }
+  const cached = await importVariant('cached-paint', {
+    version: 1, painting: { groups: [{ id: 'cached', actionGroupId: 'cached', z_index: 1 }] },
+    painting_layer: { paint: { filename: 'unread-paint.png' }, mask: { filename: 'unread-mask.png' },
+      groups: [{ actionGroupId: 'cached', image: { filename: 'unread-group.png' } }] },
+  }, { 'painting:paint': 'sticker.png', 'painting:mask': 'sticker.png', 'painting:group:cached': 'village.png' })
+  assert.deepEqual(Object.keys(cached.scene.legacy.layers).sort(), ['group:cached', 'mask', 'paint'])
+  await click('현재 뷰 캡처'); await page.getByAltText('저장된 캡처').waitFor()
+  const cachedCaptures = await (await fetch(`${host}/panoramas/${cached.id}/captures`)).json()
+  await fs.writeFile(path.join(out, 'cached-mask.png'), Buffer.from(await (await fetch(`${host}/artifacts/${cachedCaptures[0].mask}/file`)).arrayBuffer()))
+  const handoff = await importVariant('capture-state', {
+    version: 1, kind: 'pano_sticker_state', source_aspect: 2,
+    pose: { yaw_deg: 179, pitch_deg: 85, roll_deg: 31, hFOV_deg: 100 },
+  }, { sticker_image: 'sticker.png' })
+  const geometry = handoff.scene.stickers[0].camera
+  assert.equal(geometry.roll, 31)
+  assert.ok(Math.abs(geometry.vfov - 2 * Math.atan(Math.tan(50 * Math.PI / 180) / 2) * 180 / Math.PI) < 1e-8)
+  const slot = await importVariant('external-slot', {
+    version: 1, stickers: [{ id: 'external', source_kind: 'external_image', slot_key: ' ',
+      yaw_deg: 178, rot_deg: 25, hFOV_deg: 90, vFOV_deg: 10 }],
+  }, { sticker_image_1: 'village.png' })
+  const source = await fs.readFile(path.resolve('artifacts/panorama/fixtures/village.png'))
+  const vfov = 2 * Math.atan(source.readUInt32BE(20) / source.readUInt32BE(16)) * 180 / Math.PI
+  assert.ok(Math.abs(slot.scene.stickers[0].camera.vfov - vfov) < 1e-8)
+  assert.equal(slot.scene.stickers[0].camera.roll, 25)
   assert.deepEqual(errors, [])
-  await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify({ id, actions, captures, reopened, errors }, null, 2))
+  await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify({ id, actions, captures, reopened, variants, errors }, null, 2))
   console.log(JSON.stringify({ status: 'passed', id, actions, errors }))
 } catch (error) {
-  await page.screenshot({ path: path.join(out, 'failure.png'), fullPage: true })
+  console.error('Last completed actions', actions)
+  await page.screenshot({ path: path.join(out, 'failure.png'), fullPage: true, timeout: 5000 }).catch(() => {})
   throw error
 } finally { await browser.close() }

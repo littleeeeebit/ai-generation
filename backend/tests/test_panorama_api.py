@@ -2,6 +2,7 @@ import io
 import json
 
 import numpy as np
+import pytest
 from PIL import Image
 
 from studio.jobs.store import PanoramaScene, Store
@@ -192,3 +193,15 @@ def test_growing_scene_input_refuses_overflow_without_hiding_its_repair_source(c
     parent['scene']['stickers'].pop()
     assert client.put(f"/panoramas/{parent['id']}", json={'revision': 2, 'scene': parent['scene']}).status_code == 200
     assert len(client.get(f"/panoramas/{child['id']}").json()['scene']['stickers']) == 128
+
+
+@pytest.mark.parametrize('state', [
+    {'stickers': None}, {'shots': [None]}, {'shots': {}}, {'assets': []},
+    {'pose': []}, {'painting_layer': 'not an object'}, {'painting_layer': {'groups': {}}},
+    {'painting_layer': {'groups': [None]}}, {'painting_layer': {'groups': [{'image': {'filename': 'unused.png'}}]}},
+    {'painting_layer': {'groups': [{'image': {'filename': 'unused.png'}, 'actionGroupId': []}]}},
+])
+def test_malformed_import_returns_validation_error_without_saving_a_scene(client, state):
+    response = client.post('/panoramas/import', json={'state': state, 'width': 64})
+    assert response.status_code == 422, response.text
+    assert client.get('/panoramas').json() == []

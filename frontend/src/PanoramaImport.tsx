@@ -52,7 +52,8 @@ export function PanoramaImport({ host, disabled, onImported }: { host: string; d
           const parsed = JSON.parse(await file.text())
           if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object' || (parsed.version ?? 1) !== 1) throw new Error('레거시 버전 1 상태 파일을 선택하세요')
           if (!Array.isArray(parsed.stickers ?? [])) throw new Error('스티커 목록이 올바르지 않습니다')
-          const assets = [...new Set<string>((parsed.stickers ?? []).map((s: { asset_id?: string }) => String(s.asset_id ?? '')))]
+          const assets = [...new Set<string>((parsed.stickers ?? []).map((s: { asset_id?: string; source_kind?: string; slot_key?: string }) =>
+            s.source_kind === 'external_image' ? `sticker_image_${String(s.slot_key || '').trim() || '1'}` : String(s.asset_id ?? '')))]
           if (parsed.kind === 'pano_sticker_state') assets.push('sticker_image')
           for (const key of ['paint', 'mask']) if (parsed.painting_layer?.[key]) assets.push(`painting:${key}`)
           for (const group of parsed.painting_layer?.groups ?? []) if (group.image) assets.push(`painting:group:${group.actionGroupId}`)

@@ -194,7 +194,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     {label}<input aria-label={label} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={disabled || busy}
       onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(file, kind); e.target.value = '' }} />
   </label>
-  const number = (label: string, value: number, onChange: (value: number) => void, min: number, max: number, step = 1) => <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+  const number = (label: string, value: number, onChange: (value: number) => void, min: number, max: number, step = 1) => <label key={label} className="flex flex-col gap-1 text-xs text-muted-foreground">
     {label}<input aria-label={label} type="number" className={`${field} w-24 tabular-nums text-foreground`} value={value} min={min} max={max} step={step} disabled={busy}
       onChange={(e) => { const n = e.target.valueAsNumber; if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n))) }} />
   </label>
@@ -202,7 +202,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     {number(`${prefix} 좌우`, camera.yaw, (yaw) => update({ ...camera, yaw }), -180, 180)}
     {number(`${prefix} 상하`, camera.pitch, (pitch) => update({ ...camera, pitch }), -90, 90)}
     {number(`${prefix} 회전`, camera.roll, (roll) => update({ ...camera, roll }), -180, 180)}
-    {number(`${prefix} 화각`, camera.hfov, (hfov) => update({ ...camera, hfov }), 1, 170)}
+    {number(`${prefix} 화각`, camera.hfov, (hfov) => update({ ...camera, hfov }), .1, 179, .1)}
     {camera.vfov != null && number(`${prefix} 세로 화각`, camera.vfov, (vfov) => update({ ...camera, vfov }), .1, 179, .1)}
     {number(`${prefix} 너비`, camera.width, (width) => update({ ...camera, width }), 16, 4096, 16)}
     {number(`${prefix} 높이`, camera.height, (height) => update({ ...camera, height }), 16, 4096, 16)}

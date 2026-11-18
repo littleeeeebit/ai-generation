@@ -29,6 +29,10 @@ def test_import_preserves_assets_crop_independent_fovs_and_all_shots():
 @pytest.mark.parametrize('painting', [
     {'paint': []}, {'paint': {'strokes': [None]}}, {'paint': {'strokes': [{'targetSpace': None}]}},
     {'raster_objects': [{'rasterDataUrl': 'file:///outside.png'}]}, {'groups': [{}]},
+    {'groups': [{'actionGroupId': ['unhashable']}]},
+    {'paint': {'strokes': [{'actionGroupId': [], 'targetSpace': {'kind': 'ERP_GLOBAL'},
+                           'layerKind': 'paint', 'toolKind': 'pen',
+                           'geometry': {'geometryKind': 'freehand_open', 'points': [{'u': .5, 'v': .5}]}}]}},
 ])
 def test_invalid_legacy_payloads_refuse_before_rendering(painting):
     with pytest.raises(ValueError):
@@ -70,3 +74,15 @@ def test_external_capture_state_uses_saved_aspect_and_cached_paint_uses_managed_
     assert scene.assets() == {7, 8}
     with pytest.raises(ValueError, match='Upload and bind'):
         import_scene(Import(state=cached))
+
+
+def test_saved_external_image_slot_uses_bound_image_aspect_and_keeps_original_pose():
+    state = {'stickers': [{'id': 'held', 'source_kind': 'external_image', 'slot_key': '2',
+                           'yaw_deg': 178, 'rot_deg': 25, 'hFOV_deg': 90, 'vFOV_deg': 10}]}
+    body = Import(state=state, bindings={'sticker_image_2': 9}, width=64)
+    restored = import_scene(body, {9: (128, 64)})
+    assert restored.stickers[0].camera.vfov == pytest.approx(53.130102354)
+    assert restored.stickers[0].camera.roll == 25 and restored.legacy.source == state
+    state['assets'] = {'sticker_image_2': {'filename': 'unused.png'}}
+    with pytest.raises(ValueError, match='collides'):
+        import_scene(Import(state=state, bindings=body.bindings), {9: (128, 64)})

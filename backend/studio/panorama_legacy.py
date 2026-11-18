@@ -67,6 +67,8 @@ def validate_painting(value):
                 raise ValueError("Legacy strokes must use ERP_GLOBAL coordinates")
             if stroke.get('layerKind') != target or stroke.get('toolKind') not in ('pen', 'marker', 'brush', 'eraser', 'lasso_fill'):
                 raise ValueError("Invalid legacy stroke layer or tool")
+            if stroke.get('actionGroupId') is not None and not isinstance(stroke['actionGroupId'], str):
+                raise ValueError("Legacy stroke group identity must be text")
             geometry = stroke.get('geometry', {})
             if not isinstance(geometry, dict) or geometry.get('geometryKind') not in ('freehand_open', 'freehand_closed', 'lasso_fill'):
                 raise ValueError("Invalid legacy stroke geometry")
@@ -107,7 +109,8 @@ def validate_painting(value):
     if not isinstance(groups, list) or len(groups) > 512 or not isinstance(rasters, list) or len(rasters) > 128:
         raise ValueError("Legacy painting exceeds the layer limit")
     for index, group in enumerate(groups):
-        if not isinstance(group, dict) or not (group.get('actionGroupId') or group.get('id')):
+        identity = (group.get('actionGroupId') or group.get('id')) if isinstance(group, dict) else None
+        if not isinstance(identity, str) or not identity or len(identity) > 256:
             raise ValueError("Legacy paint group requires an identity")
         group['z_index'] = math.floor(number(group.get('z_index', group.get('zIndex')), index, 0, 1e9) + .5)
     raster_pixels = 0
@@ -195,6 +198,20 @@ def import_scene(body, sizes=None):
         raise ValueError("Unsupported legacy projection")
     if any(not isinstance(v, int) or isinstance(v, bool) or v <= 0 for v in body.bindings.values()):
         raise ValueError("Legacy asset bindings must name managed image IDs")
+    for key in ('stickers', 'shots'):
+        value = state.get(key, [])
+        if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
+            raise ValueError(f"Legacy {key} must be a list of objects")
+    for key in ('assets', 'pose', 'painting_layer'):
+        if state.get(key) is not None and not isinstance(state[key], dict):
+            raise ValueError(f"Legacy {key} must be an object")
+    payload = state.get('painting_layer') or {}
+    cached_groups = payload.get('groups', [])
+    if not isinstance(cached_groups, list) or any(not isinstance(group, dict) for group in cached_groups):
+        raise ValueError("Legacy cached groups must be a list of objects")
+    if any(group.get('image') and (not isinstance(group.get('actionGroupId'), str) or not group['actionGroupId'])
+           for group in cached_groups):
+        raise ValueError("Legacy cached group requires a text identity")
 
     def camera(item, shot=False):
         hfov = number(item.get('hFOV_deg'), 90 if shot else 30, .1, 179)
@@ -224,27 +241,37 @@ def import_scene(body, sizes=None):
     if state.get('kind'):
         raise ValueError("Unknown legacy state kind")
 
+    asset_ids = set(state.get('assets') or {})
+    asset_ids.update(str(item.get('asset_id', '')) for item in state.get('stickers', [])
+                     if item.get('source_kind') != 'external_image')
     stickers = []
     for index, item in enumerate(state.get('stickers', [])):
-        if not isinstance(item, dict):
-            raise ValueError("Legacy stickers must be objects")
         if item.get('space', 'sky') != 'sky' or item.get('keyframes'):
             raise ValueError("World-space and animated stickers are outside the still-image importer")
-        key = str(item.get('asset_id', ''))
+        external = item.get('source_kind') == 'external_image'
+        slot = str(item.get('slot_key') or '').strip() or '1'
+        key = f'sticker_image_{slot}' if external else str(item.get('asset_id', ''))
+        if external and key in asset_ids:
+            raise ValueError("Legacy external image binding collides with an asset ID")
         if key not in body.bindings:
             raise ValueError(f"Upload and bind legacy asset {key!r}")
+        if external:
+            size = (sizes or {}).get(body.bindings[key])
+            if not size:
+                raise ValueError("Legacy external images require bound image dimensions")
+            hfov = number(item.get('hFOV_deg'), 30, .1, 179)
+            item = {**item, 'vFOV_deg': math.degrees(2 * math.atan(math.tan(math.radians(hfov) / 2) * size[1] / size[0]))}
         stickers.append(pano.Sticker(id=str(item.get('id', f'legacy-{index}')), asset=body.bindings[key],
                                      camera=camera(item), crop=pano.Crop.model_validate(item.get('crop') or {}),
                                      visible=item.get('visible', True), opacity=number(item.get('opacity'), 1, 0, 1),
                                      order=int(number(item.get('z_index'), 0, -1e9, 1e9))))
     shots = [camera(shot, True) for shot in state.get('shots', [])]
     layers = {}
-    payload = state.get('painting_layer') or {}
     required = [key for key in ('paint', 'mask') if payload.get(key)]
-    required += ['group:' + str(group['actionGroupId']) for group in payload.get('groups', []) if group.get('image')]
+    required += ['group:' + group['actionGroupId'] for group in cached_groups if group.get('image')]
     for key in required:
         binding = 'painting:' + key
-        if binding in state.get('assets', {}):
+        if binding in asset_ids:
             raise ValueError("Legacy paint binding collides with an asset ID")
         if binding not in body.bindings:
             raise ValueError(f"Upload and bind {binding}")
