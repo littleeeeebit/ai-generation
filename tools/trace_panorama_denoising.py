@@ -18,7 +18,7 @@ FILES = lab.RUNS / "20261118-station-two-views-4mp/outputs"
 OUT = lab.ROOT / "artifacts/panorama/station-denoising-trace"
 
 
-def generate(out, small_reference):
+def generate(out, reference_steps):
     from PIL import Image
     import numpy as np
     import torch
@@ -49,7 +49,7 @@ def generate(out, small_reference):
         """The shortened diagnostic reached its last requested prediction."""
 
     def stop_after_five(_):
-        if small_reference and len(sigmas) == 5:
+        if reference_steps == 5 and len(sigmas) == 5:
             raise TraceComplete
 
     def capture(velocity, timestep, sample, **kwargs):
@@ -60,7 +60,7 @@ def generate(out, small_reference):
         clean = (sample.float() - sigma * velocity).to(velocity.dtype)
         if index == req["steps"]:
             assert scheduler.sigmas[index] == 0 and torch.equal(clean, result[0])
-        if small_reference:
+        if reference_steps:
             assert clean.shape == (1, 90 * 180, 64)
         save_file({"prediction": clean.detach().cpu().contiguous()}, out / f"step-{index:02}.safetensors")
         sigmas.append(float(sigma))
@@ -72,7 +72,7 @@ def generate(out, small_reference):
     result = None
     try:
         with ExitStack() as hooks:
-            if small_reference:
+            if reference_steps:
                 pipeline = type(model.pipe)
                 call, prompt, encode = pipeline.__call__, model.pipe.encode_prompt, model.pipe._encode_vae_image
 
@@ -106,12 +106,17 @@ def generate(out, small_reference):
                "request": req, "sigmas": sigmas, "pixels": image.width * image.height,
                "phases_s": rec.phases, "peak_allocated_gib": torch.cuda.max_memory_allocated() / lab.GIB,
                "peak_reserved_gib": torch.cuda.max_memory_reserved() / lab.GIB}
-    if small_reference:
+    if reference_steps:
         baseline = json.loads((OUT / "replay.json").read_text(encoding="utf-8"))
-        assert result is None and sigmas == baseline["sigmas"][:5] and req == baseline["request"]
-        receipt.update(observed, output_size=list(image.size), stopped_after_step=5)
+        assert sigmas == baseline["sigmas"][:reference_steps] and req == baseline["request"]
+        receipt.update(observed, output_size=list(image.size))
+    if reference_steps == 5:
+        assert result is None
+        receipt["stopped_after_step"] = 5
     else:
         result.save(out / "final.png")
+        assert result.mode == "RGBA" and result.size == image.size and len(sigmas) == req["steps"]
+    if not reference_steps:
         with Image.open(original) as im:
             reference = np.array(im.convert("RGBA"))
         actual = np.asarray(result)
@@ -121,12 +126,12 @@ def generate(out, small_reference):
     (out / "replay.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
 
-def supervised_run(out, small_reference):
+def supervised_run(out, reference_steps):
     # An interrupted run keeps its checkpoints. A second invocation cannot silently reroll it.
     out.mkdir(parents=True, exist_ok=False)
     command = [sys.executable, __file__, "worker"]
-    if small_reference:
-        command.append("--small-reference")
+    if reference_steps:
+        command.append("--small-reference" if reference_steps == 5 else "--small-reference-full")
     with lab.CHILDREN.popen(command) as proc:
         sampler = lab.Sampler(proc.pid)
         dog = lab.Watchdog(300, 2400, time.monotonic())
@@ -202,12 +207,16 @@ def decode(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("run", "worker", "decode"))
-    parser.add_argument("--small-reference", action="store_true", help="condition at 2048 × 1024 and stop after step 5")
+    reference = parser.add_mutually_exclusive_group()
+    reference.add_argument("--small-reference", dest="reference_steps", action="store_const", const=5,
+                           help="condition at 2048 × 1024 and stop after step 5")
+    reference.add_argument("--small-reference-full", dest="reference_steps", action="store_const", const=25,
+                           help="condition at 2048 × 1024 for all 25 steps")
     args = parser.parse_args()
-    out = OUT / "small-reference" if args.small_reference else OUT
+    out = OUT / {None: "", 5: "small-reference", 25: "small-reference-full"}[args.reference_steps]
     if args.action == "decode":
         decode(out)
     elif args.action == "run":
-        supervised_run(out, args.small_reference)
+        supervised_run(out, args.reference_steps)
     else:
-        generate(out, args.small_reference)
+        generate(out, args.reference_steps)

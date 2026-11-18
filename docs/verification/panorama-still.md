@@ -824,3 +824,51 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 The focused tests passed 7 checks with 195 deselected. The trace checked the
 dimensions and stopping point on the GPU, and independent PNG readback verified
 the reported opacity and fill. Server-owned final verification remains pending.
+
+### Final station panorama with a 2048 × 1024 reference
+
+One full run used job 309's prepared station image, pinned Qwen weights, seed 1234,
+LoRA strength 0.8 and all 25 Euler/simple steps. The diagnostic downsampled only
+the reference for the vision encoder and VAE. The output was 2880 × 1440. All five
+initial checkpoint files matched the earlier short run byte for byte, and the final
+predicted clean latent matched the scheduler's final sample. This reference size is
+an experimental departure from the pinned graph's same-size reference and target.
+
+| Raw output on the same scene and seed | Nearly opaque fill of the original green area | Platform median alpha | Wrap jump / strongest interior jump (0–255) |
+| --- | ---: | ---: | ---: |
+| 2880 × 1440 reference, step 25 | 0.29% | 12 | 5.67 / 4.66 |
+| 2048 × 1024 reference, step 5 | 68.24% | 241 | 30.11 / 5.24 |
+| 2048 × 1024 reference, step 25 | 99.96% | 255 | 48.57 / 14.27 |
+
+The final raw image filled 3,590,824 of 3,592,182 keyed pixels. In Studio's
+passenger view the face, red hair clip, umbrella handle and train lights are distinct.
+At 77° the frame now shows rails, sleepers, fencing and a wooded slope. The opposite
+view shows reflections that read as standing water across much of the walkway. At
+180° a straight vertical join cuts through the sky, wires, hillside and track beside
+the attendant. The panorama passes the fill criterion and fails the wrap criterion.
+[Input, step 5, export and four camera captures](panorama-station-small-reference-full.jpg)
+
+The agent imported the raw PNG as the background of a new 360° Studio scene, set
+the width to 2880 and the matte to the source green, saved it, reloaded it and
+exported the PNG. The editor captured four 768 × 512 views with pitch −10°, roll
+0° and a horizontal field of view of 78°. The browser reported zero page errors.
+The export's wrap jump was 48.55/255 against 14.28/255 for the strongest interior
+jump. Its pixels matched an independent green composite exactly at 4,147,035 of
+4,147,200 positions, with a maximum difference of one channel level. The linked
+WebP reproduces all exported pixels exactly. [Full-resolution Studio export](panorama-station-small-reference-full.webp) · [Measurements and capture identities](../lab/results/20261118-station-small-reference-full.json)
+
+Sampling took 376.56 s on the RTX 3080, compared with 612.65 s in the matched
+full-size-reference trace. Peak process RSS increased from 11.86 to 17.42 GiB.
+Available system RAM stayed above 13.86 GiB in the new run. PyTorch peaked at
+2.64 GiB allocated and 3.14 GiB reserved, with 5.73 GiB peak GPU use across the
+device. Each trace ran once in a fresh worker. Repeated-job RAM and original 4 MP
+fidelity remain open.
+
+```powershell
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py run --small-reference-full
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_qwen21.py backend/tests/test_lab.py -k 'simple_schedule_matches or only_the_active_qwen_phase or reference_zero or the_watchdog_needs or outpaint_contract or wrap_contract' -q --tb=short
+```
+
+The focused checks passed 8 tests with 194 deselected in 18.68 s. The scheduler,
+reference alignment, phased model loading, watchdog, alpha and wrap tests each
+cover a distinct behavior. Server-owned final verification remains pending.
