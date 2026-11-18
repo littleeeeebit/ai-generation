@@ -20,7 +20,9 @@ class Camera(Model):
     yaw: float = Field(0, ge=-180, le=180)
     pitch: float = Field(0, ge=-90, le=90)
     roll: float = Field(0, ge=-180, le=180)
-    hfov: float = Field(90, ge=1, le=170)
+    hfov: float = Field(90, ge=.1, le=179)
+    vfov: float | None = Field(None, ge=.1, le=179)
+    sampling: Literal["modern", "legacy"] = "modern"
     width: int = Field(768, ge=16, le=4096)
     height: int = Field(512, ge=16, le=4096)
 
@@ -31,6 +33,19 @@ class Camera(Model):
         return self
 
 
+class Crop(Model):
+    x0: float = Field(0, ge=0, le=1)
+    y0: float = Field(0, ge=0, le=1)
+    x1: float = Field(1, ge=0, le=1)
+    y1: float = Field(1, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def area(self):
+        if self.x0 >= self.x1 or self.y0 >= self.y1:
+            raise ValueError("Crop must have positive width and height")
+        return self
+
+
 class Sticker(Model):
     id: str = Field(min_length=1, max_length=64)
     asset: int = Field(gt=0)
@@ -38,6 +53,8 @@ class Sticker(Model):
     opacity: float = Field(1, ge=0, le=1)
     visible: bool = True
     capture: str | None = Field(None, max_length=64)
+    crop: Crop = Field(default_factory=Crop)
+    order: int = 0
 
 
 class Point(Model):
@@ -73,6 +90,25 @@ class SceneInput(Model):
         return self
 
 
+class Legacy(Model):
+    node: Literal["stickers", "cutout", "studio"] = "stickers"
+    source: dict = Field(default_factory=dict)
+    painting: dict = Field(default_factory=dict)
+    shots: list[Camera] = Field(default_factory=list, max_length=128)
+    layers: dict[str, int] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def bounded(self):
+        from studio.panorama_legacy import validate_painting, validate_document
+        validate_document(self.source)
+        self.painting = validate_painting(self.painting)
+        if len(self.layers) > 514 or any(len(key) > 256 for key in self.layers):
+            raise ValueError("Legacy cached layers exceed the binding limit")
+        if any(isinstance(v, bool) or v <= 0 for v in self.layers.values()):
+            raise ValueError("Legacy layers require managed image IDs")
+        return self
+
+
 class Scene(Model):
     title: str = Field("Panorama", min_length=1, max_length=100)
     coverage: Literal[180, 360] = 360
@@ -84,6 +120,7 @@ class Scene(Model):
     strokes: list[Stroke] = Field(default_factory=list, max_length=512)
     seam: SeamSettings = Field(default_factory=SeamSettings)
     upstream: SceneInput | None = None
+    legacy: Legacy | None = None
 
     @property
     def height(self):
@@ -100,7 +137,8 @@ class Scene(Model):
         return self
 
     def assets(self):
-        return ({self.background} if self.background else set()) | {s.asset for s in self.stickers}
+        return (({self.background} if self.background else set()) | {s.asset for s in self.stickers}
+                | (set(self.legacy.layers.values()) if self.legacy else set()))
 
 
 def inherit(base, local, upstream):
@@ -134,8 +172,9 @@ def basis(camera: Camera) -> np.ndarray:
 
 def frame_rays(camera: Camera, start: int, stop: int) -> np.ndarray:
     tangent = math.tan(math.radians(camera.hfov) / 2)
+    vertical = math.tan(math.radians(camera.vfov) / 2) if camera.vfov is not None else tangent * camera.height / camera.width
     x = (2 * (np.arange(camera.width, dtype=np.float32) + .5) / camera.width - 1) * tangent
-    y = (camera.height - 2 * (np.arange(start, stop, dtype=np.float32) + .5)) / camera.width * tangent
+    y = (1 - 2 * (np.arange(start, stop, dtype=np.float32) + .5) / camera.height) * vertical
     xx, yy = np.broadcast_arrays(x[None, :], y[:, None])
     rays = np.stack((xx, yy, np.ones_like(xx)), axis=-1)
     rays /= np.linalg.norm(rays, axis=-1, keepdims=True)
@@ -168,24 +207,33 @@ def sample(data: np.ndarray, x: np.ndarray, y: np.ndarray, wrap=False) -> np.nda
     return (data[y0, x0] * (1 - fx) + data[y0, x1] * fx) * (1 - fy) + (data[y1, x0] * (1 - fx) + data[y1, x1] * fx) * fy
 
 
-def project_erp(data: np.ndarray, rays: np.ndarray, coverage: int) -> np.ndarray:
+def project_erp(data: np.ndarray, rays: np.ndarray, coverage: int, offset: float = -.5) -> np.ndarray:
     lon, lat = np.arctan2(rays[..., 0], rays[..., 2]), np.arcsin(np.clip(rays[..., 1], -1, 1))
-    x = (lon / math.radians(coverage) + .5) * data.shape[1] - .5
-    y = (.5 - lat / math.pi) * data.shape[0] - .5
+    x = (lon / math.radians(coverage) + .5) * data.shape[1] + offset
+    y = (.5 - lat / math.pi) * data.shape[0] + offset
     result = sample(data, x, y, wrap=coverage == 360)
     if coverage == 180:
         result *= (np.abs(lon) <= math.pi / 2)[..., None]
     return result
 
 
-def project_sticker(data: np.ndarray, rays: np.ndarray, camera: Camera) -> np.ndarray:
+def project_sticker(data: np.ndarray, rays: np.ndarray, camera: Camera, crop: Crop | None = None) -> np.ndarray:
     local = rays @ basis(camera)
     z = np.maximum(local[..., 2], 1e-8)
     tx = math.tan(math.radians(camera.hfov) / 2)
     u = local[..., 0] / z / tx
-    v = -local[..., 1] / z / (tx * camera.height / camera.width)
+    ty = math.tan(math.radians(camera.vfov) / 2) if camera.vfov is not None else tx * camera.height / camera.width
+    v = -local[..., 1] / z / ty
     valid = (local[..., 2] > 0) & (np.abs(u) <= 1) & (np.abs(v) <= 1)
-    return sample(data, (u + 1) * data.shape[1] / 2 - .5, (v + 1) * data.shape[0] / 2 - .5) * valid[..., None]
+    crop = crop or Crop()
+    u = crop.x0 + (u + 1) * (crop.x1 - crop.x0) / 2
+    v = crop.y0 + (v + 1) * (crop.y1 - crop.y0) / 2
+    if camera.sampling == "legacy":
+        # Legacy Stickers interpolated straight alpha between the endpoint texels.
+        result = sample(data, u * (data.shape[1] - 1), v * (data.shape[0] - 1))
+        result[..., :3] *= result[..., 3:4]
+        return result * valid[..., None]
+    return sample(data, u * data.shape[1] - .5, v * data.shape[0] - .5) * valid[..., None]
 
 
 def color(value: str) -> np.ndarray:
@@ -215,12 +263,31 @@ def brush_hit(rays: np.ndarray, stroke: Stroke) -> np.ndarray:
     return hit
 
 
-def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None = None) -> tuple[Image.Image, Image.Image]:
+def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None = None,
+           initial_mask: Image.Image | None = None) -> tuple[Image.Image, Image.Image]:
     """Render in bounded row strips; mask white means selected for editing."""
+    if camera and camera.sampling == "legacy":
+        erp, selected = render(scene, images)
+        sources = [rgba(erp), np.asarray(selected, dtype=np.float32)[..., None] / 255]
+        results = [np.empty((camera.height, camera.width, data.shape[-1]), dtype=np.uint8) for data in sources]
+        for start in range(0, camera.height, 64):
+            stop = min(camera.height, start + 64)
+            rays = frame_rays(camera, start, stop)
+            for data, result in zip(sources, results):
+                result[start:stop] = np.rint(np.clip(project_erp(data, rays, scene.coverage, offset=0), 0, 1) * 255).astype(np.uint8)
+        return Image.fromarray(results[0]), Image.fromarray(results[1][..., 0])
+    if scene.legacy:
+        from studio.panorama_legacy import render_erp
+        erp, selected = render_erp(scene, images)
+        flat = scene.model_copy(update={"legacy": None, "background": -1, "stickers": []})
+        return render(flat, {-1: erp}, camera, initial_mask=selected)
     width, height = (camera.width, camera.height) if camera else (scene.width, scene.height)
     output = np.empty((height, width, 4), dtype=np.uint8)
     mask = np.zeros((height, width), dtype=np.uint8)
+    initial = np.asarray(initial_mask, dtype=np.float32)[..., None] / 255 if initial_mask is not None else None
     sources = {id: rgba(image) for id, image in images.items()}
+    legacy_sources = {s.asset: np.asarray(images[s.asset].convert("RGBA"), dtype=np.float32) / 255
+                      for s in scene.stickers if s.camera.sampling == "legacy"}
     for start in range(0, height, 64):
         stop = min(start + 64, height)
         rays = frame_rays(camera, start, stop) if camera else erp_rays(width, height, scene.coverage, start, stop)
@@ -229,10 +296,12 @@ def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None =
         if scene.background:
             src = project_erp(sources[scene.background], rays, scene.coverage)
             dst = src + dst * (1 - src[..., 3:4])
-        selected = np.zeros(rays.shape[:2], dtype=np.float32)
+        selected = (project_erp(initial, rays, scene.coverage)[..., 0]
+                    if initial is not None else np.zeros(rays.shape[:2], dtype=np.float32))
         for sticker in scene.stickers:
             if sticker.visible:
-                src = project_sticker(sources[sticker.asset], rays, sticker.camera) * sticker.opacity
+                source = legacy_sources[sticker.asset] if sticker.camera.sampling == "legacy" else sources[sticker.asset]
+                src = project_sticker(source, rays, sticker.camera, sticker.crop) * sticker.opacity
                 dst = src + dst * (1 - src[..., 3:4])
         paint = np.zeros_like(dst)
         for stroke in scene.strokes:

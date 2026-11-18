@@ -15,6 +15,30 @@ def upload(client, color="red", size=(64, 32)):
     return response.json()
 
 
+def test_legacy_import_binds_uploaded_assets_and_reopens_capture_geometry(client, settings):
+    asset = upload(client)
+    source = {'version': 1, 'assets': {'external': {'filename': 'outside.png'}},
+              'stickers': [{'id': 'old', 'asset_id': 'external', 'hFOV_deg': 80, 'vFOV_deg': 30, 'z_index': 9}],
+              'shots': [{'yaw_deg': 179, 'pitch_deg': 85, 'roll_deg': 31, 'hFOV_deg': 90, 'vFOV_deg': 60}]}
+    body = {'state': source, 'bindings': {'external': asset['id']}, 'background': asset['id'],
+            'coverage': 180, 'width': 64, 'megapixels': .03}
+    response = client.post('/panoramas/import', json=body)
+    assert response.status_code == 200, response.text
+    created = response.json()
+    id = created['id']
+    shot = client.post(f'/panoramas/{id}/capture?revision=1')
+    assert shot.status_code == 200, shot.text
+    capture = shot.json()
+    result = client.post(f'/panoramas/{id}/reinsert', json={'revision': 1, 'capture': capture['id'], 'asset': capture['image']})
+    assert result.status_code == 200, result.text
+    reopened = client.get(f'/panoramas/{id}').json()['scene']
+    assert reopened['legacy']['source'] == source
+    assert reopened['stickers'][-1]['camera']['vfov'] == 60
+    assert reopened['stickers'][-1]['order'] == 10
+    assert client.post('/panoramas/import', json={**body, 'bindings': {}}).status_code == 422
+    assert client.post('/panoramas/import', json={**body, 'bindings': {'external': 99999}}).status_code == 422
+
+
 def test_capture_reopen_reinsert_preserves_saved_geometry_and_history(client, settings):
     background = upload(client)
     scene = {"width": 64, "background": background["id"], "camera": {"yaw": 179, "pitch": 80, "roll": 37, "width": 64, "height": 32}}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { baseUrl, fileUrl, type Artifact } from './api'
 import type { components } from './api/schema'
 import { Button } from './components/ui/button'
+import { PanoramaImport } from './PanoramaImport'
 
 type Camera = components['schemas']['Camera']
 type Scene = Required<components['schemas']['studio__panorama__Scene']>
@@ -12,6 +13,8 @@ type Stroke = components['schemas']['Stroke']
 const field = 'h-8 rounded-md border bg-background px-2 text-sm'
 const wrap = (n: number) => ((n + 540) % 360) - 180
 const statusLabel: Record<string, string> = { queued: '대기', running: '진행 중', done: '완료', failed: '실패', cancelled: '취소됨' }
+const frontOrder = (scene: Scene) => Math.max(0, ...scene.stickers.map((s) => s.order ?? 0),
+  ...['groups', 'raster_objects'].flatMap((key) => (scene.legacy?.painting?.[key] as { z_index?: number }[] ?? []).map((item) => item.z_index ?? 0))) + 1
 
 /** One local Studio backend, captured on mount. Scene generations own arriving results;
  * a completed write may persist after navigation, but must not replace the new scene's draft. */
@@ -181,7 +184,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
         change({ ...scene, background: art.id, coverage: art.width === art.height ? 180 : 360 })
       } else {
         const id = crypto.randomUUID()
-        change({ ...scene, stickers: [...scene.stickers, { id, asset: art.id, camera: { ...scene.camera, width: art.width, height: art.height }, opacity: 1, visible: true }] })
+        change({ ...scene, stickers: [...scene.stickers, { id, asset: art.id, camera: { ...scene.camera, width: art.width, height: art.height }, opacity: 1, visible: true, order: frontOrder(scene) }] })
         setSelected(id)
       }
     })
@@ -200,6 +203,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     {number(`${prefix} 상하`, camera.pitch, (pitch) => update({ ...camera, pitch }), -90, 90)}
     {number(`${prefix} 회전`, camera.roll, (roll) => update({ ...camera, roll }), -180, 180)}
     {number(`${prefix} 화각`, camera.hfov, (hfov) => update({ ...camera, hfov }), 1, 170)}
+    {camera.vfov != null && number(`${prefix} 세로 화각`, camera.vfov, (vfov) => update({ ...camera, vfov }), .1, 179, .1)}
     {number(`${prefix} 너비`, camera.width, (width) => update({ ...camera, width }), 16, 4096, 16)}
     {number(`${prefix} 높이`, camera.height, (height) => update({ ...camera, height }), 16, 4096, 16)}
   </div>
@@ -237,6 +241,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           <option value="">저장 기록</option>{history.map((r) => <option key={r.revision} value={r.revision}>{r.revision} · {r.scene.title}</option>)}</select></>}
     </div>
     {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
+    <PanoramaImport host={host} disabled={busy || dirty} onImported={(id) => void open(id)} />
     {!scene || !saved ? <p className="text-sm text-muted-foreground">파노라마를 만들거나 선택하세요.</p> : <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_352px]">
       <section className="min-w-0 space-y-4" aria-label="파노라마 미리보기">
         <div className="flex gap-2 flex-wrap">{picker('배경 불러오기', 'background')}{picker('스티커 추가', 'sticker')}
@@ -297,7 +302,11 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           {number('이음새 이동', scene.seam.offset, (offset) => change({ ...scene, seam: { ...scene.seam, offset } }), -scene.width, scene.width)}
           {number('마스크 흐림', scene.seam.blur, (blur) => change({ ...scene, seam: { ...scene.seam, blur } }), 0, 256)}
         </div></section>
-        <section className="space-y-2"><h2 className="text-sm font-medium">카메라</h2>{cameraFields(scene.camera, (camera) => change({ ...scene, camera }), '카메라')}
+        <section className="space-y-2"><h2 className="text-sm font-medium">카메라</h2>
+          {!!scene.legacy?.shots?.length && <select aria-label="가져온 카메라" className={field} value="" disabled={busy} onChange={(e) => { const camera = scene.legacy?.shots?.[Number(e.target.value)]; if (camera) change({ ...scene, camera }) }}>
+            <option value="">가져온 카메라</option>{scene.legacy.shots.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}
+          </select>}
+          {cameraFields(scene.camera, (camera) => change({ ...scene, camera }), '카메라')}
           <Button size="sm" disabled={busy} onClick={() => void action(async (ticket) => {
             const next = dirty ? await persist(ticket) : saved
             const shot = await request<Capture>(`/${next.id}/capture?revision=${next.revision}`, 'POST')
@@ -308,7 +317,8 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           <select aria-label="스티커 선택" className={`${field} w-full`} value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">스티커 선택</option>{scene.stickers.map((s, i) => <option key={s.id} value={s.id}>{i + 1} · #{s.asset}</option>)}</select>
           {sticker && <>{cameraFields(sticker.camera!, (camera) => change({ ...scene, stickers: scene.stickers.map((s) => s.id === selected ? { ...s, camera } : s) }), '스티커')}
             {number('불투명도', sticker.opacity, (opacity) => change({ ...scene, stickers: scene.stickers.map((s) => s.id === selected ? { ...s, opacity } : s) }), 0, 1, .05)}
-            <div className="flex gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={() => change({ ...scene, stickers: [...scene.stickers.filter((s) => s.id !== selected), sticker] })}>맨 앞으로</Button>
+            {sticker.crop && <div className="grid grid-cols-2 gap-2">{(['x0', 'y0', 'x1', 'y1'] as const).map((key) => number(`자르기 ${key}`, sticker.crop![key] ?? (key.endsWith('1') ? 1 : 0), (value) => change({ ...scene, stickers: scene.stickers.map((s) => s.id === selected ? { ...s, crop: { ...s.crop, [key]: value } } : s) }), 0, 1, .01))}</div>}
+            <div className="flex gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={() => change({ ...scene, stickers: [...scene.stickers.filter((s) => s.id !== selected), { ...sticker, order: frontOrder(scene) }] })}>맨 앞으로</Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => change({ ...scene, stickers: scene.stickers.filter((s) => s.id !== selected) })}>스티커 제거</Button></div></>}
         </section>
         <section className="space-y-2"><h2 className="text-sm font-medium">캡처와 되넣기</h2>
@@ -349,7 +359,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
                   const returned = await request<Saved>(`/${next.id}/reinsert`, 'POST', { revision: next.revision, capture: params.capture_id, asset: art.id })
                   if (ticket === generation.current) { accept(returned); setHistory((rows) => [...rows, returned]) }
                 } else {
-                  const next = await request<Saved>('', 'POST', { ...scene, upstream: null, title: `${scene.title.slice(0, 95)} 결과`, background: art.id, coverage: 360, width: art.width, stickers: [], strokes: [] })
+                  const next = await request<Saved>('', 'POST', { ...scene, upstream: null, legacy: null, title: `${scene.title.slice(0, 95)} 결과`, background: art.id, coverage: 360, width: art.width, stickers: [], strokes: [] })
                   if (ticket === generation.current) await open(next.id)
                 }
               })}>{JSON.parse(job.request_json).mode === 'capture' ? '수정 결과 되넣기' : '결과로 새 장면'}</Button>

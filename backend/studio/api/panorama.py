@@ -12,6 +12,7 @@ from PIL import Image, ImageOps
 from pydantic import Field, ValidationError
 
 from studio import panorama as pano, storage
+from studio.panorama_legacy import Import, import_scene
 from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene
 from studio.pipelines.panorama_edit import EditRequest
 from studio.pipelines.base import Output
@@ -103,7 +104,7 @@ def router(settings: Settings):
             pixels += row.width * row.height
             if row.kind != "image":
                 raise HTTPException(422, "Scene sources must be image artifacts")
-            if id == scene.background and row.width * 180 != row.height * scene.coverage:
+            if id == scene.background and scene.legacy is None and row.width * 180 != row.height * scene.coverage:
                 raise HTTPException(422, "A 360° background must be 2:1; a 180° background must be square")
         if pixels > 67_108_864:
             raise HTTPException(422, "Scene sources exceed 64 megapixels")
@@ -126,7 +127,10 @@ def router(settings: Settings):
                     images[id] = image.convert("RGBA")
             return pano.render(scene, images, camera)
 
-        return await asyncio.to_thread(work)
+        try:
+            return await asyncio.to_thread(work)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
 
     async def save_image(request, image, params, parents=(), kind="image"):
         row, _ = await request.app.state.queue.upload(Output(image=image, seed=None, params=params,
@@ -164,6 +168,18 @@ def router(settings: Settings):
         except (OSError, ValueError, Image.DecompressionBombError) as e:
             raise HTTPException(422, str(e)) from None
         return await save_image(request, image, {"filename": (file.filename or "")[:255]})
+
+    @routes.post("/import", response_model=Saved)
+    def import_legacy(body: Import, request: Request):
+        try:
+            sizes = {}
+            for id in set(body.bindings.values()):
+                row, _ = artifact(request, id)
+                sizes[id] = (row.width, row.height)
+            scene = import_scene(body, sizes)
+        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            raise HTTPException(422, str(error)) from None
+        return create(scene, request)
 
     @routes.get("/{id}", response_model=Saved)
     def get(id: str, request: Request):
@@ -242,7 +258,11 @@ def router(settings: Settings):
                           and (row.width, row.height) == reference_size(camera.width, camera.height))
         if row.kind != "image" or (row.width * camera.height != row.height * camera.width and not aligned_return):
             raise HTTPException(422, "Returned image must preserve the captured aspect ratio")
-        scene.stickers.append(pano.Sticker(id=uuid.uuid4().hex, asset=body.asset, camera=camera, capture=capture.id))
+        orders = [s.order for s in scene.stickers]
+        if scene.legacy:
+            orders += [int(item.get('z_index', 0)) for key in ('groups', 'raster_objects') for item in scene.legacy.painting.get(key, [])]
+        scene.stickers.append(pano.Sticker(id=uuid.uuid4().hex, asset=body.asset, camera=camera, capture=capture.id,
+                                           order=max(orders, default=0) + 1))
         return save(id, Save(revision=body.revision, scene=pano.Scene.model_validate(scene.model_dump())), request)
 
     @routes.post("/{id}/export", response_model=Artifact)

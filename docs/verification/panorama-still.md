@@ -20,7 +20,7 @@ never executed. Synthetic assets are made by `tools/panorama_fixture.py`.
 | `scene-chaining` | Linked copies inherit source changes and retain local field overrides | Unchanged export pixels match; source yaw/opacity changes propagate while a local roll remains |
 | `preview` | Perspective look-around and unfolded preview inside Studio | Browser and Tauri checks on synthetic imagery |
 | `seam-prep` | Saved width, offset and blur; rolled image and two masks | Odd/even widths, bounded offsets and inverse roll |
-| `legacy-nodes` | Still Stickers, Cutout and Preview operations share this renderer | Legacy JSON state import remains unimplemented |
+| `legacy-nodes` | Version 1 state import with managed image bindings, separate Cutout sampling and ordered paint | Ten pinned PNG comparisons; browser and desktop import/reopen/capture/reinsert/export |
 | `erp-outpaint` | Native Qwen 2.1 and the pinned panorama LoRA | Real 4 MP fidelity and memory trial pending |
 
 Painting and masks are saved spherical strokes with separate erase operations. Scene saves
@@ -32,6 +32,12 @@ The six inventory nodes map to the unified still editor: Panorama Studio, Sticke
 both Preview nodes and Seam Prep. Their video, timeline, translated world cameras, mesh/splat,
 MoGe, H3 cross-view and LTX outputs remain assigned to the other two tasks in the spec.
 No result here establishes those excluded capabilities.
+
+The user explicitly selected preserving legacy compatibility on 2026-11-18. Completion includes
+opening legacy `state_json`, binding its images to managed Studio assets, and retaining its
+sampling, independent FOVs, crop and paint-order semantics through capture, editing, reopening
+and reinsertion. Native-operation equivalence alone does not satisfy this acceptance. The port
+must not resolve any legacy path into ComfyUI or the user's existing asset folders.
 
 ## Native generation contract
 
@@ -238,3 +244,46 @@ used `360 degree`; its corrected prompt is frozen as manifest `1e01689350e1`. Pr
 their original pinned prompt and unsuccessful fidelity verdict. The card also says its training
 data is mostly realistic scenery and other styles were untested. That is a possible limitation
 of this synthetic flat-illustration case, not evidence that the native implementation is correct.
+
+## Legacy import development check, 2026-11-18
+
+`state_json` imports retain the original document as provenance and bind source IDs to uploaded
+Studio artifacts. The imported scene preserves separate horizontal and vertical FOVs, crops,
+all saved shots, stable sticker/group order, ERP brush geometry and inline paint rasters.
+Cached paint, mask and group images can be bound separately; the mask reads the source alpha,
+as upstream does. A `pano_sticker_state` payload reconstructs its vertical FOV from its saved
+source aspect. Original filenames are never resolved against the filesystem. The upstream's
+unused `cutout_render_layer` metadata remains in the retained source document.
+
+Legacy Cutout uses its original ERP sample origin. Legacy Stickers interpolates straight-alpha
+endpoint texels before compositing; modern native stickers retain premultiplied pixel-center
+sampling. Legacy 180-degree output crops and resizes the overlay but stretches its background.
+The first comparison exposed that distinction; it was corrected before recording the pass.
+Paint uses bounded great-circle subdivision and brush stamping. Documents, stroke points,
+decoded rasters and stamp buffers have explicit limits; the per-stroke stamp cache is capped
+at 16 MiB. The equations follow the pinned MIT upstream; its notice is retained in
+`docs/licenses/Panorama-Stickers.txt`. No upstream Python module was imported or executed.
+
+`python tools/verify_panorama_reference.py` in the required conda environment compared ten
+public synthetic PNG fixtures: background, modern camera, legacy Cutout, rotated sticker,
+crop, alpha overlap, paint, mask, interleaved paint/stickers and legacy 180-degree output.
+Every RGB maximum difference was at most 1/255; the mask maximum was 0.459/255 after scaling
+the 16-bit reference. These are development comparisons, not generated-model fidelity proof.
+
+`node tools/verify_panorama_legacy.mjs` and its `--desktop` form operated the production import
+controls, bound synthetic files, captured at yaw 179/pitch 80/roll 37, selected another saved
+camera, reinserted using the retained capture, exported, reloaded and checked the saved source
+and geometry. Both passed with zero page errors and no horizontal overflow at 1280 and 400 px.
+The exported panorama and the portrait camera frame were inspected. Cached layer and external
+capture payloads have focused API/geometry checks; their additional UI upload variants remain
+to be exercised. The first browser attempt selected shot 1 by its label instead of shot index 1;
+the driver now selects an explicit option value and checks the resulting vertical FOV.
+
+The final focused command for this checkpoint was
+`conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_panorama.py backend/tests/test_panorama_legacy.py backend/tests/test_panorama_api.py -q --tb=short`:
+44 passed in 54.71 s. API schema regeneration and `npm --prefix frontend run build` passed.
+The test cleanup audit covered those three test files and both panorama browser drivers;
+their assertions cover distinct current geometry, persistence, validation and UI behavior.
+No obsolete test, duplicate observation, skip or xfail was removed. This is not the repository
+gate or final verification. Version 2 Studio-state import, modern edge sampling fidelity and
+the pending generation cases are not established by this checkpoint.

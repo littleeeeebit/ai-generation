@@ -1149,6 +1149,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/panoramas/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Legacy */
+        post: operations["import_legacy_panoramas_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/panoramas/{id}": {
         parameters: {
             query?: never;
@@ -2174,6 +2191,14 @@ export interface components {
              * @default 90
              */
             hfov: number;
+            /** Vfov */
+            vfov?: number | null;
+            /**
+             * Sampling
+             * @default modern
+             * @enum {string}
+             */
+            sampling: "modern" | "legacy";
             /**
              * Width
              * @default 768
@@ -2562,6 +2587,29 @@ export interface components {
             limit: number | number[] | string[] | null;
             /** Refuses */
             refuses: boolean;
+        };
+        /** Crop */
+        Crop: {
+            /**
+             * X0
+             * @default 0
+             */
+            x0: number;
+            /**
+             * Y0
+             * @default 0
+             */
+            y0: number;
+            /**
+             * X1
+             * @default 1
+             */
+            x1: number;
+            /**
+             * Y1
+             * @default 1
+             */
+            y1: number;
         };
         /**
          * Detail
@@ -3322,6 +3370,39 @@ export interface components {
              */
             missed: string[];
         };
+        /** Import */
+        Import: {
+            /** State */
+            state: {
+                [key: string]: unknown;
+            };
+            /** Bindings */
+            bindings?: {
+                [key: string]: number;
+            };
+            /** Background */
+            background?: number | null;
+            /**
+             * Coverage
+             * @default 360
+             */
+            coverage: number;
+            /**
+             * Width
+             * @default 2048
+             */
+            width: number;
+            /**
+             * Megapixels
+             * @default 1
+             */
+            megapixels: number;
+            /**
+             * Title
+             * @default Imported panorama
+             */
+            title: string;
+        };
         /** ImportOut */
         ImportOut: {
             /** Episode Id */
@@ -3613,6 +3694,29 @@ export interface components {
             features: components["schemas"]["LayoutFeatures"];
             /** Description */
             description: string;
+        };
+        /** Legacy */
+        Legacy: {
+            /**
+             * Node
+             * @default stickers
+             * @enum {string}
+             */
+            node: "stickers" | "cutout" | "studio";
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            };
+            /** Painting */
+            painting?: {
+                [key: string]: unknown;
+            };
+            /** Shots */
+            shots?: components["schemas"]["Camera"][];
+            /** Layers */
+            layers?: {
+                [key: string]: number;
+            };
         };
         /**
          * Lettered
@@ -5339,6 +5443,7 @@ export interface components {
             strokes?: components["schemas"]["Stroke"][];
             seam?: components["schemas"]["SeamSettings"];
             upstream?: components["schemas"]["SceneInput"] | null;
+            legacy?: components["schemas"]["Legacy"] | null;
         };
         /**
          * SceneColour
@@ -5770,6 +5875,12 @@ export interface components {
             visible: boolean;
             /** Capture */
             capture?: string | null;
+            crop?: components["schemas"]["Crop"];
+            /**
+             * Order
+             * @default 0
+             */
+            order: number;
         };
         /** Stroke */
         Stroke: {
@@ -6080,6 +6191,7 @@ export interface components {
             strokes?: components["schemas"]["Stroke"][];
             seam?: components["schemas"]["SeamSettings"];
             upstream?: components["schemas"]["SceneInput"] | null;
+            legacy?: components["schemas"]["Legacy"] | null;
         };
     };
     responses: never;
@@ -8282,6 +8394,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_legacy_panoramas_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Import"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
                 };
             };
             /** @description Validation Error */
