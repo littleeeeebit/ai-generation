@@ -274,9 +274,9 @@ the 16-bit reference. These are development comparisons, not generated-model fid
 controls, bound synthetic files, captured at yaw 179/pitch 80/roll 37, selected another saved
 camera, reinserted using the retained capture, exported, reloaded and checked the saved source
 and geometry. Both passed with zero page errors and no horizontal overflow at 1280 and 400 px.
-The exported panorama and the portrait camera frame were inspected. Cached layer and external
-capture payloads have focused API/geometry checks; their additional UI upload variants remain
-to be exercised. The first browser attempt selected shot 1 by its label instead of shot index 1;
+The exported panorama and the portrait camera frame were inspected. A subsequent browser and
+desktop run exercised the cached layer and external capture uploads described below.
+The first browser attempt selected shot 1 by its label instead of shot index 1;
 the driver now selects an explicit option value and checks the resulting vertical FOV.
 
 The final focused command for this checkpoint was
@@ -364,3 +364,12 @@ MOSS text-to-image workflow and then redrawn by Anima image-to-image with the li
 artist tag `@wagashi \(dagashiya\)`. Keep both images and their parent relationship for
 each scene. The geometric fixtures continue to measure projection and the frozen lab
 workloads retain their original inputs.
+
+The first real Anima redraw, job 97, failed before its first denoising step. Under the
+pinned Diffusers 0.43.0 the guider still called the removed `HookRegistry._set_context`.
+The guider now supplies a Diffusers `CacheContext` for each pass, clears it at cleanup
+and invalidates child registries when a benchmark removes hooks. The failed job remains
+in the scratch store. The focused command
+`python -m pytest backend/tests/test_step_cache.py -q --tb=short` in the repository's
+conda environment passed 13 checks. The test audit retained the distinct CFG pass,
+new-image reset, idle redraw, skip schedule, compile and hook removal checks.

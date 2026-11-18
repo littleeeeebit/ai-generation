@@ -35,6 +35,7 @@ from diffusers.hooks import (
     apply_taylorseer_cache,
 )
 from diffusers.hooks._helpers import TransformerBlockMetadata, TransformerBlockRegistry
+from diffusers.hooks.hooks import CacheContext, _set_cache_context
 from diffusers.hooks.mag_cache import nearest_interp
 from diffusers.models.transformers.transformer_cosmos import CosmosTransformerBlock
 
@@ -119,7 +120,7 @@ def remove(pipe) -> None:
                 registry.remove_hook(name, recurse=False)
     # The root keeps the registries it names passes on from its first use; the next cache may
     # hook other modules (TaylorSeer's proj_out).
-    HookRegistry.check_if_exists_or_initialize(pipe.transformer)._child_registries_cache = None
+    HookRegistry.check_if_exists_or_initialize(pipe.transformer).invalidate_child_registries_cache()
     pipe.transformer.studio_step_cache = None
     pipe.transformer.studio_step_threshold = None
 
@@ -137,9 +138,13 @@ class _NamesPasses:
         registry = HookRegistry.check_if_exists_or_initialize(denoiser)
         if self._step == 0 and self._count_prepared == 1:
             registry.reset_stateful_hooks()
-        registry._set_context(f"pass{self._count_prepared}")
+        context = CacheContext(name=f"pass{self._count_prepared}", step_index=self._step,
+                               num_inference_steps=self._num_inference_steps, timestep=self._timestep)
+        _set_cache_context(denoiser, context)
 
     def cleanup_models(self, denoiser) -> None:
-        super().cleanup_models(denoiser)
-        if getattr(denoiser, "studio_step_cache", None) is not None:
-            HookRegistry.check_if_exists_or_initialize(denoiser)._set_context(None)
+        try:
+            super().cleanup_models(denoiser)
+        finally:
+            if getattr(denoiser, "studio_step_cache", None) is not None:
+                _set_cache_context(denoiser, None)
