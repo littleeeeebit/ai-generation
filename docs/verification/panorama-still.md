@@ -913,3 +913,45 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 ```
 
 The focused run passed 9 tests with 211 deselected in 3.27 s. Server-owned final verification remains pending.
+
+### A 2 MP seam patch on the saved 4 MP station
+
+The patch passed the lab's fill and wrap checks after Studio exported it at
+2880 × 1440. In the matched 180° capture, the sky transition is softer, but the
+overhead wires still break and the rail from the shelter ends abruptly against
+foliage. The patch therefore fails visual acceptance for a continuous station.
+[Same camera before and after](panorama-station-patch-2mp.jpg) · [Full-resolution Studio export](panorama-station-patch-2mp.webp)
+
+| Studio export | Strongest jump at the wrap or one pixel to either side (0–255) | Pixels changed outside the 4 MP mask |
+| --- | ---: | ---: |
+| Original station, artifact 229 | 48.55 | 0 |
+| Direct 4 MP repair, artifact 244 | 39.43 | 0 |
+| Transferred 2 MP patch, artifact 253 | 2.73 | 0 |
+
+Job 340 used the original export, artifact 229. The diagnostic rolled it by
+1440 px, resized it with Lanczos to 2048 × 1024, and reversed the roll by 1024 px.
+In the Studio editor, the agent imported that copy and submitted one native seam
+edit with the same prompt, seed 123 and 25 steps as job 332. Its 256 px band and
+24 px blur were specified in the smaller image's pixels. The managed result
+preserved all 1,789,952 pixels outside its feathered mask.
+
+For the transfer, the diagnostic rolled the 2 MP result to put the join in the
+middle, enlarged it with Lanczos to 2880 × 1440 and composited it on the scene's
+green matte. It blended this patch onto the rolled original through the exact
+saved 4 MP mask (artifact 240), then reversed the original roll. Studio imported
+the patched PNG as a new scene. After reloading it, the agent captured the same
+768 × 512 view and exported artifact 253. All 3,715,200 pixels outside the mask
+matched the original across RGBA in both the transfer and the export. Inside the
+band, 406,743 of 432,000 pixels changed. Even the strongest column jump anywhere
+in the band was only 7.55/255, below the 14.28/255 elsewhere in the image.
+The lossless WebP reproduces the exported pixels exactly.
+
+The GPU job took 353.2 s, including 202.1 s sampling, versus 678.1 s total for
+the direct 4 MP repair. PyTorch reserved 2.09 GiB at peak and device-wide GPU use
+reached 4.90 GiB. During monitoring, backend RSS peaked at 10.76 GiB and available
+system RAM stayed above 17.68 GiB. The browser recorded zero page errors and both
+owned servers stopped. These are single-job measurements. Original 4 MP fidelity
+and repeated-job memory remain open. [Run and pixel measurements](../lab/results/20261118-station-patch-2mp.json)
+
+The focused seam, wrap, fill and alignment command above passed 9 tests with
+211 deselected in 0.52 s. Server-owned final verification remains pending.
