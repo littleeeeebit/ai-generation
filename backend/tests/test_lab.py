@@ -77,6 +77,7 @@ def test_panorama_trial_uses_backend_capture_identity(tmp_path, monkeypatch):
             return {"id": "scene", "revision": 1}
         if "/capture?" in route:
             return {"id": "immutable-capture"}
+        assert kwargs['timeout'] == 600  # Cold SHA256 validation reads the pinned model files.
         return {"id": 123}
     monkeypatch.setattr(lab, "http", http)
     cfg = {"panorama": {"assets": {"bg": {}}, "scene": {"background": "bg"}},
@@ -1148,6 +1149,7 @@ def scripted_run(tmp_path, monkeypatch, budget, jobs, alive=True):
         if path == "/health":
             return {"loads": {}, "moves": {}}
         if path == "/jobs":
+            assert k['timeout'] == 600
             seen["posts"].append(body)
             new = max(jobs) + 1
             jobs[new] = "running"

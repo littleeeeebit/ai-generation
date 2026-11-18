@@ -319,3 +319,12 @@ with tiling on. Reconstructing the actual 2880 × 1440 input with the production
 also retained green, with faint tile boundaries. That VAE-only round trip took 46.156 s and
 peaked at 0.50 GiB allocated VRAM. Its images and measurements are in
 `artifacts/panorama/vae-probe/`; no transformer or LoRA ran in that diagnostic.
+
+The first no-LoRA diagnostic, `20261118-panorama-no-lora`, failed during direct submission:
+that lab path still used the default 30 s HTTP timeout, while the Panorama submit path already
+allowed 600 s for cold SHA256 checks. Direct submission now uses the same finite 600 s bound.
+The failed attempt remains a transport failure and supplies no image comparison. The cleanup
+audit extended the existing submission and resume tests with the timeout check, retaining all
+distinct retry-budget and transport assertions. No test was removed. The affected command
+`conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_lab.py -k 'panorama_trial or resumed_browser_trial or restarts_never or transport_or_decoding' -q --tb=short`
+passed 44 checks, with 145 deselected, in 15.58 s.

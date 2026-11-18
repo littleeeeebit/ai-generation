@@ -1202,7 +1202,8 @@ class Run:
         t0 = time.time()
         if reattach is None:
             try:
-                job = submit_panorama(cfg) if "panorama" in cfg else http("/jobs", {"pipeline": cfg["pipeline"], "request": cfg["request"]})
+                job = submit_panorama(cfg) if "panorama" in cfg else http(
+                    "/jobs", {"pipeline": cfg["pipeline"], "request": cfg["request"]}, timeout=600)
             except urllib.error.HTTPError as e:
                 detail = e.read().decode(errors="replace")[:600]
                 return {"reason": "incompatible-request", "error": f"HTTP {e.code}: {detail}"}
