@@ -208,6 +208,25 @@ def test_an_image_output_is_held_to_its_contract(tmp_path):
     assert lab.difference(good, good) == 0.0 and lab.difference(good, flat) is None  # sizes differ: not comparable
 
 
+def test_outpaint_contract_measures_only_the_requested_fill_area(tmp_path):
+    source, result = tmp_path / "source.png", tmp_path / "result.png"
+    image = Image.new("RGBA", (8, 2), "navy")
+    image.paste((0, 255, 0, 255), (0, 0, 2, 2))
+    image.save(source)
+    contract = {"kind": "image", "min_green_fill": 0.5}
+    image.paste((50, 80, 100, 244), (0, 0, 1, 2))
+    image.save(result)
+    assert lab.inspect("image", [result], contract, source) == ["result.png: 0.00% of green area filled, minimum 50%"]
+    image.paste((50, 80, 100, 245), (0, 0, 1, 2))
+    image.save(result)
+    assert lab.inspect("image", [result], contract, source) == []
+    assert "missing outpaint reference" in lab.inspect("image", [result], contract)[0]
+    Image.new("RGB", image.size).save(source)
+    assert "no opaque green" in lab.inspect("image", [result], contract, source)[0]
+    Image.new("RGB", (2, 8)).save(source)
+    assert "size differs" in lab.inspect("image", [result], contract, source)[0]
+
+
 def test_a_video_output_is_held_to_frames_fps_and_audio(tmp_path):
     import imageio_ffmpeg
 

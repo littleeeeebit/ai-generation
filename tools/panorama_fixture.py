@@ -59,6 +59,8 @@ def lab_manifest(destination: Path, output: Path):
                               "request": {"prompt": prompt, "seed": seed, "steps": 25, "mode": mode, "cache": False},
                               "requires": {"files": model_files}, "contract": {"kind": "image", "count": 1, "size": size},
                               "explicit_offload": True, "stall_s": 300, "max_s": 2400}
+        if mode == 'outpaint':
+            workloads[workload]["contract"]["min_green_fill"] = 0.5
         for cache in (False, True):
             cases.append({"id": f'{workload}-{"cache" if cache else "baseline"}', "workload": workload,
                           "role": "candidate" if cache else "baseline", "candidate": "qwen21-kv-cache" if cache else None,

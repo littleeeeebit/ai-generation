@@ -502,7 +502,29 @@ def video_frames(path: Path, n: int = 8):
     return out
 
 
-def inspect(kind: str, paths: list[Path], contract: dict) -> list[str]:
+def green_fill_problem(image, source: Path | None, minimum: float) -> str | None:
+    """Check only the opaque key color that the frozen scene asked Qwen to replace."""
+    import numpy as np
+    from PIL import Image
+
+    if source is None:
+        return "missing outpaint reference"
+    with Image.open(source) as ref:
+        if ref.size != image.size:
+            return "outpaint reference size differs"
+        green = np.all(np.asarray(ref.convert("RGBA")) == (0, 255, 0, 255), axis=2)
+    if not green.any():
+        return "reference has no opaque green fill area"
+    output = np.asarray(image.convert("RGBA"))[green]
+    opaque = output[:, 3] >= 245
+    changed = (output[:, :3] != (0, 255, 0)).any(axis=1)
+    filled = (opaque & changed).mean()
+    if filled < minimum:
+        return f"{filled:.2%} of green area filled, minimum {minimum:.0%}"
+    return None
+
+
+def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = None) -> list[str]:
     """What breaks the workload's output contract; empty when it holds."""
     import numpy as np
     from PIL import Image
@@ -517,6 +539,9 @@ def inspect(kind: str, paths: list[Path], contract: dict) -> list[str]:
         if kind == "image":
             with Image.open(p) as im:
                 size, arr = im.size, np.asarray(im.convert("RGB"), np.float32)
+                if "min_green_fill" in contract:
+                    if problem := green_fill_problem(im, source, contract["min_green_fill"]):
+                        problems.append(f"{p.name}: {problem}")
         else:
             v = probe_video(p)
             size = v["size"]
@@ -1243,7 +1268,13 @@ class Run:
             return row
         kind, paths, ids = self.outputs(job_id)
         row["artifacts"], row["files"] = ids, [str(p.relative_to(self.dir)) for p in paths]
-        if problems := inspect(kind, paths, cfg["contract"]):
+        reference = None
+        if "min_green_fill" in cfg["contract"]:
+            source_id = int(json.loads(job["request_json"])["source"])
+            reference = self.dir / "outputs" / f"reference-{source_id}.png"
+            reference.write_bytes(http(f"/artifacts/{source_id}/file"))
+            row["reference"] = str(reference.relative_to(self.dir))
+        if problems := inspect(kind, paths, cfg["contract"], reference):
             row["reason"], row["contract"] = "contract", problems
         else:
             row["reason"] = None
@@ -1418,6 +1449,7 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
                 "process_dedicated_peak_gib": host.get("process_dedicated_peak_gib"),
                 "process_shared_peak_gib": host.get("process_shared_peak_gib"),
                 "job": a.get("job"), "artifacts": a.get("artifacts"), "files": a.get("files"),
+                **({"reference": a["reference"]} if a.get("reference") else {}),
                 **({"browser": a["browser"]} if a.get("browser") else {})}
 
     table = []

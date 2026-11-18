@@ -135,7 +135,8 @@
     "size": [
      2880,
      1440
-    ]
+    ],
+    "min_green_fill": 0.5
    },
    "explicit_offload": true,
    "stall_s": 300,
