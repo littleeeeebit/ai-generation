@@ -774,3 +774,53 @@ conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoi
 conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py decode
 conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_qwen21.py backend/tests/test_lab.py -k 'simple_schedule_matches or only_the_active_qwen_phase or reference_zero or the_watchdog_needs or outpaint_contract' -q --tb=short
 ```
+
+### Five steps with a smaller station reference
+
+The user selected a reference-resolution diagnostic. It takes job 309's saved
+2880 × 1440 prepared image and downsamples it to 2048 × 1024 with Lanczos for
+both Qwen reference encoders. The target remains 2880 × 1440. The worker checks
+the vision input dimensions, the VAE reference tensor and the target latent
+shape during the run. It uses the frozen weights, prompt, seed 1234, 25-step
+Euler/simple schedule and LoRA strength 0.8. It stops immediately after saving
+the fifth prediction. The upstream-size reference and its saved trace remain
+the baseline for this experiment.
+
+| Step | Platform median alpha, original reference | Platform median alpha, smaller reference |
+| ---: | ---: | ---: |
+| 1 | 82 | 165 |
+| 2 | 44 | 187 |
+| 3 | 21 | 223 |
+| 4 | 15 | 236 |
+| 5 | 12 | 241 |
+
+At step 5, the nearly opaque, non-green fraction of the 3,592,182 originally green
+pixels increased from **0.13% to 68.24%**. Their median alpha increased from 13
+to 253 out of 255. All five predictions used the same sigma as their baseline
+counterparts. The saved platform patch matched the corresponding full-frame pixels
+at steps 1 and 5 for both reference sizes.
+
+With the smaller reference, the fifth prediction shows a canopy above the woman
+and train, track beside them, a dark hillside and reflections on the opposite side.
+The attendant remains visible at the shelter. The space between the views is still
+blurry. At 180° the shelter meets a different hillside and sky abruptly. On a gray
+matte the wrap jumps 30.11/255 against a strongest interior jump of 5.24/255.
+The smaller reference improved early fill for this station and seed. Final detail,
+seam continuity and final fill with that reference remain unmeasured.
+[Matched predictions and camera views](panorama-station-reference-resolution.jpg) · [Five-step measurements](../lab/results/20261118-station-reference-resolution.json)
+
+Sampling the five steps took 95.04 s. Peak process RSS was 17.44 GiB, minimum
+available system RAM was 13.14 GiB, and peak allocated/reserved VRAM was
+2.64/3.08 GiB. Checkpoint decoding ran separately. The opt-in experiment uses the
+trace helper in an isolated worker. It leaves the regular Studio path and original
+4 MP acceptance case in place.
+
+```powershell
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py run --small-reference
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py decode --small-reference
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_qwen21.py backend/tests/test_lab.py -k 'simple_schedule_matches or only_the_active_qwen_phase or reference_zero or the_watchdog_needs or outpaint_contract' -q --tb=short
+```
+
+The focused tests passed 7 checks with 195 deselected. The trace checked the
+dimensions and stopping point on the GPU, and independent PNG readback verified
+the reported opacity and fill. Server-owned final verification remains pending.

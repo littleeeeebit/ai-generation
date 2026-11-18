@@ -3,8 +3,11 @@
 import argparse
 import hashlib
 import json
+import math
 import sys
 import time
+from contextlib import ExitStack
+from unittest.mock import patch
 
 import lab
 
@@ -15,7 +18,7 @@ FILES = lab.RUNS / "20261118-station-two-views-4mp/outputs"
 OUT = lab.ROOT / "artifacts/panorama/station-denoising-trace"
 
 
-def generate():
+def generate(out, small_reference):
     from PIL import Image
     import numpy as np
     import torch
@@ -40,6 +43,14 @@ def generate():
     scheduler = model.pipe.scheduler
     step = scheduler.step
     sigmas = []
+    observed = {}
+
+    class TraceComplete(Exception):
+        """The shortened diagnostic reached its last requested prediction."""
+
+    def stop_after_five(_):
+        if small_reference and len(sigmas) == 5:
+            raise TraceComplete
 
     def capture(velocity, timestep, sample, **kwargs):
         result = step(velocity, timestep, sample, **kwargs)
@@ -49,44 +60,81 @@ def generate():
         clean = (sample.float() - sigma * velocity).to(velocity.dtype)
         if index == req["steps"]:
             assert scheduler.sigmas[index] == 0 and torch.equal(clean, result[0])
-        save_file({"prediction": clean.detach().cpu().contiguous()}, OUT / f"step-{index:02}.safetensors")
+        if small_reference:
+            assert clean.shape == (1, 90 * 180, 64)
+        save_file({"prediction": clean.detach().cpu().contiguous()}, out / f"step-{index:02}.safetensors")
         sigmas.append(float(sigma))
         print(f"Saved prediction {index}/{req['steps']}", flush=True)
         return result
 
     rec = timing.Recorder()
     scheduler.step = capture
+    result = None
     try:
-        result = timing.run(rec, model.run, image, req["prompt"], req["seed"], req["steps"],
-                            req["cache"], True, lambda _: None, lambda: None)
+        with ExitStack() as hooks:
+            if small_reference:
+                pipeline = type(model.pipe)
+                call, prompt, encode = pipeline.__call__, model.pipe.encode_prompt, model.pipe._encode_vae_image
+
+                def smaller_condition(pipe, **kwargs):
+                    assert (kwargs["width"], kwargs["height"]) == (2880, 1440)
+                    kwargs["image"] = kwargs["image"].resize((2048, 1024), Image.Resampling.LANCZOS)
+                    kwargs["output_resolution"] = math.sqrt(2048 * 1024)
+                    return call(pipe, **kwargs)
+
+                def observe_prompt(*args, **kwargs):
+                    observed["vision_reference_size"] = list(kwargs["image"][0].size)
+                    assert observed["vision_reference_size"] == [2048, 1024]
+                    return prompt(*args, **kwargs)
+
+                def observe_reference(tensor, generator):
+                    observed["vae_reference_shape"] = list(tensor.shape)
+                    assert observed["vae_reference_shape"] == [1, 4, 1, 1024, 2048]
+                    return encode(tensor, generator)
+
+                hooks.enter_context(patch.object(pipeline, "__call__", smaller_condition))
+                hooks.enter_context(patch.object(model.pipe, "encode_prompt", observe_prompt))
+                hooks.enter_context(patch.object(model.pipe, "_encode_vae_image", observe_reference))
+            result = timing.run(rec, model.run, image, req["prompt"], req["seed"], req["steps"],
+                                req["cache"], True, stop_after_five, lambda: None)
+    except TraceComplete:
+        assert len(sigmas) == 5
     finally:
         scheduler.step = step
         model.release()
-    result.save(OUT / "final.png")
-    with Image.open(original) as im:
-        reference = np.array(im.convert("RGBA"))
-    actual = np.asarray(result)
-    assert actual.shape == reference.shape and len(sigmas) == req["steps"]
-    diff = np.abs(actual.astype(np.int16) - reference)
     receipt = {"source_sha256": prior["reference_sha256"], "manifest_sha256": lock["manifest_sha256"],
-               "request": req, "sigmas": sigmas, "matching_pixels": int((diff == 0).all(axis=2).sum()),
-               "pixels": image.width * image.height, "max_channel_difference": int(diff.max()),
+               "request": req, "sigmas": sigmas, "pixels": image.width * image.height,
                "phases_s": rec.phases, "peak_allocated_gib": torch.cuda.max_memory_allocated() / lab.GIB,
                "peak_reserved_gib": torch.cuda.max_memory_reserved() / lab.GIB}
-    (OUT / "replay.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    if small_reference:
+        baseline = json.loads((OUT / "replay.json").read_text(encoding="utf-8"))
+        assert result is None and sigmas == baseline["sigmas"][:5] and req == baseline["request"]
+        receipt.update(observed, output_size=list(image.size), stopped_after_step=5)
+    else:
+        result.save(out / "final.png")
+        with Image.open(original) as im:
+            reference = np.array(im.convert("RGBA"))
+        actual = np.asarray(result)
+        assert actual.shape == reference.shape and len(sigmas) == req["steps"]
+        diff = np.abs(actual.astype(np.int16) - reference)
+        receipt.update(matching_pixels=int((diff == 0).all(axis=2).sum()), max_channel_difference=int(diff.max()))
+    (out / "replay.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
 
-def supervised_run():
+def supervised_run(out, small_reference):
     # An interrupted run keeps its checkpoints. A second invocation cannot silently reroll it.
-    OUT.mkdir(parents=True, exist_ok=False)
-    with lab.CHILDREN.popen([sys.executable, __file__, "worker"]) as proc:
+    out.mkdir(parents=True, exist_ok=False)
+    command = [sys.executable, __file__, "worker"]
+    if small_reference:
+        command.append("--small-reference")
+    with lab.CHILDREN.popen(command) as proc:
         sampler = lab.Sampler(proc.pid)
         dog = lab.Watchdog(300, 2400, time.monotonic())
         reason = None
         try:
             while proc.poll() is None:
                 sample = sampler.sample()
-                reason = dog.see(time.monotonic(), len(list(OUT.glob("step-*.safetensors"))),
+                reason = dog.see(time.monotonic(), len(list(out.glob("step-*.safetensors"))),
                                  sample.get("cpu_s"), sample.get("io_read"), sample["available_ram_gib"])
                 if reason:
                     break
@@ -96,20 +144,20 @@ def supervised_run():
                 proc.kill()
             proc.wait()
             host = sampler.close()
-            (OUT / "host.json").write_text(json.dumps({**host, "reason": reason, "exit_code": proc.returncode},
+            (out / "host.json").write_text(json.dumps({**host, "reason": reason, "exit_code": proc.returncode},
                                                       indent=2) + "\n", encoding="utf-8")
         if reason or proc.returncode:
             raise SystemExit(reason or proc.returncode)
 
 
-def decode():
+def decode(out):
     import numpy as np
     from PIL import Image
     from safetensors.torch import load_file
     from studio.engine import qwen21
     from trace_panorama_vae import decode_latents
 
-    replay = json.loads((OUT / "replay.json").read_text(encoding="utf-8"))
+    replay = json.loads((out / "replay.json").read_text(encoding="utf-8"))
     with Image.open(FILES / "reference-217.png") as im:
         key = (np.asarray(im.convert("RGBA")) == [0, 255, 0, 255]).all(axis=2)
         width, height = im.size
@@ -124,28 +172,28 @@ def decode():
         box = (1984, 832, 2112, 960)
         assert key[832:960, 1984:2112].all()
         for index, sigma in enumerate(replay["sigmas"], 1):
-            packed = load_file(OUT / f"step-{index:02}.safetensors")["prediction"].to("cuda")
+            packed = load_file(out / f"step-{index:02}.safetensors")["prediction"].to("cuda")
             latents = models.pipe._unpack_latents(packed, height, width, models.pipe.vae_scale_factor)
             tile = decode_latents(models.pipe, latents[..., 48:64, 120:136])
             patch = tile.crop((64, 64, 192, 192))
-            patch.save(OUT / f"platform-{index:02}.png")
+            patch.save(out / f"platform-{index:02}.png")
             row = {"step": index, "sigma": sigma, "platform_box": list(box),
                    "platform_alpha_median": float(np.median(np.asarray(patch)[:, :, 3]))}
             if index in (1, 5, 10, 15, 20, 25):
                 image = decode_latents(models.pipe, latents)
                 assert image.mode == "RGBA" and image.size == (width, height)
                 assert np.array_equal(image.crop(box), patch)
-                if index == len(replay["sigmas"]):
-                    with Image.open(OUT / "final.png") as final:
+                if index == replay["request"]["steps"]:
+                    with Image.open(out / "final.png") as final:
                         assert np.array_equal(image, final)
-                image.save(OUT / f"step-{index:02}.png")
+                image.save(out / f"step-{index:02}.png")
                 region = np.asarray(image)[key]
                 alpha = region[:, 3]
                 changed = (region[:, 0] > 5) | (region[:, 1] < 250) | (region[:, 2] > 5)
                 row.update(key_pixels=len(region), alpha_q10_median_q90=np.percentile(alpha, [10, 50, 90]).tolist(),
                            nearly_opaque_non_key_fraction=float(((alpha >= 245) & changed).mean()),
                            rgb_median=np.median(region[:, :3], axis=0).tolist())
-            (OUT / f"step-{index:02}.json").write_text(json.dumps(row) + "\n", encoding="utf-8")
+            (out / f"step-{index:02}.json").write_text(json.dumps(row) + "\n", encoding="utf-8")
             print(json.dumps(row), flush=True)
     finally:
         models.release()
@@ -154,10 +202,12 @@ def decode():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("run", "worker", "decode"))
+    parser.add_argument("--small-reference", action="store_true", help="condition at 2048 × 1024 and stop after step 5")
     args = parser.parse_args()
+    out = OUT / "small-reference" if args.small_reference else OUT
     if args.action == "decode":
-        decode()
+        decode(out)
     elif args.action == "run":
-        supervised_run()
+        supervised_run(out, args.small_reference)
     else:
-        generate()
+        generate(out, args.small_reference)
