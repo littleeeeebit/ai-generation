@@ -1166,3 +1166,68 @@ Server-owned final verification is pending.
 ```powershell
 conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_panorama.py::test_capture_geometry_reinserts_each_pixel_at_its_original_ray backend/tests/test_panorama.py::test_transparent_edges_and_sticker_order_preserve_alpha_compositing backend/tests/test_panorama_api.py::test_capture_reopen_reinsert_preserves_saved_geometry_and_history -q --tb=short
 ```
+
+### Which reference changes the 4 MP station prediction?
+
+On job 309's station and seed, the first prediction follows the resolution of the
+VAE reference. Keeping the original VAE grid and shrinking the image seen by the
+vision-language model left the green field intact. Keeping vision at full resolution
+and shrinking the VAE reference produced a diffuse, more opaque background. The two
+matched pairs are visible across the panorama. Each thumbnail shows a first-step
+prediction composited on the same gray. [Four matched previews](panorama-station-crossed-reference.jpg)
+
+The pinned graph connects the Studio node's `first_frame` to both the Qwen reference
+and the target-size input. The Qwen node requests resolution zero, so both encoders
+see the original image rounded to multiples of 32. For this station that is already
+2880 × 1440. A CPU probe stopped at the native text encoder's input and compared it
+with the saved opaque reference (artifact 217) and the tokenizer files from the lab's
+ComfyUI reference revision. Reversing vision patch packing recovered every normalized
+RGB component within 0.00000006. All four normalized VAE input channels matched
+exactly. The 4,147 input token IDs and every language-model rotary position matched
+the expected sequence. Removing 14 system tokens left 83 text tokens, with the
+reference inserted after eight. The 4,050 vision slots correspond to 16,200 spatial
+reference tokens. These checks cover the encoder inputs and their positions. The
+upstream example's two external images remain unavailable for an output comparison.
+[Pinned graph](https://github.com/nomadoor/ComfyUI-Panorama-Stickers/blob/6db991a7ef077170ce51a2f32e29737678285183/example_workflows/qwen-image-2.1-360-erp-outpaint.json) · [Reference tokenizer and image-slot handling](https://github.com/Comfy-Org/ComfyUI/blob/e3bee7ffcb7d6547ed0bcd15221792f3b8646b17/comfy/text_encoders/qwen_image21.py)
+
+| Vision-language input | VAE reference | Median platform alpha (0–255) | Median alpha across the entire green area | Whole predicted latent RMSE to the 4 MP / 4 MP control |
+| --- | --- | ---: | ---: | ---: |
+| 4 MP | 4 MP | 82 | 83 | 0 |
+| 2 MP | 4 MP | 80 | 81 | 0.0178 |
+| 4 MP | 2 MP | 162 | 156 | 0.5894 |
+| 2 MP | 2 MP | 165 | 160 | 0.6025 |
+
+The two diagonal controls use saved predictions. For each crossed pair a fresh worker
+on the RTX 3080 used the frozen input, weights, adapter, seed 1234 and the first sigma
+of the same 25-step schedule. Each target stayed at 4 MP. Only the named branch
+received the 2048 × 1024 Lanczos copy. The diagnostic resized the contiguous placeholder
+span to fit the VAE grid and checked that every contextualized text vector survived
+unchanged. The denoiser replaces that span with spatial reference latents. The
+decoder reproduced the platform crop exactly from each full predicted frame.
+The workers peaked at 17.09 and 10.70 GiB RSS respectively, with at least 13.82 and
+20.23 GiB system RAM available during encoding and sampling. Both exited cleanly.
+[Requests, measurements and output hashes](../lab/results/20261118-station-crossed-reference.json)
+
+Shrinking the VAE reference changes both its encoded values and how many spatial
+tokens the denoiser attends to. This trace cannot distinguish those effects or
+predict final quality for either crossed pair. The earlier 25-step run with both
+references reduced filled 99.96% of the green region but retained a visible seam.
+Native 4 MP fidelity and same-process repeated-job memory remain open.
+
+The following commands use the isolated lab data and environment. The CPU probe
+expects `vocab.json`, `merges.txt` and `tokenizer_config.json` from the
+[reference tokenizer directory](https://github.com/Comfy-Org/ComfyUI/tree/e3bee7ffcb7d6547ed0bcd15221792f3b8646b17/comfy/text_encoders/qwen25_tokenizer).
+It checks all three file hashes.
+
+```powershell
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_conditioning.py artifacts/panorama/reference/qwen25_tokenizer
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py run --crossed-reference small-vision
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py decode --crossed-reference small-vision
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py run --crossed-reference small-vae
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py decode --crossed-reference small-vae
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_qwen21.py backend/tests/test_lab.py -k 'simple_schedule_matches or only_the_active_qwen_phase or reference_zero or the_watchdog_needs or outpaint_contract or wrap_contract' -q --tb=short
+```
+
+Eight focused checks passed with 194 deselected in 10.68 s. The scheduler, phase
+ownership, reference alignment, watchdog, fill and wrap checks guard separate
+behaviors. Server-owned final verification remains pending.

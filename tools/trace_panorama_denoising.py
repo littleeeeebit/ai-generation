@@ -18,7 +18,7 @@ FILES = lab.RUNS / "20261118-station-two-views-4mp/outputs"
 OUT = lab.ROOT / "artifacts/panorama/station-denoising-trace"
 
 
-def generate(out, reference_steps):
+def generate(out, reference_steps, crossed=None):
     from PIL import Image
     import numpy as np
     import torch
@@ -48,8 +48,8 @@ def generate(out, reference_steps):
     class TraceComplete(Exception):
         """The shortened diagnostic reached its last requested prediction."""
 
-    def stop_after_five(_):
-        if reference_steps == 5 and len(sigmas) == 5:
+    def stop_at_checkpoint(_):
+        if reference_steps in (1, 5) and len(sigmas) == reference_steps:
             raise TraceComplete
 
     def capture(velocity, timestep, sample, **kwargs):
@@ -75,30 +75,52 @@ def generate(out, reference_steps):
             if reference_steps:
                 pipeline = type(model.pipe)
                 call, prompt, encode = pipeline.__call__, model.pipe.encode_prompt, model.pipe._encode_vae_image
+                small = image.resize((2048, 1024), Image.Resampling.LANCZOS)
+                vae_image = image if crossed == "small-vision" else small
+                vision_image = image if crossed == "small-vae" else small
 
                 def smaller_condition(pipe, **kwargs):
                     assert (kwargs["width"], kwargs["height"]) == (2880, 1440)
-                    kwargs["image"] = kwargs["image"].resize((2048, 1024), Image.Resampling.LANCZOS)
-                    kwargs["output_resolution"] = math.sqrt(2048 * 1024)
+                    kwargs["image"] = vae_image
+                    kwargs["output_resolution"] = math.sqrt(vae_image.width * vae_image.height)
                     return call(pipe, **kwargs)
 
                 def observe_prompt(*args, **kwargs):
+                    assert kwargs["image"][0].size == vae_image.size
+                    if crossed:
+                        kwargs["image"] = [vision_image]
                     observed["vision_reference_size"] = list(kwargs["image"][0].size)
-                    assert observed["vision_reference_size"] == [2048, 1024]
-                    return prompt(*args, **kwargs)
+                    embeddings, mask, slots = prompt(*args, **kwargs)
+                    if crossed:
+                        # The DiT overwrites every image slot with VAE latents. Keep the
+                        # contextualized text on both sides and resize only that placeholder.
+                        positions = slots[0].nonzero().flatten()
+                        first, last = int(positions[0]), int(positions[-1]) + 1
+                        assert mask is None and slots.shape[0] == 1 and slots[0, first:last].all()
+                        assert len(positions) == vision_image.width * vision_image.height // 1024
+                        count = vae_image.width * vae_image.height // 1024
+                        retained = embeddings[~slots].contiguous()
+                        observed.update(vision_slots=len(positions), latent_slots=count, first_slot=first,
+                                        retained_text_tokens=len(retained),
+                                        text_embedding_sha256=hashlib.sha256(retained.view(torch.uint8).cpu().numpy().tobytes()).hexdigest())
+                        blank = embeddings.new_zeros((1, count, embeddings.shape[-1]))
+                        embeddings = torch.cat([embeddings[:, :first], blank, embeddings[:, last:]], dim=1)
+                        slots = torch.cat([slots[:, :first], slots.new_ones((1, count)), slots[:, last:]], dim=1)
+                        assert torch.equal(embeddings[~slots], retained)
+                    return embeddings, mask, slots
 
                 def observe_reference(tensor, generator):
                     observed["vae_reference_shape"] = list(tensor.shape)
-                    assert observed["vae_reference_shape"] == [1, 4, 1, 1024, 2048]
+                    assert observed["vae_reference_shape"] == [1, 4, 1, vae_image.height, vae_image.width]
                     return encode(tensor, generator)
 
                 hooks.enter_context(patch.object(pipeline, "__call__", smaller_condition))
                 hooks.enter_context(patch.object(model.pipe, "encode_prompt", observe_prompt))
                 hooks.enter_context(patch.object(model.pipe, "_encode_vae_image", observe_reference))
             result = timing.run(rec, model.run, image, req["prompt"], req["seed"], req["steps"],
-                                req["cache"], True, stop_after_five, lambda: None)
+                                req["cache"], True, stop_at_checkpoint, lambda: None)
     except TraceComplete:
-        assert len(sigmas) == 5
+        assert len(sigmas) == reference_steps
     finally:
         scheduler.step = step
         model.release()
@@ -110,9 +132,9 @@ def generate(out, reference_steps):
         baseline = json.loads((OUT / "replay.json").read_text(encoding="utf-8"))
         assert sigmas == baseline["sigmas"][:reference_steps] and req == baseline["request"]
         receipt.update(observed, output_size=list(image.size))
-    if reference_steps == 5:
+    if reference_steps in (1, 5):
         assert result is None
-        receipt["stopped_after_step"] = 5
+        receipt["stopped_after_step"] = reference_steps
     else:
         result.save(out / "final.png")
         assert result.mode == "RGBA" and result.size == image.size and len(sigmas) == req["steps"]
@@ -126,11 +148,13 @@ def generate(out, reference_steps):
     (out / "replay.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
 
-def supervised_run(out, reference_steps):
+def supervised_run(out, reference_steps, crossed=None):
     # An interrupted run keeps its checkpoints. A second invocation cannot silently reroll it.
     out.mkdir(parents=True, exist_ok=False)
     command = [sys.executable, __file__, "worker"]
-    if reference_steps:
+    if crossed:
+        command.extend(["--crossed-reference", crossed])
+    elif reference_steps:
         command.append("--small-reference" if reference_steps == 5 else "--small-reference-full")
     with lab.CHILDREN.popen(command) as proc:
         sampler = lab.Sampler(proc.pid)
@@ -212,11 +236,14 @@ if __name__ == "__main__":
                            help="condition at 2048 × 1024 and stop after step 5")
     reference.add_argument("--small-reference-full", dest="reference_steps", action="store_const", const=25,
                            help="condition at 2048 × 1024 for all 25 steps")
+    reference.add_argument("--crossed-reference", choices=("small-vision", "small-vae"),
+                           help="shrink only the named conditioning branch and trace one Euler prediction")
     args = parser.parse_args()
-    out = OUT / {None: "", 5: "small-reference", 25: "small-reference-full"}[args.reference_steps]
+    steps = 1 if args.crossed_reference else args.reference_steps
+    out = OUT / (args.crossed_reference or {None: "", 5: "small-reference", 25: "small-reference-full"}[steps])
     if args.action == "decode":
         decode(out)
     elif args.action == "run":
-        supervised_run(out, args.reference_steps)
+        supervised_run(out, steps, args.crossed_reference)
     else:
-        generate(out, args.reference_steps)
+        generate(out, steps, args.crossed_reference)

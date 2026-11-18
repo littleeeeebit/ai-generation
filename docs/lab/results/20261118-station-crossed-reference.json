@@ -1,0 +1,279 @@
+{
+  "job": 309,
+  "source_artifact": 217,
+  "target": [
+    2880,
+    1440
+  ],
+  "seed": 1234,
+  "sampling": "First prediction of the frozen 25-step schedule; sigma 1.0, cache off.",
+  "graph_comparison": {
+    "graph_sha256": "7cef71ecc3c568ef8a18f97803e84f5ff43d7c07790a7bb834ba1aaa752d1ee4",
+    "source_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+    "grid_thw": [
+      1,
+      90,
+      180
+    ],
+    "upstream_tokenizer_files": {
+      "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+      "tokenizer_config.json": "49292bd4a58a43382bf01311bc3ed7a151a7f16fe07d155e900ea1af281555db",
+      "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+    },
+    "vision_max_abs_error": 5.9138983488082886e-08,
+    "vae_max_abs_error": 0.0,
+    "native_text_input_ids": 4147,
+    "mismatched_input_ids": 0,
+    "system_tokens_removed": 14,
+    "retained_text_tokens": 83,
+    "image_slot_after_text_tokens": 8,
+    "vision_slots": 4050,
+    "latent_reference_tokens": 16200,
+    "target_tokens": 16200,
+    "mismatched_language_model_positions": 0
+  },
+  "cases": [
+    {
+      "vision_mp": 4,
+      "vae_ref_mp": 4,
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 82.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          63.0,
+          83.0,
+          109.0
+        ],
+        "nearly_opaque_non_key_fraction": 0.0,
+        "rgb_median": [
+          13.0,
+          181.0,
+          4.0
+        ]
+      },
+      "prediction_sha256": "b2172d1d805a2603c486db2aa0714ab74dbb8ca6a46fb3b60ce64798a0ea3047",
+      "rgba_sha256": "5b51565e82cec14e66b072276aa7e667849bc2b65deb35b14470e88d75fc4090",
+      "target_latent_rmse_to_controls": {
+        "4mp": 0.0,
+        "2mp": 0.6025325655937195
+      }
+    },
+    {
+      "vision_mp": 2,
+      "vae_ref_mp": 4,
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 80.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          62.0,
+          81.0,
+          106.0
+        ],
+        "nearly_opaque_non_key_fraction": 0.0,
+        "rgb_median": [
+          11.0,
+          183.0,
+          3.0
+        ]
+      },
+      "prediction_sha256": "fd01c812a9f0c88f5d036e268aad0ac624f40606e152168532da9e07d3030db4",
+      "rgba_sha256": "f69c64f0dea7fa6f1862562cf719679f787456df56a25a30e1dd21799a6e36d2",
+      "worker": {
+        "source_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+        "manifest_sha256": "f1d1e80387912b56472db669bd7b38bb05ea744820eacfc8759dd347afba6fb7",
+        "request": {
+          "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+          "seed": 1234,
+          "steps": 25,
+          "mode": "outpaint",
+          "cache": false
+        },
+        "sigmas": [
+          1.0
+        ],
+        "pixels": 4147200,
+        "phases_s": {
+          "model load": 21.77236959998845,
+          "text encode": 7.7804788000066765,
+          "vae encode": 13.22845709999092,
+          "sampling": 26.036850100004813
+        },
+        "peak_allocated_gib": 3.403808116912842,
+        "peak_reserved_gib": 3.708984375,
+        "vision_reference_size": [
+          2048,
+          1024
+        ],
+        "vision_slots": 2048,
+        "latent_slots": 4050,
+        "first_slot": 8,
+        "retained_text_tokens": 83,
+        "text_embedding_sha256": "077dd5e19e0848ed8cb859b7aa584eeee5e09842f5c6da5d3e193ccd39b2aaad",
+        "vae_reference_shape": [
+          1,
+          4,
+          1,
+          1440,
+          2880
+        ],
+        "output_size": [
+          2880,
+          1440
+        ],
+        "stopped_after_step": 1
+      },
+      "host": {
+        "device_peak_used_gib": 6.291736602783203,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 17.08768081665039,
+        "system_ram_available_min_gib": 13.820003509521484,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": null,
+        "exit_code": 0
+      },
+      "target_latent_rmse_to_controls": {
+        "4mp": 0.01780359074473381,
+        "2mp": 0.6115971803665161
+      }
+    },
+    {
+      "vision_mp": 4,
+      "vae_ref_mp": 2,
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 162.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          123.0,
+          156.0,
+          189.0
+        ],
+        "nearly_opaque_non_key_fraction": 6.681175953779624e-06,
+        "rgb_median": [
+          63.0,
+          89.0,
+          48.0
+        ]
+      },
+      "prediction_sha256": "5673417490cc54e31fb2160288f1ce69d93842d1f1ac24ede075462d3f24e311",
+      "rgba_sha256": "ac11d2a7c6881b4fd98ae97d1669c0b93a3ac38bb22454abe4570edc3a1df826",
+      "worker": {
+        "source_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+        "manifest_sha256": "f1d1e80387912b56472db669bd7b38bb05ea744820eacfc8759dd347afba6fb7",
+        "request": {
+          "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+          "seed": 1234,
+          "steps": 25,
+          "mode": "outpaint",
+          "cache": false
+        },
+        "sigmas": [
+          1.0
+        ],
+        "pixels": 4147200,
+        "phases_s": {
+          "model load": 13.640839600004256,
+          "text encode": 7.670109200000297,
+          "vae encode": 8.360128200001782,
+          "sampling": 19.94099339999957
+        },
+        "peak_allocated_gib": 3.2874059677124023,
+        "peak_reserved_gib": 3.431640625,
+        "vision_reference_size": [
+          2880,
+          1440
+        ],
+        "vision_slots": 4050,
+        "latent_slots": 2048,
+        "first_slot": 8,
+        "retained_text_tokens": 83,
+        "text_embedding_sha256": "3ae09920c05efff3ac5e288899cdb6ed5d11838a5870277adb489c99092d9d18",
+        "vae_reference_shape": [
+          1,
+          4,
+          1,
+          1024,
+          2048
+        ],
+        "output_size": [
+          2880,
+          1440
+        ],
+        "stopped_after_step": 1
+      },
+      "host": {
+        "device_peak_used_gib": 6.013538360595703,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 10.704944610595703,
+        "system_ram_available_min_gib": 20.23260498046875,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": null,
+        "exit_code": 0
+      },
+      "target_latent_rmse_to_controls": {
+        "4mp": 0.5893771052360535,
+        "2mp": 0.02088269591331482
+      }
+    },
+    {
+      "vision_mp": 2,
+      "vae_ref_mp": 2,
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 165.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          126.0,
+          160.0,
+          193.0
+        ],
+        "nearly_opaque_non_key_fraction": 4.2035732042530136e-05,
+        "rgb_median": [
+          62.0,
+          87.0,
+          50.0
+        ]
+      },
+      "prediction_sha256": "3d3151c4180c69795d98eaa880d698cc787aa71a4c7060932f814b62e837a667",
+      "rgba_sha256": "1d1242b2ef9ed9886bd97745968a83b2b8a0549154b792cec9785ffe49b50839",
+      "target_latent_rmse_to_controls": {
+        "4mp": 0.6025325655937195,
+        "2mp": 0.0
+      }
+    }
+  ]
+}
