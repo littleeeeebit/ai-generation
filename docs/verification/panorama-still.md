@@ -718,3 +718,59 @@ conda run --no-capture-output -n ai-generation python tools/trace_panorama_vae.p
 conda run --no-capture-output -n ai-generation python tools/trace_panorama_vae.py --job-309
 conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_qwen21.py -k 'reference_zero or only_the_active_qwen_phase' -q --tb=short
 ```
+
+### Denoising trace of the 4 MP station
+
+The user selected one replay of job 309. The diagnostic calls the native Qwen engine
+with the original input PNG, the frozen prompt and seed, and the same model files,
+package versions, sampling schedule and adapter strength. It checks the source PNG
+and the original output against their recorded SHA256 values. The separate process
+uses the lab memory watchdog. Its timings exclude the Studio queue and post-job tagging.
+
+At each Euler step the diagnostic retains the model's predicted clean latent,
+`sample - sigma * velocity`, while the scheduler advances its ordinary noisy sample.
+The early images are estimates of the eventual output. The last estimate must equal
+the actual final latent. The VAE decodes the saved estimates after sampling releases
+the transformer, so intermediate previews never become inputs to the next step.
+
+All 4,147,200 pixels in the replay matched job 309 in all four channels. Sampling
+took 612.65 s. PyTorch peaked at 3.41 GiB allocated and 3.82 GiB reserved. The
+trace process peaked at 11.86 GiB resident RAM and available system RAM stayed
+above 16.88 GiB. Per-process GPU shared-memory counters were unavailable in this
+trace. These timings and process measurements apply to the diagnostic invocation.
+
+The first predicted image already shows the two reference illustrations separated by
+green. In the camera view at yaw 77°, the platform is absent. At step 5 the drawings
+are sharper, while the surrounding area shows almost entirely as checkerboard. Viewing
+the RGB channels without alpha reveals a green grid. The six inspected full panoramas
+show no rails or platform joining the drawings.
+
+| Denoising step | Median alpha in the original green area (0–255) | Nearly opaque, non-key fill |
+| ---: | ---: | ---: |
+| 1 | 83 | 0.00% |
+| 5 | 13 | 0.13% |
+| 10 | 11 | 0.25% |
+| 15 | 12 | 0.28% |
+| 20 | 12 | 0.30% |
+| 25 | 12 | 0.29% |
+
+A 128 × 128 patch between the views was also decoded at **every** step. It lies entirely
+in the original green area, inside the unblended portion of a single decoder tile.
+Its median alpha fell from 82 to 44, 21, 15 and 12 over steps 1–5. It stayed between
+11 and 12 through step 25. All six full decodes matched the corresponding patch
+byte for byte. Decoding the saved step-25 prediction also reproduced the final PNG.
+The observed failure is present in the first prediction and persists in the final
+image. This single replay cannot distinguish a problem with reference conditioning
+from the model's learned response to this scene at 4 MP. Native 4 MP quality remains open.
+[Checkpoint images and opacity curve](panorama-station-denoising.jpg) · [All 25 measurements](../lab/results/20261118-station-denoising-trace.json)
+
+These commands use the isolated lab data directory and its environment file. The
+first writes one set of checkpoints to a fresh `artifacts/panorama/station-denoising-trace/`.
+The second decodes those files without another sampling run. The focused tests cover
+the scheduler, reference alignment, model handoff, lab watchdog and fill contract.
+
+```powershell
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py run
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py decode
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_qwen21.py backend/tests/test_lab.py -k 'simple_schedule_matches or only_the_active_qwen_phase or reference_zero or the_watchdog_needs or outpaint_contract' -q --tb=short
+```

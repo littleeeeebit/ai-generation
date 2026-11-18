@@ -19,6 +19,11 @@ def reconstruct(pipe, image):
     latents = pipe._encode_vae_image(pixels.unsqueeze(2).to("cuda", pipe.vae.dtype), generator=None)
     assert latents.shape == (1, 64, 1, height // 16, width // 16)
     assert torch.isfinite(latents).all()
+    return decode_latents(pipe, latents)
+
+
+@torch.inference_mode()
+def decode_latents(pipe, latents):
     mean = latents.new_tensor(pipe.vae.config.latents_mean).view(1, -1, 1, 1, 1)
     std = latents.new_tensor(pipe.vae.config.latents_std).view_as(mean)
     decoded = pipe.vae.decode(latents * std + mean, return_dict=False)[0][:, :, 0]
