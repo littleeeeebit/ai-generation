@@ -34,8 +34,10 @@
   },
   "cases": [
     {
+      "key": "",
       "vision_mp": 4,
       "vae_ref_mp": 4,
+      "vae_detail_mp": 4,
       "metrics": {
         "step": 1,
         "sigma": 1.0,
@@ -67,8 +69,10 @@
       }
     },
     {
+      "key": "small-vision",
       "vision_mp": 2,
       "vae_ref_mp": 4,
+      "vae_detail_mp": 4,
       "metrics": {
         "step": 1,
         "sigma": 1.0,
@@ -155,8 +159,10 @@
       }
     },
     {
+      "key": "small-vae",
       "vision_mp": 4,
       "vae_ref_mp": 2,
+      "vae_detail_mp": 2,
       "metrics": {
         "step": 1,
         "sigma": 1.0,
@@ -243,8 +249,10 @@
       }
     },
     {
+      "key": "small-reference",
       "vision_mp": 2,
       "vae_ref_mp": 2,
+      "vae_detail_mp": 2,
       "metrics": {
         "step": 1,
         "sigma": 1.0,
@@ -273,6 +281,96 @@
       "target_latent_rmse_to_controls": {
         "4mp": 0.6025325655937195,
         "2mp": 0.0
+      }
+    },
+    {
+      "key": "blurred-vae",
+      "vision_mp": 4,
+      "vae_ref_mp": 4,
+      "vae_detail_mp": 2,
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 87.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          64.0,
+          85.0,
+          113.0
+        ],
+        "nearly_opaque_non_key_fraction": 0.0,
+        "rgb_median": [
+          23.0,
+          171.0,
+          0.0
+        ]
+      },
+      "prediction_sha256": "0b5e2b232982bd3317485a3f347c22e97a2542d169c2c2728217d56db751d465",
+      "rgba_sha256": "c94df3680d02e1303999ee1a5c133b7afc7a36bce1cad48fdd79a3d48d33723a",
+      "worker": {
+        "source_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+        "manifest_sha256": "f1d1e80387912b56472db669bd7b38bb05ea744820eacfc8759dd347afba6fb7",
+        "request": {
+          "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+          "seed": 1234,
+          "steps": 25,
+          "mode": "outpaint",
+          "cache": false
+        },
+        "sigmas": [
+          1.0
+        ],
+        "pixels": 4147200,
+        "phases_s": {
+          "model load": 35.85639080000692,
+          "text encode": 15.693002400017576,
+          "vae encode": 17.36397720000241,
+          "sampling": 32.75637860002462
+        },
+        "peak_allocated_gib": 3.406371593475342,
+        "peak_reserved_gib": 6.453125,
+        "vision_reference_size": [
+          2880,
+          1440
+        ],
+        "vision_slots": 4050,
+        "latent_slots": 4050,
+        "first_slot": 8,
+        "retained_text_tokens": 83,
+        "text_embedding_sha256": "3ae09920c05efff3ac5e288899cdb6ed5d11838a5870277adb489c99092d9d18",
+        "vae_reference_shape": [
+          1,
+          4,
+          1,
+          1440,
+          2880
+        ],
+        "output_size": [
+          2880,
+          1440
+        ],
+        "stopped_after_step": 1
+      },
+      "host": {
+        "device_peak_used_gib": 9.134193420410156,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 17.261268615722656,
+        "system_ram_available_min_gib": 9.937618255615234,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": null,
+        "exit_code": 0
+      },
+      "target_latent_rmse_to_controls": {
+        "4mp": 0.0683426633477211,
+        "2mp": 0.56662517786026
       }
     }
   ]

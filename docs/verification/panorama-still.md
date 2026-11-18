@@ -1170,11 +1170,12 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 ### Which reference changes the 4 MP station prediction?
 
 On job 309's station and seed, the first prediction follows the resolution of the
-VAE reference. Keeping the original VAE grid and shrinking the image seen by the
+VAE reference grid. Keeping the original VAE grid and shrinking the image seen by the
 vision-language model left the green field intact. Keeping vision at full resolution
-and shrinking the VAE reference produced a diffuse, more opaque background. The two
-matched pairs are visible across the panorama. Each thumbnail shows a first-step
-prediction composited on the same gray. [Four matched previews](panorama-station-crossed-reference.jpg)
+and shrinking the VAE reference produced a diffuse, more opaque background. Holding
+the VAE grid at 4 MP while removing detail above 2 MP kept the green field too. The
+matched cases are visible across the panorama. Each thumbnail shows a first-step
+prediction composited on the same gray. [Five matched previews](panorama-station-crossed-reference.jpg)
 
 The pinned graph connects the Studio node's `first_frame` to both the Qwen reference
 and the target-size input. The Qwen node requests resolution zero, so both encoders
@@ -1196,6 +1197,7 @@ upstream example's two external images remain unavailable for an output comparis
 | 2 MP | 4 MP | 80 | 81 | 0.0178 |
 | 4 MP | 2 MP | 162 | 156 | 0.5894 |
 | 2 MP | 2 MP | 165 | 160 | 0.6025 |
+| 4 MP | 4 MP grid, 2 MP detail | 87 | 85 | 0.0683 |
 
 The two diagonal controls use saved predictions. For each crossed pair a fresh worker
 on the RTX 3080 used the frozen input, weights, adapter, seed 1234 and the first sigma
@@ -1209,8 +1211,17 @@ The workers peaked at 17.09 and 10.70 GiB RSS respectively, with at least 13.82 
 [Requests, measurements and output hashes](../lab/results/20261118-station-crossed-reference.json)
 
 Shrinking the VAE reference changes both its encoded values and how many spatial
-tokens the denoiser attends to. This trace cannot distinguish those effects or
-predict final quality for either crossed pair. The earlier 25-step run with both
+tokens the denoiser attends to. The last row holds the grid fixed to separate them.
+The VAE received the 2048 × 1024 copy, upscaled with Lanczos back to 2880 × 1440,
+so it kept the control's 4,050 reference slots and positions but only 2 MP of detail.
+Vision stayed at 4 MP. Its 83 retained text vectors matched the 4 MP vision case
+byte for byte. The prediction stayed close to the 4 MP control and kept the green
+field: latent RMSE 0.068 against 0.589 for the shrunken grid. Loss of detail
+therefore accounts for little of the shift. The smaller grid accounts for most of it,
+either through the token count or because its positions no longer line up
+with the 4 MP target. This run cannot distinguish those two. The fixed-grid worker
+peaked at 17.26 GiB RSS with at least 9.94 GiB system RAM available, and exited
+cleanly. None of these single-step traces predicts final quality. The earlier 25-step run with both
 references reduced filled 99.96% of the green region but retained a visible seam.
 Native 4 MP fidelity and same-process repeated-job memory remain open.
 
@@ -1225,9 +1236,11 @@ conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoi
 conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py decode --crossed-reference small-vision
 conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py run --crossed-reference small-vae
 conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py decode --crossed-reference small-vae
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py run --crossed-reference blurred-vae
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_denoising.py decode --crossed-reference blurred-vae
 conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_qwen21.py backend/tests/test_lab.py -k 'simple_schedule_matches or only_the_active_qwen_phase or reference_zero or the_watchdog_needs or outpaint_contract or wrap_contract' -q --tb=short
 ```
 
-Eight focused checks passed with 194 deselected in 10.68 s. The scheduler, phase
+Eight focused checks passed with 194 deselected in 8.16 s. The scheduler, phase
 ownership, reference alignment, watchdog, fill and wrap checks guard separate
 behaviors. Server-owned final verification remains pending.

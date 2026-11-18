@@ -77,7 +77,10 @@ def generate(out, reference_steps, crossed=None):
                 call, prompt, encode = pipeline.__call__, model.pipe.encode_prompt, model.pipe._encode_vae_image
                 small = image.resize((2048, 1024), Image.Resampling.LANCZOS)
                 vae_image = image if crossed == "small-vision" else small
-                vision_image = image if crossed == "small-vae" else small
+                if crossed == "blurred-vae":
+                    # Same 90 x 180 latent grid and positions; only 2 MP detail survives.
+                    vae_image = small.resize(image.size, Image.Resampling.LANCZOS)
+                vision_image = image if crossed in ("small-vae", "blurred-vae") else small
 
                 def smaller_condition(pipe, **kwargs):
                     assert (kwargs["width"], kwargs["height"]) == (2880, 1440)
@@ -236,8 +239,9 @@ if __name__ == "__main__":
                            help="condition at 2048 × 1024 and stop after step 5")
     reference.add_argument("--small-reference-full", dest="reference_steps", action="store_const", const=25,
                            help="condition at 2048 × 1024 for all 25 steps")
-    reference.add_argument("--crossed-reference", choices=("small-vision", "small-vae"),
-                           help="shrink only the named conditioning branch and trace one Euler prediction")
+    reference.add_argument("--crossed-reference", choices=("small-vision", "small-vae", "blurred-vae"),
+                           help="shrink only the named conditioning branch (blurred-vae keeps the 4 MP grid) "
+                                "and trace one Euler prediction")
     args = parser.parse_args()
     steps = 1 if args.crossed_reference else args.reference_steps
     out = OUT / (args.crossed_reference or {None: "", 5: "small-reference", 25: "small-reference-full"}[steps])
