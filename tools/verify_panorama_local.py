@@ -49,6 +49,25 @@ def check_rejections(root, stage):
     return f"Four 422 responses; the same {len(before[0])} artifact rows, {len(before[1])} jobs and {len(before[2])} output files after each request"
 
 
+def verify_edit(edit, stage):
+    capture, job, result, sticker = (edit[key] for key in ("capture", "job", "artifact", "sticker"))
+    params = json.loads(job["request_json"])
+    posts = {r["url"] for r in edit["requests"] if r["method"] == "POST" and r["status"] == 200}
+    required = {f"/panoramas/{stage['scene']}/{op}" for op in ("capture", "generate", "reinsert", "export")}
+    if not (all(edit[key] == stage[key] for key in ("head", "desktop", "bundle", "environment", "host", "scene"))
+            and required <= posts
+            and not edit["errors"] and job["status"] == "done" and job["pipeline"] == "panorama.edit"
+            and params["mode"] == "capture" and params["scene_id"] == capture["scene_id"] == stage["scene"]
+            and params["source"] == capture["image"] and params["capture_id"] == capture["id"]
+            and job["timings"]["steps"] == params["steps"] == 25
+            and result["job_id"] == job["id"] and result["id"] != capture["image"]
+            and capture["image"] in json.loads(result["parent_ids"])
+            and sticker["asset"] == result["id"] and sticker["capture"] == capture["id"]
+            and sticker["camera"] == json.loads(capture["camera"]) and sticker["camera"]["yaw"] != edit["editor_yaw"]
+            and edit["source_sha256"] != edit["result_sha256"] and re.fullmatch("[a-f0-9]{64}", edit["export_sha256"])):
+        raise ValueError("The native job, generated artifact and saved return geometry must form one observed edit")
+
+
 def native_backend(owner, shared):
     native = psutil.Process(owner.pid)
     deadline = time.monotonic() + 150
@@ -133,6 +152,19 @@ def run(shared, surface):
         assert child.environ()["STUDIO_DATA_DIR"] == str(root / "data")
         assert (root / "data/studio.db").is_file()
         rejected = check_rejections(root, stage)
+        from studio.engine.catalogue import ENTRIES
+        for name in ("qwen21-transformer", "qwen21-encoder", "qwen21-vae", "qwen21-configs"):
+            entry = ENTRIES[name]
+            for filename in entry.files:
+                relative = Path(entry.dir) / entry.saved(filename)
+                target = root / "data/models" / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.hardlink_to(repo / "models" / relative)
+        runtime.command([node, "tools/verify_panorama_edit.mjs", *(["--desktop"] if desktop else [])], timeout=1800)
+        edit = json.loads((root / "native-edit.json").read_text(encoding="utf-8"))
+        verify_edit(edit, stage)
+        stage["requests"].extend(edit["requests"])
+        stage["actions"].extend(edit["actions"])
     finally:
         runtime.close()
     assert all(p.poll() is not None for p in runtime.processes)
@@ -141,6 +173,7 @@ def run(shared, surface):
     flow_id = "panorama-still-" + surface
     flow = next(f for f in json.loads((repo / "verification.json").read_text())["flows"] if f["id"] == flow_id)
     actuals = {"geometry": f"Reloaded capture at 179° yaw and 20° roll, moved to 50°, verified returned camera, mask strokes, PNG export and seam masks; {stage['widths']}",
+               "generation": f"Capture {edit['capture']['image']} edited by native job {edit['job']['id']} in {edit['job']['timings']['total']}s; generated asset {edit['artifact']['id']} returned at saved camera; export SHA256 {edit['export_sha256']}",
                "rejections": rejected,
                "ownership": "Create, select and legacy import each kept their chosen scene and history after all three older GET responses arrived",
                "identity": f"{surface} {stage['browser']}, {platform.platform()}, Python {platform.python_version()}, API port {url.port}, PID {listener}, build {head}, JS SHA256 {bundle}, native SHA256 {native_digest}",

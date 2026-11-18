@@ -61,10 +61,10 @@ class Runtime:
         self.command_count = 0
         self.kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
 
-    def command(self, args, cwd=REPO):
+    def command(self, args, cwd=REPO, timeout=180):
         self.command_count += 1
         result = subprocess.run(args, cwd=cwd, env=self.env, check=False, capture_output=True, text=True,
-                                encoding="utf-8", timeout=180, **self.kwargs)
+                                encoding="utf-8", timeout=timeout, **self.kwargs)
         (self.root / f"command-{self.command_count}.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
         if result.returncode:
             raise RuntimeError(f"Command failed ({result.returncode}): {args}; {result.stderr[-3000:]}")

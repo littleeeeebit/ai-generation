@@ -1377,3 +1377,16 @@ The first command passed 19 checks and deselected 188. The second passed 59.
 All ten pinned legacy images matched within one channel level, including the
 paint mask. The test audit retained the whole-frame encoder and row-normalization
 regressions alongside the capture, geometry, legacy import and lab checks.
+
+## Inspecting the Panorama review runs
+
+Both registered editor runs start with an empty store and exercise recovery from missing models. Each then attaches just the public files needed for the camera edit, captures a 384 × 256 view, turns the camera, runs 25 native editing steps and exports the returned image. The receipts identify the build the editor loaded and the backend process that answered. The generated job, its input, its result and the returned sticker can be followed by ID.
+
+| Owner execution | Observations retained in Git |
+| --- | --- |
+| Browser and isolated API | [Receipt](evidence/panorama/browser/receipt.json), [native job and saved camera](evidence/panorama/browser/native-edit.json), [export](evidence/panorama/browser/native-roundtrip.png) |
+| Desktop WebView and its own API | [Receipt](evidence/panorama/desktop/receipt.json), [native job and saved camera](evidence/panorama/desktop/native-edit.json), [export](evidence/panorama/desktop/native-roundtrip.png) |
+| Focused offline checks | [Named cases and outcomes](evidence/panorama/offline.xml) |
+| Station cold and warm runs | [Measured trials, hardware, pinned controls and original baseline](../lab/results/panorama-reviewed-station.json), [earlier measured pair at 34d5abf](../lab/results/20261118-station-34d5abf.json) |
+
+After checking out the review candidate, `conda run --no-capture-output -n ai-generation python tools/verify_panorama_packet.py HEAD` reads these records directly from Git. It checks the native job and image relationships, export digests, offline results and station comparison. It accepts a later commit only when its tree differs from the execution commit exclusively in the eight named evidence files. This lets the review commit carry the actual outputs while retaining the identity of the code that produced them. The repository gate and independent review have separate owners.

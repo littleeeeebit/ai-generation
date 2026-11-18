@@ -29,6 +29,10 @@
       ],
       "assertions": [
         {
+          "id": "generation",
+          "expected": "A native edit returns a generated asset to its saved capture geometry and exports it"
+        },
+        {
           "id": "geometry",
           "expected": "Reopened captures keep their saved geometry and edits through export"
         },
@@ -75,6 +79,10 @@
         "settings"
       ],
       "assertions": [
+        {
+          "id": "generation",
+          "expected": "A native edit returns a generated asset to its saved capture geometry and exports it"
+        },
         {
           "id": "geometry",
           "expected": "Reopened captures keep their saved geometry and edits through export"
