@@ -1,8 +1,36 @@
 {
   "denominator": 2,
+  "failed_attempts": [
+    {
+      "at": "2026-11-18T22:28:09+00:00",
+      "type": "attempt",
+      "trial": "station-whole-reference-3ae9acf3cae8-r1",
+      "attempt": 1,
+      "job": 377,
+      "seconds": 49.6,
+      "status": "running",
+      "error": null,
+      "timings": null,
+      "host": {
+        "device_peak_used_gib": 4.227733612060547,
+        "device_total_gib": 10,
+        "gpu_util_peak": 71,
+        "backend_rss_peak_gib": 19.373023986816406,
+        "system_ram_available_min_gib": 7.705913543701172,
+        "process_dedicated_peak_gib": 2.0501747131347656,
+        "process_shared_peak_gib": 0.080078125
+      },
+      "warmth": "unknown",
+      "browser": null,
+      "disk_delta_gib": 0,
+      "reattached": false,
+      "reason": "memory-pressure",
+      "stalled_at_progress": null
+    }
+  ],
   "counts": {
-    "passed": 2,
-    "failed": 0,
+    "passed": 1,
+    "failed": 1,
     "timed-out": 0,
     "incompatible": 0,
     "unexecuted": 0,
@@ -24,33 +52,33 @@
         null
       ],
       "metrics": {
-        "total_s": 265.216,
+        "total_s": 398.598,
         "phases_s": {
-          "model load": 23.902,
-          "text encode": 4.177,
-          "vae encode": 0.859,
-          "sampling": 194.257,
-          "vae decode": 12.022,
-          "tagging": 28.974
+          "model load": 36.073,
+          "text encode": 8.165,
+          "vae encode": 0.86,
+          "sampling": 252.314,
+          "vae decode": 16.033,
+          "tagging": 83.653
         },
         "steps": 25,
         "peak_allocated_gib": 2.29,
         "peak_reserved_gib": 2.7,
         "resident_after_gib": 0.01,
-        "device_peak_used_gib": 5.202754974365234,
-        "backend_rss_peak_gib": 17.266254425048828,
-        "ram_available_min_gib": 11.556396484375,
+        "device_peak_used_gib": 5.127292633056641,
+        "backend_rss_peak_gib": 17.260963439941406,
+        "ram_available_min_gib": 10.36016845703125,
         "disk_delta_gib": 0.003,
         "spill": "none",
         "warmth": "cold-load",
         "process_dedicated_peak_gib": 2.956432342529297,
         "process_shared_peak_gib": 0.080078125,
-        "job": 372,
+        "job": 376,
         "artifacts": [
-          280
+          284
         ],
         "files": [
-          "outputs\\280.png"
+          "outputs\\284.png"
         ],
         "reference": "outputs\\reference-187.png"
       }
@@ -61,45 +89,15 @@
       "role": "baseline",
       "workload": "station-outpaint",
       "candidate": null,
-      "status": "passed",
-      "reason": null,
+      "status": "failed",
+      "reason": "memory-pressure",
       "detail": null,
       "expect": null,
       "attempts": 1,
       "attempt_reasons": [
-        null
+        "memory-pressure"
       ],
-      "metrics": {
-        "total_s": 281.428,
-        "phases_s": {
-          "model load": 25.041,
-          "text encode": 4.017,
-          "vae encode": 0.715,
-          "sampling": 207.849,
-          "vae decode": 15.598,
-          "tagging": 27.15
-        },
-        "steps": 25,
-        "peak_allocated_gib": 2.29,
-        "peak_reserved_gib": 2.7,
-        "resident_after_gib": 0.01,
-        "device_peak_used_gib": 5.193050384521484,
-        "backend_rss_peak_gib": 19.53223419189453,
-        "ram_available_min_gib": 9.273475646972656,
-        "disk_delta_gib": 0.003,
-        "spill": "none",
-        "warmth": "warm-resident",
-        "process_dedicated_peak_gib": 2.956432342529297,
-        "process_shared_peak_gib": 0.080078125,
-        "job": 373,
-        "artifacts": [
-          281
-        ],
-        "files": [
-          "outputs\\281.png"
-        ],
-        "reference": "outputs\\reference-187.png"
-      }
+      "metrics": null
     }
   ],
   "comparisons": [
@@ -150,69 +148,35 @@
           "strongest_interior": 14.800130208333334
         }
       ],
-      "after_head": "489a82dbde86e84a556ce79865589bfc2814169a",
-      "after_run": "station-489a82dbde86-2026-11-18T152859_0000",
+      "after_head": "249879abb90b5838b8dc631d60acc82038279fc2",
+      "after_run": "station-249879abb90b-2026-11-18T221944_0000",
       "after": [
         {
-          "job": 372,
+          "job": 376,
           "warmth": "cold-load",
           "fill": 0.9995776388678943,
           "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
           "host": {
-            "device_peak_used_gib": 5.202754974365234,
+            "device_peak_used_gib": 5.127292633056641,
             "device_total_gib": 10.0,
             "gpu_util_peak": 100.0,
-            "backend_rss_peak_gib": 17.266254425048828,
-            "system_ram_available_min_gib": 11.556396484375,
+            "backend_rss_peak_gib": 17.260963439941406,
+            "system_ram_available_min_gib": 10.36016845703125,
             "process_dedicated_peak_gib": 2.956432342529297,
             "process_shared_peak_gib": 0.080078125
           },
           "timings": {
             "phases": {
-              "model load": 23.902,
-              "text encode": 4.177,
-              "vae encode": 0.859,
-              "sampling": 194.257,
-              "vae decode": 12.022,
-              "tagging": 28.974
+              "model load": 36.073,
+              "text encode": 8.165,
+              "vae encode": 0.86,
+              "sampling": 252.314,
+              "vae decode": 16.033,
+              "tagging": 83.653
             },
             "steps": 25,
-            "total": 265.216,
-            "other": 1.026,
-            "peak_vram_gib": 2.29,
-            "memory": {
-              "peak_reserved_gib": 2.7,
-              "resident_allocated_gib": 0.01,
-              "resident_reserved_gib": 0.04
-            }
-          }
-        },
-        {
-          "job": 373,
-          "warmth": "warm-resident",
-          "fill": 0.9995776388678943,
-          "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
-          "host": {
-            "device_peak_used_gib": 5.193050384521484,
-            "device_total_gib": 10.0,
-            "gpu_util_peak": 100.0,
-            "backend_rss_peak_gib": 19.53223419189453,
-            "system_ram_available_min_gib": 9.273475646972656,
-            "process_dedicated_peak_gib": 2.956432342529297,
-            "process_shared_peak_gib": 0.080078125
-          },
-          "timings": {
-            "phases": {
-              "model load": 25.041,
-              "text encode": 4.017,
-              "vae encode": 0.715,
-              "sampling": 207.849,
-              "vae decode": 15.598,
-              "tagging": 27.15
-            },
-            "steps": 25,
-            "total": 281.428,
-            "other": 1.058,
+            "total": 398.598,
+            "other": 1.5,
             "peak_vram_gib": 2.29,
             "memory": {
               "peak_reserved_gib": 2.7,
@@ -224,14 +188,21 @@
       ]
     }
   ],
-  "blockers": {},
+  "blockers": {
+    "memory-pressure": [
+      {
+        "case": "station-whole-reference",
+        "detail": null
+      }
+    ]
+  },
   "processes": [
     {
-      "at": "2026-11-18T15:28:59+00:00",
+      "at": "2026-11-18T22:19:54+00:00",
       "event": "start",
       "role": "backend",
-      "pid": 9280,
-      "created": 1795015739.9480205,
+      "pid": 30400,
+      "created": 1795040394.3806984,
       "was_running": null,
       "boot": 1,
       "trial": null,
@@ -239,11 +210,11 @@
       "exit_code": null
     },
     {
-      "at": "2026-11-18T15:29:25+00:00",
+      "at": "2026-11-18T22:20:37+00:00",
       "event": "start",
       "role": "sampler",
-      "pid": 25712,
-      "created": 1795015765.2156107,
+      "pid": 1568,
+      "created": 1795040437.1786523,
       "was_running": null,
       "boot": null,
       "trial": "station-whole-reference-3ae9acf3cae8-r0",
@@ -251,11 +222,11 @@
       "exit_code": null
     },
     {
-      "at": "2026-11-18T15:33:50+00:00",
+      "at": "2026-11-18T22:27:16+00:00",
       "event": "stop",
       "role": "sampler",
-      "pid": 25712,
-      "created": 1795015765.2156107,
+      "pid": 1568,
+      "created": 1795040437.1786523,
       "was_running": null,
       "boot": null,
       "trial": "station-whole-reference-3ae9acf3cae8-r0",
@@ -263,11 +234,11 @@
       "exit_code": null
     },
     {
-      "at": "2026-11-18T15:33:51+00:00",
+      "at": "2026-11-18T22:27:17+00:00",
       "event": "start",
       "role": "sampler",
-      "pid": 35768,
-      "created": 1795016031.2839992,
+      "pid": 43444,
+      "created": 1795040837.585538,
       "was_running": null,
       "boot": null,
       "trial": "station-whole-reference-3ae9acf3cae8-r1",
@@ -275,38 +246,38 @@
       "exit_code": null
     },
     {
-      "at": "2026-11-18T15:38:33+00:00",
-      "event": "stop",
-      "role": "sampler",
-      "pid": 35768,
-      "created": 1795016031.2839992,
-      "was_running": null,
-      "boot": null,
-      "trial": "station-whole-reference-3ae9acf3cae8-r1",
-      "by": null,
-      "exit_code": null
-    },
-    {
-      "at": "2026-11-18T15:38:35+00:00",
+      "at": "2026-11-18T22:28:07+00:00",
       "event": "stop",
       "role": "backend",
-      "pid": 9280,
-      "created": 1795015739.9480205,
+      "pid": 30400,
+      "created": 1795040394.3806984,
       "was_running": true,
       "boot": null,
       "trial": null,
       "by": null,
       "exit_code": null
+    },
+    {
+      "at": "2026-11-18T22:28:07+00:00",
+      "event": "stop",
+      "role": "sampler",
+      "pid": 43444,
+      "created": 1795040837.585538,
+      "was_running": null,
+      "boot": null,
+      "trial": "station-whole-reference-3ae9acf3cae8-r1",
+      "by": null,
+      "exit_code": null
     }
   ],
-  "run": "station-489a82dbde86-2026-11-18T152859_0000",
+  "run": "station-249879abb90b-2026-11-18T221944_0000",
   "manifest_sha256": "c7696238ef6b95c1a318aa1403bbdad44c919607b2d9f11c0102083adda18a3f",
-  "started": "2026-11-18T15:28:59+00:00",
+  "started": "2026-11-18T22:19:48+00:00",
   "source": {
-    "head": "489a82dbde86e84a556ce79865589bfc2814169a",
+    "head": "249879abb90b5838b8dc631d60acc82038279fc2",
     "code": {
-      "backend": "4356942c074af4db853b7e13157a06545977f25b",
-      "tools": "9d5cfd956b8fe027809cba4c58d95b25db2ee259",
+      "backend": "9d742c033057309f8c7cab63142fd22390137f92",
+      "tools": "9b8cd34f7a2269a0a7f781376edd2aa22de54ffe",
       "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
       "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
       "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
@@ -371,10 +342,10 @@
     }
   },
   "reported_by": {
-    "head": "489a82dbde86e84a556ce79865589bfc2814169a",
+    "head": "249879abb90b5838b8dc631d60acc82038279fc2",
     "code": {
-      "backend": "4356942c074af4db853b7e13157a06545977f25b",
-      "tools": "9d5cfd956b8fe027809cba4c58d95b25db2ee259",
+      "backend": "9d742c033057309f8c7cab63142fd22390137f92",
+      "tools": "9b8cd34f7a2269a0a7f781376edd2aa22de54ffe",
       "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
       "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
       "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
