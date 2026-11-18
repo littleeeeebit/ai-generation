@@ -402,6 +402,33 @@ def test_the_queue_tags_each_image_after_saving(settings, fake):
         assert {r.tag for r in rows} == {"rating:g", "1girl", "smile"}
 
 
+def test_each_panorama_edit_releases_the_tagger_before_generation(settings, fake):
+    events = []
+
+    class Tagger(FakeTagger):
+        def unload(self):
+            events.append("unload")
+
+        def tag(self, image):
+            events.append("tag")
+            return super().tag(image)
+
+    class Edit:
+        name = "panorama.edit"
+        Request = FakeRequest
+
+        def run(self, req, ctx):
+            events.append("edit")
+            return fake.run(req, ctx)
+
+    app = create_app(settings, registry(fake, Edit()), ModelRegistry({}), tagger=Tagger())
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        for name in ("fake", "panorama.edit", "panorama.edit"):
+            job = client.post("/jobs", json={"pipeline": name, "request": {"prompt": "station"}}).json()
+            wait_for(client, job["id"], "done")
+    assert events == ["tag", "unload", "edit", "tag", "unload", "edit", "tag"]
+
+
 def test_tags_are_stored_before_the_job_is_reported_done(settings, fake):
     """The gallery refetches a tag search on the job's terminal event: artifact.created comes
     before the tagger runs, so that one alone would miss the new rows."""

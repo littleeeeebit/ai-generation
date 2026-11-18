@@ -240,6 +240,9 @@ class JobQueue:
     def _drain(self, job: Job, loop, pipeline, req, ctx: RunContext, name: str | None = None) -> list[int]:
         """Run a pipeline on the GPU thread and save each output as it comes: a pipeline that
         yields keeps what it already yielded when a later part fails or is cancelled."""
+        # The previous output's tagger holds 1.81 GiB of RAM needed by the next Qwen edit.
+        if pipeline.name == "panorama.edit" and self.tagger is not None:
+            self.tagger.unload()
         saved: list[Artifact] = []
         for out in pipeline.run(req, ctx):
             if out.derived_from is not None:
