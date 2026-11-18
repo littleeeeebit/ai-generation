@@ -1,0 +1,30 @@
+{
+  "source": "artifacts/lab/runs/20261118-station-two-views-4mp/outputs/reference-217.png",
+  "source_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+  "vae_sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+  "gpu": "NVIDIA GeForce RTX 3080",
+  "cases": [
+    {
+      "size": [
+        2880,
+        1440
+      ],
+      "rgb_mae_255": 2.3313677501286008,
+      "alpha_range": [
+        229,
+        255
+      ],
+      "alpha_ge_245_fraction": 0.9994965277777778,
+      "phases_s": {
+        "vae encode": 39.476,
+        "vae decode": 101.85
+      },
+      "peak_reserved_gib": 0.537,
+      "output_rgba_sha256": "afd97e9af517a5e05c163c931f8410ffa7d60ad77b12a5b88a7673efde506214",
+      "key_pixels": 3592182,
+      "key_alpha_median": 254.0,
+      "key_alpha_ge_245_fraction": 0.9994966847448152,
+      "key_rgb_mae_255": 2.3039635333992914
+    }
+  ]
+}

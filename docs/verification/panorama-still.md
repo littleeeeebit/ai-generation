@@ -675,3 +675,46 @@ python -m pytest backend/tests/test_lab.py -k 'panorama or outpaint_contract or 
 The lab reported one failed trial. The focused tests passed 6 checks with 185
 deselected. The existing fill-area regression now also checks tint from flattening
 over green. The separate wrap and missing-reference checks remain applicable.
+
+### Station VAE reconstruction at both sizes
+
+The user selected a trace of the native image encoder and decoder. The input was the
+saved, fully opaque station from editor job 302. For the larger case Pillow resized that
+same image to 2880 × 1440 with Lanczos. Each reconstruction was compared to its own
+input at the same size. The diagnostic verified the weight hash and used Studio's
+tiled BF16 Qwen VAE on the RTX 3080, with Diffusers reference preprocessing, posterior
+mode encoding, latent normalization and inverse normalization, decoding and RGBA
+postprocessing. Both traces recorded zero denoising steps.
+
+| Filled station input | Mean absolute RGB error (out of 255) | Output pixels with alpha ≥245 | Alpha range | Encode / decode | Peak reserved VRAM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2048 × 1024 | 2.31 | 99.970% | 195–255 | 8.76 / 19.52 s | 0.510 GiB |
+| 2880 × 1440 | 2.13 | 99.976% | 191–255 | 12.09 / 38.19 s | 0.537 GiB |
+
+From yaw 77°, both reconstructions show the curving rails, post and wet platform
+between the two source illustrations. From −9°, both retain the passenger, umbrella
+and train lights. The rightmost column shows the actual failed generation, composited
+over gray to expose its missing content.
+[Same camera views across all four images](panorama-station-vae-trace.jpg) · [Reconstruction measurements](../lab/results/20261118-station-vae-trace.json)
+
+A third trace used the exact prepared PNG from job 309, verified against its saved hash.
+Of the 3,592,182 pixels that started opaque green, 99.950% retained alpha ≥245.
+Their median alpha was 254/255 and their mean absolute RGB error was 2.30/255. In
+job 309's generated result the median alpha over those same pixels was 12/255.
+The isolated VAE round trip reproduced neither the transparency loss on the prepared
+input nor a missing platform on the filled input. Job 309 retained its final PNG
+only. These runs cannot attribute the failure to a particular conditioning or denoising
+step, or establish how the decoder responds to that job's generated latents.
+[Prepared-input measurements](../lab/results/20261118-station-vae-job309.json)
+
+The diagnostic uses the lab model directory and writes its PNGs and JSON to
+`artifacts/panorama/station-vae-trace/`. The second command also needs the
+input PNG saved by the two-view 4 MP lab trial. The selected Qwen tests passed
+4 checks, with 7 deselected. The diagnostic's GPU checks cover latent shape,
+finite values, output dimensions, RGBA and the two recorded VAE phases.
+
+```powershell
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_vae.py
+conda run --no-capture-output -n ai-generation python tools/trace_panorama_vae.py --job-309
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_qwen21.py -k 'reference_zero or only_the_active_qwen_phase' -q --tb=short
+```
