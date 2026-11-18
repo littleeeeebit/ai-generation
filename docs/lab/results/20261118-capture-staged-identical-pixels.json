@@ -1,0 +1,13 @@
+{
+  "before_job": 253,
+  "after_job": 292,
+  "source_artifact": 163,
+  "source_png_sha256": "33018d0299c6ae5a3dcc4aa462b4b30de1c14bb3a3aa8944d663199d95b5ce5f",
+  "request_equal": true,
+  "before_rgba_sha256": "9b7ef159cc7089976c95340a6b00567935a74eab174b4836a2807504e0f278e0",
+  "after_rgba_sha256": "9b7ef159cc7089976c95340a6b00567935a74eab174b4836a2807504e0f278e0",
+  "rgba_different_pixels": 0,
+  "rgba_max_delta": 0,
+  "rgb_mae": 0.0,
+  "alpha_max_delta": 0
+}

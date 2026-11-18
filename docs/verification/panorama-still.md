@@ -432,3 +432,93 @@ The focused command at `893eca6` was
 in the repository's conda environment. The runner recorded one failed trial in one attempt.
 The attempt counters are in the run's `results.jsonl`. The committed report records the
 frozen model identities, verdict and process cleanup. [Lab report](../lab/results/20261118-station-2mp.json)
+
+## Qwen loader memory on the station case
+
+Job 277 completed the same frozen trial on commit `1076559`. The old loader read the
+6.76 GiB transformer checkpoint before the 8.71 GiB encoder checkpoint and kept both
+models resident. With the revised loader, Diffusers prepares the reference and encodes
+the prompt, Studio drops the encoder and its offload hooks, then loads the transformer
+and its outpaint adapter. Subsequent jobs reload those two components. The 0.63 GiB VAE
+stays available across phases. Positional checkpoint reads give each CPU tensor its own
+storage without mapping the complete file or copying an already matching tensor.
+
+| Station trial | Before | After |
+| --- | ---: | ---: |
+| Available system RAM before launch, GiB | 27.90 | 29.50 |
+| Peak sampled backend RSS, GiB | 20.03 | 17.44 |
+| Minimum available system RAM, GiB | 7.55 | 10.98 |
+| Completed sampling steps | 0 | 25 |
+| Saved outputs | 0 | 1 |
+
+The before column stops at the watchdog cutoff. The after column covers the complete job,
+including tagging. Job 277 took 692.468 s, including 38.405 s of model loading, 380.829 s
+of sampling and 202.740 s of tagging. Allocated and reserved GPU memory peaked at 1.90
+and 2.09 GiB. The lab detected no spill and stopped its backend and sampler.
+[Run report](../lab/results/20261118-station-staged-2mp.json)
+
+The output retained the woman, umbrella and train in the center. The pure green disappeared,
+but only 0.58% of the formerly green area reached alpha 245/255. A checkerboard shows
+through most of the area where the platform, canopy and rails should continue. Across the
+wrap seam the mean RGB jump on a gray matte was 7.32/255, against a median of 1.08/255
+between neighboring columns. This image fails the requested fill and seam inspection.
+[Pixel measurements](../lab/results/20261118-station-staged-2mp-pixels.json)
+
+![Prepared input and generated output with the wrap seam at the edge and in the center](panorama-station-outpaint.jpg)
+
+The agent opened job 277 in the running editor and used its result to create a 360° scene.
+The lab shut down its backend before the first export finished. Reopening the saved result
+with a new backend on the same isolated store produced a 2048 × 1024 PNG and camera frame
+190 at 768 × 512, with zero browser page errors. The frame shows the woman's face, umbrella
+and train. The exported panorama shows the scene's green background through the translucent
+surroundings. Viewing the generated RGB channels alone revealed teal shading with small
+reflections below the central image. Forcing opacity would not recover the missing station.
+
+### Camera capture and repeat
+
+The original capture programme ran its two baseline trials on the staged loader. Cold
+job 286 completed in 736.539 s, with a 13.89 GiB backend peak and at least 13.15 GiB
+available system RAM. The preceding loader's cold capture peaked at 21.85 GiB. Host
+load and the amount of available RAM differed between runs. [Capture run](../lab/results/20261118-capture-staged.json)
+
+Job 291, the repeat in the same backend, hit the 8 GiB floor. Its attempt record shows
+19.17 GiB peak backend RSS and 7.67 GiB minimum available RAM. The lab stopped the backend
+and sampler. There is no warm output or timing comparison. The ten unselected cases in
+this programme did not run. Periodic stack and RSS samples in the run's `phase-memory.jsonl`
+show encoding followed by transformer loading. Their six-second interval missed the
+watchdog peak and cannot identify the allocation that crossed the floor.
+
+Job 286 and the earlier job 253 share a frozen scene, seed and prompt. Their camera input
+images differ at 28 of the 1448 × 1448 pixels, by one RGB level. After alignment, 49 of
+the 1440 × 1440 pixels differ by one level. Their generated images have RGB mean absolute
+difference 0.1815/255 and a maximum alpha difference of 16/255. A separate replay uses the
+saved source artifact 163 directly to isolate the model loader from camera rasterization.
+
+Job 292 replayed job 253's complete request and the identical source PNG on commit
+`01d7fd2`. All 2,073,600 output pixels matched across all four channels. Cold backend
+RSS peaked at 17.42 GiB, down from 21.85 GiB. The 25-step job took 329.165 s and
+reserved 2.08 GiB of VRAM. Minimum available system RAM was 9.85 GiB. The difference
+in whole-job time includes variable model loading and tagging. The new loader thus
+preserved this edit's output while using less peak RAM. The repeated-job failure still
+needs investigation. [Saved request](../lab/results/20261118-capture-staged-identical-input.json) ·
+[Run report](../lab/results/20261118-capture-staged-identical.json) ·
+[RGBA comparison](../lab/results/20261118-capture-staged-identical-pixels.json)
+
+The three development commands ran in the repository's `ai-generation` conda environment.
+The last one references managed artifact IDs in the original isolated store.
+
+```powershell
+python tools/lab.py --manifest docs/lab/panorama-station-2mp.manifest.json run --run 20261118-station-staged-2mp
+python tools/lab.py --manifest docs/lab/panorama.manifest.json run --run 20261118-capture-staged --only panorama-capture-baseline
+python tools/lab.py --manifest artifacts/panorama/capture-identical-input.manifest.json run --run 20261118-capture-staged-identical
+```
+
+The test cleanup pass folded success, encoder failure and sampling cancellation into the
+phase-ownership test. It checks that failure offloads the active model before a traceback
+can retain its GPU weights. The existing storage test now covers both a matching dtype
+and a cast. The Wan, H3 and MOSS loader tests exercise the shared loader's contiguous
+path. All distinct assertions remain. The focused command passed 50 tests in 22.02 s.
+
+```powershell
+python -m pytest backend/tests/test_qwen21.py backend/tests/test_panorama_generation.py backend/tests/test_video_wan.py backend/tests/test_video_h3.py::test_loader_maps_every_key_once_and_runs backend/tests/test_video_h3.py::test_loader_names_a_missing_key_in_the_file_spelling backend/tests/test_moss.py::test_the_int8_file_runs_as_the_vendored_model backend/tests/test_moss_charref.py::test_without_a_reference_the_stock_path_is_bitwise -q --tb=short
+```

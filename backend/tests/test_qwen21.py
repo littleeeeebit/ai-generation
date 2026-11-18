@@ -140,7 +140,8 @@ def test_nonstreamed_weights_do_not_retain_other_layers_storage(tmp_path):
     from studio.engine.wan import fill
 
     path = tmp_path / 'independent.safetensors'
-    weights = {f'{i}.weight': torch.arange(16).reshape(4, 4).float() + i for i in range(2)}
+    weights = {f'{i}.weight': (torch.arange(16).reshape(4, 4) + i).to(dtype)
+               for i, dtype in enumerate((torch.bfloat16, torch.float32))}
     save_file(weights, path)
     for contiguous in (True, False):
         model = nn.Sequential(nn.Linear(4, 4, bias=False, device='meta'), nn.Linear(4, 4, bias=False, device='meta'))

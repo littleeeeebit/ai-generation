@@ -1,0 +1,59 @@
+{
+ "about": "Direct native replay of the exact saved input and job request from the pre-staging capture baseline.",
+ "baseline_env": {
+  "STUDIO_COMPILE": "0"
+ },
+ "workloads": {
+  "capture": {
+   "pipeline": "panorama.edit",
+   "request": {
+    "source": 163,
+    "mask": null,
+    "prompt": "Change the red roofs to blue. Keep the houses, sky, ground and circular sticker in exactly the same positions. Preserve the flat illustration style.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "capture",
+    "cache": false,
+    "scene_id": "e564a7d55604428ebd4a4c70d4a5d6a8",
+    "capture_id": "3dcc0a70c89a470ca5eb87da0b733eba",
+    "scene_revision": 1,
+    "seam_shift": 0
+   },
+   "requires": {
+    "files": [
+     "diffusion_models/qwen-image-2.1",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     1440,
+     1440
+    ]
+   },
+   "explicit_offload": true,
+   "stall_s": 300,
+   "max_s": 2400
+  }
+ },
+ "cases": [
+  {
+   "id": "capture-identical-input",
+   "role": "baseline",
+   "candidate": null,
+   "workload": "capture",
+   "repeats": 1,
+   "attempts": 1,
+   "request": {}
+  }
+ ],
+ "diagnostic_source": {
+  "compared_job": 253,
+  "artifact": 163,
+  "sha256": "33018d0299c6ae5a3dcc4aa462b4b30de1c14bb3a3aa8944d663199d95b5ce5f",
+  "path": "artifacts/lab/data/outputs/2026-11-18/163-37a98214.png"
+ }
+}
