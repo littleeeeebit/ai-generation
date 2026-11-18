@@ -67,12 +67,19 @@ def check(candidate):
                                desktop=host == "desktop", environment=receipt["environment_id"]))
         assert hashlib.sha256(blob(f"{path}/native-roundtrip.png")).hexdigest() == edit["export_sha256"]
         assert edit["requests"] and all(r in receipt["requests"] for r in edit["requests"])
+        print(f"{receipt['flow']}: {identity}; {len(receipt['requests'])} HTTP observations; "
+              f"native job {edit['job']['id']} returned asset {edit['sticker']['asset']}")
     suite = ET.fromstring(blob(f"{PACKET}/offline.xml")).find("testsuite")
     assert suite.attrib["name"] == "panorama-" + head and all(suite.attrib[k] == "0" for k in ("errors", "failures", "skipped"))
     cases = {t.attrib["name"].split("[")[0] for t in suite.findall("testcase")}
     assert {"test_receipt_requires_observed_build_host_and_actions", "test_native_edit_requires_one_generated_return",
             "test_station_comparison_requires_measured_head_and_matching_controls", "test_reviewed_tree_allows_only_retained_observations",
             "test_rejected_generation_preserves_storage"} <= cases
+    print(f"Station ({station['host']['gpu']['name']}), baseline {pair['before_head']}: "
+          f"{pair['before']['host']['backend_rss_peak_gib']:.2f} GiB RSS. "
+          f"Measured {head}: " + ", ".join(
+              f"job {r['job']} {r['warmth']} {r['host']['backend_rss_peak_gib']:.2f} GiB RSS "
+              f"({r['host']['system_ram_available_min_gib']:.2f} GiB free)" for r in (cold, warm)))
     print(f"{candidate}: measured {head}, equivalent tracked inputs; 2 host/API edits, {suite.attrib['tests']} offline cases, 2 station trials")
 
 

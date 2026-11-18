@@ -76,3 +76,46 @@ def test_reviewed_tree_allows_only_retained_observations(monkeypatch, changed):
     require_equivalent(FILES)
     with pytest.raises(ValueError):
         require_equivalent([*FILES, changed])
+
+
+@pytest.mark.parametrize("evidence_file", [
+    "browser/receipt.json", "browser/native-edit.json", "browser/native-roundtrip.png",
+    "desktop/receipt.json", "desktop/native-edit.json", "desktop/native-roundtrip.png",
+    "offline.xml", "station",
+])
+def test_round_requires_current_head_check_for_each_retained_result(tmp_path, monkeypatch, evidence_file):
+    import json
+    import subprocess
+
+    repo = Path(__file__).resolve().parents[2]
+    monkeypatch.syspath_prepend(str(repo / "tools"))
+    import verify_panorama_packet as packet
+    import verify_round
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path).decode().strip()
+
+    def commit():
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+        return git("rev-parse", "HEAD")
+
+    # The base already has the other evidence. Change exactly one packet member in this proposal.
+    git("init", "-q")
+    (tmp_path / "runtime.txt").write_text("measured", encoding="utf-8")
+    measured = commit()
+    report = tmp_path / packet.STATION
+    report.parent.mkdir(parents=True)
+    report.write_text(json.dumps({"source": {"head": measured}}), encoding="utf-8")
+    base = commit()
+    git("update-ref", "refs/remotes/origin/main", base)
+    target = report if evidence_file == "station" else tmp_path / packet.PACKET / evidence_file
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("ab") as out:
+        out.write(b"\n" if evidence_file == "station" else b"fixture\n")
+    (tmp_path / "runtime.txt").write_text("changed", encoding="utf-8")
+    commit()
+    monkeypatch.setattr(verify_round, "REPO", tmp_path)
+    monkeypatch.setattr(packet, "REPO", tmp_path)
+    with pytest.raises(ValueError, match="runtime.txt"):
+        verify_round.main()

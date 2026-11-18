@@ -1,0 +1,29 @@
+"""Run bounded checks on the proposed changes; the server records the candidate's verdict."""
+
+import subprocess
+import tomllib
+from fnmatch import fnmatchcase
+
+from verify_panorama_packet import FILES, REPO, check
+
+
+def main():
+    def git(*args):
+        return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=REPO)
+
+    head = git("rev-parse", "HEAD").decode().strip()
+    base = git("merge-base", "origin/main", head).decode().strip()
+    scope = ("--", ".", ":(exclude).wiki/decisions/**", ":(exclude).wiki/memory/**")
+    git("-c", "core.whitespace=cr-at-eol", "diff", "--check", base, head, *scope)
+    paths = set(git("diff", "--no-renames", "--name-only", "-z", base, head, *scope).decode().split("\0")[:-1])
+    if paths & FILES:
+        check(head)
+    # Retain the adapter's fast path for frontend-only changes.
+    frontend = tomllib.loads((REPO / ".wiki/adapter.toml").read_text(encoding="utf-8"))["checks"]["frontend"]
+    if paths and all(any(fnmatchcase(p, pattern) for pattern in frontend["paths"]) for p in paths):
+        subprocess.run(frontend["cmd"], cwd=REPO, shell=True, check=True)
+    print(f"Round checks passed for {head} against {base}")
+
+
+if __name__ == "__main__":
+    main()
