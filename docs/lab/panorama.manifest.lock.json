@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "52a4f6476568c70859df07812685eeed7e2167f24619f6ef7eb2d02c2b7431ef",
- "frozen_at": "2026-11-18T06:25:39+00:00",
+ "manifest_sha256": "c710f38c1ea1d696f32304f3277836306e0c16fdcd3ca531e6eb932a5de9313a",
+ "frozen_at": "2026-11-18T06:50:09+00:00",
  "identity": {
   "models": {
    "diffusion_models/qwen-image-2.1": "tree:e497152586d2cc161c72941d89bb0b44842c270eb4e46073a65acc8f4952d20c",
@@ -26,13 +26,13 @@
   "panorama-capture-baseline-48f57e860bbc-r1": "48f57e860bbc",
   "panorama-capture-cache-61742d4e2f86-r0": "61742d4e2f86",
   "panorama-capture-cache-61742d4e2f86-r1": "61742d4e2f86",
-  "panorama-outpaint-baseline-d66b218748ec-r0": "d66b218748ec",
-  "panorama-outpaint-baseline-d66b218748ec-r1": "d66b218748ec",
-  "panorama-outpaint-cache-2c5461db2359-r0": "2c5461db2359",
-  "panorama-outpaint-cache-2c5461db2359-r1": "2c5461db2359",
-  "panorama-seam-baseline-c5989c1d7bda-r0": "c5989c1d7bda",
-  "panorama-seam-baseline-c5989c1d7bda-r1": "c5989c1d7bda",
-  "panorama-seam-cache-2270362e3b1d-r0": "2270362e3b1d",
-  "panorama-seam-cache-2270362e3b1d-r1": "2270362e3b1d"
+  "panorama-outpaint-baseline-a34a2b9544ef-r0": "a34a2b9544ef",
+  "panorama-outpaint-baseline-a34a2b9544ef-r1": "a34a2b9544ef",
+  "panorama-outpaint-cache-40f3c172150c-r0": "40f3c172150c",
+  "panorama-outpaint-cache-40f3c172150c-r1": "40f3c172150c",
+  "panorama-seam-baseline-c6ea718e73c9-r0": "c6ea718e73c9",
+  "panorama-seam-baseline-c6ea718e73c9-r1": "c6ea718e73c9",
+  "panorama-seam-cache-c2e3b650ff12-r0": "c2e3b650ff12",
+  "panorama-seam-cache-c2e3b650ff12-r1": "c2e3b650ff12"
  }
 }

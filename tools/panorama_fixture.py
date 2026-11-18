@@ -61,6 +61,8 @@ def lab_manifest(destination: Path, output: Path):
                               "explicit_offload": True, "stall_s": 300, "max_s": 2400}
         if mode == 'outpaint':
             workloads[workload]["contract"]["min_green_fill"] = 0.5
+        if mode in ('outpaint', 'seam'):
+            workloads[workload]["contract"]["continuous_wrap"] = True
         for cache in (False, True):
             cases.append({"id": f'{workload}-{"cache" if cache else "baseline"}', "workload": workload,
                           "role": "candidate" if cache else "baseline", "candidate": "qwen21-kv-cache" if cache else None,

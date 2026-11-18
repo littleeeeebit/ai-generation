@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "f36e49705e30f29a79cf802b150a6eca47390f226c7d4a7d1ca2d5a4a93dbcfc",
- "frozen_at": "2026-11-18T06:25:55+00:00",
+ "manifest_sha256": "7445a9d771106ed2db8fe6b60459eb205754ea77b208388273f695aceb80f3f8",
+ "frozen_at": "2026-11-18T06:50:12+00:00",
  "identity": {
   "models": {
    "diffusion_models/qwen-image-2.1": "tree:e497152586d2cc161c72941d89bb0b44842c270eb4e46073a65acc8f4952d20c",
@@ -22,6 +22,6 @@
   }
  },
  "trials": {
-  "station-outpaint-2mp-1d2af400a1fb-r0": "1d2af400a1fb"
+  "station-outpaint-2mp-2e9a71626257-r0": "2e9a71626257"
  }
 }

@@ -522,3 +522,93 @@ path. All distinct assertions remain. The focused command passed 50 tests in 22.
 ```powershell
 python -m pytest backend/tests/test_qwen21.py backend/tests/test_panorama_generation.py backend/tests/test_video_wan.py backend/tests/test_video_h3.py::test_loader_maps_every_key_once_and_runs backend/tests/test_video_h3.py::test_loader_names_a_missing_key_in_the_file_spelling backend/tests/test_moss.py::test_the_int8_file_runs_as_the_vendored_model backend/tests/test_moss_charref.py::test_without_a_reference_the_stock_path_is_bitwise -q --tb=short
 ```
+
+## Comparison with the author's two still workflows
+
+In the pinned cutout graph, the first Studio shoots a square perspective view. Its `first_frame`
+supplies both the reference to Qwen and the sampling dimensions. The second Studio inherits
+the first scene and receives both the decoded edit and the original `sticker_state`. Studio's
+managed capture records the geometry for this return. The roof edit demonstrated placement at
+179° yaw and 20° roll, but its visible rectangular colour boundary failed inspection.
+The upstream example itself saves version 2 state. Studio's file importer accepts legacy
+version 1. Reconstructing a scene in Studio and reopening it exercises a different operation
+from importing that example. [Pinned cutout graph](https://github.com/nomadoor/ComfyUI-Panorama-Stickers/blob/6db991a7ef077170ce51a2f32e29737678285183/example_workflows/qwen-image-2.1-panorama-cutout.json)
+
+The outpaint example captures two sky stickers on opaque green. Its `first_frame` supplies
+the image reference and output dimensions, and the decoded image feeds Save and Preview.
+Neither a camera crop nor a separate mask goes into Qwen. The graph references two external
+images, `denen.png` and `denen2.png`, which are absent from the pinned tree. Its prompt describes
+two students in a low-poly rural landscape. The first station diagnostic used one square
+anime illustration at the center. Both programs use the pinned model files, seed 1234,
+25 Euler/simple steps, CFG 1 and adapter strength 0.8. The author's graph requests 4 MP.
+The adapter card gives 2048 × 1024 as its tested size and describes the training images as
+mostly realistic scenery. It does not establish a cause for the missing painted surroundings.
+[Pinned outpaint graph](https://github.com/nomadoor/ComfyUI-Panorama-Stickers/blob/6db991a7ef077170ce51a2f32e29737678285183/example_workflows/qwen-image-2.1-360-erp-outpaint.json) · [Adapter card](https://huggingface.co/nomadoor/qwen-image-2.1-360-panorama-outpaint-lora)
+
+The original lab classified a correctly sized PNG with RGB variation as a pass. Applied
+retrospectively to the saved PNGs, the revised outpaint contract rejects both artifact 176
+(4 MP village, 0.00% filled to two decimal places) and artifact 188 (2 MP station, 0.58%).
+It counts pixels only where the actual input was opaque pure green. At least half of that area
+must change colour and reach alpha 245/255. This catches a largely absent background.
+Scenery, continuity and the seam still require visual inspection. The original run reports
+retain the contracts under which they ran. [One-view station measurements](../lab/results/20261118-station-staged-2mp-pixels.json)
+
+### Two-view station diagnostic
+
+The passenger view and the new attendant view use the two sticker poses read directly from
+the pinned graph. The original station prompt, model files, seed and controls remain fixed.
+The new illustration and the placement of both references changed together. These are two
+artistically related views of a station, drawn independently.
+
+| Reference | Center crop from 1024² | Yaw, pitch | Horizontal, vertical field of view |
+| --- | --- | --- | --- |
+| Passenger and train | 1024 × 606 | −9.02°, −1.83° | 87.58°, 59.13° |
+| Attendant and shelter | 729 × 1024 | 163.60°, −20.96° | 52.98°, 70.02° |
+
+In the gallery, job 293 generated a station attendant with MOSS Base at 50 steps and seed
+1944231394. Redraw job 294 used artifact 202 as its parent, Anima at 30 steps and strength
+0.6, seed 279365462 and the literal artist tag `@wagashi \(dagashiya\)`. Both show the
+attendant, yellow flag, wet platform and wooded hills. The redraw moves the red signal
+and changes the station lighting. Both 1024² originals are retained as lossless WebP.
+[MOSS](../../assets/panorama/characters/station-attendant-moss.webp) · [Anima](../../assets/panorama/characters/station-attendant-anima.webp)
+
+To reproduce the two frozen fixture PNGs, decode `station-anima.webp` and
+`station-attendant-anima.webp` under `assets/panorama/characters/` to RGB. With Pillow,
+crop at boxes `(0, 209, 1024, 815)` and `(147, 0, 876, 1024)` respectively and save as
+PNG at the paths in the manifest. Both crops retain their original pixels.
+[Two-view manifest](../lab/panorama-station-two-views.manifest.json)
+
+Job 298 used the pinned Qwen weights on the RTX 3080. The two illustrations covered only
+13.38% of the canvas (the one-view station covered 14.20%). Of the remaining green area,
+99.99% became nearly opaque and changed colour. Looking between the pictures shows platform
+lights, rails and buildings on one side and a station sign and wooded hills on the other.
+The job took 366.817 s, with 2.09 GiB peak reserved VRAM, 17.34 GiB peak backend RSS
+and at least 11.18 GiB available system RAM. The two-view result demonstrates that this
+configuration can fill the scene. It does not isolate which input difference produced the
+improvement. [Run report](../lab/results/20261118-station-two-views.json) · [Full panorama and four camera views](panorama-station-two-views.jpg)
+
+At yaw 180° a straight vertical break cuts through the yellow sky, hillside and rails.
+Across that join the mean RGB difference was 32.08/255, while even the strongest adjacent
+column pair elsewhere averaged only 11.83/255. The run report's pass is for the fill-only
+contract frozen at the time. The current outpaint and seam contracts also reject a wrap
+whose mean jump on a neutral gray matte exceeds every interior column jump by more than
+one 8-bit level. Artifact 207 fails this check. The check detects an exceptionally strong
+join. A misplaced rail or a change of drawing style can still require visual inspection.
+
+The browser opened job 298's result as a new scene. The agent set the seam width to 256 px
+and blur to 24 px, then submitted native Qwen seam repair at seed 123 and 25 steps. Job 302
+used rolled image 208 and its saved mask 210. It finished in 339.104 s. The source and
+result align after undoing the saved 1024 px roll. The mean join difference fell to
+3.19/255 against a median interior difference of 3.28/255. Of 307,200 pixels touched
+by the feathered mask, 282,521 changed. Every pixel outside it matched across all four
+channels. The sky and hillside now continue through the wrap. The train and passenger
+remain visible on the opposite side. The rails still change direction awkwardly near
+the shelter. [Same camera before and after seam repair](panorama-station-wrap.jpg)
+
+The browser driver initially stopped while downloading the finished result. Reopening
+the same job completed the image readback, a new result scene, camera capture 212
+at 180° and PNG export with zero browser page errors. The saved lossless WebP decodes
+to the same RGBA pixels as the 2048 × 1024 editor export. The export passes both
+the fill and wrap checks against input 206. All owned servers were stopped.
+The original 4 MP single-view failure, unmasked capture boundary and repeated-job
+memory failure remain open. [Full-resolution editor export](panorama-station-final.webp)

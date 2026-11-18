@@ -542,6 +542,14 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                 if "min_green_fill" in contract:
                     if problem := green_fill_problem(im, source, contract["min_green_fill"]):
                         problems.append(f"{p.name}: {problem}")
+                if contract.get("continuous_wrap") and im.width > 1:
+                    matte = Image.new("RGBA", size, (128, 128, 128, 255))
+                    matte.alpha_composite(im.convert("RGBA"))
+                    rgb = np.asarray(matte.convert("RGB"), dtype=np.int16)
+                    wrap = np.abs(rgb[:, -1] - rgb[:, 0]).mean()
+                    strongest = np.abs(np.diff(rgb, axis=1)).mean(axis=(0, 2)).max()
+                    if wrap > strongest + 1:
+                        problems.append(f"{p.name}: wrap jump {wrap:.2f}/255 exceeds strongest interior jump {strongest:.2f}/255 by more than one level")
         else:
             v = probe_video(p)
             size = v["size"]

@@ -227,6 +227,20 @@ def test_outpaint_contract_measures_only_the_requested_fill_area(tmp_path):
     assert "size differs" in lab.inspect("image", [result], contract, source)[0]
 
 
+def test_wrap_contract_compares_visible_edges_with_interior_columns(tmp_path):
+    output = tmp_path / "panorama.png"
+    image = Image.new("RGBA", (8, 8))
+    for x in range(image.width):
+        image.paste((x * 30, 100, 80, 255), (x, 0, x + 1, 8))
+    image.save(output)
+    contract = {"kind": "image", "continuous_wrap": True}
+    assert "wrap jump 70.00/255 exceeds strongest interior jump 10.00/255" in lab.inspect("image", [output], contract)[0]
+    assert lab.inspect("image", [output], {"kind": "image"}) == []
+    image.putalpha(0)
+    image.save(output)
+    assert lab.inspect("image", [output], contract) == []
+
+
 def test_a_video_output_is_held_to_frames_fps_and_audio(tmp_path):
     import imageio_ffmpeg
 
