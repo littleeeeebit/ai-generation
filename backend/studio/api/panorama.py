@@ -118,14 +118,34 @@ def router(settings: Settings):
         return row, scene
 
     async def draw(request, scene, camera=None):
-        paths = {id: artifact(request, id)[1] for id in scene.assets()}
+        assets = {id: artifact(request, id) for id in scene.assets()}
+        paths = {id: (path, None) for id, (_, path) in assets.items()}
+        stickers = []
+        for sticker in scene.stickers:
+            row, path = assets[sticker.asset]
+            if sticker.capture and row.pipeline == "panorama.edit":
+                params = json.loads(row.request_json)
+                if params.get("capture_id") == sticker.capture and params.get("mask") is not None:
+                    # A full edit can also be a background or an ordinary sticker in this scene.
+                    layer = -1 - sticker.asset
+                    if layer not in paths:
+                        paths[layer] = (path, artifact(request, params["mask"])[1])
+                    sticker = sticker.model_copy(update={"asset": layer})
+            stickers.append(sticker)
+        layers = scene.model_copy(update={"stickers": stickers})
 
         def work():
             images = {}
-            for id, path in paths.items():
+            for id in layers.assets():
+                path, selection = paths[id]
                 with Image.open(path) as image:
                     images[id] = image.convert("RGBA")
-            return pano.render(scene, images, camera)
+                if selection:
+                    with Image.open(selection) as mask:
+                        support = mask.convert("L").resize(images[id].size, Image.Resampling.BILINEAR)
+                    # The native edit has already blended the feathered pixels once.
+                    images[id].paste((0, 0, 0, 0), mask=support.point(lambda v: 255 if v == 0 else 0))
+            return pano.render(layers, images, camera)
 
         try:
             return await asyncio.to_thread(work)

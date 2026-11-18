@@ -985,3 +985,25 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 ```
 
 The focused tests passed 4 cases in 15.01 s. Server-owned final verification remains pending.
+
+### Preserving the area outside a returned camera mask
+
+Exporting the unchanged 768 × 512 station capture as an opaque sticker changed 169,748
+pixels outside its projected mask. Reprojection sampled the captured background a second
+time. Studio now makes the zero-mask pixels transparent when rendering a native masked
+result as a returned sticker. The generated image retains its original pixels in the
+gallery. Feathered pixels retain the blend already applied by the generation pipeline.
+
+The check recreated the saved station, its camera and its four mask strokes in a temporary
+store. Both capture and mask matched the saved inputs pixel for pixel. The check used the
+unchanged capture as the edit fixture and exported through the production API. All
+4,100,141 pixels outside the mask matched the original 2880 × 1440 panorama across RGBA.
+This measures projection. The appearance of the repaired rails and wires still requires a
+generated result. [Station pixel comparison](../lab/results/20261118-station-camera-mask-projection.json)
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_panorama_api.py backend/tests/test_panorama_generation.py::test_native_mask_and_alignment_keep_geometry_and_processing_receipt -q --tb=short
+```
+
+The focused check passed 22 cases in 27.46 s, including a feathered mask across the wrap,
+a changed background and an unchanged gallery image.

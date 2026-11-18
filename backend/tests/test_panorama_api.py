@@ -127,6 +127,36 @@ def test_native_aligned_return_uses_capture_geometry_only_for_its_own_result(cli
     assert response.json()['scene']['stickers'][0]['camera'] == json.loads(capture['camera'])
 
 
+def test_reopened_masked_return_only_covers_selected_pixels(client, settings):
+    from studio.jobs.store import Artifact
+
+    scene = {"width": 256, "background_color": "#0000ff", "camera": {"width": 128, "height": 64, "yaw": 180},
+             "strokes": [{"points": [{"yaw": 180, "pitch": 0}], "radius": 9, "opacity": .5, "target": "mask"}]}
+    saved = client.post("/panoramas", json=scene).json()
+    base = f"/panoramas/{saved['id']}"
+    shot = client.post(base + "/capture?revision=1").json()
+    mask = client.get(f"/artifacts/{shot['mask']}/file").content
+    with Image.open(io.BytesIO(mask)) as selection:
+        original = Image.new("RGB", selection.size, "blue")
+        edited = Image.composite(Image.new("RGB", selection.size, "red"), original, selection.convert("L"))
+    data = io.BytesIO()
+    edited.save(data, format="PNG")
+    result = client.post("/panoramas/assets", files={"file": ("edit.png", data.getvalue(), "image/png")}).json()
+    params = {"capture_id": shot["id"], "source": shot["image"], "mask": shot["mask"]}
+    client.app.state.store.update(Artifact, result["id"], pipeline="panorama.edit", request_json=json.dumps(params))
+    # A changed background makes opaque pixels from the old capture observable anywhere in the export.
+    saved["scene"]["background_color"] = "#00ff00"
+    assert client.put(base, json={"revision": 1, "scene": saved["scene"]}).status_code == 200
+    assert client.post(base + "/reinsert", json={"revision": 2, "capture": shot["id"], "asset": result["id"]}).status_code == 200
+    returned = client.post(base + "/export?revision=3").json()
+    with Image.open(settings.data_dir / returned["path"]) as image:
+        rgb = np.asarray(image.convert("RGB"))
+    assert tuple(rgb[64, 0]) == tuple(rgb[64, -1]) == (128, 0, 127)
+    assert (rgb[:, 12:-12] == [0, 255, 0]).all()
+    with Image.open(settings.data_dir / result["path"]) as retained:
+        assert np.array_equal(edited, retained.convert("RGB"))
+
+
 def test_cold_native_validation_does_not_block_health(client, monkeypatch):
     import threading
     from concurrent.futures import ThreadPoolExecutor
