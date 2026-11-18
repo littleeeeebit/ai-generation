@@ -517,7 +517,8 @@ def green_fill_problem(image, source: Path | None, minimum: float) -> str | None
         return "reference has no opaque green fill area"
     output = np.asarray(image.convert("RGBA"))[green]
     opaque = output[:, 3] >= 245
-    changed = (output[:, :3] != (0, 255, 0)).any(axis=1)
+    # A nearly transparent edit over the green scene can tint its export by a few levels.
+    changed = (output[:, 0] > 5) | (output[:, 1] < 250) | (output[:, 2] > 5)
     filled = (opaque & changed).mean()
     if filled < minimum:
         return f"{filled:.2%} of green area filled, minimum {minimum:.0%}"

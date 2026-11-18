@@ -215,6 +215,7 @@ def test_outpaint_contract_measures_only_the_requested_fill_area(tmp_path):
     image.save(source)
     contract = {"kind": "image", "min_green_fill": 0.5}
     image.paste((50, 80, 100, 244), (0, 0, 1, 2))
+    image.putpixel((1, 0), (5, 250, 5, 255))
     image.save(result)
     assert lab.inspect("image", [result], contract, source) == ["result.png: 0.00% of green area filled, minimum 50%"]
     image.paste((50, 80, 100, 245), (0, 0, 1, 2))

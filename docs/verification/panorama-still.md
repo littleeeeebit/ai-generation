@@ -612,3 +612,66 @@ to the same RGBA pixels as the 2048 × 1024 editor export. The export passes bot
 the fill and wrap checks against input 206. All owned servers were stopped.
 The original 4 MP single-view failure, unmasked capture boundary and repeated-job
 memory failure remain open. [Full-resolution editor export](panorama-station-final.webp)
+
+## Two-view station at the upstream 4 MP size
+
+The user selected the two saved station views for the 4 MP comparison. The frozen
+workload changes the ERP and expected PNG dimensions from 2048 × 1024 to 2880 × 1440.
+Both references, crops, sticker poses, prompt, model files, package versions, seed 1234,
+25 Euler/simple steps and adapter strength 0.8 match the 2 MP case. Condition caching
+is off in both. The comparison uses the raw outpaint from each job before any seam repair.
+The original 4 MP single-view case remains in its own programme.
+[Frozen station workload](../lab/panorama-station-two-views-4mp.manifest.json)
+
+Job 309 finished all 25 steps on the RTX 3080. Both figures survived, but the model
+left the space between them almost transparent. In the originally green region, the
+median alpha was 12/255. Inspecting the RGB channels alone showed a green grid there.
+The station did not continue around the camera. [Raw 4 MP image with original alpha](panorama-station-four-mp.webp)
+
+| Raw two-view outpaint | 2048 × 1024, job 298 | 2880 × 1440, job 309 |
+| --- | ---: | ---: |
+| Originally green pixels replaced with nearly opaque color | 99.99% | 0.29% |
+| Mean RGB jump across wrap, on gray (levels out of 255) | 32.08 | 5.67 |
+| Strongest interior jump on the same matte | 11.83 | 4.66 |
+| Elapsed time, including tagging | 366.817 s | 1022.072 s |
+| Backend peak resident RAM | 17.34 GiB | 17.20 GiB |
+| Minimum available system RAM | 11.18 GiB | 12.16 GiB |
+| Peak allocated / reserved VRAM | 1.90 / 2.09 GiB | 3.41 / 3.82 GiB |
+
+The smaller 4 MP wrap jump reflects the nearly empty image. Both raw images failed
+the wrap check. Neither job registered GPU memory spill. The lab recorded the 4 MP
+trial as a failure and stopped its backend. [Run report](../lab/results/20261118-station-two-views-4mp.json) · [Measurements and browser receipt](../lab/results/20261118-station-two-views-4mp-pixels.json)
+
+In the browser the agent opened artifact 218 as a new scene, reloaded it, exported
+the PNG, and captured the four views below. The passenger and the shelter are visible
+at their saved directions. The two views between them show the green background. The
+browser recorded zero page errors. The raw WebP linked above decodes to the exact
+RGBA pixels of artifact 218. [Input, raw output and four editor captures](panorama-station-four-mp.jpg)
+
+Compositing the result over the green scene made the editor export opaque. A median
+exported fill pixel was RGB (2, 252, 2), close enough to the key to look green. The
+original exact-color check counted that tint as replacement. The lab now counts a
+replacement only if alpha reaches 245 and at least one RGB channel differs from the
+key by more than five levels. Rechecking the saved pixels rejected both the raw 4 MP
+image and its export (2.27% fill). The repaired 2 MP export still passes. Raw and
+exported imagery can pass simple numerical checks while having poor scene geometry.
+
+Both prepared inputs were fully opaque. On the saved PNGs the pinned vision processor
+produced 2,048 merged image tokens at 2 MP and 4,050 at 4 MP, as expected from the
+full input dimensions. A CPU check compared the initial noise from the installed Diffusers 0.43.0 pipeline
+with the pinned reference sampler's CPU float32 draw, cast to BF16 and packed for
+the same latent grid. At seed 1234 all 1,036,800 values matched. This rules out a
+different initial noise draw in that check. The stage responsible for the lost fill,
+unmasked capture edges, and the earlier repeated-job memory failure remain open.
+[Reference sampler](https://github.com/Comfy-Org/ComfyUI/blob/e3bee7ffcb7d6547ed0bcd15221792f3b8646b17/comfy/sample.py)
+
+Focused development commands in the repository's conda environment:
+
+```powershell
+python tools/lab.py --manifest docs/lab/panorama-station-two-views-4mp.manifest.json run --run 20261118-station-two-views-4mp
+python -m pytest backend/tests/test_lab.py -k 'panorama or outpaint_contract or wrap_contract or a_run_refuses_an_unfrozen_or_changed_manifest' -q --tb=short
+```
+
+The lab reported one failed trial. The focused tests passed 6 checks with 185
+deselected. The existing fill-area regression now also checks tint from flattening
+over green. The separate wrap and missing-reference checks remain applicable.

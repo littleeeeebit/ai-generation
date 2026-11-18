@@ -1,0 +1,97 @@
+{
+  "about": "The two-view station quality check at the upstream graph's 4 MP output size. Inputs, geometry and Qwen controls match the 2 MP diagnostic.",
+  "baseline_env": {
+    "STUDIO_COMPILE": "0"
+  },
+  "workloads": {
+    "station-outpaint": {
+      "pipeline": "panorama.edit",
+      "panorama": {
+        "assets": {
+          "station": {
+            "path": "artifacts/panorama/fixtures/station-two-views-station.png",
+            "sha256": "2e60685a633a26ef3662b065aab0f10e1c95482f83cd3bd5f23c2c85e08f02d5"
+          },
+          "attendant": {
+            "path": "artifacts/panorama/fixtures/station-two-views-attendant.png",
+            "sha256": "43ea62417b5f8f47028ad846e90f5bf9741302dcffa28f87fe000cb5a3821d8d"
+          }
+        },
+        "scene": {
+          "title": "Two views of the rainy station",
+          "width": 2880,
+          "coverage": 360,
+          "background_color": "#00ff00",
+          "stickers": [
+            {
+              "id": "sticker_11",
+              "asset": "station",
+              "order": 1,
+              "camera": {
+                "yaw": -9.02067379839616,
+                "pitch": -1.8274083948888786,
+                "roll": 0,
+                "hfov": 87.57782202746436,
+                "vfov": 59.1330066773554,
+                "width": 1024,
+                "height": 606
+              }
+            },
+            {
+              "id": "sticker_12",
+              "asset": "attendant",
+              "order": 2,
+              "camera": {
+                "yaw": 163.5951945819669,
+                "pitch": -20.958666399148424,
+                "roll": 0,
+                "hfov": 52.97982624741101,
+                "vfov": 70.02137313689738,
+                "width": 729,
+                "height": 1024
+              }
+            }
+          ]
+        }
+      },
+      "request": {
+        "prompt": "Fill the green areas to complete a seamless 360° equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+        "seed": 1234,
+        "steps": 25,
+        "mode": "outpaint",
+        "cache": false
+      },
+      "requires": {
+        "files": [
+          "diffusion_models/qwen-image-2.1",
+          "taggers/pixai-tagger-v1.0",
+          "taggers/gelbooru.csv"
+        ]
+      },
+      "contract": {
+        "kind": "image",
+        "count": 1,
+        "size": [
+          2880,
+          1440
+        ],
+        "min_green_fill": 0.5,
+        "continuous_wrap": true
+      },
+      "explicit_offload": true,
+      "stall_s": 300,
+      "max_s": 2400
+    }
+  },
+  "cases": [
+    {
+      "id": "station-two-views-4mp",
+      "role": "baseline",
+      "candidate": null,
+      "workload": "station-outpaint",
+      "request": {},
+      "repeats": 1,
+      "attempts": 1
+    }
+  ]
+}
